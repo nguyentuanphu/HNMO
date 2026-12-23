@@ -374,13 +374,15 @@ namespace UI::RmlBridge
             return nullptr;
         std::string rmlText = *markup;
         ApplyModelName(rmlText, modelPlaceholder, modelName);
-        // A document drawn from an S9 frame also takes the theme's frame styles (themes/s9/s9_frames.rcss).
+        // A document drawn from an S9 frame also takes the theme's frame styles (themes/s9/s9_frames.rcss,
+        // and s9_windows.rcss for the windows whose parts are all drawn from the S9 pictures).
         const bool s9Layout = HasS9Layout(documentName);
         if (s9Layout)
         {
             rmlText = PrepareS9Markup(documentName, std::move(rmlText));
             if (const size_t head = rmlText.find("</head>"); head != std::string::npos)
-                rmlText.insert(head, "<link type=\"text/rcss\" href=\"s9_frames.rcss\"/>");
+                rmlText.insert(head, "<link type=\"text/rcss\" href=\"s9_frames.rcss\"/>"
+                                     "<link type=\"text/rcss\" href=\"s9_windows.rcss\"/>");
         }
 
         Rml::ElementDocument* doc = context->LoadDocumentFromMemory(rmlText, sourceUrl);

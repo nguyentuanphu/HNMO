@@ -471,6 +471,7 @@ void mu::ui::window::CMyQuestInfoWindow::SyncRmlModel()
     if (!m_RmlView.Document())
         return;
 
+    UI::Quests::RewardModel::SyncQuestTitle(*m_RmlView.Document());
     auto& model = m_RmlView.GetModel();
 
     if (model.activeTab != static_cast<int>(m_eTabBtnIndex))

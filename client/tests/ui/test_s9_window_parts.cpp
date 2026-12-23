@@ -1,0 +1,208 @@
+// The Season 9 windows that stand on a frame of the game's own: nothing inside one is drawn by a style sheet. Buttons,
+// rows, bars, check boxes, input fields and scroll bars are the S9 interface's pictures (docs/qa/self-drawn-windows-
+// 2026-12-24.md, section 3). The frames and pictures are imported from Data_S9, as a Season 9 Realm's client does.
+#include "stdafx.h"
+#include <doctest.h>
+
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/S9InterfaceImporter.h"
+#include "RmlLayoutFixture.h"
+#include "UI/RmlBridge/RmlTheme.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
+
+#include <filesystem>
+#include <regex>
+#include <string>
+#include <vector>
+
+namespace
+{
+namespace Bridge = UI::RmlBridge;
+using GameLogic::SeasonNine::RealmKey;
+using GameLogic::SeasonNine::RealmSessionCache;
+
+struct S9Window
+{
+    const char* document;
+    // Its own parts: each is drawn from a picture and lies inside the frame.
+    std::vector<const char*> parts;
+};
+
+const std::vector<S9Window>& Windows()
+{
+    static const std::vector<S9Window> windows = {
+        {"command_window", {".cmd-btn", "#btn_exit"}},
+        {"party_info", {".party-row .gbox-content-fill", ".party-hp-fill", ".party-flag", ".party-kick-btn", "#btn_exit"}},
+        {"move_command", {"#close_bar"}},
+        {"quick_command", {}},
+        {"my_quest_info", {"#btn_exit", ".tab-btn", ".quest-contents", ".quest-btn-open", ".quest-btn-giveup"}},
+        {"npc_dialogue", {"#btn_exit", ".nd-btn-l", ".nd-btn-r"}},
+        {"quest_progress", {"#btn_exit", ".qp-btn-l", ".qp-btn-r", ".qp-reward-list", "#btn_complete"}},
+        {"guild_make", {"#frame_corner_close", "#btn_make", "#btn_back", "#btn_next", ".gm-cell"}},
+        {"guild_info", {"#btn_exit", ".gi-tab-hit", ".gi-btn"}},
+    };
+    return windows;
+}
+
+// The imported pictures and the s9 theme, for one test case.
+class SeasonNineTheme
+{
+public:
+    SeasonNineTheme() : m_Theme(Bridge::GetActiveThemeName()), m_Folder(std::filesystem::current_path())
+    {
+        const std::filesystem::path bin =
+            std::filesystem::path(MU_RMLUI_DIR).parent_path().parent_path().parent_path();
+        m_Cache = std::filesystem::temp_directory_path() / "hnmo_s9_window_parts";
+        GameLogic::SeasonNine::S9ImportOptions options;
+        options.sourceRoot = bin / "Data_S9";
+        options.cacheRoot = m_Cache;
+        const auto imported = GameLogic::SeasonNine::ImportS9InterfaceAssets(options);
+        REQUIRE_MESSAGE(imported.ok, imported.errorCode);
+        std::filesystem::current_path(bin);
+        RealmSessionCache::Instance().SwitchRealm(RealmKey::SeasonNine, 0);
+        Bridge::SetValidatedS9BundleDir(imported.bundleDir, "");
+        Bridge::SetActiveThemeName("s9", false);
+        REQUIRE(Bridge::GetActiveThemeName() == "s9");
+    }
+    ~SeasonNineTheme()
+    {
+        Bridge::ResetS9BundleCache();
+        RealmSessionCache::Instance().SwitchRealm(m_Realm, m_Port);
+        Bridge::SetActiveThemeName(m_Theme, false);
+        std::filesystem::current_path(m_Folder);
+        std::error_code ignored;
+        std::filesystem::remove_all(m_Cache, ignored);
+    }
+    SeasonNineTheme(const SeasonNineTheme&) = delete;
+    SeasonNineTheme& operator=(const SeasonNineTheme&) = delete;
+
+private:
+    RealmKey m_Realm = RealmSessionCache::Instance().ActiveRealm();
+    std::uint16_t m_Port = RealmSessionCache::Instance().ActiveConnectPort();
+    std::string m_Theme;
+    std::filesystem::path m_Folder;
+    std::filesystem::path m_Cache;
+};
+
+// The document as ThemedDocumentLoader makes it, with one row in each list.
+Rml::ElementDocument* LoadWindow(UI::Tests::RmlLayoutFixture& fixture, const std::string& name)
+{
+    std::string markup = Bridge::PrepareS9Markup(name + ".rml", UI::Tests::AssetMarkup("s9", name));
+    const size_t head = markup.find("</head>");
+    REQUIRE(head != std::string::npos);
+    std::string links;
+    for (const char* sheet : {"s9_frames.rcss", "s9_windows.rcss"})
+    {
+        const auto path = std::filesystem::path(MU_RMLUI_DIR) / "themes/s9" / sheet;
+        CHECK_MESSAGE(std::filesystem::exists(path), sheet);
+        if (std::filesystem::exists(path))
+            links += "<link type=\"text/rcss\" href=\"" + path.generic_string() + "\"/>";
+    }
+    markup.insert(head, links);
+    Rml::ElementDocument* document = fixture.LoadMarkup(markup);
+    Bridge::ApplyS9Layout(document, name + ".rml");
+    fixture.Refresh();
+    return document;
+}
+
+std::string PropertyText(Rml::Element& element, const char* name)
+{
+    const Rml::Property* property = element.GetProperty(name);
+    return property == nullptr ? std::string() : property->ToString();
+}
+
+bool HasPicture(Rml::Element& element)
+{
+    const std::string decorator = PropertyText(element, "decorator");
+    return decorator.find("image(") != std::string::npos || decorator.find("tiled-") != std::string::npos ||
+           decorator.find("ninepatch(") != std::string::npos;
+}
+
+void CheckNothingSelfDrawn(Rml::Element& element)
+{
+    if (!element.IsVisible())
+        return;
+    CAPTURE(element.GetAddress());
+    CHECK(PropertyText(element, "decorator").find("gradient") == std::string::npos);
+    const auto& style = element.GetComputedValues();
+    CHECK(style.border_top_width() + style.border_right_width() + style.border_bottom_width() +
+              style.border_left_width() ==
+          doctest::Approx(0.f));
+    CHECK(static_cast<int>(style.background_color().alpha) == 0);
+    for (int child = 0; child < element.GetNumChildren(true); ++child)
+        CheckNothingSelfDrawn(*element.GetChild(child));
+}
+} // namespace
+
+TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its frame [ui][styling][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+    for (const S9Window& window : Windows())
+    {
+        CAPTURE(std::string(window.document));
+        Rml::ElementDocument* document = LoadWindow(fixture, window.document);
+        Rml::Element* frame = document->QuerySelector(".s9-frame");
+        REQUIRE(frame != nullptr);
+        CheckNothingSelfDrawn(*document);
+
+        const Rml::Vector2f corner = frame->GetAbsoluteOffset(Rml::BoxArea::Border);
+        const Rml::Vector2f size = frame->GetBox().GetSize(Rml::BoxArea::Border);
+        for (const char* selector : window.parts)
+        {
+            CAPTURE(std::string(selector));
+            Rml::ElementList parts;
+            document->QuerySelectorAll(parts, selector);
+            CHECK_FALSE(parts.empty());
+            for (Rml::Element* part : parts)
+            {
+                // A button laid on the frame's shows the frame's own looks.
+                CHECK((HasPicture(*part) || part->IsClassSet("s9-button")));
+                if (!part->IsVisible(true))
+                    continue;
+                const Rml::Vector2f at = part->GetAbsoluteOffset(Rml::BoxArea::Border) - corner;
+                const Rml::Vector2f extent = part->GetBox().GetSize(Rml::BoxArea::Border);
+                CHECK(at.x >= -0.5f);
+                CHECK(at.y >= -0.5f);
+                CHECK(at.x + extent.x <= size.x + 0.5f);
+                CHECK(at.y + extent.y <= size.y + 0.5f);
+            }
+        }
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("every element theme.ini lays on a Season 9 frame is in its document [ui][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const SeasonNineTheme theme;
+    for (const S9Window& window : Windows())
+    {
+        CAPTURE(std::string(window.document));
+        Rml::ElementDocument* document = LoadWindow(fixture, window.document);
+        for (const auto& [key, path] : Bridge::GetActiveThemeSection("S9Anchors " + std::string(window.document) + ".rml"))
+        {
+            CAPTURE(key);
+            CAPTURE(path);
+            const bool selector = key.find_first_of(".# ") != std::string::npos;
+            Rml::Element* element = selector ? document->QuerySelector(key) : document->GetElementById(key);
+            CHECK(element != nullptr);
+            if (element != nullptr)
+                CHECK(element->IsClassSet("s9-anchored"));
+        }
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("an S9 window's texts leave the native size where theme.ini says so [ui][season]")
+{
+    CHECK(Bridge::StripAttributeEverywhere(
+              R"(<div id="a" data-style-x="n + 'px'"><span data-style-x="m"/>data-style-x="text"</div>)", "data-style-x") ==
+          R"(<div id="a" ><span />data-style-x="text"</div>)");
+    CHECK(Bridge::StripAttributeEverywhere(R"(<p my-data-style-x="n"/>)", "data-style-x") ==
+          R"(<p my-data-style-x="n"/>)");
+}
