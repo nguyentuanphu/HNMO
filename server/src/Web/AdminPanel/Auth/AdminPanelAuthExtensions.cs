@@ -138,7 +138,8 @@ public static class AdminPanelAuthExtensions
                 options.Events.OnValidatePrincipal = ValidateCookiePrincipalAsync;
                 options.Events.OnSigningIn = context =>
                 {
-                    if (AdminRequestOrigin.IsEffectiveHttps(context.HttpContext))
+                    var trustedProxies = AdminPanelEdgeProtection.ResolveTrustedControlProxies(context.HttpContext.RequestServices);
+                    if (AdminRequestOrigin.IsEffectiveHttps(context.HttpContext, trustedProxies))
                     {
                         context.CookieOptions.Secure = true;
                     }

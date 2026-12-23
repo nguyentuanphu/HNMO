@@ -108,6 +108,7 @@ public static class AdminNavHints
         ["users"] = ("Who can use this panel", "Ai được vào trang quản trị"),
         ["team"] = ("Members, roles and API keys", "Thành viên, vai trò, khóa API"),
         ["api-keys"] = ("Keys for website, tools", "Khóa cho website, công cụ"),
+        ["management-devices"] = ("Pair and revoke devices", "Ghép nối, thu hồi thiết bị"),
         ["discord"] = ("Connect Discord", "Kết nối Discord"),
         ["server-control"] = ("Services, backups, stop", "Dịch vụ, sao lưu, tắt HNMO"),
         ["seasons"] = ("Turn Season 9 & Arena on/off", "Bật/tắt Season 9 & Arena"),

@@ -1364,6 +1364,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 state = s6State,
                 onlineCount = s6Online,
                 elapsedSeconds = s6Elapsed,
+                uptimeSeconds = UptimeSeconds(s6Enabled && s6Running, s6StartedTicks, now),
                 firstStartNote = false,
                 downReason = !s6Enabled || s6Running ? null : s6DownReason,
                 lastError = !s6Enabled || s6Running ? null : (s6LastError ?? this.LastError),
@@ -1405,6 +1406,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 state,
                 onlineCount = online,
                 elapsedSeconds = elapsed,
+                uptimeSeconds = UptimeSeconds(running, startedTicks, now),
                 firstStartNote = s.Season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic && state is "starting" or "restarting",
                 downReason = running ? null : s.DownReason,
                 lastError = running ? null : s.LastError,
@@ -1415,6 +1417,22 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
 
         return list;
+    }
+
+    private static long? UptimeSeconds(bool running, long startedTicks, DateTimeOffset now) =>
+        running && startedTicks > 0 ? Math.Max(0, (long)(now - new DateTimeOffset(startedTicks, TimeSpan.Zero)).TotalSeconds) : null;
+
+    /// <summary>Gets the state of the program with the admin panel and the server list that all seasons share.</summary>
+    /// <returns>Whether it runs, its state in the words of the realms' states, and how long it has been running.</returns>
+    internal (bool Running, string State, long? UptimeSeconds) SharedHostState()
+    {
+        var running = this._server is { HasExited: false };
+        var state = this._serverRestarting
+            ? "restarting"
+            : running
+                ? "running"
+                : this._lastPrimaryError is not null ? "failed" : "stopped";
+        return (running, state, UptimeSeconds(running, Interlocked.Read(ref this._serverStartedAtTicks), DateTimeOffset.UtcNow));
     }
 
     internal bool HasRealm(string season) =>

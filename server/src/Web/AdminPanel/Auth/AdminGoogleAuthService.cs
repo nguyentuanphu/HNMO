@@ -184,7 +184,9 @@ public sealed class AdminGoogleAuthService
             return true;
         }
 
-        return HostComputerRequest.IsFromHostComputer(httpContext) || AdminRequestOrigin.IsEffectiveHttps(httpContext);
+        var trustedProxies = this.LoadHostSettingsSafely()?.TrustedControlProxies;
+        return HostComputerRequest.IsFromHostComputer(httpContext)
+            || AdminRequestOrigin.IsEffectiveHttps(httpContext, trustedProxies);
     }
 
     /// <summary>
@@ -234,7 +236,8 @@ public sealed class AdminGoogleAuthService
                 effective.OpenBrowserUrl,
                 effective.WebPort,
                 out var origin,
-                out var originFailure))
+                out var originFailure,
+                effective.TrustedControlProxies))
         {
             if (originFailure == AdminGoogleStartFailureKind.RequiresHttps)
             {
@@ -336,7 +339,7 @@ public sealed class AdminGoogleAuthService
             new CookieOptions
             {
                 HttpOnly = true,
-                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext, effective.TrustedControlProxies),
                 SameSite = SameSiteMode.Lax,
                 IsEssential = true,
                 Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
@@ -608,7 +611,8 @@ public sealed class AdminGoogleAuthService
                 effective.OpenBrowserUrl,
                 effective.WebPort,
                 out var currentOrigin,
-                out var originFailure))
+                out var originFailure,
+                effective.TrustedControlProxies))
         {
             var untrustedOrigin = SanitizeLogToken($"{httpContext.Request.Scheme}://{httpContext.Request.Host.Value}", 128);
             if (originFailure == AdminGoogleStartFailureKind.RequiresHttps)
@@ -622,7 +626,7 @@ public sealed class AdminGoogleAuthService
         }
 
         var oauthCookieRaw = httpContext.Request.Cookies[AdminAuthenticationDefaults.OAuthStateCookieName];
-        ExpireCookie(httpContext, AdminAuthenticationDefaults.OAuthStateCookieName, pathBase);
+        ExpireCookie(httpContext, AdminAuthenticationDefaults.OAuthStateCookieName, pathBase, effective.TrustedControlProxies);
 
         var queryState = httpContext.Request.Query["state"].FirstOrDefault();
         var queryCode = httpContext.Request.Query["code"].FirstOrDefault();
@@ -1023,14 +1027,18 @@ public sealed class AdminGoogleAuthService
         return QueryHelpers.AddQueryString(settings.DirectAuthorizeEndpoint, query);
     }
 
-    private static void ExpireCookie(HttpContext httpContext, string cookieName, string pathBase)
+    private static void ExpireCookie(
+        HttpContext httpContext,
+        string cookieName,
+        string pathBase,
+        IEnumerable<string>? trustedControlProxies = null)
     {
         httpContext.Response.Cookies.Delete(
             cookieName,
             new CookieOptions
             {
                 HttpOnly = true,
-                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext, trustedControlProxies),
                 SameSite = SameSiteMode.Lax,
                 IsEssential = true,
                 Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
@@ -1484,7 +1492,7 @@ public sealed class AdminGoogleAuthService
                     new CookieOptions
                     {
                         HttpOnly = true,
-                        Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                        Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext, effective.TrustedControlProxies),
                         SameSite = SameSiteMode.Lax,
                         IsEssential = true,
                         Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
@@ -2625,7 +2633,8 @@ public sealed class AdminGoogleAuthService
             hostSettings?.WebPort ?? 8080,
             googleOptions.DirectAuthorizeEndpoint,
             googleOptions.DirectTokenEndpoint,
-            googleOptions.DirectJwksEndpoint);
+            googleOptions.DirectJwksEndpoint,
+            hostSettings?.TrustedControlProxies);
     }
 
     private HostSettings? LoadHostSettingsSafely()
@@ -2754,5 +2763,6 @@ public sealed class AdminGoogleAuthService
         int WebPort,
         string DirectAuthorizeEndpoint,
         string DirectTokenEndpoint,
-        string DirectJwksEndpoint);
+        string DirectJwksEndpoint,
+        IReadOnlyList<string>? TrustedControlProxies);
 }

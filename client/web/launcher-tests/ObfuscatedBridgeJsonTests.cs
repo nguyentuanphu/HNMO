@@ -11,6 +11,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Web;
 using NUnit.Framework;
 
 /// <summary>
@@ -86,6 +87,19 @@ public sealed class ObfuscatedBridgeJsonTests
             typeof(HostSettings),
             typeof(HostBrandSettings),
             typeof(HostHubLinkStatus),
+            typeof(ControlV2ErrorResponse),
+            typeof(ControlV2OperationResponse),
+            typeof(ControlV2StatusResponse),
+            typeof(ControlV2SharedHostStatus),
+            typeof(ControlV2PlayersResponse),
+            typeof(ControlV2LogsResponse),
+            typeof(ControlV2BackupsResponse),
+            typeof(ControlV2EmergencyLockRequest),
+            typeof(ControlV2UpdateRequest),
+            typeof(ControlV2RestartRequest),
+            typeof(ControlV2RestoreRequest),
+            typeof(IReadOnlyList<PairedDeviceView>),
+            typeof(List<PairedDeviceRecord>),
         };
 
         foreach (var type in requiredTypes)
@@ -293,6 +307,8 @@ public sealed class ObfuscatedBridgeJsonTests
                     await Task.Delay(1100); // the name of a backup has its time in seconds
                 }
 
+                await CheckRemoteControlAsync(http, saveDir);
+
                 Assert.That(stdout.ToString(), Does.Not.Contain("NotSupportedException"));
                 Assert.That(stderr.ToString(), Does.Not.Contain("NotSupportedException"));
             }
@@ -315,6 +331,56 @@ public sealed class ObfuscatedBridgeJsonTests
             {
             }
         }
+    }
+
+    // Pairing, the saved device file, the names of the roles and the bodies of version 2 in a release build.
+    private static async Task CheckRemoteControlAsync(HttpClient host, string saveDir)
+    {
+        static StringContent Json(string text) => new(text, Encoding.UTF8, "application/json");
+        static async Task<JsonElement> ReadAsync(HttpResponseMessage response, HttpStatusCode expected)
+        {
+            using (response)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                Assert.That(response.StatusCode, Is.EqualTo(expected), body);
+                using var doc = JsonDocument.Parse(body);
+                return doc.RootElement.Clone();
+            }
+        }
+
+        var pairing = await ReadAsync(await host.PostAsync("/api/control/pairing/start", Json("{\"role\":\"Operator\"}")), HttpStatusCode.OK);
+        using var device = new HttpClient { BaseAddress = host.BaseAddress, Timeout = host.Timeout };
+        var issued = await ReadAsync(
+            await device.PostAsync("/api/control/pairing/redeem", Json($"{{\"code\":\"{pairing.GetProperty("code").GetString()}\",\"name\":\"Office\"}}")),
+            HttpStatusCode.OK);
+        Assert.That(issued.GetProperty("role").GetString(), Is.EqualTo("Operator"));
+        using (var saved = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(saveDir, ControlOperations.PairedDevicesFileName))))
+        {
+            Assert.That(saved.RootElement[0].GetProperty("name").GetString(), Is.EqualTo("Office"));
+            Assert.That(saved.RootElement[0].GetProperty("tokenHash").GetString(), Has.Length.EqualTo(64));
+        }
+
+        device.DefaultRequestHeaders.Authorization = new("Bearer", issued.GetProperty("token").GetString());
+        var status = await ReadAsync(await device.GetAsync("/api/control/v2/status"), HttpStatusCode.OK);
+        Assert.That(status.GetProperty("mode").GetString(), Is.EqualTo("shared").Or.EqualTo("perSeason"));
+        Assert.That(status.GetProperty("realms").GetArrayLength(), Is.EqualTo(4));
+        Assert.That(status.GetProperty("realms")[3].GetProperty("displayName").GetString(), Is.EqualTo("Classic 0.97d"));
+        Assert.That(status.GetProperty("disk").GetProperty("totalBytes").GetInt64(), Is.GreaterThan(0));
+
+        var refused = await ReadAsync(await device.PostAsync("/api/control/v2/restore", Json("{\"fileName\":\"a.zip\"}")), HttpStatusCode.Forbidden);
+        Assert.That(refused.GetProperty("details").GetProperty("requiredRole").GetString(), Is.EqualTo("Administrator"));
+        Assert.That(refused.GetProperty("details").GetProperty("actualRole").GetString(), Is.EqualTo("Operator"));
+
+        // The body is read by name: with a file name it gets as far as asking for the name of the computer.
+        var unconfirmed = await ReadAsync(await host.PostAsync("/api/control/v2/restore", Json("{\"fileName\":\"a.zip\"}")), HttpStatusCode.BadRequest);
+        Assert.That(unconfirmed.GetProperty("error").GetString(), Is.EqualTo("confirmation_required"));
+        var missing = await ReadAsync(await host.PostAsync("/api/control/v2/restore", Json($"{{\"fileName\":\"a.zip\",\"confirmText\":\"{Environment.MachineName}\"}}")), HttpStatusCode.NotFound);
+        Assert.That(missing.GetProperty("error").GetString(), Is.EqualTo("backup_not_found"));
+
+        var devices = await ReadAsync(await host.GetAsync("/api/control/devices"), HttpStatusCode.OK);
+        Assert.That(devices.GetProperty("devices")[0].GetProperty("name").GetString(), Is.EqualTo("Office"));
+        var backups = await ReadAsync(await device.GetAsync("/api/control/v2/backups"), HttpStatusCode.OK);
+        Assert.That(backups.GetProperty("backups")[0].GetProperty("fileName").GetString(), Does.EndWith(".zip"));
     }
 
     private static void CopyDirectory(string sourceDir, string destDir)

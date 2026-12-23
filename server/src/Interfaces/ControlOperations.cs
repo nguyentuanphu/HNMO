@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -29,6 +30,11 @@ public static class ControlOperations
     /// commands, which read this file, were refused (HTTP 403) until the next start.
     /// </summary>
     public const string HostSetupTokenFileName = "host-setup.token";
+
+    /// <summary>
+    /// Paired management device credentials (<c>save/paired-devices.json</c>). Never included in backups or restores.
+    /// </summary>
+    public const string PairedDevicesFileName = "paired-devices.json";
 
     /// <summary>
     /// The files of the save folder that make up the server's identity: the install id (the folder code for the hub and the
@@ -53,6 +59,60 @@ public static class ControlOperations
 
     /// <summary>The restore log in the save folder (<c>save/logs/restore.log</c>): one line per restore.</summary>
     public const string RestoreLogRelativePath = "logs/restore.log";
+
+    private static readonly object BackupRestoreGate = new();
+    private static readonly AsyncLocal<bool> CurrentFlowHoldsRestoreLease = new();
+    private static int _activeBackupCount;
+    private static int _activeRestoreCount;
+
+    /// <summary>Gets a value indicating whether a coordinated backup operation is currently active.</summary>
+    public static bool IsBackupInProgress => Volatile.Read(ref _activeBackupCount) > 0;
+
+    /// <summary>Gets a value indicating whether a coordinated restore operation is currently active.</summary>
+    public static bool IsRestoreInProgress => Volatile.Read(ref _activeRestoreCount) > 0;
+
+    /// <summary>
+    /// Atomically acquires the shared backup lease when no backup or restore is currently in progress.
+    /// </summary>
+    /// <param name="lease">The lease to dispose when the backup completes.</param>
+    /// <returns><see langword="true"/> if acquired; otherwise <see langword="false"/>.</returns>
+    public static bool TryBeginBackup(out IDisposable lease)
+    {
+        lock (BackupRestoreGate)
+        {
+            if (_activeBackupCount > 0 || _activeRestoreCount > 0)
+            {
+                lease = NoOpLease.Instance;
+                return false;
+            }
+
+            _activeBackupCount++;
+            lease = new CoordinationLease(isBackup: true);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Atomically acquires the shared restore lease when no backup or restore is currently in progress.
+    /// </summary>
+    /// <param name="lease">The lease to dispose when the restore completes.</param>
+    /// <returns><see langword="true"/> if acquired; otherwise <see langword="false"/>.</returns>
+    public static bool TryBeginRestore(out IDisposable lease)
+    {
+        lock (BackupRestoreGate)
+        {
+            if (_activeBackupCount > 0 || _activeRestoreCount > 0)
+            {
+                lease = NoOpLease.Instance;
+                return false;
+            }
+
+            _activeRestoreCount++;
+            CurrentFlowHoldsRestoreLease.Value = true;
+            lease = new CoordinationLease(isBackup: false);
+            return true;
+        }
+    }
 
     /// <summary>
     /// Formats a UTC timestamp in Sydney local time (<c>yyyy-MM-dd HH:mm:ss</c>).
@@ -298,6 +358,7 @@ public static class ControlOperations
             || rel.StartsWith("bundle-extract/", StringComparison.OrdinalIgnoreCase)
             || rel.Equals("bundle-extract", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(PairedDevicesFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
@@ -618,6 +679,7 @@ public static class ControlOperations
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         var zipPath = BackupPath(fullSaveDir, backupFileName);
+        using var restoreLease = EnterRestore();
         using var zip = OpenBackupArchive(zipPath, out _, encryptionKey);
         VerifyBackupChecksums(zip, allowLegacyUnverified);
         var origin = OriginOf(fullSaveDir, zip);
@@ -1594,6 +1656,57 @@ public static class ControlOperations
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The restore itself is done; a log that can't be written doesn't undo it.
+        }
+    }
+
+    /// <summary>
+    /// Takes the restore lease unless the caller holds it already.
+    /// </summary>
+    /// <returns>The lease to dispose when the restore ends.</returns>
+    private static IDisposable EnterRestore()
+    {
+        if (CurrentFlowHoldsRestoreLease.Value)
+        {
+            return NoOpLease.Instance;
+        }
+
+        return TryBeginRestore(out var lease)
+            ? lease
+            : throw new InvalidOperationException("Cannot restore while another backup or restore operation is in progress.");
+    }
+
+    private sealed class NoOpLease : IDisposable
+    {
+        public static readonly NoOpLease Instance = new();
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class CoordinationLease(bool isBackup) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            lock (BackupRestoreGate)
+            {
+                if (isBackup)
+                {
+                    _activeBackupCount = Math.Max(0, _activeBackupCount - 1);
+                }
+                else
+                {
+                    _activeRestoreCount = Math.Max(0, _activeRestoreCount - 1);
+                    CurrentFlowHoldsRestoreLease.Value = false;
+                }
+            }
         }
     }
 

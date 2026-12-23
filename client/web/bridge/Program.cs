@@ -295,6 +295,26 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 }
 
+var managementControlPort = HNMO.Web.ControlAccessPolicy.ResolveManagementControlPort(hostSettings);
+var managementWildcardConflictWarning = false;
+if (managementControlPort > 0 && managementControlPort != launcherOptions.WebPort)
+{
+    var baseUrlsSource = builder.Configuration["Urls"]
+        ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS")
+        ?? hostSettings?.WebUrls
+        ?? $"http://127.0.0.1:{launcherOptions.WebPort}";
+    var (resolvedUrls, addedListener, wildcardWarning) = HNMO.Web.ControlAccessPolicy.ResolveManagementListenerUrls(
+        baseUrlsSource,
+        managementControlPort,
+        launcherOptions.WebPort,
+        hostSettings);
+    managementWildcardConflictWarning = wildcardWarning;
+    if (addedListener)
+    {
+        builder.WebHost.UseUrls(resolvedUrls.ToArray());
+    }
+}
+
 portalOptions.SettingsFilePath = launcherOptions.SettingsFilePath;
 portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
@@ -571,7 +591,39 @@ if (trustCloudflare)
     }
 }
 
+HNMO.Web.ControlAccessPolicy.ApplyTrustedControlProxies(forwardedHeaders, hostSettings?.TrustedControlProxies);
+
+// Capture the direct socket peer IP before UseForwardedHeaders rewrites Connection.RemoteIpAddress.
+app.Use((context, next) =>
+{
+    if (context.Connection.RemoteIpAddress is { } rawRemoteIp)
+    {
+        context.Items[HNMO.Web.ControlAccessPolicy.RawRemoteIpItemKey] = rawRemoteIp;
+    }
+
+    return next(context);
+});
 app.UseForwardedHeaders(forwardedHeaders);
+if (managementWildcardConflictWarning)
+{
+    app.Logger.LogWarning("ManagementControlPort {Port} is already bound on a wildcard address in WebUrls without a valid private ManagementAllowedPeers/TrustedControlProxies allowlist; runtime control access remains fail-closed.", managementControlPort);
+}
+
+app.Use((context, next) =>
+{
+    var liveMgmtPort = HNMO.Web.ControlAccessPolicy.ResolveManagementControlPort(LoadLiveSettings());
+    if (!HNMO.Web.ControlAccessPolicy.IsPathAllowedOnManagementListener(context, liveMgmtPort, launcherOptions.WebPort))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return context.Response.WriteAsJsonAsync(
+            HNMO.Web.ControlV2Endpoints.BuildErrorResponse(
+                "not_found",
+                "Not found on the management listener.",
+                "Không tìm thấy trên cổng quản lý."));
+    }
+
+    return next(context);
+});
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 
 // Password guessing on the website, per account (audit 2.8) + strict 64 KB bounded JSON guard before buffering/parsing:

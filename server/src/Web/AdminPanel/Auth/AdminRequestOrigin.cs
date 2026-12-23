@@ -31,11 +31,12 @@ public enum AdminGoogleStartFailureKind
 public static class AdminRequestOrigin
 {
     /// <summary>
-    /// Determines whether the request arrived over HTTPS directly or via a trusted loopback gateway with <c>X-Forwarded-Proto: https</c>.
+    /// Determines whether the request arrived over HTTPS directly or via a trusted loopback or private-link proxy with <c>X-Forwarded-Proto: https</c>.
     /// </summary>
     /// <param name="context">The HTTP context.</param>
+    /// <param name="trustedProxyEntries">Optional trusted private-link proxy IP/CIDR entries.</param>
     /// <returns><see langword="true"/> when transport is effectively HTTPS.</returns>
-    public static bool IsEffectiveHttps(HttpContext? context)
+    public static bool IsEffectiveHttps(HttpContext? context, IEnumerable<string>? trustedProxyEntries = null)
     {
         if (context is null)
         {
@@ -48,13 +49,34 @@ public static class AdminRequestOrigin
         }
 
         if (context.Connection.RemoteIpAddress is { } remote
-            && IPAddress.IsLoopback(remote)
+            && (IPAddress.IsLoopback(remote) || AdminPanelEdgeProtection.IsTrustedPrivateProxy(remote, trustedProxyEntries))
             && string.Equals(context.Request.Headers["X-Forwarded-Proto"].FirstOrDefault()?.Trim(), Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="host"/> is a valid Tailscale MagicDNS hostname (<c>*.ts.net</c>).
+    /// </summary>
+    /// <param name="host">The hostname to validate.</param>
+    /// <returns><see langword="true"/> when valid MagicDNS host.</returns>
+    public static bool IsTailscaleMagicDnsHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host) || host.Length > 253)
+        {
+            return false;
+        }
+
+        var trimmed = host.Trim().Trim('[', ']');
+        return trimmed.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase)
+            && trimmed.Length > ".ts.net".Length
+            && !trimmed.Contains('/', StringComparison.Ordinal)
+            && !trimmed.Contains('\\', StringComparison.Ordinal)
+            && !trimmed.Any(char.IsWhiteSpace)
+            && Uri.CheckHostName(trimmed) == UriHostNameType.Dns;
     }
 
     /// <summary>
@@ -84,6 +106,7 @@ public static class AdminRequestOrigin
     /// <param name="webPort">Configured <c>HostSettings.WebPort</c>.</param>
     /// <param name="origin">The resolved canonical origin when successful.</param>
     /// <param name="failure">The refusal reason when unsuccessful.</param>
+    /// <param name="trustedProxyEntries">Optional trusted private-link proxy IP/CIDR entries.</param>
     /// <returns><see langword="true"/> if the origin is valid and trusted; otherwise <see langword="false"/>.</returns>
     public static bool TryResolveCallbackOrigin(
         HttpContext context,
@@ -92,7 +115,8 @@ public static class AdminRequestOrigin
         string? openBrowserUrl,
         int webPort,
         out string origin,
-        out AdminGoogleStartFailureKind failure)
+        out AdminGoogleStartFailureKind failure,
+        IEnumerable<string>? trustedProxyEntries = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(allowedOriginEntries);
@@ -147,7 +171,7 @@ public static class AdminRequestOrigin
         }
 
         // External / proxied request must arrive over HTTPS.
-        if (!IsEffectiveHttps(context))
+        if (!IsEffectiveHttps(context, trustedProxyEntries))
         {
             failure = AdminGoogleStartFailureKind.RequiresHttps;
             return false;
@@ -159,6 +183,12 @@ public static class AdminRequestOrigin
         {
             failure = AdminGoogleStartFailureKind.OriginNotAllowed;
             return false;
+        }
+
+        if (IsTailscaleMagicDnsHost(requestHost))
+        {
+            origin = FormatOrigin(Uri.UriSchemeHttps, requestHost, requestPort == 443 ? null : requestPort);
+            return true;
         }
 
         var allowlist = BuildAllowlist(allowedOriginEntries, publicAddress, openBrowserUrl, webPort);

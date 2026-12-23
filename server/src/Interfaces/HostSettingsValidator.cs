@@ -9,6 +9,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 
 /// <summary>
 /// Provides validation for <see cref="HostSettings"/>.
@@ -65,14 +67,22 @@ public static class HostSettingsValidator
         ValidatePort(settings.AdminPort, nameof(settings.AdminPort), errors);
         ValidatePort(settings.ConnectServerPort, nameof(settings.ConnectServerPort), errors);
         ValidatePort(settings.DatabasePort, nameof(settings.DatabasePort), errors);
-
-        var ports = new[]
+        if (settings.ManagementControlPort != 0)
         {
-            (Name: nameof(settings.WebPort), Port: settings.WebPort),
-            (Name: nameof(settings.AdminPort), Port: settings.AdminPort),
-            (Name: nameof(settings.ConnectServerPort), Port: settings.ConnectServerPort),
-            (Name: nameof(settings.DatabasePort), Port: settings.DatabasePort),
+            ValidatePort(settings.ManagementControlPort, nameof(settings.ManagementControlPort), errors);
+        }
+
+        var ports = new List<(string Name, int Port)>
+        {
+            (nameof(settings.WebPort), settings.WebPort),
+            (nameof(settings.AdminPort), settings.AdminPort),
+            (nameof(settings.ConnectServerPort), settings.ConnectServerPort),
+            (nameof(settings.DatabasePort), settings.DatabasePort),
         };
+        if (settings.ManagementControlPort != 0)
+        {
+            ports.Add((nameof(settings.ManagementControlPort), settings.ManagementControlPort));
+        }
 
         var seen = new Dictionary<int, string>();
         foreach (var (name, port) in ports)
@@ -132,6 +142,8 @@ public static class HostSettingsValidator
         {
             errors.Add(T("RelayAllowedHosts must contain at least one valid host.", $"{Vi(nameof(HostSettings.RelayAllowedHosts))} phải có ít nhất một máy hợp lệ."));
         }
+
+        ValidateRelayAndProxySettings(settings, errors);
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseHost))
         {
@@ -534,6 +546,9 @@ public static class HostSettingsValidator
         [nameof(HostSettings.AdminPort)] = "Cổng trang quản trị",
         [nameof(HostSettings.ConnectServerPort)] = "Cổng Connect Server",
         [nameof(HostSettings.DatabasePort)] = "Cổng cơ sở dữ liệu",
+        [nameof(HostSettings.ManagementControlPort)] = "Cổng điều khiển quản lý",
+        [nameof(HostSettings.ManagementAllowedPeers)] = "Thiết bị quản lý được phép",
+        [nameof(HostSettings.TrustedControlProxies)] = "Proxy riêng đáng tin cậy",
         [nameof(HostSettings.PublicAddress)] = "Địa chỉ công khai",
         [nameof(HostSettings.GameAddress)] = "Địa chỉ game",
         [nameof(HostSettings.GameAddressRefreshSeconds)] = "Thời gian tra lại địa chỉ game",
@@ -569,6 +584,166 @@ public static class HostSettingsValidator
     /// <returns>The message in the UI language.</returns>
     private static string T(string english, string vietnamese) =>
         (VietnameseOverride.Value ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)) ? vietnamese : english;
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="address"/> is within the Tailscale CGNAT range (<c>100.64.0.0/10</c>).
+    /// </summary>
+    /// <param name="address">The IP address to inspect.</param>
+    /// <returns><see langword="true"/> if it is a Tailscale IPv4 address (or IPv4-mapped IPv6 equivalent).</returns>
+    public static bool IsTailscaleIpv4(IPAddress? address)
+    {
+        if (address is null)
+        {
+            return false;
+        }
+
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (address.AddressFamily != AddressFamily.InterNetwork)
+        {
+            return false;
+        }
+
+        var bytes = address.GetAddressBytes();
+        return bytes[0] == 100 && (bytes[1] & 0xC0) == 64;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="address"/> is loopback, Tailscale CGNAT, RFC 1918 private IPv4,
+    /// or IPv6 Unique Local (<c>fc00::/7</c>).
+    /// </summary>
+    /// <param name="address">The IP address to inspect.</param>
+    /// <returns><see langword="true"/> if private or loopback.</returns>
+    public static bool IsPrivateOrLoopbackAddress(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var ip = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        if (IPAddress.IsLoopback(ip) || IsTailscaleIpv4(ip))
+        {
+            return true;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            return b[0] == 10
+                || (b[0] == 172 && b[1] is >= 16 and <= 31)
+                || (b[0] == 192 && b[1] == 168);
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            var b = ip.GetAddressBytes();
+            return (b[0] & 0xFE) == 0xFC;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Parses a single IP address or CIDR entry representing a loopback, private, Tailscale CGNAT, or IPv6 ULA network.
+    /// Rejects catch-all, public, non-zero host-bit CIDRs, and IPv4-mapped IPv6 prefixes shorter than <c>/96</c>.
+    /// </summary>
+    /// <param name="raw">The raw IP or CIDR string.</param>
+    /// <param name="network">The normalized <see cref="IPNetwork"/> when valid.</param>
+    /// <returns><see langword="true"/> if valid and private/loopback; otherwise <see langword="false"/>.</returns>
+    public static bool TryParsePrivateNetwork(string? raw, out IPNetwork network)
+    {
+        network = default;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Contains('/', StringComparison.Ordinal))
+        {
+            if (!IPNetwork.TryParse(trimmed, out var parsed))
+            {
+                return false;
+            }
+
+            IPAddress baseIp;
+            int prefixLength;
+            if (parsed.BaseAddress.IsIPv4MappedToIPv6)
+            {
+                // A mapped IPv6 prefix shorter than /96 spans beyond the IPv4 space.
+                if (parsed.PrefixLength < 96)
+                {
+                    return false;
+                }
+
+                baseIp = parsed.BaseAddress.MapToIPv4();
+                prefixLength = parsed.PrefixLength - 96;
+            }
+            else
+            {
+                baseIp = parsed.BaseAddress;
+                prefixLength = parsed.PrefixLength;
+            }
+
+            var maxPrefix = baseIp.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
+            if (prefixLength <= 0 || prefixLength > maxPrefix || !IsPrivateOrLoopbackAddress(baseIp))
+            {
+                return false;
+            }
+
+            if (baseIp.AddressFamily == AddressFamily.InterNetwork && prefixLength < 8)
+            {
+                return false;
+            }
+
+            if (baseIp.AddressFamily == AddressFamily.InterNetworkV6 && prefixLength < 7)
+            {
+                return false;
+            }
+
+            network = new IPNetwork(baseIp, prefixLength);
+            return true;
+        }
+
+        if (!IPAddress.TryParse(trimmed, out var single))
+        {
+            return false;
+        }
+
+        var normalizedSingle = single.IsIPv4MappedToIPv6 ? single.MapToIPv4() : single;
+        if (!IsPrivateOrLoopbackAddress(normalizedSingle))
+        {
+            return false;
+        }
+
+        network = new IPNetwork(normalizedSingle, normalizedSingle.AddressFamily == AddressFamily.InterNetwork ? 32 : 128);
+        return true;
+    }
+
+    private static void ValidateRelayAndProxySettings(HostSettings settings, List<string> errors)
+    {
+        ValidatePrivateNetworkList(settings.ManagementAllowedPeers, nameof(HostSettings.ManagementAllowedPeers), errors);
+        ValidatePrivateNetworkList(settings.TrustedControlProxies, nameof(HostSettings.TrustedControlProxies), errors);
+    }
+
+    private static void ValidatePrivateNetworkList(IReadOnlyCollection<string>? entries, string name, List<string> errors)
+    {
+        if (entries is null || entries.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry) || !TryParsePrivateNetwork(entry, out _))
+            {
+                errors.Add(T(
+                    $"{name} entries must be valid private, loopback, Tailscale CGNAT, or IPv6 ULA IP/CIDR values.",
+                    $"Mỗi mục trong {Vi(name)} phải là địa chỉ IP/CIDR hợp lệ thuộc mạng riêng, cục bộ, Tailscale CGNAT hoặc IPv6 ULA."));
+                return;
+            }
+        }
+    }
 
     private static void ValidatePort(int port, string name, List<string> errors)
     {

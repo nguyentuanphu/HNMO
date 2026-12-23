@@ -384,6 +384,28 @@ public sealed class HostSettings
     public string AdminGoogleAllowedOrigin { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets optional explicit private-network CIDR/IP entries (for example <c>100.64.0.10/32</c>)
+    /// trusted to forward authenticated control API requests from a private-link management proxy.
+    /// Public catch-all ranges (such as <c>0.0.0.0/0</c> or <c>::/0</c>) are always rejected.
+    /// </summary>
+    public List<string> TrustedControlProxies { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets optional explicit owner/management IP addresses or CIDR ranges allowed to reach
+    /// <c>/api/control/pairing/redeem</c> and <c>/api/control/v2/*</c> directly over a private network.
+    /// When configured (non-empty), blanket Tailscale (<c>100.64.0.0/10</c>) access is disabled so players
+    /// on a shared game network cannot reach management endpoints.
+    /// </summary>
+    public List<string> ManagementAllowedPeers { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets an optional dedicated HTTP listener port for management control routes
+    /// (<c>/api/control/pairing/*</c>, <c>/api/control/devices/*</c>, and <c>/api/control/v2/*</c>).
+    /// <c>0</c> disables the separate listener (default). Can be overridden via <c>HNMO_MANAGEMENT_PORT</c>.
+    /// </summary>
+    public int ManagementControlPort { get; set; }
+
+    /// <summary>
     /// Gets or sets the unified host brand shared across Season 6.3, Season 9, Arena, Classic 0.97d, AdminPanel, Website, Web Game, Launcher, and Host Window.
     /// </summary>
     public HostBrandSettings Brand { get; set; } = new();
