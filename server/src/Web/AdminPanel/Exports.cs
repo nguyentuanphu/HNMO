@@ -37,7 +37,7 @@ public static class Exports
         ? Web.Map.Exports.Stylesheets.Concat(AdminPanelStylesheets).ToImmutableList()
         : Web.Shared.Exports.Stylesheets.Concat(AdminPanelStylesheets).ToImmutableList();
 
-    private static IEnumerable<string> AdminPanelScripts => [];
+    private static IEnumerable<string> AdminPanelScripts => ["_content/HNMO.Web.AdminPanel/js/phone-tables.js"];
 
     private static IEnumerable<string> AdminPanelStylesheets => [];
 }

@@ -141,9 +141,15 @@ label > details.info-popup > div {
   .edit-row__text { flex-basis: 55%; }
   .edit-row__picture:empty { display: none; }
   .edit-row__buttons { margin-left: auto; }
-  .stack-table thead { display: none; }
-  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
-  .stack-table tr { padding: .5rem 0; border-bottom: 1px solid var(--omu-border); }
-  .stack-table td { padding: .2rem .5rem; border: 0; overflow-wrap: anywhere; }
-  .stack-table td[data-label]::before { content: attr(data-label); display: block; font-size: .8rem; color: var(--omu-text-muted); }
+  .stack-table > thead { display: none; }
+  .stack-table, .stack-table > tbody, .stack-table > tbody > tr, .stack-table > tbody > tr > td, .stack-table > tbody > tr > th { display: block; width: 100% !important; max-width: none !important; min-width: 0 !important; }
+  .stack-table > tbody > tr { padding: .5rem 0; border-bottom: 1px solid var(--omu-border); }
+  .stack-table > tbody > tr > td, .stack-table > tbody > tr > th { padding: .2rem .5rem; border: 0; text-align: start !important; white-space: normal !important; overflow-wrap: anywhere; }
+  .stack-table > tbody > tr > td:empty { display: none; }
+  .stack-table > tbody > tr > [data-label]:not([data-label=""])::before { content: attr(data-label); display: block; font-size: .8rem; font-weight: 400; color: var(--omu-text-muted); }
+  .stack-table > tbody > tr > td > input:not([type=checkbox]):not([type=radio]), .stack-table > tbody > tr > td > select, .stack-table > tbody > tr > td > textarea { width: 100% !important; max-width: none !important; }
+  /* A header which sorts or filters stays, as one line of buttons. */
+  .stack-table--sorts > thead { display: block; }
+  .stack-table--sorts > thead > tr { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+  .stack-table--sorts > thead > tr > th { width: auto !important; padding: .25rem .5rem; border: 0; }
 }
