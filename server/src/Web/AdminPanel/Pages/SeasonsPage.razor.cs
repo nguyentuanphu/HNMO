@@ -299,14 +299,6 @@ public partial class SeasonsPage : IDisposable
 
         this._errors.Clear();
         this._statusMessage = null;
-
-        // Only the switches are from this page: everything else may have been changed elsewhere while it was open.
-        var settings = this.SettingsService.Load();
-        settings.SeasonSixEnabled = this._settings.SeasonSixEnabled;
-        settings.SeasonNineEnabled = this._settings.SeasonNineEnabled;
-        settings.ArenaEnabled = this._settings.ArenaEnabled;
-        settings.ClassicEnabled = this._settings.ClassicEnabled;
-        this._settings = settings;
         if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
         {
             this._errors.Add(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"

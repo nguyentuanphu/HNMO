@@ -39,6 +39,7 @@ public class OpenPageKeepsPortForwardingTests
         this._saved = null;
         var service = new Mock<IHostSettingsService>();
         service.Setup(s => s.Load()).Returns(() => this._file);
+        service.Setup(s => s.LoadToSave()).Returns(() => this._file);
         service.Setup(s => s.SettingsFilePath).Returns("save/hnmo-settings.json");
         service.Setup(s => s.IsHubAccountLinked()).Returns(true);
         service.Setup(s => s.Validate(It.IsAny<HostSettings>(), It.IsAny<IReadOnlySet<int>?>())).Returns([]);
