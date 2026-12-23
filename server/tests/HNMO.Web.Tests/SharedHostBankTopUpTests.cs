@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.Interfaces;
@@ -225,6 +226,38 @@ public sealed class SharedHostBankTopUpTests
         Assert.That(result, Is.EqualTo(BankTopUpResult.Credited));
         Assert.That(await this.GrantedCoinsAsync().ConfigureAwait(false), Is.EqualTo(500));
         Assert.That(BankTopUpOutbox.For(HnmoStateOwnership.PaidTopUpsSection, seasonSix ? "s6" : "arena", this._shared).Select(p => p.AmountVnd), Is.EqualTo(new[] { 50_000L }));
+    }
+
+    /// <summary>A transfer without a code is paid at once when only one season is on; the activity log says who chose it.</summary>
+    /// <param name="seasonNine">Whether Season 9 is the only one, or Classic.</param>
+    /// <param name="parked">Whether the transfer waited for the host first, because of an unknown name.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    public async Task TransferWithoutACodeCountsForTheOnlySeasonAsync(bool seasonNine, bool parked)
+    {
+        var start = DateTime.UtcNow;
+        var service = this.Service(new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = seasonNine, ArenaEnabled = false, ClassicEnabled = !seasonNine });
+        var transfer = new BankTransfer("casso", "9", "FT9", 50_000, parked ? "HNMO nobody" : "HNMO buyer", "0123456789", "VND");
+        var result = await service.CreditAsync(transfer, this._config).ConfigureAwait(false);
+        if (parked)
+        {
+            Assert.That(result, Is.EqualTo(BankTopUpResult.AccountNotFound));
+            result = await service.ResolveParkedAsync(service.Pending.Parked().Single().Id, "buyer", this._config, "host").ConfigureAwait(false);
+        }
+
+        var season = seasonNine ? "s9" : "classic";
+        Assert.That(result, Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this.GrantedCoinsAsync().ConfigureAwait(false), Is.EqualTo(500));
+        Assert.That(
+            ActivityLogStore.Open().QueryRecent(start, 50).Where(e => e.Account == "buyer").Select(e => e.Details),
+            Has.One.Contains($"HNMO chose {season} by itself"));
+        Assert.That(await service.CreditAsync(transfer with { Message = "HNMO buyer" }, this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That(await this.GrantedCoinsAsync().ConfigureAwait(false), Is.EqualTo(500));
+        Assert.That(BankTopUpOutbox.For(HnmoStateOwnership.PaidTopUpsSection, season, this._shared).Select(p => p.AmountVnd), Is.EqualTo(new[] { 50_000L }));
+        Assert.That(BankTopUpOutbox.For(HnmoStateOwnership.PaidTopUpsSection, "s6", this._shared), Is.Empty);
     }
 
     /// <summary>A page which names no season: the only one which is on, else the host picks it.</summary>

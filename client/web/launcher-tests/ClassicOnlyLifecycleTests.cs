@@ -720,8 +720,8 @@ public sealed class ClassicOnlyLifecycleTests
 
     private static string LocateFakeRealmHostBuildDir()
     {
-        var assemblyDir = AppContext.BaseDirectory;
-        var current = new DirectoryInfo(assemblyDir);
+        var program = OperatingSystem.IsWindows() ? "FakeRealmHost.exe" : "FakeRealmHost";
+        var current = new DirectoryInfo(AppContext.BaseDirectory);
         while (current is not null)
         {
             var candidate = Path.Combine(current.FullName, "FakeRealmHost");
@@ -729,7 +729,11 @@ public sealed class ClassicOnlyLifecycleTests
             {
                 foreach (var dll in Directory.GetFiles(candidate, "FakeRealmHost.dll", SearchOption.AllDirectories))
                 {
-                    return Path.GetDirectoryName(dll)!;
+                    // The obj folder has the library too, but not the program.
+                    if (File.Exists(Path.Combine(Path.GetDirectoryName(dll)!, program)))
+                    {
+                        return Path.GetDirectoryName(dll)!;
+                    }
                 }
             }
 
