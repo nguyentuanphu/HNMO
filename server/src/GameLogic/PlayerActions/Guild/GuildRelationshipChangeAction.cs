@@ -102,10 +102,10 @@ public class GuildRelationshipChangeAction
             }
         }
 
-        if (targetPlayer.PendingAllianceRequest.Player is { IsConnected: true, GuildStatus: not null })
+        if (IsAskedForAnAnswer(targetPlayer))
         {
             // The guild master is still asked about another request, whose answer would count for this one then.
-            // A request of a player who left the game or its guild is void, so it is replaced.
+            // A request which is void or waits for too long is replaced.
             await player.InvokeViewPlugInAsync<IGuildRelationshipChangeResultPlugIn>(p => p.ShowResultAsync(relationshipType, requestType, GuildRelationshipChangeResultType.RequestCancelled, targetPlayerId)).ConfigureAwait(false);
             return;
         }
@@ -122,6 +122,7 @@ public class GuildRelationshipChangeAction
 
         // Store the pending request on the target player and ask for consent
         targetPlayer.PendingAllianceRequest = (player, relationshipType, requestType);
+        targetPlayer.PendingAllianceRequestDetails = (DateTime.UtcNow, player.GetId(targetPlayer));
         await targetPlayer.InvokeViewPlugInAsync<IShowGuildRelationshipRequestPlugIn>(p => p.ShowRequestAsync(
             player,
             relationshipType,
@@ -165,13 +166,20 @@ public class GuildRelationshipChangeAction
     /// Processes the response from the target guild master to an alliance request.
     /// </summary>
     /// <param name="player">The target guild master who is responding.</param>
+    /// <param name="requesterId">The id of the player whose request is answered.</param>
     /// <param name="relationshipType">The type of relationship change (Alliance or Hostility).</param>
     /// <param name="requestType">The type of request (Join or Leave).</param>
     /// <param name="accepted">Whether the relationship change was accepted.</param>
-    public async ValueTask ProcessResponseAsync(Player player, GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType, bool accepted)
+    public async ValueTask ProcessResponseAsync(Player player, ushort requesterId, GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType, bool accepted)
     {
         var pending = player.PendingAllianceRequest;
         var (requester, pendingRelationshipType, pendingRequestType) = pending;
+        if (requester is not null && player.PendingAllianceRequestDetails.RequesterId != requesterId)
+        {
+            // A late answer to a request which was replaced in the meantime. It must not count for the current one.
+            return;
+        }
+
         player.PendingAllianceRequest = default;
         if (pendingRelationshipType != relationshipType || pendingRequestType != requestType)
         {
@@ -216,9 +224,17 @@ public class GuildRelationshipChangeAction
         await player.InvokeViewPlugInAsync<IGuildRelationshipChangeResultPlugIn>(p => p.ShowResultAsync(relationshipType, requestType, res, guildMasterId)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Determines whether the player is still asked about a request. It is void when the requester left the game or its
+    /// guild, and it doesn't keep the player busy for longer than <see cref="GuildRequestAction.AnswerTimeLimit"/>.
+    /// </summary>
+    private static bool IsAskedForAnAnswer(Player player)
+        => player.PendingAllianceRequest.Player is { IsConnected: true, GuildStatus: not null }
+            && DateTime.UtcNow - player.PendingAllianceRequestDetails.AskedAt < GuildRequestAction.AnswerTimeLimit;
+
     private async ValueTask<(bool Success, GuildData? GuildData)> CommonChecksAsync(Player player, ushort? targetPlayerId, GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType)
     {
-        if (player.PendingAllianceRequest != default)
+        if (IsAskedForAnAnswer(player))
         {
             // There is already a pending request, so we cannot process another one at the moment. This can happen with multiple requests from different players.
             await player.InvokeViewPlugInAsync<IGuildRelationshipChangeResultPlugIn>(p => p.ShowResultAsync(relationshipType, requestType, GuildRelationshipChangeResultType.RequestCancelled, targetPlayerId)).ConfigureAwait(false);

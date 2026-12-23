@@ -16,13 +16,20 @@ public class GuildRequestAnswerAction
     /// Answers the request.
     /// </summary>
     /// <param name="player">The player.</param>
+    /// <param name="requesterId">The id of the player whose request is answered.</param>
     /// <param name="accept">If set to <c>true</c>, the membership has been accepted. Otherwise, not.</param>
-    public async ValueTask AnswerRequestAsync(Player player, bool accept)
+    public async ValueTask AnswerRequestAsync(Player player, ushort requesterId, bool accept)
     {
         using var loggerScope = player.Logger.BeginScope(this.GetType());
         var guildServer = (player.GameContext as IGameServerContext)?.GuildServer;
         if (guildServer is null)
         {
+            return;
+        }
+
+        if (player.LastGuildRequester is not null && player.LastGuildRequestDetails.RequesterId != requesterId)
+        {
+            // A late answer to a request which was replaced in the meantime. It must not count for the current one.
             return;
         }
 

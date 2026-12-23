@@ -174,7 +174,7 @@ public class GuildActionTest : GuildTestBase
         await new GuildRequestAction().RequestGuildAsync(this._player, this._guildMasterPlayer.Id).ConfigureAwait(false);
         Assert.That(await this._player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True, "test setup");
 
-        await new GuildRequestAnswerAction().AnswerRequestAsync(this._guildMasterPlayer, true).ConfigureAwait(false);
+        await new GuildRequestAnswerAction().AnswerRequestAsync(this._guildMasterPlayer, this._guildMasterPlayer.LastGuildRequestDetails.RequesterId, true).ConfigureAwait(false);
 
         Assert.That(this._player.GuildStatus, Is.Null);
         Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildJoinResponsePlugIn>()!).Verify(g => g!.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.Accepted), Times.Never);
@@ -261,7 +261,7 @@ public class GuildActionTest : GuildTestBase
             return;
         }
 
-        await action.ProcessResponseAsync(this._guildMasterPlayer, ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Join, true).ConfigureAwait(false);
+        await action.ProcessResponseAsync(this._guildMasterPlayer, this._player.Id, ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Join, true).ConfigureAwait(false);
         expectedGuildIds.Add(masterGuildId);
         Assert.That(
             (await this.GuildServer.GetAllianceGuildsAsync(memberGuildId).ConfigureAwait(false)).Select(guild => guild.Id),
@@ -283,6 +283,7 @@ public class GuildActionTest : GuildTestBase
         firstRequester.GuildStatus = new GuildMemberStatus(4711, GuildPosition.GuildMaster);
         var firstRequest = ((Player?)firstRequester, ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Join);
         this._guildMasterPlayer.PendingAllianceRequest = firstRequest;
+        this._guildMasterPlayer.PendingAllianceRequestDetails = (DateTime.UtcNow, firstRequester.Id);
 
         await new GuildRelationshipChangeAction().RequestAsync(this._player, this._guildMasterPlayer.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join).ConfigureAwait(false);
 
@@ -316,6 +317,68 @@ public class GuildActionTest : GuildTestBase
         await new GuildRelationshipChangeAction().RequestAsync(this._player, this._guildMasterPlayer.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join).ConfigureAwait(false);
 
         Assert.That(this._guildMasterPlayer.PendingAllianceRequest, Is.EqualTo(((Player?)this._player, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join)));
+    }
+
+    /// <summary>
+    /// A guild master who doesn't answer a join request is asked about the next one after a while. The late answer to
+    /// the first request then doesn't count for the second one.
+    /// </summary>
+    [Test]
+    public async ValueTask UnansweredJoinRequestIsReplacedAfterAWhileAsync()
+    {
+        var firstRequester = await this.CreateOtherRequesterAsync().ConfigureAwait(false);
+        var requestAction = new GuildRequestAction();
+        var answerAction = new GuildRequestAnswerAction();
+        await requestAction.RequestGuildAsync(firstRequester, this._guildMasterPlayer.Id).ConfigureAwait(false);
+
+        await requestAction.RequestGuildAsync(this._player, this._guildMasterPlayer.Id).ConfigureAwait(false);
+        Assert.That(this._guildMasterPlayer.LastGuildRequester, Is.SameAs(firstRequester), "still time to answer");
+
+        this._guildMasterPlayer.LastGuildRequestDetails = (DateTime.UtcNow - GuildRequestAction.AnswerTimeLimit, firstRequester.Id);
+        await requestAction.RequestGuildAsync(this._player, this._guildMasterPlayer.Id).ConfigureAwait(false);
+        Assert.That(this._guildMasterPlayer.LastGuildRequester, Is.SameAs(this._player));
+
+        await answerAction.AnswerRequestAsync(this._guildMasterPlayer, firstRequester.Id, true).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._guildMasterPlayer.LastGuildRequester, Is.SameAs(this._player));
+            Assert.That(this._player.GuildStatus, Is.Null);
+            Assert.That(firstRequester.GuildStatus, Is.Null);
+        });
+
+        await answerAction.AnswerRequestAsync(this._guildMasterPlayer, this._player.Id, true).ConfigureAwait(false);
+        Assert.That(this._player.GuildStatus, Is.Not.Null);
+    }
+
+    /// <summary>
+    /// The same for requests about alliances and hostilities. The guild master can also send own requests again.
+    /// </summary>
+    [Test]
+    public async ValueTask UnansweredRelationshipRequestIsReplacedAfterAWhileAsync()
+    {
+        var memberGuildId = await this.CreateSecondGuildForPlayerAsync().ConfigureAwait(false);
+        var masterGuildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        this._guildMasterPlayer.GuildStatus = new GuildMemberStatus(masterGuildId, GuildPosition.GuildMaster);
+        this._player.GuildStatus = new GuildMemberStatus(memberGuildId, GuildPosition.GuildMaster);
+        var firstRequester = await this.CreateOtherRequesterAsync().ConfigureAwait(false);
+        firstRequester.GuildStatus = new GuildMemberStatus(4711, GuildPosition.GuildMaster);
+        this._guildMasterPlayer.PendingAllianceRequest = (firstRequester, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join);
+        this._guildMasterPlayer.PendingAllianceRequestDetails = (DateTime.UtcNow - GuildRequestAction.AnswerTimeLimit, firstRequester.Id);
+        var action = new GuildRelationshipChangeAction();
+
+        await action.RequestAsync(this._guildMasterPlayer, this._player.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join).ConfigureAwait(false);
+        Assert.That(this._player.PendingAllianceRequest.Player, Is.SameAs(this._guildMasterPlayer));
+        this._player.PendingAllianceRequest = default;
+
+        await action.RequestAsync(this._player, this._guildMasterPlayer.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join).ConfigureAwait(false);
+        Assert.That(this._guildMasterPlayer.PendingAllianceRequest.Player, Is.SameAs(this._player));
+
+        await action.ProcessResponseAsync(this._guildMasterPlayer, firstRequester.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join, true).ConfigureAwait(false);
+        Assert.That(this._guildMasterPlayer.PendingAllianceRequest.Player, Is.SameAs(this._player));
+        Assert.That((await this.GuildServer.GetGuildAsync(masterGuildId).ConfigureAwait(false))!.Hostility, Is.Null);
+
+        await action.ProcessResponseAsync(this._guildMasterPlayer, this._player.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join, true).ConfigureAwait(false);
+        Assert.That((await this.GuildServer.GetGuildAsync(masterGuildId).ConfigureAwait(false))!.Hostility?.Name, Is.EqualTo("SecondGuild"));
     }
 
     /// <summary>
@@ -358,7 +421,7 @@ public class GuildActionTest : GuildTestBase
             this._player.GuildStatus = new GuildMemberStatus(4711, GuildPosition.NormalMember);
         }
 
-        await new GuildRequestAnswerAction().AnswerRequestAsync(this._guildMasterPlayer, true).ConfigureAwait(false);
+        await new GuildRequestAnswerAction().AnswerRequestAsync(this._guildMasterPlayer, this._guildMasterPlayer.LastGuildRequestDetails.RequesterId, true).ConfigureAwait(false);
 
         Assert.That(this._guildMasterPlayer.LastGuildRequester, Is.Null);
     }
@@ -383,6 +446,17 @@ public class GuildActionTest : GuildTestBase
             Is.EquivalentTo(new[] { masterGuildId, memberGuildId }));
     }
 
+    private async ValueTask<Player> CreateOtherRequesterAsync()
+    {
+        var requester = await PlayerTestHelper.CreatePlayerAsync(this._guildMasterPlayer.GameContext).ConfigureAwait(false);
+        await this._player.CurrentMap!.AddAsync(requester).ConfigureAwait(false);
+        requester.SelectedCharacter!.Name = "Other";
+        requester.SelectedCharacter.Id = Guid.NewGuid();
+        requester.Attributes![Stats.Level] = 20;
+        Assert.That(requester.Id, Is.Not.EqualTo(this._player.Id));
+        return requester;
+    }
+
     private async ValueTask<uint> CreateSecondGuildForPlayerAsync()
     {
         const string secondGuildName = "SecondGuild";
@@ -399,7 +473,7 @@ public class GuildActionTest : GuildTestBase
         var guildRequestAction = new GuildRequestAction();
         await guildRequestAction.RequestGuildAsync(this._player, this._guildMasterPlayer.Id).ConfigureAwait(false);
         var guildResponseAction = new GuildRequestAnswerAction();
-        await guildResponseAction.AnswerRequestAsync(this._guildMasterPlayer, acceptRequest).ConfigureAwait(false);
+        await guildResponseAction.AnswerRequestAsync(this._guildMasterPlayer, this._guildMasterPlayer.LastGuildRequestDetails.RequesterId, acceptRequest).ConfigureAwait(false);
     }
 
     /// <summary>

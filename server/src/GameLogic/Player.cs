@@ -426,9 +426,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public Player? LastGuildRequester { get; set; }
 
     /// <summary>
+    /// Gets or sets when <see cref="LastGuildRequester"/> asked (UTC), and the id under which this player saw it. The id
+    /// of a player changes with the map, but the answer still names the old one.
+    /// </summary>
+    public (DateTime AskedAt, ushort RequesterId) LastGuildRequestDetails { get; set; }
+
+    /// <summary>
     /// Gets or sets the player who sent a pending alliance request to this player.
     /// </summary>
     public (Player? Player, GuildRelationshipType RelationshipType, GuildRelationshipRequestType RequestType) PendingAllianceRequest { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the player of <see cref="PendingAllianceRequest"/> asked (UTC), and the id under which this player saw it.
+    /// </summary>
+    public (DateTime AskedAt, ushort RequesterId) PendingAllianceRequestDetails { get; set; }
 
     /// <summary>
     /// Gets or sets the guild war context.
