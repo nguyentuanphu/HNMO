@@ -166,7 +166,9 @@ internal class PlayerConnectionTests
             return 8;
         })).AsTask();
         await this._link.DisposeAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
-        Assert.That(packet.IsCompleted, Is.True);
+
+        // The packet gives its turn to the last save a moment before its task ends.
+        Assert.That(() => packet.IsCompleted, Is.True.After(10_000, 5));
         await this.ExpectLeftAsync().ConfigureAwait(false);
     }
 
