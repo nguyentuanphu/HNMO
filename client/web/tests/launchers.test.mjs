@@ -440,7 +440,7 @@ kill() {
       cwd: root,
       encoding: 'utf8',
       env: childEnv,
-      timeout: 60000,
+      timeout: 120000,
     });
 
     const pidState = {};
