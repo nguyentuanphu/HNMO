@@ -4642,7 +4642,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// shuts down). <see cref="StopAsync"/> alone is too late: before it, the web server waits until every open game page
     /// is closed, and the players only leave when their season ends. That used up all the time a service gets.
     /// </summary>
-    internal void StopWhenTheHostStops()
+    private void StopWhenTheHostStops()
         => lifetime.ApplicationStopping.Register(() => _ = Task.Run(() => this.StopAsync(CancellationToken.None)));
 
     public async Task StopAsync(CancellationToken cancellationToken)

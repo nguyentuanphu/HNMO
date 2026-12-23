@@ -34,8 +34,8 @@ public class GameLauncherShutdownTests
         using var stopping = new CancellationTokenSource();
         await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
             s6Enabled: true, s9Enabled: false, arenaEnabled: false, classicEnabled: true, lifetime: new StoppingLifetime(stopping.Token)).ConfigureAwait(false);
-        env.Launcher.StopWhenTheHostStops();
-        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        await env.Launcher.StartAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(() => env.Launcher.IsRealmRunningForTest("s6") && env.Launcher.IsRealmRunningForTest("classic") && !env.Launcher.IsLaunching, Is.True.After(60_000, 100));
 
         await stopping.CancelAsync().ConfigureAwait(false);
 
