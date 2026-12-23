@@ -30,7 +30,7 @@ public sealed class UpnpPortForwardingServiceTests
     public async Task MissingBridgeEnvReturnsLauncherUnavailableAsync()
     {
         var service = new UpnpPortForwardingService(
-            httpContextAccessor: null,
+            CreateHostAccessor(),
             handlerFactory: () => new StubHandler((_, _) => throw new AssertionException("Should not call HTTP")),
             envReader: _ => null);
 
@@ -56,7 +56,7 @@ public sealed class UpnpPortForwardingServiceTests
             ["HNMO_HOST_SETUP_TOKEN"] = "test-token",
         };
         var service = new UpnpPortForwardingService(
-            httpContextAccessor: null,
+            CreateHostAccessor(),
             handlerFactory: () => new StubHandler((_, _) => throw new HttpRequestException("Connection refused")),
             envReader: key => env.TryGetValue(key, out var val) ? val : null);
 
@@ -86,13 +86,67 @@ public sealed class UpnpPortForwardingServiceTests
             handlerFactory: () => new StubHandler((_, _) => throw new AssertionException("Should not call Bridge for non-host request")),
             envReader: key => env.TryGetValue(key, out var val) ? val : null);
 
+        var statusResult = await service.GetStatusAsync();
+        var portsResult = await service.ResolveEligiblePortsAsync();
         var applyResult = await service.ApplyAsync(new UpnpApplyOptions(true, AcknowledgeIpExposure: true));
         var refreshResult = await service.RefreshAsync();
         var clearResult = await service.ClearMappingsAsync();
 
+        Assert.That(statusResult.ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
+        Assert.That(portsResult, Is.Empty);
         Assert.That(applyResult.ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
         Assert.That(refreshResult.ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
         Assert.That(clearResult.ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
+    }
+
+    /// <summary>Missing HttpContext fails closed with upnpHostOnly / empty port list before making any Bridge call.</summary>
+    [Test]
+    public async Task NullHttpContextFailsClosedWithHostOnlyAsync()
+    {
+        var env = new Dictionary<string, string?>
+        {
+            [HostSettingsStore.LauncherWebPortVariableName] = "8080",
+            ["HNMO_HOST_SETUP_TOKEN"] = "test-token",
+        };
+        using var serviceFromNullAccessor = new UpnpPortForwardingService(
+            httpContextAccessor: null,
+            handlerFactory: () => new StubHandler((_, _) => throw new AssertionException("Should not call Bridge when accessor is null")),
+            envReader: key => env.TryGetValue(key, out var val) ? val : null);
+        using var serviceFromNullContext = new UpnpPortForwardingService(
+            new HttpContextAccessor { HttpContext = null },
+            handlerFactory: () => new StubHandler((_, _) => throw new AssertionException("Should not call Bridge when HttpContext is null")),
+            envReader: key => env.TryGetValue(key, out var val) ? val : null);
+
+        foreach (var service in new[] { serviceFromNullAccessor, serviceFromNullContext })
+        {
+            Assert.That((await service.GetStatusAsync()).ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
+            Assert.That(await service.ResolveEligiblePortsAsync(), Is.Empty);
+            Assert.That((await service.ApplyAsync(new UpnpApplyOptions(true, AcknowledgeIpExposure: true))).ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
+            Assert.That((await service.RefreshAsync()).ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
+            Assert.That((await service.ClearMappingsAsync()).ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
+        }
+    }
+
+    /// <summary>Caller cancellation is rethrown rather than converted into upnpLauncherUnavailable.</summary>
+    [Test]
+    public void CallerCancellationIsRethrown()
+    {
+        var env = new Dictionary<string, string?>
+        {
+            [HostSettingsStore.LauncherWebPortVariableName] = "18080",
+            ["HNMO_HOST_SETUP_TOKEN"] = "test-token",
+        };
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        using var service = new UpnpPortForwardingService(
+            CreateHostAccessor(),
+            handlerFactory: () => new StubHandler((_, ct) => Task.FromCanceled<HttpResponseMessage>(ct)),
+            envReader: key => env.TryGetValue(key, out var val) ? val : null);
+
+        Assert.ThrowsAsync<TaskCanceledException>(async () => await service.GetStatusAsync(cts.Token));
+        Assert.ThrowsAsync<TaskCanceledException>(async () => await service.ResolveEligiblePortsAsync(cts.Token));
+        Assert.ThrowsAsync<TaskCanceledException>(async () => await service.ApplyAsync(new UpnpApplyOptions(true, AcknowledgeIpExposure: true), cts.Token));
+        Assert.ThrowsAsync<TaskCanceledException>(async () => await service.RefreshAsync(cts.Token));
     }
 
     /// <summary>Verifies loopback URL, X-HNMO-Host-Token header, and JSON round-trip across all service methods.</summary>
@@ -127,8 +181,8 @@ public sealed class UpnpPortForwardingServiceTests
             new(18080, 18080, "TCP", "Web", null, "HNMO Web"),
         };
 
-        var service = new UpnpPortForwardingService(
-            httpContextAccessor: null,
+        using var service = new UpnpPortForwardingService(
+            CreateHostAccessor(),
             handlerFactory: () => new StubHandler((req, _) =>
             {
                 Assert.That(req.RequestUri!.Host, Is.EqualTo("127.0.0.1"));
@@ -173,6 +227,14 @@ public sealed class UpnpPortForwardingServiceTests
             "POST /api/control/upnp/refresh",
             "POST /api/control/upnp/clear",
         }));
+    }
+
+    private static IHttpContextAccessor CreateHostAccessor()
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Connection.RemoteIpAddress = IPAddress.Loopback;
+        ctx.Request.Host = new HostString("localhost", 8095);
+        return new HttpContextAccessor { HttpContext = ctx };
     }
 
     private sealed class StubHandler : HttpMessageHandler

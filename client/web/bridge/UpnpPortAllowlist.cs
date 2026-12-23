@@ -67,14 +67,12 @@ internal static class UpnpPortAllowlist
             refused.Add(context.Settings.DatabasePort);
         }
 
-        if (IsValidPort(context.Settings.AdminPort))
+        var adminBasePort = IsValidPort(context.Settings.AdminPort) ? context.Settings.AdminPort : 8095;
+        foreach (var adminPort in RelayPorts.AdminPortsFor(adminBasePort))
         {
-            foreach (var adminPort in RelayPorts.AdminPortsFor(context.Settings.AdminPort))
+            if (IsValidPort(adminPort))
             {
-                if (IsValidPort(adminPort))
-                {
-                    refused.Add(adminPort);
-                }
+                refused.Add(adminPort);
             }
         }
 
@@ -84,11 +82,16 @@ internal static class UpnpPortAllowlist
             refused.Add(ap);
         }
 
-        foreach (var snapshot in context.Snapshots)
+        foreach (var snapshot in context.Snapshots ?? [])
         {
+            if (snapshot?.Endpoints is null)
+            {
+                continue;
+            }
+
             foreach (var ep in snapshot.Endpoints)
             {
-                if (ep.BridgePort is { } bridgePort && IsValidPort(bridgePort))
+                if (ep?.BridgePort is { } bridgePort && IsValidPort(bridgePort))
                 {
                     refused.Add(bridgePort);
                 }
@@ -124,7 +127,7 @@ internal static class UpnpPortAllowlist
         var refused = BuildRefusedPorts(context);
         var nowUtc = (context.UtcNow ?? DateTimeOffset.UtcNow).UtcDateTime;
         var results = new List<UpnpPortMappingRequest>();
-        var seen = new HashSet<(int InternalPort, int ExternalPort, string Protocol)>();
+        var seen = new HashSet<(int ExternalPort, string Protocol)>();
 
         void TryAdd(UpnpPortMappingRequest candidate)
         {
@@ -143,7 +146,7 @@ internal static class UpnpPortAllowlist
                 return;
             }
 
-            if (seen.Add((candidate.InternalPort, candidate.ExternalPort, candidate.Protocol)))
+            if (seen.Add((candidate.ExternalPort, candidate.Protocol)))
             {
                 results.Add(candidate);
             }
@@ -162,8 +165,8 @@ internal static class UpnpPortAllowlist
 
         if (context.IncludeGamePorts)
         {
-            var freshByRealm = context.Snapshots
-                .Where(s => s is not null && nowUtc - s.FetchedUtc <= RealmEndpointCatalog.MaximumAge)
+            var freshByRealm = (context.Snapshots ?? [])
+                .Where(s => s is not null && !string.IsNullOrWhiteSpace(s.Realm) && nowUtc - s.FetchedUtc <= RealmEndpointCatalog.MaximumAge)
                 .GroupBy(s => s.Realm, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.FetchedUtc).First(), StringComparer.OrdinalIgnoreCase);
 
@@ -174,14 +177,17 @@ internal static class UpnpPortAllowlist
                     continue;
                 }
 
-                if (!freshByRealm.TryGetValue(realm, out var snapshot))
+                if (!freshByRealm.TryGetValue(realm, out var snapshot) || snapshot.Endpoints is null)
                 {
                     continue;
                 }
 
                 foreach (var endpoint in snapshot.Endpoints)
                 {
-                    if (string.IsNullOrWhiteSpace(endpoint.Role)
+                    if (endpoint is null
+                        || !string.Equals(endpoint.PrimaryState, "Listening", StringComparison.Ordinal)
+                        || endpoint.AdvertisedPort < 0
+                        || string.IsNullOrWhiteSpace(endpoint.Role)
                         || !AllowedGameRoles.TryGetValue(endpoint.Role.Trim(), out var canonicalRole))
                     {
                         continue;
@@ -234,7 +240,7 @@ internal static class UpnpPortAllowlist
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 
-        if (!string.Equals(request.Protocol, TcpProtocol, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(request.Protocol, TcpProtocol, StringComparison.Ordinal))
         {
             errorCode = UpnpErrorCodes.InvalidPortRefused;
             errorDetail = $"Protocol '{request.Protocol}' is refused; only TCP is allowed.";

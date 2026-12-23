@@ -19,7 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 /// AdminPanel-side <see cref="IUpnpPortForwardingService"/> client that delegates UPnP / NAT-PMP / PCP
 /// operations to the Bridge loopback endpoints (<c>/api/control/upnp/*</c>).
 /// </summary>
-public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
+public sealed class UpnpPortForwardingService : IUpnpPortForwardingService, IDisposable
 {
     private const string HostSetupTokenEnvVar = "HNMO_HOST_SETUP_TOKEN";
     private const string LauncherUnavailableMessageEn = "Launcher control service is unavailable. Ensure the HNMO launcher is running on this computer.";
@@ -27,12 +27,13 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
     private const string HostOnlyMessageEn = "UPnP / NAT-PMP settings can only be changed directly on the host computer.";
     private const string HostOnlyMessageVi = "Chỉ có thể thay đổi cài đặt UPnP / NAT-PMP trực tiếp trên máy chủ.";
 
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IHttpContextAccessor? _httpContextAccessor;
     private readonly Func<HttpMessageHandler>? _handlerFactory;
     private readonly Func<string, string?> _envReader;
+    private readonly Lazy<HttpClient> _httpClient;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="UpnpPortForwardingService"/> class.
@@ -58,11 +59,17 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
         this._httpContextAccessor = httpContextAccessor;
         this._handlerFactory = handlerFactory;
         this._envReader = envReader ?? Environment.GetEnvironmentVariable;
+        this._httpClient = new Lazy<HttpClient>(this.CreateHttpClient, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <inheritdoc />
     public async Task<UpnpStatusSnapshot> GetStatusAsync(CancellationToken cancellationToken = default)
     {
+        if (this.IsNonHostRequest())
+        {
+            return HostOnlySnapshot();
+        }
+
         if (!this.TryGetBridgeEndpoint(out var port, out var token))
         {
             return LauncherUnavailableSnapshot();
@@ -70,9 +77,8 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
 
         try
         {
-            using var http = this.CreateHttpClient();
             using var req = CreateBridgeRequest(HttpMethod.Get, port, token, "/api/control/upnp/status");
-            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            using var resp = await this._httpClient.Value.SendAsync(req, cancellationToken).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 return await TryReadErrorSnapshotAsync(resp, cancellationToken).ConfigureAwait(false)
@@ -81,6 +87,10 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
 
             return await resp.Content.ReadFromJsonAsync<UpnpStatusSnapshot>(JsonOptions, cancellationToken).ConfigureAwait(false)
                 ?? LauncherUnavailableSnapshot();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
         {
@@ -91,6 +101,11 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
     /// <inheritdoc />
     public async Task<IReadOnlyList<UpnpPortMappingRequest>> ResolveEligiblePortsAsync(CancellationToken cancellationToken = default)
     {
+        if (this.IsNonHostRequest())
+        {
+            return [];
+        }
+
         if (!this.TryGetBridgeEndpoint(out var port, out var token))
         {
             return [];
@@ -98,9 +113,8 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
 
         try
         {
-            using var http = this.CreateHttpClient();
             using var req = CreateBridgeRequest(HttpMethod.Get, port, token, "/api/control/upnp/ports");
-            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            using var resp = await this._httpClient.Value.SendAsync(req, cancellationToken).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 return [];
@@ -108,6 +122,10 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
 
             return await resp.Content.ReadFromJsonAsync<List<UpnpPortMappingRequest>>(JsonOptions, cancellationToken).ConfigureAwait(false)
                 ?? [];
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
         {
@@ -132,10 +150,9 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
 
         try
         {
-            using var http = this.CreateHttpClient();
             using var req = CreateBridgeRequest(HttpMethod.Post, port, token, "/api/control/upnp/apply");
             req.Content = JsonContent.Create(options, options: JsonOptions);
-            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            using var resp = await this._httpClient.Value.SendAsync(req, cancellationToken).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 return await TryReadErrorSnapshotAsync(resp, cancellationToken).ConfigureAwait(false)
@@ -144,6 +161,10 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
 
             return await resp.Content.ReadFromJsonAsync<UpnpStatusSnapshot>(JsonOptions, cancellationToken).ConfigureAwait(false)
                 ?? LauncherUnavailableSnapshot();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
         {
@@ -181,6 +202,15 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
         }
 
         return await this.PostForSnapshotAsync(port, token, "/api/control/upnp/clear", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (this._httpClient.IsValueCreated)
+        {
+            this._httpClient.Value.Dispose();
+        }
     }
 
     private static UpnpStatusSnapshot LauncherUnavailableSnapshot() => new(
@@ -233,9 +263,8 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
     {
         try
         {
-            using var http = this.CreateHttpClient();
             using var req = CreateBridgeRequest(HttpMethod.Post, port, token, relativeUrl);
-            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            using var resp = await this._httpClient.Value.SendAsync(req, cancellationToken).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
                 return await TryReadErrorSnapshotAsync(resp, cancellationToken).ConfigureAwait(false)
@@ -245,6 +274,10 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
             return await resp.Content.ReadFromJsonAsync<UpnpStatusSnapshot>(JsonOptions, cancellationToken).ConfigureAwait(false)
                 ?? LauncherUnavailableSnapshot();
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
         {
             return LauncherUnavailableSnapshot();
@@ -252,7 +285,7 @@ public sealed class UpnpPortForwardingService : IUpnpPortForwardingService
     }
 
     private bool IsNonHostRequest()
-        => this._httpContextAccessor?.HttpContext is { } ctx && !HostComputerRequest.IsFromHostComputer(ctx);
+        => !HostComputerRequest.IsFromHostComputer(this._httpContextAccessor?.HttpContext);
 
     private bool TryGetBridgeEndpoint(out int port, out string token)
     {
