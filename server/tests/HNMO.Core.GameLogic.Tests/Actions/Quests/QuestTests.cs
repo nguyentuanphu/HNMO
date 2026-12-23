@@ -173,8 +173,9 @@ internal class QuestTests : ActionTestBase
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: [Hunt] Defeat Hound - 1/2" }));
         Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.Empty);
         await this.KillMonsterAsync(this._monster, new TestCombatant(CombatantKind.Pet) { Owner = this.Player }).ConfigureAwait(false);
-        await this.KillMonsterAsync(this._monster, this.Player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: [Hunt] Defeat Hound - 2/2" }));
+        await this.KillMonsterAsync(this._monster, this.Player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.Empty);
         var progress = this.State.RequirementStates.Single();
         Assert.That(progress.KillCount, Is.EqualTo(2));
         Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.EqualTo(new[] { "completed 1/1" }));
@@ -299,6 +300,11 @@ internal class QuestTests : ActionTestBase
         Assert.That(character.CharacterClass, Is.SameAs(next));
         Assert.That(character.Attributes.Single(x => x.Definition == Stats.CurrentHealth).Value, Is.EqualTo(50));
         Assert.That(character.Attributes.Single(x => x.Definition == Stats.MasterLevel).Value, Is.EqualTo(7));
+
+        // The player still fights with the values of the class with which it came, so it doesn't gain the experience of the new one yet.
+        this.Player.Attributes!.AddElement(new SimpleElement(100, AggregateType.AddRaw), Stats.Level);
+        await this.Player.AddExperienceAsync(1000).ConfigureAwait(false);
+        Assert.That(character.MasterExperience, Is.Zero);
     }
 
     /// <summary>QUEST-CLASSIC-GATE-001, and other classes which can't be played.</summary>
@@ -448,7 +454,7 @@ internal class QuestTests : ActionTestBase
         }
     }
 
-    /// <summary>Without a dialog nobody gets there, and if there is no free tile, the money comes back.</summary>
+    /// <summary>Where the realm doesn't allow it nobody gets there, without a dialog too, and if there is no free tile, the money comes back.</summary>
     [Test]
     public async Task NoWayToQuestMapAsync()
     {
@@ -457,6 +463,10 @@ internal class QuestTests : ActionTestBase
         this.Player.Attributes!.AddElement(new SimpleElement(100, AggregateType.AddRaw), Stats.Level);
         this.Player.SelectedCharacter!.QuestStates.Add(new Model.CharacterQuestState { Id = Guid.NewGuid(), ActiveQuest = new Model.QuestDefinition { Id = Guid.NewGuid(), Number = 5 } });
         var gate = this.AddQuestMap(41);
+        this.Restrictions.Refused.Add(RestrictedAction.Warp);
+        await new EnterBarracksOfBalgassAction().TryEnterQuestMapAsync(this.Player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: realm" }));
+        this.Restrictions.Refused.Clear();
         (gate.X1, gate.X2) = (50, 50);
         await new EnterBarracksOfBalgassAction().TryEnterQuestMapAsync(this.Player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "money 0", "money 3000000" }));
