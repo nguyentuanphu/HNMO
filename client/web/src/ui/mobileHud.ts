@@ -12,7 +12,7 @@ import { isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked 
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
 import { drawItem } from './itemIcons.js';
-import { decoratorBackground, syncOpenPanelState } from './rml.js';
+import { applyDecorator, syncOpenPanelState } from './rml.js';
 
 const MACROS_KEY = 'hnmo.chatMacros';
 const LOOT_FILTER_KEY = 'hnmo.autoLootFilter';
@@ -1065,6 +1065,15 @@ export function loadAutoLootFilter(): LootFilterMode {
 
 function saveAutoLootFilter(mode: LootFilterMode): void {
   try { localStorage.setItem(LOOT_FILTER_KEY, mode); } catch { /* ignore */ }
+}
+
+/** Draws a touch button's skill icon; runs on every update. One that failed is asked for again after a growing wait. */
+export function syncTouchSkillIcon(button: HTMLElement, icon: HTMLElement, skillId: number | null | undefined, usable: boolean): void {
+  const sprite = skillId ? skillIconSprite(skillId, usable) : '';
+  button.classList.toggle('has-sprite', Boolean(sprite));
+  if (sprite) { applyDecorator(icon, `image(${sprite})`); return; }
+  delete icon.dataset.decorator;
+  icon.style.background = '';
 }
 
 export class MobileHud {
@@ -2275,19 +2284,7 @@ export class MobileHud {
         b.classList.toggle('hnmo-skill-selected', info.selected);
         b.classList.toggle('on-cd', info.cooldown > 0);
         const ico = b.querySelector<HTMLSpanElement>('.mh-skill-icon');
-        const sig = `${info.skillId ?? 0}:${info.usable ? 1 : 0}`;
-        if (ico && b.dataset.mhSkillSig !== sig) {
-          b.dataset.mhSkillSig = sig;
-          const sprite = info.skillId ? skillIconSprite(info.skillId, info.usable) : '';
-          b.classList.toggle('has-sprite', Boolean(sprite));
-          if (sprite) {
-            void decoratorBackground(`image(${sprite})`).then((css) => {
-              if (b.dataset.mhSkillSig === sig) ico.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
-            }).catch(() => undefined);
-          } else {
-            ico.style.background = '';
-          }
-        }
+        if (ico) syncTouchSkillIcon(b, ico, info.skillId, info.usable);
         const circle = b.querySelector<SVGCircleElement>('.mh-cd-ring circle');
         if (circle) {
           circle.style.strokeDashoffset = (106.81 * (1 - Math.max(0, Math.min(1, info.cooldown)))).toFixed(1);

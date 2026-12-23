@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { retryQuickFailures } from '../public/js/ui/pictureRetry.js';
+import { syncImages } from '../public/js/ui/fieldEventDocs.js';
+import { pictureOf } from '../public/js/ui/miniMap.js';
+import { syncTouchSkillIcon } from '../public/js/ui/mobileHud.js';
 import { applyDecorator, prepareDocument, syncGameImage } from '../public/js/ui/rml.js';
 
 function clock() {
@@ -58,7 +61,7 @@ function fakePage(t, answer, texts = {}) {
   };
   globalThis.createImageBitmap = async () => ({ width: 8, height: 8 });
   globalThis.document = {
-    createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {} }), toBlob: (done) => done(new Blob(['png'])) }),
+    createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {} }), toBlob: (done) => done(new Blob(['png'])), toDataURL: () => 'data:image/png;base64,' }),
   };
   globalThis.DOMParser = class {
     parseFromString(text) {
@@ -132,8 +135,15 @@ test('a picture that is only slow is still waited for', async (t) => {
   assert.equal(prepared.complete, true);
 });
 
+const skillButton = () => ({ classList: { toggle() {} }, icon: { dataset: {}, style: {} } });
+const eventImage = (src) => ({ dataset: {}, style: {}, src, getAttribute(name) { return name === 'src' ? this.src : null; } });
+const syncEventImage = (e) => syncImages({ root: { querySelectorAll: () => [e] } });
+const SKILL = 214, OTHER_SKILL = 215;
+
 for (const [kind, element, sync, shown] of [
   ['image', () => image('../../hud1.tga'), syncGameImage, (e) => e.attributes.has('src')],
+  ['touch skill icon', skillButton, (e) => syncTouchSkillIcon(e, e.icon, SKILL, true), (e) => /blob:/.test(e.icon.style.background)],
+  ['event window image', () => eventImage('../../event1.tga'), syncEventImage, (e) => /data:/.test(e.style.content)],
   ['decorator', () => ({ dataset: {}, style: {} }), (e) => applyDecorator(e, 'image(hud2.tga)'), (e) => /blob:/.test(e.style.background)],
 ]) {
   test(`a bound ${kind} that failed comes back in a window that stays open, without a request storm`, async (t) => {
@@ -194,4 +204,39 @@ test('a value whose picture has to wait does not keep the picture shown before',
   syncGameImage(img);
   assert.ok(!img.attributes.has('src'));
   assert.equal(page.asked.length, asked);
+});
+
+test('a late failure leaves a newer touch skill icon and event window image alone', async (t) => {
+  const page = fakePage(t, (url) => (/late1|grey-0-3/.test(url) ? 503 : 200));
+  const button = skillButton();
+  const img = eventImage('../../late1.tga');
+  syncTouchSkillIcon(button, button.icon, SKILL, false);
+  syncEventImage(img);
+  await page.settle();
+  syncTouchSkillIcon(button, button.icon, OTHER_SKILL, false);
+  img.src = '../../late2.tga';
+  syncEventImage(img);
+  await page.pass(5000);
+  const [icon, art] = [button.icon.style.background, img.dataset.art];
+  assert.match(icon, /blob:/);
+  assert.equal(page.asked.length, 8, 'both older pictures failed three times');
+  assert.match(img.style.content, /data:/);
+  assert.equal(art, '../../late2.tga#');
+  assert.ok(button.icon.dataset.decorator);
+  syncTouchSkillIcon(button, button.icon, null, false);
+  assert.equal(button.icon.style.background, '');
+});
+
+test('a mini map picture that failed is asked for again the next time, a missing one is not', async (t) => {
+  let status = 503;
+  const page = fakePage(t, () => status);
+  const ask = async (url) => { let answer; void pictureOf(url).then((value) => { answer = value; }); await page.pass(2000); return answer; };
+  assert.equal(await ask('/data/map1.tga'), null);
+  status = 200;
+  assert.match(await ask('/data/map1.tga'), /^blob:/);
+  status = 404;
+  assert.equal(await ask('/data/map2.tga'), null);
+  const before = page.asked.length;
+  assert.equal(await ask('/data/map2.tga'), null);
+  assert.equal(page.asked.length, before);
 });

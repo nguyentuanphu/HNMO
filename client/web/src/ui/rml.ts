@@ -126,7 +126,7 @@ const RML_FETCH_TIMEOUT_MS = 30_000;
 /** Pictures that failed to load so far (a missing file, 404, is not a failure). */
 let pictureFailures = 0;
 /** When a window that stays open may ask again for a picture that failed. */
-const failureWaits = createFailureWaits();
+export const failureWaits = createFailureWaits();
 /** Per picture being loaded: resolves when a request for it fails (it may still arrive with the next one). */
 const requestFailures = new Map<string, Promise<void>>();
 

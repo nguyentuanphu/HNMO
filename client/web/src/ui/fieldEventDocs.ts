@@ -3,7 +3,7 @@
 // generic_confirm_dialog OK boxes, questions and the amount entry, and message_box_view's
 // progress boxes (CProgressMsgBox). Nothing here knows an event; ui/fieldEventWindows.ts wires them.
 
-import { canvasContext2d, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { canvasContext2d, failureWaits, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale, dockTop } from './nativeText.js';
 
 export const PANEL_WIDTH = 190;   // the docked windows' width
@@ -43,13 +43,16 @@ export function centreScreen(doc: RmlDocument): void {
 const IMAGE_BASE = '/data/Interface/RmlUi/themes/legacy/';
 const imageUrls = new Map<string, Promise<string | null>>();
 
-function croppedUrl(src: string, rect: string | null): Promise<string | null> {
-  const url = new URL(src, `http://x${IMAGE_BASE}`).pathname;
+function croppedUrl(url: string, rect: string | null): Promise<string | null> {
   const key = `${url}#${rect ?? ''}`;
   if (!imageUrls.has(key)) {
     imageUrls.set(key, (async () => {
       const image = await loadImage(url);
-      if (!image) return null;
+      if (!image) {
+        // A picture that failed (not a missing file) is asked for again the next time.
+        if (failureWaits.hasFailed(url)) imageUrls.delete(key);
+        return null;
+      }
       const [x, y, w, h] = rect ? rect.split(/\s+/).map(Number) : [0, 0, image.width, image.height];
       if (!(w > 0) || !(h > 0)) return null;
       const canvas = document.createElement('canvas');
@@ -64,7 +67,8 @@ function croppedUrl(src: string, rect: string | null): Promise<string | null> {
 
 /**
  * The documents' <img src rect> art (the game's .tga / .jpg, which browsers cannot show): each image
- * is cut to its rect and shown as the element's content. Call after each update.
+ * is cut to its rect and shown as the element's content. Call after each update. One that failed is
+ * asked for again after a growing wait.
  */
 export function syncImages(doc: RmlDocument): void {
   for (const image of doc.root.querySelectorAll<HTMLImageElement>('img')) {
@@ -72,11 +76,19 @@ export function syncImages(doc: RmlDocument): void {
     const rect = image.getAttribute('rect');
     const key = `${src ?? ''}#${rect ?? ''}`;
     if (image.dataset.art === key) continue;
+    const url = src ? new URL(src, `http://x${IMAGE_BASE}`).pathname : '';
+    if (url && failureWaits.mustWait(url)) {
+      delete image.dataset.art;
+      image.style.content = 'none';
+      continue;
+    }
     image.dataset.art = key;
-    if (!src) { image.style.content = ''; continue; }
+    if (!url) { image.style.content = ''; continue; }
     image.style.content = 'none';
-    void croppedUrl(src, rect).then((url) => {
-      if (image.dataset.art === key) image.style.content = url ? `url("${url}")` : 'none';
+    void croppedUrl(url, rect).then((cut) => {
+      if (image.dataset.art !== key) return;
+      image.style.content = cut ? `url("${cut}")` : 'none';
+      if (!cut && failureWaits.hasFailed(url)) delete image.dataset.art;
     });
   }
 }

@@ -4,7 +4,7 @@
 // The map is drawn in physical (window) pixels like the desktop's, with the frame under the
 // screen's W/640 x H/480 stretch, and only outside the bottom HUD's band (the clips).
 
-import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { failureWaits, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { FONT_FAMILY, nativeTextPx, typographyScale } from './nativeText.js';
 import { cachedRect } from './layoutCache.js';
@@ -179,11 +179,15 @@ export function miniMapCloseCss(screen: { scaleX: number; scaleY: number }): str
 
 const pictureCache = new Map<string, Promise<string | null>>();
 // The world's mini_map picture as an object URL for the .map <img>.
-function pictureOf(url: string): Promise<string | null> {
+export function pictureOf(url: string): Promise<string | null> {
   if (!pictureCache.has(url)) {
     pictureCache.set(url, (async () => {
       const canvas = await loadImage(url);
-      if (!canvas) return null;
+      if (!canvas) {
+        // A picture that failed (not a missing file) is asked for again the next time the map opens.
+        if (failureWaits.hasFailed(url)) pictureCache.delete(url);
+        return null;
+      }
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       return blob ? URL.createObjectURL(blob) : null;
     })());
