@@ -107,6 +107,38 @@ test('the website shows every season which is on, Arena too, and numbers the ser
   expect(asked.sort()).toEqual(['arena', 'classic', 's9']);
 });
 
+test('a Season 9 world inside the Season 6.3 server does not hide the real Season 9', async ({ page }) => {
+  await routeWebsite(page, { ...TWO_SEASONS, servers: [{ ...server(0, 'Classic'), season: 's6' }, { ...server(5, 'New lands'), season: 's9' }] });
+  await page.route('**/data/seasons.json', (route) => route.fulfill({ json: { connect: { s6: 1, s9: 2 } } }));
+  await page.route('**/website/data/s9', (route) => route.fulfill({ json: {
+    updatedAt: new Date().toISOString(), worlds: [world('main', 'Elveland', 'Elveland', 0, 's9')], servers: [{ ...server(0, 'Server 0'), season: 's9' }],
+  } }));
+  await page.goto('/home.html');
+  await page.locator('#en').click();
+  await expect(page.locator('#worlds-group .world-card')).toHaveCount(3);
+  await expect(page.locator('#worlds-group')).toContainText('Elveland');
+});
+
+test('choosing a season on the website also chooses one of its servers', async ({ page }) => {
+  await routeWebsite(page, {
+    updatedAt: new Date().toISOString(),
+    worlds: [
+      { ...world('main', 'Origin', 'Khởi Nguyên', 0, 's6'), servers: [0, 1, 2].map((id) => ({ id, players: 1, capacity: 100, isRunning: true })) },
+      world('nine', 'Acheron', 'Acheron Mới', 0, 's9'),
+    ],
+    servers: [...[0, 1, 2].map((id) => ({ ...server(id, `Server ${id}`), season: 's6', experienceRate: 10 + id })), { ...server(0, 'Server 0'), season: 's9', experienceRate: 90 }],
+  });
+  await page.goto('/home.html');
+  await page.locator('#en').click();
+  const worlds = page.locator('#worlds-group');
+  await worlds.locator('.world-servers button').nth(2).click();
+  await expect(page.locator('#stats .stat').nth(1)).toContainText('12×');
+  await worlds.locator('.season-picker button[data-season="s9"]').click();
+  await expect(page.locator('#stats .stat').nth(1)).toContainText('90×');
+  await expect(page.locator('#server option:checked')).toHaveText('Acheron · S9 · Server 1');
+  await expect(worlds.locator('[aria-current="true"]')).toHaveCount(1);
+});
+
 test('a server without seasons shows every world as S6.3 and no season choice', async ({ page }) => {
   await routeWebsite(page, OLD_SERVER);
   await page.goto('/home.html');

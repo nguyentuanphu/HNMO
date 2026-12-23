@@ -1,3 +1,4 @@
+import { serverNumber } from "./websiteServerName.js";
 import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
@@ -1115,10 +1116,6 @@ function current(): Realm | undefined {
   return servers.find((server) => String(server.id) === selected && (server.season ?? "s6") === wanted)
     ?? servers.find((server) => String(server.id) === selected);
 }
-/** Players count a world's servers from 1, as in the game's server list (describeServerChoice in main.ts). */
-function serverNumber(id: number): number {
-  return (id % 20) + 1;
-}
 /** Every season has servers with the same ids: a choice is the season and the id. */
 function serverKey(season: string | undefined, id: number | string): string {
   return `${season ?? "s6"}:${id}`;
@@ -1256,6 +1253,8 @@ function render(): void {
         seasonFilter = key;
         if (key === "s6" || key === "s9" || key === "classic" || key === "arena") {
           selectedRealmSeason = key;
+          const ofSeason = (snapshot?.servers ?? []).filter((server) => (server.season ?? "s6") === key);
+          if (ofSeason.length > 0 && !ofSeason.some((server) => String(server.id) === selected)) selected = String(ofSeason[0].id);
         }
         render();
         if (activeSeason() !== previousSeason) refreshSeasonFeeds();
@@ -1396,7 +1395,8 @@ async function refresh(): Promise<void> {
       const seasonsJson = seasonsRes.ok ? (await seasonsRes.json()) as { connect?: Record<string, number | boolean | null> } : null;
       const fetches: Promise<void>[] = [];
       for (const extraKey of ["s9", "arena", "classic"] as const) {
-        if (baseServers.some((srv) => srv.season === extraKey)) continue; // the first season of this host
+        // The first season of this host is the base; one Season 9 world inside Season 6.3 isn't.
+        if (baseServers.length > 0 && baseServers.every((srv) => srv.season === extraKey)) continue;
         if (typeof seasonsJson?.connect?.[extraKey] === "number") {
           fetches.push((async () => {
             try {
