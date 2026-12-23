@@ -21,6 +21,7 @@
 #include "UI/Core/WindowAccess.h"
 #include "UI/Social/SocialUpdates.h"
 #include <memory>
+#include <utility>
 #include <vector>
 #include "Guild/GuildCache.h"
 #include "Guild/GuildTypes.h"
@@ -429,11 +430,17 @@ struct ConnectAttempt
     // The Realm session this attempt was made in. A greeting that comes after the Realm switched belongs to the old
     // session: it must not cache its endpoint under the new generation or start a login.
     std::uint64_t generation = GameLogic::SeasonNine::RealmSessionCache::Instance().Generation();
+    bool failureReported = false;
 };
 ConnectAttempt s_connectAttempt;
 
-void ReportConnectFailure(const ConnectAttempt& attempt)
+void ReportConnectFailure(ConnectAttempt& attempt)
 {
+    if (std::exchange(attempt.failureReported, true))
+    {
+        return;
+    }
+
     // The dialog names the address; the log, which players post, follows Network::DescribeEndpointForLog.
     g_ErrorReport.Write(L"NET: Cannot connect to %hs. Server may be offline.\r\n",
                         Network::DescribeEndpointForLog(mu_wchar_to_utf8(attempt.host.c_str()), attempt.port).c_str());
@@ -452,6 +459,16 @@ void ReportConnectFailure(const ConnectAttempt& attempt)
             mu_swprintf_s(connectError, I18N::Game::CannotConnectToTheServerAt, attempt.host.c_str(), attempt.port);
             MessageBoxW(nullptr, connectError, I18N::Game::ConnectionLost, MB_ICONERROR | MB_OK);
         }
+    }
+}
+
+// Outside the login screen the world is still drawn and sends through SocketClient unchecked until the reconnect tears
+// it down. The connection that failed stays for that: it is closed, and a closed one ignores what is sent.
+void DropFailedConnection()
+{
+    if (SceneFlag == LOG_IN_SCENE)
+    {
+        DeleteSocket();
     }
 }
 } // namespace
@@ -476,8 +493,7 @@ BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kin
     if (SocketClient->FailedToOpen())
     {
         ReportConnectFailure(s_connectAttempt);
-        delete SocketClient;
-        SocketClient = nullptr;
+        DropFailedConnection();
         return FALSE;
     }
 
@@ -523,7 +539,7 @@ bool FinishFailedConnect()
 {
     Core::Platform::ClearOneTimeLoginTicket();
     ReportConnectFailure(s_connectAttempt);
-    DeleteSocket();
+    DropFailedConnection();
     if (s_connectAttempt.serverPick && SceneFlag == LOG_IN_SCENE)
     {
         // The connect server still lists a game server that is down.
@@ -1116,7 +1132,7 @@ void InitGame()
 
     CheckInventory = nullptr;
 
-    // A server that could not be reached leaves none (FinishFailedConnect).
+    // On the login screen a server that could not be reached leaves none (FinishFailedConnect).
     if (SocketClient != nullptr)
     {
         SocketClient->ToGameServer()->SendCloseNpcRequest();

@@ -769,6 +769,25 @@ TEST_SUITE("Reconnect manager [reconnect]")
         CHECK(MessageReads(I18N::Game::AccountIsBlockedForSomeTime));
     }
 
+    TEST_CASE("a map server that can't be reached leaves a closed connection for the world to send to")
+    {
+        LostClient client;
+        client.manager.RequestBegin(); // its dialog is up, so no message box
+        REQUIRE(ConnectMapServerSocket(L"127.0.0.1", 1));
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!SocketClient->FailedToOpen() && std::chrono::steady_clock::now() < deadline)
+        {
+            Network::IncomingPacketQueue::Instance().DrainTo(ProcessPacketCallback);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        REQUIRE(SocketClient->FailedToOpen());
+
+        CHECK_FALSE(FinishFailedConnect());
+        REQUIRE(SocketClient != nullptr);
+        CHECK(SocketClient->State() == Network::ConnectionState::Closed);
+        MUHelper::g_MuHelper.TriggerStop();
+    }
+
     TEST_CASE("the login screen's texts are there in Vietnamese")
     {
         LostClient client;
