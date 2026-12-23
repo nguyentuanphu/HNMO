@@ -18,38 +18,47 @@
 #   13 refused: the key, the signature, the clock or a lockout (not retried), or a request the hub does not accept
 #   14 the hub or the storage kept failing (transport, 429, 5xx, storage, busy) through every attempt
 #   15 the hub answered something unexpected
+#   16 the hub keeps this version for the testers until the owner presses "Release to everyone" (i366): nothing public moved
 #   2  usage; not configured ends 0 with a notice
+# --test sends it as a test release (body "test":true, signed over "publish-test-release\n...") to /api/publish-test-release,
+# an address of its own: a hub from before the testers answers 404 (exit 13) instead of offering it to everyone. Exit 0 then
+# means that the version is public already.
 # Retries (transport errors, 429, 5xx incl. 502 storage and 503 busy): up to 6 attempts, waiting the hub's Retry-After
 # (at most PUBLISH_MAX_WAIT seconds, default 120) or PUBLISH_BASE_WAIT (default 5) doubling, plus 0..PUBLISH_BASE_WAIT s of jitter.
 set -u
 macos_manifest_sha256=""
 commit_sha=""
 tag=""
+test_release=0
+endpoint="publish-release"
 while [ $# -gt 0 ]; do
   case "$1" in
+    --test)
+      test_release=1; endpoint="publish-test-release"
+      shift ;;
     --macos-manifest-sha256)
-      [ $# -ge 2 ] || { echo "Usage: publish-latest.sh [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; }
+      [ $# -ge 2 ] || { echo "Usage: publish-latest.sh [--test] [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; }
       macos_manifest_sha256="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
       shift 2 ;;
     --macos-manifest-sha256=*)
       macos_manifest_sha256="$(printf '%s' "${1#*=}" | tr '[:upper:]' '[:lower:]')"
       shift ;;
     --commit-sha)
-      [ $# -ge 2 ] || { echo "Usage: publish-latest.sh [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; }
+      [ $# -ge 2 ] || { echo "Usage: publish-latest.sh [--test] [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; }
       commit_sha="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
       shift 2 ;;
     --commit-sha=*)
       commit_sha="$(printf '%s' "${1#*=}" | tr '[:upper:]' '[:lower:]')"
       shift ;;
     -*)
-      echo "Usage: publish-latest.sh [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2 ;;
+      echo "Usage: publish-latest.sh [--test] [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2 ;;
     *)
-      [ -z "$tag" ] || { echo "Usage: publish-latest.sh [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; }
+      [ -z "$tag" ] || { echo "Usage: publish-latest.sh [--test] [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; }
       tag="$1"
       shift ;;
   esac
 done
-if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Usage: publish-latest.sh [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; fi
+if ! [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Usage: publish-latest.sh [--test] [--macos-manifest-sha256 <hex64>] [--commit-sha <sha>] <version like 1.0.1>" >&2; exit 2; fi
 if [ -n "$macos_manifest_sha256" ] && ! [[ "$macos_manifest_sha256" =~ ^[0-9a-f]{64}$ ]]; then
   echo "Invalid --macos-manifest-sha256 (expected 64 hex chars)." >&2; exit 2
 fi
@@ -104,18 +113,18 @@ PY
 
 # The signature is made by python3 from the environment, so the key is not on any command line.
 sign() {
-  python3 - "$tag" "$1" "$macos_manifest_sha256" "$commit_sha" <<'PY'
+  python3 - "$tag" "$1" "$macos_manifest_sha256" "$commit_sha" "$endpoint" <<'PY'
 import hashlib, hmac, os, sys
-tag, stamp, digest, commit = sys.argv[1:5]
+tag, stamp, digest, commit, kind = sys.argv[1:6]
 if digest or commit:
-    msg = f"publish-release\n{tag}\n{stamp}\n{digest}\n{commit}"
+    msg = f"{kind}\n{tag}\n{stamp}\n{digest}\n{commit}"
 else:
-    msg = f"publish-release\n{tag}\n{stamp}"
+    msg = f"{kind}\n{tag}\n{stamp}"
 print(hmac.new(os.environ["RELEASE_PUBLISH_KEY"].strip().encode(), msg.encode(), hashlib.sha256).hexdigest())
 PY
 }
 
-# Prints "error|reason|changed|warnings|ok|tag|macosManifestSha256|commitSha" from the response body, each only when valid.
+# Prints "error|reason|changed|warnings|ok|tag|macosManifestSha256|commitSha|test" from the response body, each only when valid.
 summarise() {
   python3 - "$1" <<'PY'
 import json, re, sys
@@ -136,7 +145,7 @@ raw_sha = d.get('macosManifestSha256')
 macos_sha = raw_sha.lower() if isinstance(raw_sha, str) and hex64.match(raw_sha) else ''
 raw_commit = d.get('commitSha')
 resp_commit = raw_commit.lower() if isinstance(raw_commit, str) and sha_hex.match(raw_commit) else ''
-print(f"{c(d.get('error'))}|{c(d.get('reason'))}|{changed}|{warn}|{ok}|{c(d.get('tag'))}|{macos_sha}|{resp_commit}")
+print(f"{c(d.get('error'))}|{c(d.get('reason'))}|{changed}|{warn}|{ok}|{c(d.get('tag'))}|{macos_sha}|{resp_commit}|{'true' if d.get('test') is True else ''}")
 PY
 }
 
@@ -156,8 +165,9 @@ send_attempt() {
     payload="{\"tag\":\"$tag\""
     [ -z "$macos_manifest_sha256" ] || payload="$payload,\"macosManifestSha256\":\"$macos_manifest_sha256\""
     [ -z "$commit_sha" ] || payload="$payload,\"commitSha\":\"$commit_sha\""
+    [ "$test_release" != 1 ] || payload="$payload,\"test\":true"
     payload="$payload}"
-    code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/publish-release" \
+    code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/$endpoint" \
       -H 'Content-Type: application/json' \
       -H "Authorization: Bearer $jwt" \
       --data "$payload" 2>/dev/null)"
@@ -171,15 +181,16 @@ send_attempt() {
     payload="{\"tag\":\"$tag\",\"timestamp\":$stamp,\"signature\":\"$signature\""
     [ -z "$macos_manifest_sha256" ] || payload="$payload,\"macosManifestSha256\":\"$macos_manifest_sha256\""
     [ -z "$commit_sha" ] || payload="$payload,\"commitSha\":\"$commit_sha\""
+    [ "$test_release" != 1 ] || payload="$payload,\"test\":true"
     payload="$payload}"
-    code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/publish-release" \
+    code="$(curl -sS --max-time 30 -o "$work/body" -D "$work/headers" -w '%{http_code}' -X POST "$hub/api/$endpoint" \
       -H 'Content-Type: application/json' \
       --data "$payload" 2>/dev/null)"
     curl_status=$?
   fi
   if [ "$curl_status" -ne 0 ]; then code="000"; : > "$work/body"; : > "$work/headers"; fi
   summarise_raw="$(summarise "$work/body")"
-  IFS='|' read -r err reason changed warnings ok_flag resp_tag resp_macos_sha resp_commit_sha <<< "${summarise_raw//$'\r'/}"
+  IFS='|' read -r err reason changed warnings ok_flag resp_tag resp_macos_sha resp_commit_sha resp_test <<< "${summarise_raw//$'\r'/}"
   retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\r", "", $2); print $2; exit}' "$work/headers" 2>/dev/null)"
   echo "publish-latest: HNMO $tag ($auth_mode) attempt $attempt/$attempts: HTTP $code${err:+ error=$err}${reason:+ reason=$reason}${changed:+ $changed}${warnings:+ warnings=$warnings}"
 }
@@ -211,6 +222,9 @@ for attempt in $(seq 1 "$attempts"); do
     has_oidc=0
     send_attempt "hmac" ""
   fi
+  if [ "$code" = 404 ] && [ "$test_release" = 1 ]; then
+    echo "::error::This hub does not know test releases (HTTP 404): deploy the hub first. HNMO $tag was not offered to anyone."; exit 13
+  fi
   case "$code" in
     200)
       if [ "$ok_flag" != "true" ] || { [ -n "$resp_tag" ] && [ "$resp_tag" != "$tag" ]; }; then
@@ -225,12 +239,19 @@ for attempt in $(seq 1 "$attempts"); do
         echo "::error::The hub returned HTTP 200 without confirming commitSha=$commit_sha (got ${resp_commit_sha:-missing})."
         exit 15
       fi
+      if [ "$resp_test" = true ]; then
+        if [ "$test_release" != 1 ]; then echo "::error::The hub took HNMO $tag only as a test release."; exit 15; fi
+        echo "The hub offers HNMO $tag to the testers. Everyone else gets it when the owner presses \"Release to everyone\"."
+        exit 16
+      fi
       [ -z "$warnings" ] || echo "::warning::The hub offers HNMO $tag, but reported: $warnings."
       echo "The hub offers HNMO $tag as the latest release."
       exit 0 ;;
     409)
       case "$err" in
         superseded) echo "::warning::The hub already offers a newer (or this) version than $tag; nothing was changed."; exit 10 ;;
+        waiting) echo "::notice::HNMO $tag is being tested: only the owner's \"Release to everyone\" in the console offers it to everyone. Nothing was changed."; exit 16 ;;
+        withdrawn) echo "::warning::The owner withdrew the test release $tag in the console. Raise VERSION for a new one. Nothing was changed."; exit 11 ;;
         held) echo "::warning::The hub's automatic publishing is held (the owner went back or unpublished in the console). Resume it there, then set $tag if it is wanted."; exit 11 ;;
         not-uploaded) echo "::error::The hub does not find all of HNMO $tag's files on the update storage (${reason:-no reason given}): the upload is partial or wrong."; exit 12 ;;
         *) echo "::error::The hub answered 409 for $tag."; exit 15 ;;

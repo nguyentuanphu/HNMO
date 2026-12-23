@@ -4,11 +4,16 @@
 # there. Every HNMO launcher reads it once a week to learn that a newer version exists (owner, 12 Dec 2026).
 #
 #   publish-latest-file.sh <version> <folder holding latest.json and latest.json.sig>
+#   publish-latest-file.sh --store <version> <folder ...>
 #   publish-latest-file.sh --withdraw <older version> <folder holding that version's latest.json and latest.json.sig>
 #
 # Checks before anything is written: the pair verifies with the keys the launcher embeds and names <version>;
 # releases/<version>/manifest.json is on the storage (the release is complete); the latest file on the storage, when
 # there is one, is not for a newer version (the file never moves back by itself: exit 10, nothing written).
+#
+# --store (i366) keeps the signed pair next to its release, as releases/<version>/latest.json(.sig), while the version is
+# tested; the public file stays as it is. release-to-everyone.py publishes it after the owner's button, without a signing
+# key. A complete pair stored by an earlier run is kept.
 #
 # --withdraw is the one way back, for a release that must not reach more hosts: the pair is a normal signed latest file
 # for the older version (write-latest-file.py --version <older>, signed by the hub as kind "latest"), the storage must
@@ -29,10 +34,14 @@
 set -euo pipefail
 
 withdraw=0
-if [ "${1:-}" = "--withdraw" ]; then withdraw=1; shift; fi
+store=0
+case "${1:-}" in
+  --withdraw) withdraw=1; shift ;;
+  --store) store=1; shift ;;
+esac
 version="${1:-}"; folder="${2:-}"
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ ! -s "$folder/latest.json" ] || [ ! -s "$folder/latest.json.sig" ]; then
-  echo "Usage: publish-latest-file.sh [--withdraw] <version like 1.0.6> <folder with latest.json and latest.json.sig>" >&2; exit 2
+  echo "Usage: publish-latest-file.sh [--withdraw|--store] <version like 1.0.6> <folder with latest.json and latest.json.sig>" >&2; exit 2
 fi
 AWS_BIN="${AWS_BIN:-aws}"
 absent=()
@@ -75,6 +84,20 @@ if ! r2 s3api head-object --bucket "$bucket" --key "releases/$version/manifest.j
     echo "::error::releases/$version/manifest.json is not on the storage: the latest file is not written before the release."; exit 6
   fi
   fail "The storage did not answer for releases/$version/manifest.json."
+fi
+
+if [ "$store" = 1 ]; then
+  prefix="releases/$version"
+  if ! r2 s3api head-object --bucket "$bucket" --key "$prefix/latest.json.sig" > /dev/null 2> "$work/head.err"; then
+    grep -qiE 'not found|404|NoSuchKey' "$work/head.err" || fail "The storage did not answer for $prefix/latest.json.sig."
+    # The signature last: it stands for a complete pair.
+    r2 s3 cp "$folder/latest.json" "s3://$bucket/$prefix/latest.json" --content-type application/json --only-show-errors || fail "Upload of $prefix/latest.json failed."
+    r2 s3 cp "$folder/latest.json.sig" "s3://$bucket/$prefix/latest.json.sig" --content-type application/json --only-show-errors || fail "Upload of $prefix/latest.json.sig failed."
+    echo "Stored the signed latest file of HNMO $version next to its release."
+  else
+    echo "The signed latest file of HNMO $version is already stored; it was kept."
+  fi
+  exit 0
 fi
 
 # 3. Never move back without --withdraw: compare with the latest file already there.

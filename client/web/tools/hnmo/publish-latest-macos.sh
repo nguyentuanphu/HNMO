@@ -13,6 +13,8 @@
 # Exit codes:
 #   0  accepted with matching echoed macosManifestSha256 and commitSha (hub_accepted=true),
 #      superseded/held notice (hub_accepted=false), or unconfigured (hub_accepted=false)
+#   0  also when the hub keeps the version for the testers (hub_accepted=false): sent with --test, so macOS files never make
+#      a version public; once it is, the same request adds macOS to it. release-to-everyone.py mirrors them later
 #   2  usage or unreadable/missing manifest file (hub_accepted=false)
 #   *  propagated failure from publish-latest.sh such as 12 (manifest-mismatch/not-uploaded), 13, 14, 15 (hub_accepted=false)
 set -u
@@ -68,7 +70,7 @@ if [ -z "${HUB_URL:-}" ] || { [ "$has_oidc" != 1 ] && [ -z "${RELEASE_PUBLISH_KE
 fi
 
 rc=0
-"$here/publish-latest.sh" --macos-manifest-sha256 "$local_digest" --commit-sha "$build_sha" "$version" || rc=$?
+"$here/publish-latest.sh" --test --macos-manifest-sha256 "$local_digest" --commit-sha "$build_sha" "$version" || rc=$?
 case "$rc" in
   0)
     hub_accepted="true"
@@ -79,6 +81,10 @@ case "$rc" in
     ;;
   10|11)
     echo "The hub did not move to this version (see the warning above); the macOS files are uploaded and the release mirror will stay unchanged."
+    exit 0
+    ;;
+  16)
+    echo "The macOS files are uploaded and wait with this version for \"Release to everyone\"; the release mirror stays unchanged."
     exit 0
     ;;
   *)

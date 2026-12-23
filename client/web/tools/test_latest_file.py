@@ -301,18 +301,36 @@ esac
         (self.r2 / 'bkt' / 'releases' / version).mkdir(parents=True, exist_ok=True)
         (self.r2 / 'bkt' / 'releases' / version / 'manifest.json').write_text('{}', encoding='utf-8')
 
-    def publish(self, version: str, folder: Path, withdraw: bool = False, **extra: str) -> tuple[int, str]:
+    def publish(self, version: str, folder: Path, withdraw: bool = False, store: bool = False, **extra: str) -> tuple[int, str]:
         env = dict(os.environ, FAKE_R2=str(self.r2).replace('\\', '/'), AWS_BIN=str(self.tmp / 'aws').replace('\\', '/'),
                    R2_ENDPOINT='https://r2.invalid', R2_BUCKET='bkt', AWS_ACCESS_KEY_ID='id',
                    AWS_SECRET_ACCESS_KEY='secret-value-xyz', HNMO_LATEST_PUBLIC_KEY=str(self.pub))
         env.update(extra)
-        result = subprocess.run([BASH, str(HERE / 'hnmo' / 'publish-latest-file.sh'), *(['--withdraw'] if withdraw else []), version, str(folder)],
+        result = subprocess.run([BASH, str(HERE / 'hnmo' / 'publish-latest-file.sh'), *(['--withdraw'] if withdraw else []), *(['--store'] if store else []), version, str(folder)],
                                 capture_output=True, text=True, env=env, check=False)
         return result.returncode, result.stdout + result.stderr
 
     def puts(self) -> list[str]:
         log = self.r2 / '_puts.log'
         return log.read_text(encoding='utf-8').split() if log.exists() else []
+
+    def test_store_keeps_the_pair_next_to_its_release_and_leaves_the_public_file(self):
+        out = self.make('1.0.6')
+        self.assertEqual(self.publish('1.0.6', out, store=True)[0], 6, 'not before the release is on the storage')
+        self.release('1.0.6')
+        code, text = self.publish('1.0.6', out, store=True)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.puts(), ['releases/1.0.6/latest.json', 'releases/1.0.6/latest.json.sig'])
+        self.assertFalse((self.r2 / 'bkt' / 'latest.json').exists())
+        # A second run of the job (its notes or date may differ) keeps the stored pair.
+        (out / 'latest.json').touch()
+        code, text = self.publish('1.0.6', out, store=True)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(len(self.puts()), 2)
+        # A pair cut off half way (no signature) is written again.
+        (self.r2 / 'bkt' / 'releases' / '1.0.6' / 'latest.json.sig').unlink()
+        self.assertEqual(self.publish('1.0.6', out, store=True)[0], 0)
+        self.assertEqual(len(self.puts()), 4)
 
     def test_publishes_after_the_release_and_never_moves_back(self):
         out106 = self.make('1.0.6')

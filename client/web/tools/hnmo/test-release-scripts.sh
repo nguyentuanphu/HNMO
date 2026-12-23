@@ -50,17 +50,18 @@ class H(BaseHTTPRequestHandler):
                 used_jti.add(jti)
             good = bool(claims and no_legacy and jti and aud)
         else:
+            kind = 'publish-test-release' if req.get('test') else 'publish-release'
             has_bound = ('macosManifestSha256' in req) or ('commitSha' in req)
             if has_bound:
-                msg = f"publish-release\n{req['tag']}\n{req['timestamp']}\n{req.get('macosManifestSha256', '')}\n{req.get('commitSha', '')}"
+                msg = f"{kind}\n{req['tag']}\n{req['timestamp']}\n{req.get('macosManifestSha256', '')}\n{req.get('commitSha', '')}"
             else:
-                msg = f"publish-release\n{req['tag']}\n{req['timestamp']}"
+                msg = f"{kind}\n{req['tag']}\n{req['timestamp']}"
             want = hmac.new(key.encode(), msg.encode(), hashlib.sha256).hexdigest()
             good = hmac.compare_digest(want, req['signature']) and abs(time.time() - int(req['timestamp'])) < 300
             replay = req['signature'] in used
             used.add(req['signature'])
         with open(log_path, 'a') as fh:
-            fh.write(json.dumps({'path': self.path, 'authMode': auth_mode, 'aud': aud, 'jti': jti, 'hasTimestamp': 'timestamp' in req, 'hasSignature': 'signature' in req, 'tag': req['tag'], 'timestamp': req.get('timestamp'), 'macosManifestSha256': req.get('macosManifestSha256'), 'commitSha': req.get('commitSha'), 'good': good, 'replay': replay}) + "\n")
+            fh.write(json.dumps({'path': self.path, 'authMode': auth_mode, 'aud': aud, 'jti': jti, 'hasTimestamp': 'timestamp' in req, 'hasSignature': 'signature' in req, 'tag': req['tag'], 'timestamp': req.get('timestamp'), 'macosManifestSha256': req.get('macosManifestSha256'), 'commitSha': req.get('commitSha'), 'test': req.get('test'), 'good': good, 'replay': replay}) + "\n")
         step = scenario[min(count[0], len(scenario) - 1)]
         count[0] += 1
         status, body = step['status'], step.get('body', {})
@@ -110,7 +111,7 @@ run_publish() {
   printf '%s' "$scenario" > "$dir/scenario.json"
   python3 "$dir/../fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
-  OUT="$(env GITHUB_ACTIONS="" HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+  OUT="$(env GITHUB_ACTIONS="" HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" ${PUBLISH_ARGS:-} 1.0.2 2>&1)"; RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   REQUESTS="$(wc -l < "$dir/requests.log" 2>/dev/null || echo 0)"; LOG="$dir/requests.log"
 }
@@ -165,6 +166,22 @@ OUT="$(env -u RELEASE_PUBLISH_KEY HUB_URL=https://hub.example "$tools/hnmo/publi
 check "not configured: exit 0 with a notice" "$RC" 0; contains "not configured: notice" "$OUT" "::notice::"
 OUT="$(RELEASE_PUBLISH_KEY="$KEY" HUB_URL=http://hub.example "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
 check "a plain http address is refused: exit 2" "$RC" 2
+
+# i366: a test release goes to its own address; 16 = it waits for the owner's "Release to everyone"
+run_test_publish() { PUBLISH_ARGS="--test" run_publish "$@"; }
+sent() { python3 -c 'import json,sys; r=json.loads(open(sys.argv[1]).readline()); print(r["path"], r["test"], r["good"])' "$LOG"; }
+run_test_publish test '[{"status":200,"body":{"ok":true,"tag":"1.0.2","test":true,"changed":true}}]'
+check "test release: exit 16" "$RC" 16; check "test release: its own address and signature" "$(sent)" "/api/publish-test-release True True"
+run_test_publish testpublic '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":false}}]'
+check "test release that is already public: exit 0" "$RC" 0
+run_test_publish testold '[{"status":404,"body":{}}]'
+check "a hub without testers: exit 13" "$RC" 13; contains "a hub without testers: says so" "$OUT" "does not know test releases"
+run_test_publish testgone '[{"status":409,"body":{"error":"withdrawn"}}]'
+check "a withdrawn test release: exit 11" "$RC" 11
+run_publish waiting '[{"status":409,"body":{"error":"waiting"}}]'
+check "a public publish while it is tested: exit 16" "$RC" 16; check "waiting: not retried" "$REQUESTS" 1
+run_publish publictest '[{"status":200,"body":{"ok":true,"tag":"1.0.2","test":true}}]'
+check "a public publish answered as a test: exit 15" "$RC" 15
 
 # ---------------------------------------------------------------- upload-release.sh with a fake aws
 cat > "$tmp/aws" <<'SH'
@@ -917,6 +934,12 @@ run_macos_hub_mirror held '[{"status":409,"body":{"error":"held"}}]' 1.0.8 "$MAC
 check "macos hub 11 (held): hub step exits 0" "$HUB_RC" 0
 check "macos hub 11 (held): hub_accepted=false" "$GH_OUT_ACCEPTED:$GH_OUT_TAG:$GH_OUT_SHA:$GH_OUT_DIGEST" "false:::"
 check "macos hub 11 (held): mirror exits 0 without upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
+
+# 2b. i366: a test release is stored for the testers: no mirror until the owner releases it to everyone
+run_macos_hub_mirror test '[{"status":200,"body":{"ok":true,"tag":"1.0.8","test":true,"changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "macos test release: hub step exits 0" "$HUB_RC" 0
+check "macos test release: hub_accepted=false, no upload" "$GH_OUT_ACCEPTED:$GH_UPLOADS" "false:0"
+contains "macos test release: sent as a test" "$HUB_REQ_LINE" '"path": "/api/publish-test-release"'
 
 # 3. Hub exit 13 (403 refused): hub step fails (13), hub_accepted=false, mirror never uploads
 run_macos_hub_mirror refused '[{"status":403,"body":{"error":"refused"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
