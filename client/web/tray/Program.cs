@@ -167,7 +167,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
         if (this._notifyIcon is not null)
         {
-            this._notifyIcon.Text = TrayState.StatusText(this._status, language);
+            this._notifyIcon.Text = TrayState.StatusText(this._status, this._controlForm?.SeasonsNotOpen.Count ?? 0, language);
         }
     }
 
@@ -864,8 +864,8 @@ internal sealed class TrayAppContext : ApplicationContext
                         this._notifyIcon.ShowBalloonTip(
                             5000,
                             "HNMO",
-                            TrayState.L("HNMO is ready.", "HNMO đã sẵn sàng.", this.Settings.Language),
-                            ToolTipIcon.Info);
+                            TrayState.ReadyNotice(this._controlForm.SeasonsNotOpen, this.Settings.Language),
+                            this._controlForm.SeasonsNotOpen.Count == 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
                     }
                 }
             }
@@ -1049,6 +1049,8 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         if (this._status == status)
         {
+            // A season may have opened or closed since then.
+            this._notifyIcon.Text = TrayState.StatusText(status, this._controlForm.SeasonsNotOpen.Count, this.Settings.Language);
             return;
         }
 
@@ -1056,7 +1058,7 @@ internal sealed class TrayAppContext : ApplicationContext
         var oldIcon = this._currentIcon;
         this._currentIcon = CreateStatusIcon(status);
         this._notifyIcon.Icon = this._currentIcon;
-        this._notifyIcon.Text = TrayState.StatusText(status, this.Settings.Language);
+        this._notifyIcon.Text = TrayState.StatusText(status, this._controlForm.SeasonsNotOpen.Count, this.Settings.Language);
         oldIcon?.Dispose();
         this._controlForm.UpdateStatus(status);
     }

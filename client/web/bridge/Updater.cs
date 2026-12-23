@@ -3629,8 +3629,7 @@ internal static class UpdateApplier
     {
         try
         {
-            using var client = new System.Net.Sockets.TcpClient();
-            return client.ConnectAsync(IPAddress.Loopback, port).Wait(300) && client.Connected;
+            return Task.Run(() => LocalPortProbe.IsOpenAsync("127.0.0.1", port, TimeSpan.FromMilliseconds(300), CancellationToken.None)).GetAwaiter().GetResult();
         }
         catch (Exception)
         {

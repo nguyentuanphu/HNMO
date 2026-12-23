@@ -171,7 +171,7 @@ internal static class RelayRouting
             bridgePort = ProxyHeader.BridgePortFor(port, offset.Offset);
             if (bridgePort is null)
             {
-                return Refused(loopback, null, $"port {port} plus {ProxyHeader.BridgePortOffsetVariable}={offset.Offset} is above 65535");
+                return Refused(loopback, null, $"port {port} plus {ProxyHeader.BridgePortOffsetVariable}={offset.Offset} isn't a port");
             }
         }
 
