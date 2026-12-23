@@ -745,6 +745,15 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         await this.PlayerState.TryAdvanceFromAsync(TradeStates, GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
     });
 
+    /// <summary>Gives a part of the money which lay on the ground. The rate of the player still counts.</summary>
+    /// <param name="part">The part.</param>
+    /// <returns><c>false</c> if the player couldn't take anything of it.</returns>
+    internal bool TryReceiveMoney(uint part)
+    {
+        var amount = this.Attributes is { } attributes ? Math.Min((long)(part * (double)attributes[Stats.MoneyAmountRate]), int.MaxValue) : 0;
+        return amount > 0 && this.TryChangeMoney(amount, this.MaximumMoney, this.GameContext.Configuration.ClampMoneyOnPickup);
+    }
+
     /// <summary>Saves the progress, and tells more about the result.</summary>
     /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
     internal ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
@@ -1273,7 +1282,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
-    private bool TryChangeMoney(long change, int limit)
+    private bool TryChangeMoney(long change, int limit, bool isCut = false)
     {
         if (this.Inventory?.ItemStorage is not { } storage)
         {
@@ -1284,7 +1293,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         {
             // Money which comes after the last save would be lost.
             var result = storage.Money + change;
-            if (this.Inventory?.ItemStorage != storage || result < 0 || (change > 0 && result > limit))
+            if (isCut && result > limit)
+            {
+                result = Math.Max(storage.Money, limit);
+            }
+
+            if (this.Inventory?.ItemStorage != storage || result < 0 || (change > 0 && result > limit) || (isCut && result == storage.Money))
             {
                 return false;
             }

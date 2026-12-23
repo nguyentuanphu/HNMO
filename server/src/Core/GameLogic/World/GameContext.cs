@@ -156,6 +156,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     public IKillMoney KillMoney { get; init; } = GameLogic.KillMoney.Instance;
 
     /// <inheritdoc />
+    public IMoneyDistribution MoneyDistribution { get; init; } = GameLogic.MoneyDistribution.Instance;
+
+    /// <inheritdoc />
     public SelfDefenseRegister<Player> SelfDefense { get; }
 
     /// <inheritdoc />

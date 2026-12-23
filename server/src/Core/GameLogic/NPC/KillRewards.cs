@@ -32,35 +32,34 @@ public sealed class KillRewards
     /// <summary>Gives the rewards for a kill.</summary>
     /// <param name="monster">The killed monster.</param>
     /// <param name="death">What is known about its death.</param>
-    /// <returns>The calculated experience of all, even if a player couldn't take all of it.</returns>
+    /// <returns>What each player got.</returns>
     /// <remarks>
     /// Unconfirmed: if experience is shared, others get theirs even if the killer isn't a player.
     /// </remarks>
-    public async ValueTask<long> GiveAsync(AttackableNpcBase monster, DeathInformation death)
+    public async ValueTask<IReadOnlyList<GainedExperience>> GiveAsync(AttackableNpcBase monster, DeathInformation death)
     {
         var isSummoned = monster.Kind == CombatantKind.SummonedMonster;
         var killer = death.Killer as Player;
         killer?.OnKilledMonster(death.Striker, (int)monster.Attributes[Stats.Level], isSummoned);
         if (isSummoned)
         {
-            return 0;
+            return [];
         }
 
-        var sum = 0L;
-
+        var gained = new List<GainedExperience>();
         if (DamageExperienceShare.Split(death.Damages, this._isSharedByDamage) is { } groups)
         {
             foreach (var group in groups)
             {
-                sum += await this.GiveToGroupAsync(group.Representative as Player, group.IsParty, monster, group.Share).ConfigureAwait(false);
+                await this.GiveToGroupAsync(gained, group.Representative as Player, group.IsParty, monster, group.Share).ConfigureAwait(false);
             }
         }
         else
         {
-            sum = await this.GiveToGroupAsync(killer, killer?.Party is not null, monster, 1).ConfigureAwait(false);
+            await this.GiveToGroupAsync(gained, killer, killer?.Party is not null, monster, 1).ConfigureAwait(false);
         }
 
-        return sum;
+        return gained;
     }
 
     private static CharacterExperienceRates GetRates(ItemAwareAttributeSystem attributes)
@@ -69,12 +68,12 @@ public sealed class KillRewards
     private static RandomExperienceRange GetRange(ItemAwareAttributeSystem attributes)
         => new(attributes[Stats.RandomExperienceMinMultiplier], attributes[Stats.RandomExperienceMaxMultiplier]);
 
-    private async ValueTask<long> GiveToGroupAsync(Player? killer, bool isParty, AttackableNpcBase monster, double share)
+    private ValueTask GiveToGroupAsync(List<GainedExperience> gained, Player? killer, bool isParty, AttackableNpcBase monster, double share)
         => isParty && killer?.Party is { } party
-            ? await this.GivePartyExperienceAsync(party, killer, monster, share).ConfigureAwait(false)
-            : await this.GiveExperienceAsync(killer, monster, share).ConfigureAwait(false);
+            ? this.GivePartyExperienceAsync(gained, party, killer, monster, share)
+            : this.GiveExperienceAsync(gained, killer, monster, share);
 
-    private async ValueTask<long> GivePartyExperienceAsync(Party party, Player killer, AttackableNpcBase monster, double damageShare)
+    private async ValueTask GivePartyExperienceAsync(List<GainedExperience> gained, Party party, Player killer, AttackableNpcBase monster, double damageShare)
     {
         var observers = await killer.GetObserversAsync().ConfigureAwait(false);
         var players = new List<Player>();
@@ -98,28 +97,25 @@ public sealed class KillRewards
 
         if (members.Count == 0)
         {
-            return 0;
+            return;
         }
 
-        var sum = 0L;
         var killed = new KilledMonster(monster.Attributes[Stats.Level], false, monster.CurrentMap.Definition.ExpMultiplier);
         var perLevel = PartyExperience.GetPerLevel(killed, members, damageShare, this._random, this.PartyBonus);
         foreach (var (player, member) in players.Zip(members))
         {
             var experience = await this.AdjustAsync(player, monster, member.GetShare(perLevel)).ConfigureAwait(false);
             var result = RandomExperienceRange.ToInteger(experience);
+            gained.Add(new(player, result));
             await this.AddAsync(player, monster, result).ConfigureAwait(false);
-            sum += result;
         }
-
-        return sum;
     }
 
-    private async ValueTask<int> GiveExperienceAsync(Player? player, AttackableNpcBase monster, double share)
+    private async ValueTask GiveExperienceAsync(List<GainedExperience> gained, Player? player, AttackableNpcBase monster, double share)
     {
         if (player?.Attributes is not { } attributes || player.IsGainingMasterExperience is not { } isMaster)
         {
-            return 0;
+            return;
         }
 
         var level = monster.Attributes[Stats.Level];
@@ -130,8 +126,8 @@ public sealed class KillRewards
             monster.CurrentMap.Definition.ExpMultiplier);
         experience = await this.AdjustAsync(player, monster, experience).ConfigureAwait(false);
         var result = DamageExperienceShare.Scale(GetRange(attributes).Roll(experience, this._random), share);
+        gained.Add(new(player, result));
         await this.AddAsync(player, monster, result).ConfigureAwait(false);
-        return result;
     }
 
     private async ValueTask<double> AdjustAsync(Player player, AttackableNpcBase monster, double experience)

@@ -53,6 +53,9 @@ public interface IGameContext
     /// <summary>Gets the rule for the money of a kill.</summary>
     IKillMoney KillMoney { get; }
 
+    /// <summary>Gets what splits money among players.</summary>
+    IMoneyDistribution MoneyDistribution { get; }
+
     /// <summary>Gets who may defend against whom.</summary>
     SelfDefenseRegister<Player> SelfDefense { get; }
 

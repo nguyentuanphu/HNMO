@@ -20,4 +20,7 @@ public sealed class DroppedMoney(uint amount, Point position, GameMap map, TimeS
 {
     /// <summary>Gets the amount.</summary>
     public uint Amount { get; } = amount;
+
+    /// <summary>Gets those among whom it's split, by their experience. Without any, it's only for whoever takes it.</summary>
+    public IReadOnlyList<GainedExperience> Shares { get; init; } = [];
 }

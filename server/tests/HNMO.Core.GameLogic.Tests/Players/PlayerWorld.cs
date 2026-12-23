@@ -37,6 +37,7 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
         this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, this.ItemStatSettings);
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
         this.Class = new() { Id = Guid.NewGuid(), Number = 1 };
+        this.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1, Bridge.ModelBuilder.Stored(Attributes.Stats.MoneyAmountRate)) { Id = Guid.NewGuid() });
         this.FirstMap = this.AddMap(0);
         this.SecondMap = this.AddMap(1);
     }
@@ -85,6 +86,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
 
     /// <inheritdoc />
     public IKillMoney KillMoney => GameLogic.KillMoney.Instance;
+
+    /// <inheritdoc />
+    public IMoneyDistribution MoneyDistribution => GameLogic.MoneyDistribution.Instance;
 
     /// <summary>Gets or sets the multipliers of drops.</summary>
     public DropRates Rates { get; set; } = GameLogic.DropRates.Default;

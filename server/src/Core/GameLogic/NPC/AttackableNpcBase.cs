@@ -373,8 +373,8 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         _ = this.TryStartReturnTime(out var returnTime);
         await this.RunLoggedAsync(this.MagicEffectList.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
-        var experience = 0L;
-        await this.RunLoggedAsync(async () => experience = await (this.Rewards?.GiveAsync(this, death) ?? default).ConfigureAwait(false)).ConfigureAwait(false);
+        IReadOnlyList<GainedExperience> experience = [];
+        await this.RunLoggedAsync(async () => experience = this.Rewards is { } rewards ? await rewards.GiveAsync(this, death).ConfigureAwait(false) : []).ConfigureAwait(false);
         _ = this.RunLoggedAsync(() => this.EndAsync(death, experience, dropTime, returnTime is null));
         if (returnTime is not null)
         {
@@ -404,7 +404,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     }
 
 #pragma warning disable VSTHRD003 // Both wait for a time of the clock, which doesn't need any thread.
-    private async ValueTask EndAsync(DeathInformation death, long experience, Task dropTime, bool isLeaving)
+    private async ValueTask EndAsync(DeathInformation death, IReadOnlyList<GainedExperience> experience, Task dropTime, bool isLeaving)
     {
         try
         {

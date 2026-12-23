@@ -17,8 +17,17 @@ using HNMO.GameLogic.Views.World;
 /// <content>The views of items and of the dialogs with NPCs.</content>
 internal sealed partial class PlayerViews : IItemMovedPlugIn, IItemMoveFailedPlugIn, IItemRemovedPlugIn, IAppearanceChangedPlugIn,
     ITradeItemAppearPlugIn, ITradeItemDisappearPlugIn, IOpenNpcWindowPlugIn, IShowMerchantStoreItemListPlugIn, INpcDialogClosedPlugIn,
-    IShowVaultPlugIn, ILegacyQuestStateDialogPlugIn, IShowGuildMasterDialogPlugIn
+    IShowVaultPlugIn, ILegacyQuestStateDialogPlugIn, IShowGuildMasterDialogPlugIn, IItemPickUpFailedPlugIn, IItemAppearPlugIn, IItemDropResultPlugIn
 {
+    /// <inheritdoc />
+    public ValueTask ItemPickUpFailedAsync(ItemPickFailReason reason) => this.Write($"pick up failed {reason}");
+
+    /// <inheritdoc />
+    public ValueTask ItemAppearAsync(Item newItem) => this.Write($"new {newItem.ItemSlot} x{newItem.Durability}");
+
+    /// <inheritdoc />
+    public ValueTask ItemDropResultAsync(byte slot, bool success) => this.Write($"dropped {slot} {success}");
+
     /// <inheritdoc />
     public ValueTask ItemMovedAsync(Item item, byte toSlot, Storages storage) => this.Write($"moved to {storage} {toSlot}");
 

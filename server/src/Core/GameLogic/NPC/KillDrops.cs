@@ -27,14 +27,14 @@ public sealed class KillDrops
     /// <summary>Drops what a kill brings.</summary>
     /// <param name="monster">The killed monster.</param>
     /// <param name="death">What is known about its death.</param>
-    /// <param name="gainedExperience">The experience of all who gained some for the kill.</param>
+    /// <param name="gainedExperience">The experience of all who gained some for the kill. The money is split by it.</param>
     /// <returns>The task.</returns>
     /// <remarks>
     /// The player who made the most damage may take the drops, and everybody in its party. Unconfirmed: the latter; the one who hit first, if two made the same; without
     /// any player, and for a summoned monster, there are no drops; the groups are those of this player; the money comes first, and
     /// everything lies where the monster died. Missing: a setting lets the money go to the players at once instead of the ground.
     /// </remarks>
-    public async ValueTask DropAsync(AttackableNpcBase monster, DeathInformation death, long gainedExperience)
+    public async ValueTask DropAsync(AttackableNpcBase monster, DeathInformation death, IReadOnlyList<GainedExperience> gainedExperience)
     {
         if (monster.Kind == CombatantKind.SummonedMonster
             || death.Damages.Where(x => x.Attacker is Player).MaxBy(x => x.Damage)?.Attacker is not Player player)
@@ -48,7 +48,7 @@ public sealed class KillDrops
         var result = this.GetGenerator(catalog).GenerateItemDrops(new()
         {
             Monster = catalog.GetMonster(monster.Definition),
-            GainedExperience = this._gameContext.KillMoney.GetExperienceForMoney(gainedExperience, this._gameContext.ExperienceRates.Normal),
+            GainedExperience = this._gameContext.KillMoney.GetExperienceForMoney(gainedExperience.Sum(x => x.Experience), this._gameContext.ExperienceRates.Normal),
             CharacterGroups = [.. (character?.DropItemGroups ?? []).Select(catalog.GetGroup)],
             MapGroups = [.. map.Definition.DropItemGroups.Select(catalog.GetGroup)],
             QuestGroups = [.. GetQuestGroups(character).Select(catalog.GetGroup)],
@@ -58,7 +58,7 @@ public sealed class KillDrops
 
         if (result.Money > 0)
         {
-            await this.DropMoneyAsync(monster, death, player, result.Money).ConfigureAwait(false);
+            await this.DropMoneyAsync(monster, death, player, result.Money, gainedExperience).ConfigureAwait(false);
         }
 
         foreach (var item in result.Items)
@@ -90,9 +90,9 @@ public sealed class KillDrops
         return generator;
     }
 
-    private async ValueTask DropMoneyAsync(AttackableNpcBase monster, DeathInformation death, Player player, uint amount)
+    private async ValueTask DropMoneyAsync(AttackableNpcBase monster, DeathInformation death, Player player, uint amount, IReadOnlyList<GainedExperience> shares)
     {
-        var drop = new DroppedMoney(amount, death.Position, monster.CurrentMap, this._gameContext.Configuration.MoneyDropDuration, GetOwners(player), this._gameContext.Clock);
+        var drop = new DroppedMoney(amount, death.Position, monster.CurrentMap, this._gameContext.Configuration.MoneyDropDuration, GetOwners(player), this._gameContext.Clock) { Shares = shares };
         await monster.CurrentMap.AddAsync(drop).ConfigureAwait(false);
         if (this._gameContext.PlugInManager.GetPlugInPoint<IMonsterMoneyDroppedPlugIn>() is { } plugIn)
         {

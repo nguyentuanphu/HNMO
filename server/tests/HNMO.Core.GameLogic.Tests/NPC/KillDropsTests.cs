@@ -199,6 +199,8 @@ internal class KillDropsTests
         Assert.That(this.Drops, Has.Count.EqualTo(1).After(2000, 5));
         var money = (DroppedMoney)this.Drops().Single();
         Assert.That(money.Owners, Is.EqualTo(new[] { player }));
+        Assert.That(money.Shares, Is.EqualTo(new[] { new GainedExperience(player, player.SelectedCharacter!.Experience) }));
+        Assert.That(player.SelectedCharacter.Experience, Is.GreaterThan(0));
         Assert.That(money.Position, Is.EqualTo(new Point(101, 100)));
     }
 

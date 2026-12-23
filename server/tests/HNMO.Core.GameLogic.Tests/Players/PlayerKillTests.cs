@@ -352,7 +352,7 @@ internal class PlayerKillTests
         var rewards = new KillRewards(this._world, false, new ScriptedRandomSource());
         var sum = await rewards.GiveAsync(monster, new(this._player, new HitInfo(500, 0, default), [], default)).ConfigureAwait(false);
         Assert.That(plugIn.Log, Is.EqualTo(expected.Select(x => $"gained {x}")));
-        Assert.That(sum, Is.EqualTo(expected.Sum()));
+        Assert.That(sum, Is.EqualTo(new[] { member, this._player }.Zip(expected, (player, experience) => new GainedExperience(player, experience))));
         Assert.That(this._player.SelectedCharacter!.Experience, Is.Zero);
         await member.DisposeAsync().ConfigureAwait(false);
     }
@@ -635,7 +635,7 @@ internal class PlayerKillTests
         Assert.That((double)this._player.SelectedCharacter!.MasterExperience, Is.EqualTo(single * 2).Within(1).And.GreaterThan(0));
     }
 
-    /// <summary>If the experience is shared by damage, the sum of all is returned.</summary>
+    /// <summary>If the experience is shared by damage, what each one got is returned.</summary>
     [Test]
     public async Task SumOfSharedExperienceAsync()
     {
@@ -646,7 +646,7 @@ internal class PlayerKillTests
         var sum = await rewards.GiveAsync(monster, new(this._player, new HitInfo(60, 0, default), [new(this._player, null, 60), new(other, null, 40)], default)).ConfigureAwait(false);
         var gained = this.GetExperience(this._player, other);
         Assert.That(gained, Is.All.GreaterThan(0));
-        Assert.That(sum, Is.EqualTo(gained.Sum()));
+        Assert.That(sum, Is.EqualTo(new GainedExperience[] { new(this._player, gained[0]), new(other, gained[1]) }));
         await other.DisposeAsync().ConfigureAwait(false);
     }
 
