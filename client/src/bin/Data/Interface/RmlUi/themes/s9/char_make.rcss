@@ -1,0 +1,222 @@
+/* Season 9 character-creation dialog (CCharMakeWin): the original art (cha_id.tga, cha_bt.tga) in place of modern's
+   drawn panels. The blank button frame (op1_b_all.tga: idle, hover, pressed, orange) carries the
+   translated caption. Its ends keep their size and only its even middle stretches, so the 108 px frame is not
+   squeezed into a narrower button. */
+
+@spritesheet s9-charmake-btn-sheet
+{
+	src: "../../../op1_b_all.tga";
+	s9-charmake-btn-idle-left:  0px 0px 20px 30px;
+	s9-charmake-btn-idle-mid:   54px 0px 1px 30px;
+	s9-charmake-btn-idle-right: 88px 0px 20px 30px;
+	s9-charmake-btn-hover-left:  0px 30px 20px 30px;
+	s9-charmake-btn-hover-mid:   54px 30px 1px 30px;
+	s9-charmake-btn-hover-right: 88px 30px 20px 30px;
+	s9-charmake-btn-active-left:  0px 60px 20px 30px;
+	s9-charmake-btn-active-mid:   54px 60px 1px 30px;
+	s9-charmake-btn-active-right: 88px 60px 20px 30px;
+}
+@spritesheet s9-charmake-input-sheet
+{
+	src: "../../../cha_id.tga";
+	s9-charmake-input-image: 0px 0px 346px 38px;
+	s9-charmake-tab-left:  40px 17px 7px 18px;
+	s9-charmake-tab-mid:   62px 17px 1px 18px;
+	s9-charmake-tab-right: 63px 17px 6px 18px;
+}
+@spritesheet s9-charmake-job-sheet
+{
+	src: "../../../cha_bt.tga";
+	s9-charmake-job-unchecked: 0px 0px 108px 26px;
+	s9-charmake-job-hover:     0px 26px 108px 26px;
+	s9-charmake-job-pressed:   0px 52px 108px 26px;
+	s9-charmake-job-checked:   0px 78px 108px 26px;
+}
+
+/* Fixed px, not dp: C++ places the panel, and its place also drives the live 3D character's viewport. */
+#panel {
+	position: absolute;
+	width: 454px;
+	height: 406px;
+	font-family: "token(font-body)";
+	font-size: 12px;
+	color: #ffffff;
+}
+
+/* The original's dimming sprite: black at half opacity over the whole scene. */
+#backdrop { background-color: rgba(0, 0, 0, 128); }
+
+/* The 3D preview's viewport, under every other child of the panel. */
+#preview { position: absolute; left: 0px; top: 0px; width: 410px; height: 335px; }
+#preview.awaiting-frame { visibility: hidden; }
+
+#stat_panel  { left: 346px; top: 24px;  }
+#desc_panel  { left: 0px;   top: 355px; }
+#input_frame { left: 0px;   top: 317px; }
+#btn_ok      { left: 346px; top: 325px; }
+#btn_cancel  { left: 400px; top: 325px; }
+
+.job-btn {
+	position: absolute;
+	width: 108px;
+	height: 26px;
+	text-align: center;
+	vertical-align: middle;
+	line-height: 26px;
+	cursor: pointer;
+	pointer-events: auto;
+	decorator: image(s9-charmake-job-unchecked);
+	color: #e2e2e2;
+}
+/* Every job button sits in one column; the tops are the original's own, in CLASS_* order:
+   wizard/knight/elf/summoner run at a 26px pitch, then a gap, then rage-fighter/dark/dark-lord. */
+.job-btn { left: 346px; }
+.job-btn[job="wizard"]       { top: 131px; }
+.job-btn[job="knight"]       { top: 157px; }
+.job-btn[job="elf"]          { top: 183px; }
+.job-btn[job="summoner"]     { top: 209px; }
+.job-btn[job="rage-fighter"] { top: 246px; }
+.job-btn[job="dark"]         { top: 272px; }
+.job-btn[job="dark-lord"]    { top: 298px; }
+.job-btn:hover { decorator: image(s9-charmake-job-hover); }
+.job-btn:active { decorator: image(s9-charmake-job-pressed); }
+.job-btn.checked, .job-btn.checked:hover {
+	decorator: image(s9-charmake-job-checked);
+	color: #ffffff;
+}
+.job-btn.disabled {
+	pointer-events: none;
+	decorator: image(s9-charmake-job-unchecked);
+	color: #777777;
+	cursor: default;
+}
+
+.stat-panel, .desc-panel {
+	position: absolute;
+}
+/* The stats' and description's backings are flat fills in the original too: its data has no picture for them. */
+.stat-bg {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 108px;
+	height: 80px;
+	background-color: rgba(0, 0, 0, 143);
+}
+.stat-bg.tall {
+	height: 96px;
+}
+.desc-bg {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 454px;
+	height: 51px;
+	background-color: rgba(0, 0, 0, 143);
+}
+
+.stat-row {
+	position: absolute;
+	left: 22px;
+}
+.stat-label {
+	color: #ffffff;
+}
+.stat-value {
+	position: absolute;
+	left: 54px;
+	color: #ffb400;
+}
+
+/* Modern's class-name title: the original has none. */
+.desc-title {
+	display: none;
+}
+.desc-line {
+	position: absolute;
+	left: 10px;
+	white-space: nowrap;
+}
+.desc-line-1 { top: 12px; }
+.desc-line-2 { top: 31px; }
+
+.input-frame {
+	position: absolute;
+	width: 346px;
+	height: 38px;
+	decorator: image(s9-charmake-input-image);
+	pointer-events: none;
+}
+
+/* Cover the painted "ID" tab with matching art, then draw the translated label over it. */
+.input-label {
+	position: absolute;
+	left: 40px;
+	top: 334px;
+	height: 18px;
+	padding: 0 8px 0 6px;
+	line-height: 18px;
+	white-space: nowrap;
+	font-family: "token(font-body)";
+	font-size: 12px;
+	font-weight: bold;
+	color: #ffe96c;
+	font-effect: outline(1px black);
+	decorator: tiled-horizontal(s9-charmake-tab-left, s9-charmake-tab-mid, s9-charmake-tab-right);
+}
+
+/* Modern's drawn backings and headings: the original has none. */
+.side-panel, .panel-kicker {
+	display: none;
+}
+
+/* Start after the widest translated tab while staying inside the original identity row. */
+.char-make-name-field {
+	position: absolute;
+	left: 120px;
+	top: 338px;
+	width: 160px;
+	height: 20px;
+	padding: 0;
+	color: #ffe6d2;
+	background-color: transparent;
+	decorator: none;
+	border-width: 0;
+	box-shadow: none;
+}
+
+.btn {
+	position: absolute;
+	width: 54px;
+	height: 30px;
+	text-align: center;
+	vertical-align: middle;
+	line-height: 30px;
+	cursor: pointer;
+	pointer-events: auto;
+	color: #efba58;
+	font-size: 12px;
+	font-weight: bold;
+	letter-spacing: 0;
+	font-effect: outline(1px black);
+	padding: 0;
+	border-width: 0;
+	border-radius: 0;
+	background-color: transparent;
+	box-shadow: none;
+	transform: none;
+	decorator: tiled-horizontal(s9-charmake-btn-idle-left, s9-charmake-btn-idle-mid, s9-charmake-btn-idle-right);
+}
+.btn:hover { decorator: tiled-horizontal(s9-charmake-btn-hover-left, s9-charmake-btn-hover-mid, s9-charmake-btn-hover-right); }
+.btn:active { decorator: tiled-horizontal(s9-charmake-btn-active-left, s9-charmake-btn-active-mid, s9-charmake-btn-active-right); }
+
+.btn-text {
+	display: block;
+	white-space: nowrap;
+}
+
+.stat-row-0 { top: 10px; }
+.stat-row-1 { top: 27px; }
+.stat-row-2 { top: 44px; }
+.stat-row-3 { top: 61px; }
+.stat-row-4 { top: 78px; }

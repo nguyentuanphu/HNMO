@@ -105,6 +105,17 @@ class StylesheetTest(unittest.TestCase):
         self.assertIn("left 4.000px bottom 0", css)
         self.assertIn("calc(100% - 12.000px) calc(100% - 16.000px)", css)
 
+    def test_tiled_horizontal_keeps_its_ends_and_fills_between_them(self):
+        sheet = pathlib.Path(self.temp.name) / "button.tga"
+        sheet.write_bytes(tga((255, 0, 0, 255)))
+        css = self.converter.convert(f'@spritesheet s {{ src: "{sheet.as_posix()}"; l: 0px 0px 2px 3px; '
+                                     "m: 0px 0px 1px 3px; r: 0px 0px 4px 3px; } "
+                                     ".a { decorator: tiled-horizontal(l, m, r); }", ROOT)
+        self.assertEqual(css.count("url("), 3)
+        # Sizes at the converter's dp ratio of 2: the ends 4px and 8px wide, the centre between them.
+        self.assertIn("4.000px 100%, calc(100% - 12.000px) 100%, 8.000px 100%", css)
+        self.assertIn("left 0 top 0, left 4.000px top 0, right 0 top 0", css)
+
 
 def tga(rgba):
     """A 1x1 uncompressed 32-bit TGA of one RGBA pixel."""

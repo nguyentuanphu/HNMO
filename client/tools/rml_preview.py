@@ -403,6 +403,8 @@ class StylesheetConverter:
                 layers.extend(self.ninepatch_layers(arguments, directory))
             elif kind == "tiled-box":
                 layers.extend(self.tiled_box_layers(arguments, directory))
+            elif kind == "tiled-horizontal":
+                layers.extend(self.tiled_horizontal_layers(arguments, directory))
             else:
                 warn(f"unsupported decorator: {kind}")
         if not layers:
@@ -473,6 +475,24 @@ class StylesheetConverter:
                     layers.append((f"url({url})", f"{csize} {rsize}", f"{cpos} {rpos}", "no-repeat"))
         return layers
 
+    def tiled_horizontal_layers(self, arguments, directory):
+        """tiled-horizontal(left, center, right): the ends at their natural width, the center filling the rest,
+        each as tall as the element. A tile's options after its sprite name are not drawn."""
+        names = [tile.split()[0] for tile in split_top_level(arguments) if tile.split()]
+        if len(names) != 3 or any(name not in self.sprites for name in names):
+            warn(f"unsupported tiled-horizontal: {arguments}")
+            return []
+        left, right = (self.sprites[name][1][2] * self.ratio * self.sprites[name][2] for name in (names[0], names[2]))
+        places = [(f"{left:.3f}px", "left 0 top 0"),
+                  (f"calc(100% - {left + right:.3f}px)", f"left {left:.3f}px top 0"),
+                  (f"{right:.3f}px", "right 0 top 0")]
+        layers = []
+        for name, (width, position) in zip(names, places):
+            sheet, rect, _ = self.sprites[name]
+            url = self.textures.crop(sheet, rect)
+            if url:
+                layers.append((f"url({url})", f"{width} 100%", position, "no-repeat"))
+        return layers
 
     def tiled_box_layers(self, arguments, directory):
         """tiled-box(top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right): the

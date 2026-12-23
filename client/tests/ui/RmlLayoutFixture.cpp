@@ -3,6 +3,7 @@
 #include "RmlLayoutFixture.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "UI/RmlBridge/RmlScaleInputs.h"
+#include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
 #include <fstream>
 #include <regex>
@@ -23,10 +24,10 @@ std::string ReadFile(const std::filesystem::path& path)
 std::string AssetMarkup(const std::string& theme, const std::string& name)
 {
     const std::filesystem::path root = MU_RMLUI_DIR;
-    const auto themed = root / "themes" / theme;
-    auto path = themed / (name + ".rml");
-    if (!std::filesystem::exists(path))
-        path = root / (name + ".rml");
+    // The theme's own files, then its Base chain's, then the shared ones, as the game resolves them.
+    const UI::RmlBridge::ThemeInheritance chain(root / "themes" / theme);
+    const auto resolve = [&](const std::string& file) { return chain.ResolveFile(file).value_or(root / file); };
+    const auto path = resolve(name + ".rml");
     // Supply state directly to the real DOM without registering the game's networked models.
     const std::regex bindings(R"(\sdata-(?:model|for|if|class-[\w-]+|style-[\w-]+|attr-[\w-]+|event-[\w-]+)="[^"]*")");
     std::string markup = std::regex_replace(ReadFile(path), bindings, "");
@@ -36,9 +37,7 @@ std::string AssetMarkup(const std::string& theme, const std::string& name)
     size_t end = 0;
     for (auto it = std::sregex_iterator(markup.begin(), markup.end(), links); it != std::sregex_iterator(); ++it)
     {
-        auto stylesheet = themed / (*it)[1].str();
-        if (!std::filesystem::exists(stylesheet))
-            stylesheet = root / (*it)[1].str();
+        const auto stylesheet = resolve((*it)[1].str());
         resolved.append(markup, end, static_cast<size_t>(it->position()) - end);
         resolved += "href=\"" + stylesheet.generic_string() + "\"";
         end = static_cast<size_t>(it->position() + it->length());
