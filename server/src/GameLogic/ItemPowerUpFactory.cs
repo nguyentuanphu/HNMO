@@ -533,20 +533,21 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             attributeHolder);
     }
 
-    private sealed class InverseReductionElement : IElement
+    private sealed class InverseReductionElement : OnDemandElement
     {
         private readonly IElement _source;
 
         public InverseReductionElement(IElement source)
         {
             this._source = source;
-            this._source.ValueChanged += (_, _) => this.ValueChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        public event EventHandler? ValueChanged;
+        public override AggregateType AggregateType => AggregateType.Multiplicate;
 
-        public float Value => MathF.Max(0f, 1f - this._source.Value);
+        protected override float CalculateValue() => MathF.Max(0f, 1f - this._source.Value);
 
-        public AggregateType AggregateType => AggregateType.Multiplicate;
+        protected override void StartListening() => this._source.ValueChanged += this.OnSourceChanged;
+
+        protected override void StopListening() => this._source.ValueChanged -= this.OnSourceChanged;
     }
 }

@@ -46,10 +46,19 @@ public sealed class Bucket<T> : IEnumerable<T>
     /// Adds the specified item.
     /// </summary>
     /// <param name="item">The item.</param>
-    public async ValueTask AddAsync(T item)
+    /// <param name="condition">
+    /// The optional condition which must still be met when the item is added. It's checked while no one else can change this bucket.
+    /// </param>
+    /// <returns><c>true</c>, if the item was added.</returns>
+    public async ValueTask<bool> AddAsync(T item, Func<bool>? condition = null)
     {
         using (await this._locker.WriterLockAsync().ConfigureAwait(false))
         {
+            if (condition is not null && !condition())
+            {
+                return false;
+            }
+
             this._innerList.Add(item);
         }
 
@@ -57,18 +66,28 @@ public sealed class Bucket<T> : IEnumerable<T>
         {
             await eventHandler(item).ConfigureAwait(false);
         }
+
+        return true;
     }
 
     /// <summary>
     /// Removes the specified item.
     /// </summary>
     /// <param name="item">The item.</param>
+    /// <param name="condition">
+    /// The optional condition which must still be met when the item is removed. It's checked while no one else can change this bucket.
+    /// </param>
     /// <returns>The success.</returns>
-    public async ValueTask<bool> RemoveAsync(T item)
+    public async ValueTask<bool> RemoveAsync(T item, Func<bool>? condition = null)
     {
         bool result;
         using (await this._locker.WriterLockAsync().ConfigureAwait(false))
         {
+            if (condition is not null && !condition())
+            {
+                return false;
+            }
+
             result = this._innerList.Remove(item);
         }
 
@@ -78,6 +97,18 @@ public sealed class Bucket<T> : IEnumerable<T>
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Tells the observers of this bucket that the item is gone, although it wasn't in this bucket (anymore).
+    /// </summary>
+    /// <param name="item">The item.</param>
+    public async ValueTask NotifyRemovedAsync(T item)
+    {
+        if (this.ItemRemoved is { } eventHandler)
+        {
+            await eventHandler(item).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc/>
