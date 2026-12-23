@@ -126,8 +126,8 @@ public class SeasonSwitchProgressTests
         using var ctx = this.CreateContext();
         var page = ctx.Render<SeasonsPage>();
 
-        page.Find("#classic-enabled").Change(true);
-        var click = page.Find("#save-seasons-btn").ClickAsync(new());
+        await page.InvokeAsync(() => page.Find("#classic-enabled").Change(true)).ConfigureAwait(false);
+        var click = page.InvokeAsync(() => page.Find("#save-seasons-btn").ClickAsync(new()));
 
         page.WaitForState(() => page.FindAll("#season-classic-progress").Count > 0, TimeSpan.FromSeconds(10));
         Assert.Multiple(() =>
@@ -164,8 +164,8 @@ public class SeasonSwitchProgressTests
         var page = ctx.Render<SeasonsPage>();
         Assert.That(page.Find(id).HasAttribute("checked"), Is.True);
 
-        page.Find(id).Change(false);
-        await page.Find("#save-seasons-btn").ClickAsync(new()).ConfigureAwait(false);
+        await page.InvokeAsync(() => page.Find(id).Change(false)).ConfigureAwait(false);
+        await page.InvokeAsync(() => page.Find("#save-seasons-btn").ClickAsync(new())).ConfigureAwait(false);
         page.WaitForState(() => page.FindAll("#seasons-errors").Count > 0 && !page.Find("#save-seasons-btn").HasAttribute("disabled"), TimeSpan.FromSeconds(10));
 
         Assert.Multiple(() =>
@@ -190,8 +190,8 @@ public class SeasonSwitchProgressTests
         using var ctx = this.CreateContext();
         var page = ctx.Render<SeasonsPage>();
 
-        page.Find("#classic-enabled").Change(false);
-        await page.Find("#save-seasons-btn").ClickAsync(new()).ConfigureAwait(false);
+        await page.InvokeAsync(() => page.Find("#classic-enabled").Change(false)).ConfigureAwait(false);
+        await page.InvokeAsync(() => page.Find("#save-seasons-btn").ClickAsync(new())).ConfigureAwait(false);
         page.WaitForState(() => page.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
 
         Assert.That(page.Find("#seasons-errors").TextContent, Does.Contain("Not possible now.").And.Contain("The file is held."));
@@ -213,8 +213,8 @@ public class SeasonSwitchProgressTests
         {
             using var ctx = this.CreateContext();
             var page = ctx.Render<SeasonsPage>();
-            page.Find("#classic-enabled").Change(false);
-            await page.Find("#save-seasons-btn").ClickAsync(new()).ConfigureAwait(false);
+            await page.InvokeAsync(() => page.Find("#classic-enabled").Change(false)).ConfigureAwait(false);
+            await page.InvokeAsync(() => page.Find("#save-seasons-btn").ClickAsync(new())).ConfigureAwait(false);
             page.WaitForState(() => page.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
 
             Assert.That(page.Find("#seasons-errors").TextContent, Does.Contain(text));
@@ -247,7 +247,7 @@ public class SeasonSwitchProgressTests
         this._realms[season] = Realm(season, "ready");
         menu.WaitForState(() => menu.Find($"#season-switch-{season}").GetAttribute("href")!.StartsWith("http", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
 
-        _ = menu.Find($"#season-switch-{season}").ClickAsync(new());
+        _ = menu.InvokeAsync(() => menu.Find($"#season-switch-{season}").ClickAsync(new()));
         menu.WaitForState(() => menu.Find($"#season-switch-{season}").QuerySelector(".spinner-border") is not null, TimeSpan.FromSeconds(10));
     }
 
