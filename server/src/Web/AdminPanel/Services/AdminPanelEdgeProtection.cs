@@ -127,6 +127,11 @@ public static class AdminPanelEdgeProtection
             {
                 options.GeneralPermitsPerWindow = general;
             }
+
+            if (int.TryParse(configuration["AdminPanel:RateLimits:WorldEditorFilePermitsPerWindow"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var worldEditor) && worldEditor > 0)
+            {
+                options.WorldEditorFilePermitsPerWindow = worldEditor;
+            }
         });
 
         services.Configure<ForwardedHeadersOptions>(options =>
@@ -239,6 +244,19 @@ public static class AdminPanelEdgeProtection
                 if (IsStaticAssetRequest(context.Request.Method, path))
                 {
                     return RateLimitPartition.GetNoLimiter("static");
+                }
+
+                if (IsWorldEditorFileRequest(context.Request.Method, path))
+                {
+                    // One visit loads about 200 files: they have a limit of their own, so the pages of the panel stay reachable.
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        $"world-editor:{clientKey}",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = rateOptions.WorldEditorFilePermitsPerWindow,
+                            Window = rateOptions.Window,
+                            QueueLimit = 0,
+                        });
                 }
 
                 if (IsLoopbackClientWithoutWebsitePrefix(context)
@@ -447,10 +465,14 @@ public static class AdminPanelEdgeProtection
         => path.StartsWithSegments("/api/host-setup", StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments("/api/internal", StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsWorldEditorFileRequest(string method, PathString path)
+        => HttpMethods.IsGet(method) && path.StartsWithSegments("/api/world-editor/data", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsGeneralRateLimitedRequest(string method, PathString path)
         => !path.StartsWithSegments("/mcp", StringComparison.OrdinalIgnoreCase)
             && !IsAuthRoute(method, path)
             && !IsHostSetupRoute(path)
+            && !IsWorldEditorFileRequest(method, path)
             && !path.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase)
             && !IsStaticAssetRequest(method, path);
 
