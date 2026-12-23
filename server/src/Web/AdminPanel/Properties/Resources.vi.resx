@@ -5141,7 +5141,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Xem, thêm hoặc sửa vật phẩm bán tại các NPC cửa hàng bằng bộ chọn danh mục trực quan theo lưới ô. Kiểm tra kỹ cấp độ và dòng trước khi lưu.</value>
   </data>
   <data name="PageHelpTextMounts" xml:space="preserve">
-    <value>Cấu hình chuỗi nâng cấp Thú cưỡi, tỉ lệ rơi mảnh ở Golden Boss, nguyên liệu ghép, chỉ số cộng thêm và thưởng bộ sưu tập (Shift+U).</value>
+    <value>Chọn nguyên liệu và tác dụng của thú cưỡi trong bảng Shift+U, và boss nào rơi mảnh.</value>
   </data>
   <data name="PageHelpTextOffTrade" xml:space="preserve">
     <value>Cấu hình treo cửa hàng Offline (/offtrade): bản đồ an toàn cho phép, thời lượng tối đa, ưu đãi VIP, loại tiền bán và danh sách cửa hàng đang treo.</value>
@@ -5150,7 +5150,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình tính năng vào tổ đội bằng mật khẩu (/partypass) và danh sách bãi luyện tự động tìm tổ đội trong cửa sổ Tổ Đội (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Cấu hình các lệnh tiện ích (/post cấp/thời gian chờ/Zen, /pkclear rửa tội, /clearchat) và các tùy chọn tự động hỗ trợ người chơi.</value>
+    <value>Bật hoặc tắt các lệnh /requests, /srvinfo và /mine, và chọn người chơi đào được gì.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
     <value>Cấu hình Bảng Xếp Hạng trong game (Shift+R / /rank): chu kỳ làm mới, cột hiển thị và giới hạn tính năng cộng điểm nhanh (Shift+A).</value>

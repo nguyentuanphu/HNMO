@@ -5101,7 +5101,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Browse, edit, and add items sold by NPC merchants using the live catalog picker and visual bag grid. Review item levels and options before saving shop inventories.</value>
   </data>
   <data name="PageHelpTextMounts" xml:space="preserve">
-    <value>Configure the Mount Upgrade chain, Golden Boss shard drops, upgrade materials/rates, stat bonuses, and collection bonuses (Shift+U).</value>
+    <value>Decide what the mounts of the window Shift+U cost, what they do and which bosses drop their shards.</value>
   </data>
   <data name="PageHelpTextOffTrade" xml:space="preserve">
     <value>Configure offline personal store trading (/offtrade): allowed safe maps, duration limits, VIP bonus hours, currency modes, and active offline shop inspection.</value>
@@ -5110,7 +5110,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure password-protected party join (/partypass) and Auto-Party hunting spot listings inside the in-game Party window (P).</value>
   </data>
   <data name="PageHelpTextQolSettings" xml:space="preserve">
-    <value>Configure convenient player slash commands (/post level/cooldown/cost, /pkclear cost, /clearchat) and automated mining/helper convenience toggles.</value>
+    <value>Switch the commands /requests, /srvinfo and /mine on or off and decide what players find when they dig.</value>
   </data>
   <data name="PageHelpTextRankingsSettings" xml:space="preserve">
     <value>Configure the live in-game Player Rankings panel (Shift+R / /rank) cache refresh interval, visible columns, and bulk /add stat helper limits (Shift+A).</value>

@@ -115,7 +115,7 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.Find("#autoplay-link-goblin-points").GetAttribute("href"), Is.EqualTo("coins-currencies#coins-goblin-points"));
 
         page.Find("#uap-preset-off").Click();
-        Assert.That(page.Find("#uap-enabled").HasAttribute("checked"), Is.False);
+        Assert.That(page.Find("#uap-on").HasAttribute("checked"), Is.False);
         page.Find("#uap-admin-save").Click();
 
         page.Find("#autoplay-offlevel-active").Change(true);
