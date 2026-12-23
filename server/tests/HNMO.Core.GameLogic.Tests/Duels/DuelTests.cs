@@ -265,6 +265,99 @@ internal class DuelTests
         Assert.That((this[0].Money, this[1].Money), Is.EqualTo((200, 200)));
     }
 
+    /// <summary>Only kills during the fight count. Afterwards they still have no penalty.</summary>
+    [Test]
+    public async Task KillsAroundTheFightAsync()
+    {
+        var plugIn = new UpdateDuelScorePlugIn();
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await plugIn.AttackableGotKilledAsync(this[1], this[0]).ConfigureAwait(false);
+        var room = await this.BeginAsync().ConfigureAwait(false);
+        Assert.That((room.Score.Requester, room.Score.Opponent), Is.EqualTo((0, 0)));
+        for (var i = 0; i < 3; i++)
+        {
+            await this.KillAsync(0, 1).ConfigureAwait(false);
+        }
+
+        var (state, kills) = (this[0].SelectedCharacter!.State, this[0].SelectedCharacter!.PlayerKillCount);
+        await this.AdvanceUntilAsync(() => this[1].IsAlive && this[1].CurrentMap is not null).ConfigureAwait(false);
+        Assert.That((this[1].DuelRoom, room.State), Is.EqualTo((room, DuelState.DuelFinished)));
+        await this[1].TakeHitAsync(Hit(500), this[0]).ConfigureAwait(false);
+        Assert.That(() => this[1].IsAlive, Is.False.After(2000, 5));
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That((room.Score.Requester, this[0].SelectedCharacter!.State, this[0].SelectedCharacter!.PlayerKillCount), Is.EqualTo((3, state, kills)));
+    }
+
+    /// <summary>What a summoned monster kills counts for its owner.</summary>
+    [Test]
+    public async Task KilledBySummonAsync()
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await new UpdateDuelScorePlugIn().AttackableGotKilledAsync(this[0], new TestCombatant(CombatantKind.SummonedMonster) { Owner = this[1] }).ConfigureAwait(false);
+        Assert.That((room.Score.Requester, room.Score.Opponent), Is.EqualTo((0, 1)));
+    }
+
+    /// <summary>Both see at once what they have paid.</summary>
+    [Test]
+    public async Task FeeIsShownAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false);
+        foreach (var (_, views) in this._all.Take(2))
+        {
+            Assert.That(views.TakeLog(), Has.One.EqualTo("money 200"));
+        }
+    }
+
+    /// <summary>If somebody gives up before the fight, nothing is counted down any more, and no timer is left.</summary>
+    [Test]
+    public async Task EndsDuringTheCountdownAsync()
+    {
+        var timers = this._world.Clock.RunningDelays;
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await this.ArriveAsync(0).ConfigureAwait(false);
+        await this.ArriveAsync(1).ConfigureAwait(false);
+        await this.AdvanceAsync().ConfigureAwait(false);
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this._actions.HandleStopDuelRequestAsync(this[0]).ConfigureAwait(false);
+        Assert.That(() => this._world.Clock.RunningDelays, Is.EqualTo(timers).After(2000, 5));
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(this._all[1].Views.TakeLog(), Has.None.Contains("begins"));
+        await this.AssertExitAsync(1).ConfigureAwait(false);
+    }
+
+    /// <summary>A question isn't answered by going away from the map of the areas.</summary>
+    [Test]
+    public async Task RequestOnTheMapOfTheAreasAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await new EndDuelWhenLeavingDuelMapPlugIn().ObjectRemovedFromMapAsync(this._world.SecondMap, this[0]).ConfigureAwait(false);
+        Assert.That((this[0].DuelRoom?.State, this[1].DuelRoom), Is.EqualTo(((DuelState?)DuelState.DuelRequested, this[0].DuelRoom)));
+    }
+
+    /// <summary>Only the two who fight return to a gate of the area.</summary>
+    [Test]
+    public async Task SpawnGateAsync()
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+        await this[2].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        var gates = new List<ExitGate?>();
+        for (var i = 0; i < 4; i++)
+        {
+            var args = new SpawnGateSelectionArgs();
+            await new DuelSpawnGatePlugIn().SelectSpawnGateAsync(this[i], args).ConfigureAwait(false);
+            gates.Add(args.Gate);
+        }
+
+        Assert.That(this[2].DuelRoom, Is.EqualTo(room));
+        Assert.That(gates, Is.EqualTo(new[] { room.Area.FirstPlayerGate, room.Area.SecondPlayerGate, null, null }));
+    }
+
     /// <summary>The end is shown for ten seconds.</summary>
     [Test]
     public async Task TenSecondsAsync()
@@ -505,8 +598,14 @@ internal class DuelTests
     private async Task<DuelRoom> FightAsync()
     {
         await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
-        var room = this[0].DuelRoom!;
         await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        return await this.BeginAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Waits until the fight begins.</summary>
+    private async Task<DuelRoom> BeginAsync()
+    {
+        var room = this[0].DuelRoom!;
         await this.ArriveAsync(0).ConfigureAwait(false);
         await this.ArriveAsync(1).ConfigureAwait(false);
         await this.AdvanceUntilAsync(() => room.State == DuelState.DuelStarted).ConfigureAwait(false);

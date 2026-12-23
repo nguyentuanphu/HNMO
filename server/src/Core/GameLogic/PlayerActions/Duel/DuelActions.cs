@@ -173,20 +173,15 @@ public class DuelActions
             return false;
         }
 
-        var isPaid = second.TryRemoveMoney(fee);
-        if (isPaid)
+        if (second.TryRemoveMoney(fee))
         {
-            second.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
-        }
-        else
-        {
-            // It comes back even if the player has got so much meanwhile that it's more than the maximum.
-            first.TryRemoveMoney(-fee);
-            second.ShowMessage(PlayerMessage.NotEnoughMoney);
+            return true;
         }
 
-        first.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
-        return isPaid;
+        // It comes back even if the player has got so much meanwhile that it's more than the maximum.
+        first.TryRemoveMoney(-fee);
+        second.ShowMessage(PlayerMessage.NotEnoughMoney);
+        return false;
     }
 
     /// <summary>Checks whether two players may fight a duel, and tells the first one why not.</summary>

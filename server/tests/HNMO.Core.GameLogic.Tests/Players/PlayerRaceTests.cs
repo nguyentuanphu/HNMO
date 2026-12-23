@@ -47,6 +47,39 @@ internal class PlayerRaceTests
         }
     }
 
+    /// <summary>What a player gets after a warp has brought it back to life isn't taken away by what still had to be done for the dead one.</summary>
+    [Test]
+    public async Task NothingIsLostAfterTheWarpAsync()
+    {
+        var (player, _) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        var kind = ModelBuilder.Definition();
+        (kind.Width, kind.Height) = (1, 1);
+        var item = ModelBuilder.Item(kind);
+        Task hit = null!;
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            using (ExecutionContext.SuppressFlow())
+            {
+                hit = Task.Run(() => player.TakeHitAsync(Hit(500), TestCombatant.Monster()).AsTask());
+            }
+
+            // The rest of the death waits now until this turn ends.
+            Assert.That(() => player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Dead).After(2000, 5));
+            await Task.Delay(30).ConfigureAwait(false);
+            await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false);
+            player.OpenVault();
+            await player.MagicEffectList!.AddEffectAsync(new MagicEffect(new Model.MagicEffectDefinition { Id = Guid.NewGuid(), Number = 55, StopByDeath = true }, TimeSpan.FromMinutes(1), [])).ConfigureAwait(false);
+        }).AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        await hit.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(player.TemporaryStorage!.Items, Is.EqualTo(new[] { item }));
+        Assert.That(player.Vault, Is.Not.Null);
+        Assert.That(player.MagicEffectList!.ActiveEffects, Has.Count.EqualTo(1));
+        await player.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>A death which comes after the first one, and after a warp, isn't disturbed by the first one.</summary>
     [Test]
     public async Task DiesTwiceAsync()
