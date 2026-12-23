@@ -13549,6 +13549,9 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             case 0x0d:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_PC_TIME2);
                 break;
+            case 0x0e:
+                UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY);
+                break;
             case 0x11:
                 UI::LoginScene::ShowMessage(RECEIVE_LOG_IN_FAIL_ONLY_OVER_15);
                 break;

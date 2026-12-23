@@ -757,4 +757,15 @@ TEST_SUITE("Reconnect manager [reconnect]")
         CHECK(LostClient::ShowsNotice(I18N::Game::DisconnectedByTheHost));
         CHECK(SceneFlag == LOG_IN_SCENE);
     }
+
+    TEST_CASE("an account blocked for some time ends the reconnect with that reason")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        client.server.AnswerLogin(TemporarilyBlocked);
+        CHECK(client.Settles([&client] { return !client.manager.IsActive() && g_MsgWin.IsVisible(); }));
+        CHECK(UI::LoginScene::IsShowingMessage(RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY));
+        CHECK(MessageReads(I18N::Game::AccountIsBlockedForSomeTime));
+    }
 }

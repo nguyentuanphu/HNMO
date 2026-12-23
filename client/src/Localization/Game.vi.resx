@@ -289,4 +289,7 @@
   <data name="This is a blocked character" xml:space="preserve">
     <value>Nhân vật này đã bị khóa</value>
   </data>
+  <data name="Account is blocked for some time" xml:space="preserve">
+    <value>Tài khoản này đang bị khóa tạm thời. Vui lòng thử lại sau.</value>
+  </data>
 </root>

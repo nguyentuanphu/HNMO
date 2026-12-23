@@ -9840,4 +9840,7 @@
   <data name="DeveloperCredit" xml:space="preserve">
     <value>Powered by HNMO, developed by HenryN</value>
   </data>
+  <data name="Account is blocked for some time" xml:space="preserve">
+    <value>This account is blocked for some time. Please try again later.</value>
+  </data>
 </root>

@@ -336,6 +336,9 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
     case MESSAGE_DELETE_CHARACTER_ID_BLOCK:
         lpszMsg = I18N::Game::ThisAccountIsBlocked;
         break;
+    case RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY:
+        lpszMsg = I18N::Game::AccountIsBlockedForSomeTime;
+        break;
     case RECEIVE_LOG_IN_FAIL_CONNECT:
         lpszMsg = I18N::Game::LoginServerBusy;
         break;
@@ -476,6 +479,7 @@ void CMsgWin::ManageOKClick()
     case RECEIVE_LOG_IN_FAIL_ID_CONNECTED:
     case RECEIVE_LOG_IN_FAIL_SERVER_BUSY:
     case RECEIVE_LOG_IN_FAIL_ID_BLOCK:
+    case RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY:
     case RECEIVE_LOG_IN_FAIL_CONNECT:
     case RECEIVE_LOG_IN_FAIL_NO_PAYMENT_INFO:
     case RECEIVE_LOG_IN_FAIL_USER_TIME1:
