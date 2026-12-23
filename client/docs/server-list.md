@@ -107,6 +107,18 @@ from the server." appear, with **Reconnect** (back to the server list, which
 shows the servers that are up) and **Exit**. The original client showed this
 message with an OK button that closed the game.
 
+## When the connection is lost while playing
+
+The client goes back to the same character by itself: it waits for the server,
+signs in again and enters the world. It keeps trying while the server still has
+the old session, is full or is busy, and starts over when the connection is
+lost again on the way. **Cancel** ends it on the login screen at any time.
+
+It ends there by itself, with "You are disconnected from the server.", when the
+server stays away or after 12 sign-ins that led nowhere. A wrong password or a
+blocked account ends it with that reason. When the character is blocked or
+gone, the player is left on the character list to pick another one.
+
 ## The file
 
 ```json
