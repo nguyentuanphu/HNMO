@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Map;
 using HNMO.Interfaces;
@@ -132,6 +133,15 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     public ICharacterRules CharacterRules { get; set; } = GameLogic.CharacterRules.Instance;
 
     /// <inheritdoc />
+    public IWarpRules WarpRules { get; set; } = GameLogic.WarpRules.Instance;
+
+    /// <inheritdoc />
+    public ILoginRules LoginRules { get; set; } = GameLogic.LoginRules.Instance;
+
+    /// <summary>Gets the players of the server which a test names.</summary>
+    public List<Player> Players { get; } = [];
+
+    /// <inheritdoc />
     public byte Id => 3;
 
     /// <summary>Gets the servers which this one knows.</summary>
@@ -166,6 +176,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <summary>Gets or sets what is done before a map is given out.</summary>
     public Func<ValueTask>? BeforeMap { get; set; }
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<Player>> GetPlayersAsync() => new([.. this.Players]);
 
     /// <inheritdoc />
     public ValueTask<GameMap?> GetMapForPlaceAsync(GameMapDefinition definition) => this.GetMapAsync(definition);

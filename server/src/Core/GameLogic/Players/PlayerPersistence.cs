@@ -32,6 +32,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets a value indicating whether nothing is saved any more.</summary>
     public bool SavesDisabled => Volatile.Read(ref this._isBlocked) != 0;
 
+    /// <summary>Gets or sets a value indicating whether nothing is ever written to the database.</summary>
+    internal bool IsTemporary { get; set; }
+
     /// <summary>Gets a value indicating whether the caller is a part of the work which runs now.</summary>
     internal bool IsInside => this._surroundingWork.Value is { IsRunning: true };
 
@@ -105,7 +108,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 this.MakeChanges();
                 this.Saving?.Invoke();
                 hasBegun = true;
-                if (await context.SaveChangesAsync().ConfigureAwait(false))
+                if (this.IsTemporary || await context.SaveChangesAsync().ConfigureAwait(false))
                 {
                     return true;
                 }

@@ -55,6 +55,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
     private int _isDisconnected;
+    private long _lastSignOfLife;
     private Point _position;
     private TaskCompletionSource _left = new();
 
@@ -70,6 +71,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this.Logger = gameContext.LoggerFactory.CreateLogger<Player>();
         this.PersistenceContext = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
         this._persistence = new(this.PersistenceContext, this.Logger);
+        this.ReportAlive();
         this._persistence.Saving += this.WritePlace;
         this._left.SetResult();
         this._movement = new(this, this._lock, gameContext.Clock);
@@ -239,6 +241,16 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Gets a value indicating whether nothing is saved any more.</summary>
     public bool SavesDisabled => this._persistence.SavesDisabled;
+
+    /// <summary>Gets a value indicating whether the player has a copy of a template account, which is never saved.</summary>
+    public bool IsTemplatePlayer
+    {
+        get => this._persistence.IsTemporary;
+        internal set => this._persistence.IsTemporary = value;
+    }
+
+    /// <summary>Gets when the client was last heard of.</summary>
+    public DateTime LastSignOfLife => new(Volatile.Read(ref this._lastSignOfLife), DateTimeKind.Utc);
 
     /// <summary>Gets a value indicating whether the packets of the client are ignored.</summary>
     public bool IsDroppingPackets => this.SavesDisabled;
@@ -488,6 +500,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.FinishAsync(left), null);
         }
     }
+
+    /// <summary>Notes that the client is still there.</summary>
+    public void ReportAlive() => Volatile.Write(ref this._lastSignOfLife, this.GameContext.Clock.UtcNow.Ticks);
 
     /// <summary>Leaves the game without saving, because it's unknown what the database has kept.</summary>
     /// <returns>The task.</returns>

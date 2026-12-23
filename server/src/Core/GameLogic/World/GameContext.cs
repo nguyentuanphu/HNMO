@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -192,6 +193,12 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <inheritdoc />
     public ICharacterRules CharacterRules { get; init; } = GameLogic.CharacterRules.Instance;
+
+    /// <inheritdoc />
+    public IWarpRules WarpRules { get; init; } = GameLogic.WarpRules.Instance;
+
+    /// <inheritdoc />
+    public ILoginRules LoginRules { get; init; } = GameLogic.LoginRules.Instance;
 
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }

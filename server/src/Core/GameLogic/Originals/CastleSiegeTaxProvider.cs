@@ -17,6 +17,10 @@ public sealed class CastleSiegeTaxProvider(Func<Player, CastleSiegeTaxes?>? getT
     /// <inheritdoc />
     public ValueTask<bool> TryPayChaosCostAsync(Player player, long cost) => new(TryPay(player, cost, getTaxes?.Invoke(player), x => x.Chaos));
 
+    /// <inheritdoc />
+    /// <remarks>Missing: the fee comes with the castle siege.</remarks>
+    public ValueTask<bool> TryPayHuntEntryFeeAsync(Player player) => new(true);
+
     private static bool TryPay(Player player, long cost, CastleSiegeTaxes? taxes, Func<CastleSiegeTaxes, int> getPercent)
     {
         var tax = taxes is null ? 0 : cost * Math.Clamp(getPercent(taxes), 0, MaximumPercent) / 100;

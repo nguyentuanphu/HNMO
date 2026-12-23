@@ -18,4 +18,9 @@ public interface ICastleSiegeTaxProvider
     /// <param name="cost">The price without the tax.</param>
     /// <returns><c>false</c> if the player has too little money. Then nothing was paid.</returns>
     ValueTask<bool> TryPayChaosCostAsync(Player player, long cost);
+
+    /// <summary>Pays the fee of the castle owner for the hunting ground.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>false</c> if the player can't or doesn't want to pay it.</returns>
+    ValueTask<bool> TryPayHuntEntryFeeAsync(Player player);
 }

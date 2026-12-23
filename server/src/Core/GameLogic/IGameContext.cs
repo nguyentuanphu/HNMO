@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.Limits;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -88,6 +89,16 @@ public interface IGameContext
 
     /// <summary>Gets what the realm says about characters.</summary>
     ICharacterRules CharacterRules { get; }
+
+    /// <summary>Gets the rules for warps.</summary>
+    IWarpRules WarpRules { get; }
+
+    /// <summary>Gets the rules for logins.</summary>
+    ILoginRules LoginRules { get; }
+
+    /// <summary>Gets all players of this moment, also those who are just leaving.</summary>
+    /// <returns>The players.</returns>
+    ValueTask<IReadOnlyList<Player>> GetPlayersAsync();
 
     /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
     /// <param name="definition">The definition of the map.</param>

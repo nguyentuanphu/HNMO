@@ -33,4 +33,7 @@ public enum RestrictedAction
 
     /// <summary>A character is deleted.</summary>
     DeleteCharacter,
+
+    /// <summary>Going to another map.</summary>
+    Warp,
 }
