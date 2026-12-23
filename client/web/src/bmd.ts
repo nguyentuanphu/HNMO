@@ -205,7 +205,8 @@ function loadAssetManifest(): Promise<Set<string> | null> {
     manifestPromise = (async () => {
       try {
         if (typeof fetch !== 'function') return null;
-        const response = await fetch(resolveDataUrl('/data/manifest.json'));
+        // One list for every season: it names the Season 9 pack's files s9/<folder>/<file>.
+        const response = await fetch(`${dataBasePrefix}/data/manifest.json`);
         if (!response.ok) return null;
         const doc = await response.json() as { files?: unknown };
         if (!Array.isArray(doc.files)) return null;
@@ -238,13 +239,26 @@ export function manifestHas(manifest: Set<string>, dir: string, name: string): b
 const SEASON_NINE_MAP_FOLDER = /^(world|object)(83|92|94|95|96|99|101|103)$/i;
 
 /**
+ * The places in the manifest where the web server looks for a folder's texture (bridge/SeasonData.cs): the Season 9 pack
+ * has most item textures in a Texture/ folder below Item/.
+ */
+function manifestFolders(dir: string, season: string): string[] {
+  // An item which only Season 9 has names the pack's folder itself: s9/Item.
+  const inPack = /^s9\//i.test(dir);
+  const places = [dir];
+  if (!inPack && (season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir))) places.push(`s9/${dir}`);
+  const packFolder = places[places.length - 1];
+  if (/^s9\/item(\/|$)/i.test(packFolder)) places.push(`${packFolder}/texture`);
+  return places;
+}
+
+/**
  * The folders to ask for a texture, in their order: those the manifest lists it in, or all of them when it lists none.
  * The manifest names the Season 9 pack's files s9/<folder>/<file>.
  */
 export function textureFolders(manifest: Set<string> | null, folders: string[], name: string, season: string): string[] {
   if (!manifest) return folders;
-  const listed = folders.filter((dir) => manifestHas(manifest, dir, name)
-    || ((season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir)) && manifestHas(manifest, `s9/${dir}`, name)));
+  const listed = folders.filter((dir) => manifestFolders(dir, season).some((place) => manifestHas(manifest, place, name)));
   return listed.length > 0 ? listed : folders;
 }
 
@@ -255,9 +269,9 @@ export function textureFolders(manifest: Set<string> | null, folders: string[], 
  */
 export function sharesItsKtx2(manifest: Set<string> | null, dir: string, name: string, season: string): boolean {
   if (!manifest) return false;
-  const stem = `${dir}/${name}`.replace(/\\/g, '/').toLowerCase().replace(/\.[^./]*$/, '');
-  const has = (endings: string[]): boolean => endings.some((ending) => manifest.has(stem + ending)
-    || ((season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir)) && manifest.has(`s9/${stem}${ending}`)));
+  const stems = manifestFolders(dir, season)
+    .map((place) => `${place}/${name}`.replace(/\\/g, '/').toLowerCase().replace(/\.[^./]*$/, ''));
+  const has = (endings: string[]): boolean => stems.some((stem) => endings.some((ending) => manifest.has(stem + ending)));
   return has(['.ozj', '.jpg', '.jpeg']) && has(['.ozt', '.tga']);
 }
 

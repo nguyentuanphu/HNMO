@@ -43,6 +43,11 @@ test('an object of a Season 9 map keeps the texture of its own folder (listed as
   // A Season 6.3 world plays the map with the pack's map folders, but nothing else of the pack.
   assert.deepEqual(bmd.textureFolders(manifest, folders, 'Skull.jpg', 's6'), ['Object101', 'Skill']);
   assert.deepEqual(bmd.textureFolders(manifest, folders, 'bons.jpg', 's9'), ['Monster']);
+  // The pack has most item textures in Item/Texture, which the web server gives as Item/<file>.
+  const items = new Set(['s9/item/texture/necklace.ozt', 's9/item/cherryblossom/texture/petal.ozj', 'player/necklace.ozt']);
+  assert.deepEqual(bmd.textureFolders(items, ['Item', 'Player'], 'necklace.tga', 's9'), ['Item', 'Player']);
+  assert.deepEqual(bmd.textureFolders(items, ['Item', 'Player'], 'necklace.tga', 's6'), ['Player']);
+  assert.deepEqual(bmd.textureFolders(items, ['Player', 'Item/cherryblossom'], 'petal.jpg', 's9'), ['Item/cherryblossom']);
   // Listed nowhere, or no manifest: every folder is tried, its own first.
   assert.deepEqual(bmd.textureFolders(manifest, folders, 'none.jpg', 's9'), folders);
   assert.deepEqual(bmd.textureFolders(null, folders, 'Skull.jpg', 's9'), folders);
@@ -181,6 +186,34 @@ test('two textures of one name share no .ktx2: each is loaded from its own file'
   }
 });
 
+// The web server has one list for both seasons: /data/s9/manifest.json does not exist.
+test('Season 9 reads the same list of files, so a shared name keeps its own picture there too', async () => {
+  const { setSeason } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/dataRoot.js')).href);
+  const origFetch = globalThis.fetch;
+  const origStorage = globalThis.localStorage;
+  const requested = [];
+  installMockStorage('compressed');
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    requested.push(u);
+    if (u === '/data/manifest.json') {
+      return { ok: true, status: 200, json: async () => ({ files: ['s9/item/texture/shield07.ozj', 's9/item/texture/shield07.ozt', 's9/item/texture/shield07.ktx2'] }) };
+    }
+    return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+  };
+  bmd.setKtx2LoaderForTests({ loadAsync: async () => new THREE.Texture(), dispose: () => {} });
+  setSeason('s9');
+  try {
+    await bmd.loadTexture('Item', 'shield07.tga');
+    assert.deepEqual(requested, ['/data/manifest.json', '/data/s9/Item/shield07.tga']);
+  } finally {
+    setSeason('s6');
+    bmd.setKtx2LoaderForTests(null);
+    globalThis.fetch = origFetch;
+    globalThis.localStorage = origStorage;
+  }
+});
+
 test('sharesItsKtx2 looks at both seasons for Season 9, and only at the base files else', () => {
   const manifest = new Set(['object1/a.ozj', 'object1/a.ozt', 'object1/b.ozj', 'object1/b.ktx2', 's9/object1/c.ozj', 'object1/c.ozt', 'object1/d.jpg', 'object1/d.ozj']);
   assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'A.jpg', 's6'), true);
@@ -190,6 +223,11 @@ test('sharesItsKtx2 looks at both seasons for Season 9, and only at the base fil
   assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'c.tga', 's9'), true);
   assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'd.jpg', 's6'), false, 'the same kind of file twice');
   assert.equal(bmd.sharesItsKtx2(null, 'Object1', 'a.jpg', 's6'), false);
+  // An item which only Season 9 has names the pack's folder itself (Data/s9/Item), whatever the season.
+  const pack = new Set(['s9/item/texture/necklace.ozj', 's9/item/texture/necklace.ozt', 's9/item/texture/necklace.ktx2']);
+  assert.equal(bmd.sharesItsKtx2(pack, 's9/Item', 'necklace.tga', 's6'), true);
+  assert.equal(bmd.sharesItsKtx2(pack, 's9/Item', 'necklace.tga', 's9'), true);
+  assert.deepEqual(bmd.textureFolders(pack, ['Player', 's9/Item'], 'necklace.tga', 's6'), ['s9/Item']);
 });
 
 test('the package makes no .ktx2 for a name which a .jpg and a .tga share', () => {

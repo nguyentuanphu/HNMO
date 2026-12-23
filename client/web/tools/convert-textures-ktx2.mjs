@@ -43,6 +43,42 @@ export function convertibleFiles(relPaths) {
   return [...byStem.values()].filter((file) => !file.shared).map((file) => file.rel);
 }
 
+let encoder = null;
+
+/** Encodes one picture, with its small copies (mipmaps), as KTX2: UASTC for a .tga (with alpha), ETC1S for a .jpg. */
+export async function encodeTexture(rgba, width, height, isTga) {
+  if (!encoder) {
+    const { NodeBasisEncoder } = await import('ktx2-encoder');
+    // The library has no option for it: the small copies are averaged from the pixels as they are, like the desktop's.
+    // Basis averages them as sRGB by default, which makes everything small or far away too pale.
+    class PlainMipmapEncoder extends NodeBasisEncoder {
+      async init() {
+        const basis = await super.init();
+        return {
+          ...basis,
+          BasisEncoder: function BasisEncoder() {
+            const basisEncoder = new basis.BasisEncoder();
+            basisEncoder.setMipSRGB(false);
+            return basisEncoder;
+          },
+        };
+      }
+    }
+    encoder = new PlainMipmapEncoder();
+  }
+  return encoder.encode(rgba, {
+    imageDecoder: async () => ({ data: rgba, width, height }),
+    isUASTC: isTga,
+    needSupercompression: isTga,
+    enableRDO: isTga,
+    qualityLevel: isTga ? undefined : 200,
+    compressionLevel: isTga ? undefined : 2,
+    generateMipmap: true,
+    isSetKTX2SRGBTransferFunc: false,
+    isYFlip: false,
+  });
+}
+
 function isDirectCliExecution() {
   if (!process.argv[1]) return false;
   try {
@@ -55,7 +91,6 @@ function isDirectCliExecution() {
 if (!isMainThread) {
   const { dataDir, jobs, formatsUrl } = workerData;
   const { default: sharp } = await import('sharp');
-  const { encodeToKTX2 } = await import('ktx2-encoder');
   const { decodeTGA } = await import(formatsUrl);
 
   const results = [];
@@ -88,18 +123,7 @@ if (!isMainThread) {
         continue;
       }
 
-      const imageDecoder = async () => ({ data: rgba, width, height });
-      const ktx2Bytes = await encodeToKTX2(rgba, {
-        imageDecoder,
-        isUASTC: isTga,
-        needSupercompression: isTga,
-        enableRDO: isTga,
-        qualityLevel: isTga ? undefined : 200,
-        compressionLevel: isTga ? undefined : 2,
-        generateMipmap: true,
-        isSetKTX2SRGBTransferFunc: false,
-        isYFlip: false,
-      });
+      const ktx2Bytes = await encodeTexture(rgba, width, height, isTga);
 
       const outRel = relPath.slice(0, -ext.length) + '.ktx2';
       const outFull = path.join(dataDir, outRel);
