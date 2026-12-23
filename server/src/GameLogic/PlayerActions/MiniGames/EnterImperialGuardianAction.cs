@@ -23,6 +23,8 @@ public class EnterImperialGuardianAction
     private const byte TicketGroup = 14;
     private const short GaionsOrderNumber = 102;
     private const short CompleteSecromiconNumber = 109;
+    private const byte OpenAccessTicketGroup = 13;
+    private const short OpenAccessTicketNumber = 127;
 
     private readonly EnterMiniGameAction _enterAction = new();
 
@@ -95,10 +97,14 @@ public class EnterImperialGuardianAction
     internal static Item? FindTicket(Player player, byte day)
     {
         var ticketNumber = day == ImperialGuardianEventDefinition.Sunday ? CompleteSecromiconNumber : GaionsOrderNumber;
-        return player.Inventory?.Items.FirstOrDefault(item =>
+        return FindItem(TicketGroup, ticketNumber)
+            ?? (day == ImperialGuardianEventDefinition.Sunday ? FindItem(OpenAccessTicketGroup, OpenAccessTicketNumber) : null);
+
+        Item? FindItem(byte group, short number) => player.Inventory?.Items.FirstOrDefault(item =>
             item.Durability > 0
-            && item.Definition is { Group: TicketGroup } definition
-            && definition.Number == ticketNumber);
+            && item.Definition is { } definition
+            && definition.Group == group
+            && definition.Number == number);
     }
 
     private static ValueTask ShowResultAsync(Player player, ImperialGuardianEnterResult result, byte day)

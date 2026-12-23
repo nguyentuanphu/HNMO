@@ -2567,6 +2567,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.LogInvalidInventoryItems();
 
         this._storages.CreateForCharacter(selectedCharacter);
+
+        // Time-limited items which ended while the character was offline, before the client gets the inventory.
+        var expiredItems = await this._persistence.RunExclusiveAsync(() => ItemExpiration.RemoveExpiredItemsAsync(this, DateTime.UtcNow, false)).ConfigureAwait(false);
         this.ReleaseSkillList();
         var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
         if (refundedPoints > 0 || unlearnableSkills.Count > 0)
@@ -2604,6 +2607,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await ItemExpiration.ShowExpiredMessagesAsync(this, expiredItems).ConfigureAwait(false);
         await this.LimitHeroStateRemainingTimeAsync().ConfigureAwait(false);
         this._lastRegenerate = DateTime.UtcNow;
         this._heroStateSecondsRemainder = 0;
@@ -2632,6 +2636,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             await TimedEffectPersistence.RestoreAsync(this, selectedCharacter, DateTime.UtcNow).ConfigureAwait(false);
             this._timedEffectsLoadedFor = selectedCharacter;
         }).ConfigureAwait(false);
+
+        // Settle any pending/uncertain coin personal-store sales before restoring the store.
+        await PlayerShopCurrencies.PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(this).ConfigureAwait(false);
 
         // Restore previously opened Store.
         var openStoreAction = new PlayerActions.PlayerStore.OpenStoreAction();

@@ -16239,6 +16239,20 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string AccountCoinHistoryCashShopPurchase {
+            get {
+                return ResourceManager.GetString("AccountCoinHistoryCashShopPurchase", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AccountCoinHistoryVipRefund {
+            get {
+                return ResourceManager.GetString("AccountCoinHistoryVipRefund", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string ArenaButton {
             get {
                 return ResourceManager.GetString("ArenaButton", resourceCulture);
@@ -17170,5 +17184,8 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string ApiKeysEndSoonHint => ResourceManager.GetString("ApiKeysEndSoonHint", resourceCulture)!;
+
+        /// <summary>Gets the localized AccountCoinHistoryPackageBonus text.</summary>
+        public static string AccountCoinHistoryPackageBonus => ResourceManager.GetString("AccountCoinHistoryPackageBonus", resourceCulture);
     }
 }

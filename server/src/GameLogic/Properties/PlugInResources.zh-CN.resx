@@ -1999,4 +1999,22 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>开启第 9 赛季系统及技能时将施法者传送到目标身旁。</value>
   </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>复活护身符</value>
+  </data>
+  <data name="TalismanOfResurrectionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>将玩家送回上次死亡的地点。</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>移动护身符</value>
+  </data>
+  <data name="TalismanOfMobilityConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>第一次使用保存位置,第二次使用返回该位置。</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Name" xml:space="preserve">
+    <value>商城:哥布林点数</value>
+  </data>
+  <data name="GoblinPointsDeliveryPlugIn_Description" xml:space="preserve">
+    <value>将礼包中的哥布林点数存入账号。产品数量即为点数。</value>
+  </data>
 </root>

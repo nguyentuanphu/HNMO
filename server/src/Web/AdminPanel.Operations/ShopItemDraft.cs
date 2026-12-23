@@ -45,6 +45,7 @@ public sealed class ShopItemDraft : Item
         target.HasSkill = source.HasSkill;
         target.SocketCount = source.SocketCount;
         target.PetExperience = source.PetExperience;
+        target.ExpiresAtUtc = source.ExpiresAtUtc;
         target.StorePrice = source.StorePrice;
         target.StorePriceItemDefinition = source.StorePriceItemDefinition;
         target.StorePriceCoinType = source.StorePriceCoinType;

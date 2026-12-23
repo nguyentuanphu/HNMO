@@ -304,7 +304,7 @@ public class TradeButtonAction : BaseTradeAction
         {
             foreach (var item in items)
             {
-                if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+                if (item.IsBoundToOwner())
                 {
                     await tradePlayer.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemCannotBeTraded)).ConfigureAwait(false);
                     return false;

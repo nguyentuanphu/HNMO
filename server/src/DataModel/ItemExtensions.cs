@@ -120,7 +120,7 @@ public static class ItemExtensions
     /// <returns>
     ///   <c>true</c> if the specified item is stackable; otherwise, <c>false</c>.
     /// </returns>
-    public static bool IsStackable(this Item item) => !item.IsWearable() && item.MaximumStackSize() > 1;
+    public static bool IsStackable(this Item item) => !item.IsWearable() && item.ExpiresAtUtc is null && item.MaximumStackSize() > 1;
 
     /// <summary>
     /// Gets or sets HNMO's stack rules: the most pieces one slot may hold of an item, or <c>null</c> to keep the item
@@ -136,6 +136,12 @@ public static class ItemExtensions
     {
         if (item.Definition is not { } definition)
         {
+            return 1;
+        }
+
+        if (definition is { Group: 13, Number: 70 })
+        {
+            // The Talisman of Mobility: its durability is the step (save the place, return), not a number of pieces.
             return 1;
         }
 

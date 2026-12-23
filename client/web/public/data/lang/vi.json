@@ -2,6 +2,12 @@
 "language": "vi",
 "name": "Tiếng Việt",
 "texts": {
+"Expiration Day": "Ngày hết hạn",
+"Expired Item": "Vật phẩm đã hết hạn",
+"The time also runs while you are offline": "Thời gian vẫn tính khi bạn thoát game",
+"%d Day %d Hour %d Minute": "%d Ngày %d Giờ %d Phút",
+"%d Hour %d Minute": "%d Giờ %d Phút",
+"%d Minute": "%d Phút",
 "The website connection is normally made when the host account is created. If it is missing, make it once on this computer:": "Kết nối cho trang web thường được tạo cùng lúc với tài khoản chủ máy chủ. Nếu thiếu, hãy tạo một lần trên máy này:",
 "control page": "trang điều khiển",
 ", then its admin panel (the private address), and sign in.": ", rồi mở trang quản trị của nó (địa chỉ riêng) và đăng nhập.",

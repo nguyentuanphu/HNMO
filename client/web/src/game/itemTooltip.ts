@@ -17,6 +17,7 @@ import type { MonsterCatalog } from './monsterData.js';
 import { buxConvert } from '../formats.js';
 import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
+import { talismanTooltipLines } from './talismans.js';
 import { currentLanguage } from '../i18n.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
 import { realmFeatures } from './seasonNineClient.js';
@@ -76,12 +77,12 @@ type RequirementStat = (typeof REQUIREMENT_STATS)[number];
 const STAT_KEYS = ['damage', 'magicPower', 'blockRate', 'defense', 'magicDefense'] as const;
 type StatKey = (typeof STAT_KEYS)[number];
 // The text values; every other built-in value is a number (ItemDescriptionPlaceholders.cpp).
-const TEXT_VALUES = new Set(['name', 'className', 'expireDate', 'addOptionDuration']);
+const TEXT_VALUES = new Set(['name', 'className', 'expireDate', 'timeLeft', 'addOptionDuration']);
 const BUILT_IN_VALUES = new Set(['level', 'damageMin', 'damageMax', 'defense', 'magicDefense', 'blockRate', 'attackSpeed',
   'walkSpeed', 'magicPower', 'durability', 'maxDurability', ...RESISTANCE_VALUES, 'requiredLevel', 'requiredStrength',
   'requiredDexterity', 'requiredVitality', 'requiredEnergy', 'requiredLeadership', 'missingLevel', 'missingStrength',
   'missingDexterity', 'missingVitality', 'missingEnergy', 'missingLeadership', 'addOptionValue1', 'addOptionValue2',
-  'addOptionDuration', 'heroLevel', 'levelPlusOne', 'name', 'excellentFlags', 'bundleCount', 'className', 'expireDate']);
+  'addOptionDuration', 'heroLevel', 'levelPlusOne', 'name', 'excellentFlags', 'bundleCount', 'className', 'expireDate', 'timeLeft']);
 const STATES = new Set(['hasDamage', 'skillBook', 'twoHanded', 'excellent', 'ancient', 'damageHarmonyBonus',
   'defenseHarmonyBonus', 'armour', 'strengthReduced', 'dexterityReduced', 'strengthRequired', 'dexterityRequired',
   'wizardryWeapon', 'hasDurability', 'timed', 'hasOptions', 'socketItem', 'upperTierWings', 'skillLuckOrOption',
@@ -931,6 +932,25 @@ interface TooltipContext {
   type: number;
 }
 
+/** The end of a time-limited item in the player's local time, as the desktop writes it. */
+export function expiryText(expiresAt: number): string {
+  const end = new Date(expiresAt * 1000);
+  const two = (value: number): string => String(value).padStart(2, '0');
+  return `${end.getFullYear()}-${two(end.getMonth() + 1)}-${two(end.getDate())}  ${two(end.getHours())}:${two(end.getMinutes())}`;
+}
+
+/** The time until a time-limited item ends, without seconds (the desktop's {timeLeft}). */
+export function timeLeftText(expiresAt: number, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((expiresAt - now / 1000) / 60));
+  const day = Math.floor(minutes / 1440);
+  const hour = Math.floor((minutes % 1440) / 60);
+  const minute = minutes % 60;
+  if (day) return `${day} ${T.day} ${hour} ${T.hour} ${minute} ${T.minute}`;
+  if (hour) return `${hour} ${T.hour} ${minute} ${T.minute}`;
+  if (minute) return `${minute} ${T.minute}`;
+  return T.lessThanAMinute;
+}
+
 function computeContext(item: Item, definition: TooltipDefinition | null, character: TooltipCharacter | null,
   slots: OptionSlot[]): TooltipContext {
   const type = item.group * ITEMS_PER_GROUP + item.number;
@@ -947,8 +967,8 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   states.wizardryWeapon = definition?.weaponKind === 'staff' || definition?.weaponKind === 'book' || tags.includes('magicSword');
   states.hasDurability = (Boolean(attribute.durability || attribute.magicDurability) && item.group !== 12 && item.group < 14)
     || (item.group === 12 && (item.number <= 6 || (item.number >= 36 && item.number <= 43) || item.number === 49 || item.number === 50));
-  states.timed = false;
-  states.expired = false;
+  states.timed = item.expiresAt !== undefined;
+  states.expired = item.expiresAt !== undefined && item.expiresAt * 1000 <= Date.now();
   states.hasOptions = slots.length > 0;
   states.excellent = excellent;
   states.ancient = item.ancientSet > 0;
@@ -973,7 +993,8 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   values.magicPower = stats.magicPower;
   values.durability = item.durability;
   RESISTANCE_VALUES.forEach((name, index) => { values[name] = attribute.resistances[index] ? item.level + 1 : 0; });
-  values.expireDate = '';
+  values.expireDate = item.expiresAt === undefined ? '' : expiryText(item.expiresAt);
+  values.timeLeft = item.expiresAt === undefined ? '' : timeLeftText(item.expiresAt);
   values.className = '';
   values.bundleCount = item.group === 12 && JEWEL_BUNDLES.includes(item.number) ? (item.level + 1) * 10 : 0;
   const addOption = loaded().addOptions?.(type);
@@ -1430,6 +1451,7 @@ export function tooltipLines(item: Item, character: TooltipCharacter | null = nu
   writer.writeLayoutLines('name');
   writer.writeLayoutLines('itemCases');
   writer.writeDescription(false);
+  writer.lines.push(...talismanTooltipLines(item).map((text) => line(text, 'blue')));
   writer.writeLayoutLines('description');
   writer.writeLayoutLines('classes');
   optionLines(item, context, slots, writer.lines);

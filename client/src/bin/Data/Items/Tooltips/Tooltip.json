@@ -1310,6 +1310,7 @@
       "ru": "Товар с истекшим сроком годности",
       "tl": "Nag-expire na Item",
       "uk": "Термін дії минув",
+      "vi": "Vật phẩm đã hết hạn",
       "zh-TW": "過期商品"
     },
     "expirationDay": {
@@ -1323,7 +1324,12 @@
       "ru": "Срок годности",
       "tl": "Araw ng Pag-expire",
       "uk": "День придатності",
+      "vi": "Ngày hết hạn",
       "zh-TW": "到期日"
+    },
+    "expirationRunsOffline": {
+      "en": "The time also runs while you are offline",
+      "vi": "Thời gian vẫn tính khi bạn thoát game"
     }
   },
   "layouts": [
@@ -1381,7 +1387,9 @@
         {"section": "afterOptions"},
         {"text": "@expiredItem", "when": ["timed", "expired"], "color": "red"},
         {"text": "@expirationDay", "when": ["timed", "!expired"], "color": "orange"},
-        {"text": "{expireDate}", "when": ["timed", "!expired"], "color": "blue"}
+        {"text": "{expireDate}", "when": ["timed", "!expired"], "color": "blue"},
+        {"text": "{timeLeft}", "when": ["timed", "!expired"], "color": "blue"},
+        {"text": "@expirationRunsOffline", "when": ["timed", "!expired"], "color": "gray"}
       ]
     },
     {

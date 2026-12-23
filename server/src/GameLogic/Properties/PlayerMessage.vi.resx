@@ -1115,4 +1115,31 @@ Mở rộng hành trang: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>Máy chủ khởi động lại để cập nhật ngay bây giờ. Tiến trình của bạn đã được lưu; hãy đăng nhập lại sau vài phút.</value>
   </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>{0} của bạn đã hết hạn.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Vật phẩm này có thời hạn và phải ở lại với nhân vật của bạn cho đến khi hết hạn.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Bùa mua trong Cash Shop vẫn đang có hiệu lực nên không thể thay thế.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} của bạn đã có hiệu lực cho đến khi hết hạn, kể cả khi bạn offline.</value>
+  </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>Đã lưu vị trí. Dùng bùa lần nữa để quay lại đây.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>Chưa có vị trí tử vong nào để quay lại.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>Không thể dùng bùa ở đây.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>Bạn nhận được {0} Goblin Points.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Một Bùa hộ mệnh của sự cơ động khác đang được sử dụng.</value>
+  </data>
 </root>

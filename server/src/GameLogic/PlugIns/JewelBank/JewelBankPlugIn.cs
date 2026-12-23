@@ -170,7 +170,10 @@ public sealed class JewelBankPlugIn :
     /// <param name="player">Online player.</param>
     /// <param name="fromPanel">Whether invoked from the Jewel Bank modal.</param>
     /// <returns>A task representing the reset.</returns>
-    public async ValueTask ClearMasterSkillsAsync(Player player, bool fromPanel = true)
+    public ValueTask ClearMasterSkillsAsync(Player player, bool fromPanel = true)
+        => player.RunPersistenceExclusiveAsync(() => this.ClearMasterSkillsLockedAsync(player, fromPanel));
+
+    private async ValueTask ClearMasterSkillsLockedAsync(Player player, bool fromPanel)
     {
         var login = player.Account?.LoginName;
         var character = player.SelectedCharacter;
@@ -218,19 +221,16 @@ public sealed class JewelBankPlugIn :
 
         var coins = Math.Max(0, engine.Configuration.ClearMasterCoins);
         var coinType = engine.Configuration.ClearMasterCoinType;
-        var priorBalance = 0;
         CashShopCoinGrant? coinReceipt = null;
         if (coins > 0)
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            priorBalance = player.Account!.GetCashShopCoins(coinType);
-            if (priorBalance < coins)
+            if (!player.Account!.TrySubtractCashShopCoins(coinType, coins))
             {
                 await this.SendNoticeAsync(player, fromPanel, "NotEnoughCoins", $"Need {coins:N0} {coinType} to clear master skills.", $"Cần {coins:N0} {coinType} để tẩy điểm master.").ConfigureAwait(false);
                 return;
             }
 
-            player.Account!.SetCashShopCoins(coinType, priorBalance - coins);
             coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account!, coinType, -coins, CashShopBalanceReason.ClearMaster);
         }
 
@@ -239,62 +239,86 @@ public sealed class JewelBankPlugIn :
             player.TryRemoveMoney(zen);
         }
 
-        // Taken before the clear: when the save fails, the master state goes back with the refunded fee.
+        // Taken before the clear: when a pre-commit save fails, the master state goes back with the exact refunded fee.
         var snapshot = player.SkillList is SkillList online
             ? online.SnapshotMasterSkills()
             : (Skills: (IReadOnlyList<(Skill Skill, int Level)>)character.LearnedSkills.Where(s => s.Skill?.MasterDefinition is not null).Select(s => (s.Skill!, s.Level)).ToList(), MasterPoints: character.MasterLevelUpPoints);
-        var refunded = player.SkillList is SkillList concrete
-            ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
-            : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
-
-        var saveOutcome = await this.TrySaveProgressAsync(player).ConfigureAwait(false);
-        if (saveOutcome == MasterResetSaveOutcome.Uncertain)
+        var rollbackAllowed = true;
+        var refunded = 0;
+        try
         {
-            // Ambiguous commit outcome: do not refund coins/Zen or delete the receipt,
-            // because a committed DB transaction would otherwise double-credit the player.
-            // Mark the account uncertain in AssetOperationCommitter before disconnecting without
-            // save so asset operations wait and saves are disabled synchronously before any await
-            // (DisconnectWithoutSave sends the localized DatabaseInterruptedLogInAgain EN/VI notice).
-            var opId = coinReceipt?.Id ?? Guid.NewGuid();
-            var accountId = player.Account!.GetId();
-            var payloadHash = AssetOperationCommitter.PayloadHash($"clear-master:{character.Name}:{opId}");
-            AssetOperationCommitter.MarkOutcomeLost(
-                player,
-                new AssetOperationRequest(
-                    opId,
-                    accountId,
-                    "clear-master",
-                    payloadHash,
-                    "jewel-bank",
-                    $"character={character.Name}",
-                    []));
-            return;
+            refunded = player.SkillList is SkillList concrete
+                ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
+                : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
+
+            rollbackAllowed = false;
+            var saveOutcome = await this.TrySaveProgressAsync(player).ConfigureAwait(false);
+            if (saveOutcome == MasterResetSaveOutcome.Uncertain)
+            {
+                // Ambiguous commit outcome: do not refund coins/Zen or delete the receipt,
+                // because a committed DB transaction would otherwise double-credit the player.
+                // Mark the account uncertain in AssetOperationCommitter before disconnecting without
+                // save so asset operations wait and saves are disabled synchronously before any await
+                // (DisconnectWithoutSave sends the localized DatabaseInterruptedLogInAgain EN/VI notice).
+                var opId = coinReceipt?.Id ?? Guid.NewGuid();
+                var accountId = player.Account!.GetId();
+                var payloadHash = AssetOperationCommitter.PayloadHash($"clear-master:{character.Name}:{opId}");
+                AssetOperationCommitter.MarkOutcomeLost(
+                    player,
+                    new AssetOperationRequest(
+                        opId,
+                        accountId,
+                        "clear-master",
+                        payloadHash,
+                        "jewel-bank",
+                        $"character={character.Name}",
+                        []));
+                return;
+            }
+
+            if (saveOutcome != MasterResetSaveOutcome.Saved)
+            {
+                rollbackAllowed = true;
+                await this.SendNoticeAsync(player, fromPanel, "SaveFailed", "Could not save master skill reset; please try again.", "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.").ConfigureAwait(false);
+                return;
+            }
         }
-
-        if (saveOutcome != MasterResetSaveOutcome.Saved)
+        finally
         {
-            if (player.SkillList is SkillList restoring)
+            if (rollbackAllowed)
             {
-                await restoring.RestoreMasterSkillsAsync(snapshot).ConfigureAwait(false);
-            }
-            else
-            {
-                ResetApplier.RestoreMasterSkillsOffline(character, player.PersistenceContext, snapshot.Skills, snapshot.MasterPoints);
-            }
+                if (player.SkillList is SkillList restoring)
+                {
+                    await restoring.RestoreMasterSkillsAsync(snapshot).ConfigureAwait(false);
+                }
+                else
+                {
+                    ResetApplier.RestoreMasterSkillsOffline(character, player.PersistenceContext, snapshot.Skills, snapshot.MasterPoints);
+                }
 
-            if (coins > 0)
-            {
-                player.Account!.SetCashShopCoins(coinType, priorBalance);
-                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
-            }
+                if (coins > 0)
+                {
+                    if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                            player.PersistenceContext,
+                            player.Account!,
+                            coinType,
+                            coins,
+                            CashShopBalanceReason.ClearMaster,
+                            "HNMO Jewel Bank",
+                            "jewelbank-clearmaster-refund",
+                            logger: player.Logger))
+                    {
+                        player.Logger.LogError("Jewel Bank: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", coins, coinType, login);
+                    }
 
-            if (zen > 0)
-            {
-                player.TryAddMoney(zen);
-            }
+                    await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                }
 
-            await this.SendNoticeAsync(player, fromPanel, "SaveFailed", "Could not save master skill reset; please try again.", "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.").ConfigureAwait(false);
-            return;
+                if (zen > 0)
+                {
+                    player.TryAddMoney(zen);
+                }
+            }
         }
 
         engine.RecordClearMaster(login, character.Name, refunded, "game", DateTime.UtcNow);
@@ -526,7 +550,7 @@ public sealed class JewelBankPlugIn :
 
             if (engine.FindByItem(item.Definition.Group, item.Definition.Number) is { } cfg)
             {
-                list.Add((item.ItemSlot, cfg.Key, cfg.NameEn, cfg.NameVi, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)));
+                list.Add((item.ItemSlot, cfg.Key, cfg.NameEn, cfg.NameVi, item.IsBoundToOwner()));
             }
         }
 

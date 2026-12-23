@@ -128,8 +128,10 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
 
         // E.g. the Seal of Wealth: more items, but not more zen.
-        var sealItemMult = 1.0 + Math.Max(0, player.Attributes?[Attributes.Stats.BonusItemDropRate] ?? 0);
-        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult;
+        var sealItemMult = 1.0 + Math.Max(0, player.Attributes?[Stats.BonusItemDropRate] ?? 0);
+        // E.g. the Worn Horseshoe.
+        var ownItemMult = 1.0f + Math.Max(0, player.Attributes?[Stats.ItemDropRateBonus] ?? 0);
+        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult * ownItemMult;
         if (totalItemMult > 1.0001)
         {
             var extraRolls = (int)Math.Floor(totalItemMult - 1.0);

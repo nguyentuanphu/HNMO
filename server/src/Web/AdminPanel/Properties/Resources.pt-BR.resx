@@ -2033,7 +2033,7 @@
     <value>O produto {0} não possui nenhum item.</value>
   </data>
   <data name="CashShopIssueTimeLimited" xml:space="preserve">
-    <value>O produto {0} é limitado no tempo e ainda não é compatível.</value>
+    <value>O produto {0} não pode ser vendido por tempo limitado: só itens únicos e bônus podem, não uma pilha de peças.</value>
   </data>
   <data name="CashShopIssueNegativeBundlePrice" xml:space="preserve">
     <value>O preço do pacote é negativo.</value>

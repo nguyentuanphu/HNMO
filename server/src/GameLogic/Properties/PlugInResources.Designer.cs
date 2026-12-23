@@ -6406,5 +6406,23 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized Spell of Pursuit skill plug-in description.</summary>
         public static string SpellOfPursuitSkillPlugIn_Description => ResourceManager.GetString("SpellOfPursuitSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized TalismanOfResurrectionConsumeHandlerPlugIn_Name text.</summary>
+        public static string TalismanOfResurrectionConsumeHandlerPlugIn_Name => ResourceManager.GetString("TalismanOfResurrectionConsumeHandlerPlugIn_Name", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfResurrectionConsumeHandlerPlugIn_Description text.</summary>
+        public static string TalismanOfResurrectionConsumeHandlerPlugIn_Description => ResourceManager.GetString("TalismanOfResurrectionConsumeHandlerPlugIn_Description", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfMobilityConsumeHandlerPlugIn_Name text.</summary>
+        public static string TalismanOfMobilityConsumeHandlerPlugIn_Name => ResourceManager.GetString("TalismanOfMobilityConsumeHandlerPlugIn_Name", resourceCulture);
+
+        /// <summary>Gets the localized TalismanOfMobilityConsumeHandlerPlugIn_Description text.</summary>
+        public static string TalismanOfMobilityConsumeHandlerPlugIn_Description => ResourceManager.GetString("TalismanOfMobilityConsumeHandlerPlugIn_Description", resourceCulture);
+
+        /// <summary>Gets the localized GoblinPointsDeliveryPlugIn_Name text.</summary>
+        public static string GoblinPointsDeliveryPlugIn_Name => ResourceManager.GetString("GoblinPointsDeliveryPlugIn_Name", resourceCulture);
+
+        /// <summary>Gets the localized GoblinPointsDeliveryPlugIn_Description text.</summary>
+        public static string GoblinPointsDeliveryPlugIn_Description => ResourceManager.GetString("GoblinPointsDeliveryPlugIn_Description", resourceCulture);
     }
 }

@@ -117,7 +117,7 @@ public static class S6EventsEngine
             ? 0
             : inventory.Items
                 .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0
-                            && !HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
+                            && !i.IsBoundToOwner())
                 .Sum(i => Math.Max(0, (int)Math.Ceiling(i.Durability)));
 
     /// <summary>
@@ -147,7 +147,7 @@ public static class S6EventsEngine
         }
 
         var matching = inventory.Items
-            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0)
+            .Where(i => i.Definition is not null && i.Definition.Group == group && i.Definition.Number == number && i.Durability > 0 && !i.IsTimeLimited())
             .OrderBy(i => HNMO.Interfaces.GiftItemRegistry.IsBound(i.Serial))
             .ThenBy(i => i.Durability)
             .ToList();

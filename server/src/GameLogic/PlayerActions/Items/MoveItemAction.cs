@@ -86,6 +86,14 @@ public class MoveItemAction
             return;
         }
 
+        // Personal store coin purchase lock: a pending/uncertain sale locks the item and slot until reconciled.
+        if ((fromStorage == Storages.PersonalStore && PlayerShopCurrencies.PlayerStorePendingSaleStore.IsItemOrSlotLocked(player, item, fromSlot))
+            || (toStorage == Storages.PersonalStore && PlayerShopCurrencies.PlayerStorePendingSaleStore.IsSlotLocked(player, toSlot)))
+        {
+            await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(item)).ConfigureAwait(false);
+            return;
+        }
+
         // HNMO's account safety: a locked item stays out of trades, stores and mixes; taking things out of the
         // vault may need the second password.
         if (fromStorage != toStorage && PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety
@@ -172,11 +180,17 @@ public class MoveItemAction
             return null;
         }
 
+        if (toStorage != Storages.Inventory && item.IsTimeLimited())
+        {
+            // Also not into the vault or a combination: it stays with the character until it ends.
+            return nameof(PlayerMessage.TimeLimitedItemStaysInBag);
+        }
+
         return toStorage switch
         {
-            Storages.Trade when !definition.IsTradable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeTraded),
+            Storages.Trade when !definition.IsTradable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeTraded),
             Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
-            Storages.PersonalStore when !definition.IsPersonalStoreSellable || HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
+            Storages.PersonalStore when !definition.IsPersonalStoreSellable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,
         };
     }

@@ -1380,4 +1380,10 @@
   <data name="Name_DragonSlasherShieldDamageRateskillattribute" xml:space="preserve">
     <value>Hệ số sát thương SD Dragon Slasher (thuộc tính kỹ năng)</value>
   </data>
+  <data name="Name_ItemDropRateBonus" xml:space="preserve">
+    <value>Tăng tỷ lệ rơi vật phẩm</value>
+  </data>
+  <data name="Description_ItemDropRateBonus" xml:space="preserve">
+    <value>Mức tăng tỷ lệ rơi vật phẩm từ quái mà người chơi hạ, ví dụ 0.2 là tăng 20 %. Được kích hoạt bởi Móng Ngựa Mòn.</value>
+  </data>
 </root>
