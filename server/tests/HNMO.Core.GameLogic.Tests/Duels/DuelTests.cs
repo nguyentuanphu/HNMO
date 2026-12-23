@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Duels;
 
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -14,6 +15,8 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.Trades;
+using HNMO.GameLogic.Views.Trade;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -524,7 +527,7 @@ internal class DuelTests
         }
     }
 
-    /// <summary>If the duel ends while somebody is on the way to it, nobody stays in the area.</summary>
+    /// <summary>If the duel ends just before somebody goes to it, the player stays where it is, and can go on.</summary>
     /// <param name="isSpectator">Whether it's a spectator.</param>
     [Test]
     public async Task EndsOnTheWayAsync([Values] bool isSpectator)
@@ -550,7 +553,10 @@ internal class DuelTests
         await Task.Delay(50).ConfigureAwait(false);
         map.SetResult();
         await joining.ConfigureAwait(false);
-        await this.AssertExitAsync(going).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That((this[going].CurrentMap, this[going].PlayerState.CurrentState), Is.EqualTo((this._world.FirstMap, PlayerState.EnteredWorld)));
+        await this.WarpAwayAsync(this[going]).ConfigureAwait(false);
+        Assert.That(this[going].Position, Is.EqualTo(new Point(30, 30)));
     }
 
     /// <summary>Somebody asks a player for a trade or for a party just before everybody is sent away. The player still leaves the area.</summary>
@@ -642,11 +648,152 @@ internal class DuelTests
         Assert.That((room.State, bag.Money, this[1].Money), Is.EqualTo((DuelState.DuelCancelled, 500 - Fee, 500 - Fee)));
     }
 
-    /// <summary>In a duel nobody can form a party, neither with each other nor with others.</summary>
+    /// <summary>If the trade of a player is just being saved, the duel doesn't wait for it forever.</summary>
     [Test]
-    public async Task NoPartyAsync()
+    public async Task TradeIsSavedOnTheWayAsync()
+    {
+        var saver = new WaitingSaver();
+        this._world.TradeSaver = saver;
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var (room, gate) = (this[0].DuelRoom!, new TaskCompletionSource());
+        this._world.BeforeMap = () => new(gate.Task);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await new TradeRequestAction().RequestTradeAsync(this[3], this[0]).ConfigureAwait(false);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(this[0], true).ConfigureAwait(false);
+        await new TradeButtonAction().TradeButtonChangedAsync(this[0], TradeButtonState.Checked).ConfigureAwait(false);
+        var trading = Task.Run(() => new TradeButtonAction().TradeButtonChangedAsync(this[3], TradeButtonState.Checked).AsTask());
+        await saver.Saving.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        this._world.BeforeMap = null;
+        gate.SetResult();
+        await this.AdvanceUntilAsync(() => room.State != DuelState.DuelAccepted).ConfigureAwait(false);
+        Assert.That((room.State, this[0].Money, this[1].Money), Is.EqualTo((DuelState.DuelStartFailed, 500, 500)));
+        saver.Answer.SetResult(TradeSaveResult.Saved);
+        await trading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await this.AssertExitAsync(1).ConfigureAwait(false);
+    }
+
+    /// <summary>A spectator can go while the partner of its trade ends the trade, without waiting for each other.</summary>
+    /// <param name="isFinished">Whether the partner agrees, or cancels.</param>
+    [Test]
+    public async Task QuitWhilePartnerEndsTradeAsync([Values] bool isFinished)
     {
         await this.FightAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+        await this.ArriveAsync(2).ConfigureAwait(false);
+        await this.OpenTradeAsync(2).ConfigureAwait(false);
+        if (isFinished)
+        {
+            await new TradeButtonAction().TradeButtonChangedAsync(this[2], TradeButtonState.Checked).ConfigureAwait(false);
+        }
+
+        // The spectator has its turn, and the partner is faster with the end of the trade.
+        var (gate, reached) = (new TaskCompletionSource(), new TaskCompletionSource());
+        this._world.BeforeMap = () =>
+        {
+            reached.TrySetResult();
+            return new(gate.Task);
+        };
+        var quitting = Task.Run(() => this[2].HandlePacketExclusiveAsync(() => this._actions.HandleDuelChannelQuitRequestAsync(this[2])).AsTask());
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        var ending = Task.Run(() => isFinished
+            ? new TradeButtonAction().TradeButtonChangedAsync(this[3], TradeButtonState.Checked).AsTask()
+            : this[3].HandlePacketExclusiveAsync(() => new TradeCancelAction().CancelTradeAsync(this[3])).AsTask());
+        await Task.Delay(100).ConfigureAwait(false);
+        this._world.BeforeMap = null;
+        gate.SetResult();
+        await Task.WhenAll(quitting, ending).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        this._world.Clock.Advance(1000);
+        await this.AssertExitAsync(2).ConfigureAwait(false);
+    }
+
+    /// <summary>Whoever can't be sent away yet, because a trade is just being saved, and disconnects, is stored at the exit.</summary>
+    [Test]
+    public async Task DisconnectBeforeTheWayOutAsync()
+    {
+        var (saver, trading) = await this.EndDuringASaveAsync().ConfigureAwait(false);
+        var stored = this[0].SelectedCharacter!;
+        var leaving = Task.Run(() => this[0].DisconnectAsync().AsTask());
+        await Task.Delay(100).ConfigureAwait(false);
+        saver.Answer.SetResult(TradeSaveResult.Saved);
+        await Task.WhenAll(leaving, trading).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That((stored.CurrentMap, stored.PositionX, stored.PositionY), Is.EqualTo((this._world.FirstMap.Definition, 20, 20)));
+    }
+
+    /// <summary>The way out waits as long as a trade is saved.</summary>
+    /// <param name="isElsewhere">Whether the player goes somewhere else before the way out goes on. Then it stays there.</param>
+    [Test]
+    public async Task LateWayOutAsync([Values] bool isElsewhere)
+    {
+        var (saver, trading) = await this.EndDuringASaveAsync().ConfigureAwait(false);
+        for (var i = 0; i < 70; i++)
+        {
+            this._world.Clock.Advance(1000);
+            await Task.Delay(5).ConfigureAwait(false);
+        }
+
+        saver.Answer.SetResult(TradeSaveResult.Saved);
+        await trading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(() => this[0].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(2000, 5));
+        if (!isElsewhere)
+        {
+            this._world.Clock.Advance(1000);
+            await this.AssertExitAsync(0).ConfigureAwait(false);
+            return;
+        }
+
+        await this.WarpAwayAsync(this[0]).ConfigureAwait(false);
+        this._world.Clock.Advance(1000);
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That((this[0].Position, this[0].CurrentMap), Is.EqualTo((new Point(30, 30), this._world.FirstMap)));
+    }
+
+    /// <summary>If somebody disconnects just when it should go to the area, the fee is gone, no matter how far the disconnect has got.</summary>
+    [Test]
+    public async Task DisconnectsJustBeforeTheWayAsync()
+    {
+        var reached = new TaskCompletionSource();
+        using var gate = new ManualResetEventSlim();
+        this[0].PlayerState.StateChanged += (_, e) =>
+        {
+            if (e.Current == PlayerState.Disconnected)
+            {
+                reached.SetResult();
+                gate.Wait(5000);
+            }
+        };
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        var way = new TaskCompletionSource();
+        this._world.BeforeMap = () => new(way.Task);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        var leaving = Task.Run(() => this[0].DisconnectAsync().AsTask());
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        this._world.BeforeMap = null;
+        way.SetResult();
+        await Task.Delay(50).ConfigureAwait(false);
+        gate.Set();
+        await leaving.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That((room.State, this[1].Money), Is.EqualTo((DuelState.DuelCancelled, 500 - Fee)));
+    }
+
+    /// <summary>In a duel nobody can form a party, neither with each other nor with others.</summary>
+    /// <param name="hasBegun">Whether the fight has begun, or the players are still on the way.</param>
+    [Test]
+    public async Task NoPartyAsync([Values] bool hasBegun)
+    {
+        if (hasBegun)
+        {
+            await this.FightAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+            await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+            await this.ArriveAsync(0).ConfigureAwait(false);
+            await this.ArriveAsync(1).ConfigureAwait(false);
+        }
+
         foreach (var (from, to) in new[] { (0, 1), (0, 3), (3, 0) })
         {
             await new PartyRequestAction().HandlePartyRequestAsync(this[from], this[to]).ConfigureAwait(false);
@@ -751,6 +898,29 @@ internal class DuelTests
         await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
         await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
         return await this.BeginAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Lets a player trade with the fourth one.</summary>
+    private async Task OpenTradeAsync(int index)
+    {
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(this[3], this[index]).ConfigureAwait(false), Is.True);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(this[index], true).ConfigureAwait(false);
+    }
+
+    /// <summary>Ends a duel while a trade of the first player is just being saved.</summary>
+    private async Task<(WaitingSaver Saver, Task Trading)> EndDuringASaveAsync()
+    {
+        var saver = new WaitingSaver();
+        this._world.TradeSaver = saver;
+        await this.FightAsync().ConfigureAwait(false);
+        await this.OpenTradeAsync(0).ConfigureAwait(false);
+        await new TradeButtonAction().TradeButtonChangedAsync(this[0], TradeButtonState.Checked).ConfigureAwait(false);
+        var trading = Task.Run(() => new TradeButtonAction().TradeButtonChangedAsync(this[3], TradeButtonState.Checked).AsTask());
+        await saver.Saving.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await this._actions.HandleStopDuelRequestAsync(this[1]).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[0].DuelRoom is null).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        return (saver, trading);
     }
 
     /// <summary>Waits until the fight begins.</summary>

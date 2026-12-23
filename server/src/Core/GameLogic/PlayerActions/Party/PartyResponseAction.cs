@@ -25,7 +25,7 @@ public class PartyResponseAction
         var requester = player.LastPartyRequester;
         player.LastPartyRequester = null;
         if (!await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false) || !accepted || requester is null
-            || player.IsInDuel || requester.IsInDuel)
+            || requester.IsInDuel)
         {
             return;
         }

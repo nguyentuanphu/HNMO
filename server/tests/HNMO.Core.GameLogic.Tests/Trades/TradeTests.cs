@@ -602,19 +602,6 @@ internal class TradeTests
         }
     }
 
-    private sealed class WaitingSaver : ITradeSaver
-    {
-        public TaskCompletionSource Saving { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource<TradeSaveResult> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond)
-        {
-            this.Saving.SetResult();
-            return await this.Answer.Task.ConfigureAwait(false);
-        }
-    }
-
     private sealed class FailingSaver(TradeSaveResult result) : ITradeSaver
     {
         public ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond) => new(result);
