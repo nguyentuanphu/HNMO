@@ -148,25 +148,7 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
             if (!options.Enabled)
             {
-                this.StopRenewalTimer();
-                var (removedCount, failures) = await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
-                var now = this._timeProvider.GetUtcNow();
-                var disabled = failures.Count == 0
-                    ? CreateDisabledSnapshot(now)
-                    : new UpnpStatusSnapshot(
-                        Enabled: false,
-                        State: removedCount > 0 ? UpnpServiceState.Partial : UpnpServiceState.Error,
-                        ActiveProtocol: this.GetSnapshotCopy().ActiveProtocol,
-                        GatewayAddress: this.GetSnapshotCopy().GatewayAddress,
-                        ExternalIpAddress: this.GetSnapshotCopy().ExternalIpAddress,
-                        IsCgnatOrDoubleNat: false,
-                        LastSyncUtc: now,
-                        ErrorCode: removedCount > 0 ? UpnpErrorCodes.PartialMapping : (failures[0].ErrorCode ?? UpnpErrorCodes.UnknownError),
-                        MessageEn: $"UPnP disabled; removed {removedCount} mapping(s), but {failures.Count} could not be removed from the gateway.",
-                        MessageVi: $"Đã tắt UPnP; đã xóa {removedCount} ánh xạ nhưng còn {failures.Count} ánh xạ không xóa được khỏi router.",
-                        Mappings: failures);
-                this.SetSnapshot(disabled);
-                return disabled;
+                return await this.SwitchOffInternalAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return await this.SyncInternalAsync(settings, cancellationToken).ConfigureAwait(false);
@@ -188,10 +170,8 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             var settings = this._loadSettings();
             if (!settings.UpnpEnabled)
             {
-                this.StopRenewalTimer();
-                var disabled = CreateDisabledSnapshot(this.GetSnapshotCopy().LastSyncUtc);
-                this.SetSnapshot(disabled);
-                return disabled;
+                // Switched off in the settings file: what HNMO opened in the router is closed as well.
+                return await this.SwitchOffInternalAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return await this.SyncInternalAsync(settings, cancellationToken).ConfigureAwait(false);
@@ -200,6 +180,30 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         {
             this._gate.Release();
         }
+    }
+
+    /// <summary>Closes the ports which HNMO opened in the router. One which the router doesn't close stays in the list.</summary>
+    private async Task<UpnpStatusSnapshot> SwitchOffInternalAsync(CancellationToken cancellationToken)
+    {
+        this.StopRenewalTimer();
+        var (removedCount, failures) = await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
+        var now = this._timeProvider.GetUtcNow();
+        var disabled = failures.Count == 0
+            ? CreateDisabledSnapshot(now)
+            : new UpnpStatusSnapshot(
+                Enabled: false,
+                State: removedCount > 0 ? UpnpServiceState.Partial : UpnpServiceState.Error,
+                ActiveProtocol: this.GetSnapshotCopy().ActiveProtocol,
+                GatewayAddress: this.GetSnapshotCopy().GatewayAddress,
+                ExternalIpAddress: this.GetSnapshotCopy().ExternalIpAddress,
+                IsCgnatOrDoubleNat: false,
+                LastSyncUtc: now,
+                ErrorCode: removedCount > 0 ? UpnpErrorCodes.PartialMapping : (failures[0].ErrorCode ?? UpnpErrorCodes.UnknownError),
+                MessageEn: $"UPnP disabled; removed {removedCount} mapping(s), but {failures.Count} could not be removed from the gateway.",
+                MessageVi: $"Đã tắt UPnP; đã xóa {removedCount} ánh xạ nhưng còn {failures.Count} ánh xạ không xóa được khỏi router.",
+                Mappings: failures);
+        this.SetSnapshot(disabled);
+        return disabled;
     }
 
     public async Task<UpnpStatusSnapshot> ClearMappingsAsync(CancellationToken cancellationToken = default)

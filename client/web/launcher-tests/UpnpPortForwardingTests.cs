@@ -795,6 +795,34 @@ public sealed class UpnpPortForwardingTests
         Assert.That((await engine.GetStatusAsync()).State, Is.EqualTo(UpnpServiceState.Active));
     }
 
+    /// <summary>
+    /// Switched off in the settings file instead of on the card: the next look closes the ports in the router. One which the
+    /// router does not close stays in the list, and a later refresh tries it again.
+    /// </summary>
+    [Test]
+    public async Task SwitchedOffInTheFileClosesThePortsInTheRouterAsync()
+    {
+        var settings = new HostSettings { SeasonSixEnabled = true };
+        var transport = new FakeGatewayTransport(UpnpProtocolKind.UpnpIgdV2, GatewayIp, PublicWanIp, LocalLanIp);
+        var running = new[] { BuildRealmSnapshot("s6", 44406, 55901, 55980) };
+        using var engine = CreateEngine(settings, _ => { }, () => 8080, () => running, transport);
+        await engine.ApplyAsync(new UpnpApplyOptions(true, false, true, 3600, AcknowledgeIpExposure: true));
+        Assert.That(engine.OwnedMappingCount, Is.EqualTo(3));
+
+        settings.UpnpEnabled = false;
+        transport.FailDeletes = true;
+        Assert.That(await engine.CheckAsync(default), Is.True);
+        var refused = await engine.GetStatusAsync();
+        Assert.That((refused.Enabled, refused.State, refused.Mappings.Count), Is.EqualTo((false, UpnpServiceState.Error, 3)), "the host sees what is still open");
+
+        transport.FailDeletes = false;
+        transport.DeleteCalls.Clear();
+        var closed = await engine.RefreshAsync();
+        Assert.That(transport.DeleteCalls.Select(c => c.ExternalPort), Is.EquivalentTo(new[] { 44406, 55901, 55980 }));
+        Assert.That(engine.OwnedMappingCount, Is.Zero);
+        Assert.That((closed.Enabled, closed.State, closed.Mappings.Count), Is.EqualTo((false, UpnpServiceState.Disabled, 0)));
+    }
+
     private static UpnpPortForwardingEngine CreateEngine(
         HostSettings settings,
         Action<HostSettings> save,
