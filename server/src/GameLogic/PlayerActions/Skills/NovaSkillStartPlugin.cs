@@ -59,7 +59,7 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
 
         foreach (var requirement in startRequirements)
         {
-            player.Attributes![requirement.Attribute] -= player.GetRequiredValue(requirement);
+            player.Attributes!.Update(requirement.Attribute!, value => value - player.GetRequiredValue(requirement));
         }
 
         await player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowNovaStartAsync(player), true).ConfigureAwait(false);
@@ -231,7 +231,7 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
 
         foreach (var requirement in stepRequirements)
         {
-            attributes[requirement.Attribute] -= player.GetRequiredValue(requirement);
+            attributes.Update(requirement.Attribute!, value => value - player.GetRequiredValue(requirement));
         }
 
         return true;
