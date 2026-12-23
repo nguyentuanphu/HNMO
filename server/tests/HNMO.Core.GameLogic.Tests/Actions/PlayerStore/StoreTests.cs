@@ -310,7 +310,7 @@ internal class StoreTests : ActionTestBase
                 await this._buyer.TakeHitAsync(new(new HitInfo(500, 0, default)), TestCombatant.Monster()).ConfigureAwait(false);
                 break;
             case "distance" or "map":
-                await this._buyer.WarpToAsync(PlayerWorld.Gate(reason == "map" ? this.World.SecondMap : this.World.FirstMap, 113, 100, 113, 100)).ConfigureAwait(false);
+                await this._buyer.WarpToAsync(reason == "map" ? PlayerWorld.Gate(this.World.SecondMap, 101, 101, 101, 101) : PlayerWorld.Gate(this.World.FirstMap, 113, 100, 113, 100)).ConfigureAwait(false);
                 await this._buyer.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
                 break;
             case "no saves":
