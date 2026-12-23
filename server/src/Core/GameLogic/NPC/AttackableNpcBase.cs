@@ -383,6 +383,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
 
         try
         {
+            ArgumentOutOfRangeException.ThrowIfLessThan(this.Definition.RespawnDelay, TimeSpan.Zero);
             time = this._clock.Delay(this.Definition.RespawnDelay, this._disposed.Token);
             return true;
         }

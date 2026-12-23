@@ -65,7 +65,7 @@ internal sealed class NpcHeartbeat(IClock clock, ILogger logger, Func<ValueTask<
         TimeSpan? interval;
         try
         {
-            interval = await act().ConfigureAwait(false);
+            interval = await act().ConfigureAwait(false) is { } time ? Limit(time) : null;
         }
         catch (Exception exception)
         {

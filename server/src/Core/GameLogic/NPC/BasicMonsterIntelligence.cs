@@ -15,7 +15,7 @@ using HNMO.Pathfinding;
 /// Unconfirmed: after an attack it waits for the attack delay, otherwise for the time of a step; it takes one step at a time and
 /// looks for the way anew each time, without preferring a straight one among equally short ones; without a way it stands still and
 /// keeps the target; it takes the nearest target; who hits it only becomes the target if it has none; a random step goes to one of
-/// the eight neighbours, or nowhere; one which was led away wanders back; it doesn't walk into a safezone, but out of it; and a
+/// the eight neighbours, or nowhere; one which was led away wanders back; from outside it doesn't walk into a safezone; and a
 /// summoned one only fights back, but not against its owner.
 /// </remarks>
 /// <param name="monster">The monster.</param>
