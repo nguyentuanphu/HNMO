@@ -580,7 +580,9 @@ internal static class UpnpWireProtocol
 
             var mapped = upnpCode switch
             {
+                "714" => UpnpErrorCodes.NoSuchMapping,
                 "718" => UpnpErrorCodes.PortConflict,
+                "725" => UpnpErrorCodes.PermanentOnly,
                 "606" => UpnpErrorCodes.PermissionDenied,
                 "716" or "727" => UpnpErrorCodes.InvalidPortRefused,
                 _ => UpnpErrorCodes.UnknownError,
@@ -1204,7 +1206,11 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
                 "DeletePortMapping",
                 envelope,
                 cancellationToken).ConfigureAwait(false);
-            return new UpnpGatewayUnmapResult(ok, errorCode, errorDetail);
+
+            // An entry which the router doesn't know (any more), for example after its restart, is closed already.
+            return ok || errorCode == UpnpErrorCodes.NoSuchMapping
+                ? new UpnpGatewayUnmapResult(true, null, null)
+                : new UpnpGatewayUnmapResult(false, errorCode, errorDetail);
         }
 
         if (gateway.Protocol == UpnpProtocolKind.NatPmp)

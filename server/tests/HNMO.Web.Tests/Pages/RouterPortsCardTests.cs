@@ -75,6 +75,7 @@ public sealed class RouterPortsCardTests
     [TestCase(UpnpErrorCodes.HostOnly, "on the computer on which HNMO runs", "trên máy đang chạy HNMO", false)]
     [TestCase(UpnpErrorCodes.LauncherUnavailable, "launcher does not answer", "không trả lời", false)]
     [TestCase(UpnpErrorCodes.CgnatDetected, "shares one public address", "dùng chung một địa chỉ", true)]
+    [TestCase(UpnpErrorCodes.PermanentOnly, "by hand in the router's settings", "tự mở cổng trong cài đặt", true)]
     [TestCase(UpnpErrorCodes.NoGateway, "No router was found", "Không tìm thấy router", true)]
     public void ProblemsAreExplained(string code, string english, string vietnamese, bool canChange)
     {
@@ -88,6 +89,23 @@ public sealed class RouterPortsCardTests
             Assert.That(cut.Find("#router-ports-problem").TextContent, Does.Contain(text));
             Assert.That(cut.Find("#router-ports-close").HasAttribute("disabled"), Is.EqualTo(!canChange));
         }
+    }
+
+    /// <summary>Ports opened before are not shown as surely open when the router didn't answer the last time.</summary>
+    /// <param name="language">The language.</param>
+    /// <param name="badge">The state of the card.</param>
+    /// <param name="row">The state of the port.</param>
+    [TestCase("en", "Not certain", "May still be open")]
+    [TestCase("vi", "Chưa chắc chắn", "Có thể vẫn đang mở")]
+    public void PortsAreNotCertainWithoutTheRouter(string language, string badge, string row)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var ports = new Mock<IUpnpPortForwardingService>();
+        ports.Setup(p => p.GetStatusAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Status(true, UpnpServiceState.Unavailable, UpnpErrorCodes.NoGateway, Port(44406, "ConnectServer", "s6", null)));
+        using var context = Context(ports.Object);
+        var cut = context.Render<RouterPortsCard>();
+        Assert.That(cut.Find("#router-ports-state").TextContent, Is.EqualTo(badge));
+        Assert.That(cut.Find("#router-ports-list tbody tr").TextContent, Does.Contain(row));
     }
 
     /// <summary>Others than the administrator don't see it, and nothing is asked for them.</summary>

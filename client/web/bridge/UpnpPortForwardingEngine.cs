@@ -631,9 +631,33 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             ErrorCode: errorCode,
             MessageEn: messageEn,
             MessageVi: messageVi,
-            Mappings: []);
+            Mappings: this.GetPossiblyOpenPorts());
         this.SetSnapshot(snapshot);
         return snapshot;
+    }
+
+    /// <summary>Gets the ports which HNMO opened before and whose time in the router isn't over: they may still be open.</summary>
+    private List<UpnpPortMappingStatus> GetPossiblyOpenPorts()
+    {
+        var now = this._timeProvider.GetUtcNow();
+        lock (this._stateGate)
+        {
+            return this._ownedMappings.Values
+                .Where(m => m.ExpiresAtUtc > now)
+                .OrderBy(m => m.Request.ExternalPort)
+                .Select(m => new UpnpPortMappingStatus(
+                    m.Request.InternalPort,
+                    m.Request.ExternalPort,
+                    m.Request.Protocol,
+                    m.Request.Role,
+                    m.Request.RealmKey,
+                    Mapped: true,
+                    LeaseDurationSeconds: (int)(m.ExpiresAtUtc - now).TotalSeconds,
+                    ExpiresAtUtc: m.ExpiresAtUtc,
+                    ErrorCode: null,
+                    ErrorDetail: null))
+                .ToList();
+        }
     }
 
     private async Task RemoveStaleOwnedMappingsAsync(HashSet<(int ExternalPort, string Protocol)> desiredKeys, CancellationToken cancellationToken)

@@ -37,6 +37,9 @@ public partial class RouterPortsCard : ComponentBase
         _ => "text-bg-secondary",
     };
 
+    /// <summary>Gets a value indicating whether HNMO opened ports before, but the last talk with the router failed.</summary>
+    private bool IsUncertain => this._status is { State: UpnpServiceState.Error or UpnpServiceState.Unavailable } status && status.Mappings.Any(m => m.Mapped);
+
     private string StateText => this._status switch
     {
         null => "-",
@@ -44,6 +47,7 @@ public partial class RouterPortsCard : ComponentBase
         { State: UpnpServiceState.Active } => L("Waiting for a season", "Đang chờ season"),
         { State: UpnpServiceState.Partial } => L("Partly open", "Mở một phần"),
         { State: UpnpServiceState.Discovering } => L("Asking the router", "Đang hỏi router"),
+        { Enabled: true } when this.IsUncertain => L("Not certain", "Chưa chắc chắn"),
         { Enabled: true } => L("Not open", "Chưa mở được"),
         _ => L("Off", "Đang tắt"),
     };
@@ -82,6 +86,7 @@ public partial class RouterPortsCard : ComponentBase
     {
         UpnpErrorCodes.PermissionDenied => L("The router refused. Allow UPnP in the router's settings.", "Router từ chối. Hãy bật UPnP trong cài đặt của router."),
         UpnpErrorCodes.PortConflict => L("Another device already uses this port in the router.", "Một thiết bị khác đã dùng cổng này trên router."),
+        UpnpErrorCodes.PermanentOnly => L("Your router only opens ports without an end. HNMO doesn't do that, because they would stay open after a crash. Open the port by hand in the router's settings.", "Router của bạn chỉ mở cổng vĩnh viễn. HNMO không làm vậy vì cổng sẽ vẫn mở nếu máy bị tắt đột ngột. Hãy tự mở cổng trong cài đặt của router."),
         UpnpErrorCodes.Timeout => L("The router did not answer in time. HNMO tries again by itself.", "Router không trả lời kịp. HNMO sẽ tự thử lại."),
         UpnpErrorCodes.InvalidPortRefused => L("HNMO never opens this port.", "HNMO không bao giờ mở cổng này."),
         _ => L("The router did not open it. HNMO tries again by itself.", "Router chưa mở được. HNMO sẽ tự thử lại."),

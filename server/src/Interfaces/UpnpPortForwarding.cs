@@ -83,6 +83,12 @@ public static class UpnpErrorCodes
     /// <summary>The requested external port conflicts with an existing mapping or resource limit.</summary>
     public const string PortConflict = "upnpPortConflict";
 
+    /// <summary>The gateway only accepts entries without an end. HNMO doesn't open those: after a crash nobody would close them.</summary>
+    public const string PermanentOnly = "upnpPermanentOnly";
+
+    /// <summary>The gateway doesn't know the entry (any more).</summary>
+    public const string NoSuchMapping = "upnpNoSuchMapping";
+
     /// <summary>The requested port is outside valid bounds or explicitly refused by the allowlist.</summary>
     public const string InvalidPortRefused = "upnpInvalidPortRefused";
 

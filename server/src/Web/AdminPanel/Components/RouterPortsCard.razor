@@ -39,7 +39,7 @@
                                 <tr>
                                     <td>@NameOf(port.Role, port.RealmKey)</td>
                                     <td>@port.ExternalPort</td>
-                                    <td class="@(port.Mapped ? "text-success" : "text-danger")">@(port.Mapped ? L("Open", "Đang mở") : ErrorText(port.ErrorCode))</td>
+                                    <td class="@(!port.Mapped ? "text-danger" : this.IsUncertain ? "text-warning-emphasis" : "text-success")">@(!port.Mapped ? ErrorText(port.ErrorCode) : this.IsUncertain ? L("May still be open", "Có thể vẫn đang mở") : L("Open", "Đang mở"))</td>
                                 </tr>
                             }
                         </tbody>

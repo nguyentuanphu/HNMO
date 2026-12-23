@@ -872,6 +872,54 @@ public sealed class UpnpPortForwardingTests
         Assert.That(settings.UpnpEnabled, Is.EqualTo(way is "clear" or "stopped"));
     }
 
+    /// <summary>
+    /// When the router doesn't answer the next time, the list still names the ports which HNMO opened, until their time is over.
+    /// </summary>
+    [Test]
+    public async Task PortsOpenedBeforeStayInTheListWhenTheRouterIsGoneAsync()
+    {
+        var settings = new HostSettings { SeasonSixEnabled = true };
+        var transport = new FakeGatewayTransport(UpnpProtocolKind.UpnpIgdV2, GatewayIp, PublicWanIp, LocalLanIp);
+        var clock = new SettableClock();
+        IReadOnlyList<RealmEndpointSnapshot> running = [BuildRealmSnapshot("s6", 44406, 55901, 55980)];
+        using var engine = new UpnpPortForwardingEngine(
+            () => settings, _ => { }, () => 8080, () => running, transport, NullLogger.Instance, clock, () => 19999);
+        await engine.ApplyAsync(new UpnpApplyOptions(true, false, true, 3600, AcknowledgeIpExposure: true));
+
+        transport.HasGateway = false;
+        clock.Now += TimeSpan.FromMinutes(31);
+        var gone = await engine.RefreshAsync();
+        Assert.That((gone.State, gone.ErrorCode), Is.EqualTo((UpnpServiceState.Unavailable, UpnpErrorCodes.NoGateway)));
+        Assert.That(gone.Mappings.Select(m => (m.ExternalPort, m.Mapped, m.LeaseDurationSeconds)), Is.EqualTo(new[] { (44406, true, 1740), (55901, true, 1740), (55980, true, 1740) }));
+
+        clock.Now += TimeSpan.FromMinutes(30);
+        Assert.That((await engine.RefreshAsync()).Mappings, Is.Empty, "their time in the router is over");
+    }
+
+    /// <summary>
+    /// A router which doesn't know the entry any more counts as closed when a port is closed; every other refusal does not.
+    /// A router which only takes entries without an end gets a name of its own.
+    /// </summary>
+    /// <param name="fault">The router's error number.</param>
+    /// <param name="closed">Whether the port counts as closed.</param>
+    /// <param name="code">The code when a port is opened.</param>
+    [TestCase(714, true, UpnpErrorCodes.NoSuchMapping)]
+    [TestCase(606, false, UpnpErrorCodes.PermissionDenied)]
+    [TestCase(725, false, UpnpErrorCodes.PermanentOnly)]
+    public async Task RouterFaultsWhileOpeningAndClosingAsync(int fault, bool closed, string code)
+    {
+        var xml = $"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><detail><UPnPError><errorCode>{fault}</errorCode></UPnPError></detail></s:Fault></s:Body></s:Envelope>";
+        using var handler = new StubHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent(xml) }));
+        using var transport = new DefaultUpnpGatewayTransport(NullLogger.Instance, httpHandlerOverride: handler);
+        var gateway = new UpnpDiscoveredGateway(UpnpProtocolKind.UpnpIgdV2, GatewayIp, new Uri($"http://{GatewayIp}:5000/ctl/IPConn"), UpnpWireProtocol.WanIpServiceV2);
+        var request = new UpnpPortMappingRequest(44406, 44406, "TCP", "ConnectServer", "s6", "HNMO");
+
+        var removed = await transport.DeletePortMappingAsync(gateway, request, default);
+        Assert.That((removed.Ok, removed.ErrorCode), Is.EqualTo((closed, closed ? null : code)));
+        var added = await transport.AddPortMappingAsync(gateway, request, LocalLanIp, 3600, default);
+        Assert.That((added.Ok, added.ErrorCode), Is.EqualTo((false, code)));
+    }
+
     private static UpnpPortForwardingEngine CreateEngine(
         HostSettings settings,
         Action<HostSettings> save,
