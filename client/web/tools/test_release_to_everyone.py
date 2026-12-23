@@ -238,7 +238,7 @@ class ReleaseToEveryoneTests(unittest.TestCase):
         self.assert_untouched(NEWER)
 
     def test_a_changed_archive_stops_everything(self):
-        for name in ('HNMO.zip', 'HNMO-client.zip', 'HNMO-linux-x64.deb', 'HNMO-linux-x64.tar.gz'):
+        for name in ('HNMO.zip', 'HNMO-windows-x64.zip', 'HNMO-client.zip', 'HNMO-linux-x64.deb', 'HNMO-linux-x64.tar.gz'):
             with self.subTest(name=name):
                 target = self.bucket / 'releases' / NEW / name
                 good = target.read_bytes()

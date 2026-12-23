@@ -214,17 +214,15 @@ def check_release(storage: Storage, version: str, heads: dict[str, dict], work: 
 
     if manifest_of('portable') is None:
         raise CheckFailed('manifest.json is missing')
-    checked: dict[str, tuple[str, str]] = {}  # the same bytes under two names (HNMO.zip, HNMO-windows-x64.zip) are fetched and opened once
+    checked: dict[str, tuple[str, str]] = {}  # the same bytes under two names (HNMO.zip, HNMO-windows-x64.zip) are opened once
     for name, head in heads.items():
         digest = recorded(head, name)
-        twin, held = checked.get(digest, ('', ''))
-        if twin and held in ARCHIVES.get(name, ()):
-            os.link(at(twin), at(name))
-            continue
         if not storage.get(f'{base}/{name}', at(name)):
             raise CheckFailed(f'{name} is missing')
         if os.path.getsize(at(name)) != head.get('ContentLength') or sha256(at(name)) != digest:
             raise CheckFailed(f'{name} is not the file that was uploaded')
+        if checked.get(digest, ('', ''))[1] in ARCHIVES.get(name, ()):
+            continue  # read and compared above; only the opening is spared
         try:
             if name == CLIENT:
                 for part in ('HNMO-client.manifest.json', 'HNMO-client.manifest.json.sig'):
