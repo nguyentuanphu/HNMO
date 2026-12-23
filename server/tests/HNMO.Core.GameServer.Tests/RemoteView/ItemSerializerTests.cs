@@ -164,6 +164,30 @@ internal class ItemSerializerTests
         Assert.That(Hex(this.Write("ITEM-EXT", item)), Is.EqualTo("70 2E 00 01 80 F5 FE FE FE FE FE"));
     }
 
+    /// <summary>A sphere without a level counts like one with the first level.</summary>
+    [Test]
+    public void SphereWithoutLevel()
+    {
+        var (first, without) = (this._items.Item(7, 46), this._items.Item(7, 46));
+        foreach (var (item, level) in new[] { (first, 1), (without, 0) })
+        {
+            item.SocketCount = 1;
+            TestItems.Add(item, ItemOptionTypes.SocketOption, 2, level, 3);
+        }
+
+        Assert.That(this.Write("ITEM-S6", without), Is.EqualTo(this.Write("ITEM-S6", first)));
+    }
+
+    /// <summary>An item which belongs to a normal set and an ancient one shows the ancient one.</summary>
+    [Test]
+    public void NormalSet()
+    {
+        var item = this._items.Item(7, 1);
+        TestItems.AddAncient(item, 0);
+        TestItems.AddAncient(item, 2);
+        Assert.That(this.Write("ITEM-S6", item)[4] & 0x03, Is.EqualTo(2));
+    }
+
     /// <summary>Items without a definition can't be written, and unknown ones can't be read.</summary>
     [Test]
     public void NoDefinition()
