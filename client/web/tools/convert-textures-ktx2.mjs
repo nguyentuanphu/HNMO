@@ -25,6 +25,24 @@ export function shouldConvert(relPath) {
   return true;
 }
 
+/**
+ * The files to convert, one per name. A .jpg and a .tga of one name are two different pictures (Lorencia's tree stumps
+ * and bushes, tree_01) and would both become <name>.ktx2, so neither is converted: the game loads the files themselves.
+ */
+export function convertibleFiles(relPaths) {
+  const byStem = new Map();
+  for (const rel of relPaths) {
+    if (!shouldConvert(rel)) continue;
+    const ext = path.extname(rel);
+    const stem = rel.slice(0, -ext.length).toLowerCase();
+    const isTga = /^\.(?:ozt|tga)$/i.test(ext);
+    const known = byStem.get(stem);
+    if (!known) byStem.set(stem, { rel, isTga, shared: false });
+    else if (known.isTga !== isTga) known.shared = true;
+  }
+  return [...byStem.values()].filter((file) => !file.shared).map((file) => file.rel);
+}
+
 function isDirectCliExecution() {
   if (!process.argv[1]) return false;
   try {
@@ -115,17 +133,7 @@ if (!isMainThread) {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
 
-  const jobs = [];
-  const seenStem = new Set();
-  for (const rel of lines) {
-    if (!shouldConvert(rel)) continue;
-    const stem = rel.slice(0, -path.extname(rel).length).toLowerCase();
-    if (seenStem.has(stem)) continue;
-    seenStem.add(stem);
-    if (fs.existsSync(path.join(dataDir, rel))) {
-      jobs.push(rel);
-    }
-  }
+  const jobs = convertibleFiles(lines.filter((rel) => fs.existsSync(path.join(dataDir, rel))));
 
   const workerCount = Math.min(Math.max(1, os.cpus().length), Math.max(1, jobs.length));
   const buckets = Array.from({ length: workerCount }, () => []);

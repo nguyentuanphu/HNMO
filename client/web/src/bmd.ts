@@ -172,8 +172,9 @@ function loadTextureFrom(dir: string, name: string): Promise<THREE.Texture | nul
   const cacheKey = `${quality}:${url}`;
   if (!textureCache.has(cacheKey)) {
     const { isTga } = textureKind(name);
+    const season = currentSeason(); // the season of the call: it may change while the manifest loads
     const load = (async (): Promise<THREE.Texture | null> => {
-      if (quality === 'compressed') {
+      if (quality === 'compressed' && !sharesItsKtx2(await loadAssetManifest(), dir, name, season)) {
         const ktx2 = await tryLoadKtx2(url);
         if (ktx2) return ktx2;
       }
@@ -245,6 +246,19 @@ export function textureFolders(manifest: Set<string> | null, folders: string[], 
   const listed = folders.filter((dir) => manifestHas(manifest, dir, name)
     || ((season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir)) && manifestHas(manifest, `s9/${dir}`, name)));
   return listed.length > 0 ? listed : folders;
+}
+
+/**
+ * Whether another picture has the same name with the other ending: Lorencia's bushes are tree_01.tga, its tree stumps
+ * tree_01.jpg. The package has one <name>.ktx2, which is only one of the two, so neither may use it. Season 9 can have
+ * one of them in its own pack and the other in the base data.
+ */
+export function sharesItsKtx2(manifest: Set<string> | null, dir: string, name: string, season: string): boolean {
+  if (!manifest) return false;
+  const stem = `${dir}/${name}`.replace(/\\/g, '/').toLowerCase().replace(/\.[^./]*$/, '');
+  const has = (endings: string[]): boolean => endings.some((ending) => manifest.has(stem + ending)
+    || ((season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir)) && manifest.has(`s9/${stem}${ending}`)));
+  return has(['.ozj', '.jpg', '.jpeg']) && has(['.ozt', '.tga']);
 }
 
 // A texture comes from the first of the folders that has it (LoadTextureFromFolders).

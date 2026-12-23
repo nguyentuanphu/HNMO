@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const THREE = await import('three');
 const bmd = await import(pathToFileURL(path.resolve(__dirname, '../public/js/bmd.js')).href);
-const { shouldConvert } = await import(pathToFileURL(path.resolve(__dirname, '../tools/convert-textures-ktx2.mjs')).href);
+const { shouldConvert, convertibleFiles } = await import(pathToFileURL(path.resolve(__dirname, '../tools/convert-textures-ktx2.mjs')).href);
 
 function installMockStorage(textureQuality) {
   const store = new Map();
@@ -154,4 +154,47 @@ test('convert-textures-ktx2 skips World*/mini_map textures and terrain tiles tha
   assert.equal(shouldConvert('World1/TileGrass01.ozj'), false);
   assert.equal(shouldConvert('Interface/panel.ozj'), false);
   assert.equal(shouldConvert('World1/rock_tex.ozj'), true);
+});
+
+// Lorencia's bushes are Object1/tree_01.tga and its tree stumps Object1/tree_01.jpg: one tree_01.ktx2 can't be both.
+test('two textures of one name share no .ktx2: each is loaded from its own file', async () => {
+  const origFetch = globalThis.fetch;
+  const origStorage = globalThis.localStorage;
+  const requested = [];
+  installMockStorage('compressed');
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    requested.push(u);
+    if (u === '/data/manifest.json') {
+      return { ok: true, status: 200, json: async () => ({ files: ['object1/tree_01.ozj', 'object1/tree_01.ozt', 'object1/tree_01.ktx2'] }) };
+    }
+    return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+  };
+  bmd.setKtx2LoaderForTests({ loadAsync: async () => new THREE.Texture(), dispose: () => {} });
+  try {
+    await bmd.loadTexture('Object1', 'tree_01.tga');
+    assert.deepEqual(requested.filter((u) => !u.includes('manifest')), ['/data/Object1/tree_01.tga']);
+  } finally {
+    bmd.setKtx2LoaderForTests(null);
+    globalThis.fetch = origFetch;
+    globalThis.localStorage = origStorage;
+  }
+});
+
+test('sharesItsKtx2 looks at both seasons for Season 9, and only at the base files else', () => {
+  const manifest = new Set(['object1/a.ozj', 'object1/a.ozt', 'object1/b.ozj', 'object1/b.ktx2', 's9/object1/c.ozj', 'object1/c.ozt', 'object1/d.jpg', 'object1/d.ozj']);
+  assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'A.jpg', 's6'), true);
+  assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'a.tga', 'classic'), true);
+  assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'b.jpg', 's6'), false);
+  assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'c.tga', 's6'), false);
+  assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'c.tga', 's9'), true);
+  assert.equal(bmd.sharesItsKtx2(manifest, 'Object1', 'd.jpg', 's6'), false, 'the same kind of file twice');
+  assert.equal(bmd.sharesItsKtx2(null, 'Object1', 'a.jpg', 's6'), false);
+});
+
+test('the package makes no .ktx2 for a name which a .jpg and a .tga share', () => {
+  assert.deepEqual(
+    convertibleFiles(['Object1/tree_01.ozj', 'Object1/Tree_01.OZT', 'Object1/rock.ozj', 'Object1/rock.jpg', 'Object2/tree_01.ozt', 'Interface/x.ozj']),
+    ['Object1/rock.ozj', 'Object2/tree_01.ozt'],
+  );
 });

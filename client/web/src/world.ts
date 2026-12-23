@@ -72,7 +72,7 @@ export const HIDDEN_OBJECTS: Record<number, number[]> = hiddenObjects([
   [[30], [0, 11, 37, 41, ...range(42, 48), ...range(52, 54), 66, 67, 68, 69, ...range(71, 76), 88]],
   [[31], [1, 3, 42, 44, 45, 53]],            // Land of Trials
   [[33, 54], [56, 57, 58, 59, 60, 62, 63, 67, 70]], // Aida, the character scene
-  [[34], [82, 83, 84]],                      // Crywolf
+  [[34], [57, 71, 72, 73, 74, 77, 78, 81, 82, 83, 84]], // Crywolf (81, the statue's shine: only while the war runs)
   [[35], [2, 3, 5, 6]],                      // Crywolf's second map
   [[37, 40], [37, 59, 60, 61, 62, 81, 82, 83, 97, 107, 108]], // Kanturu, the GM area
   [[38], [...range(45, 56), 65]],            // Kanturu Relics
