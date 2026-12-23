@@ -119,11 +119,70 @@ internal static class PlugInSettings
             return (false, false, null);
         }
 
-        var settings = string.IsNullOrWhiteSpace(configuration.CustomConfiguration)
-            ? null
-            : JsonSerializer.Deserialize<T>(WithoutReferences(JsonNode.Parse(configuration.CustomConfiguration)), Options);
-        return (true, configuration.IsActive, settings);
+        return (true, configuration.IsActive, Parse<T>(configuration.CustomConfiguration));
     }
+
+    /// <summary>
+    /// Reads stored settings. References to game data, such as the monsters of an event, are dropped: never save the result as a
+    /// whole when the settings can hold them, but write the changed values into the stored text with <see cref="WriteChanges"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the settings.</typeparam>
+    /// <param name="stored">The stored text.</param>
+    /// <returns>The settings; <see langword="null"/>, when none were saved.</returns>
+    public static T? Parse<T>(string? stored)
+        where T : class =>
+        string.IsNullOrWhiteSpace(stored) ? null : JsonSerializer.Deserialize<T>(WithoutReferences(JsonNode.Parse(stored)), Options);
+
+    /// <summary>Writes only the values which differ into the stored settings; everything else stays as it was stored.</summary>
+    /// <param name="stored">The stored settings.</param>
+    /// <param name="before">The settings as they were read.</param>
+    /// <param name="after">The settings as they are now.</param>
+    public static void WriteChanges(JsonObject stored, JsonObject before, JsonObject after)
+    {
+        foreach (var (key, value) in after)
+        {
+            var old = before[key];
+            if (JsonNode.DeepEquals(old, value))
+            {
+                continue;
+            }
+
+            if (value is JsonObject changed && old is JsonObject previous && stored[key] is JsonObject target && !target.ContainsKey("$ref") && !target.ContainsKey("$values"))
+            {
+                WriteChanges(target, previous, changed);
+            }
+            else if (value is JsonArray items && old is JsonArray oldItems && Items(stored[key]) is { } targets
+                     && items.Count == oldItems.Count && items.Count == targets.Count && items.All(item => item is JsonObject))
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (JsonNode.DeepEquals(oldItems[i], items[i]))
+                    {
+                        continue;
+                    }
+
+                    if (targets[i] is JsonObject element && !element.ContainsKey("$ref") && oldItems[i] is JsonObject oldElement)
+                    {
+                        WriteChanges(element, oldElement, (JsonObject)items[i]!);
+                    }
+                    else
+                    {
+                        targets[i] = items[i]!.DeepClone();
+                    }
+                }
+            }
+            else if (value is JsonArray && stored[key] is JsonObject list && list["$values"] is JsonArray)
+            {
+                list["$values"] = value.DeepClone();
+            }
+            else
+            {
+                stored[key] = value?.DeepClone();
+            }
+        }
+    }
+
+    private static JsonArray? Items(JsonNode? node) => node as JsonArray ?? (node as JsonObject)?["$values"] as JsonArray;
 
     /// <summary>
     /// Drops the reference markers the admin panel's editor saves ("$id", "$ref", and lists as "$values"),
