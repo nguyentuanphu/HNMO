@@ -76,6 +76,10 @@ public class PickupItemAction
         {
             ShowFailure();
         }
+        else if (drop is DroppedItem { Item: var taken })
+        {
+            player.CurrentMiniGame?.OnItemTaken(player, taken);
+        }
     });
 
     private static string? GetReasonAgainst(Player player, Item item)
@@ -92,7 +96,7 @@ public class PickupItemAction
         }
 
         // Unconfirmed: the text.
-        if (definition.IsQuestItem && !IsNeededForQuest(player, item, inventory))
+        if (definition.IsQuestItem && player.CurrentMiniGame?.IsQuestItem(item) is not true && !IsNeededForQuest(player, item, inventory))
         {
             return PlayerMessage.QuestItemNotNeeded;
         }

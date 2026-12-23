@@ -147,7 +147,8 @@ public class MiniGameManager(GameContext gameContext) : IMiniGameManager, IAsync
     /// <remarks>Missing: what is special in the other types.</remarks>
     protected virtual MiniGameContext CreateGame(MiniGameDefinition definition) => definition.Type switch
     {
-        MiniGameType.DevilSquare => new DevilSquareGame(definition, gameContext),
+        MiniGameType.BloodCastle => new BloodCastleGame(definition, gameContext),
+            MiniGameType.DevilSquare => new DevilSquareGame(definition, gameContext),
         _ => new HostedMiniGame(definition, gameContext),
     };
 }

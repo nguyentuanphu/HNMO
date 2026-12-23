@@ -438,6 +438,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         DuelRoom? duelPlace = null;
         GameMap? gameMap = null;
+        MiniGameContext? leftGame = null;
         (GameMap Map, Point Position)? otherPlace = null;
         var origin = (Map: (GameMap?)null, this.Position);
         lock (this._lock)
@@ -456,6 +457,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 duelPlace = this._duelPlace;
                 if (this._miniGame is { } game)
                 {
+                    leftGame = game;
                     gameMap = (this._destination?.Map ?? this._currentMap) == game.Map ? game.Map : null;
                     this.LeaveMiniGame(game, gameMap is null || loaded.Fight.LastDeath is not null ? null : this.Position);
                 }
@@ -504,6 +506,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             }
 
             await this.CancelTradeAsync().ConfigureAwait(false);
+            await this.RunLoggedAsync(() => leftGame?.OnLeftAsync(this, origin.Position) ?? default).ConfigureAwait(false);
             this._duelRoom?.Leave(this);
             this._guildWarContext?.Match.Leave(this);
             this.GameContext.PartyManager.OnMemberLeft(this, loaded.Character.Id, Volatile.Read(ref this._isDisconnected) != 0);
@@ -1214,6 +1217,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         Func<ValueTask>? leaving = null;
         var destination = new Destination(map);
+        MiniGameContext? leftGame = null;
+        var origin = default(Point);
         lock (this._lock)
         {
             if (this._loaded is not { IsLeaving: false })
@@ -1225,8 +1230,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             hasChanged &= this._destination is null || this._destination == before;
             if (isWanted?.Invoke() is not false)
             {
+                origin = this.Position;
                 leaving = this.LeaveMap();
+                leftGame = this._miniGame;
                 this.GoTo(destination, duelRoom);
+                leftGame = leftGame == this._miniGame ? null : leftGame;
 
                 // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
                 this.Vault = null;
@@ -1259,6 +1267,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
 
         await this.RunLoggedAsync(leaving).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => leftGame?.OnLeftAsync(this, origin) ?? default).ConfigureAwait(false);
         destination.IsAnnounced = true;
         await this.InvokeViewPlugInAsync<IMapChangePlugIn>(x => x.MapChangeAsync()).ConfigureAwait(false);
         return true;

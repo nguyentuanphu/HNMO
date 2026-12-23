@@ -34,6 +34,18 @@ public sealed class MiniGameProgress(IEnumerable<MiniGameChangeEvent> events, in
         }
     }
 
+    /// <summary>Gets the number of kills which the next change needs as a whole.</summary>
+    public int NecessaryKills
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._events.ElementAtOrDefault(this._index) is { } next ? this.GetNecessaryKills(next) : 0;
+            }
+        }
+    }
+
     /// <summary>Gets the number of kills which are still necessary for the next change.</summary>
     public int MissingKills
     {

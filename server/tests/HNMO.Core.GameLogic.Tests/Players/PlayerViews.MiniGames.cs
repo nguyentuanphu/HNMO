@@ -5,12 +5,13 @@
 namespace HNMO.GameLogic.Tests.Players;
 
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
 
 /// <content>What the client is told about mini games.</content>
-internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IChangeTerrainAttributesViewPlugin
+internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin
 {
     /// <inheritdoc />
     public ValueTask ShowResultAsync(MiniGameType miniGameType, EnterResult enterResult) => this.Write($"{miniGameType} {enterResult}");
@@ -29,4 +30,15 @@ internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, ISho
     /// <inheritdoc />
     public ValueTask ShowScoreTableAsync(byte playerRank, IReadOnlyCollection<(string Player, int Score, int BonusExp, int BonusMoney)> scores)
         => this.Write($"rank {playerRank}: {string.Join(", ", scores.Select(x => $"{x.Player} {x.Score} {x.BonusExp} {x.BonusMoney}"))}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateStateAsync(BloodCastleStatus status, TimeSpan remainingTime, int maxMonster, int curMonster, IIdentifiable? questItemOwner, Item? questItem)
+        => this.Write($"castle {status} {remainingTime.TotalSeconds} {curMonster}/{maxMonster} {(questItemOwner as Player)?.Name}{questItem?.Level}");
+
+    /// <inheritdoc />
+    public ValueTask ShowScoreTableAsync(bool success, string playerName, int totalScore, int bonusExp, int bonusMoney)
+        => this.Write($"castle result {success} {playerName} {totalScore} {bonusExp} {bonusMoney}");
+
+    /// <inheritdoc />
+    public ValueTask ShowDialogAsync(byte categoryNumber, byte dialogNumber) => this.Write($"dialog {categoryNumber} {dialogNumber}");
 }

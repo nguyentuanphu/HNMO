@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.MiniGames;
 using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -59,6 +60,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     /// <summary>Gets the number of kills which are still necessary for the next change.</summary>
     public int MissingKills => this._progress?.MissingKills ?? 0;
+
+    /// <summary>Gets the number of kills which the next change needs as a whole.</summary>
+    public int NecessaryKills => this._progress?.NecessaryKills ?? 0;
 
     /// <summary>Gets the shortest time during which players can enter.</summary>
     protected virtual TimeSpan MinimumEnterDuration => ShortestTime;
@@ -123,6 +127,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         GC.SuppressFinalize(this);
     }
 
+    /// <inheritdoc />
+    internal override ValueTask OnLeftAsync(Player player, Point position) => this.TakeQuestItemsAsync(player, position);
+
     /// <summary>Begins. The game doesn't belong to what its first player is just doing.</summary>
     internal void Start() => _ = BackgroundWork.StartAsync(this.RunAsync);
 
@@ -166,6 +173,51 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
             this.FinishEvent();
         }
     }
+
+    /// <summary>Gets the item of the quest which a player carries.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The item, or <c>null</c>.</returns>
+    protected Item? FindQuestItem(Player player) => player.Inventory?.Items.FirstOrDefault(this.IsQuestItem);
+
+    /// <summary>Takes the items of the quest from a player. As long as the game runs, they fall to the ground, so that others can go on.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="position">Where the player stood.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: after the end they are gone, so that nobody brings them to the next game.</remarks>
+    protected async ValueTask TakeQuestItemsAsync(Player player, Point position)
+    {
+        if (this.FindQuestItem(player) is null)
+        {
+            return;
+        }
+
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            while (this.FindQuestItem(player) is { } item)
+            {
+                var copy = new TemporaryItem();
+                copy.AssignValues(item);
+                if (!await player.TryUseUpAsync(item).ConfigureAwait(false))
+                {
+                    this._logger.LogError("The item {Item} of the mini game {Type} can't be taken from the player {Player}.", item, this.Definition.Type, player);
+                    return;
+                }
+
+                if (this.IsEventRunning)
+                {
+                    await this.DropAsync(copy, position).ConfigureAwait(false);
+                }
+            }
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Lets an item of the quest fall to the ground. Everybody may take it.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="position">The place.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: it lies there as long as every other item.</remarks>
+    protected async ValueTask DropAsync(Item item, Point position)
+        => await this.Map.TryAddDropAsync(new DroppedItem(item, position, this.Map, this._gameContext.Configuration.ItemDropDuration, null, this._gameContext.Clock)).ConfigureAwait(false);
 
     /// <summary>Shows something to all players.</summary>
     /// <typeparam name="TView">The type of the view.</typeparam>

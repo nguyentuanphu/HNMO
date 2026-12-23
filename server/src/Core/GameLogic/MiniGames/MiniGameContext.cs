@@ -184,6 +184,24 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
         this.OnPlayerRemoved(player);
     }
 
+    /// <summary>Is called when a player has just left, before its character is saved or comes to another map.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="position">Where the player stood.</param>
+    /// <returns>The task.</returns>
+    internal virtual ValueTask OnLeftAsync(Player player, Point position) => default;
+
+    /// <summary>Finds out whether an item belongs to the quest of this game. Then everybody in the game may take it.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The answer.</returns>
+    internal virtual bool IsQuestItem(Item item) => false;
+
+    /// <summary>Is called after a player has taken an item from the ground.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    internal virtual void OnItemTaken(Player player, Item item)
+    {
+    }
+
     /// <summary>Is called after a player has left, while the player is locked. So it mustn't wait for anything.</summary>
     /// <param name="player">The player.</param>
     protected virtual void OnPlayerRemoved(Player player)
