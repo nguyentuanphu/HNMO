@@ -732,9 +732,9 @@ public sealed class UpnpPortForwardingTests
             null,
             [
                 null!,
-                new RealmEndpointInfo("ConnectServer", null, null, "0.0.0.0", 44406, "Stopped", null, 44406, "127.0.0.1", 45406, "Listening", null, 1, DateTime.UtcNow),
-                new RealmEndpointInfo("GameServer", 0, "s6", "0.0.0.0", 55901, "Listening", null, -5, "127.0.0.1", 56901, "Listening", null, 1, DateTime.UtcNow),
-                new RealmEndpointInfo("ChatServer", null, null, "0.0.0.0", 55980, "Listening", null, 55980, "127.0.0.1", 56980, "Listening", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("ConnectServer", null, null, "0.0.0.0", 44406, "Stopped", null, 44406, "127.0.0.1", 45406, "Bound", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("GameServer", 0, "s6", "0.0.0.0", 55901, "Bound", null, -5, "127.0.0.1", 56901, "Bound", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("ChatServer", null, null, "0.0.0.0", 55980, "Bound", null, 55980, "127.0.0.1", 56980, "Bound", null, 1, DateTime.UtcNow),
             ]);
         var allowCtx = new UpnpAllowlistContext(badAdminSettings, WebPort: 8095, [null!, mixedSnapshot], IncludeWebPort: true, IncludeGamePorts: true);
         var filtered = UpnpPortAllowlist.ResolveEligible(allowCtx);
@@ -751,6 +751,48 @@ public sealed class UpnpPortForwardingTests
             httpCtx.Request.Headers[header] = "203.0.113.55";
             Assert.That(HostOnly.IsHostRequest(httpCtx), Is.False, header);
         }
+    }
+
+    /// <summary>
+    /// The check every minute asks the router only when there is a reason: a season which started or stopped since, a router
+    /// which didn't answer the last time, or a lease which runs out.
+    /// </summary>
+    [Test]
+    public async Task TheCheckFollowsTheSeasonsAndARestartedRouterAsync()
+    {
+        var settings = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true };
+        var transport = new FakeGatewayTransport(UpnpProtocolKind.UpnpIgdV2, GatewayIp, PublicWanIp, LocalLanIp);
+        var clock = new SettableClock();
+        IReadOnlyList<RealmEndpointSnapshot> running = [];
+        using var engine = new UpnpPortForwardingEngine(
+            () => settings, _ => { }, () => 8080, () => running, transport, NullLogger.Instance, clock, () => 19999);
+
+        await engine.ApplyAsync(new UpnpApplyOptions(true, false, true, 3600, AcknowledgeIpExposure: true));
+        Assert.That(transport.AddCalls, Is.Empty, "no season runs yet");
+        Assert.That(await engine.CheckAsync(default), Is.False, "nothing changed");
+
+        running = [BuildRealmSnapshot("s6", 44406, 55901, 55980)];
+        Assert.That(await engine.CheckAsync(default), Is.True, "a season started");
+        Assert.That(transport.AddCalls.Select(c => c.ExternalPort), Is.EquivalentTo(new[] { 44406, 55901, 55980 }));
+        Assert.That(await engine.CheckAsync(default), Is.False);
+
+        running = [BuildRealmSnapshot("s9", 44506, 56001, 56080)];
+        Assert.That(await engine.CheckAsync(default), Is.True, "another season runs");
+        Assert.That(transport.DeleteCalls.Select(c => c.ExternalPort), Is.EquivalentTo(new[] { 44406, 55901, 55980 }), "the ports of the stopped season are closed");
+
+        clock.Now += TimeSpan.FromMinutes(29);
+        running = [BuildRealmSnapshot("s9", 44506, 56001, 56080) with { FetchedUtc = clock.Now.UtcDateTime.AddMinutes(5) }];
+        Assert.That(await engine.CheckAsync(default), Is.False);
+        clock.Now += TimeSpan.FromMinutes(2);
+        transport.HasGateway = false;
+        Assert.That(await engine.CheckAsync(default), Is.True, "half of the lease is over");
+        Assert.That((await engine.GetStatusAsync()).ErrorCode, Is.EqualTo(UpnpErrorCodes.NoGateway));
+
+        transport.HasGateway = true;
+        Assert.That(await engine.CheckAsync(default), Is.False, "not each minute");
+        clock.Now += TimeSpan.FromMinutes(5);
+        Assert.That(await engine.CheckAsync(default), Is.True, "tried again");
+        Assert.That((await engine.GetStatusAsync()).State, Is.EqualTo(UpnpServiceState.Active));
     }
 
     private static UpnpPortForwardingEngine CreateEngine(
@@ -783,9 +825,9 @@ public sealed class UpnpPortForwardingTests
             BridgePortOffsetError: null,
             Endpoints:
             [
-                new RealmEndpointInfo("ConnectServer", null, null, "0.0.0.0", connectPort, "Listening", null, connectPort, "127.0.0.1", connectPort + 1000, "Listening", null, 1, DateTime.UtcNow),
-                new RealmEndpointInfo("GameServer", 0, "s6", "0.0.0.0", gamePort, "Listening", null, gamePort + customAdvertisedDelta, "127.0.0.1", gamePort + 1000, "Listening", null, 1, DateTime.UtcNow),
-                new RealmEndpointInfo("ChatServer", null, null, "0.0.0.0", chatPort, "Listening", null, chatPort, "127.0.0.1", chatPort + 1000, "Listening", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("ConnectServer", null, null, "0.0.0.0", connectPort, "Bound", null, connectPort, "127.0.0.1", connectPort + 1000, "Bound", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("GameServer", 0, "s6", "0.0.0.0", gamePort, "Bound", null, gamePort + customAdvertisedDelta, "127.0.0.1", gamePort + 1000, "Bound", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("ChatServer", null, null, "0.0.0.0", chatPort, "Bound", null, chatPort, "127.0.0.1", chatPort + 1000, "Bound", null, 1, DateTime.UtcNow),
             ]);
 
     private sealed class FakeGatewayTransport : IUpnpGatewayTransport
@@ -805,6 +847,8 @@ public sealed class UpnpPortForwardingTests
 
         public int DiscoverCalls { get; private set; }
 
+        public bool HasGateway { get; set; } = true;
+
         public List<UpnpPortMappingRequest> AddCalls { get; } = [];
 
         public List<UpnpPortMappingRequest> DeleteCalls { get; } = [];
@@ -818,7 +862,7 @@ public sealed class UpnpPortForwardingTests
         public Task<UpnpDiscoveredGateway?> DiscoverGatewayAsync(CancellationToken cancellationToken)
         {
             this.DiscoverCalls++;
-            return Task.FromResult<UpnpDiscoveredGateway?>(new UpnpDiscoveredGateway(
+            return Task.FromResult(!this.HasGateway ? null : new UpnpDiscoveredGateway(
                 this._protocol,
                 this._gatewayIp,
                 new Uri($"http://{this._gatewayIp}:5000/ctl/IPConn"),
@@ -857,6 +901,13 @@ public sealed class UpnpPortForwardingTests
 
         public Task<IPAddress?> GetLocalAddressForGatewayAsync(IPAddress gatewayAddress, CancellationToken cancellationToken)
             => Task.FromResult<IPAddress?>(this._localIp);
+    }
+
+    private sealed class SettableClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+
+        public override DateTimeOffset GetUtcNow() => this.Now;
     }
 
     private sealed class StubHttpHandler : HttpMessageHandler

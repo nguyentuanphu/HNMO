@@ -500,7 +500,7 @@ public class HostSettingsTests
     {
         var defaults = new HostSettings();
         Assert.That(defaults.UpnpEnabled, Is.False);
-        Assert.That(defaults.UpnpIncludeWebPort, Is.True);
+        Assert.That(defaults.UpnpIncludeWebPort, Is.False, "the web game only when the host asks for it");
         Assert.That(defaults.UpnpIncludeGamePorts, Is.True);
         Assert.That(defaults.UpnpLeaseDurationSeconds, Is.EqualTo(3600));
         Assert.That(HostSettingsValidator.Validate(defaults), Is.Empty);

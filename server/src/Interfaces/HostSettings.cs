@@ -65,7 +65,7 @@ public sealed class HostSettings
     /// <summary>
     /// Gets or sets a value indicating whether the web game port is included in automatic router port forwarding.
     /// </summary>
-    public bool UpnpIncludeWebPort { get; set; } = true;
+    public bool UpnpIncludeWebPort { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether enabled realm game ports are included in automatic router port forwarding.

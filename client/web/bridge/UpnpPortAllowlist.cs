@@ -185,7 +185,7 @@ internal static class UpnpPortAllowlist
                 foreach (var endpoint in snapshot.Endpoints)
                 {
                     if (endpoint is null
-                        || !string.Equals(endpoint.PrimaryState, "Listening", StringComparison.Ordinal)
+                        || !string.Equals(endpoint.PrimaryState, "Bound", StringComparison.Ordinal)
                         || endpoint.AdvertisedPort < 0
                         || string.IsNullOrWhiteSpace(endpoint.Role)
                         || !AllowedGameRoles.TryGetValue(endpoint.Role.Trim(), out var canonicalRole))

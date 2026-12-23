@@ -33,11 +33,17 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<(int ExternalPort, string Protocol), OwnedMapping> _ownedMappings = new();
     private readonly CancellationTokenSource _disposeCts = new();
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(5);
     private readonly object _stateGate = new();
     private CancellationToken _shutdownToken = CancellationToken.None;
     private Timer? _renewalTimer;
     private UpnpStatusSnapshot _snapshot;
     private int _disposed;
+
+    // What the last run looked at, and when the next one is due at the latest.
+    private HashSet<UpnpPortMappingRequest> _lastEligible = [];
+    private DateTimeOffset _nextSyncUtc;
 
     private sealed record OwnedMapping(
         UpnpDiscoveredGateway Gateway,
@@ -318,6 +324,31 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
     private async Task<UpnpStatusSnapshot> SyncInternalAsync(HostSettings settings, CancellationToken cancellationToken)
     {
+        // Without a router, or without a running season, it is tried again: a router restarts, and a season starts later.
+        var next = RetryInterval;
+        try
+        {
+            this._lastEligible = [.. this.ResolveEligible(settings)];
+            var snapshot = await this.SyncOnceAsync(settings, cancellationToken).ConfigureAwait(false);
+            if (snapshot is { State: UpnpServiceState.Active, Mappings.Count: > 0 })
+            {
+                next = TimeSpan.FromSeconds(Math.Clamp(snapshot.Mappings.Min(m => m.LeaseDurationSeconds) / 2, 60, 43200));
+            }
+
+            return snapshot;
+        }
+        finally
+        {
+            this._nextSyncUtc = this._timeProvider.GetUtcNow() + next;
+            this.ScheduleCheck();
+        }
+    }
+
+    private IReadOnlyList<UpnpPortMappingRequest> ResolveEligible(HostSettings settings) =>
+        UpnpPortAllowlist.ResolveEligible(this.BuildAllowlistContext(settings, settings.UpnpIncludeWebPort, settings.UpnpIncludeGamePorts));
+
+    private async Task<UpnpStatusSnapshot> SyncOnceAsync(HostSettings settings, CancellationToken cancellationToken)
+    {
         var now = this._timeProvider.GetUtcNow();
         this.SetSnapshot(new UpnpStatusSnapshot(
             Enabled: true,
@@ -351,7 +382,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
         if (gateway is null)
         {
-            this.StopRenewalTimer();
             return this.FailAndStore(UpnpServiceState.Unavailable, UpnpProtocolKind.None, null, null, false, UpnpErrorCodes.NoGateway,
                 NoGatewayMessageEn, NoGatewayMessageVi);
         }
@@ -370,7 +400,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
         if (!extResult.Ok)
         {
-            this.StopRenewalTimer();
             var errorCode = extResult.ErrorCode ?? UpnpErrorCodes.UnknownError;
             var state = errorCode == UpnpErrorCodes.Timeout ? UpnpServiceState.Error : UpnpServiceState.Unavailable;
             return this.FailAndStore(state, gateway.Protocol, gatewayText, null, false, errorCode,
@@ -381,7 +410,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         var externalIp = extResult.ExternalIp is not null ? UpnpIpClassifier.Normalize(extResult.ExternalIp) : null;
         if (externalIp is not null && UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(externalIp))
         {
-            this.StopRenewalTimer();
             await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
             return this.FailAndStore(UpnpServiceState.Unavailable, gateway.Protocol, gatewayText, externalIp.ToString(), true,
                 UpnpErrorCodes.CgnatDetected, CgnatMessageEn, CgnatMessageVi);
@@ -390,7 +418,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         var localAddress = await this._transport.GetLocalAddressForGatewayAsync(gateway.GatewayAddress, cancellationToken).ConfigureAwait(false);
         if (localAddress is null)
         {
-            this.StopRenewalTimer();
             return this.FailAndStore(UpnpServiceState.Error, gateway.Protocol, gatewayText, externalIp?.ToString(), false,
                 UpnpErrorCodes.NoGateway, "Could not determine local LAN address for the gateway.", "Không xác định được địa chỉ LAN nội bộ.");
         }
@@ -405,7 +432,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         var leaseSeconds = NormalizeLeaseDuration(settings.UpnpLeaseDurationSeconds);
         var mappingStatuses = new List<UpnpPortMappingStatus>(eligible.Count);
         var mappedCount = 0;
-        var minGrantedLease = leaseSeconds;
         string? firstFailureCode = null;
         string? firstFailureDetail = null;
 
@@ -443,7 +469,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
                     externalIp = UpnpIpClassifier.Normalize(mapResult.AssignedExternalIp);
                     if (UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(externalIp))
                     {
-                        this.StopRenewalTimer();
                         try
                         {
                             await this._transport.DeletePortMappingAsync(gateway, req, cancellationToken).ConfigureAwait(false);
@@ -469,7 +494,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
                 }
 
                 var grantedLease = Math.Min(mapResult.GrantedLeaseSeconds, UpnpErrorCodes.MaxLeaseDurationSeconds);
-                minGrantedLease = Math.Min(minGrantedLease, grantedLease);
                 var expiresAt = this._timeProvider.GetUtcNow().AddSeconds(grantedLease);
                 lock (this._stateGate)
                 {
@@ -502,7 +526,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             finalErrorCode = null;
             messageEn = "No eligible ports selected or active yet.";
             messageVi = "Chưa có cổng hợp lệ nào được chọn hoặc đang chạy.";
-            this.StopRenewalTimer();
         }
         else if (mappedCount == eligible.Count)
         {
@@ -510,7 +533,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             finalErrorCode = null;
             messageEn = $"Forwarded {mappedCount} port(s) via {gateway.Protocol}.";
             messageVi = $"Đã mở {mappedCount} cổng qua {gateway.Protocol}.";
-            this.ScheduleRenewalTimer(minGrantedLease);
         }
         else if (mappedCount > 0)
         {
@@ -518,7 +540,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             finalErrorCode = UpnpErrorCodes.PartialMapping;
             messageEn = $"Forwarded {mappedCount}/{eligible.Count} port(s); some failed ({firstFailureCode}).";
             messageVi = $"Chỉ mở được {mappedCount}/{eligible.Count} cổng; một số cổng lỗi ({firstFailureCode}).";
-            this.ScheduleRenewalTimer(minGrantedLease);
         }
         else
         {
@@ -526,7 +547,6 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             finalErrorCode = firstFailureCode ?? UpnpErrorCodes.UnknownError;
             messageEn = firstFailureDetail ?? "Failed to forward eligible ports.";
             messageVi = $"Không thể mở các cổng đã chọn ({finalErrorCode}).";
-            this.StopRenewalTimer();
         }
 
         var snapshot = new UpnpStatusSnapshot(
@@ -666,10 +686,8 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         return (removedCount, failures);
     }
 
-    private void ScheduleRenewalTimer(int shortestGrantedLeaseSeconds)
+    private void ScheduleCheck()
     {
-        var renewAfterSeconds = Math.Clamp(shortestGrantedLeaseSeconds / 2, 60, 43200);
-        var interval = TimeSpan.FromSeconds(renewAfterSeconds);
         lock (this._stateGate)
         {
             if (Volatile.Read(ref this._disposed) != 0 || this._shutdownToken.IsCancellationRequested)
@@ -679,11 +697,27 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
             this._renewalTimer?.Dispose();
             // One-shot timer re-armed only after renewal sync completes so overlapping ticks cannot pile up.
-            this._renewalTimer = new Timer(_ => _ = this.RenewSafeAsync(), null, interval, Timeout.InfiniteTimeSpan);
+            this._renewalTimer = new Timer(_ => _ = this.CheckSafeAsync(), null, CheckInterval, Timeout.InfiniteTimeSpan);
         }
     }
 
-    private async Task RenewSafeAsync()
+    /// <summary>Looks whether the ports have to be opened again: the lease runs out, or other seasons run than the last time.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> when the router was asked.</returns>
+    internal async Task<bool> CheckAsync(CancellationToken cancellationToken)
+    {
+        var settings = this._loadSettings();
+        if (settings.UpnpEnabled && this._timeProvider.GetUtcNow() < this._nextSyncUtc && this._lastEligible.SetEquals(this.ResolveEligible(settings)))
+        {
+            this.ScheduleCheck();
+            return false;
+        }
+
+        await this.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task CheckSafeAsync()
     {
         CancellationToken shutdownToken;
         CancellationToken disposeToken;
@@ -713,14 +747,15 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         try
         {
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken, disposeToken);
-            await this.RefreshAsync(linkedCts.Token).ConfigureAwait(false);
+            await this.CheckAsync(linkedCts.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
         }
         catch (Exception ex)
         {
-            this._logger.LogDebug("Scheduled UPnP lease renewal failed: {Message}", ex.Message);
+            this._logger.LogDebug("Scheduled UPnP check failed: {Message}", ex.Message);
+            this.ScheduleCheck();
         }
     }
 
