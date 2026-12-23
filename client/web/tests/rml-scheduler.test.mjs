@@ -202,3 +202,25 @@ test('urgent rejection while background job is queued drains the queued backgrou
   assert.equal(await queuedBg, 'bg-ok');
   assert.equal(scheduler.queuedCount(), 0);
 });
+
+test('a result that is not worth keeping is used once and compiled again on the next open', async () => {
+  let round = 0;
+  const scheduler = createDocumentScheduler(async () => ({ complete: ++round > 1, round }), {
+    drainGapMs: 0, drainStartDelayMs: 0, keep: (value) => value.complete,
+  });
+  assert.equal((await scheduler.prepare('a', true)).round, 1);
+  assert.equal((await scheduler.prepare('a', true)).round, 2);
+  assert.equal((await scheduler.prepare('a', true)).round, 2, 'a complete result stays');
+});
+
+test('a queued background result that is not worth keeping is not kept either', async () => {
+  let round = 0;
+  const scheduler = createDocumentScheduler(async () => ({ complete: ++round > 1, round }), {
+    drainGapMs: 0, drainStartDelayMs: 0, keep: (value) => value.complete,
+  });
+  scheduler.setDeferred(true);
+  const queued = scheduler.prepare('a', false);
+  scheduler.setDeferred(false);
+  assert.equal((await queued).round, 1);
+  assert.equal((await scheduler.prepare('a', true)).round, 2);
+});

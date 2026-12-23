@@ -9,6 +9,7 @@ import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { remToDocumentRem } from './rcssUnits.js';
+import { retryQuickFailures } from './pictureRetry.js';
 
 const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
@@ -109,7 +110,8 @@ interface FoundFile { url: string; text: string }
 interface Sprite { src: string | null; rect: number[] }
 type Sprites = Map<string, Sprite>;
 interface Sheet { url: string; width: number; height: number }
-interface PreparedDocument { xml: Document; css: string }
+// complete: false when one of its pictures failed to load, so the next open prepares it again.
+interface PreparedDocument { xml: Document; css: string; complete: boolean }
 // A bound value's updater; runs with the scope of names the expressions see.
 type Scope = Record<string | symbol, unknown>;
 type Updater = (scope: Scope) => void;
@@ -121,6 +123,8 @@ const imageCache = new Map<string, Promise<HTMLCanvasElement | null>>();
 const spriteCache = new Map<string, Promise<string | null>>();
 let tokensPromise: Promise<Record<string, string>> | null = null;
 const RML_FETCH_TIMEOUT_MS = 30_000;
+/** Pictures that failed to load so far (a missing file, 404, is not a failure). */
+let pictureFailures = 0;
 
 async function fetchWithTimeout(url: string, timeoutMs = RML_FETCH_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
@@ -247,10 +251,13 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
     let pending!: Promise<HTMLCanvasElement | null>;
     pending = (async () => {
       try {
-        const response = await fetchWithTimeout(url);
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
-        const bytes = new Uint8Array(await response.arrayBuffer());
+        const bytes = await retryQuickFailures(async () => {
+          const response = await fetchWithTimeout(url);
+          if (response.status === 404) return null;
+          if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+          return new Uint8Array(await response.arrayBuffer());
+        });
+        if (!bytes) return null;
         const canvas = document.createElement('canvas');
         const pngBytes = decodeOzpOrPngBytes(bytes);
         if (pngBytes) {
@@ -272,6 +279,7 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
         return canvas;
       } catch (error) {
         if (imageCache.get(url) === pending) imageCache.delete(url);
+        pictureFailures++;
         console.warn('Interface image', url, error);
         return null;
       }
@@ -294,6 +302,7 @@ async function sheetOf(url: string): Promise<Sheet | null> {
       }
       const blob = await new Promise<Blob | null>((resolve) => image.toBlob(resolve, 'image/png'));
       if (!blob) {
+        pictureFailures++;
         if (sheetCache.get(url) === pending) sheetCache.delete(url);
         return null;
       }
@@ -318,9 +327,14 @@ function spriteBackground(sheet: Sheet, rect: number[] | undefined, repeat = fal
 async function spriteUrl(url: string | null, rect: number[] | null | undefined): Promise<string | null> {
   const key = `${url}#${rect ? rect.join(',') : ''}`;
   if (!spriteCache.has(key)) {
-    spriteCache.set(key, (async () => {
+    let pending!: Promise<string | null>;
+    pending = (async () => {
       const image = url ? await loadImage(url) : null;
-      if (!image) return null;
+      if (!image) {
+        // A picture that failed (not a missing file) is asked for again the next time.
+        if (url && !imageCache.has(url) && spriteCache.get(key) === pending) spriteCache.delete(key);
+        return null;
+      }
       const [x, y, w, h] = rect ?? [0, 0, image.width, image.height];
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w));
@@ -328,7 +342,8 @@ async function spriteUrl(url: string | null, rect: number[] | null | undefined):
       canvasContext2d(canvas).drawImage(image, x, y, w, h, 0, 0, w, h);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
       return URL.createObjectURL(blob!);
-    })());
+    })();
+    spriteCache.set(key, pending);
   }
   return spriteCache.get(key)!;
 }
@@ -472,8 +487,14 @@ export function decoratorBackground(value: string): Promise<string> {
   if (!decoratorCss.has(value)) {
     const match = /^\s*(image|additive-image)\((.*)\)\s*$/.exec(value);
     const shift = match ? shiftedSprites.get(match[2].trim()) : undefined;
-    decoratorCss.set(value, shift ? hueShiftedCss(shift)
-      : match ? imageCss.call({ sprites: knownSprites, sheetUrl: '/' }, match[2]) : Promise.resolve('background: none;'));
+    const failuresBefore = pictureFailures;
+    const pending = shift ? hueShiftedCss(shift)
+      : match ? imageCss.call({ sprites: knownSprites, sheetUrl: '/' }, match[2]) : Promise.resolve('background: none;');
+    decoratorCss.set(value, pending);
+    void pending.then((css) => {
+      if (css === 'background: none;' && pictureFailures !== failuresBefore && decoratorCss.get(value) === pending) decoratorCss.delete(value);
+    }, () => undefined);
+    return pending;
   }
   return decoratorCss.get(value)!;
 }
@@ -734,7 +755,7 @@ async function applyTemplate(xml: Document, name: string): Promise<void> {
   xml.body.replaceChildren(...[...shell.body.childNodes].map((child) => xml.importNode(child, true)));
 }
 
-const scheduler = createDocumentScheduler(compileDocument);
+const scheduler = createDocumentScheduler(compileDocument, { keep: (prepared) => (prepared as PreparedDocument).complete });
 
 /** Resolves immediately unless an urgent `openDocument` / `prepareDocument` is currently running. */
 export function waitForUrgentUi(): Promise<void> {
@@ -750,6 +771,7 @@ export function deferBackgroundPrepare(defer: boolean): void {
 }
 
 async function compileDocument(name: string): Promise<PreparedDocument> {
+  const failuresBefore = pictureFailures;
   const { url, text } = await findDocument(name);
   const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
   const templateName = xml.body.getAttribute('template');
@@ -767,7 +789,8 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
   // A document's own <style> (the HTML parser puts an <rml> document's head into its body) is
   // converted here and taken out, so its raw RCSS doesn't land in the window.
   for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites)); style.remove(); }
-  return { xml, css: BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body') };
+  const css = BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body');
+  return { xml, css, complete: pictureFailures === failuresBefore };
 }
 
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
