@@ -65,6 +65,29 @@ public class WelcomeCoinsPortalTests
     }
 
     /// <summary>
+    /// An account made with Google goes the same way as the website's form, with the address Google has checked: it gets the
+    /// coins, and the page hears when they failed.
+    /// </summary>
+    /// <param name="answer">The server's answer.</param>
+    /// <param name="coins">The coins the page shows.</param>
+    /// <param name="failed">Whether the page says that the coins couldn't be given.</param>
+    [TestCase(Given, "1000 WCoinC", false)]
+    [TestCase(Failed, "", true)]
+    public async Task NewAccountWithGoogleAsync(string answer, string coins, bool failed)
+    {
+        var backend = new Backend(HttpStatusCode.Created, answer);
+
+        var (status, body) = await SendAsync(backend, client => client.PostAsJsonAsync("/portal/google", new { credential = "google-token", loginName = "newbie", password = "secret1" }));
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body.ToString());
+        Assert.That(body.GetProperty("created").GetBoolean(), Is.True);
+        Assert.That(body.GetProperty("coins").GetString(), Is.EqualTo(coins));
+        Assert.That(body.GetProperty("coinsFailed").GetBoolean(), Is.EqualTo(failed));
+        Assert.That(backend.Calls, Is.EqualTo(new[] { "GET /api/accounts/by-email", "POST /api/accounts" }), "The website never gives coins itself.");
+        Assert.That(backend.Registration, Does.Contain("\"eMail\":\"player@example.test\""));
+    }
+
+    /// <summary>
     /// The name exists: with its password it is the player's second try, and the server gives what was missed; with a
     /// wrong password, or when nothing was missed, the name is taken. When the server can't answer, the page never tells
     /// players that somebody else has their account.
@@ -284,12 +307,30 @@ public class WelcomeCoinsPortalTests
     {
         public List<string> Calls { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public string Registration { get; private set; } = string.Empty;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/api/website/key-check")
             {
-                return Task.FromResult(Answer(HttpStatusCode.OK, """{"ok":true,"roles":["Operator","Viewer"],"welcomeCoins":"1000 WCoinC"}"""));
+                return Answer(HttpStatusCode.OK, """{"ok":true,"roles":["Operator","Viewer"],"welcomeCoins":"1000 WCoinC"}""");
+            }
+
+            if (path == "/api/website/settings/public")
+            {
+                return Answer(HttpStatusCode.OK, """{"googleClientId":"client"}""");
+            }
+
+            if (path == "/tokeninfo")
+            {
+                var expires = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds();
+                return Answer(HttpStatusCode.OK, $$"""{"aud":"client","iss":"accounts.google.com","exp":"{{expires}}","email":"player@example.test","email_verified":"true"}""");
+            }
+
+            if (path == "/api/accounts")
+            {
+                this.Registration = await request.Content!.ReadAsStringAsync(cancellationToken);
             }
 
             if (path == "/api/website/settings/public")
@@ -303,14 +344,15 @@ public class WelcomeCoinsPortalTests
             }
 
             this.Calls.Add($"{request.Method} {path}");
-            return Task.FromResult(path switch
+            return path switch
             {
+                "/api/accounts/by-email" => Answer(HttpStatusCode.NotFound, string.Empty),
                 "/api/accounts" => Answer(create, createAnswer),
                 "/api/website/account/welcome-coins" => Answer(second, secondAnswer),
                 "/api/website/account/overview" => Answer(HttpStatusCode.OK, "{}"),
                 "/api/accounts/by-email" => Answer(HttpStatusCode.NotFound, string.Empty),
                 _ => Answer(HttpStatusCode.Forbidden, string.Empty),
-            });
+            };
         }
 
         private static HttpResponseMessage Answer(HttpStatusCode status, string json) =>

@@ -107,6 +107,41 @@ public class HostWindowRealmSwitchEndpointTests
         });
     }
 
+    /// <summary>
+    /// The host changes the welcome coins in the admin panel, then switches a season on in the launcher, which saves the same
+    /// file: the coins stay as the host set them, also when the season doesn't start.
+    /// </summary>
+    /// <param name="season">The season which is switched on.</param>
+    /// <param name="starts">Whether the season starts.</param>
+    [TestCase("s9", true)]
+    [TestCase("classic", true)]
+    [TestCase("arena", true)]
+    [TestCase("classic", false)]
+    public async Task ApplyAsync_KeepsTheWelcomeCoinsOfThePanelAsync(string season, bool starts)
+    {
+        await WithSettingsAsync(new HostSettings { SeasonSixEnabled = true }, async (_, settingsPath) =>
+        {
+            var panel = HostSettingsStore.TryLoad(settingsPath)!;
+            (panel.WelcomeCoins, panel.WelcomeCoinType, panel.WelcomeCoinsSettled) = (0, "GoblinPoints", true);
+            HostSettingsStore.Save(settingsPath, panel);
+
+            var decision = await HostWindowSupport.ApplyAsync(
+                settingsPath,
+                season,
+                enabled: true,
+                new LinkedAdmission(),
+                () => new HashSet<string>(["s6"], StringComparer.OrdinalIgnoreCase),
+                seasonNineDataAvailable: true,
+                _ => Task.FromResult(new RealmActionOutcome(starts, starts ? 200 : 409, "test", "Test", "Test")),
+                CancellationToken.None);
+
+            Assert.That(decision.Allowed, Is.EqualTo(starts), decision.ReasonEn);
+            var saved = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(season switch { "s9" => saved.SeasonNineEnabled, "arena" => saved.ArenaEnabled, _ => saved.ClassicEnabled }, Is.EqualTo(starts));
+            Assert.That((saved.WelcomeCoins, saved.WelcomeCoinType, saved.WelcomeCoinsSettled), Is.EqualTo((0, "GoblinPoints", true)));
+        });
+    }
+
     /// <summary>#753 review: a sync that throws writes the old settings back and drops the cache.</summary>
     [Test]
     public async Task ApplyAsync_SyncThrows_RollsBackSettingsAndClearsCacheAsync()
@@ -368,6 +403,18 @@ public class HostWindowRealmSwitchEndpointTests
         {
             Directory.Delete(save, true);
         }
+    }
+
+    /// <summary>A folder which is linked to HNMO Hub: every season may run.</summary>
+    private sealed class LinkedAdmission : HNMO.Interfaces.ISeasonAdmissionService
+    {
+        public HNMO.Interfaces.HostHubLinkStatus GetLinkStatus() => new(true, "host@example.test", "hub-acc", ["google"], DateTimeOffset.UtcNow, "ok");
+
+        public HNMO.Interfaces.SeasonAdmissionDecision EvaluateSave(HostSettings proposed, HostSettings? current, IReadOnlySet<string>? runningRealms = null, HNMO.Interfaces.HostHubLinkStatus? overrideLinkStatus = null) => this.Allowed();
+
+        public HNMO.Interfaces.SeasonAdmissionDecision EvaluateStart(HostSettings settings, string? targetSeason = null, IReadOnlySet<string>? runningRealms = null, HNMO.Interfaces.HostHubLinkStatus? overrideLinkStatus = null) => this.Allowed();
+
+        private HNMO.Interfaces.SeasonAdmissionDecision Allowed() => new(true, "allowed", "OK", "OK", false, 1, 4, this.GetLinkStatus());
     }
 
     private static async Task WithSettingsAsync(HostSettings initial, Func<string, string, Task> body)

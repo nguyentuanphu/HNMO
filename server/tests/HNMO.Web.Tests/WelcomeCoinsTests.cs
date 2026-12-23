@@ -83,6 +83,16 @@ public class WelcomeCoinsTests
         Assert.That((grant.CoinType, grant.Amount, grant.Reference, grant.AppliedAt), Is.EqualTo((coinType, amount, "welcome-newbie", (DateTime?)null)));
     }
 
+    /// <summary>An account made with Google comes with the address Google has checked; it gets the same coins.</summary>
+    [Test]
+    public async Task NewAccountWithGoogleGetsThemTooAsync()
+    {
+        var answer = Read(await this._accounts.RegisterAsync(new AccountRegistration { LoginName = "newbie", Password = "secret1", EMail = "player@example.test" }, CancellationToken.None).ConfigureAwait(false));
+
+        Assert.That((answer.Status, answer.Coins, answer.CoinsFailed), Is.EqualTo((StatusCodes.Status201Created, "1000 WCoinC", false)));
+        Assert.That((await this.GrantsAsync(this._shared, "newbie").ConfigureAwait(false)).Single().Reference, Is.EqualTo("welcome-newbie"));
+    }
+
     /// <summary>In every season the coins go to the shared account, never to a season's own copy.</summary>
     /// <param name="season">The season whose program makes the account.</param>
     [TestCase("s6")]
