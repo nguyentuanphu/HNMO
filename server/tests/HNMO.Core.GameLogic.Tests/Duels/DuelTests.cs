@@ -607,6 +607,28 @@ internal class DuelTests
         Assert.That(this[0].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
     }
 
+    /// <summary>Both are on the map of the area anyway. Who dies there while the duel is only a question isn't brought to the exit when the other one says no.</summary>
+    [Test]
+    public async Task DiesWhileOnlyAskedAsync()
+    {
+        var gate = PlayerWorld.Gate(this._world.SecondMap, 60, 60, 60, 60);
+        gate.IsSpawnGate = true;
+        this._world.SecondMap.Definition.ExitGates.Add(gate);
+        foreach (var i in new[] { 0, 1 })
+        {
+            await this[i].WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 70, 70, 70, 70)).ConfigureAwait(false);
+            await this[i].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        }
+
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        Assert.That(this[0].DuelRoom?.State, Is.EqualTo(DuelState.DuelRequested));
+        await this[0].TakeHitAsync(Hit(500), TestCombatant.Monster()).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[0].IsAlive && this[0].CurrentMap is not null).ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], false).ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That((this[0].CurrentMap, this[0].Position), Is.EqualTo((this._world.SecondMap, new Point(60, 60))));
+    }
+
     /// <summary>The room is closed while the gate for the return from death is selected.</summary>
     [Test]
     public async Task EndsWhileTheDeadReturnsAsync()

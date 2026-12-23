@@ -1103,6 +1103,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
         // Another warp can already have changed the state. Then only that one, or the arrival, changes it back.
         var hasChanged = false;
+        var before = this._destination;
         await this.RunLoggedAsync(async () => hasChanged = await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false)).ConfigureAwait(false);
         if (!hasChanged && this.PlayerState.CurrentState != GameLogic.PlayerState.ChangingMap)
         {
@@ -1118,8 +1119,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
                 return false;
             }
 
-            // Another warp can have been faster.
-            hasChanged &= this._destination is null;
+            // Another warp can have been faster. The earlier one doesn't count: its arrival has already changed the state.
+            hasChanged &= this._destination is null || this._destination == before;
             if (isWanted?.Invoke() is not false)
             {
                 leaving = this.LeaveMap();
@@ -1163,7 +1164,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     private async ValueTask ReturnAsync(Loaded loaded, DeathInformation death)
     {
         var args = new SpawnGateSelectionArgs();
-        var duelRoom = this._duelRoom;
+        var duelRoom = this._duelRoom is { State: not DuelState.DuelRequested } room ? room : null;
         if (this.GameContext.PlugInManager.GetPlugInPoint<IPlayerSpawnGateSelectionPlugIn>() is { } selection)
         {
             await this.RunLoggedAsync(() => selection.SelectSpawnGateAsync(this, args)).ConfigureAwait(false);
