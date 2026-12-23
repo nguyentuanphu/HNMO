@@ -4,474 +4,376 @@
 @using Microsoft.AspNetCore.Authorization
 @using HNMO.GameLogic.PlugIns.SeasonNineSystems
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.EasyForm
+@using HNMO.Web.Shared.Components.GamePictures
+@using System.Globalization
 
 <AdminPageTitle>@HNMO.Web.AdminPanel.Properties.Resources.S9SystemsTitle</AdminPageTitle>
 
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-    <div class="d-flex align-items-center gap-2">
-        <h3 class="mb-0">@HNMO.Web.AdminPanel.Properties.Resources.S9SystemsTitle</h3>
-    </div>
-    <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Systems" />
-</div>
+<h1 class="h3">@HNMO.Web.AdminPanel.Properties.Resources.S9SystemsTitle</h1>
+<PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Systems" />
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
 {
     <div class="alert @(this._statusIsError ? "alert-danger" : "alert-success") py-2 mb-3">@this._statusMessage</div>
 }
 
-@if (this._isLoading || this._configuration is null)
+@if (this._isLoading || this._configuration is not { } c)
 {
     <p>@this.T("Loading...", "Đang tải...")</p>
 }
 else
 {
-    <div class="card mb-3">
-        <div class="card-header">@this.T("Master Tree (330) & General Gate", "Bảng Master (330) & Điều Khiển")</div>
-        <div class="card-body row g-3 align-items-end">
-            <div class="col-md-6 d-flex flex-wrap gap-3">
-                <div class="form-check form-switch">
-                    <input id="sysActive" class="form-check-input" type="checkbox" @bind="this._isActive" />
-                    <label class="form-check-label" for="sysActive">@this.T("Enabled", "Bật hệ thống")</label>
-                </div>
-                <small class="text-muted align-self-center">@this.T("Runs only on Season 9 servers; Season 6.3 and Arena never use these systems.", "Chỉ chạy trên máy chủ Season 9; Season 6.3 và Arena không bao giờ dùng các hệ thống này.")</small>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Master Level Max Cap", "Giới hạn cấp Master")</label>
-                <input type="number" class="form-control form-control-sm" min="200" max="400" @bind="this._configuration.MasterLevelMaxCap" />
-            </div>
-            <div class="col-md-3 text-end">
-                <button type="button" class="btn btn-primary btn-sm" title="@this.T("Save every setting on this page.", "Lưu mọi thiết lập trên trang này.")" disabled="@this._isSaving" @onclick="this.SaveAsync">
-                    @(this._isSaving ? this.T("Saving...", "Đang lưu...") : this.T("Save All", "Lưu tất cả"))
-                </button>
-            </div>
-        </div>
-    </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <div class="card mb-3">
-        <div class="card-header">@this.T($"Muun Companion System ({SeasonNineSystemsCatalog.Muuns.Count} Pets / {SeasonNineSystemsCatalog.MuunOptions.Count} Options)", $"Hệ thống Thú Cưng Muun ({SeasonNineSystemsCatalog.Muuns.Count} Muun)")</div>
-        <div class="card-body row g-2">
-            <div class="col-md-3 form-check ms-2">
-                <input id="muunEn" class="form-check-input" type="checkbox" @bind="this._configuration.MuunEnabled" />
-                <label class="form-check-label" for="muunEn">@this.T("Muun Enabled", "Bật Muun")</label>
+    <div class="s9-systems">
+    <EventCard Id="s9" Title="@this.T("Master Tree (330) & General Gate", "Bảng Master (330) & Điều Khiển")" About="@this.T("The main switch for everything on this page. Only Season 9 uses it.", "Công tắc chính cho mọi thứ trên trang này. Chỉ Season 9 sử dụng.")" @bind-IsOn="this._isActive" Summary="@string.Format(this.T("Characters can reach master level {0}.", "Nhân vật có thể đạt cấp Master {0}."), c.MasterLevelMaxCap)">
+        <ChildContent>
+            <div class="event-fields">
+                <AmountField Id="s9-master" TValue="short" Label="@this.T("Highest master level", "Cấp Master cao nhất")" Min="(short)200" Max="(short)400" @bind-Value="c.MasterLevelMaxCap" />
             </div>
-            <div class="col-md-3 form-check">
-                <input id="muunCond" class="form-check-input" type="checkbox" @bind="this._configuration.MuunStrictConditions" />
-                <label class="form-check-label" for="muunCond">@this.T("Strict Hour/Map Conditions", "Áp dụng giờ/bản đồ")</label>
-            </div>
-            <div class="col-md-3 form-check ms-2">
-                <input id="muunDate" class="form-check-input" type="checkbox" @bind="this._configuration.MuunEnforceDatePeriod" />
-                <label class="form-check-label" for="muunDate">@this.T("Enforce Add-Option Dates", "Giới hạn ngày Add-Option")</label>
-            </div>
-            <div class="col-md-3 form-check ms-2">
-                <input id="muunExchange" class="form-check-input" type="checkbox" @bind="this._configuration.MuunExchangeEnabled" />
-                <label class="form-check-label" for="muunExchange">@this.T("Wizardry Stone exchange", "Đổi Đá Pháp Thuật")</label>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Evolution Stones per exchange", "Đá Tiến Hóa mỗi lần đổi")</label>
-                <input type="number" min="1" max="255" class="form-control form-control-sm" @bind="this._configuration.MuunExchangeEvolutionStones" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Exchange NPC (0 = none)", "NPC đổi Muun (0 = không)")</label>
-                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.MuunExchangeNpcNumber" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Evolution Point Multiplier", "Hệ số điểm tiến hóa")</label>
-                <input type="number" step="0.1" min="0.1" max="10" class="form-control form-control-sm" @bind="this._configuration.MuunEvoPointMultiplier" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Drop Permille (n/10000)", "Tỉ lệ rơi (n/10000)")</label>
-                <input type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._configuration.MuunDropRatePermille" />
-            </div>
-            <div class="col-md-12">
-                <label class="form-label" title="@this.T("Energy of each level up: the 1st number from level 1 to 2, the 2nd from 2 to 3, and so on. HNMO's defaults wait for the desktop client's values from the Season 9 pack.", "Năng lượng mỗi lần lên cấp: số thứ 1 từ cấp 1 lên 2, số thứ 2 từ 2 lên 3, v.v. Giá trị mặc định của HNMO chờ số liệu từ bộ client desktop Season 9.")">@this.T("Level up energy by level", "Năng lượng lên cấp theo cấp")</label>
-                <input type="text" class="form-control form-control-sm" @bind="this._muunCostsText" />
-            </div>
-            <div class="col-md-12">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                    <span class="fw-semibold">@this.T($"Muun Pets ({this._muunPets.Count})", $"Danh sách Muun ({this._muunPets.Count})")</span>
-                    <div class="d-flex flex-wrap gap-2">
-                        <input type="text" class="form-control form-control-sm" style="width: 180px;" placeholder="@this.T("Search ID or name...", "Tìm ID hoặc tên...")" @bind="this._muunSearch" @bind:event="oninput" />
-                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Muun pets table.", "Hiện hoặc ẩn bảng thú cưng Muun.")" @onclick="() => this._showMuunPets = !this._showMuunPets">
-                            @(this._showMuunPets ? this.T("Hide", "Ẩn") : this.T("Edit Table", "Sửa Bảng"))
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a Muun pet row.", "Thêm một thú cưng Muun.")" @onclick="this.AddMuunPet">+ @this.T("Add", "Thêm")</button>
-                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Muun pets to built-in defaults.", "Khôi phục danh sách Muun mặc định.")" @onclick="this.ResetMuunPetsToDefault">@this.T("Defaults", "Mặc định")</button>
+        </ChildContent>
+    </EventCard>
+
+    <EventCard Id="muun" Title="@this.T("Muun pets", "Thú cưng Muun")" About="@this.T("Small companions which make a character stronger under certain conditions.", "Thú đồng hành giúp nhân vật mạnh hơn trong một số điều kiện.")" @bind-IsOn="c.MuunEnabled" Summary="@(string.Format(this.T("{0} Muuns. {1} of all monsters killed leave a Muun.", "{0} Muun. {1} số quái bị hạ sẽ rơi Muun."), this._muunPets.Count, Percent(c.MuunDropRatePermille)))">
+        <ChildContent>
+            <div class="event-fields">
+                <AmountField Id="muun-drop" TValue="double" Label="@this.T("Chance to drop", "Tỉ lệ rơi")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.MuunDropRatePermille / 100.0" ValueChanged="value => c.MuunDropRatePermille = FromPercent(value)" />
+                <AmountField TValue="double" Label="@this.T("Evolution points", "Điểm tiến hóa")" Unit="×" Step="0.1" Min="0.1" Max="10d" @bind-Value="c.MuunEvoPointMultiplier" />
+                <label class="event-fields__all form-check form-switch"><input id="muunCond" class="form-check-input" type="checkbox" role="switch" @bind="c.MuunStrictConditions" /><span class="form-check-label">@this.T("A Muun helps only at its times, on its map or for its levels", "Muun chỉ hỗ trợ đúng giờ, đúng bản đồ hoặc đúng cấp của nó")</span></label>
+                <label class="event-fields__all form-check form-switch"><input id="muunDate" class="form-check-input" type="checkbox" role="switch" @bind="c.MuunEnforceDatePeriod" /><span class="form-check-label">@this.T("The extra bonus of a Muun counts only between its two dates", "Phần thưởng thêm của Muun chỉ tính trong khoảng ngày của nó")</span></label>
+
+                <h3 class="event-fields__all h6 mb-0">@this.T("Exchange of Wizardry Stones", "Đổi Đá Pháp Thuật")</h3>
+                <label class="event-fields__all form-check form-switch"><input id="muunExchange" class="form-check-input" type="checkbox" role="switch" @bind="c.MuunExchangeEnabled" /><span class="form-check-label">@this.T("Players can exchange Wizardry Stones for a Muun", "Người chơi có thể đổi Đá Pháp Thuật lấy Muun")</span></label>
+                <div class="event-fields__wide"><LookupNumberField Id="muun-npc" Kind="GamePictureKind.Monster" Label="@this.T("At this NPC", "Tại NPC này")" PictureSize="72" SpecialNumber="0" SpecialText="@this.T("No NPC", "Không có NPC")" Number="c.MuunExchangeNpcNumber" NumberChanged="number => c.MuunExchangeNpcNumber = number" /></div>
+                <AmountField TValue="int" Label="@this.T("Evolution Stones given with it", "Đá Tiến Hóa tặng kèm")" Min="1" Max="255" @bind-Value="c.MuunExchangeEvolutionStones" />
+
+                <div class="event-fields__all" id="muun-energy">
+                    <span class="form-label d-block">@this.T("Energy needed for the next level", "Năng lượng cần để lên cấp tiếp theo")</span>
+                    <div class="coin-steps__list">
+                        @for (var i = 0; i < this._muunCosts.Count; i++)
+                        {
+                            var index = i;
+                            var label = string.Format(this.T("Level {0} to {1}", "Cấp {0} lên {1}"), index + 1, index + 2);
+                            <span class="coin-steps__item"><span>@label</span><input type="number" min="0" class="form-control form-control-sm" aria-label="@label" value="@this._muunCosts[index]" @onchange="args => this.ChangeCost(index, args)" /></span>
+                        }
+                        @if (this._muunCosts.Count > 0)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove the last level", "Bỏ cấp cuối")" @onclick="() => this._muunCosts.RemoveAt(this._muunCosts.Count - 1)">@this.T("Remove the last", "Bỏ cấp cuối")</button>
+                        }
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Add one more level", "Thêm một cấp")" @onclick="() => this._muunCosts.Add(this._muunCosts.LastOrDefault() + 10)">+ @this.T("Add a level", "Thêm cấp")</button>
                     </div>
                 </div>
-                @if (this._showMuunPets)
-                {
-                    <div class="table-responsive border rounded" style="max-height: 360px;">
-                        <table class="table table-sm table-hover mb-0 align-middle">
-                            <thead class="table-light sticky-top">
-                                <tr>
-                                    <th>ID</th>
-                                    <th>@this.T("Name", "Tên")</th>
-                                    <th>@this.T("Grp:Num", "Nhóm:Số")</th>
-                                    <th>@this.T("Type", "Loại")</th>
-                                    <th>@this.T("Rank", "Hạng")</th>
-                                    <th>@this.T("Opt#", "Mã Opt")</th>
-                                    <th>@this.T("AddType", "Loại+")</th>
-                                    <th>@this.T("AddVal", "Giá trị+")</th>
-                                    <th>@this.T("Evo Grp:Num", "Tiến hóa")</th>
-                                    <th>@this.T("Delay ms", "Trễ ms")</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var pet in this.FilteredMuunPets)
-                                {
-                                    <tr>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="pet.Id" /></td>
-                                        <td><input type="text" class="form-control form-control-sm" style="min-width: 140px;" @bind="pet.Name" /></td>
-                                        <td>
-                                            <div class="input-group input-group-sm" style="width: 120px;">
-                                                <input type="number" class="form-control" min="0" max="15" @bind="pet.ItemGroup" />
-                                                <input type="number" class="form-control" min="0" max="511" @bind="pet.ItemNumber" />
-                                            </div>
-                                        </td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="pet.MuunType" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="pet.MaxRank" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 70px;" @bind="pet.OptionIndex" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="pet.AddOptionType" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 75px;" @bind="pet.AddOptionValue" /></td>
-                                        <td>
-                                            <div class="input-group input-group-sm" style="width: 120px;">
-                                                <input type="number" class="form-control" @bind="pet.EvolutionItemGroup" />
-                                                <input type="number" class="form-control" @bind="pet.EvolutionItemNumber" />
-                                            </div>
-                                        </td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 75px;" @bind="pet.SkillDelayMs" /></td>
-                                        <td>
-                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Muun pet.", "Xóa thú cưng Muun này.")" @onclick="() => this._muunPets.Remove(pet)">×</button>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
             </div>
 
-            <div class="col-md-12 mt-2">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                    <span class="fw-semibold">@this.T($"Muun Options ({this._muunOptions.Count})", $"Tùy chọn Muun ({this._muunOptions.Count})")</span>
-                    <div class="d-flex flex-wrap gap-2">
-                        <input type="text" class="form-control form-control-sm" style="width: 180px;" placeholder="@this.T("Search index or name...", "Tìm mã hoặc tên...")" @bind="this._muunOptionSearch" @bind:event="oninput" />
-                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Muun options table.", "Hiện hoặc ẩn bảng tùy chọn Muun.")" @onclick="() => this._showMuunOptions = !this._showMuunOptions">
-                            @(this._showMuunOptions ? this.T("Hide", "Ẩn") : this.T("Edit Table", "Sửa Bảng"))
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a Muun option row.", "Thêm một tùy chọn Muun.")" @onclick="this.AddMuunOption">+ @this.T("Add", "Thêm")</button>
-                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Muun options to built-in defaults.", "Khôi phục tùy chọn Muun mặc định.")" @onclick="this.ResetMuunOptionsToDefault">@this.T("Defaults", "Mặc định")</button>
-                    </div>
-                </div>
-                @if (this._showMuunOptions)
-                {
-                    <div class="table-responsive border rounded" style="max-height: 360px;">
-                        <table class="table table-sm table-hover mb-0 align-middle">
-                            <thead class="table-light sticky-top">
-                                <tr>
-                                    <th>@this.T("Idx", "Mã")</th>
-                                    <th>@this.T("Name", "Tên")</th>
-                                    <th>@this.T("Type", "Loại")</th>
-                                    <th>@this.T("Evo", "Tiến hóa")</th>
-                                    <th>Lv1</th>
-                                    <th>Lv2</th>
-                                    <th>Lv3</th>
-                                    <th>Lv4</th>
-                                    <th>Lv5</th>
-                                    <th>@this.T("Cond", "ĐK")</th>
-                                    <th>@this.T("Val1", "GT1")</th>
-                                    <th>@this.T("Val2", "GT2")</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var opt in this.FilteredMuunOptions)
-                                {
-                                    <tr>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.Index" /></td>
-                                        <td><input type="text" class="form-control form-control-sm" style="min-width: 150px;" @bind="opt.Name" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="opt.OptionType" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueEvolved" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv1" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv2" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv3" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv4" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ValueLv5" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 60px;" @bind="opt.ConditionType" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ConditionValue1" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="opt.ConditionValue2" /></td>
-                                        <td>
-                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Muun option.", "Xóa tùy chọn Muun này.")" @onclick="() => this._muunOptions.Remove(opt)">×</button>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
+            <div class="s9-list">
+                <h3 class="h6 mb-0">@this.T($"All Muuns ({this._muunPets.Count})", $"Tất cả Muun ({this._muunPets.Count})")</h3>
+                <input type="search" class="form-control form-control-sm" placeholder="@this.T("Search by name", "Tìm theo tên")" aria-label="@this.T("Search a Muun", "Tìm Muun")" @bind="this._muunSearch" @bind:event="oninput" @bind:after="() => this._showMuunPets = true" />
+                <button type="button" id="muun-show" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide the list of Muuns", "Hiện hoặc ẩn danh sách Muun")" @onclick="() => this._showMuunPets = !this._showMuunPets">@(this._showMuunPets ? this.T("Hide the list", "Ẩn danh sách") : this.T("Show the list", "Hiện danh sách"))</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" title="@this.T("Add a Muun", "Thêm một Muun")" @onclick="this.AddMuunPet">+ @this.T("Add a Muun", "Thêm Muun")</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Put the built-in list back; it counts after saving", "Đưa danh sách gốc trở lại; có hiệu lực sau khi lưu")" @onclick="this.ResetMuunPetsToDefault">@this.T("Built-in list", "Danh sách gốc")</button>
             </div>
-        </div>
-    </div>
-
-    <div class="card mb-3">
-        <div class="card-header">@this.T($"Pentagram & Elemental Matrix ({SeasonNineSystemsCatalog.Pentagrams.Count} Pentagrams)", $"Ngũ Hành Pentagram ({SeasonNineSystemsCatalog.Pentagrams.Count} Sách)")</div>
-        <div class="card-body row g-2">
-            <div class="col-md-2 form-check ms-2">
-                <input id="pentEn" class="form-check-input" type="checkbox" @bind="this._configuration.PentagramEnabled" />
-                <label class="form-check-label" for="pentEn">@this.T("Enabled", "Bật")</label>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Elemental Damage Multiplier", "Hệ số sát thương Ngũ Hành")</label>
-                <input type="number" step="0.1" min="0.1" max="10" class="form-control form-control-sm" @bind="this._configuration.PentagramElementalDamageMultiplier" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Affinity Advantage +%", "Khắc hệ +%")</label>
-                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.PentagramElementalAdvantageBonusPct" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Errtel Mix Bonus %", "Cộng ép Errtel %")</label>
-                <input type="number" min="-50" max="100" class="form-control form-control-sm" @bind="this._configuration.PentagramErrtelMixBonusPct" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Errtel Extract Bonus %", "Cộng tháo Errtel %")</label>
-                <input type="number" min="-50" max="100" class="form-control form-control-sm" @bind="this._configuration.PentagramErrtelExtractBonusPct" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Mix NPC (0 = safe zone)", "NPC ép (0 = vùng an toàn)")</label>
-                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.PentagramMixNpcNumber" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Pentagram Drop (/10000)", "Tỉ lệ rơi Sách (/10000)")</label>
-                <input type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._configuration.PentagramDropChance" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Errtel Drop (/10000)", "Tỉ lệ rơi Errtel (/10000)")</label>
-                <input type="number" min="0" max="10000" class="form-control form-control-sm" @bind="this._configuration.ErrtelDropChance" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Min Monster Lv", "Cấp quái tối thiểu")</label>
-                <input type="number" min="1" max="1000" class="form-control form-control-sm" @bind="this._configuration.PentagramDropMinimumMonsterLevel" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Errtel Lv-Up Zen/Lv", "Zen nâng cấp Errtel/cấp")</label>
-                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpZenPerLevel" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Lv-Up Base Rate %", "Tỉ lệ gốc nâng cấp %")</label>
-                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpBaseRatePct" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Lv-Up Step -%", "Giảm mỗi cấp %")</label>
-                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpRateStepPct" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Lv-Up Min Rate %", "Tỉ lệ tối thiểu %")</label>
-                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelLevelUpMinimumRatePct" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Rank-Up Zen", "Zen lên hạng")</label>
-                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.ErrtelRankUpZen" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Rank-Up Rate %", "Tỉ lệ lên hạng %")</label>
-                <input type="number" min="0" max="100" class="form-control form-control-sm" @bind="this._configuration.ErrtelRankUpRatePct" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label">@this.T("Extract Zen", "Zen tháo Errtel")</label>
-                <input type="number" min="0" class="form-control form-control-sm" @bind="this._configuration.ErrtelExtractZen" />
-            </div>
-
-            <div class="col-md-6 mt-3">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="fw-semibold">@this.T($"Monster Elements ({this._monsterElements.Count})", $"Hệ Quái Vật ({this._monsterElements.Count})")</span>
-                    <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a monster element mapping.", "Thêm gán hệ cho quái vật.")" @onclick="this.AddMonsterElement">+ @this.T("Add", "Thêm")</button>
-                </div>
-                <div class="table-responsive border rounded" style="max-height: 240px;">
-                    <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead class="table-light sticky-top">
-                            <tr>
-                                <th>@this.T("Monster #", "Mã Quái")</th>
-                                <th>@this.T("Element", "Ngũ Hành")</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @if (this._monsterElements.Count == 0)
-                            {
-                                <tr><td colspan="3" class="text-muted text-center py-2">@this.T("No monster elements configured.", "Chưa cấu hình hệ quái vật.")</td></tr>
-                            }
-                            @foreach (var me in this._monsterElements)
-                            {
-                                <tr>
-                                    <td><input type="number" min="1" class="form-control form-control-sm" @bind="me.MonsterNumber" /></td>
-                                    <td>
-                                        <select class="form-select form-select-sm" @bind="me.Element">
-                                            @foreach (var elem in Enum.GetValues<PentagramElement>())
+            @if (this._showMuunPets)
+            {
+                <div class="edit-rows" id="muun-pets">
+                    @foreach (var pet in this.FilteredMuunPets)
+                    {
+                        var bonus = BonusSentence(pet);
+                        <EditRow @key="pet" IsLazy="true" IsOpen="@pet.IsNew" CssClass="muun-pet" data-muun="@pet.Id" Title="@pet.Name" Detail="@(this.MuunSentence(pet) + (bonus.Length == 0 ? null : $" ({bonus})"))">
+                            <Picture><GamePicture Kind="GamePictureKind.Item" Group="pet.ItemGroup" Number="pet.ItemNumber" Size="56" KeepSpace="true" /></Picture>
+                            <ChildContent>
+                                <div class="event-fields">
+                                    <div><label class="form-label" for="@($"muun-{pet.Id}-name")">@this.T("Name", "Tên")</label><input class="form-control form-control-sm" id="@($"muun-{pet.Id}-name")" @bind="pet.Name" /></div>
+                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@this.T("Item in the game", "Vật phẩm trong game")" PictureSize="56" Group="pet.ItemGroup" GroupChanged="group => pet.ItemGroup = (byte)group" Number="pet.ItemNumber" NumberChanged="number => pet.ItemNumber = (short)number" /></div>
+                                    <div class="event-fields__wide">
+                                        <LookupNumberField Kind="GamePictureKind.Item" Label="@this.T("Evolves into", "Tiến hóa thành")" PictureSize="56" SpecialNumber="-1" SpecialText="@this.T("Nothing more", "Không tiến hóa nữa")" Group="pet.EvolutionItemGroup" GroupChanged="group => pet.EvolutionItemGroup = group" Number="pet.EvolutionItemNumber" NumberChanged="number => SetEvolution(pet, number)" />
+                                    </div>
+                                    <div class="event-fields__wide">
+                                        <label class="form-label" for="@($"muun-{pet.Id}-effect")">@this.T("What it does", "Tác dụng")</label>
+                                        <select class="form-select form-select-sm" id="@($"muun-{pet.Id}-effect")" @bind="pet.OptionIndex">
+                                            @foreach (var option in this._muunOptions)
                                             {
-                                                <option value="@elem">@elem</option>
+                                                <option value="@option.Index">@this.EffectSentence(option)</option>
                                             }
+                                            @if (this._muunOptions.All(option => option.Index != pet.OptionIndex)) { <option value="@pet.OptionIndex">@this.T("Unknown effect", "Hiệu ứng không rõ")</option> }
                                         </select>
-                                    </td>
-                                    <td class="text-end">
-                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this monster element.", "Xóa hệ quái vật này.")" @onclick="() => this._monsterElements.Remove(me)">×</button>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                                    </div>
+                                    <AmountField TValue="byte" Label="@this.T("Highest rank", "Hạng cao nhất")" Min="(byte)0" Max="(byte)10" @bind-Value="pet.MaxRank" />
+                                    <div>
+                                        <label class="form-label" for="@($"muun-{pet.Id}-bonus")">@this.T("Extra bonus", "Thưởng thêm")</label>
+                                        <select class="form-select form-select-sm" id="@($"muun-{pet.Id}-bonus")" @bind="pet.AddOptionType">
+                                            <option value="0">@this.T("None", "Không có")</option>
+                                            <option value="1">@this.T("Stronger by tenths", "Mạnh hơn theo phần mười")</option>
+                                            <option value="2">@this.T("A fixed amount more", "Cộng thêm một lượng cố định")</option>
+                                            <option value="3">@this.T("Several times as strong", "Mạnh gấp nhiều lần")</option>
+                                            @if (pet.AddOptionType > 3) { <option value="@pet.AddOptionType">@this.T("Unknown", "Không rõ")</option> }
+                                        </select>
+                                    </div>
+                                    <AmountField TValue="int" Label="@this.T("Amount of the bonus", "Mức thưởng thêm")" Unit="@(pet.AddOptionType switch { 1 => "/ 10", 2 => "+", 3 => "×", _ => null })" Min="0" @bind-Value="pet.AddOptionValue" />
+                                    <div><label class="form-label" for="@($"muun-{pet.Id}-from")">@this.T("Bonus from", "Thưởng từ ngày")</label><input type="date" class="form-control form-control-sm" id="@($"muun-{pet.Id}-from")" value="@pet.StartDate" @onchange="args => pet.StartDate = args.Value?.ToString() ?? string.Empty" /></div>
+                                    <div><label class="form-label" for="@($"muun-{pet.Id}-to")">@this.T("Bonus until", "Thưởng đến ngày")</label><input type="date" class="form-control form-control-sm" id="@($"muun-{pet.Id}-to")" value="@pet.EndDate" @onchange="args => pet.EndDate = args.Value?.ToString() ?? string.Empty" /></div>
+                                    <AmountField TValue="double" Label="@this.T("Attacks every", "Tấn công mỗi")" Unit="@this.T("seconds", "giây")" Hint="@this.T("Only for a Muun which attacks by itself. 0: every 10 seconds.", "Chỉ cho Muun tự tấn công. 0: mỗi 10 giây.")" Step="0.1" Min="0d" Value="pet.SkillDelayMs / 1000.0" ValueChanged="value => pet.SkillDelayMs = (int)Math.Round(value * 1000)" />
+                                    <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <label class="small text-muted">@this.T("Inner number (better not to change)", "Số nội bộ (không nên đổi)")<input type="number" class="form-control form-control-sm" @bind="pet.Id" /></label>
+                                            <label class="small text-muted">@this.T("Inner kind (better not to change)", "Loại nội bộ (không nên đổi)")<input type="number" min="0" max="255" class="form-control form-control-sm" @bind="pet.MuunType" /></label>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Muun", "Xóa Muun này")" @onclick="() => this._muunPets.Remove(pet)">@this.T("Remove this Muun", "Xóa Muun này")</button>
+                                    </div>
+                                </div>
+                            </ChildContent>
+                        </EditRow>
+                    }
                 </div>
+            }
+
+            <div class="s9-list">
+                <h3 class="h6 mb-0">@this.T($"What a Muun can do ({this._muunOptions.Count})", $"Tác dụng của Muun ({this._muunOptions.Count})")</h3>
+                <input type="search" class="form-control form-control-sm" placeholder="@this.T("Search by text", "Tìm theo nội dung")" aria-label="@this.T("Search an effect", "Tìm tác dụng")" @bind="this._muunOptionSearch" @bind:event="oninput" @bind:after="() => this._showMuunOptions = true" />
+                <button type="button" id="muun-options-show" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide the list of effects", "Hiện hoặc ẩn danh sách tác dụng")" @onclick="() => this._showMuunOptions = !this._showMuunOptions">@(this._showMuunOptions ? this.T("Hide the list", "Ẩn danh sách") : this.T("Show the list", "Hiện danh sách"))</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" title="@this.T("Add an effect", "Thêm tác dụng")" @onclick="this.AddMuunOption">+ @this.T("Add an effect", "Thêm tác dụng")</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Put the built-in list back; it counts after saving", "Đưa danh sách gốc trở lại; có hiệu lực sau khi lưu")" @onclick="this.ResetMuunOptionsToDefault">@this.T("Built-in list", "Danh sách gốc")</button>
+            </div>
+            @if (this._showMuunOptions)
+            {
+                <div class="edit-rows" id="muun-options">
+                    @foreach (var opt in this.FilteredMuunOptions)
+                    {
+                        var users = this._muunPets.Where(pet => pet.OptionIndex == opt.Index).Select(pet => pet.Name).ToList();
+                        <EditRow @key="opt" IsLazy="true" IsOpen="@opt.IsNew" CssClass="muun-option" data-option="@opt.Index" Title="@this.EffectSentence(opt)" Detail="@(users.Count == 0 ? this.T("No Muun has it.", "Không Muun nào dùng.") : this.T("Used by: ", "Dùng cho: ") + string.Join(", ", users.Take(6)) + (users.Count > 6 ? "…" : null))">
+                            <ChildContent>
+                                <div class="event-fields">
+                                    <div class="event-fields__wide">
+                                        <label class="form-label" for="@($"opt-{opt.Index}-type")">@this.T("Effect", "Hiệu ứng")</label>
+                                        <select class="form-select form-select-sm" id="@($"opt-{opt.Index}-type")" @bind="opt.OptionType">
+                                            @foreach (var (type, en, vi) in MuunEffects)
+                                            {
+                                                <option value="@type">@this.T(en, vi)</option>
+                                            }
+                                            @if (MuunEffects.All(effect => effect.Type != opt.OptionType)) { <option value="@opt.OptionType">@EffectName(opt.OptionType)</option> }
+                                        </select>
+                                    </div>
+                                    <div class="event-fields__wide"><label class="form-label" for="@($"opt-{opt.Index}-name")" title="@this.T("%d is replaced by the value.", "%d được thay bằng giá trị.")">@this.T("Text for players (%d: the value)", "Nội dung cho người chơi (%d: giá trị)")</label><input class="form-control form-control-sm" id="@($"opt-{opt.Index}-name")" @bind="opt.Name" /></div>
+                                    <AmountField TValue="int" Label="@this.T("Level 1", "Cấp 1")" @bind-Value="opt.ValueLv1" />
+                                    <AmountField TValue="int" Label="@this.T("Level 2", "Cấp 2")" @bind-Value="opt.ValueLv2" />
+                                    <AmountField TValue="int" Label="@this.T("Level 3", "Cấp 3")" @bind-Value="opt.ValueLv3" />
+                                    <AmountField TValue="int" Label="@this.T("Level 4", "Cấp 4")" @bind-Value="opt.ValueLv4" />
+                                    <AmountField TValue="int" Label="@this.T("Level 5", "Cấp 5")" @bind-Value="opt.ValueLv5" />
+                                    <AmountField TValue="int" Label="@this.T("Evolved", "Tiến hóa")" @bind-Value="opt.ValueEvolved" />
+                                    <div class="event-fields__wide">
+                                        <label class="form-label" for="@($"opt-{opt.Index}-when")">@this.T("It helps", "Có tác dụng")</label>
+                                        <select class="form-select form-select-sm" id="@($"opt-{opt.Index}-when")" value="@opt.ConditionType" @onchange="args => ChangeCondition(opt, args)">
+                                            <option value="0">@this.T("Always", "Luôn luôn")</option>
+                                            <option value="1">@this.T("On one map", "Ở một bản đồ")</option>
+                                            <option value="2">@this.T("For certain levels", "Với một khoảng cấp")</option>
+                                            <option value="3">@this.T("At certain hours", "Vào một khoảng giờ")</option>
+                                            <option value="4">@this.T("On certain days", "Vào một số ngày")</option>
+                                            @if (opt.ConditionType is < 0 or > 4) { <option value="@opt.ConditionType">@this.T("Unknown condition", "Điều kiện không rõ")</option> }
+                                        </select>
+                                    </div>
+                                    @switch (opt.ConditionType)
+                                    {
+                                        case 1:
+                                            <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Map" Label="@this.T("Map", "Bản đồ")" PictureSize="56" SpecialNumber="-1" SpecialText="@this.T("Every map", "Mọi bản đồ")" Number="opt.ConditionValue1" NumberChanged="number => opt.ConditionValue1 = number" /></div>
+                                            break;
+                                        case 2:
+                                            <AmountField TValue="int" Label="@this.T("From level (with master level)", "Từ cấp (cả cấp Master)")" Min="1" @bind-Value="opt.ConditionValue1" />
+                                            <AmountField TValue="int" Label="@this.T("To level", "Đến cấp")" Min="1" @bind-Value="opt.ConditionValue2" />
+                                            break;
+                                        case 3:
+                                            <AmountField TValue="int" Label="@this.T("From hour", "Từ giờ")" Hint="@this.T("24 is the hour after midnight.", "24 là giờ sau nửa đêm.")" Unit=":00" Min="1" Max="24" @bind-Value="opt.ConditionValue1" />
+                                            <AmountField TValue="int" Label="@this.T("To hour", "Đến giờ")" Unit=":59" Min="1" Max="24" @bind-Value="opt.ConditionValue2" />
+                                            break;
+                                        case 4:
+                                            <div class="event-fields__all"><DaysField Label="@this.T("On these days", "Vào các ngày")" Value="@ConditionDaysText(opt.ConditionValue1)" ValueChanged="value => opt.ConditionValue1 = ReadConditionDays(value)" /></div>
+                                            break;
+                                    }
+                                    <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                                        <label class="small text-muted">@this.T("Inner number (better not to change)", "Số nội bộ (không nên đổi)")<input type="number" class="form-control form-control-sm" @bind="opt.Index" /></label>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this effect", "Xóa tác dụng này")" @onclick="() => this._muunOptions.Remove(opt)">@this.T("Remove this effect", "Xóa tác dụng này")</button>
+                                    </div>
+                                </div>
+                            </ChildContent>
+                        </EditRow>
+                    }
+                </div>
+            }
+        </ChildContent>
+    </EventCard>
+
+    <EventCard Id="pentagram" Title="@this.T("Pentagrams and elements", "Pentagram và ngũ hành")" About="@this.T("Elemental damage of Season 9, and the errtels which are set into a pentagram.", "Sát thương ngũ hành của Season 9 và các Errtel gắn vào Pentagram.")" @bind-IsOn="c.PentagramEnabled" Summary="@string.Format(this.T("Elemental damage × {0}, {1}% more against the weaker element. Raising an errtel works in {2}% of all tries at first and never less than {3}%.", "Sát thương ngũ hành × {0}, thêm {1}% khi khắc hệ. Nâng cấp Errtel thành công {2}% lúc đầu và không thấp hơn {3}%."), c.PentagramElementalDamageMultiplier.ToString("0.##", CultureInfo.CurrentCulture), c.PentagramElementalAdvantageBonusPct, c.ErrtelLevelUpBaseRatePct, c.ErrtelLevelUpMinimumRatePct)">
+        <ChildContent>
+            <div class="event-fields">
+                <AmountField TValue="double" Label="@this.T("Elemental damage", "Sát thương ngũ hành")" Unit="×" Step="0.1" Min="0.1" Max="10d" @bind-Value="c.PentagramElementalDamageMultiplier" />
+                <AmountField TValue="int" Label="@this.T("More against the weaker element", "Thêm khi khắc hệ")" Unit="%" Min="0" Max="100" @bind-Value="c.PentagramElementalAdvantageBonusPct" />
+
+                <h3 class="event-fields__all h6 mb-0">@this.T("Drops from monsters", "Rơi từ quái")</h3>
+                <AmountField Id="pentagram-drop" TValue="double" Label="@this.T("Pentagram", "Pentagram")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.PentagramDropChance / 100.0" ValueChanged="value => c.PentagramDropChance = FromPercent(value)" />
+                <AmountField TValue="double" Label="Errtel" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.ErrtelDropChance / 100.0" ValueChanged="value => c.ErrtelDropChance = FromPercent(value)" />
+                <AmountField TValue="int" Label="@this.T("From monsters of level", "Từ quái cấp")" Min="1" Max="1000" @bind-Value="c.PentagramDropMinimumMonsterLevel" />
+
+                <h3 class="event-fields__all h6 mb-0">@this.T("Making and taking out errtels", "Ép và tháo Errtel")</h3>
+                <div class="event-fields__wide"><LookupNumberField Id="pentagram-npc" Kind="GamePictureKind.Monster" Label="@this.T("At this NPC", "Tại NPC này")" PictureSize="72" SpecialNumber="0" SpecialText="@this.T("Anywhere in a safe zone", "Bất kỳ đâu trong vùng an toàn")" Number="c.PentagramMixNpcNumber" NumberChanged="number => c.PentagramMixNpcNumber = number" /></div>
+                <AmountField TValue="int" Label="@this.T("Extra chance to make one", "Cộng tỉ lệ ép")" Unit="%" Min="-50" Max="100" @bind-Value="c.PentagramErrtelMixBonusPct" />
+                <AmountField TValue="int" Label="@this.T("Extra chance to take one out", "Cộng tỉ lệ tháo")" Unit="%" Min="-50" Max="100" @bind-Value="c.PentagramErrtelExtractBonusPct" />
+                <AmountField TValue="int" Label="@this.T("Zen to take one out", "Zen để tháo")" Min="0" @bind-Value="c.ErrtelExtractZen" />
+
+                <h3 class="event-fields__all h6 mb-0">@this.T("Raising an errtel", "Nâng cấp Errtel")</h3>
+                <AmountField TValue="int" Label="@this.T("Zen for each level", "Zen cho mỗi cấp")" Min="0" @bind-Value="c.ErrtelLevelUpZenPerLevel" />
+                <AmountField TValue="int" Label="@this.T("Chance at first", "Tỉ lệ ban đầu")" Unit="%" Min="0" Max="100" @bind-Value="c.ErrtelLevelUpBaseRatePct" />
+                <AmountField TValue="int" Label="@this.T("Less with each level", "Giảm sau mỗi cấp")" Unit="%" Min="0" Max="100" @bind-Value="c.ErrtelLevelUpRateStepPct" />
+                <AmountField TValue="int" Label="@this.T("Never less than", "Không thấp hơn")" Unit="%" Min="0" Max="100" @bind-Value="c.ErrtelLevelUpMinimumRatePct" />
+                <AmountField TValue="int" Label="@this.T("Zen for the next rank", "Zen để lên hạng")" Min="0" @bind-Value="c.ErrtelRankUpZen" />
+                <AmountField TValue="int" Label="@this.T("Chance for the next rank", "Tỉ lệ lên hạng")" Unit="%" Min="0" Max="100" @bind-Value="c.ErrtelRankUpRatePct" />
             </div>
 
-            <div class="col-md-6 mt-3">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="fw-semibold">@this.T($"Pentagram Grades ({this._pentagramGrades.Count})", $"Bậc Sách Pentagram ({this._pentagramGrades.Count})")</span>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add a pentagram grade.", "Thêm bậc sách Pentagram.")" @onclick="this.AddPentagramGrade">+ @this.T("Add", "Thêm")</button>
-                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset pentagram grades to defaults.", "Khôi phục bậc Pentagram mặc định.")" @onclick="this.ResetPentagramGradesToDefault">@this.T("Defaults", "Mặc định")</button>
+            <div class="s9-list">
+                <h3 class="h6 mb-0">@this.T($"Elements of monsters ({this._monsterElements.Count})", $"Hệ của quái ({this._monsterElements.Count})")</h3>
+                <button type="button" id="element-add" class="btn btn-sm btn-outline-primary" title="@this.T("Give a monster an element", "Gán hệ cho một quái")" @onclick="this.AddMonsterElement">+ @this.T("Add a monster", "Thêm quái")</button>
+            </div>
+            @if (this._monsterElements.Count == 0) { <p class="text-muted small">@this.T("No monster has an element of its own.", "Chưa quái nào được gán hệ riêng.")</p> }
+            <div class="s9-cards">
+                @foreach (var me in this._monsterElements)
+                {
+                    <div class="s9-card monster-element" @key="me">
+                        <LookupNumberField Kind="GamePictureKind.Monster" Label="@this.T("Monster", "Quái")" PictureSize="64" SpecialNumber="0" SpecialText="@this.T("Not chosen yet", "Chưa chọn")" Number="me.MonsterNumber" NumberChanged="number => me.MonsterNumber = number" />
+                        <div class="s9-card__line">
+                            <select class="form-select form-select-sm" aria-label="@this.T("Element", "Hệ")" @bind="me.Element">
+                                @foreach (var elem in Enum.GetValues<PentagramElement>())
+                                {
+                                    <option value="@elem">@ElementName(elem)</option>
+                                }
+                            </select>
+                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this monster from the list", "Bỏ quái này khỏi danh sách")" @onclick="() => this._monsterElements.Remove(me)">@this.T("Remove", "Bỏ")</button>
+                        </div>
                     </div>
+                }
+            </div>
+
+            <div class="s9-list">
+                <h3 class="h6 mb-0">@this.T($"Pentagrams and their slots ({this._pentagramGrades.Count})", $"Pentagram và số ô ({this._pentagramGrades.Count})")</h3>
+                <button type="button" id="grades-show" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide the pentagrams", "Hiện hoặc ẩn các Pentagram")" @onclick="() => this._showGrades = !this._showGrades">@(this._showGrades ? this.T("Hide the list", "Ẩn danh sách") : this.T("Show the list", "Hiện danh sách"))</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" title="@this.T("Add a pentagram", "Thêm Pentagram")" @onclick="() => { this.AddPentagramGrade(); this._showGrades = true; }">+ @this.T("Add a pentagram", "Thêm Pentagram")</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Put the built-in list back; it counts after saving", "Đưa danh sách gốc trở lại; có hiệu lực sau khi lưu")" @onclick="this.ResetPentagramGradesToDefault">@this.T("Built-in list", "Danh sách gốc")</button>
+            </div>
+            @if (this._showGrades)
+            {
+                <div class="s9-cards" id="pentagram-grades">
+                    @foreach (var pg in this._pentagramGrades)
+                    {
+                        <div class="s9-card" @key="pg">
+                            <LookupNumberField Kind="GamePictureKind.Item" Label="Pentagram" PictureSize="64" Filter="choice => choice.Group == ErrtelGroup" Group="ErrtelGroup" Number="pg.PentagramNumber" NumberChanged="number => pg.PentagramNumber = (short)number" />
+                            <div class="s9-card__line">
+                                <select class="form-select form-select-sm" aria-label="@this.T("Slots for errtels", "Số ô Errtel")" @bind="pg.Grade">
+                                    @for (var grade = 1; grade <= 3; grade++)
+                                    {
+                                        <option value="@grade">@string.Format(this.T("Grade {0}: {1} slots", "Bậc {0}: {1} ô"), grade, grade + 2)</option>
+                                    }
+                                    @if (pg.Grade is < 1 or > 3) { <option value="@pg.Grade">@this.T("Unknown grade", "Bậc không rõ")</option> }
+                                </select>
+                                <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this pentagram from the list", "Bỏ Pentagram này khỏi danh sách")" @onclick="() => this._pentagramGrades.Remove(pg)">@this.T("Remove", "Bỏ")</button>
+                            </div>
+                        </div>
+                    }
                 </div>
-                <div class="table-responsive border rounded" style="max-height: 240px;">
-                    <table class="table table-sm table-hover mb-0 align-middle">
-                        <thead class="table-light sticky-top">
+            }
+
+            <div class="s9-list">
+                <h3 class="h6 mb-0">@this.T($"Bonuses of the errtels ({this._errtelOptions.Count})", $"Chỉ số của Errtel ({this._errtelOptions.Count})")</h3>
+                <input type="search" class="form-control form-control-sm" placeholder="@this.T("Search by name or text", "Tìm theo tên hoặc nội dung")" aria-label="@this.T("Search a bonus", "Tìm chỉ số")" @bind="this._errtelSearch" @bind:event="oninput" @bind:after="() => this._showErrtelOptions = true" />
+                <button type="button" id="errtel-show" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide the bonuses", "Hiện hoặc ẩn các chỉ số")" @onclick="() => this._showErrtelOptions = !this._showErrtelOptions">@(this._showErrtelOptions ? this.T("Hide the list", "Ẩn danh sách") : this.T("Show the list", "Hiện danh sách"))</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" title="@this.T("Add a bonus", "Thêm chỉ số")" @onclick="this.AddErrtelOption">+ @this.T("Add a bonus", "Thêm chỉ số")</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Put the built-in list back; it counts after saving", "Đưa danh sách gốc trở lại; có hiệu lực sau khi lưu")" @onclick="this.ResetErrtelOptionsToDefault">@this.T("Built-in list", "Danh sách gốc")</button>
+            </div>
+            @if (this._showErrtelOptions)
+            {
+                <div class="edit-rows" id="errtel-options">
+                    @foreach (var eo in this.FilteredErrtelOptions)
+                    {
+                        <EditRow @key="eo" IsLazy="true" CssClass="errtel-option" data-errtel="@eo.Index" Title="@string.Format(this.T("{0}, at level 10: {1}", "{0}, ở cấp 10: {1}"), ErrtelText(eo, 0), ErrtelValue(eo, 10))" Detail="@string.Format(this.T("{0}, rank {1}. Taken in {2} of 100 cases.", "{0}, hạng {1}. Được chọn {2} trên 100 lần."), this._words.Name(GamePictureKind.Item, ErrtelGroup, eo.ErrtelNumber), eo.Rank, this.ErrtelShare(eo))">
+                            <Picture><GamePicture Kind="GamePictureKind.Item" Group="ErrtelGroup" Number="eo.ErrtelNumber" Size="56" KeepSpace="true" /></Picture>
+                            <ChildContent>
+                                <div class="event-fields">
+                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="Errtel" PictureSize="56" Filter="choice => choice.Group == ErrtelGroup" Group="ErrtelGroup" Number="eo.ErrtelNumber" NumberChanged="number => eo.ErrtelNumber = (short)number" /></div>
+                                    <div class="event-fields__wide"><label class="form-label" for="@($"errtel-{eo.Index}-name")">@this.T("Text for players (%d: the value)", "Nội dung cho người chơi (%d: giá trị)")</label><input class="form-control form-control-sm" id="@($"errtel-{eo.Index}-name")" @bind="eo.Name" /></div>
+                                    <AmountField TValue="byte" Label="@this.T("Rank", "Hạng")" Min="(byte)1" Max="(byte)5" @bind-Value="eo.Rank" />
+                                    <AmountField TValue="int" Label="@this.T("How often, compared with others", "Mức thường gặp so với chỉ số khác")" Min="0" @bind-Value="eo.Rate" />
+                                    @if (eo.Values is { Length: > 0 } values)
+                                    {
+                                        <strong class="event-fields__all">@this.T("Value at each level", "Giá trị ở mỗi cấp")</strong>
+                                        @for (var i = 0; i < values.Length; i++)
+                                        {
+                                            var level = i;
+                                            <AmountField TValue="int" Label="@string.Format(this.T("Level {0}", "Cấp {0}"), level)" Value="values[level]" ValueChanged="value => SetErrtelValue(eo, level, value)" />
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <strong class="event-fields__all">@this.T("Value (the levels between are worked out)", "Giá trị (các cấp ở giữa được tính ra)")</strong>
+                                        <AmountField TValue="int" Label="@this.T("Level 0", "Cấp 0")" @bind-Value="eo.ValueLv0" />
+                                        <AmountField TValue="int" Label="@this.T("Level 5", "Cấp 5")" @bind-Value="eo.ValueLv5" />
+                                        <AmountField TValue="int" Label="@this.T("Level 10", "Cấp 10")" @bind-Value="eo.ValueLv10" />
+                                    }
+                                    @if (eo.MixRates is { Length: > 1 } rates)
+                                    {
+                                        <strong class="event-fields__all">@this.T("Chance to reach each level", "Tỉ lệ lên mỗi cấp")</strong>
+                                        @for (var i = 1; i < rates.Length; i++)
+                                        {
+                                            var level = i;
+                                            <AmountField TValue="double" Label="@string.Format(this.T("Level {0}", "Cấp {0}"), level)" Unit="%" Step="0.01" Min="0d" Max="100d" Value="rates[level] / 100.0" ValueChanged="value => rates[level] = FromPercent(value)" />
+                                        }
+                                    }
+                                    <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                                        <label class="small text-muted" title="@this.T("Items of players keep this number.", "Vật phẩm của người chơi giữ số này.")">@this.T("Inner number (better not to change)", "Số nội bộ (không nên đổi)")<input type="number" class="form-control form-control-sm" @bind="eo.Index" /></label>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this bonus", "Xóa chỉ số này")" @onclick="() => this._errtelOptions.Remove(eo)">@this.T("Remove this bonus", "Xóa chỉ số này")</button>
+                                    </div>
+                                </div>
+                            </ChildContent>
+                        </EditRow>
+                    }
+                </div>
+            }
+
+            <div class="s9-list">
+                <h3 class="h6 mb-0">@this.T("Chance to take an errtel out", "Tỉ lệ tháo Errtel thành công")</h3>
+                <button type="button" id="rates-show" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide the chances", "Hiện hoặc ẩn các tỉ lệ")" @onclick="() => this._showErrtelRates = !this._showErrtelRates">@(this._showErrtelRates ? this.T("Hide the table", "Ẩn bảng") : this.T("Show the table", "Hiện bảng"))</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Put the built-in chances back; it counts after saving", "Đưa tỉ lệ gốc trở lại; có hiệu lực sau khi lưu")" @onclick="this.ResetErrtelExtractionRatesToDefault">@this.T("Built-in chances", "Tỉ lệ gốc")</button>
+            </div>
+            @if (this._showErrtelRates)
+            {
+                <table class="table table-sm s9-rates" id="errtel-rates">
+                    <thead><tr><th>@this.T("Level", "Cấp")</th>@for (var rank = 1; rank <= 5; rank++) { <th>@this.T("Rank", "Hạng") @rank (%)</th> }</tr></thead>
+                    <tbody>
+                        @for (var l = 0; l <= 10; l++)
+                        {
+                            var level = l;
                             <tr>
-                                <th>@this.T("Item # (12/x)", "Mã Sách (12/x)")</th>
-                                <th>@this.T("Grade (1-3)", "Bậc (1-3)")</th>
-                                <th>@this.T("Slots", "Số ô")</th>
-                                <th></th>
+                                <td>@level</td>
+                                @for (var r = 1; r <= 5; r++)
+                                {
+                                    var rank = r;
+                                    <td><input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm" aria-label="@string.Format(this.T("Rank {0}, level {1}", "Hạng {0}, cấp {1}"), rank, level)" value="@((this.ExtractionRate(rank, level)?.Rate / 100.0)?.ToString("0.##", CultureInfo.InvariantCulture))" @onchange="args => this.SetExtractionRate(rank, level, args)" /></td>
+                                }
                             </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var pg in this._pentagramGrades)
-                            {
-                                <tr>
-                                    <td><input type="number" min="0" max="511" class="form-control form-control-sm" @bind="pg.PentagramNumber" /></td>
-                                    <td><input type="number" min="1" max="3" class="form-control form-control-sm" @bind="pg.Grade" /></td>
-                                    <td class="text-muted small">@Math.Min(5, pg.Grade + 2)</td>
-                                    <td class="text-end">
-                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this pentagram grade.", "Xóa bậc Pentagram này.")" @onclick="() => this._pentagramGrades.Remove(pg)">×</button>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+                        }
+                    </tbody>
+                </table>
+            }
+        </ChildContent>
+    </EventCard>
 
-            <div class="col-md-12 mt-3">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                    <span class="fw-semibold">@this.T($"Errtel Options ({this._errtelOptions.Count})", $"Tùy chọn Errtel ({this._errtelOptions.Count})")</span>
-                    <div class="d-flex flex-wrap gap-2">
-                        <input type="text" class="form-control form-control-sm" style="width: 180px;" placeholder="@this.T("Search Errtel # or name...", "Tìm mã Errtel hoặc tên...")" @bind="this._errtelSearch" @bind:event="oninput" />
-                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Errtel options table.", "Hiện hoặc ẩn bảng tùy chọn Errtel.")" @onclick="() => this._showErrtelOptions = !this._showErrtelOptions">
-                            @(this._showErrtelOptions ? this.T("Hide", "Ẩn") : this.T("Edit Table", "Sửa Bảng"))
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add an Errtel option row.", "Thêm tùy chọn Errtel.")" @onclick="this.AddErrtelOption">+ @this.T("Add", "Thêm")</button>
-                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Errtel options to defaults.", "Khôi phục tùy chọn Errtel mặc định.")" @onclick="this.ResetErrtelOptionsToDefault">@this.T("Defaults", "Mặc định")</button>
-                    </div>
-                </div>
-                @if (this._showErrtelOptions)
-                {
-                    <div class="table-responsive border rounded" style="max-height: 320px;">
-                        <table class="table table-sm table-hover mb-0 align-middle">
-                            <thead class="table-light sticky-top">
-                                <tr>
-                                    <th>@this.T("Idx", "Mã")</th>
-                                    <th>@this.T("Errtel #", "Số Errtel")</th>
-                                    <th>@this.T("Rank", "Hạng")</th>
-                                    <th>@this.T("Rate", "Tỉ trọng")</th>
-                                    <th>Lv0</th>
-                                    <th>Lv5</th>
-                                    <th>Lv10</th>
-                                    <th>@this.T("Name", "Tên")</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var eo in this.FilteredErrtelOptions)
-                                {
-                                    <tr>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.Index" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 75px;" @bind="eo.ErrtelNumber" /></td>
-                                        <td><input type="number" min="1" max="5" class="form-control form-control-sm" style="width: 60px;" @bind="eo.Rank" /></td>
-                                        <td><input type="number" min="0" class="form-control form-control-sm" style="width: 75px;" @bind="eo.Rate" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.ValueLv0" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.ValueLv5" /></td>
-                                        <td><input type="number" class="form-control form-control-sm" style="width: 65px;" @bind="eo.ValueLv10" /></td>
-                                        <td><input type="text" class="form-control form-control-sm" style="min-width: 180px;" @bind="eo.Name" /></td>
-                                        <td>
-                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Errtel option.", "Xóa tùy chọn Errtel này.")" @onclick="() => this._errtelOptions.Remove(eo)">×</button>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
+    <EventCard Id="s9-skills" Title="@this.T("Season 9 skills", "Kỹ năng Season 9")" @bind-IsOn="c.SeasonNineSkillsEnabled" Summary="@string.Format(this.T("{0} takes {1}% of the target's SD. {2} raises defense by {3}%.", "{0} trừ {1}% SD của mục tiêu. {2} tăng phòng thủ {3}%."), this._words.Name(GamePictureKind.Skill, 0, 621), c.ShieldBurnSdPercent, this._words.Name(GamePictureKind.Skill, 0, 618), c.SpellOfProtectionDefensePct)">
+        <Picture>@foreach (var skill in new[] { 618, 619, 620, 621 }) { <GamePicture Kind="GamePictureKind.Skill" Number="skill" Size="32" /> }</Picture>
+        <ChildContent>
+            <div class="event-fields">
+                <AmountField TValue="int" Label="@string.Format(this.T("{0}: SD taken", "{0}: SD bị trừ"), this._words.Name(GamePictureKind.Skill, 0, 621))" Unit="%" Min="1" Max="100" @bind-Value="c.ShieldBurnSdPercent" />
+                <AmountField TValue="int" Label="@string.Format(this.T("{0}: more defense", "{0}: tăng phòng thủ"), this._words.Name(GamePictureKind.Skill, 0, 618))" Unit="%" Min="1" Max="100" @bind-Value="c.SpellOfProtectionDefensePct" />
             </div>
+        </ChildContent>
+    </EventCard>
 
-            <div class="col-md-12 mt-2">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
-                    <span class="fw-semibold">@this.T($"Errtel Extraction Rates ({this._errtelExtractionRates.Count})", $"Tỉ lệ tháo Errtel ({this._errtelExtractionRates.Count})")</span>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@this.T("Show or hide Errtel extraction rates table.", "Hiện hoặc ẩn bảng tỉ lệ tháo Errtel.")" @onclick="() => this._showErrtelRates = !this._showErrtelRates">
-                            @(this._showErrtelRates ? this.T("Hide", "Ẩn") : this.T("Edit Table", "Sửa Bảng"))
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-success" title="@this.T("Add an Errtel extraction rate row.", "Thêm dòng tỉ lệ tháo Errtel.")" @onclick="this.AddErrtelExtractionRate">+ @this.T("Add", "Thêm")</button>
-                        <button type="button" class="btn btn-sm btn-outline-warning" title="@this.T("Reset Errtel extraction rates to defaults.", "Khôi phục tỉ lệ tháo Errtel mặc định.")" @onclick="this.ResetErrtelExtractionRatesToDefault">@this.T("Defaults", "Mặc định")</button>
-                    </div>
-                </div>
-                @if (this._showErrtelRates)
-                {
-                    <div class="table-responsive border rounded" style="max-height: 240px;">
-                        <table class="table table-sm table-hover mb-0 align-middle">
-                            <thead class="table-light sticky-top">
-                                <tr>
-                                    <th>@this.T("Rank (1-5)", "Hạng (1-5)")</th>
-                                    <th>@this.T("Level (0-10)", "Cấp (0-10)")</th>
-                                    <th>@this.T("Rate (/10000)", "Tỉ lệ (/10000)")</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var er in this._errtelExtractionRates)
-                                {
-                                    <tr>
-                                        <td><input type="number" min="1" max="5" class="form-control form-control-sm" @bind="er.Rank" /></td>
-                                        <td><input type="number" min="0" max="10" class="form-control form-control-sm" @bind="er.Level" /></td>
-                                        <td><input type="number" min="0" max="10000" class="form-control form-control-sm" @bind="er.Rate" /></td>
-                                        <td class="text-end">
-                                            <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this extraction rate.", "Xóa dòng tỉ lệ này.")" @onclick="() => this._errtelExtractionRates.Remove(er)">×</button>
-                                        </td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </div>
-        </div>
+    <EventCard Id="s9-minimap" Title="@this.T("Marks on the small map", "Dấu trên bản đồ nhỏ")" About="@this.T("NPCs and gates of Season 9 on the small map.", "NPC và cổng của Season 9 trên bản đồ nhỏ.")" @bind-IsOn="c.SeasonNineMinimapEnabled" />
     </div>
 
-    <div class="card mb-3">
-        <div class="card-header">@this.T("Season 9 Skills (618-621) & Minimap Overlay", "Kỹ Năng Season 9 (618-621) & Minimap")</div>
-        <div class="card-body row g-2">
-            <div class="col-md-3 form-check ms-2">
-                <input id="skEn" class="form-check-input" type="checkbox" @bind="this._configuration.SeasonNineSkillsEnabled" />
-                <label class="form-check-label" for="skEn">@this.T("Skills 618-621 Enabled", "Bật kỹ năng 618-621")</label>
-            </div>
-            <div class="col-md-3 form-check">
-                <input id="mmEn" class="form-check-input" type="checkbox" @bind="this._configuration.SeasonNineMinimapEnabled" />
-                <label class="form-check-label" for="mmEn">@this.T("S9 Minimap Markers", "Bật Minimap S9")</label>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Shield-Burn SD % (621)", "Thiêu đốt SD % (621)")</label>
-                <input type="number" min="1" max="100" class="form-control form-control-sm" @bind="this._configuration.ShieldBurnSdPercent" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label">@this.T("Protection Def % (618)", "Phép Bảo Hộ Giảm Sát Thương % (618)")</label>
-                <input type="number" min="1" max="100" class="form-control form-control-sm" @bind="this._configuration.SpellOfProtectionDefensePct" />
-            </div>
-        </div>
-    </div>
+    <SaveBar Id="s9-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 }

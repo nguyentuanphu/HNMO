@@ -1,5 +1,5 @@
 @* One entry of a list as a line which explains itself; it opens to edit. Fits a phone without scrolling sideways. *@
-<details class="edit-row @(this.IsOn ? null : "edit-row--off") @this.CssClass" open="@this.IsOpen" @attributes="this.Attributes">
+<details class="edit-row @(this.IsOn ? null : "edit-row--off") @this.CssClass" open="@this.IsOpen" @ontoggle="() => this._wasOpened = true" @attributes="this.Attributes">
     <summary class="edit-row__head" title="@EventText.L("Open to change it", "Mở để sửa")">
         @if (this.Number is { } number) { <span class="edit-row__number">@number</span> }
         <span class="edit-row__picture">@this.Picture</span>
@@ -12,10 +12,16 @@
             <span class="edit-row__buttons" @onclick:stopPropagation="true" @onclick:preventDefault="true">@this.Buttons</span>
         }
     </summary>
-    <div class="edit-row__body">@this.ChildContent</div>
+    <div class="edit-row__body">@if (!this.IsLazy || this._wasOpened || this.IsOpen) { @this.ChildContent }</div>
 </details>
 
 @code {
+    private bool _wasOpened;
+
+    /// <summary>Gets or sets a value indicating whether the fields are built only when the line is opened, for long lists.</summary>
+    [Parameter]
+    public bool IsLazy { get; set; }
+
     /// <summary>Gets or sets the place in the list.</summary>
     [Parameter]
     public int? Number { get; set; }

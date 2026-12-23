@@ -110,7 +110,7 @@ public partial class LookupNumberField
     private bool HasCategories => this.Kind == GamePictureKind.Item;
 
     private string? ValueHint => this.IsSpecial
-        ? this.Hint
+        ? this.Hint ?? this.DialogTitle
         : this.Kind == GamePictureKind.Item
             ? string.Format(CultureInfo.InvariantCulture, L("Item group {0}, number {1}", "Nhóm {0}, số {1}"), this.Group, this.Number)
             : string.Format(CultureInfo.InvariantCulture, L("Number {0}", "Số {0}"), this.Number);
