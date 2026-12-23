@@ -127,6 +127,23 @@ internal class PlayerKillTests
         Assert.That(random.Ranges[^1], Is.EqualTo((0, 2)));
     }
 
+    /// <summary>A miss wears off no weapon, and needs no draw for it.</summary>
+    [Test]
+    public async Task MissWithTwoWeaponsAsync()
+    {
+        var weapons = new[] { this.AddItem(EquipmentSlots.LeftHandSlot, 20), this.AddItem(EquipmentSlots.RightHandSlot, 20) };
+        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1, ModelBuilder.Stored(Stats.HasDoubleWield)) { Id = Guid.NewGuid() });
+        var random = new DrawingRandom(0) { Double = 1 };
+        this._world.Random = random;
+        await this.EnterAsync().ConfigureAwait(false);
+        var monster = await this.SpawnAsync(20).ConfigureAwait(false);
+        monster.Attributes.AddElement(new SimpleElement(1_000_000, AggregateType.AddRaw), Stats.DefenseRatePvm);
+        random.Ranges.Clear();
+        var hit = await this._player.AttackAsync(monster).ConfigureAwait(false);
+        Assert.That((hit!.Value.Hit.TotalDamage, random.Ranges.Count), Is.EqualTo((0u, 0)));
+        Assert.That(weapons.Select(x => x.Durability), Is.All.EqualTo(20));
+    }
+
     /// <summary>Each shot takes ammunition, also when it misses, until nothing is left.</summary>
     [Test]
     public async Task AmmunitionAsync()
@@ -476,7 +493,9 @@ internal class PlayerKillTests
             return Math.Min(min + offset, max - 1);
         }
 
-        public override double NextDouble() => 0;
+        public double Double { get; init; }
+
+        public override double NextDouble() => this.Double;
     }
 
     private sealed class Helper(CombatantKind kind, Player owner) : ICombatant
