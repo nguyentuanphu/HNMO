@@ -51,29 +51,23 @@ else
 
             <h2 class="h6">@Resources.OnboardingSteps</h2>
             <p class="text-muted small">@L("Players do them in this order. Click a step to change it.", "Người chơi làm theo thứ tự này. Bấm vào một bước để sửa.")</p>
-            <div class="guide-steps" id="onboarding-steps">
+            <div class="edit-rows" id="onboarding-steps">
                 @for (var i = 0; i < this._rows.Count; i++)
                 {
+                    var index = i;
                     var row = this._rows[i];
                     var s = row.Step;
-                    <details class="guide-step @(s.Enabled ? null : "guide-step--off")" data-step="@s.Id" @key="row" open="@row.IsNew">
-                        <summary class="guide-step__head" title="@L("Open to change this step", "Mở để sửa bước này")">
-                            <span class="guide-step__number">@(i + 1)</span>
-                            <span class="guide-step__picture">@this.StepPicture(s)</span>
-                            <span class="guide-step__text">
-                                <strong>@(!s.Enabled ? L("Off. ", "Đang tắt. ") : null)@this.StepSentence(s)</strong>
-                                <small>@(s.Optional ? L("May be skipped. ", "Có thể bỏ qua. ") : null)@this.RewardSentence(s.Reward, row.Reward.ItemsText)</small>
-                            </span>
-                            <span class="guide-step__buttons" @onclick:stopPropagation="true" @onclick:preventDefault="true">
-                                <button title="@HelpResources.PageHelpHintMoveUp" type="button" class="btn btn-sm btn-outline-secondary step-up" disabled="@(i == 0)" @onclick="() => this.MoveStep(row, -1)" aria-label="@Resources.OnboardingMoveUp">↑</button>
-                                <button title="@HelpResources.PageHelpHintMoveDown" type="button" class="btn btn-sm btn-outline-secondary step-down" disabled="@(i == this._rows.Count - 1)" @onclick="() => this.MoveStep(row, 1)" aria-label="@Resources.OnboardingMoveDown">↓</button>
-                            </span>
-                        </summary>
-                        <div class="guide-step__body">
+                    <EditRow Number="@(i + 1)" CssClass="guide-step" data-step="@s.Id" @key="row" IsOpen="@row.IsNew" IsOn="s.Enabled" Title="@this.StepSentence(s)" Detail="@((s.Optional ? L("May be skipped. ", "Có thể bỏ qua. ") : null) + this._words.RewardSentence(s.Reward, row.Reward.ItemsText))">
+                        <Picture>@this.StepPicture(s)</Picture>
+                        <Buttons>
+                            <button title="@HelpResources.PageHelpHintMoveUp" type="button" class="btn btn-sm btn-outline-secondary step-up" disabled="@(row == this._rows[0])" @onclick="() => this.MoveStep(row, -1)" aria-label="@Resources.OnboardingMoveUp">↑</button>
+                            <button title="@HelpResources.PageHelpHintMoveDown" type="button" class="btn btn-sm btn-outline-secondary step-down" disabled="@(row == this._rows[^1])" @onclick="() => this.MoveStep(row, 1)" aria-label="@Resources.OnboardingMoveDown">↓</button>
+                        </Buttons>
+                        <ChildContent>
                             <div class="event-fields">
                                 <div class="event-fields__wide">
-                                    <label class="form-label" for="@($"step-kind-{i}")">@L("What the player does", "Người chơi làm gì")</label>
-                                    <select id="@($"step-kind-{i}")" class="form-select form-select-sm step-kind" @bind="s.Kind">
+                                    <label class="form-label" for="@($"step-kind-{index}")">@L("What the player does", "Người chơi làm gì")</label>
+                                    <select id="@($"step-kind-{index}")" class="form-select form-select-sm step-kind" @bind="s.Kind">
                                         @foreach (var kind in Enum.GetValues<OnboardingStepKind>())
                                         {
                                             <option value="@kind">@KindCaption(kind)</option>
@@ -99,8 +93,8 @@ else
                                 else if (s.Kind == OnboardingStepKind.UseItem)
                                 {
                                     <div class="event-fields__wide">
-                                        <label class="form-label" for="@($"step-item-{i}")">@L("What counts", "Loại nào được tính")</label>
-                                        <select id="@($"step-item-{i}")" class="form-select form-select-sm step-item" value="@(s.ItemGroup >= 0 && s.ItemNumber >= 0 ? "one" : s.ItemGroup.ToString(CultureInfo.InvariantCulture))" @onchange="args => ChooseItemKind(s, args)">
+                                        <label class="form-label" for="@($"step-item-{index}")">@L("What counts", "Loại nào được tính")</label>
+                                        <select id="@($"step-item-{index}")" class="form-select form-select-sm step-item" value="@(s.ItemGroup >= 0 && s.ItemNumber >= 0 ? "one" : s.ItemGroup.ToString(CultureInfo.InvariantCulture))" @onchange="args => ChooseItemKind(s, args)">
                                             <option value="-1">@AnyItem</option>
                                             @for (short group = 0; group < 16; group++)
                                             {
@@ -129,8 +123,8 @@ else
                                     <label class="form-check form-switch"><input class="form-check-input step-optional" type="checkbox" role="switch" @bind="s.Optional" /><span class="form-check-label">@L("Players may skip it (no reward then)", "Người chơi được bỏ qua (khi đó không có thưởng)")</span></label>
                                 </div>
                                 <div class="event-fields__all"><strong>@L("Reward for this step", "Phần thưởng của bước này")</strong><RewardEditor Reward="@s.Reward" Row="@row.Reward" Changed="this.StateHasChanged" /></div>
-                                <div class="event-fields__all guide-step__texts">
-                                    <strong class="guide-step__caption">@L("What the player reads", "Người chơi đọc thấy")</strong>
+                                <div class="event-fields__all edit-row__texts">
+                                    <strong class="edit-row__caption">@L("What the player reads", "Người chơi đọc thấy")</strong>
                                     <label>@L("Title in English", "Tiêu đề tiếng Anh")<input class="form-control form-control-sm step-title-en" maxlength="120" @bind="s.TitleEn" /></label>
                                     <label>@L("Title in Vietnamese", "Tiêu đề tiếng Việt")<input class="form-control form-control-sm step-title-vi" maxlength="120" @bind="s.TitleVi" /></label>
                                     <label>@L("Tip in English", "Gợi ý tiếng Anh")<textarea class="form-control form-control-sm" rows="3" maxlength="300" @bind="s.HintEn"></textarea></label>
@@ -141,8 +135,8 @@ else
                                     <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveStep(row)">@L("Remove this step", "Xóa bước này")</button>
                                 </div>
                             </div>
-                        </div>
-                    </details>
+                        </ChildContent>
+                    </EditRow>
                 }
             </div>
             <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="onboarding-add" @onclick="this.AddStep">+ @Resources.OnboardingAddStep</button>

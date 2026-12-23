@@ -43,6 +43,7 @@ public partial class OnboardingStarterKit : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _weaponReportHasProblems;
+    private GameWords _words = new(null);
     private EventSwitches _switches = new();
     private EventSwitch _guide = null!;
     private EventSwitch _kit = null!;
@@ -212,7 +213,7 @@ public partial class OnboardingStarterKit : ComponentBase
                 L("New characters get {0} steps, {1} of them may be skipped. After all steps: {2}", "Nhân vật mới có {0} bước, trong đó {1} bước được bỏ qua. Sau khi xong hết: {2}"),
                 steps.Count,
                 steps.Count(row => row.Step.Optional),
-                this.RewardSentence(this._configuration!.FinalReward, this._finalReward.ItemsText));
+                this._words.RewardSentence(this._configuration!.FinalReward, this._finalReward.ItemsText));
         }
     }
 
@@ -281,49 +282,30 @@ public partial class OnboardingStarterKit : ComponentBase
         }
     }
 
-    private string NameOf(GamePictureKind kind, int group, int number) =>
-        (this._gameConfiguration is null ? null : GameObjectChoice.Find(this._gameConfiguration, kind, group, number)?.DisplayName) ?? L("something unknown in this season", "thứ không có trong mùa này");
-
     /// <summary>"Any monster" becomes "any monster" in the middle of a sentence; "NPC" stays.</summary>
     private static string InSentence(string text) => text.Length > 1 && char.IsLower(text[1]) ? char.ToLower(text[0], CultureInfo.CurrentUICulture) + text[1..] : text;
 
     private string StepSentence(OnboardingStep step)
     {
-        var map = step.MapNumber < 0 ? InSentence(AnyMap) : this.NameOf(GamePictureKind.Map, 0, step.MapNumber);
+        var map = step.MapNumber < 0 ? InSentence(AnyMap) : this._words.Name(GamePictureKind.Map, 0, step.MapNumber);
         return step.Kind switch
         {
-            OnboardingStepKind.TalkToNpc => string.Format(step.Target > 1 ? L("Talk to {0}, {1} times", "Nói chuyện với {0}, {1} lần") : L("Talk to {0}", "Nói chuyện với {0}"), step.NpcNumber == 0 ? InSentence(AnyNpc) : this.NameOf(GamePictureKind.Npc, 0, step.NpcNumber), step.Target),
+            OnboardingStepKind.TalkToNpc => string.Format(step.Target > 1 ? L("Talk to {0}, {1} times", "Nói chuyện với {0}, {1} lần") : L("Talk to {0}", "Nói chuyện với {0}"), step.NpcNumber == 0 ? InSentence(AnyNpc) : this._words.Name(GamePictureKind.Npc, 0, step.NpcNumber), step.Target),
             OnboardingStepKind.EnterMap => string.Format(L("Go to {0}", "Đi đến {0}"), map),
             OnboardingStepKind.WalkTo => string.Format(L("Walk to {1}, {2} in {0}", "Đi bộ đến {1}, {2} ở {0}"), map, step.X, step.Y),
-            OnboardingStepKind.KillMonsters => string.Format(step.MapNumber < 0 ? L("Defeat {0} × {1}", "Hạ {0} × {1}") : L("Defeat {0} × {1} in {2}", "Hạ {0} × {1} ở {2}"), step.Target, step.MonsterNumber == 0 ? InSentence(AnyMonster) : this.NameOf(GamePictureKind.Monster, 0, step.MonsterNumber), map),
+            OnboardingStepKind.KillMonsters => string.Format(step.MapNumber < 0 ? L("Defeat {0} × {1}", "Hạ {0} × {1}") : L("Defeat {0} × {1} in {2}", "Hạ {0} × {1} ở {2}"), step.Target, step.MonsterNumber == 0 ? InSentence(AnyMonster) : this._words.Name(GamePictureKind.Monster, 0, step.MonsterNumber), map),
             OnboardingStepKind.UseItem => string.Format(L("Use {0} × {1}", "Dùng {0} × {1}"), step.Target, step switch
             {
                 { ItemGroup: < 0 } => InSentence(AnyItem),
                 { ItemNumber: < 0 } => string.Format(L("anything from {0}", "bất kỳ thứ gì thuộc {0}"), LookupNumberField.CategoryName(step.ItemGroup)),
-                _ => this.NameOf(GamePictureKind.Item, step.ItemGroup, step.ItemNumber),
+                _ => this._words.Name(GamePictureKind.Item, step.ItemGroup, step.ItemNumber),
             }),
-            OnboardingStepKind.UseSkill => string.Format(L("Use {1} {0} times", "Dùng {1} {0} lần"), step.Target, step.SkillNumber == 0 ? InSentence(AnySkill) : this.NameOf(GamePictureKind.Skill, 0, step.SkillNumber)),
+            OnboardingStepKind.UseSkill => string.Format(L("Use {1} {0} times", "Dùng {1} {0} lần"), step.Target, step.SkillNumber == 0 ? InSentence(AnySkill) : this._words.Name(GamePictureKind.Skill, 0, step.SkillNumber)),
             OnboardingStepKind.LearnSkill => string.Format(L("Learn {0} skill(s)", "Học {0} kỹ năng"), step.Target),
             OnboardingStepKind.ReachLevel => string.Format(L("Reach level {0}", "Đạt cấp {0}"), step.Target),
             OnboardingStepKind.AddStatPoints => string.Format(L("Spend {0} stat points", "Cộng {0} điểm chỉ số"), step.Target),
             _ => KindCaption(step.Kind),
         };
-    }
-
-    private string RewardSentence(MissionReward reward, string itemsText)
-    {
-        var parts = new List<string>();
-        if (reward.Zen > 0 || reward.Coins > 0)
-        {
-            parts.Add(EventText.Reward(reward.Coins, reward.CoinType, reward.Zen));
-        }
-
-        if (MissionConfigurationText.TryParseItems(itemsText, out var items))
-        {
-            parts.AddRange(items.Select(item => $"{item.Count} × {this.NameOf(GamePictureKind.Item, item.Group, item.Number)}{(item.Level > 0 ? $" +{item.Level}" : null)}"));
-        }
-
-        return parts.Count == 0 ? L("No reward.", "Không có thưởng.") : string.Format(L("Reward: {0}.", "Thưởng: {0}."), EventText.And(parts));
     }
 
     private async Task LoadAsync()
@@ -488,6 +470,7 @@ public partial class OnboardingStarterKit : ComponentBase
         {
             var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
             this._gameConfiguration = gameConfiguration;
+            this._words = new GameWords(gameConfiguration);
             var creatable = gameConfiguration.CharacterClasses
                 .Where(c => c.CanGetCreated)
                 .OrderBy(c => c.Number)

@@ -190,14 +190,14 @@ public sealed class OnboardingStarterKitPageTests
     {
         var cut = this._context.Render<OnboardingStarterKit>();
         cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count > 0, LoadTimeout);
-        Assert.That(cut.Find("[data-step='kill-10'] .guide-step__text").TextContent, Does.Contain("Defeat 10 × any monster"));
-        Assert.That(cut.FindAll("[data-step='kill-10'] .guide-step__body > .event-fields > .event-fields__wide > .lookup-number"), Has.Count.EqualTo(2), "The monster and the map.");
+        Assert.That(cut.Find("[data-step='kill-10'] .edit-row__text").TextContent, Does.Contain("Defeat 10 × any monster"));
+        Assert.That(cut.FindAll("[data-step='kill-10'] .edit-row__body > .event-fields > .event-fields__wide > .lookup-number"), Has.Count.EqualTo(2), "The monster and the map.");
         cut.Find("[data-step='kill-10'] .step-kind").Change("ReachLevel");
-        Assert.That(cut.Find("[data-step='kill-10'] .guide-step__text").TextContent, Does.Contain("Reach level 10"));
-        Assert.That(cut.FindAll("[data-step='kill-10'] .guide-step__body > .event-fields > .event-fields__wide > .lookup-number"), Is.Empty);
+        Assert.That(cut.Find("[data-step='kill-10'] .edit-row__text").TextContent, Does.Contain("Reach level 10"));
+        Assert.That(cut.FindAll("[data-step='kill-10'] .edit-row__body > .event-fields > .event-fields__wide > .lookup-number"), Is.Empty);
         cut.Find("[data-step='kill-10'] .step-kind").Change("UseItem");
         cut.Find("[data-step='kill-10'] .step-item").Change("14");
-        Assert.That(cut.Find("[data-step='kill-10'] .guide-step__text").TextContent, Does.Contain("Use 10 × anything from"));
+        Assert.That(cut.Find("[data-step='kill-10'] .edit-row__text").TextContent, Does.Contain("Use 10 × anything from"));
     }
 
     /// <summary>

@@ -1,0 +1,89 @@
+@* Places on a map as pairs of fields; the settings keep their "x,y; x,y" text. *@
+@using System.Globalization
+<div class="coin-steps" id="@this.Id">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    @if (this._spots is not { } spots)
+    {
+        <input class="form-control form-control-sm is-invalid" value="@this.Value" @onchange="args => this.ValueChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty)" aria-label="@this.Label" />
+        <small class="text-danger">@EventText.L("This text can't be read. Correct or empty it.", "Không đọc được nội dung này. Hãy sửa hoặc xóa.")</small>
+    }
+    else
+    {
+        <div class="coin-steps__list">
+            @for (var i = 0; i < spots.Count; i++)
+            {
+                var index = i;
+                <span class="coin-steps__item">
+                    <span>X</span><input type="number" class="form-control form-control-sm" min="0" max="255" value="@spots[index].X" @onchange="args => this.ChangeAsync(index, args, true)" aria-label="@($"X {index + 1}")" />
+                    <span>Y</span><input type="number" class="form-control form-control-sm" min="0" max="255" value="@spots[index].Y" @onchange="args => this.ChangeAsync(index, args, false)" aria-label="@($"Y {index + 1}")" />
+                    <button type="button" class="btn btn-sm btn-link coin-steps__remove" title="@EventText.L("Remove this place", "Bỏ vị trí này")" aria-label="@EventText.L("Remove this place", "Bỏ vị trí này")" @onclick="() => this.StoreAsync(spots.Where((_, other) => other != index))">&times;</button>
+                </span>
+            }
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("Add one more place", "Thêm một vị trí")" @onclick="() => this.StoreAsync(spots.Append(((byte)128, (byte)128)))">+ @EventText.L("Add a place", "Thêm vị trí")</button>
+        </div>
+    }
+</div>
+
+@code {
+    private List<(byte X, byte Y)>? _spots = [];
+
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the stored text.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Gets or sets the callback for a new text.</summary>
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet() => this._spots = Parse(this.Value);
+
+    private static List<(byte X, byte Y)>? Parse(string? text)
+    {
+        var spots = new List<(byte X, byte Y)>();
+        foreach (var part in (text ?? string.Empty).Split([';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var xy = part.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+            if (xy.Length != 2 || !byte.TryParse(xy[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x) || !byte.TryParse(xy[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var y))
+            {
+                return null;
+            }
+
+            spots.Add((x, y));
+        }
+
+        return spots;
+    }
+
+    private Task ChangeAsync(int index, ChangeEventArgs args, bool isX)
+    {
+        if (!int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+        {
+            return Task.CompletedTask;
+        }
+
+        var spots = this._spots!.ToList();
+        var value = (byte)Math.Clamp(number, 0, 255);
+        spots[index] = isX ? (value, spots[index].Y) : (spots[index].X, value);
+        return this.StoreAsync(spots);
+    }
+
+    private Task StoreAsync(IEnumerable<(byte X, byte Y)> spots)
+    {
+        this.Value = string.Join("; ", spots.Select(spot => string.Create(CultureInfo.InvariantCulture, $"{spot.X},{spot.Y}")));
+        this.OnParametersSet();
+        return this.ValueChanged.InvokeAsync(this.Value);
+    }
+}

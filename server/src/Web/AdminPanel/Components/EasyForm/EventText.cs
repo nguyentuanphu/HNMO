@@ -105,6 +105,12 @@ public static class EventText
         return And(parts);
     }
 
+    /// <summary>"0 Goblin Points" or "50 Goblin Points".</summary>
+    /// <param name="coins">The coins.</param>
+    /// <param name="coinType">The type of the coins.</param>
+    /// <returns>The words.</returns>
+    public static string Coins(int coins, CashShopCoinType coinType) => $"{Amount(coins)} {CoinName(coinType)}";
+
     /// <summary>"5 million" or "12,500".</summary>
     /// <param name="amount">The amount.</param>
     /// <returns>The words.</returns>
