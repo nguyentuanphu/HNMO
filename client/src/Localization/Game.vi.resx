@@ -286,4 +286,7 @@
   <data name="Retrying in seconds" xml:space="preserve">
     <value>Đang thử lại sau %d giây...</value>
   </data>
+  <data name="This is a blocked character" xml:space="preserve">
+    <value>Nhân vật này đã bị khóa</value>
+  </data>
 </root>
