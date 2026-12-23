@@ -598,6 +598,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <inheritdoc/>
     public Bucket<ILocateable>? OldBucket { get; set; }
 
+    /// <inheritdoc/>
+    public MapEntry? MapEntry { get; set; }
+
     /// <summary>
     /// Gets or sets the mini-game, which the player has currently entered.
     /// </summary>

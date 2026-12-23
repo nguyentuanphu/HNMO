@@ -33,11 +33,16 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
         var newBucket = this.Map[obj.Position];
         if (obj is IHasBucketInformation bucketInfo)
         {
+            var entry = new MapEntry(this);
             bucketInfo.OldBucket = null;
             bucketInfo.NewBucket = newBucket;
+            bucketInfo.MapEntry = entry;
+            await newBucket.AddAsync(obj, () => entry.IsActive).ConfigureAwait(false);
         }
-
-        await newBucket.AddAsync(obj).ConfigureAwait(false);
+        else
+        {
+            await newBucket.AddAsync(obj).ConfigureAwait(false);
+        }
 
         if (obj is IBucketMapObserver observingPlayer)
         {
@@ -55,20 +60,31 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
         if (obj is IHasBucketInformation bucketInfo)
         {
             // we remove the object from all known buckets and set old/new bucket to null
-            var oldBucket = bucketInfo.OldBucket;
-            var newBucket = bucketInfo.NewBucket;
-
-            bucketInfo.OldBucket = newBucket;
-            bucketInfo.NewBucket = null;
-            if (newBucket is not null)
+            Bucket<ILocateable>? oldBucket;
+            Bucket<ILocateable>? newBucket;
+            var entry = bucketInfo.MapEntry;
+            lock (entry?.SyncRoot ?? bucketInfo)
             {
-                await newBucket.RemoveAsync(obj).ConfigureAwait(false);
+                // From here on, a move which is under way doesn't add the object to its new bucket anymore.
+                entry?.End();
+                oldBucket = bucketInfo.OldBucket;
+                newBucket = bucketInfo.NewBucket;
+
+                bucketInfo.OldBucket = newBucket;
+                bucketInfo.NewBucket = null;
             }
 
-            bucketInfo.OldBucket = newBucket;
-            if (oldBucket is not null)
+            var wasInNewBucket = newBucket is not null && await newBucket.RemoveAsync(obj).ConfigureAwait(false);
+            var wasInOldBucket = oldBucket is not null && await oldBucket.RemoveAsync(obj).ConfigureAwait(false);
+            if (newBucket is not null && oldBucket is not null && !wasInNewBucket)
             {
-                await oldBucket.RemoveAsync(obj).ConfigureAwait(false);
+                // The object left while it was moving between two buckets. Who observes both took the removal from the
+                // old one for a move, so we have to tell that the object is really gone.
+                await newBucket.NotifyRemovedAsync(obj).ConfigureAwait(false);
+                if (!wasInOldBucket)
+                {
+                    await oldBucket.NotifyRemovedAsync(obj).ConfigureAwait(false);
+                }
             }
 
             bucketInfo.OldBucket = null;
@@ -80,24 +96,35 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
 
         if (obj is IBucketMapObserver observingPlayer)
         {
-            foreach (var bucket in observingPlayer.ObservingBuckets)
+            // A last step of a walk may still change the observed buckets meanwhile, so we go on with a copy.
+            Bucket<ILocateable>[] buckets;
+            lock (observingPlayer.ObservingBuckets)
             {
-                bucket.ItemAdded -= observingPlayer.LocateableAddedAsync;
-                bucket.ItemRemoved -= observingPlayer.LocateableRemovedAsync;
+                buckets = observingPlayer.ObservingBuckets.ToArray();
+                observingPlayer.ObservingBuckets.Clear();
+                foreach (var bucket in buckets)
+                {
+                    bucket.ItemAdded -= observingPlayer.LocateableAddedAsync;
+                    bucket.ItemRemoved -= observingPlayer.LocateableRemovedAsync;
+                }
             }
 
-            if (observingPlayer.ObservingBuckets.Any(b => b.Count > 0))
+            if (buckets.Any(b => b.Count > 0))
             {
-                await observingPlayer.LocateablesOutOfScopeAsync(observingPlayer.ObservingBuckets.SelectMany(o => o)).ConfigureAwait(false);
+                await observingPlayer.LocateablesOutOfScopeAsync(buckets.SelectMany(o => o)).ConfigureAwait(false);
             }
-
-            observingPlayer.ObservingBuckets.Clear();
         }
     }
 
     /// <inheritdoc/>
     public async ValueTask MoveObjectAsync(ILocateable obj, Point target, AsyncLock moveLock, MoveType moveType, bool notifyMovedObject = true, bool notifyObservers = true)
     {
+        if (!this.IsOnThisMap(obj))
+        {
+            // The object left this map just before, e.g. a player went through a gate while a walk request was under way.
+            return;
+        }
+
         var differentBucket = await this.MoveObjectOnMapAsync(obj, target, moveLock, moveType).ConfigureAwait(false);
 
         if (notifyObservers && obj is IObservable observable)
@@ -126,22 +153,33 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
     protected async ValueTask UpdateObservingBucketsAsync(Point newPoint, IBucketMapObserver player)
     {
         var curbuckets = this.Map.GetBucketsInRange(newPoint, player.InfoRange).ToList(); // All buckets in range
-        var oldbuckets = player.ObservingBuckets.Where(i => !curbuckets.Contains(i)).ToList(); // Buckets which are not meant to be observed anymore
-        var newbuckets = curbuckets.Where(i => !player.ObservingBuckets.Contains(i)).ToList(); // New buckets for observation
-
-        oldbuckets.ForEach(i =>
+        List<Bucket<ILocateable>> oldbuckets; // Buckets which are not meant to be observed anymore
+        List<Bucket<ILocateable>> newbuckets; // New buckets for observation
+        lock (player.ObservingBuckets)
         {
-            i.ItemAdded -= player.LocateableAddedAsync;
-            i.ItemRemoved -= player.LocateableRemovedAsync;
-        });
-        newbuckets.ForEach(i =>
-        {
-            i.ItemAdded += player.LocateableAddedAsync;
-            i.ItemRemoved += player.LocateableRemovedAsync;
-        });
+            if (!this.IsOnThisMap(player))
+            {
+                return;
+            }
 
-        oldbuckets.ForEach(b => player.ObservingBuckets.Remove(b));
-        newbuckets.ForEach(player.ObservingBuckets.Add);
+            oldbuckets = player.ObservingBuckets.Where(i => !curbuckets.Contains(i)).ToList();
+            newbuckets = curbuckets.Where(i => !player.ObservingBuckets.Contains(i)).ToList();
+
+            oldbuckets.ForEach(i =>
+            {
+                i.ItemAdded -= player.LocateableAddedAsync;
+                i.ItemRemoved -= player.LocateableRemovedAsync;
+            });
+            newbuckets.ForEach(i =>
+            {
+                i.ItemAdded += player.LocateableAddedAsync;
+                i.ItemRemoved += player.LocateableRemovedAsync;
+            });
+
+            oldbuckets.ForEach(b => player.ObservingBuckets.Remove(b));
+            newbuckets.ForEach(player.ObservingBuckets.Add);
+        }
+
         if (oldbuckets.Any(b => b.Count > 0))
         {
             await player.LocateablesOutOfScopeAsync(oldbuckets.SelectMany(o => o)).ConfigureAwait(false);
@@ -152,6 +190,13 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
             await player.NewLocateablesInScopeAsync(newbuckets.SelectMany(o => o)).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Determines whether the object is on this map. Objects without bucket information are always assumed to be.
+    /// </summary>
+    /// <param name="obj">The object.</param>
+    /// <returns><c>true</c>, if it's on this map.</returns>
+    private bool IsOnThisMap(object obj) => obj is not IHasBucketInformation bucketInfo || (bucketInfo.MapEntry is { IsActive: true } entry && ReferenceEquals(entry.Owner, this));
 
     private async ValueTask<bool> MoveObjectOnMapAsync(ILocateable obj, Point target, AsyncLock moveLock, MoveType moveType)
     {
@@ -181,21 +226,40 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
             var oldPosition = obj.Position;
             Bucket<ILocateable>? oldBucket;
             Bucket<ILocateable> newBucket = this.Map[target];
+            MapEntry? entry = null;
             if (obj is IHasBucketInformation bucketInfo)
             {
-                oldBucket = bucketInfo.NewBucket;
-                bucketInfo.NewBucket = newBucket;
-                bucketInfo.OldBucket = oldBucket;
+                entry = bucketInfo.MapEntry;
+                if (entry is null || !ReferenceEquals(entry.Owner, this))
+                {
+                    return false;
+                }
+
+                lock (entry.SyncRoot)
+                {
+                    if (!entry.IsActive)
+                    {
+                        return false;
+                    }
+
+                    oldBucket = bucketInfo.NewBucket;
+                    bucketInfo.NewBucket = newBucket;
+                    bucketInfo.OldBucket = oldBucket;
+
+                    // only set x and y of the object if it's not walking - the Walker sets these coordinates!
+                    if (moveType != MoveType.Walk)
+                    {
+                        obj.Position = target;
+                    }
+                }
             }
             else
             {
                 oldBucket = this.Map[oldPosition];
-            }
-
-            // only set x and y of the object if it's not walking - the Walker sets these coordinates!
-            if (moveType != MoveType.Walk)
-            {
-                obj.Position = target;
+                if (moveType != MoveType.Walk)
+                {
+                    obj.Position = target;
+                }
             }
 
             if (oldBucket is not null)
@@ -203,9 +267,7 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
                 await oldBucket.RemoveAsync(obj).ConfigureAwait(false);
             }
 
-            await newBucket.AddAsync(obj).ConfigureAwait(false);
+            return await newBucket.AddAsync(obj, entry is null ? null : () => entry.IsActive).ConfigureAwait(false);
         }
-
-        return true;
     }
 }

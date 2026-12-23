@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.Pathfinding;
 using MonsterAttribute = HNMO.Persistence.BasicModel.MonsterAttribute;
 using MonsterDefinition = HNMO.Persistence.BasicModel.MonsterDefinition;
 
@@ -53,6 +54,32 @@ public class PlayerSummonLeavesWithCharacterTest
 
         Assert.That(player.Summon?.Item1, Is.SameAs(summon));
         Assert.That(player.CurrentMap!.GetObject(summon.Id), Is.SameAs(summon));
+    }
+
+    /// <summary>
+    /// A summon which followed its owner belongs to the new map: it can move there, and it's removed there.
+    /// </summary>
+    [Test]
+    public async ValueTask SummonMovesAndLeavesOnTheNextMapAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var firstMap = player.CurrentMap!;
+        var nextMap = new GameMap(firstMap.Definition, TimeSpan.FromSeconds(60), 8);
+        var movement = new PlayerSummon(player);
+        await movement.CreateAsync(CreateMonsterDefinition()).ConfigureAwait(false);
+        var summon = movement.Current!.Value.Monster;
+        await movement.RemoveFromMapAsync(firstMap).ConfigureAwait(false);
+        summon.Position = new Point(20, 20);
+        await movement.AddToMapAsync(nextMap).ConfigureAwait(false);
+
+        Assert.That(summon.CurrentMap, Is.SameAs(nextMap));
+        await summon.MoveAsync(new Point(60, 60)).ConfigureAwait(false);
+        Assert.That(summon.Position, Is.EqualTo(new Point(60, 60)));
+        Assert.That(nextMap.GetNpcsInRange(new Point(60, 60), 3), Does.Contain(summon));
+
+        await movement.RemoveAsync().ConfigureAwait(false);
+        Assert.That(nextMap.GetObject(summon.Id), Is.Null);
+        Assert.That(nextMap.GetNpcsInRange(new Point(60, 60), 3), Is.Empty);
     }
 
     private static MonsterDefinition CreateMonsterDefinition()
