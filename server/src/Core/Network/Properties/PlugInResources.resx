@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="OpenSourceClientNetworkEncryptionFactoryPlugIn_Name" xml:space="preserve">
+    <value>Open-Source Client Encryption</value>
+  </data>
+  <data name="OpenSourceClientNetworkEncryptionFactoryPlugIn_Description" xml:space="preserve">
+    <value>Provides standard Xor32 and SimpleModulus packet encryption for client version (106, 3, English).</value>
+  </data>
+  <data name="PreSeason6NetworkEncryptionFactoryPlugIn_Name" xml:space="preserve">
+    <value>Pre-Season 6 Encryption</value>
+  </data>
+  <data name="PreSeason6NetworkEncryptionFactoryPlugIn_Description" xml:space="preserve">
+    <value>Provides fallback Pre-Season 6 Xor32 and standard SimpleModulus packet encryption.</value>
+  </data>
+  <data name="Season6Episode3NetworkEncryptionFactoryPlugIn_Name" xml:space="preserve">
+    <value>Season 6 Episode 3 Encryption</value>
+  </data>
+  <data name="Season6Episode3NetworkEncryptionFactoryPlugIn_Description" xml:space="preserve">
+    <value>Provides standard Xor32 and SimpleModulus packet encryption for client version (6, 3, English).</value>
+  </data>
+</root>

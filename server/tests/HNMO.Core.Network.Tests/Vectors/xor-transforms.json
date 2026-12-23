@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "origin": "static-from-source-spec-and-python-math",
+  "executed_against_legacy_dotnet": false,
+  "warning": "ALL keys in this file are SYNTHETIC dummy test keys, NOT production or real protocol keys.",
+  "xor32": {
+    "synthetic_key_32_bytes": "03 0A 11 18 1F 26 2D 34 3B 42 49 50 57 5E 65 6C 73 7A 81 88 8F 96 9D A4 AB B2 B9 C0 C7 CE D5 DC",
+    "algorithm_encrypt": "for i from headerSize + 1 to len - 1: buf[i] = buf[i] ^ buf[i - 1] ^ key[i mod 32]",
+    "algorithm_decrypt": "for i from len - 1 down to headerSize + 1: buf[i] = buf[i] ^ buf[i - 1] ^ key[i mod 32]",
+    "cases": [
+      {
+        "id": "c1-short",
+        "plaintext": "C1 06 F1 01 02 03",
+        "ciphertext": "C1 06 F1 E8 F5 D0",
+        "roundtrip_matches": true,
+        "note": "Opcode byte at index 2 is untouched and seeds index 3."
+      },
+      {
+        "id": "c1-opcode-only",
+        "plaintext": "C1 03 F1",
+        "ciphertext": "C1 03 F1",
+        "roundtrip_matches": true,
+        "note": "Loop executes 0 times; output equals input."
+      },
+      {
+        "id": "c1-wrap-over-32",
+        "plaintext": "C1 26 F3 00 0D 1A 27 34 41 4E 5B 68 75 82 8F 9C A9 B6 C3 D0 DD EA F7 04 11 1E 2B 38 45 52 5F 6C 79 86 93 A0 AD BA",
+        "ciphertext": "C1 26 F3 EB F9 C5 CF CF B5 B9 AB 93 B1 6D 87 77 AD 61 23 7B 29 55 3F 9F 25 89 1B E3 61 FD 77 C7 BD 31 B3 0B B9 25",
+        "roundtrip_matches": true,
+        "note": "38-byte packet exercises key index wrapping at i=32..37."
+      },
+      {
+        "id": "c2-short",
+        "plaintext": "C2 00 08 1E AA BB CC DD",
+        "ciphertext": "C2 00 08 1E AB 36 D7 3E",
+        "roundtrip_matches": true,
+        "note": "C2 headerSize=3; opcode at index 3 untouched; XOR starts at index 4."
+      },
+      {
+        "id": "c3-before-sm",
+        "plaintext": "C3 10 F1 01 00 00 00 00 00 00 00 00 00 00 00 00",
+        "ciphertext": "C3 10 F1 E8 F7 D1 FC C8 F3 B1 F8 A8 FF A1 C4 A8",
+        "roundtrip_matches": true,
+        "note": "Client-to-server applies Xor32 before SimpleModulus on C3/C4 packets."
+      }
+    ],
+    "invalid_key_cases": [
+      {
+        "id": "key-too-short-31",
+        "key_length": 31,
+        "expected_error": "ArgumentException"
+      },
+      {
+        "id": "key-too-long-33",
+        "key_length": 33,
+        "expected_error": "ArgumentException"
+      },
+      {
+        "id": "key-empty-0",
+        "key_length": 0,
+        "expected_error": "ArgumentException"
+      }
+    ]
+  },
+  "xor3": {
+    "synthetic_key_3_bytes": "11 22 33",
+    "algorithm": "for j from 0 to (len - startOffset - 1): buf[startOffset + j] ^= key[j mod 3] (self-inverse)",
+    "cases": [
+      {
+        "id": "chat-auth-token-offset-6",
+        "start_offset": 6,
+        "plaintext": "C1 10 00 00 00 00 31 32 33 34 35 36 37 38 39 30",
+        "ciphertext": "C1 10 00 00 00 00 20 10 00 25 17 05 26 1A 0A 21",
+        "roundtrip": "C1 10 00 00 00 00 31 32 33 34 35 36 37 38 39 30",
+        "note": "ChatClient TokenOffset = 6; token decoded as UTF-8 up to 10 bytes stopping at NUL."
+      },
+      {
+        "id": "chat-message-offset-5",
+        "start_offset": 5,
+        "plaintext": "C1 0A 04 01 05 48 65 6C 6C 6F",
+        "ciphertext": "C1 0A 04 01 05 59 47 5F 7D 4D",
+        "roundtrip": "C1 0A 04 01 05 48 65 6C 6C 6F",
+        "note": "ChatClient MessageOffset = 5; outgoing and incoming messages share the same self-inverse transform."
+      }
+    ]
+  },
+  "classic_chat_xor32_selection_742": {
+    "note": "Per PR #742 behavior (no real key bytes included): ChatServerEndpoint for Classic 0.97d must reference (106, 3, English) so OpenSourceClientNetworkEncryptionFactoryPlugIn selects the standard Xor32 key instead of PreSeason6NetworkEncryptionFactoryPlugIn fallback key.",
+    "room0_header_prefix": "C1 10",
+    "expected_room_id_with_106_3": 0,
+    "buggy_room_id_with_0_97_fallback": 37284,
+    "source": "static-from-pr-742-test-assertion"
+  }
+}

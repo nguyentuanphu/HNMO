@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "origin": "static-from-source-spec-and-python-math",
+  "executed_against_legacy_dotnet": false,
+  "notes": "Derived directly from cbcfbc6c0 framing rules and independently computed in Python. Zero key material.",
+  "header_formats": [
+    {
+      "prefix": "0xC1",
+      "header_size": 2,
+      "length_field_bytes": 1,
+      "length_endianness": "none",
+      "simple_modulus_encrypted": false,
+      "min_valid_frame_bytes": 3,
+      "reader_default_max_bytes": 16384,
+      "wire_max_bytes": 255,
+      "code_offset": 2,
+      "subcode_offset": 3
+    },
+    {
+      "prefix": "0xC2",
+      "header_size": 3,
+      "length_field_bytes": 2,
+      "length_endianness": "big-endian",
+      "simple_modulus_encrypted": false,
+      "min_valid_frame_bytes": 4,
+      "reader_default_max_bytes": 16384,
+      "wire_max_bytes": 65535,
+      "code_offset": 3,
+      "subcode_offset": 4
+    },
+    {
+      "prefix": "0xC3",
+      "header_size": 2,
+      "length_field_bytes": 1,
+      "length_endianness": "none",
+      "simple_modulus_encrypted": true,
+      "min_valid_frame_bytes": 3,
+      "min_valid_sm_new_wire_bytes": 13,
+      "min_valid_sm_old_wire_bytes": 40,
+      "reader_default_max_bytes": 16384,
+      "wire_max_bytes": 255,
+      "code_offset": 2,
+      "subcode_offset": 3
+    },
+    {
+      "prefix": "0xC4",
+      "header_size": 3,
+      "length_field_bytes": 2,
+      "length_endianness": "big-endian",
+      "simple_modulus_encrypted": true,
+      "min_valid_frame_bytes": 4,
+      "min_valid_sm_new_wire_bytes": 14,
+      "min_valid_sm_old_wire_bytes": 41,
+      "reader_default_max_bytes": 16384,
+      "wire_max_bytes": 65535,
+      "code_offset": 3,
+      "subcode_offset": 4
+    }
+  ],
+  "header_parse_vectors": [
+    {
+      "id": "c1-minimal-3",
+      "bytes": "C1 03 F1",
+      "expected": {
+        "valid": true,
+        "header_size": 2,
+        "length": 3,
+        "code": "0xF1",
+        "subcode": null
+      }
+    },
+    {
+      "id": "c1-opcode-subcode",
+      "bytes": "C1 04 F4 06",
+      "expected": {
+        "valid": true,
+        "header_size": 2,
+        "length": 4,
+        "code": "0xF4",
+        "subcode": "0x06"
+      }
+    },
+    {
+      "id": "c2-big-endian-300",
+      "bytes": "C2 01 2C 12 00",
+      "expected": {
+        "valid": true,
+        "header_size": 3,
+        "length": 300,
+        "code": "0x12",
+        "subcode": "0x00"
+      }
+    },
+    {
+      "id": "c2-default-max-16384",
+      "bytes": "C2 40 00 AA BB",
+      "expected": {
+        "valid": true,
+        "header_size": 3,
+        "length": 16384,
+        "code": "0xAA",
+        "subcode": "0xBB",
+        "reader_limit": "DefaultMaxPacketSize"
+      }
+    },
+    {
+      "id": "c2-over-default-max-16385",
+      "bytes": "C2 40 01 AA BB",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "exceeds DefaultMaxPacketSize (16384); accepted only by readers overriding MaxPacketSize to 65535"
+      }
+    },
+    {
+      "id": "c2-full-65535-encryptor",
+      "bytes": "C2 FF FF AA BB",
+      "expected": {
+        "valid_at_default_reader": false,
+        "valid_at_65535_reader": true,
+        "header_size": 3,
+        "length": 65535
+      }
+    },
+    {
+      "id": "c3-minimal-frame-too-short-for-sm",
+      "bytes": "C3 03 00",
+      "expected": {
+        "framing_valid": true,
+        "sm_decrypt_valid": false,
+        "sm_error": "ArgumentException",
+        "reason": "contentSize=1 is not a multiple of EncryptedBlockSize (11 or 38)"
+      }
+    },
+    {
+      "id": "c3-one-block-new",
+      "bytes": "C3 0D 00",
+      "expected": {
+        "framing_valid": true,
+        "length": 13,
+        "content_size": 11,
+        "sm_new_blocks": 1
+      }
+    },
+    {
+      "id": "c4-too-short-3",
+      "bytes": "C4 00 03",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "even prefix requires minimumLength=4"
+      }
+    },
+    {
+      "id": "c2-too-short-3",
+      "bytes": "C2 00 03",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "even prefix requires minimumLength=4"
+      }
+    },
+    {
+      "id": "c1-too-short-2",
+      "bytes": "C1 02 00",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "odd prefix requires minimumLength=3"
+      }
+    },
+    {
+      "id": "c1-zero-length",
+      "bytes": "C1 00 00",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "length == 0"
+      }
+    },
+    {
+      "id": "unknown-prefix-00",
+      "bytes": "00 00 00",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "unknown prefix yields size 0"
+      }
+    },
+    {
+      "id": "unknown-prefix-deadbeef",
+      "bytes": "DE AD BE EF",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "unknown prefix yields size 0"
+      }
+    },
+    {
+      "id": "rdp-probe-prefix",
+      "bytes": "03 00 00",
+      "expected": {
+        "valid": false,
+        "error": "InvalidPacketHeaderException",
+        "reason": "logs RDP connection attempt warning and disconnects"
+      }
+    },
+    {
+      "id": "trickle-two-bytes",
+      "bytes": "C1 04",
+      "expected": {
+        "valid": "wait-for-more-data",
+        "reason": "buffer.Length <= 2; reader awaits 3rd byte or idle timeout"
+      }
+    }
+  ],
+  "simple_modulus_length_math": [
+    {
+      "variant": "New",
+      "header": "C3",
+      "plaintext_total": 3,
+      "plaintext_payload": 1,
+      "with_counter": 2,
+      "blocks": 1,
+      "wire_total": 13,
+      "overflows_c3_byte_length": false
+    },
+    {
+      "variant": "New",
+      "header": "C3",
+      "plaintext_total": 9,
+      "plaintext_payload": 7,
+      "with_counter": 8,
+      "blocks": 1,
+      "wire_total": 13,
+      "overflows_c3_byte_length": false
+    },
+    {
+      "variant": "New",
+      "header": "C3",
+      "plaintext_total": 10,
+      "plaintext_payload": 8,
+      "with_counter": 9,
+      "blocks": 2,
+      "wire_total": 24,
+      "overflows_c3_byte_length": false
+    },
+    {
+      "variant": "New",
+      "header": "C3",
+      "plaintext_total": 185,
+      "plaintext_payload": 183,
+      "with_counter": 184,
+      "blocks": 23,
+      "wire_total": 255,
+      "overflows_c3_byte_length": false
+    },
+    {
+      "variant": "New",
+      "header": "C3",
+      "plaintext_total": 186,
+      "plaintext_payload": 184,
+      "with_counter": 185,
+      "blocks": 24,
+      "wire_total": 266,
+      "overflows_c3_byte_length": true,
+      "note": "Q2 FIX-NOW: legacy code truncates 266 to byte 0x0A (10); Core and FIX-NOW PR throw InvalidOperationException (> 255)."
+    },
+    {
+      "variant": "New",
+      "header": "C4",
+      "plaintext_total": 47658,
+      "plaintext_payload": 47655,
+      "with_counter": 47656,
+      "blocks": 5957,
+      "wire_total": 65530,
+      "overflows_c4_ushort_length": false
+    },
+    {
+      "variant": "New",
+      "header": "C4",
+      "plaintext_total": 47659,
+      "plaintext_payload": 47656,
+      "with_counter": 47657,
+      "blocks": 5958,
+      "wire_total": 65541,
+      "overflows_c4_ushort_length": true,
+      "note": "Encryptor throws InvalidOperationException (> 65535)."
+    },
+    {
+      "variant": "Old",
+      "header": "C4",
+      "plaintext_total": 55171,
+      "plaintext_payload": 55168,
+      "with_counter": 55168,
+      "blocks": 1724,
+      "wire_total": 65515,
+      "overflows_c4_ushort_length": false
+    },
+    {
+      "variant": "Old",
+      "header": "C4",
+      "plaintext_total": 55172,
+      "plaintext_payload": 55169,
+      "with_counter": 55169,
+      "blocks": 1725,
+      "wire_total": 65553,
+      "overflows_c4_ushort_length": true
+    }
+  ],
+  "counter_vectors": [
+    {
+      "min": 0,
+      "max": 255,
+      "initial": 0,
+      "after_1_increase": 1,
+      "from_254": 255,
+      "from_255": 0
+    },
+    {
+      "min": 0,
+      "max": 255,
+      "after_reset": 0
+    }
+  ]
+}

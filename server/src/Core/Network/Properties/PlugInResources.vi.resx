@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="OpenSourceClientNetworkEncryptionFactoryPlugIn_Name" xml:space="preserve">
+    <value>Mã hóa client mã nguồn mở</value>
+  </data>
+  <data name="OpenSourceClientNetworkEncryptionFactoryPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp mã hóa gói tin Xor32 và SimpleModulus tiêu chuẩn cho phiên bản client (106, 3, English).</value>
+  </data>
+  <data name="PreSeason6NetworkEncryptionFactoryPlugIn_Name" xml:space="preserve">
+    <value>Mã hóa trước Season 6</value>
+  </data>
+  <data name="PreSeason6NetworkEncryptionFactoryPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp mã hóa gói tin Xor32 dự phòng trước Season 6 và SimpleModulus tiêu chuẩn.</value>
+  </data>
+  <data name="Season6Episode3NetworkEncryptionFactoryPlugIn_Name" xml:space="preserve">
+    <value>Mã hóa Season 6 Tập 3</value>
+  </data>
+  <data name="Season6Episode3NetworkEncryptionFactoryPlugIn_Description" xml:space="preserve">
+    <value>Cung cấp mã hóa gói tin Xor32 và SimpleModulus tiêu chuẩn cho phiên bản client (6, 3, English).</value>
+  </data>
+</root>
