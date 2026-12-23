@@ -26,7 +26,6 @@ public sealed class DuelRoom
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan EndDelay = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan WayLimit = TimeSpan.FromSeconds(Countdown - 1);
-    private static readonly TimeSpan ReturnLimit = TimeSpan.FromMinutes(1);
 
     private readonly Lock _lock = new();
     private readonly DuelRoomManager _manager;
@@ -135,7 +134,7 @@ public sealed class DuelRoom
     internal void Start(int fee)
     {
         this._fee = fee;
-        ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.Requester.RunLoggedAsync(this.RunAsync), null);
+        RunSeparately(this.Requester, this.RunAsync);
     }
 
     /// <summary>Lets somebody watch.</summary>
@@ -175,7 +174,12 @@ public sealed class DuelRoom
     /// <returns>The task.</returns>
     internal async ValueTask BringToAsync(Player player, ExitGate? gate)
     {
-        if (gate is null || !await player.WarpDespiteQuestionAsync(gate, WayLimit).ConfigureAwait(false))
+        var isGone = gate is null ? false : await player.WarpForDuelAsync(this, gate, false, WayLimit).ConfigureAwait(false);
+        if (isGone is null)
+        {
+            this.SendTo(player, gate);
+        }
+        else if (isGone is false)
         {
             if (player.IsLeaving || !this.TryGiveUpStart(player))
             {
@@ -189,15 +193,15 @@ public sealed class DuelRoom
         }
     }
 
-    /// <summary>Brings a player from the map of the area to the exit.</summary>
+    /// <summary>Brings a player from the area to the exit, if it's still there.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
     /// <remarks>Unconfirmed: without an exit the player stays.</remarks>
     internal async ValueTask SendAwayAsync(Player player)
     {
-        if (this._settings.Exit is { } exit && this.Area.FirstPlayerGate?.Map is { } map && player.IsOnTheWayTo(map))
+        if (this.Exit is { } exit && await player.WarpForDuelAsync(this, exit, true, null).ConfigureAwait(false) is null)
         {
-            await player.WarpDespiteQuestionAsync(exit, ReturnLimit).ConfigureAwait(false);
+            RunSeparately(player, () => this.SendAwayAsync(player));
         }
     }
 
@@ -251,6 +255,10 @@ public sealed class DuelRoom
             }
         }
     }
+
+    /// <summary>Runs something without what the caller holds, such as the turn of a player to change stored data.</summary>
+    private static void RunSeparately(Player player, Func<ValueTask> action)
+        => ThreadPool.UnsafeQueueUserWorkItem(_ => _ = player.RunLoggedAsync(action), null);
 
     /// <summary>Ends a duel before the fight, because one of the two can't get to the area.</summary>
     /// <param name="player">Who can't get there.</param>
@@ -358,7 +366,7 @@ public sealed class DuelRoom
     }
 
     /// <summary>Lets a player go to a gate, without waiting for the client.</summary>
-    private void SendTo(Player player, ExitGate? gate) => _ = player.RunLoggedAsync(() => this.BringToAsync(player, gate));
+    private void SendTo(Player player, ExitGate? gate) => RunSeparately(player, () => this.BringToAsync(player, gate));
 
     /// <summary>Lets everybody go. The state doesn't allow any new spectators any more.</summary>
     private void Close()
@@ -383,7 +391,7 @@ public sealed class DuelRoom
             player.Show<IDuelEndedPlugIn>(x => x.DuelEndedAsync());
         }
 
-        _ = player.RunLoggedAsync(() => this.SendAwayAsync(player));
+        RunSeparately(player, () => this.SendAwayAsync(player));
     }
 
     /// <summary>Removes a spectator. It's called under the lock.</summary>

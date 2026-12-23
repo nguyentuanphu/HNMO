@@ -48,6 +48,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     private volatile Party? _party;
     private Destination? _destination;
     private volatile DuelRoom? _duelRoom;
+
+    // It has brought the player to its area. It stays until the player is on the way to another map, also after the end of the duel.
+    private volatile DuelRoom? _duelPlace;
     private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
     private int _isDisconnected;
@@ -243,7 +246,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     internal bool IsChangingStoredData => this._persistence.IsInside;
 
     /// <summary>Gets a value indicating whether the character isn't in the world any more, or is just leaving it.</summary>
-    internal bool IsLeaving => this._loaded is not { IsLeaving: false };
+    internal bool IsLeaving => Volatile.Read(ref this._isDisconnected) != 0 || this._loaded is not { IsLeaving: false };
 
     /// <summary>Gets a value indicating whether the player fights in a duel which was accepted, or watches one.</summary>
     internal bool IsInDuel => this._duelRoom is { State: not DuelState.DuelRequested };
@@ -344,52 +347,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <summary>Goes to another map. The player gets there when the client has loaded it.</summary>
     /// <param name="gate">The gate at which the player arrives.</param>
     /// <returns><c>false</c> if that's not possible now, or if there is no free tile.</returns>
-    public async ValueTask<bool> WarpToAsync(ExitGate gate)
-    {
-        // Unconfirmed: a random free tile of the gate. One draw selects it.
-        if (gate.Map is not { } definition
-            || await this.GameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } map
-            || map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2)) is not { } target
-            || (this.PlayerState.CurrentState != GameLogic.PlayerState.ChangingMap
-                && !await this.TryAdvanceAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false)))
-        {
-            return false;
-        }
-
-        Func<ValueTask> leaving;
-        var destination = new Destination(map);
-        lock (this._lock)
-        {
-            if (this._loaded is not { IsLeaving: false })
-            {
-                return false;
-            }
-
-            leaving = this.LeaveMap();
-            this._destination = destination;
-
-            // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
-            this.Vault = null;
-            if (this.TradeSession is null)
-            {
-                // Otherwise the end of the trade still needs it. A dead player can be brought away while the exchange is saved.
-                this.BackupInventory = null;
-            }
-
-            this._place = map.Definition;
-            this.Position = target;
-            this.ReviveIfDead();
-            if (gate.Direction != Direction.Undefined)
-            {
-                this.Rotation = gate.Direction;
-            }
-        }
-
-        await this.RunLoggedAsync(leaving).ConfigureAwait(false);
-        destination.IsAnnounced = true;
-        await this.InvokeViewPlugInAsync<IMapChangePlugIn>(x => x.MapChangeAsync()).ConfigureAwait(false);
-        return true;
-    }
+    public ValueTask<bool> WarpToAsync(ExitGate gate) => this.WarpToAsync(gate, null, null);
 
     /// <summary>The client has loaded the map to which the player goes.</summary>
     /// <returns>The task.</returns>
@@ -430,10 +388,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         TaskCompletionSource left;
         Func<ValueTask> leaving;
 
-        // Unconfirmed: whoever leaves the game in a duel is stored at its exit, because nobody can come back to it.
-        var duel = this._duelRoom is { State: not DuelState.DuelRequested, Exit: { } exit } room && room.Area.FirstPlayerGate?.Map is { } duelMap && this.IsOnTheWayTo(duelMap)
-            ? await this.SelectPlaceAsync(exit).ConfigureAwait(false)
-            : null;
+        DuelRoom? duelPlace = null;
+        (GameMap Map, Point Position)? otherPlace = null;
         var origin = (Map: (GameMap?)null, this.Position);
         lock (this._lock)
         {
@@ -448,6 +404,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
                 loaded.IsLeaving = true;
                 left = this._left = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 origin = (this._currentMap, this.Position);
+                duelPlace = this._duelPlace;
                 leaving = this.LeaveMap();
                 this._destination = null;
             }
@@ -464,13 +421,19 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         {
             await this.RunLoggedAsync(leaving).ConfigureAwait(false);
 
+            // Unconfirmed: whoever leaves the game in the area of a duel is stored at its exit, because nobody can come back to it.
+            if (duelPlace?.Exit is { } exit)
+            {
+                await this.RunLoggedAsync(async () => otherPlace = await this.SelectPlaceAsync(exit).ConfigureAwait(false)).ConfigureAwait(false);
+            }
+
             // Whoever leaves while dead is stored where it would have returned. Nobody dies any more outside of a map.
-            await this.RunLoggedAsync(async () => duel ??= loaded.Fight.LastDeath is null || origin.Map is null
+            await this.RunLoggedAsync(async () => otherPlace ??= loaded.Fight.LastDeath is null || origin.Map is null
                 ? null
                 : await this.SelectReturnPlaceAsync(origin.Map, origin.Position).ConfigureAwait(false)).ConfigureAwait(false);
             lock (this._lock)
             {
-                if (duel is { } place)
+                if (otherPlace is { } place)
                 {
                     this._place = place.Map.Definition;
                     this.Position = place.Position;
@@ -787,18 +750,27 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         queue.Start();
     }
 
-    /// <summary>Goes to another map, also if somebody has just asked the player for a trade or a party. The question, and a trade, end then.</summary>
+    /// <summary>
+    /// Goes to the area of a duel, or away from it, also if somebody has just asked the player for a trade or a party. The question, and
+    /// a trade, end then.
+    /// </summary>
+    /// <param name="room">The room.</param>
     /// <param name="gate">The gate.</param>
-    /// <param name="limit">How long it waits for a trade which is just being saved.</param>
-    /// <returns><c>false</c> if it isn't possible.</returns>
-    internal async ValueTask<bool> WarpDespiteQuestionAsync(ExitGate gate, TimeSpan limit)
+    /// <param name="isLeaving">Whether the player goes away from the area.</param>
+    /// <param name="limit">How long it waits for the end of a trade for which somebody else is just caring; <c>null</c> for any time.</param>
+    /// <returns>
+    /// <c>false</c> if it isn't possible, or not necessary any more; <c>null</c> if it would have to wait while the player has its turn to
+    /// change stored data. The end of the trade can need the same turn, so the caller has to try it again without it.
+    /// </returns>
+    internal async ValueTask<bool?> WarpForDuelAsync(DuelRoom room, ExitGate gate, bool isLeaving, TimeSpan? limit)
     {
+        bool IsWanted() => (isLeaving ? this._duelPlace : this._duelRoom) == room;
         var isAsked = this.IsAsked;
-        while (!await this.WarpToAsync(gate).ConfigureAwait(false))
+        while (!await this.WarpToAsync(gate, isLeaving ? null : room, IsWanted).ConfigureAwait(false))
         {
             var wasAsked = isAsked;
             isAsked = this.IsAsked;
-            if (!isAsked && !wasAsked)
+            if (!IsWanted() || (!isAsked && !wasAsked))
             {
                 return false;
             }
@@ -809,17 +781,24 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             }
 
             await this.CancelTradeAsync().ConfigureAwait(false);
-            if (this.IsAsked)
+            if (!this.IsAsked)
             {
-                if (limit <= TimeSpan.Zero)
-                {
-                    return false;
-                }
-
-                var wait = TimeSpan.FromSeconds(1);
-                limit -= wait;
-                await this.GameContext.Clock.Delay(wait).ConfigureAwait(false);
+                continue;
             }
+
+            if (this.IsChangingStoredData)
+            {
+                return null;
+            }
+
+            if (limit <= TimeSpan.Zero)
+            {
+                return false;
+            }
+
+            var wait = TimeSpan.FromSeconds(1);
+            limit -= wait;
+            await this.GameContext.Clock.Delay(wait).ConfigureAwait(false);
         }
 
         return true;
@@ -1097,6 +1076,76 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     }
 #pragma warning restore VSTHRD003
 
+    /// <summary>Goes to another map.</summary>
+    /// <param name="gate">The gate at which the player arrives.</param>
+    /// <param name="duelRoom">The room, if it brings the player to its area.</param>
+    /// <param name="isWanted">Says whether the player still has to go there. It's called more than once, also under the lock.</param>
+    private async ValueTask<bool> WarpToAsync(ExitGate gate, DuelRoom? duelRoom, Func<bool>? isWanted)
+    {
+        // Unconfirmed: a random free tile of the gate. One draw selects it.
+        if (gate.Map is not { } definition
+            || await this.GameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } map
+            || map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2)) is not { } target
+            || isWanted?.Invoke() is false)
+        {
+            return false;
+        }
+
+        var isAlreadyChanging = this.PlayerState.CurrentState == GameLogic.PlayerState.ChangingMap;
+        if (!isAlreadyChanging && !await this.TryAdvanceAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        Func<ValueTask>? leaving = null;
+        var destination = new Destination(map);
+        lock (this._lock)
+        {
+            if (this._loaded is not { IsLeaving: false })
+            {
+                return false;
+            }
+
+            // Another warp can have been faster.
+            if (isWanted?.Invoke() is not false)
+            {
+                leaving = this.LeaveMap();
+                this.GoTo(destination, duelRoom);
+
+                // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
+                this.Vault = null;
+                if (this.TradeSession is null)
+                {
+                    // Otherwise the end of the trade still needs it. A dead player can be brought away while the exchange is saved.
+                    this.BackupInventory = null;
+                }
+
+                this._place = map.Definition;
+                this.Position = target;
+                this.ReviveIfDead();
+                if (gate.Direction != Direction.Undefined)
+                {
+                    this.Rotation = gate.Direction;
+                }
+            }
+        }
+
+        if (leaving is null)
+        {
+            if (!isAlreadyChanging)
+            {
+                await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+            }
+
+            return false;
+        }
+
+        await this.RunLoggedAsync(leaving).ConfigureAwait(false);
+        destination.IsAnnounced = true;
+        await this.InvokeViewPlugInAsync<IMapChangePlugIn>(x => x.MapChangeAsync()).ConfigureAwait(false);
+        return true;
+    }
+
     private async ValueTask ReturnAsync(Loaded loaded, DeathInformation death)
     {
         var args = new SpawnGateSelectionArgs();
@@ -1124,7 +1173,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             }
 
             leaving = this.LeaveMap();
-            this._destination = destination;
+            this.GoTo(destination, null);
             this._place = selected.Map.Definition;
             this.Position = selected.Position;
             loaded.Fight.Revive();
@@ -1240,6 +1289,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this.LastPartyRequester = null;
             this.TradeSession = null;
             this.TradingMoney = 0;
+            this._duelPlace = null;
             this._duelRoom = null;
         }
 
@@ -1260,6 +1310,18 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         this._currentMap = map;
         this._loaded?.Fight.OnMoved(this.IsInSafezone);
         return coming;
+    }
+
+    /// <summary>Notes where the player goes. It's called under the lock.</summary>
+    /// <param name="destination">Where it goes.</param>
+    /// <param name="duelRoom">The room, if it brings the player to its area.</param>
+    private void GoTo(Destination destination, DuelRoom? duelRoom)
+    {
+        this._destination = destination;
+        if (duelRoom is not null || this._duelPlace?.IsOn(destination.Map) is false)
+        {
+            this._duelPlace = duelRoom;
+        }
     }
 
     /// <summary>Takes the player from the map. The caller holds the lock, and shows it without the lock.</summary>

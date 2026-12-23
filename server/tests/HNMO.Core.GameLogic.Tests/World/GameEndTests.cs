@@ -224,30 +224,68 @@ internal class GameEndTests : GameContextTestBase
         Assert.That(() => seen, Is.EqualTo(new string?[] { null, null }).After(2000, 5));
     }
 
-    /// <summary>Who fights a duel at the end of the game is stored at its exit, not in the area.</summary>
+    /// <summary>Who is in the area of a duel at the end of the game is stored at its exit, also if the others have already left.</summary>
+    /// <param name="hasBegun">Whether the fight has begun. Then somebody watches it.</param>
     [Test]
-    public async Task EndsDuringADuelAsync()
+    public async Task EndsDuringADuelAsync([Values] bool hasBegun)
     {
-        var settings = new Model.DuelConfiguration { Id = Guid.NewGuid(), MaximumScore = 3, Exit = PlayerWorld.Gate(this.World.FirstMap, 20, 20, 20, 20) };
+        var settings = new Model.DuelConfiguration { Id = Guid.NewGuid(), MaximumScore = 3, MaximumSpectatorsPerDuelRoom = 1, Exit = PlayerWorld.Gate(this.World.FirstMap, 20, 20, 20, 20) };
         settings.DuelAreas.Add(new Model.DuelArea
         {
             Id = Guid.NewGuid(),
             FirstPlayerGate = PlayerWorld.Gate(this.World.SecondMap, 100, 100, 100, 100),
             SecondPlayerGate = PlayerWorld.Gate(this.World.SecondMap, 102, 100, 102, 100),
+            SpectatorsGate = PlayerWorld.Gate(this.World.SecondMap, 104, 100, 104, 100),
         });
         this.World.Configuration.DuelConfiguration = settings;
         this.SwitchMapsOn();
-        var (first, second) = (await this.EnterAsync().ConfigureAwait(false), await this.EnterAsync().ConfigureAwait(false));
         var actions = new PlayerActions.Duel.DuelActions();
-        await actions.HandleDuelRequestAsync(first, second).ConfigureAwait(false);
-        await actions.HandleDuelResponseAsync(second, first, true).ConfigureAwait(false);
-        for (var i = 0; i < 200 && first.CurrentMap?.Definition != this.World.SecondMap.Definition; i++)
+        var players = new List<Player>();
+        for (var i = 0; i < 4; i++)
         {
-            await Task.Delay(5).ConfigureAwait(false);
-            await first.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            players.Add(await this.EnterAsync().ConfigureAwait(false));
         }
 
-        await this.AssertStoredAsync(first, 0, 20).ConfigureAwait(false);
+        // The third one stands for many others, who take some time to leave.
+        var (first, second, last) = (players[0], players[hasBegun ? 1 : 3], players[3]);
+        players[2].PlayerState.StateChanged += (_, e) =>
+        {
+            if (e.Current == PlayerState.Disconnected)
+            {
+                System.Threading.Thread.Sleep(100);
+            }
+        };
+        await actions.HandleDuelRequestAsync(first, second).ConfigureAwait(false);
+        var room = first.DuelRoom!;
+        await actions.HandleDuelResponseAsync(second, first, true).ConfigureAwait(false);
+        await ArriveAsync(first).ConfigureAwait(false);
+        await ArriveAsync(second).ConfigureAwait(false);
+        if (hasBegun)
+        {
+            for (var i = 0; i < 20 && room.State != DuelState.DuelStarted; i++)
+            {
+                await this.PassAsync(1000).ConfigureAwait(false);
+            }
+
+            Assert.That(room.State, Is.EqualTo(DuelState.DuelStarted));
+            await actions.HandleDuelChannelJoinRequestAsync(last, 0).ConfigureAwait(false);
+            await ArriveAsync(last).ConfigureAwait(false);
+        }
+
+        var stored = new[] { first, second, last }.Select(x => x.SelectedCharacter!).ToList();
+        await this.Game.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        Assert.That(stored.Select(x => (x.CurrentMap?.Number, x.PositionX, x.PositionY)), Is.All.EqualTo(((short?)0, (byte)20, (byte)20)));
+
+        async Task ArriveAsync(Player player)
+        {
+            for (var i = 0; i < 200 && player.CurrentMap?.Definition != this.World.SecondMap.Definition; i++)
+            {
+                await Task.Delay(5).ConfigureAwait(false);
+                await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            }
+
+            Assert.That(player.CurrentMap?.Definition, Is.EqualTo(this.World.SecondMap.Definition));
+        }
     }
 
     /// <summary>Who is dead at the end of the game is stored where it would have returned, even if nobody was on this map yet.</summary>
