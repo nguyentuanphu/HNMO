@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -32,6 +33,17 @@ public sealed class MaintenanceToolsOperations(
     TimeProvider timeProvider,
     ISharedPersistenceContextProvider? sharedPersistence = null)
 {
+    /// <summary>
+    /// Gets a value indicating whether the three tools work. They are switched off: on a real database they get the
+    /// accounts without characters and items, so real players look like empty accounts.
+    /// </summary>
+    public bool IsAvailable { get; init; }
+
+    /// <summary>Gets the sentence which says why the tools are switched off.</summary>
+    public static string UnavailableReason => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+        ? "Ba công cụ này đang tạm tắt vì chúng chưa đọc đúng nhân vật và vật phẩm của người chơi; một bản cập nhật sau sẽ bật lại."
+        : "These three tools are switched off for now, because they don't read the players' characters and items correctly yet; a later update brings them back.";
+
     private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
     /// <summary>Dry-run scan for inactive (and optionally empty) player accounts.</summary>
     /// <param name="minInactiveDays">Minimum days since registration.</param>
@@ -45,6 +57,7 @@ public sealed class MaintenanceToolsOperations(
         CancellationToken cancellationToken)
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        this.EnsureAvailable();
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
@@ -77,6 +90,7 @@ public sealed class MaintenanceToolsOperations(
             new { minInactiveDays, emptyOnly },
             async _ =>
             {
+                this.EnsureAvailable();
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 var shared = this.SharedPersistence;
                 using var context = shared.CreateNewPlayerContext(config);
@@ -133,6 +147,7 @@ public sealed class MaintenanceToolsOperations(
         CancellationToken cancellationToken)
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        this.EnsureAvailable();
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
@@ -164,6 +179,7 @@ public sealed class MaintenanceToolsOperations(
             new { action = "remove_extra_copies" },
             async _ =>
             {
+                this.EnsureAvailable();
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 var shared = this.SharedPersistence;
                 using var context = shared.CreateNewPlayerContext(config);
@@ -198,6 +214,7 @@ public sealed class MaintenanceToolsOperations(
         CancellationToken cancellationToken)
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        this.EnsureAvailable();
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
@@ -220,6 +237,7 @@ public sealed class MaintenanceToolsOperations(
             new { action = "clamp_character_experience" },
             async _ =>
             {
+                this.EnsureAvailable();
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 var shared = this.SharedPersistence;
                 using var context = shared.CreateNewPlayerContext(config);
@@ -239,6 +257,14 @@ public sealed class MaintenanceToolsOperations(
                 return matches.Count;
             },
             cancellationToken);
+
+    private void EnsureAvailable()
+    {
+        if (!this.IsAvailable)
+        {
+            throw new AdminOperationException(UnavailableReason, AdminOperationErrorKind.InvalidInput);
+        }
+    }
 
     private static async ValueTask<List<Account>> LoadAllAccountsAsync(IPlayerContext context, CancellationToken cancellationToken)
     {

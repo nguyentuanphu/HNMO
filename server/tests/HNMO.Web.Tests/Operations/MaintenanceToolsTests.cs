@@ -94,7 +94,7 @@ public sealed class MaintenanceToolsTests
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._config);
         this._audit = new InMemoryAdminAuditRepository();
         var executor = AdminOperationTestServices.CreateExecutor(audit: this._audit);
-        this._ops = new MaintenanceToolsOperations(this._provider, source.Object, executor, new FixedTimeProvider(this._now));
+        this._ops = new MaintenanceToolsOperations(this._provider, source.Object, executor, new FixedTimeProvider(this._now)) { IsAvailable = true };
     }
 
     /// <summary>Verifies inactive empty account preview, audited purge, and retention of populated/recent accounts.</summary>
@@ -148,6 +148,75 @@ public sealed class MaintenanceToolsTests
 
         var after = await this._ops.PreviewExperienceIssuesAsync(default).ConfigureAwait(false);
         Assert.That(after, Is.Empty);
+    }
+
+    /// <summary>The server refuses the tools too, not only the page, and changes nothing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ServerRefusesTheSwitchedOffToolsAsync()
+    {
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._config);
+        var tools = new MaintenanceToolsOperations(this._provider, source.Object, AdminOperationTestServices.CreateExecutor(audit: this._audit), new FixedTimeProvider(this._now));
+
+        Assert.That(async () => await tools.PreviewInactiveAccountsAsync(90, true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await tools.PurgeInactiveAccountsAsync(90, true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await tools.PreviewDuplicateItemIdsAsync(default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await tools.RemoveDuplicateItemsAsync(default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await tools.PreviewExperienceIssuesAsync(default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await tools.FixExperienceIssuesAsync(default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+
+        // The working instance still finds everything.
+        Assert.That(await this._ops.PreviewInactiveAccountsAsync(90, true, default).ConfigureAwait(false), Has.Count.EqualTo(1));
+        Assert.That(await this._ops.PreviewDuplicateItemIdsAsync(default).ConfigureAwait(false), Has.Count.EqualTo(2));
+        Assert.That(await this._ops.PreviewExperienceIssuesAsync(default).ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>A note which the clean-up wrote earlier never deletes an account, also when it was banned later for another reason.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OldNoteOfTheCleanUpNeverDeletesAsync()
+    {
+        string[] logins = ["alice", "emptyold"];
+        try
+        {
+            using (var context = this._provider.CreateNewPlayerContext(this._config))
+            {
+                foreach (var login in logins)
+                {
+                    (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.State = AccountState.Banned;
+                    AccountDeletionStore.Upsert(new AccountDeletionStore.DeletedAccountRecord
+                    {
+                        LoginName = login,
+                        DeletedAtUtc = DateTime.UtcNow.AddDays(-31),
+                        PurgeAfterUtc = DateTime.UtcNow.AddDays(-1),
+                        DeletedBy = login == "alice" ? "maintenance" : "admin",
+                    });
+                }
+
+                await context.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._config);
+            var loginServer = new Mock<ILoginServer>();
+            loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+            var writer = new AccountWriteOperations(this._provider, source.Object, loginServer.Object, AdminOperationTestServices.CreateExecutor());
+
+            Assert.That(async () => await writer.PermanentlyDeleteAccountAsync("alice", default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+            await writer.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(false);
+
+            using var check = this._provider.CreateNewPlayerContext(this._config);
+            Assert.That(await check.GetAccountByLoginNameAsync("alice").ConfigureAwait(false), Is.Not.Null);
+            Assert.That(await check.GetAccountByLoginNameAsync("emptyold").ConfigureAwait(false), Is.Null, "A deletion by the host still works.");
+        }
+        finally
+        {
+            foreach (var login in logins)
+            {
+                AccountDeletionStore.Remove(login);
+            }
+        }
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider

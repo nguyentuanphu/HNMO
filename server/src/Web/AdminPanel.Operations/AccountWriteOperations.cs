@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Nodes;
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -387,6 +388,15 @@ public sealed class AccountWriteOperations(
                         throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
                     }
 
+                    if (IsNoteOfTheCleanUp(record))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{record.LoginName}' do công cụ dọn dẹp đánh dấu xóa và có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục tài khoản."
+                                : $"Account '{record.LoginName}' was marked by the clean-up of inactive accounts and may still own characters, so it was not deleted. Restore the account.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
@@ -426,7 +436,7 @@ public sealed class AccountWriteOperations(
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
                     if (account is not null)
                     {
-                        if (account.State != AccountState.Banned)
+                        if (account.State != AccountState.Banned || IsNoteOfTheCleanUp(record))
                         {
                             continue;
                         }
@@ -451,6 +461,13 @@ public sealed class AccountWriteOperations(
                 return AdminReadResult.From(new { purged });
             },
             cancellationToken);
+
+    /// <summary>
+    /// Whether the clean-up of inactive accounts wrote this note. It took real players for empty accounts, so its notes
+    /// must never lead to the final deletion.
+    /// </summary>
+    private static bool IsNoteOfTheCleanUp(AccountDeletionStore.DeletedAccountRecord record)
+        => string.Equals(record.DeletedBy, "maintenance", StringComparison.Ordinal);
 
     private static void EnsurePurgeAllowedInCurrentTopology()
     {
