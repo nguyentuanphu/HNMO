@@ -378,7 +378,7 @@ internal class WorldViewTests : ViewTestBase
             Assert.That(await ReadAsync().ConfigureAwait(false), Is.EqualTo((string[])["12", "12"]));
             first.GuildStatus = new(3, GuildPosition.NormalMember);
             second.ShopStorage!.StoreOpen = true;
-            Assert.That(await ReadAsync().ConfigureAwait(false), Is.EqualTo(version == Classic ? ["12", "12", "guild First True"] : (string[])["12", "12", "shops Second", "guild First True"]));
+            Assert.That(await ReadAsync().ConfigureAwait(false), Is.EqualTo(version == Classic ? ["12", "12", "65"] : (string[])["12", "12", "shops Second", "65"]));
         }
 
         async Task<IEnumerable<string>> ReadAsync()

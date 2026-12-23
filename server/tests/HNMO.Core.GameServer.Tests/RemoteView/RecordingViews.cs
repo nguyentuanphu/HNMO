@@ -10,7 +10,6 @@ using System.Text;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
-using HNMO.GameLogic.Views.Guild;
 using HNMO.GameLogic.Views.PlayerShop;
 using HNMO.GameLogic.Views.World;
 using HNMO.GameServer.RemoteView;
@@ -21,7 +20,7 @@ using HNMO.Network;
 [PlugIn]
 [Guid("B0C8C2B0-0F2E-4B65-93B5-5A6A4B7E0C11")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
-public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn, IAssignPlayersToGuildPlugIn
+public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn
 {
     private const byte Mark = 0xFF;
 
@@ -35,12 +34,6 @@ public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn, IA
 
     /// <inheritdoc />
     public ValueTask ShowShopsOfPlayersAsync(ICollection<Player> playersWithShop) => this.WriteAsync($"shops {Names(playersWithShop)}");
-
-    /// <inheritdoc />
-    public ValueTask AssignPlayerToGuildAsync(Player guildPlayer, bool appearsNew) => throw new NotSupportedException();
-
-    /// <inheritdoc />
-    public ValueTask AssignPlayersToGuildAsync(ICollection<Player> guildPlayers, bool appearsNew) => this.WriteAsync($"guild {Names(guildPlayers)} {appearsNew}");
 
     private static string Names(IEnumerable<Player> players) => string.Join(',', players.Select(x => x.Name));
 
