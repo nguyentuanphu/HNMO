@@ -45,12 +45,19 @@ const std::vector<S9Window>& Windows()
         {"empire_guardian_enter", {"#frame_corner_close", ".entry-btn"}},
         {"duel_watch", {"#frame_corner_close", ".watch-btn"}},
         {"gold_bowman", {"#frame_corner_close", ".entry-btn"}},
-        {"gateman", {"#btn_exit", "#restriction", "#checkbox", "#check_mark", "#fee_back", ".fee-btn", "#btn_confirm", "#btn_enter"}},        {"muun_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
+        {"gateman", {"#btn_exit", "#restriction", "#checkbox", "#check_mark", "#fee_back", ".fee-btn", "#btn_confirm", "#btn_enter"}},
+        {"muun_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
         {"pentagram_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
         {"gremory_case", {"#btn_exit", ".s9-row", ".s9-btn"}},
         {"event_inventory", {"#btn_exit", ".s9-btn"}},
         {"matching_window", {"#btn_exit", ".s9-list .s9-row", ".s9-btn", ".s9-input"}},
         {"store_search", {"#btn_exit", ".s9-btn"}},
+        {"option_window", {".opt-close", ".opt-nav-item", ".opt-toggle", ".opt-slider", ".opt-slider-thumb",
+                           ".option-dropdown-value", ".option-dropdown-list", ".opt-tuning-reset"}},
+        {"mu_helper_config", {"#btn_exit", "#btn_helper_toggle", ".hnmo-preset", ".mhc-sec-head", ".checkbox-box", ".mh-slot",
+                              ".mhc-mini-chip", ".hnmo-num", ".hnmo-btn", ".mh-btn-plus", ".mh-btn-minus", "#btn_save", "#btn_init"}},
+        {"friend_shell", {"#btn_close", "#btn_minimize", "#tabs .btn", "#reject .check", ".headers", ".row .check",
+                          ".row .read_state", ".actions .btn"}},
     };
     return windows;
 }
@@ -136,6 +143,8 @@ void CheckNothingSelfDrawn(Rml::Element& element)
         return;
     CAPTURE(element.GetAddress());
     CHECK(PropertyText(element, "decorator").find("gradient") == std::string::npos);
+    const Rml::Property* shadow = element.GetProperty("box-shadow");
+    CHECK((shadow == nullptr || shadow->ToString().empty() || shadow->ToString() == "none"));
     const auto& style = element.GetComputedValues();
     CHECK(style.border_top_width() + style.border_right_width() + style.border_bottom_width() +
               style.border_left_width() ==
@@ -155,7 +164,8 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
     {
         CAPTURE(std::string(window.document));
         Rml::ElementDocument* document = LoadWindow(fixture, window.document);
-        Rml::Element* frame = document->QuerySelector(".s9-frame");
+        // The friends window is one of the shells whose frame is the document itself.
+        Rml::Element* frame = document->IsClassSet("s9-frame") ? document : document->QuerySelector(".s9-frame");
         REQUIRE(frame != nullptr);
         CheckNothingSelfDrawn(*document);
 
@@ -176,8 +186,11 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
                 const Rml::Vector2f at = part->GetAbsoluteOffset(Rml::BoxArea::Border) - corner;
                 const Rml::Vector2f extent = part->GetBox().GetSize(Rml::BoxArea::Border);
                 CHECK(at.x >= -0.5f);
-                CHECK(at.y >= -0.5f);
                 CHECK(at.x + extent.x <= size.x + 0.5f);
+                // A list that scrolls clips what is above and below it.
+                if (part->Closest(".scroll-pane") != nullptr)
+                    continue;
+                CHECK(at.y >= -0.5f);
                 CHECK(at.y + extent.y <= size.y + 0.5f);
             }
         }

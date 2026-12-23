@@ -2,7 +2,7 @@
 
 This list names every window of the desktop client that still draws something of our own instead of the game's own
 picture. Fixed so far: the Season 9 character screen (section 1) and the HNMO
-windows (sections 2a and 2b) and 22 of the 25 windows in section 3.
+windows (sections 2a and 2b) and the 25 windows of section 3.
 
 **How the pictures were made.** The desktop client was not running: it cannot run on the machine this was made on. The
 pictures are drawn from the window's own files (RML and RCSS) and the art files with `client/tools/rml_preview.py`, a
@@ -24,7 +24,7 @@ the program's icon (`client/src/bin/HNMOIcon.png`, `HNMOIcon1024.png`, `icon1.ic
 | --- | --- | --- |
 | HNMO windows whose style sheet did not load (2a): fixed | 18 | only frame and buttons |
 | HNMO windows with our own rows (2b): fixed | 7 | only frame and buttons |
-| Season 9 windows on the right frame, inside ours (3): 22 fixed, 3 left | 25 | yes |
+| Season 9 windows on the right frame, inside ours (3): fixed | 25 | yes |
 | Season 9 windows fully our own (4) | 52 | 51 yes, the rest no picture found |
 | Flat parts in Season 6.3, Arena and Classic (5) | 12 | mostly no: flat in the game too |
 
@@ -231,6 +231,11 @@ Muun pets, Pentagram, Gremory Case, Event bag (cards), Party matching, Search pe
 
 ![](self-drawn-windows-2026-12-24/s9-parts-d.jpg)
 
+Options, Helper settings, Friends, Letters (drawn by the client's own interface engine with made-up contents; the white
+patches under "Before" are gradients that the drawing tool cannot show):
+
+![](self-drawn-windows-2026-12-24/s9-parts-e.jpg)
+
 ### Where the data has no picture, or HNMO differs
 
 - Duel score: Season 9's `Duel` frame is the dialog that asks for a duel; the data has no Season 9 score panel. The window uses
@@ -247,11 +252,12 @@ Muun pets, Pentagram, Gremory Case, Event bag (cards), Party matching, Search pe
 - **Muun, pentagram, party matching, shop search**: S9 shows these as slots, circles or tables. HNMO lists them as rows, so the S9 slots are hidden and the rows stand in S9's boxes with S9's buttons.
 - **Event inventory**: it stood on the event bag's frame, but what it plays is the card game. It now has the card game's frame, its card places and S9's cards. The hand is red, blue or yellow by tinting S9's card pictures. The event bag itself is not on the server yet; the text says so.
 - **Event inventory, all looks**: buttons that are not available now look so. The document set an attribute that no style sheet used.
-### Left
+- **Options**: Season 9's `Option` is one page of 310 x 415. HNMO has five pages, so they scroll in S9's plain window (the one of
+  `SnsWindow`), with S9's buttons, switches and bars.
+- **Helper settings**: HNMO has six sections in one list, S9 three pages. The list scrolls in S9's window; S9's pages are hidden.
+- **Friends and letters**: S9's window has one size, so the full-height button and the corner for resizing are gone in Season 9.
 
-"Not placed" means that nothing inside is put on the frame's own places yet.
-
-Three windows are left; nothing in them is changed yet. How the others were done:
+### How it is done, for the windows of section 4
 
 1. Add the window and its parts to `Windows()` in `client/tests/ui/test_s9_window_parts.cpp` and see it fail.
 2. In `themes/s9/theme.ini`: `[S9Static <window>.rml]` lets the words follow the frame's size, `[S9Hidden]` takes away frame
@@ -259,15 +265,7 @@ Three windows are left; nothing in them is changed yet. How the others were done
 3. In `themes/s9/s9_windows.rcss`: the button's selector goes into the list of its picture size at the top, the rest into a
    block of its own under `.s9w-<window>`. The web game cannot read `s9tex://`, so such pictures stay in this file.
 
-What to know about the three: Options has five tabs in HNMO, but Season 9's `Option` frame is one small page (310 x 415). It is
-also open on the login and character screens, so look at it there too. Helper settings: `MacroMain` has its own three tabs, a
-Save and a Reset button. Friends and letters shares its shell (`window_shell`) with other windows, so check those as well.
-
-| Window | Where the player sees it | Drawn by | Original in the data | Our part |
-| --- | --- | --- | --- | --- |
-| Options | the menu, also on the login and character screens | `themes/modern/option_window.rcss` | yes: Season 9 frame `Option`, not placed | ![](self-drawn-windows-2026-12-24/s9-option-window.jpg) |
-| Helper settings | the helper bar | `themes/modern/mu_helper_config.rcss` | yes: Season 9 frame `MacroMain`, partly placed | ![](self-drawn-windows-2026-12-24/s9-mu-helper-config.jpg) |
-| Friends and letters | the F key | `themes/modern/friend_shell.rcss` | yes: Season 9 frame `SnsWindow`, partly placed | ![](self-drawn-windows-2026-12-24/s9-friend-shell.jpg) |
+**Not tried yet:** these windows in the running desktop client, and Options on the login and character screens.
 
 ## 4. Season 9: fully our own drawing
 

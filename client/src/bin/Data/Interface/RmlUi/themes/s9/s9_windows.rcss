@@ -940,3 +940,232 @@
 .s9w-store_search .s9-list .s9-row { decorator: none; padding: 5px 4px 3px 8px; }
 .s9w-store_search .s9-list .s9-line { width: 156px; }
 .s9w-store_search .s9-list .s9-btn-row { position: absolute; right: 2px; top: 6px; }
+
+/* ---- shared by the options, the helper's settings and the friends: S9's check box, input field and list box ---- */
+.s9w-option_window .opt-toggle,
+.s9w-mu_helper_config .checkbox-box,
+.s9w-friend_shell .check {
+	width: 16px;
+	height: 16px;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	box-shadow: none;
+	transition: none;
+	decorator: image(s9tex://checkbox_0_01.png fill);
+}
+.s9w-option_window .opt-toggle-row:hover .opt-toggle,
+.s9w-mu_helper_config .checkbox-box:hover,
+.s9w-friend_shell .toggle:hover .check { background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_0_02.png fill); }
+.s9w-option_window .opt-toggle.checked,
+.s9w-mu_helper_config .checkbox-box.checked,
+.s9w-friend_shell .checked .check { background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_1_01.png fill); }
+.s9w-option_window .opt-toggle-row:hover .opt-toggle.checked,
+.s9w-mu_helper_config .checkbox-box.checked:hover,
+.s9w-friend_shell .toggle.checked:hover .check { background-color: transparent; border-width: 0px; decorator: image(s9tex://checkbox_1_02.png fill); }
+.s9w-option_window .locked .opt-toggle, .s9w-option_window .locked:hover .opt-toggle,
+.s9w-mu_helper_config .disabled .checkbox-box, .s9w-mu_helper_config .disabled .checkbox-box:hover { decorator: image(s9tex://checkbox_0_04.png fill); }
+.s9w-option_window .locked .opt-toggle.checked, .s9w-option_window .locked:hover .opt-toggle.checked,
+.s9w-mu_helper_config .disabled .checkbox-box.checked, .s9w-mu_helper_config .disabled .checkbox-box.checked:hover { decorator: image(s9tex://checkbox_1_04.png fill); }
+
+/* ---- the helper's settings: HNMO's six sections scroll in the box of S9's three pages (whose tabs have no use) ---- */
+.s9w-mu_helper_config #mhc_main { left: 24px; top: 84px; width: 280px; height: 540px; }
+.s9w-mu_helper_config .mh-text, .s9w-mu_helper_config #mhc_body .mh-text, .s9w-mu_helper_config #mhc_sticky_top .mh-text { font-size: 12px; line-height: 15px; color: #d8d0c0; }
+.s9w-mu_helper_config #title { color: #ffe0a0; line-height: 17px; }
+.s9w-mu_helper_config #mhc_sticky_top { margin-bottom: 4px; }
+.s9w-mu_helper_config .mhc-chip { flex: 1 1 0; margin-right: 6px; height: 21px; padding: 3px 8px; box-sizing: border-box; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config #mhc_sticky_top .mhc-chip.active { background-color: transparent; border-width: 0px; color: #80e060; }
+.s9w-mu_helper_config #mhc_sticky_top #mhc_tier { color: #ffe0a0; }
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset { flex: 0 0 138px; width: 138px; margin: 0px 1px 2px 1px; }
+.s9w-mu_helper_config .mhc-chip-btn,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset,
+.s9w-mu_helper_config .hnmo-btn {
+	min-height: 28px;
+	padding: 6px 4px;
+	box-sizing: border-box;
+	background-color: transparent;
+	border-width: 0px;
+	border-radius: 0px;
+	text-align: center;
+	decorator: image(s9tex://btn_s01.png fill);
+}
+.s9w-mu_helper_config .mhc-chip-btn { flex: 0 0 auto; min-width: 104px; }
+.s9w-mu_helper_config .mhc-chip-btn:hover,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset:hover,
+.s9w-mu_helper_config .hnmo-btn:hover { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-mu_helper_config .mhc-chip-btn:active,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset:active,
+.s9w-mu_helper_config .hnmo-btn:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-mu_helper_config .mhc-chip-btn.active,
+.s9w-mu_helper_config .mhc-preset-strip .hnmo-preset.active { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-mu_helper_config .mhc-chip-btn .mh-text, .s9w-mu_helper_config .hnmo-preset .mh-text, .s9w-mu_helper_config #mhc_body .hnmo-btn .mh-text { color: #d8c8a0; }
+.s9w-mu_helper_config .active .mh-text, .s9w-mu_helper_config .hnmo-preset.active .mh-text { color: #ffffff; }
+.s9w-mu_helper_config .hnmo-preset.disabled, .s9w-mu_helper_config .hnmo-preset.disabled:hover, .s9w-mu_helper_config .hnmo-preset.disabled:active,
+.s9w-mu_helper_config .hnmo-btn.disabled, .s9w-mu_helper_config .hnmo-btn.disabled:hover, .s9w-mu_helper_config .hnmo-btn.disabled:active { opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
+.s9w-mu_helper_config #mhc_main .disabled .mh-text { color: #706858; }
+.s9w-mu_helper_config .hnmo-row.disabled { opacity: 1; }
+.s9w-mu_helper_config #mhc_body { margin: 0px 0px 12px 0px; }
+.s9w-mu_helper_config .mhc-sec, .s9w-mu_helper_config .mh-box .b-fill { background-color: transparent; border-width: 0px; box-shadow: none; decorator: none; }
+.s9w-mu_helper_config .mhc-sec-head { height: 26px; padding: 5px 8px 0px 24px; box-sizing: border-box; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox_l01.png fill); }
+.s9w-mu_helper_config .mhc-sec-head:hover { decorator: image(s9tex://btn_ssbox_l02.png fill); }
+.s9w-mu_helper_config .mhc-sec-head:active { decorator: image(s9tex://btn_ssbox_l03.png fill); }
+.s9w-mu_helper_config #mhc_body .mhc-sec-head .mh-text { color: #ffe0a0; }
+.s9w-mu_helper_config #mhc_body .hnmo-hint { color: #a89f8c; font-size: 11px; line-height: 14px; }
+.s9w-mu_helper_config .mh-slot, .s9w-mu_helper_config .mh-slot:hover { width: 30px; height: 40px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://macro_skillslot.png fill); }
+.s9w-mu_helper_config .mh-slot-icon { left: 5px; top: 6px; }
+.s9w-mu_helper_config .mhc-mini-chip { min-height: 20px; padding: 2px 8px; box-sizing: border-box; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox04.png fill); }
+.s9w-mu_helper_config .mhc-mini-chip:hover { decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-mu_helper_config .mhc-mini-chip.active { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_ssbox02.png fill); }
+.s9w-mu_helper_config #mhc_body .mhc-mini-chip .mh-text { font-size: 11px; }
+.s9w-mu_helper_config .hnmo-num { width: 44px; height: 20px; padding: 2px 5px; box-sizing: border-box; font-size: 12px; line-height: 16px; color: #ffffff; background-color: transparent; border-width: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config .mhc-string { height: 20px; }
+.s9w-mu_helper_config .mhc-number .mh-number-plate, .s9w-mu_helper_config .mhc-string .mh-string-plate { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-mu_helper_config .mhc-number { width: 30px; height: 20px; }
+.s9w-mu_helper_config .mhc-number .mh-field, .s9w-mu_helper_config .mhc-string .mh-field { padding: 2px 5px; font-size: 12px; line-height: 16px; color: #ffffff; background-color: transparent; border-width: 0px; }
+.s9w-mu_helper_config .mh-btn-plus, .s9w-mu_helper_config .mh-btn-minus { width: 20px; height: 20px; line-height: 19px; color: #ffe0a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://macro_huntbtn01.png fill); }
+.s9w-mu_helper_config .mh-btn-plus:active, .s9w-mu_helper_config .mh-btn-minus:active { decorator: image(s9tex://macro_huntbtn02.png fill); }
+.s9w-mu_helper_config .mhc-btn .mh-btn-setting, .s9w-mu_helper_config .mhc-btn .mh-btn-igs { background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-mu_helper_config .mhc-btn .mh-btn-setting:hover, .s9w-mu_helper_config .mhc-btn .mh-btn-igs:hover { background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-mu_helper_config .mhc-btn .mh-btn-setting:active, .s9w-mu_helper_config .mhc-btn .mh-btn-igs:active { background-color: transparent; decorator: image(s9tex://btn_s03.png fill); }
+.s9w-mu_helper_config .mhc-btn { min-width: 70px; min-height: 28px; }
+.s9w-mu_helper_config .mhc-btn .mh-btn-label { padding: 0px 8px; }
+.s9w-mu_helper_config #box_o_list { min-height: 90px; padding: 4px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-mu_helper_config #extra_list { height: 76px; }
+.s9w-mu_helper_config .mh-extra-row { font-size: 12px; line-height: 16px; color: #d8d0c0; background-color: transparent; }
+.s9w-mu_helper_config .mh-extra-row:hover, .s9w-mu_helper_config .mh-extra-row.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-mu_helper_config .hnmo-stat-row { background-color: transparent; }
+.s9w-mu_helper_config .hnmo-divider { height: 2px; background-color: transparent; decorator: image(s9tex://macro_bgboxbar.png fill); }
+.s9w-mu_helper_config #mhc_footer { justify-content: center; margin: 6px 0px 0px 0px; }
+.s9w-mu_helper_config #mhc_footer .mhc-btn { flex: 0 0 95px; width: 95px; height: 35px; }
+.s9w-mu_helper_config #mhc_footer .mh-btn-igs { decorator: image(s9tex://btn_l01.png fill); }
+.s9w-mu_helper_config #mhc_footer .mh-btn-igs:hover { decorator: image(s9tex://btn_l02.png fill); }
+.s9w-mu_helper_config #mhc_footer .mh-btn-igs:active { decorator: image(s9tex://btn_l03.png fill); }
+.s9w-mu_helper_config #mhc_footer .mh-btn-label { color: #d8c8a0; }
+
+/* ---- the options: on S9's 1024 x 768 screen like the help. S9's own page has seven switches and two bars; HNMO's five
+   pages scroll in its place ---- */
+#panel.fullscreen { left: 50%; top: 50%; width: 1024px; height: 768px; margin-left: -512px; margin-top: -384px; transform-origin: center; transform: scale(calc(var(--ui-scale) * 0.625)); pointer-events: none; background-color: transparent; backdrop-filter: none; decorator: none; }
+.s9w-option_window.opt-shell { display: block; left: 348px; right: auto; top: 50px; bottom: auto; pointer-events: auto; }
+.s9w-option_window .opt-header, .s9w-option_window .opt-body { position: static; display: block; border-width: 0px; margin: 0px; }
+.s9w-option_window .opt-title { padding: 0px; border-width: 0px; font-size: 14px; line-height: 17px; letter-spacing: 0px; text-transform: none; text-align: center; color: #ffe0a0; }
+.s9w-option_window .opt-close-bar { display: none; }
+.s9w-option_window .opt-close, .s9w-option_window .opt-close:hover { background-color: transparent; border-radius: 0px; }
+.s9w-option_window .opt-nav { position: absolute; left: 22px; top: 84px; width: 284px; margin: 0px; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.s9w-option_window .opt-nav-item, .s9w-option_window .opt-nav-item:active { flex: 0 0 94px; width: 94px; height: 30px; margin: 0px; padding: 0px; box-sizing: border-box; line-height: 30px; text-align: center; font-size: 12px; letter-spacing: 0px; text-transform: none; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-option_window .opt-nav-item:hover { color: #ffffff; background-color: transparent; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-option_window .opt-nav-item:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-option_window .opt-nav-item.active-tab { color: #ffffff; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-option_window .opt-pane { position: absolute; left: 22px; top: 150px; width: 284px; height: 420px; background-color: transparent; backdrop-filter: none; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: none; }
+.s9w-option_window .opt-scroll { padding: 0px 0px 0px 4px; }
+.s9w-option_window .opt-page { max-width: none; }
+.s9w-option_window .opt-page-title { display: none; }
+.s9w-option_window .opt-section { margin: 10px 0px 2px 0px; font-size: 12px; letter-spacing: 0px; color: #ffe0a0; }
+.s9w-option_window .opt-row { min-height: 28px; height: auto; padding: 3px 4px; box-sizing: border-box; border-width: 0px; }
+.s9w-option_window .opt-row:hover { background-color: transparent; }
+.s9w-option_window .opt-row:hover .opt-label { color: #ffe0a0; }
+.s9w-option_window .opt-label { margin-right: 8px; white-space: normal; font-size: 12px; line-height: 15px; color: #d8d0c0; }
+.s9w-option_window .opt-sub-row .opt-label { padding-left: 12px; }
+.s9w-option_window .opt-control { width: 130px; max-width: none; }
+.s9w-option_window .opt-toggle-row .opt-control { width: 16px; }
+.s9w-option_window .opt-toggle-knob { display: none; }
+.s9w-option_window .opt-toggle-row.locked, .s9w-option_window .opt-tuning-group-row.locked .opt-toggle { opacity: 1; }
+.s9w-option_window .opt-toggle-row.locked .opt-label { color: #7a756c; }
+/* The bars of S9's volume: the field, its orange fill and the red stone of its scroll bars, lying. */
+.s9w-option_window .opt-slider { height: 10px; background-color: transparent; border-radius: 0px; decorator: image(s9tex://textbg05.png fill); }
+.s9w-option_window .opt-slider .level-gauge-fill { background-color: transparent; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-option_window .opt-slider-thumb { right: -8px; top: -3px; width: 16px; height: 16px; background-color: transparent; border-radius: 0px; box-shadow: none; decorator: image(s9tex://macro_huntbtn01.png fill); }
+.s9w-option_window .opt-slider-step { display: none; }
+.s9w-option_window .opt-slider-hit { left: -8px; right: -8px; top: -8px; bottom: -8px; }
+.s9w-option_window .opt-value { width: 36px; margin-left: 8px; font-size: 12px; color: #ffe0a0; }
+.s9w-option_window .option-dropdown { height: 22px; }
+.s9w-option_window .option-dropdown-value, .s9w-option_window .option-dropdown-value:hover, .s9w-option_window .option-dropdown-value.open { height: 22px; line-height: 22px; padding: 0px 22px 0px 7px; font-size: 12px; color: #ffffff; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-option_window .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { right: 2px; top: 2px; width: 18px; height: 18px; border-width: 0px; transform: none; decorator: image(s9tex://btn_downselect01.png fill); }
+.s9w-option_window .option-dropdown-value:hover .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { decorator: image(s9tex://btn_downselect02.png fill); }
+.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
+		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
+		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png); }
+.s9w-option_window .option-opens-up .option-dropdown-list { margin-top: 0px; margin-bottom: 1px; }
+.s9w-option_window .option-dropdown-option { height: 20px; line-height: 20px; padding: 0px 7px; font-size: 12px; color: #d8d0c0; }
+.s9w-option_window .option-dropdown-option:hover, .s9w-option_window .option-dropdown-option.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-option_window .opt-row-tip { left: 4px; width: 236px; padding: 8px; font-size: 11px; line-height: 14px; color: #e8e0d0; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-box(s9tex://tooltip_bg01.png, s9tex://tooltip_bg02.png, s9tex://tooltip_bg03.png,
+		s9tex://tooltip_bg04.png, s9tex://tooltip_bg05.png, s9tex://tooltip_bg06.png,
+		s9tex://tooltip_bg07.png, s9tex://tooltip_bg08.png, s9tex://tooltip_bg09.png); }
+.s9w-option_window .opt-footer { display: none; }
+/* the player's own tuning of a look */
+.s9w-option_window .opt-tuning-chevron, .s9w-option_window .opt-tuning-chevron.expanded { width: 14px; height: 14px; margin: 0px 4px 0px 0px; vertical-align: middle; border-width: 0px; transform: none; decorator: image(s9tex://btn_rightselect01.png fill); }
+.s9w-option_window .opt-tuning-chevron.expanded { decorator: image(s9tex://btn_downselect01.png fill); }
+.s9w-option_window .opt-tuning-group { padding: 4px 4px 6px 12px; background-color: transparent; border-width: 0px; }
+.s9w-option_window .opt-tuning-row { padding: 4px 0px; border-width: 0px; }
+.s9w-option_window .opt-tuning-head { height: auto; min-height: 18px; flex-wrap: wrap; }
+.s9w-option_window .opt-tuning-label { font-size: 12px; white-space: normal; color: #d8d0c0; }
+.s9w-option_window .opt-tuning-state { margin-left: 6px; font-size: 11px; }
+.s9w-option_window .opt-tuning-value { margin-left: 6px; font-size: 12px; color: #ffe0a0; }
+.s9w-option_window .opt-tuning-reset { margin-left: 6px; min-width: 54px; height: 22px; box-sizing: border-box; padding: 0px 8px; line-height: 22px; text-align: center; font-size: 11px; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-option_window .opt-tuning-reset:hover { color: #ffffff; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-option_window .opt-tuning-reset:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-option_window .opt-tuning-bound { width: 40px; font-size: 11px; }
+.s9w-option_window .opt-tuning-slider { margin: 0px 10px; }
+.s9w-option_window .opt-tuning-hit:focus { border-width: 0px; }
+.s9w-option_window .opt-tuning-hit:focus ~ .opt-slider-thumb { decorator: image(s9tex://macro_huntbtn02.png fill); }
+.s9w-option_window .opt-tuning-more-head { padding: 6px 0px 2px 0px; font-size: 12px; color: #d8c8a0; }
+.s9w-option_window .opt-tuning-all { padding: 6px 4px; border-width: 0px; }
+.s9w-option_window .opt-tuning-reason, .s9w-option_window .opt-tuning-error { padding: 4px 0px; font-size: 11px; line-height: 14px; }
+
+/* ---- friends and letters (F): on S9's plain window, at the S9 windows' size (canvasdp in theme.ini: a unit is
+   0.625 dp). S9's window has one size, so the corner handle and the full-height button go. ---- */
+.s9w-friend_shell { min-width: 204.375dp; max-width: 204.375dp; min-height: 399.375dp; max-height: 399.375dp; font-size: 7.5dp; line-height: 9.375dp; color: #d8d0c0; }
+.s9w-friend_shell .window-shell-content, .s9w-friend_shell .window-shell-content.has-title { left: 0px; right: 0px; top: 0px; bottom: 0px; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: none; }
+.s9w-friend_shell .window-shell-header-rail { left: 7.5dp; right: 7.5dp; top: 17.5dp; height: 28.75dp; background-color: transparent; border-width: 0px; box-shadow: none; decorator: none; }
+.s9w-friend_shell .modern-joint, .s9w-friend_shell .modern-header-accent { display: none; }
+.s9w-friend_shell .modern-header-text { left: 0px; right: auto; width: 189.375dp; top: 10dp; margin: 0px; padding: 0px; text-align: center; }
+.s9w-friend_shell .modern-header-title { display: block; position: static; transform: none; margin: 0px; padding: 0px; font-size: 7.5dp; line-height: 10.625dp; letter-spacing: 0px; text-transform: none; text-align: center; font-weight: bold; color: #ffe0a0; font-effect: none; }
+.s9w-friend_shell #window_controls { position: static; }
+.s9w-friend_shell #btn_maximize, .s9w-friend_shell #resize { display: none; }
+.s9w-friend_shell #window_controls #btn_close, .s9w-friend_shell #window_controls #btn_close:hover { margin: 0px; background-color: transparent; border-width: 0px; }
+.s9w-friend_shell #window_controls #btn_close:before { content: ""; }
+.s9w-friend_shell #window_controls #btn_minimize, .s9w-friend_shell #window_controls #btn_minimize:hover { position: absolute; left: 157.5dp; top: 26.875dp; width: 11.25dp; height: 11.25dp; margin: 0px; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_downselect01.png fill); }
+.s9w-friend_shell #window_controls #btn_minimize:hover { decorator: image(s9tex://btn_downselect02.png fill); }
+.s9w-friend_shell #window_controls #btn_minimize:active { decorator: image(s9tex://btn_downselect03.png fill); }
+.s9w-friend_shell #btn_minimize:before { content: ""; }
+.s9w-friend_shell #tabs { left: 13.75dp; right: auto; top: 53.75dp; width: 177.5dp; }
+.s9w-friend_shell .btn, .s9w-friend_shell #tabs .btn { width: 58.75dp; height: 18.75dp; margin: 0px; padding: 0px 2.5dp; line-height: 18.75dp; font-size: 7.5dp; color: #d8c8a0; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-friend_shell .btn:hover, .s9w-friend_shell #tabs .btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-friend_shell .btn:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-friend_shell #tabs .btn.selected { color: #ffffff; border-width: 0px; decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-friend_shell #reject { left: 16.25dp; right: auto; top: 76.25dp; height: 12.5dp; line-height: 12.5dp; font-size: 7.5dp; color: #d8d0c0; background-color: transparent; border-width: 0px; }
+.s9w-friend_shell .check, .s9w-friend_shell .row .check { width: 10dp; height: 10dp; margin: 0.625dp 3.75dp 0px 0px; vertical-align: top; }
+.s9w-friend_shell .page { left: 13.75dp; right: auto; top: 92.5dp; bottom: auto; width: 177.5dp; height: 293.75dp; }
+.s9w-friend_shell .headers { height: 12.5dp; line-height: 12.5dp; background-color: transparent; border-width: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+.s9w-friend_shell .headers button { height: 12.5dp; line-height: 12.5dp; padding: 0px 3.125dp; font-size: 6.875dp; color: #d8c8a0; background-color: transparent; border-width: 0px; }
+.s9w-friend_shell .headers button:hover, .s9w-friend_shell .headers .sorted { color: #ffe0a0; }
+.s9w-friend_shell .scroll-pane { top: 15dp; bottom: auto; height: 251.25dp; padding: 2.5dp 0px; box-sizing: border-box; background-color: transparent; border-width: 0px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-friend_shell .row { height: 12.5dp; line-height: 12.5dp; padding: 0px 3.125dp; font-size: 7.5dp; background-color: transparent; }
+.s9w-friend_shell .row:hover, .s9w-friend_shell .row.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
+.s9w-friend_shell .row.unread { color: #ffffff; }
+.s9w-friend_shell .mail_columns .check_column { width: 15dp; height: 12.5dp; padding: 0px; margin: 0px; }
+.s9w-friend_shell .headers .check_column { margin-left: 3.125dp; }
+.s9w-friend_shell .mail_columns .sender, .s9w-friend_shell .mail_columns .date, .s9w-friend_shell .mail_columns .subject { padding: 0px 1.875dp 0px 0px; box-sizing: border-box; }
+.s9w-friend_shell .friend_columns .name { width: 100dp; }
+.s9w-friend_shell .friend_columns .server { width: 56.25dp; }
+.s9w-friend_shell .mail_columns .sender { width: 41.25dp; }
+.s9w-friend_shell .mail_columns .date { width: 41.25dp; font-size: 6.875dp; }
+.s9w-friend_shell .mail_columns .subject { width: 48.75dp; }
+.s9w-friend_shell .headers .read_state { width: 23.75dp; padding: 0px; }
+.s9w-friend_shell .row .read_state { width: 8.75dp; height: 8.75dp; margin: 1.875dp 0px 0px 3.75dp; background-color: transparent; border-radius: 0px; decorator: image(s9tex://checkbox_0_01.png fill); }
+.s9w-friend_shell .row .read_state.read { background-color: transparent; decorator: image(s9tex://checkbox_1_01.png fill); }
+.s9w-friend_shell .actions { bottom: 0px; height: 22.5dp; text-align: center; }
+.s9w-friend_shell .actions .btn { width: 44.375dp; padding: 0px; font-size: 6.562dp; letter-spacing: 0px; }
+.s9w-friend_shell .actions .btn.wide { width: 87.5dp; }
+.s9w-friend_shell scrollbarvertical { width: 13.75dp; margin: 0px; pointer-events: auto; }
+.s9w-friend_shell scrollbarvertical slidertrack { margin-left: 2.188dp; width: 9.375dp; background-color: transparent; decorator: image(s9tex://scroll_bg02.png fill); }
+.s9w-friend_shell scrollbarvertical sliderbar { margin-left: 1.875dp; width: 10dp; min-height: 25.625dp; max-height: 25.625dp; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: image(s9tex://scroll01.png fill); }
+.s9w-friend_shell scrollbarvertical sliderbar:hover { background-color: transparent; decorator: image(s9tex://scroll02.png fill); }
+.s9w-friend_shell scrollbarvertical sliderbar:active { background-color: transparent; decorator: image(s9tex://scroll03.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowdec { width: 13.75dp; height: 8.75dp; decorator: image(s9tex://scroll_btn01.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowdec:hover { decorator: image(s9tex://scroll_btn02.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowinc { width: 13.75dp; height: 8.75dp; decorator: image(s9tex://scroll_btn05.png fill); }
+.s9w-friend_shell scrollbarvertical sliderarrowinc:hover { decorator: image(s9tex://scroll_btn06.png fill); }

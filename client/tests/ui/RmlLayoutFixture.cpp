@@ -62,8 +62,13 @@ const std::set<std::string>& SeasonNineFiles()
         std::set<std::string> found;
         std::istringstream same(ReadFile(bin / "Data_S9.same-as-Data.txt"));
         for (std::string line; std::getline(same, line);)
+        {
+            // A Windows checkout ends the lines with \r\n.
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
             if (!line.empty() && line.front() != '#')
                 found.insert(Lower(line));
+        }
         for (const auto& entry : std::filesystem::recursive_directory_iterator(bin / "Data_S9"))
             if (entry.is_regular_file())
                 found.insert(Lower(entry.path().lexically_relative(bin / "Data_S9").generic_string()));

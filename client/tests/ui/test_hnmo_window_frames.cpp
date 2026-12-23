@@ -99,6 +99,17 @@ void CheckScrollbar(Rml::ElementDocument& document, UI::Tests::RmlLayoutFixture&
     CHECK(parts == 4);
 }
 
+// By hand: a long comment is too deep for the regular expressions of the Windows compiler.
+std::string WithoutComments(std::string text)
+{
+    for (size_t start = text.find("/*"); start != std::string::npos; start = text.find("/*", start))
+    {
+        const size_t end = text.find("*/", start + 2);
+        text.replace(start, end == std::string::npos ? std::string::npos : end + 2 - start, " ");
+    }
+    return text;
+}
+
 std::string Body(const std::filesystem::path& path)
 {
     const std::string text = UI::Tests::ReadFile(path);
@@ -112,7 +123,6 @@ TEST_CASE("no interface sheet uses an at-rule RmlUi rejects [ui][styling][data]"
 {
     // StyleSheetParser.cpp's own list; anything else is reported, and the rules after it are lost with it.
     const std::set<std::string> known = {"keyframes", "decorator", "spritesheet", "media", "font-face"};
-    const std::regex comment(R"(/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)");
     const std::regex atRule(R"((?:^|[\s};])@([\w-]+))");
     int sheets = 0;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(RmlRoot()))
@@ -121,7 +131,7 @@ TEST_CASE("no interface sheet uses an at-rule RmlUi rejects [ui][styling][data]"
             continue;
         ++sheets;
         CAPTURE(entry.path().lexically_relative(RmlRoot()).generic_string());
-        const std::string text = std::regex_replace(UI::Tests::ReadFile(entry.path()), comment, " ");
+        const std::string text = WithoutComments(UI::Tests::ReadFile(entry.path()));
         for (auto it = std::sregex_iterator(text.begin(), text.end(), atRule); it != std::sregex_iterator(); ++it)
             CHECK_MESSAGE(known.count((*it)[1].str()) == 1, (*it)[1].str());
     }

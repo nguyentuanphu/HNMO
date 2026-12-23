@@ -27,7 +27,7 @@
 .mhc-sec-body > * + * { margin-top: 2px; }
 
 #mhc_body .mh-box { position: relative; left: auto; top: auto; width: auto; display: block; pointer-events: none; }
-.mhc-content { position: relative; padding: 4px 6px 5px 6px; }
+.mhc-content { display: block; position: relative; padding: 4px 6px 5px 6px; }
 .mhc-content > * + * { margin-top: 3px; }
 
 #mhc_body .mh-text {
