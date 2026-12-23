@@ -22,6 +22,9 @@ public interface IGameServerContext : IGameContext
     /// <summary>Gets what knows the friends.</summary>
     IFriendServer FriendServer { get; }
 
+    /// <summary>Gets what tells the other servers about events.</summary>
+    IEventPublisher EventPublisher { get; }
+
     /// <summary>Gets the settings of the server.</summary>
     GameServerConfiguration ServerConfiguration { get; }
 

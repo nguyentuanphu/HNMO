@@ -25,6 +25,10 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
     public ValueTask<bool> CanSaveLetterAsync(LetterHeader letter, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
 
     /// <inheritdoc />
+    public async ValueTask<int> GetLetterCountAsync(string receiverName, CancellationToken cancellationToken = default)
+        => (await this.GetAsync<LetterHeader>(cancellationToken).ConfigureAwait(false)).Count(x => x.ReceiverName == receiverName);
+
+    /// <inheritdoc />
     public async ValueTask<LetterBody?> GetLetterBodyByHeaderIdAsync(Guid headerId, CancellationToken cancellationToken = default)
         => (await this.GetAsync<LetterBody>(cancellationToken).ConfigureAwait(false)).FirstOrDefault(x => x.Header?.Id == headerId);
 

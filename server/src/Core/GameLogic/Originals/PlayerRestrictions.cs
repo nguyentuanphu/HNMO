@@ -24,7 +24,10 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
         {
             showFailure?.Invoke();
             var culture = PlayerMessage.Culture ?? CultureInfo.CurrentUICulture;
-            player.ShowMessage(culture.TwoLetterISOLanguageName == "vi" ? "Không thể làm việc này trong Đấu trường." : "This isn't possible in the Arena.");
+            var isVietnamese = culture.TwoLetterISOLanguageName == "vi";
+            player.ShowMessage(action == RestrictedAction.Command
+                ? isVietnamese ? "Trong Đấu trường không thể dùng lệnh chat: mọi người dùng nhân vật đấu trường giống nhau." : "You can't use chat commands in the Arena: everyone plays the same arena characters."
+                : isVietnamese ? "Không thể làm việc này trong Đấu trường." : "This isn't possible in the Arena.");
         }
 
         return new(isRefused);

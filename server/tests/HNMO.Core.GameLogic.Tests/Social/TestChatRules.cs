@@ -1,0 +1,36 @@
+// <copyright file="TestChatRules.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Social;
+
+using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+
+/// <summary>Rules about chatting which log what they are asked.</summary>
+internal sealed class TestChatRules : IChatRules
+{
+    /// <summary>Gets what was asked.</summary>
+    public List<string> Log { get; } = [];
+
+    /// <summary>Gets or sets a value indicating whether the answers are yes.</summary>
+    public bool Answer { get; set; } = true;
+
+    /// <inheritdoc />
+    public ValueTask<bool> IsAllowedAsync(Player sender, string message) => this.Note($"allowed {sender.Name} {message}");
+
+    /// <inheritdoc />
+    public ValueTask<bool> TryWhisperElsewhereAsync(Player sender, string receiverName, string message) => this.Note($"whisper {sender.Name} {receiverName} {message}");
+
+    /// <inheritdoc />
+    public ValueTask<bool> MayUseAsync(Player player, IChatCommandPlugIn command, string message) => this.Note($"use {player.Name} {command.Key} {message}");
+
+    /// <inheritdoc />
+    public void NoteRefusal(Player player, IChatCommandPlugIn command, string message) => this.Log.Add($"refused {player.Name} {command.Key} {message}");
+
+    private ValueTask<bool> Note(string entry)
+    {
+        this.Log.Add(entry);
+        return new(this.Answer);
+    }
+}

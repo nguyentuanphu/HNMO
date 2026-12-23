@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.PlugIns;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ChatCommands;
 
 /// <summary>Tests that the plug-in points have the ids of the contract.</summary>
 [TestFixture]
@@ -20,6 +21,10 @@ internal class PlugInPointIdTests
         [typeof(IAttackableGotKilledPlugIn)] = "89CC1180-8FB4-4194-B895-D1F8D88124F9",
         [typeof(ICharacterLevelUpPlugIn)] = "049D9A94-504B-4BED-9DC9-13793F8AC7E4",
         [typeof(ICharacterMasterLevelUpPlugIn)] = "4F63B5A9-2E4E-4F0F-8A6B-19B7A9E1D4C3",
+        [typeof(IChatMessageReceivedPlugIn)] = "026BF30C-6602-444E-862C-FAE19308E5EA",
+        [typeof(IWhisperMessageReceivedPlugIn)] = "A4BA9FA4-AEDA-49D2-800C-139639C3D901",
+        [typeof(IChatMessageSentPlugIn)] = "2CD21C08-8C0E-4534-A6C4-730FE77A9427",
+        [typeof(IChatCommandPlugIn)] = "6CABB847-AE91-4F2B-9FD2-296990950EA3",
         [typeof(IExperienceCalculationPlugIn)] = "35B0F1F6-EE79-4C0E-9C5C-6A9E0F8DCB70",
         [typeof(IPlayerGainedExperiencePlugIn)] = "D5A0F2F1-3C1E-4E60-9E8B-59A6EF8A0C21",
         [typeof(IMonsterItemDroppedPlugIn)] = "0AA658CC-0716-455E-800F-7275EEAD6752",

@@ -144,6 +144,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public IGuildRules GuildRules { get; set; } = GameLogic.GuildRules.Instance;
 
+    /// <inheritdoc />
+    public IChatRules ChatRules { get; set; } = GameLogic.ChatRules.Instance;
+
     /// <summary>Gets the pairs of hostile guilds.</summary>
     public HashSet<(uint Guild, uint OtherGuild)> Rivals { get; } = [];
 
@@ -164,6 +167,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <inheritdoc />
     public IFriendServer FriendServer => this.Servers.Friends;
+
+    /// <inheritdoc />
+    public IEventPublisher EventPublisher => this.Servers.Events;
 
     /// <inheritdoc />
     public GameServerConfiguration ServerConfiguration { get; } = new Model.GameServerConfiguration { Id = Guid.NewGuid(), MaximumPlayers = 100 };

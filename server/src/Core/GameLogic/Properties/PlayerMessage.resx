@@ -153,6 +153,9 @@
   <data name="ChatSpamWarning" xml:space="preserve">
     <value>You are writing too fast. Please wait a moment.</value>
   </data>
+  <data name="CloseWindowBeforeCommand" xml:space="preserve">
+    <value>Close the trade or crafting window before using a command.</value>
+  </data>
   <data name="CommandDoesNotExist" xml:space="preserve">
     <value>There is no command {0}.</value>
     <comment>{0} = command</comment>
@@ -1259,6 +1262,9 @@
   <data name="VipExpiringNotice" xml:space="preserve">
     <value>Your VIP time ends in {0} days.</value>
     <comment>{0} = days</comment>
+  </data>
+  <data name="WhisperReceiverNotInGame" xml:space="preserve">
+    <value>{0} is not in the game.</value>
   </data>
   <data name="WorldChatMessage" xml:space="preserve">
     <value>[World] {0}: {1}</value>

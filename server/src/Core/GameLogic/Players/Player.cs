@@ -147,6 +147,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets or sets who has asked last whether the player joins a party, until there is an answer.</summary>
     public Player? LastPartyRequester { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether friends see that the player is in the game.</summary>
+    public bool OnlineAsFriend { get; set; } = true;
+
     /// <summary>
     /// Gets the name of the character. After it has left the game it stays, because others may still be told who has left. Before the
     /// first character it's empty.

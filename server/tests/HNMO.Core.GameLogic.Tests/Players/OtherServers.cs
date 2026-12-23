@@ -15,6 +15,7 @@ internal sealed class OtherServers
         this.Guilds = this.Make<IGuildServer>();
         this.Logins = this.Make<ILoginServer>();
         this.Friends = this.Make<IFriendServer>();
+        this.Events = this.Make<IEventPublisher>();
     }
 
     /// <summary>Gets the server for guilds.</summary>
@@ -25,6 +26,9 @@ internal sealed class OtherServers
 
     /// <summary>Gets the server for friends.</summary>
     public IFriendServer Friends { get; }
+
+    /// <summary>Gets what tells the servers about events.</summary>
+    public IEventPublisher Events { get; }
 
     /// <summary>Gets the calls.</summary>
     public List<string> Log { get; } = [];

@@ -145,6 +145,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>ChatSpamWarning</c>.</summary>
     public static string ChatSpamWarning => GetText(nameof(ChatSpamWarning));
 
+    /// <summary>Gets the text <c>CloseWindowBeforeCommand</c>.</summary>
+    public static string CloseWindowBeforeCommand => GetText(nameof(CloseWindowBeforeCommand));
+
     /// <summary>Gets the text <c>CommandDoesNotExist</c>.</summary>
     public static string CommandDoesNotExist => GetText(nameof(CommandDoesNotExist));
 
@@ -1104,6 +1107,9 @@ public class PlayerMessage
 
     /// <summary>Gets the text <c>VipExpiringNotice</c>.</summary>
     public static string VipExpiringNotice => GetText(nameof(VipExpiringNotice));
+
+    /// <summary>Gets the text <c>WhisperReceiverNotInGame</c>.</summary>
+    public static string WhisperReceiverNotInGame => GetText(nameof(WhisperReceiverNotInGame));
 
     /// <summary>Gets the text <c>WorldChatMessage</c>.</summary>
     public static string WorldChatMessage => GetText(nameof(WorldChatMessage));

@@ -132,6 +132,9 @@
   <data name="ChatSpamWarning" xml:space="preserve">
     <value>Bạn viết quá nhanh. Vui lòng chờ một chút.</value>
   </data>
+  <data name="CloseWindowBeforeCommand" xml:space="preserve">
+    <value>Hãy đóng cửa sổ giao dịch hoặc ép đồ trước khi dùng lệnh.</value>
+  </data>
   <data name="CommandDoesNotExist" xml:space="preserve">
     <value>Không có lệnh {0}.</value>
   </data>
@@ -1091,6 +1094,9 @@
   </data>
   <data name="VipExpiringNotice" xml:space="preserve">
     <value>Thời gian VIP của bạn sẽ hết sau {0} ngày.</value>
+  </data>
+  <data name="WhisperReceiverNotInGame" xml:space="preserve">
+    <value>{0} không có trong trò chơi.</value>
   </data>
   <data name="WorldChatMessage" xml:space="preserve">
     <value>[Thế giới] {0}: {1}</value>

@@ -21,6 +21,12 @@ public interface IPlayerContext : IContext
     /// <returns><c>true</c>, if it can be saved.</returns>
     ValueTask<bool> CanSaveLetterAsync(LetterHeader letter, CancellationToken cancellationToken = default);
 
+    /// <summary>Counts the letters of a character.</summary>
+    /// <param name="receiverName">The exact name of the character.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of letters; 0 if the storage can't count them.</returns>
+    ValueTask<int> GetLetterCountAsync(string receiverName, CancellationToken cancellationToken = default) => ValueTask.FromResult(0);
+
     /// <summary>Gets the content of a letter.</summary>
     /// <param name="headerId">The identifier of the header.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

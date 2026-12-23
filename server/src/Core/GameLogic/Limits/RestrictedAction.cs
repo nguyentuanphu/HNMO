@@ -36,4 +36,7 @@ public enum RestrictedAction
 
     /// <summary>Going to another map.</summary>
     Warp,
+
+    /// <summary>A command in the chat.</summary>
+    Command,
 }
