@@ -71,8 +71,8 @@ public static class Pre108RealmDatabaseProbe
     }
 
     /// <summary>
-    /// Checks each playable realm database (<c>s6</c>, <c>s9</c>, <c>classic</c>) using read-only connections
-    /// with short timeouts, and probes <c>arena</c> only when at least one playable realm qualifies.
+    /// Checks each realm database (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>) using read-only connections
+    /// with short timeouts. The <c>arena</c> alone never grants anything, see <see cref="GrandfatherSealStore"/>.
     /// Returns empty for any missing or unreachable database.
     /// </summary>
     /// <param name="ownerConnectionString">The configured owner PostgreSQL connection string.</param>
@@ -81,8 +81,8 @@ public static class Pre108RealmDatabaseProbe
         => DetectTriState(ownerConnectionString).FoundSeasons;
 
     /// <summary>
-    /// Checks each playable realm database (<c>s6</c>, <c>s9</c>, <c>classic</c>) using read-only connections
-    /// with short timeouts, and probes <c>arena</c> only when at least two playable realms qualify.
+    /// Checks each realm database (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>) using read-only connections
+    /// with short timeouts.
     /// Distinguishes verified absence of pre-1.0.8 data from database/connection errors (<see cref="Pre108DatabaseProbeState.NotKnown"/>).
     /// </summary>
     /// <param name="ownerConnectionString">The configured owner PostgreSQL connection string.</param>
@@ -109,8 +109,7 @@ public static class Pre108RealmDatabaseProbe
     }
 
     /// <summary>
-    /// Evaluates pre-1.0.8 realm databases using a caller-supplied probe delegate. Probes <c>arena</c>
-    /// only after at least one playable realm (<c>s6</c>, <c>s9</c>, <c>classic</c>) has evidence.
+    /// Evaluates pre-1.0.8 realm databases using a caller-supplied probe delegate.
     /// </summary>
     /// <param name="sharedDatabaseName">Shared (Season 6.3) database name.</param>
     /// <param name="hasPre108Evidence">Delegate returning <see langword="true"/> when a database has pre-1.0.8 evidence.</param>
@@ -128,8 +127,9 @@ public static class Pre108RealmDatabaseProbe
     }
 
     /// <summary>
-    /// Evaluates pre-1.0.8 realm databases using a caller-supplied tri-state probe delegate. Probes <c>arena</c>
-    /// only after at least two playable realms (<c>s6</c>, <c>s9</c>, <c>classic</c>) have evidence.
+    /// Evaluates pre-1.0.8 realm databases using a caller-supplied tri-state probe delegate. The <c>arena</c> is
+    /// looked at even when no playable realm has evidence now: after a start which could not read it, the playable
+    /// realms are migrated already and only the pending record of <see cref="GrandfatherSealStore"/> knows them.
     /// </summary>
     /// <param name="sharedDatabaseName">Shared (Season 6.3) database name.</param>
     /// <param name="probeDatabase">Delegate returning the tri-state outcome for a database name.</param>
@@ -145,7 +145,7 @@ public static class Pre108RealmDatabaseProbe
             return new Pre108ProbeResult(found, unknown);
         }
 
-        foreach (var season in PlayableSeasons)
+        foreach (var season in PlayableSeasons.Append(HnmoSeasonInstance.Arena))
         {
             var realmDb = HnmoSeasonInstance.DatabaseNameFor(season, sharedDatabaseName);
             switch (probeDatabase(realmDb))
@@ -155,20 +155,6 @@ public static class Pre108RealmDatabaseProbe
                     break;
                 case Pre108DatabaseProbeState.NotKnown:
                     unknown.Add(season);
-                    break;
-            }
-        }
-
-        if (found.Count >= 1)
-        {
-            var arenaDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Arena, sharedDatabaseName);
-            switch (probeDatabase(arenaDb))
-            {
-                case Pre108DatabaseProbeState.OldDataFound:
-                    found.Add(HnmoSeasonInstance.Arena);
-                    break;
-                case Pre108DatabaseProbeState.NotKnown:
-                    unknown.Add(HnmoSeasonInstance.Arena);
                     break;
             }
         }

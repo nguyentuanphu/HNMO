@@ -54,14 +54,12 @@ public sealed class AccountReadOperations(
         }
 
         // The Shared Host has no characters: what its database still holds is the old copy of Season 6.3.
-        ICollection<Character> characters = config is null ? [] : account.Characters;
+        ICollection<Character> characters = [];
         if (config is not null)
         {
             using var realmContext = persistence.CreateNewPlayerContext(config);
-            if (await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } realmAccount)
-            {
-                characters = realmAccount.Characters;
-            }
+            var realmAccount = await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+            characters = realmAccount?.Characters ?? [];
         }
 
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);

@@ -23,7 +23,16 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class NavMenu : IDisposable
 {
+    private readonly PageLanguage _language = new();
+
+    private const string FirstDrawName = "menu";
+
+    /// <summary>How long the page waits for the menu's entries before it shows the short menu meanwhile.</summary>
+    private static readonly TimeSpan MenuWait = TimeSpan.FromSeconds(1);
+
     private bool _isDisposed;
+
+    private IDisposable? _firstDraw;
 
     private bool _collapseNavMenu = true;
 
@@ -102,7 +111,7 @@ public partial class NavMenu : IDisposable
     {
         if (!this._isDisposed)
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
     }
 
@@ -138,7 +147,7 @@ public partial class NavMenu : IDisposable
         this.RefreshShowAdvancedTools();
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {
@@ -283,6 +292,7 @@ public partial class NavMenu : IDisposable
     public void Dispose()
     {
         this._isDisposed = true;
+        this._firstDraw?.Dispose();
         if (this._prefs is not null)
         {
             this._prefs.Changed -= this.OnPreferencesChanged;
@@ -326,6 +336,27 @@ public partial class NavMenu : IDisposable
             this._brandState.Changed += this.OnBrandStateChanged;
         }
 
+        // Before the first await: the live page then draws the same menu as the first draw, not "Loading…" again.
+        this._firstDraw = FirstDraw.Keep(
+            this.ServiceProvider,
+            FirstDrawName,
+            () => this._isLoadingConfig || this._onlyShowSetup
+                ? null
+                : new MenuDraw(this.GameConfigurationId, this._availableConfigUpdates, this._allowedPolicies, this._currentUserKey, this._gameName, this._brandInitial, this._logoUrl));
+        var restored = FirstDraw.Take<MenuDraw>(this.ServiceProvider, FirstDrawName);
+        if (restored is not null)
+        {
+            this.GameConfigurationId = restored.GameConfigurationId;
+            this._availableConfigUpdates = restored.AvailableConfigUpdates;
+            this._allowedPolicies = restored.AllowedPolicies;
+            this._currentUserKey = restored.CurrentUserKey;
+            this._gameName = restored.GameName;
+            this._brandInitial = restored.BrandInitial;
+            this._logoUrl = restored.LogoUrl;
+            this._isLoadingConfig = false;
+            this.RefreshShowAdvancedTools();
+        }
+
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
         this.RefreshShowAdvancedTools();
         await this.RefreshHostBrandAsync().ConfigureAwait(true);
@@ -335,11 +366,19 @@ public partial class NavMenu : IDisposable
         this.UpdateService.UpdatesInstalled += this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged += this.OnLocationChanged;
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        var entries = Task.Run(this.LoadGameConfigurationAsync);
         _ = Task.Run(async () =>
         {
-            await this.LoadGameConfigurationAsync().ConfigureAwait(false);
+            await entries.ConfigureAwait(false);
             await this.CheckForUpdatesAsync().ConfigureAwait(false);
         });
+
+        // The first draw: the database normally answers in milliseconds, and the page then comes with the whole menu at
+        // once. When it doesn't answer, the page comes without it. A live page which got the menu waits for nothing.
+        if (this._firstDraw is not null && restored is null)
+        {
+            await Task.WhenAny(entries, Task.Delay(MenuWait)).ConfigureAwait(false);
+        }
     }
 
     private async Task RefreshHostBrandAsync()
@@ -361,7 +400,7 @@ public partial class NavMenu : IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             await this.RefreshHostBrandAsync().ConfigureAwait(true);
             this.StateHasChanged();
@@ -492,7 +531,7 @@ public partial class NavMenu : IDisposable
 
         try
         {
-            await this.InvokeAsync(() =>
+            await this._language.InvokeAsync(this.InvokeAsync, () =>
             {
                 if (this._isDisposed)
                 {
@@ -519,7 +558,7 @@ public partial class NavMenu : IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             if (this._isDisposed)
             {
@@ -546,4 +585,14 @@ public partial class NavMenu : IDisposable
             _ = this.InvokeAsync(this.StateHasChanged);
         }
     }
+
+    /// <summary>What the first draw of the menu loaded, for the live page (<see cref="FirstDraw"/>).</summary>
+    private sealed record MenuDraw(
+        Guid? GameConfigurationId,
+        int AvailableConfigUpdates,
+        IReadOnlySet<string> AllowedPolicies,
+        string? CurrentUserKey,
+        string GameName,
+        string BrandInitial,
+        string LogoUrl);
 }

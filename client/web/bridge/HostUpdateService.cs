@@ -486,7 +486,7 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
             this._logger.LogWarning(ex, "Host update: could not write the update log.");
         }
 
-        // The activity log of the pinned Shared Host (or primary) admin panel; not reachable: the update log has it.
+        // The activity log of the pinned Shared Host (or of the primary season) admin panel; not reachable: the update log has it.
         var primary = this._primaryLogUrl?.Invoke() ?? this._adminUrls().FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(primary))
         {

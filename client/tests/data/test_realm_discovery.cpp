@@ -446,6 +446,49 @@ TEST_CASE("FindRealmOfConnectPort names the active realm of a connect port, none
     CHECK_FALSE(FindRealmOfConnectPort(failed, 44506).has_value());
 }
 
+TEST_CASE("The connect port the client was started with makes its realm the active one, in all four realms [data][season]")
+{
+    const auto res = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "arena": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 }
+    })");
+    REQUIRE(res.ok);
+
+    auto& cache = RealmSessionCache::Instance();
+    const std::vector<std::pair<uint16_t, RealmKey>> starts{
+        {44506, RealmKey::SeasonNine},
+        {44606, RealmKey::Arena},
+        {44706, RealmKey::Classic},
+        {44406, RealmKey::SeasonSix},
+    };
+    for (const auto& [port, realm] : starts)
+    {
+        // A fresh client believes in Season 6.3 until it has read the server's realms.
+        cache.SwitchRealm(RealmKey::SeasonSix, 0);
+        CHECK(ActivateRealmOfConnectPort(res, port) == port);
+        CHECK(cache.ActiveRealm() == realm);
+        CHECK(cache.ActiveConnectPort() == port);
+        CHECK(cache.Discovery().ok);
+    }
+
+    // A port of no realm goes to the preferred realm and its port.
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK(ActivateRealmOfConnectPort(res, 44407) == 44406);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonSix);
+
+    // Without a valid discovery nothing changes.
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    SeasonsDiscoveryResult failed = res;
+    failed.ok = false;
+    CHECK(ActivateRealmOfConnectPort(failed, 44406) == 44406);
+    CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
+
+    cache.ClearAll();
+}
+
 TEST_CASE("Arena is supported on desktop only when active and fetches /website/data/arena [data][season]")
 {
     CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonSix));

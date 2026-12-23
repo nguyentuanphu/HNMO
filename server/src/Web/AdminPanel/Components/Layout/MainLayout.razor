@@ -15,6 +15,8 @@
 @inject IServiceProvider ServiceProvider
 
 @code {
+    private readonly PageLanguage _language = new();
+
     [CascadingParameter]
     public HttpContext? HttpContext { get; set; }
 
@@ -94,7 +96,7 @@
         this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {
@@ -106,7 +108,7 @@
     {
         if (!this._disposed)
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
     }
 
@@ -237,6 +239,7 @@
         <ToastContainer />
 
         <article class="content px-4 py-3">
+            <HostSettingsUnreadableBanner Page="@this.NavigationManager.Uri" />
             <HostUpdateBanner />
             <GoogleNoticeBanner />
             @if (this._isAdministrator && this.ServiceProvider.GetService<DataProtectionKeyStorageStatus>() is { MigrationIncomplete: true } dpStatus)

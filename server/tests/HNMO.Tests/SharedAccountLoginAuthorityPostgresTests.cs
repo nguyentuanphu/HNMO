@@ -274,57 +274,6 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         this.AssertLoginOutcome(s9BannedTicket, LoginResult.AccountBlocked, expectAuthenticated: false);
     }
 
-    /// <summary>
-    /// The account editor of a season reads and writes the characters, the vault and the items of that season, and the login,
-    /// its state and its e-mail of the shared account list. The id in the address is the one of the shared account, which the
-    /// season's own account doesn't have.
-    /// </summary>
-    /// <returns>The test task.</returns>
-    [Test]
-    public async Task TheAccountEditorChangesWhatTheGameReadsAsync()
-    {
-        var (sharedDb, s9Db, _) = await this.ProvisionSeparateDatabasesAsync("la_edit").ConfigureAwait(false);
-        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
-        SharedAccountStore.Current = sharedStore;
-        var login = "edit" + Guid.NewGuid().ToString("N")[..6];
-        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, login, "secret-1", AccountState.Normal).ConfigureAwait(false);
-        var sharedId = await ReadAccountAsync(sharedDb, login, static account => account.GetId()).ConfigureAwait(false);
-
-        // The account never entered this season: the editor makes it there, as a login does.
-        using (var first = CreateAccountDataSource(s9Db, sharedStore))
-        {
-            var created = (Account)await first.GetOwnerAsync(sharedId).ConfigureAwait(false);
-            Assert.That(created.LoginName, Is.EqualTo(login));
-            Assert.That(created.Vault, Is.Not.Null);
-        }
-
-        await SeedCharacterAndVaultItemAsync(s9Db.ConnectionString, login, "EditHero").ConfigureAwait(false);
-        var ownId = await ReadAccountAsync(s9Db, login, static account => account.GetId()).ConfigureAwait(false);
-        Assert.That(ownId, Is.Not.EqualTo(sharedId));
-
-        using (var editor = CreateAccountDataSource(s9Db, sharedStore))
-        {
-            var account = (Account)await editor.GetOwnerAsync(sharedId).ConfigureAwait(false);
-            var before = SharedAccountFields.Of(account);
-            Assert.That(account.GetId(), Is.EqualTo(ownId));
-            Assert.That(account.Vault!.Items, Has.Count.EqualTo(1));
-            Assert.That(editor.Get(sharedId), Is.SameAs(account), "the page asks with the id of its address");
-
-            account.Characters.Single().Experience = 4321;
-            account.State = AccountState.Banned;
-            account.EMail = "new@example.test";
-            await editor.SaveSharedFieldsAsync(account, before).ConfigureAwait(false);
-            Assert.That(await (await editor.GetContextAsync(CancellationToken.None).ConfigureAwait(false)).SaveChangesAsync().ConfigureAwait(false), Is.True);
-        }
-
-        Assert.That(await ReadAccountAsync(s9Db, login, static account => account.Characters.Single().Experience).ConfigureAwait(false), Is.EqualTo(4321));
-        Assert.That(await ReadAccountAsync(sharedDb, login, static account => (account.State, account.EMail)).ConfigureAwait(false), Is.EqualTo((AccountState.Banned, "new@example.test")));
-        Assert.That(await ReadAccountAsync(sharedDb, login, static account => account.Characters.Count).ConfigureAwait(false), Is.Zero);
-
-        await using var server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
-        this.AssertLoginOutcome(await LoginWithPasswordAsync(server, login, "secret-1").ConfigureAwait(false), LoginResult.AccountBlocked, expectAuthenticated: false);
-    }
-
     /// <summary>A mute in one season is written to the shared account list, so that the next login doesn't take it back.</summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -484,8 +433,14 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
     private void AssertLoginOutcome(Player player, LoginResult expected, bool expectAuthenticated)
     {
+        string logs;
+        lock (this._capturedLogs)
+        {
+            logs = string.Join('\n', this._capturedLogs); // the servers still write while the test reads
+        }
+
         Mock.Get(player.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!)
-            .Verify(p => p.ShowLoginResultAsync(expected), Times.Once(), $"Captured logs:\n{string.Join('\n', this._capturedLogs)}");
+            .Verify(p => p.ShowLoginResultAsync(expected), Times.Once(), $"Captured logs:\n{logs}");
         if (expectAuthenticated)
         {
             Assert.That(player.Account, Is.Not.Null);
@@ -548,16 +503,6 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         mapInitializer.PlugInManager = gameServer.PlugInManager;
         mapInitializer.PathFinderPool = gameServer.PathFinderPool;
         return gameServer;
-    }
-
-    private static AccountDataSource CreateAccountDataSource(RealmDb realm, PostgresSharedAccountStore shared)
-    {
-        var configurations = new Mock<IDataSource<GameConfiguration>>();
-        configurations.Setup(source => source.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(realm.Config);
-        var realmStore = new PostgresSharedAccountStore(realm.ConnectionString, NullLoggerFactory.Instance);
-        var persistence = new Mock<IPersistenceContextProvider>();
-        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns((GameConfiguration config) => realmStore.CreateNewPlayerContext(config));
-        return new AccountDataSource(NullLogger<DataSourceBase<Account>>.Instance, persistence.Object, configurations.Object, shared);
     }
 
     private static async Task<T> ReadAccountAsync<T>(RealmDb database, string login, Func<Account, T> read)

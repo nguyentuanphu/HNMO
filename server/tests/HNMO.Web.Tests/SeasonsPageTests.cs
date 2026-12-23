@@ -694,7 +694,7 @@ public class SeasonsPageTests
             {
                 Assert.That(cut.Find("#season-s9-down-reason").TextContent, Does.Contain("HNMO Hub").And.Not.Contain("hub-link-required"));
                 Assert.That(cut.Find("#season-arena-down-reason").TextContent, Does.Contain("one other season").And.Not.Contain("arena-requires-running-realms"));
-                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("Data_S9").And.Not.Contain("missing-data"));
+                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("Data/packs/s9").And.Not.Contain("missing-data"));
             });
 
             // Simulate link cleared server-side just before sync runs.

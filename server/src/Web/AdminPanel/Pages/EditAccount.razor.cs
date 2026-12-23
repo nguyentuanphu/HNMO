@@ -20,6 +20,7 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Form;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The edit page for account data.
@@ -28,8 +29,29 @@ using Microsoft.AspNetCore.Components;
 [Authorize(Policy = AdminPolicies.Operator)]
 public partial class EditAccount : EditBase
 {
+    /// <summary>
+    /// The values which belong to all seasons. Each sign-in to another season than 6.3 copies them from the shared
+    /// account, so its panel changes them only there (<see cref="Components.SharedAccountCard"/>).
+    /// </summary>
+    private static readonly IReadOnlyCollection<string> SharedProperties =
+    [
+        nameof(Account.LoginName),
+        nameof(Account.PasswordHash),
+        nameof(Account.SecurityCode),
+        nameof(Account.EMail),
+        nameof(Account.State),
+        nameof(Account.LanguageIsoCode),
+        nameof(Account.ChatBanUntil),
+        nameof(Account.WCoinC),
+        nameof(Account.WCoinP),
+        nameof(Account.GoblinPoints),
+    ];
+
     private Account? _account;
     private AccountSnapshot? _snapshot;
+    private SharedAccount? _sharedAccount;
+    private bool _sharedAccountFailed;
+    private bool _notInSeason;
 
     /// <summary>
     /// Gets or sets the identifier of the account which should be edited.
@@ -53,6 +75,9 @@ public partial class EditAccount : EditBase
     protected override IDataSource EditDataSource => this.AccountData;
 
     /// <inheritdoc />
+    protected override bool ShowsMissingOwner => this.SeparateSource is not null;
+
+    /// <inheritdoc />
     protected override string SavePolicy => AdminPolicies.Administrator;
 
     /// <inheritdoc />
@@ -74,6 +99,11 @@ public partial class EditAccount : EditBase
             {
                 [nameof(AutoForm<object>.Model)] = this.Model,
             };
+            if (this.Type == typeof(Account) && (this._sharedAccount is not null || this._sharedAccountFailed))
+            {
+                parameters[nameof(AutoForm<object>.HiddenProperties)] = SharedProperties;
+            }
+
             if (this.CanWrite)
             {
                 parameters[nameof(AutoForm<object>.OnValidSubmit)] = EventCallback.Factory.Create(this, this.SaveChangesAsync);
@@ -84,11 +114,51 @@ public partial class EditAccount : EditBase
         }
     }
 
+    private AccountDataSource? SeparateSource => this.AccountData is AccountDataSource { HasSeparateSharedAccounts: true } source ? source : null;
+
+    private string SeasonName => HnmoSeasonInstance.Describe(AdminPanelSeason.Of(this.ServiceProvider)).DisplayName;
+
     /// <inheritdoc />
     protected override async ValueTask LoadOwnerAsync(CancellationToken cancellationToken)
     {
-        this._account = await this.AccountData.GetOwnerAsync(this.AccountId, cancellationToken).ConfigureAwait(true);
+        this._notInSeason = false;
+        try
+        {
+            this._account = await this.AccountData.GetOwnerAsync(this.AccountId, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OwnerNotFoundException)
+        {
+            this._account = null;
+            this._snapshot = null;
+            this._notInSeason = this.SeparateSource is not null;
+            throw;
+        }
+
         this._snapshot = AccountSnapshot.Take(this._account);
+        await this.LoadSharedAccountAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task LoadSharedAccountAsync(CancellationToken cancellationToken = default)
+    {
+        if (this.SeparateSource is not { } source || this._account is not { } account || this.Type != typeof(Account))
+        {
+            this._sharedAccount = null;
+            this._sharedAccountFailed = false;
+            return;
+        }
+
+        try
+        {
+            // The values which are shown stay until the new ones are here: the card keeps what is typed into it.
+            this._sharedAccount = await source.FindSharedAccountAsync(account.LoginName, cancellationToken).ConfigureAwait(true);
+            this._sharedAccountFailed = false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this._sharedAccount = null;
+            this._sharedAccountFailed = true;
+            this.Logger?.LogWarning(ex, "Could not read the shared account of the edited account.");
+        }
     }
 
     /// <inheritdoc />
@@ -103,12 +173,6 @@ public partial class EditAccount : EditBase
             return await base.SaveContextAsync(context).ConfigureAwait(true);
         }
 
-        var accounts = this.AccountData as AccountDataSource;
-        if (accounts?.HasSeparateSharedDatabase is true && !string.Equals(account.LoginName, before.LoginName, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("The login name is the same in every season, so it can't be changed in the data of one season. / Tên đăng nhập dùng chung cho mọi mùa, nên không đổi riêng trong dữ liệu của một mùa được.");
-        }
-
         await ValidateRenamesAsync(
             context,
             account,
@@ -118,7 +182,6 @@ public partial class EditAccount : EditBase
         var gift = before.GiftsIn(account);
         if (gift.NewItems.Count == 0 && gift.ImprovedItems.Count == 0 && gift.Raised.Count == 0)
         {
-            await SaveSharedFieldsAsync().ConfigureAwait(true);
             var plain = await base.SaveContextAsync(context).ConfigureAwait(true);
             this._snapshot = AccountSnapshot.Take(account);
             return plain;
@@ -173,7 +236,6 @@ public partial class EditAccount : EditBase
                 }
 
                 var saveDiff = RawEditorAudit.BuildBoundedDiff(context.GetPendingChanges() ?? [], 14500);
-                await SaveSharedFieldsAsync().ConfigureAwait(true);
                 saved = await context.SaveChangesAsync().ConfigureAwait(true);
                 if (saved)
                 {
@@ -203,8 +265,6 @@ public partial class EditAccount : EditBase
             default).ConfigureAwait(true);
         this._snapshot = AccountSnapshot.Take(account);
         return saved;
-
-        ValueTask SaveSharedFieldsAsync() => accounts?.SaveSharedFieldsAsync(account, before.SharedFields) ?? ValueTask.CompletedTask;
     }
 
     /// <summary>Validates new or renamed account and character names while leaving unchanged legacy names untouched.</summary>
@@ -284,9 +344,7 @@ public partial class EditAccount : EditBase
         private readonly Dictionary<string, double> _values = new(StringComparer.Ordinal);
         private readonly Dictionary<Character, string> _characterNames = new(ReferenceEqualityComparer.Instance);
 
-        public string LoginName { get; private init; } = string.Empty;
-
-        public required SharedAccountFields SharedFields { get; init; }
+        public string LoginName { get; private set; } = string.Empty;
 
         public bool TryGetOriginalCharacterName(Character character, out string name)
             => this._characterNames.TryGetValue(character, out name!);
@@ -296,7 +354,6 @@ public partial class EditAccount : EditBase
             var snapshot = new AccountSnapshot
             {
                 LoginName = account.LoginName,
-                SharedFields = SharedAccountFields.Of(account),
             };
             foreach (var character in account.Characters)
             {

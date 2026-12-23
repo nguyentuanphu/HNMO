@@ -93,8 +93,8 @@ public sealed class SetupWizardSeasonsAdapter : ISetupWizardSeasonsAdapter
             return
             [
                 isVi
-                    ? "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."
-                    : "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
+                    ? "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."
+                    : "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
             ];
         }
 
@@ -136,6 +136,7 @@ public sealed class SetupWizardSeasonsAdapter : ISetupWizardSeasonsAdapter
 
         await this._settingsService.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
         await TrySyncLauncherSeasonsAsync(cancellationToken).ConfigureAwait(false);
+        RealmPanelStates.NotifyChanged();
         checklist.ClassicSelected = draft.ClassicEnabled;
         return [];
     }

@@ -311,6 +311,14 @@ public static class TrayState
                 effectiveAdmin = baseAdminPort + 3;
                 effectiveConnect = baseConnectPort + 300 <= 65535 ? baseConnectPort + 300 : baseConnectPort;
             }
+
+            // The launcher knows which season runs ("s9 8096"); a season can be on and stay off.
+            if (ReadPrimarySeason(rootDir) is var (season, livePort))
+            {
+                effectiveAdmin = livePort;
+                var offset = season switch { "s9" => 100, "classic" => 300, _ => 0 };
+                effectiveConnect = baseConnectPort + offset <= 65535 ? baseConnectPort + offset : baseConnectPort;
+            }
         }
 
         var splitS6 = sharedMode || string.Equals(Environment.GetEnvironmentVariable("HNMO_SPLIT_S6_DB")?.Trim(), "1", StringComparison.OrdinalIgnoreCase);
@@ -326,6 +334,23 @@ public static class TrayState
             enabled,
             realmAdminPorts,
             realmGamePortOffsets);
+    }
+
+    private static (string Season, int AdminPort)? ReadPrimarySeason(string rootDir)
+    {
+        try
+        {
+            var file = Path.Combine(rootDir, "save", "primary-season");
+            return File.Exists(file)
+                && File.ReadAllText(file).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [var season, var port]
+                && int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var live) && live is >= 1 and <= 65535
+                ? (season, live)
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     public static (int WebPort, int AdminPort) ReadPorts(string rootDir)
@@ -412,11 +437,16 @@ public static class TrayState
     /// <summary>The launcher's exit code when it stops because it couldn't go back from an update by itself (UpdateApplier.RollBackStoppedExitCode).</summary>
     public const int UpdateRollBackStoppedExitCode = 75;
 
+    /// <summary>The launcher's exit code when it can't read the host's settings file (HostSettingsStore.UnreadableSettingsExitCode).</summary>
+    public const int SettingsUnreadableExitCode = 77;
+
     /// <summary>The question the tray asks when HNMO stopped by itself, and the log it offers to open.</summary>
     /// <param name="exitCode">The launcher's exit code.</param>
     /// <param name="culture">The language (the current one by default).</param>
     /// <returns>The text and the log file's name in save/logs.</returns>
-    public static (string Text, string LogFile) StoppedMessage(int exitCode, CultureInfo? culture = null) => exitCode == UpdateRollBackStoppedExitCode
+    public static (string Text, string LogFile) StoppedMessage(int exitCode, CultureInfo? culture = null) => exitCode == SettingsUnreadableExitCode
+        ? (L("HNMO can't read its settings file hnmo-settings.json in the save folder, so it doesn't start. The file was not changed. Open the log to see what to do?", "HNMO không đọc được tệp cài đặt hnmo-settings.json trong thư mục save nên không khởi động. Tệp không bị thay đổi. Mở nhật ký để xem cách xử lý?", culture), "launcher.log")
+        : exitCode == UpdateRollBackStoppedExitCode
         ? (L("HNMO couldn't go back from an update by itself, so it doesn't start. Open the update log to see what to do?", "HNMO không tự quay lại được phiên bản trước bản cập nhật nên không khởi động. Mở nhật ký cập nhật để xem cách xử lý?", culture), "update.log")
         : (L($"HNMO stopped by itself (code {exitCode}). Open the log to see why?", $"HNMO tự dừng (mã {exitCode}). Mở nhật ký để xem lý do?", culture), "launcher.log");
 
@@ -768,7 +798,8 @@ public static class TrayState
     /// <param name="Planned">Whether the files to download are known.</param>
     /// <param name="DownloadedBytes">What is downloaded.</param>
     /// <param name="DownloadBytes">What the update downloads.</param>
-    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes)
+    /// <param name="CheckFailed">Whether the check got no useful answer, so nobody knows whether there is a newer version.</param>
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false)
     {
         /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
         public bool IsRunning => this.State is "downloading" or "installing";
@@ -794,7 +825,7 @@ public static class TrayState
         }
 
         var latest = Str("latest");
-        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"));
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"));
     }
 
     /// <summary>The question before an update.</summary>

@@ -22,6 +22,8 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class CloudflareTunnelCard : ComponentBase, IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private CloudflaredTunnelStatusDto? _status;
     private string _mode = "quick";
     private string _token = string.Empty;
@@ -100,7 +102,7 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(() =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, () =>
         {
             if (!this._disposed)
             {

@@ -80,7 +80,7 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
 
         var builder = new NpgsqlConnectionStringBuilder(setting.ConnectionString)
         {
-            Host = hostSettings.DatabaseHost,
+            Host = DatabaseConnectionStringHelper.DialedHost(hostSettings.DatabaseHost),
             Port = hostSettings.DatabasePort,
             Database = hostSettings.DatabaseName,
         };

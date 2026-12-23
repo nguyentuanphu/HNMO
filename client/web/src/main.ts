@@ -106,6 +106,7 @@ import { ChatCommandWindow } from './ui/chatCommandWindow.js';
 import { hideLoadingScreen, loadingScreenProgress, showLoadingScreen } from './ui/loadingScreen.js';
 import { setupSocial, decorateLabel, setCustomRankLookup, type Social } from './game/social.js';
 import { createCustomRanks, type CustomRanksManager } from './game/customRanks.js';
+import { levelAndClass } from './ui/characterLabel.js';
 import { confirmInGame } from './ui/confirmDialog.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
 import { QuestWindows } from './ui/questWindows.js';
@@ -154,7 +155,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { effectiveSeasonSixConnect, homeReturnRealm, movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1312,7 +1313,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
   try {
     for (;;) {
       const choices: (CharacterListEntry | typeof NEW_CHARACTER)[] = characters.length < MAX_CHARACTERS ? [...characters, NEW_CHARACTER] : characters;
-      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character<small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)}<small>Level ${c.level} ${CLASSES[c.classIndex]}</small>`));
+      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character<small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)}<small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
       // The buttons know their characters' places: a pick on the stage marks one, a double click or Enter presses it.
       ui.characters.querySelectorAll<HTMLButtonElement>('button.choice').forEach((button, index) => {
         const choice = choices[index];
@@ -1901,7 +1902,16 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   seasonSixConnect = effectiveConnect;
   const [seasonSixServers, serverMeta] = s6Disabled
     ? [[] as Awaited<ReturnType<typeof fetchServerList>>, new Map<number, WebsiteServerMeta>()]
-    : await Promise.all([fetchServerList(settings.relay, effectiveConnect), fetchServerMetadata()]);
+    : await Promise.all([
+      // Season 6.3 doesn't answer: a visitor still gets in where another season is open.
+      fetchServerList(settings.relay, effectiveConnect).catch(async (error: unknown): Promise<Awaited<ReturnType<typeof fetchServerList>>> => {
+        const mayGoOn = !resume && !go && preferredSeason !== 's6';
+        if (mayGoOn) await whenSettled(discovery, 8_600);
+        if (!mayGoOn || !hasOpenRealm(discovery)) throw error;
+        return [];
+      }),
+      fetchServerMetadata(),
+    ]);
   const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: effectiveConnect, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
   // A ticket aimed at somewhere: that place or an error, never another server.
   if (resume) {

@@ -4,18 +4,32 @@
 
 using System;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
 
 // Commands of the folder tests (one real process each; the folder tests start several at once):
 //   installid <saveDir> <goAtUtcTicks | barrierPath>
 //       waits until the given time, then prints the folder's install id (made if there is none).
 //   seats <dir> <machine> <folder> <allowed> <rounds> <goAtUtcTicks | barrierPath> [startedUtcTicks]
 //       waits, then beats <rounds> times as fast as it can; prints "round,holds,own-file-exists,since" per round.
+// Commands of the state file tests (one program of the folder each):
+//   state-count <file> <ownSection> <rounds> <barrierPath>
+//       waits, then writes its own section and adds one to the section "shared", <rounds> times.
+//   state-run <file> <ownSection> <readSection> <barrierPath> <stopPath>
+//       removes the section "obsolete" and writes its own section until <stopPath> exists; prints the last number written,
+//       and then the other section as it sees it.
+//   state-lock <file> <barrierPath>
+//       holds the file's lock until the barrier is made.
 // Commands of the obfuscation tests (see JsonRoundTripProbe):
 //   json-discord <assembly> <sourceDir>
 //   json-client-update <assembly> <sourceDir> <workDir>
+// Command of the native security library's test:
+//   native-first-call <library> <manifest> <signature> <publicKeyPem>
+//       loads the library, checks the signed list as the first thing, prints "status,entries", and does it once more after releasing it.
 var command = args.Length > 0 ? args[0] : string.Empty;
 switch (command)
 {
@@ -36,6 +50,52 @@ switch (command)
         {
             var result = seats.Refresh(allowed);
             Console.WriteLine($"{round},{(result.HasSeat ? 1 : 0)},{(File.Exists(seats.OwnFile) ? 1 : 0)}");
+        }
+
+        return 0;
+    case "state-count":
+        var counting = HnmoStateStore.OpenShared(args[1])!;
+        WaitFor(args[4]);
+        for (var number = 1; number <= int.Parse(args[3]); number++)
+        {
+            counting.WriteSection(args[2], number, JsonSerializerOptions.Default);
+            counting.UpdateSection<int>("shared", count => count + 1, JsonSerializerOptions.Default);
+            Thread.Sleep(1); // No real program saves without a pause, and the lock has no queue.
+        }
+
+        return 0;
+    case "state-run":
+        var running = HnmoStateStore.OpenShared(args[1])!;
+        WaitFor(args[4]);
+        running.RemoveSection("obsolete");
+        var written = 0;
+        while (!File.Exists(args[5]))
+        {
+            running.WriteSection(args[2], ++written, JsonSerializerOptions.Default);
+            Thread.Sleep(1);
+        }
+
+        Console.WriteLine(written);
+        Console.WriteLine(running.ReadSection<JsonElement>(args[3], JsonSerializerOptions.Default).GetRawText());
+        return 0;
+    case "native-first-call":
+        for (var round = 0; round < 5; round++)
+        {
+            using (var bridge = NativeSecurityBridge.Create(args[1], requireNative: true))
+            {
+                var status = bridge.VerifyManifestSignatureAndStructure(File.ReadAllBytes(args[2]), File.ReadAllBytes(args[3]), File.ReadAllBytes(args[4]), IntegritySignatureMode.RawManifest, out var entries);
+                Console.WriteLine($"{status},{entries}");
+            }
+
+            GC.Collect();
+            Thread.Sleep(100);
+        }
+
+        return 0;
+    case "state-lock":
+        using (SharedStateFile.Lock(args[1]) ?? throw new IOException("The lock is taken."))
+        {
+            WaitFor(args[2]);
         }
 
         return 0;

@@ -40,9 +40,10 @@ internal static class HostUpdateWiring
     internal static IReadOnlyList<string> ResolveAdminUrls(
         LauncherOptions options,
         HostSettings? live,
-        bool? standaloneSharedHostOverride = null)
+        bool? standaloneSharedHostOverride = null,
+        string? primarySeason = null)
     {
-        var topology = ResolveTopology(options, live, standaloneSharedHostOverride);
+        var topology = ResolveTopology(options, live, standaloneSharedHostOverride, primarySeason);
         string AtPort(int port) => new UriBuilder(options.AdminUrl) { Port = port }.Uri.ToString().TrimEnd('/');
 
         var urls = new List<string>(5);
@@ -93,16 +94,18 @@ internal static class HostUpdateWiring
     internal static string ResolvePrimaryLogAdminUrl(
         LauncherOptions options,
         HostSettings? live,
-        bool? standaloneSharedHostOverride = null)
+        bool? standaloneSharedHostOverride = null,
+        string? primarySeason = null)
     {
-        var topology = ResolveTopology(options, live, standaloneSharedHostOverride);
+        var topology = ResolveTopology(options, live, standaloneSharedHostOverride, primarySeason);
         return new UriBuilder(options.AdminUrl) { Port = topology.PrimaryAdminPort }.Uri.ToString().TrimEnd('/');
     }
 
     internal static UpdateApplier.HostPortTopology ResolveTopology(
         LauncherOptions options,
         HostSettings? live,
-        bool? standaloneSharedHostOverride = null)
+        bool? standaloneSharedHostOverride = null,
+        string? primarySeason = null)
     {
         var fallbackAdminPort = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) && u.Port > 0 ? u.Port : 8095;
         var effective = live ?? new HostSettings
@@ -116,7 +119,7 @@ internal static class HostUpdateWiring
             ArenaEnabled = options.ArenaEnabled,
             ClassicEnabled = options.ClassicEnabled,
         };
-        return UpdateApplier.ResolveHostPortTopology(effective, fallbackAdminPort, standaloneSharedHostOverride, seasonNineDataAvailable: options.SeasonNineDataAvailable);
+        return UpdateApplier.ResolveHostPortTopology(effective, fallbackAdminPort, standaloneSharedHostOverride, seasonNineDataAvailable: options.SeasonNineDataAvailable, primarySeason: primarySeason);
     }
 
     /// <summary>Creates the service and maps its endpoints; it starts once the web app runs.</summary>
@@ -133,9 +136,11 @@ internal static class HostUpdateWiring
         var clients = app.Services.GetRequiredService<IHttpClientFactory>();
         var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
 
-        IReadOnlyList<string> AdminUrls() => ResolveAdminUrls(options, HostSettingsStore.TryLoad(settingsPath));
+        // The launcher knows which season runs; a season can be on and stay off.
+        string? PrimarySeason() => app.Services.GetService<GameLauncher>()?.PrimarySeason;
+        IReadOnlyList<string> AdminUrls() => ResolveAdminUrls(options, HostSettingsStore.TryLoad(settingsPath), primarySeason: PrimarySeason());
         IReadOnlyList<string> RealmNoticeUrls() => ResolveRealmNoticeUrls(options, HostSettingsStore.TryLoad(settingsPath));
-        string PrimaryLogUrl() => ResolvePrimaryLogAdminUrl(options, HostSettingsStore.TryLoad(settingsPath));
+        string PrimaryLogUrl() => ResolvePrimaryLogAdminUrl(options, HostSettingsStore.TryLoad(settingsPath), primarySeason: PrimarySeason());
 
         var trust = UpdateTrust.Embedded;
         TimeProvider time = TimeProvider.System;

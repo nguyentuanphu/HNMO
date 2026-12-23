@@ -1836,22 +1836,37 @@ public static class ControlOperations
             throw new InvalidDataException("Could not read live hnmo-settings.json to preserve credentials; refusing to overwrite live settings.", ex);
         }
 
-        JsonObject liveObj;
+        JsonObject? liveObj = null;
+        JsonException? damage = null;
         try
         {
-            liveObj = JsonNode.Parse(liveBytes) as JsonObject
-                ?? throw new InvalidDataException("Live hnmo-settings.json is not a valid JSON object; refusing to overwrite live credentials.");
+            liveObj = JsonNode.Parse(liveBytes) as JsonObject;
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("Live hnmo-settings.json is malformed JSON; refusing to overwrite live credentials.", ex);
+            damage = ex;
         }
         finally
         {
             CryptographicOperations.ZeroMemory(liveBytes);
         }
 
-        if (RestoreEmptyCredentials(restoredObj, liveObj, insideConnectionStrings: false))
+        // A damaged file is what the host repairs with this restore. It can also be a JSON object in which a value has the
+        // wrong type: what it still tells counts, the rest comes from what HNMO last read.
+        var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
+        var liveIsReadable = liveObj is not null && !HostSettingsStore.IsUnreadable(liveSettingsPath);
+        if (!liveIsReadable && lastRead is null)
+        {
+            throw new InvalidDataException("Live hnmo-settings.json is damaged; refusing to overwrite live credentials.", damage);
+        }
+
+        var changed = liveObj is not null && RestoreEmptyCredentials(restoredObj, liveObj, insideConnectionStrings: false);
+        if (!liveIsReadable)
+        {
+            changed |= RestoreEmptyCredentials(restoredObj, lastRead!, insideConnectionStrings: false);
+        }
+
+        if (changed)
         {
             return Encoding.UTF8.GetBytes(restoredObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }

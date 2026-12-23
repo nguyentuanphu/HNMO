@@ -16,9 +16,9 @@ using Microsoft.Extensions.Logging;
 /// Implementation of a <see cref="IDataSource{Account}"/> for the editor of an account with its characters, storages and items.
 /// </summary>
 /// <remarks>
-/// They are in the season's own database. The login, its state and its e-mail belong to the shared database; when that is
-/// another one, the fields are taken over when the account is loaded, and <see cref="SaveSharedFieldsAsync"/> writes them there.
-/// The list of all accounts and new accounts use <see cref="CreateSharedContextAsync"/>.
+/// It holds the account of this program's own season: its characters, vault, items and stats. The accounts themselves
+/// (login name, password, e-mail, state, coins) belong to all seasons and are kept in the shared database. In the
+/// Season 6.3 program both are the same database; the other seasons have their own one, with their own ids.
 /// </remarks>
 public sealed class AccountDataSource : DataSourceBase<Account>
 {
@@ -63,8 +63,43 @@ public sealed class AccountDataSource : DataSourceBase<Account>
     /// <summary>Gets the persistence context provider used by this account data source.</summary>
     public IPersistenceContextProvider PersistenceContextProvider => this.ContextProvider;
 
-    /// <summary>Gets a value indicating whether the accounts are shared in another database than the characters of this season.</summary>
-    public bool HasSeparateSharedDatabase => SharedPersistenceResolver.IsSeparateProvider(this.ContextProvider, this._sharedPersistence);
+    /// <summary>
+    /// Gets a value indicating whether the accounts which all seasons share are in another database than the characters
+    /// of this season (Season 9, Arena and Classic).
+    /// </summary>
+    public bool HasSeparateSharedAccounts => SharedPersistenceResolver.IsSeparateProvider(this.ContextProvider, this._sharedPersistence);
+
+    /// <summary>Creates a context for the accounts of this season. The caller disposes it.</summary>
+    /// <returns>The new context.</returns>
+    public async ValueTask<IPlayerContext> CreateSeasonContextAsync()
+        => this.ContextProvider.CreateNewPlayerContext(await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false));
+
+    /// <summary>Finds the id which an account has in this season's own database.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The id; <see langword="null"/>, when the account never entered this season.</returns>
+    public async ValueTask<Guid?> FindSeasonAccountIdAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        using var context = await this.CreateSeasonContextAsync().ConfigureAwait(false);
+        return (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false))?.GetId();
+    }
+
+    /// <summary>Reads the values of an account which belong to all seasons.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The shared values; <see langword="null"/>, when there is no shared account of that name.</returns>
+    public async ValueTask<SharedAccount?> FindSharedAccountAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        if (this._sharedPersistence is ISharedAccountStore store)
+        {
+            return await store.FindAsync(loginName, cancellationToken).ConfigureAwait(false);
+        }
+
+        using var context = await this.CreateSharedContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is { } account
+            ? new SharedAccount(account.LoginName, account.PasswordHash, account.SecurityCode, account.EMail, account.State, account.LanguageIsoCode, account.ChatBanUntil, CoinBalances.Of(account))
+            : null;
+    }
 
     /// <inheritdoc />
     protected override IReadOnlyDictionary<Type, Func<Account, IEnumerable>> TypeToEnumerables => Enumerables;
@@ -75,107 +110,9 @@ public sealed class AccountDataSource : DataSourceBase<Account>
     public async ValueTask<IPlayerContext> CreateSharedContextAsync(CancellationToken cancellationToken = default)
         => this._sharedPersistence.CreateSharedPlayerContext(await this._gameConfigurationSource.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false));
 
-    /// <summary>
-    /// Writes the changed fields which the shared database owns, before the season's own database is saved. Without this, the
-    /// next login would take the old ones back.
-    /// </summary>
-    /// <param name="account">The account of the season's own database.</param>
-    /// <param name="before">The fields when the account was loaded.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The task.</returns>
-    public async ValueTask SaveSharedFieldsAsync(Account account, SharedAccountFields before, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(account);
-        ArgumentNullException.ThrowIfNull(before);
-        var now = SharedAccountFields.Of(account);
-        if (now == before || !this.HasSeparateSharedDatabase)
-        {
-            return;
-        }
-
-        using var context = await this.CreateSharedContextAsync(cancellationToken).ConfigureAwait(false);
-        if (await context.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is not { } shared)
-        {
-            if (account.IsBot || account.IsTemplate)
-            {
-                return;
-            }
-
-            throw new InvalidOperationException($"The shared account list has no account '{account.LoginName}', so nothing was saved. / Danh sách tài khoản chung không có tài khoản '{account.LoginName}', nên chưa lưu gì cả.");
-        }
-
-        now.WriteChanges(before, shared);
-        if (context.HasChanges && !await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
-        {
-            throw new InvalidOperationException("The shared account could not be saved, so nothing was saved. / Không lưu được tài khoản chung, nên chưa lưu gì cả.");
-        }
-    }
-
     /// <inheritdoc />
     protected override async ValueTask<IContext> CreateNewContextAsync()
-    {
-        if (!this.HasSeparateSharedDatabase)
-        {
-            return await this.CreateSharedContextAsync().ConfigureAwait(false);
-        }
-
-        return this.ContextProvider.CreateNewPlayerContext(await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false));
-    }
-
-    /// <inheritdoc />
-    /// <remarks>The account list gives the id of the shared account; the season's own one can have another id.</remarks>
-    protected override async ValueTask<Account?> LoadOwnerAsync(IContext context, Guid ownerId, CancellationToken cancellationToken)
-    {
-        var ownId = this.HasSeparateSharedDatabase
-            ? await this.BringAccountAsync(ownerId, cancellationToken).ConfigureAwait(false)
-            : ownerId;
-        return await base.LoadOwnerAsync(context, ownId, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Does for the editor what a login does: the season's own account gets the current fields of the shared one, and is
-    /// made when the account never entered this season. It has a context of its own, because the context of this data source
-    /// can hold changes which nobody saved yet.
-    /// </summary>
-    private async ValueTask<Guid> BringAccountAsync(Guid requestedId, CancellationToken cancellationToken)
-    {
-        var gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var sharedContext = this._sharedPersistence.CreateSharedPlayerContext(gameConfiguration);
-        using var ownContext = this.ContextProvider.CreateNewPlayerContext(gameConfiguration);
-        var shared = await sharedContext.GetByIdAsync<Account>(requestedId, cancellationToken).ConfigureAwait(false);
-        Account? own;
-        if (shared is null)
-        {
-            // A link from the season's own data, e.g. of its chat log.
-            own = await ownContext.GetByIdAsync<Account>(requestedId, cancellationToken).ConfigureAwait(false);
-            shared = own is null ? null : await sharedContext.GetAccountByLoginNameAsync(own.LoginName, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            own = await ownContext.GetAccountByLoginNameAsync(shared.LoginName, cancellationToken).ConfigureAwait(false)
-                ?? await ownContext.GetByIdAsync<Account>(requestedId, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (shared is null)
-        {
-            return requestedId;
-        }
-
-        if (own is null)
-        {
-            own = ownContext.CreateNew<Account>();
-            own.LoginName = shared.LoginName;
-            own.Vault = ownContext.CreateNew<ItemStorage>();
-            own.RegistrationDate = DateTime.UtcNow;
-            CoinBalances.Of(shared).ApplyTo(own);
-        }
-
-        SharedAccountFields.Of(shared).WriteTo(own);
-        if (ownContext.HasChanges)
-        {
-            await ownContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        return own.GetId();
-    }
+        => this.HasSeparateSharedAccounts
+            ? await this.CreateSeasonContextAsync().ConfigureAwait(false)
+            : await this.CreateSharedContextAsync().ConfigureAwait(false);
 }

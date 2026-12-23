@@ -54,11 +54,12 @@ var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || WorldD
 // version started by a running installer is left alone: the installer decides. One start at a time looks (S3).
 if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates")))
 {
-    using var startLock = UpdateApplier.HoldStartLock(hnmoFolder, TimeSpan.FromSeconds(30));
+    using var startLock = UpdateApplier.HoldStartLock(hnmoFolder, TimeSpan.FromSeconds(30), out var startLockFailure);
     if (startLock is null)
     {
         // N1: another start still looks at the update (or starts its way back): this one ends instead of looking too.
-        Console.WriteLine("Another start of HNMO is checking an update right now; this start ends. / Một lần mở HNMO khác đang kiểm tra bản cập nhật; lần mở này dừng.");
+        // If the lock file itself cannot be written (e.g., permission or disk error), report that instead of blaming another start.
+        Console.WriteLine(UpdateApplier.FormatStartLockFailureMessage(hnmoFolder, startLockFailure));
         return;
     }
 
@@ -246,7 +247,35 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
 {
     var legacyAppSettings = Path.Combine(bridgeRoot, "appsettings.json");
     var legacyConnectionXml = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.ServerPath, "ConnectionSettings.xml"));
-    hostSettings = HostSettingsStore.LoadOrMigrate(settingsPath, legacyAppSettings, legacyConnectionXml);
+    var isNewSettingsFile = !File.Exists(settingsPath);
+    try
+    {
+        hostSettings = HostSettingsStore.LoadOrMigrate(settingsPath, legacyAppSettings, legacyConnectionXml, HostSettingsStore.StartBusyWait);
+    }
+    catch (HostSettingsUnreadableException ex)
+    {
+        // Ports, seasons and limits would all be wrong with default settings: the host's file stays as it is, and HNMO
+        // says in the console, in the log and (by its exit code) in the tray what to do.
+        try
+        {
+            var logs = Directory.CreateDirectory(Path.Combine(configuredSaveDir, "logs")).FullName;
+            File.AppendAllText(Path.Combine(logs, "launcher.log"), $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} {ex.Message}{Environment.NewLine}");
+        }
+        catch (Exception log) when (log is IOException or UnauthorizedAccessException)
+        {
+            // The console shows it.
+        }
+
+        Console.Error.WriteLine(ex.Message);
+        Environment.ExitCode = HostSettingsStore.UnreadableSettingsExitCode;
+        return;
+    }
+
+    Console.WriteLine("HNMO: settings read / đã đọc cài đặt"); // start-hnmo.sh waits for it
+    if (OldWelcomeCoins.TakeOver(settingsPath, hostSettings, isNewSettingsFile, builder.Configuration.GetSection("Portal")) is { } welcomeCoins)
+    {
+        Console.WriteLine(welcomeCoins);
+    }
 
     launcherOptions.SettingsFilePath = settingsPath;
     if (!HasArg("--Launcher:Enabled"))
@@ -275,6 +304,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.GameAddress = hostSettings.GameAddress;
     launcherOptions.GameAddressRefreshSeconds = hostSettings.GameAddressRefreshSeconds;
     launcherOptions.OpenBrowserUrl = hostSettings.OpenBrowserUrl;
+    HostSettingsStore.HubLinkReader = saveDir => new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
     portalOptions.ApiBaseUrl = launcherOptions.PrimaryAdminUrl;
     portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
@@ -306,6 +336,10 @@ string AdminAt(int offset, int? overridePort = null)
     return new UriBuilder(launcherOptions.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
 }
 
+// The launcher knows which season it left off; without it, the settings tell which one may run.
+GameLauncher? launcherOfAddresses = null;
+string ResolvePrimarySeason(HostSettings? live) => launcherOfAddresses?.PrimarySeason ?? launcherOptions.PrimarySeason(live);
+
 string ResolvePrimaryAdminUrl()
 {
     if (HasArg("--Launcher:AdminUrl") || HasArg("--Portal:ApiBaseUrl"))
@@ -313,11 +347,11 @@ string ResolvePrimaryAdminUrl()
         return portalOptions.ApiBaseUrl;
     }
 
-    return GameLauncher.ResolveHostAdminUrl(launcherOptions, LoadLiveSettings());
+    return GameLauncher.ResolveHostAdminUrl(launcherOptions, LoadLiveSettings(), launcherOfAddresses?.PrimarySeason);
 }
 
 int ResolvePrimaryConnectPort() =>
-    GameLauncher.ResolveHostConnectPort(launcherOptions, LoadLiveSettings());
+    GameLauncher.ResolveHostConnectPort(launcherOptions, LoadLiveSettings(), launcherOfAddresses?.PrimarySeason);
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
@@ -428,6 +462,12 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 if (launcherOptions.Enabled)
 {
+    // One left by a crash names the season of that run; start-hnmo.sh reads it as soon as the secret below is new.
+    if (!isToolCommand && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } oldSeasonFolder)
+    {
+        PrimarySeasonFile.Delete(oldSeasonFolder);
+    }
+
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
     launcherOptions.HostSetupToken = HostSetupSecret.Create(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)));
 
@@ -472,6 +512,7 @@ bool IsRefusedRelayPort(int port) =>
     RelayPorts.IsRefused(port, launcherOptions.DatabasePort, Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var admin) ? admin.Port : 8095, launcherOptions.WebPort);
 
 var app = builder.Build();
+launcherOfAddresses = launcherOptions.Enabled ? app.Services.GetService<GameLauncher>() : null;
 var realmReadiness = app.Services.GetRequiredService<RealmReadiness>();
 app.Lifetime.ApplicationStarted.Register(() =>
 {
@@ -489,27 +530,49 @@ app.Lifetime.ApplicationStarted.Register(() =>
 // installer runs, it confirms the update itself, so a later start never goes back from a good update (and its save game).
 if (!isToolCommand)
 {
-    var primary = ResolvePrimaryAdminUrl();
-    var confirmAdminPort = Uri.TryCreate(primary, UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
-    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, confirmAdminPort, app.Lifetime.ApplicationStopping)));
+    int ConfirmAdminPort() => Uri.TryCreate(ResolvePrimaryAdminUrl(), UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, ConfirmAdminPort, app.Lifetime.ApplicationStopping, launcherOfAddresses is { } seasons ? seasons.AdminPortsOfSeasonsWhichShouldRun : null)));
+
+    // The programs which only read files (the tray icon, start-hnmo.sh, the server programs) learn the primary season here.
+    if (launcherOptions.Enabled && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } saveFolder)
+    {
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => PrimarySeasonWriter.RunAsync(
+            saveFolder,
+            () => ResolvePrimarySeason(LoadLiveSettings()),
+            ConfirmAdminPort,
+            app.Logger,
+            app.Lifetime.ApplicationStopping)));
+    }
 }
 var contentRoot = app.Environment.ContentRootPath;
 var webRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:WebRoot") ? app.Configuration["HNMO:WebRoot"] : hostSettings?.WebRoot) ?? app.Configuration["HNMO:WebRoot"] ?? "../public"));
 var dataPath = Path.Combine(contentRoot, (HasArg("--HNMO:DataPath") ? app.Configuration["HNMO:DataPath"] : hostSettings?.DataPath) ?? app.Configuration["HNMO:DataPath"] ?? "../../src/bin/Data");
+var fullDataPath = Path.GetFullPath(dataPath);
 var configuredS9Data = app.Configuration["HNMO:S9DataPath"];
-var siblingS9Data = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath)) ?? contentRoot, "Data_S9");
-var s9DataPath = !string.IsNullOrWhiteSpace(configuredS9Data)
-    ? Path.Combine(contentRoot, configuredS9Data)
-    : siblingS9Data;
+if (!isToolCommand
+    && string.IsNullOrWhiteSpace(configuredS9Data)
+    && string.Equals(fullDataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.Combine(hnmoFolder, "Data"), StringComparison.OrdinalIgnoreCase))
+{
+    // Acquires UpdateApplier.HoldStartLock internally so migration cannot race another start or update confirmation.
+    // On the first unconfirmed boot after a 1.0.7 -> 1.0.8 self-update, journal.jsonl/verify.json defer migration until the next start;
+    // once confirmed, packs move to Data/packs/s9 and custom loose files move to Data/s9 (preserving Data_S9 on PartialConflict).
+    try
+    {
+        DataLayoutMigration.TryMigrate(hnmoFolder, app.Logger);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Data_S9 migration failed unexpectedly during startup; continuing with existing layout.");
+    }
+}
 // Each season has its own data root: /data/... is the base game (Season 6.3) for everyone, /data/s9/... is
-// the Season 9 pack first and the base game for whatever the pack doesn't have. The web game asks under
-// the root of the world the player picked, so a Season 9 pack never changes what a Season 6 world shows.
-var gameFiles = new GameFiles(dataPath, app.Logger);
+// the Season 9 pack (Data/packs/s9/*.hpk, plus any migrated loose files in Data/s9) first — falling back to
+// sibling Data_S9 only when neither new-layout folder has files (such as a source checkout) — and the base game
+// for whatever the pack doesn't have. The web game asks under the root of the world the player picked, so a
+// Season 9 pack never changes what a Season 6 world shows.
+var gameFiles = new GameFiles(fullDataPath, app.Logger);
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
-var s9Root = Path.GetFullPath(s9DataPath);
-var s9Files = !string.Equals(s9Root, gameFiles.Root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(s9Root)
-    ? new GameFiles(s9Root, app.Logger, gameFiles)
-    : null;
+var s9Files = DataLayoutMigration.OpenSeasonNineFiles(fullDataPath, configuredS9Data, contentRoot, gameFiles, app.Logger);
 launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)
 {

@@ -75,6 +75,12 @@ function Get-Ports {
       $effectiveAdmin = $ap + 3
       $effectiveConnect = $cp + 300
     }
+    # HNMO writes which season runs and its admin port there ("s9 8096"); a season can be on and stay off.
+    $pf = Join-Path $root 'save\primary-season'
+    if ((Test-Path $pf) -and ((Get-Content $pf -Raw) -match '^(s6|s9|classic) ([0-9]{1,5})\s*$')) {
+      $effectiveAdmin = [int]$Matches[2]
+      $effectiveConnect = $cp + @{ s6 = 0; s9 = 100; classic = 300 }[$Matches[1]]
+    }
   }
   $isZeroSeason = $sharedMode -and ($enabledRealms.Count -eq 0)
   return @{

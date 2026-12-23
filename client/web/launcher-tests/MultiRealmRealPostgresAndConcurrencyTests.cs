@@ -4,6 +4,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -1071,6 +1072,97 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
         finally
         {
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    /// <summary>
+    /// The computer lost power in a restore: the realms stay off and postmaster.pid is left over. The rescue still puts the data back,
+    /// also when another program has the database's old process number now, and that program isn't touched.
+    /// </summary>
+    /// <param name="isNumberTaken">Whether another program has the old process number.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RealPostgres_RescueAfterAPowerCutAsync(bool isNumberTaken)
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("hnmo-pg-power-cut");
+        var port = FreeEphemeralPort();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(Path.Combine(folder, "server"));
+        using var other = isNumberTaken
+            ? Process.Start(OperatingSystem.IsWindows() ? new ProcessStartInfo("ping", "-n 600 127.0.0.1") { CreateNoWindow = true } : new ProcessStartInfo("sleep", "600"))!
+            : null;
+
+        try
+        {
+            var launcher = NewRealPostgresLauncher(folder, bin, port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE rescue(val text); INSERT INTO rescue(val) VALUES ('half-restored');").ConfigureAwait(false);
+
+            const string runId = "20261223T060000000Z-powercut";
+            var runDir = Path.Combine(saveDir, "restore-snapshots", runId);
+            Directory.CreateDirectory(Path.Combine(runDir, "save"));
+            Directory.CreateDirectory(Path.Combine(runDir, "db"));
+            await File.WriteAllTextAsync(Path.Combine(runDir, "save", "hnmo-state.json"), "{\"marker\":\"before\"}").ConfigureAwait(false);
+            await using (var gz = new GZipStream(File.Create(Path.Combine(runDir, "db", "hnmo.sql.gz")), CompressionLevel.Fastest))
+            await using (var sw = new StreamWriter(gz, new UTF8Encoding(false)))
+            {
+                await sw.WriteAsync("CREATE TABLE rescue(val text);\nINSERT INTO rescue(val) VALUES ('before-restore');\n").ConfigureAwait(false);
+            }
+
+            await File.WriteAllTextAsync(
+                Path.Combine(runDir, "snapshot-manifest.json"),
+                JsonSerializer.Serialize(new RestoreSnapshotManifest
+                {
+                    RunId = runId,
+                    State = "in-progress",
+                    CreatedUtc = DateTimeOffset.UtcNow,
+                    HasSaveFiles = true,
+                    Databases = ["hnmo"],
+                    PreExistingDatabases = ["hnmo"],
+                    TargetDatabases = ["hnmo"],
+                })).ConfigureAwait(false);
+
+            var pidFile = Path.Combine(dbDir, "postmaster.pid");
+            var pidLines = await File.ReadAllLinesAsync(pidFile).ConfigureAwait(false);
+            using (var postmaster = Process.GetProcessById(int.Parse(pidLines[0], CultureInfo.InvariantCulture)))
+            {
+                postmaster.Kill(entireProcessTree: true);
+                await postmaster.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            }
+
+            Assert.That(File.Exists(pidFile), Is.True, "left over");
+            if (other is not null)
+            {
+                pidLines[0] = other.Id.ToString(CultureInfo.InvariantCulture);
+                await File.WriteAllTextAsync(pidFile, string.Join('\n', pidLines) + "\n").ConfigureAwait(false);
+            }
+
+            launcher = NewRealPostgresLauncher(folder, bin, port);
+            var restored = await launcher.RollbackPendingSnapshotAsync(saveDir, runId, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(restored.Ok, Is.True, restored.Error);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM rescue;").ConfigureAwait(false), Is.EqualTo("before-restore"));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"before\"}"));
+            Assert.That(other?.HasExited, Is.Not.True, "the other program goes on");
+
+            // A database which really runs is still stopped.
+            Assert.That(File.Exists(pidFile), Is.True);
+            var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(stop.Ok, Is.True, stop.Error);
+            Assert.That(File.Exists(pidFile), Is.False);
+            Assert.That(await GameLauncher.IsPortOpenAsync(port, CancellationToken.None).ConfigureAwait(false), Is.False);
+        }
+        finally
+        {
+            if (other is { HasExited: false })
+            {
+                other.Kill();
+            }
+
             StopPostgresBestEffort(bin, dbDir);
             DeleteTempFolder(folder);
         }

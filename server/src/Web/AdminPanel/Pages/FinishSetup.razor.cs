@@ -118,7 +118,8 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             if (this._snapshot.Checklist.PendingFirstRunAutoOpen)
             {
-                this._snapshot.Checklist = this.WizardService.ConsumeFirstRunAutoOpen();
+                _ = this.WizardService.ConsumeFirstRunAutoOpen();
+                this._snapshot.Checklist = this.LoadChecklistWithHints();
             }
 
             // Auto-detect public address from the current request host only when settings still hold the default localhost value.
@@ -151,11 +152,11 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private string StepTitle(int step) => step switch
     {
-        1 => L("1. Seasons & Hub", "1. Mùa giải & Hub"),
-        2 => L("2. Brand", "2. Thương hiệu"),
-        3 => L("3. Address & Email", "3. Địa chỉ & Email"),
-        4 => L("4. Google", "4. Google"),
-        _ => L("5. Safety & Done", "5. An toàn & Xong"),
+        1 => L("Seasons & Hub", "Mùa giải & Hub"),
+        2 => L("Brand", "Thương hiệu"),
+        3 => L("Address & Email", "Địa chỉ & Email"),
+        4 => "Google",
+        _ => L("Safety & Done", "An toàn & Xong"),
     };
 
     private bool IsStepDone(int step) => step switch
@@ -171,8 +172,14 @@ public partial class FinishSetup : ComponentBase, IDisposable
     {
         this._errors.Clear();
         this._statusMessage = null;
-        this._currentStep = Math.Clamp(step, 1, 5);
-        this._snapshot.Checklist = this.WizardService.SetCurrentStep(this._currentStep);
+        this.MoveToStep(Math.Clamp(step, 1, 5));
+    }
+
+    private void MoveToStep(int step)
+    {
+        this._currentStep = step;
+        _ = this.WizardService.SetCurrentStep(step);
+        this._snapshot.Checklist = this.LoadChecklistWithHints();
     }
 
     private void OnSmtpEnabledChanged()
@@ -233,8 +240,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
-                this._currentStep = 2;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(2);
+                this.MoveToStep(2);
             }
         }
         finally
@@ -267,8 +273,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
-                this._currentStep = 3;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(3);
+                this.MoveToStep(3);
             }
         }
         finally
@@ -328,8 +333,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
-                this._currentStep = 4;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(4);
+                this.MoveToStep(4);
             }
         }
         finally
@@ -549,8 +553,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
-                this._currentStep = 5;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(5);
+                this.MoveToStep(5);
             }
         }
         finally
@@ -613,7 +616,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private void CompleteAndGoDashboard()
     {
         this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: false);
-        this.ToastService?.ShowSuccess(L("Setup wizard finished. Unfinished checklist items remain open on the Dashboard.", "Đã đóng trình hướng dẫn thiết lập. Các mục chưa xong vẫn hiển thị trên Bảng điều khiển."));
+        this.ToastService?.ShowSuccess(L("Setup is done. Items without a tick are optional; you find them on the Dashboard.", "Đã thiết lập xong. Các mục chưa đánh dấu là tùy chọn, có trên Bảng điều khiển."));
         this.Navigation.NavigateTo(string.Empty);
     }
 

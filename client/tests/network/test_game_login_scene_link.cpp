@@ -823,6 +823,17 @@ TEST_SUITE("Game login scene link")
         CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
         CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
 
+        // The main loop calls Begin() on every frame: without a pending reconnect the ticket stays, or no
+        // website login ever reaches a server.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "every-frame-ticket");
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            ReconnectManager::Instance().Begin();
+        }
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET") == "every-frame-ticket");
+        CHECK(GetEnvString("HNMO_LOGIN_USER") == "alice");
+
         // 6. Reconnect lifecycle transitions clear ticket env vars.
         SetEnvString("HNMO_LOGIN_USER", "alice");
         SetEnvString("HNMO_LOGIN_TICKET", "reconnect-begin-ticket");

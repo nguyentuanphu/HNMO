@@ -5,7 +5,7 @@ namespace HNMO.Launcher.Tests;
 
 /// <summary>
 /// Repeatable end-to-end #10b verification harness executing the obfuscated + Ed25519-signed
-/// 3-realm (<c>S6 + S9 + Arena</c>) package boot, licence, tamper, live policy, and signed update smoke.
+/// 3-realm (<c>S6 + S9 + Arena</c>) package boot, licence, <c>Data_S9</c> file-conflict cache, tamper, live policy, and signed update smoke.
 /// Gated by <c>HNMO_RUN_OBFUSCATED_SMOKE=1</c> so default <c>-p:ci=true</c> test runs remain fast
 /// and safe on hosts without Obfuscar or Node installed.
 /// </summary>

@@ -38,10 +38,19 @@ if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"Console
   foreground=1
 fi
 
+# The admin panel's port: of the season which runs (HNMO writes "s9 8096" there), otherwise from the settings.
+read_admin_port() {
+  local port
+  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1 || true)"
+  if [ -z "$port" ]; then
+    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+  fi
+  echo "${port:-8095}"
+}
+
 print_host_signup_urls() {
   local admin_port token frag admin_url
-  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-  admin_port="${admin_port:-8095}"
+  admin_port="$(read_admin_port)"
   admin_url="http://127.0.0.1:$admin_port/create-host-account"
   token=""
   if [ -r save/host-setup.token ]; then
@@ -57,8 +66,7 @@ print_host_signup_urls() {
 
 show_gui_ready_dialog() {
   local admin_port token frag target_url primary_btn later_btn title msg fallback_notice is_vi
-  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-  admin_port="${admin_port:-8095}"
+  admin_port="$(read_admin_port)"
   is_vi=""
   case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     vi*) is_vi=1 ;;
@@ -151,7 +159,8 @@ is_admin_ready() {
 show_gui_error_dialog() {
   local title msg osascript_bin zenity_bin kdialog_bin notify_bin
   title="HNMO"
-  msg="HNMO did not become ready in time or stopped during start. Check save/logs/console.log for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem save/logs/console.log để biết chi tiết."
+  msg="${1:-}"
+  [ -n "$msg" ] || msg="HNMO did not become ready in time or stopped during start. Check save/logs/console.log for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem save/logs/console.log để biết chi tiết."
   osascript_bin="${HNMO_OSASCRIPT:-}"
   if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
     osascript_bin="${osascript_bin:-osascript}"
@@ -179,8 +188,7 @@ if [ -z "$foreground" ]; then
       echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
       if [ -f save/host-account-ready.json ]; then
-        admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-        admin_port="${admin_port:-8095}"
+        admin_port="$(read_admin_port)"
         echo "Admin panel: http://127.0.0.1:$admin_port/server-control"
       else
         print_host_signup_urls
@@ -195,6 +203,7 @@ if [ -z "$foreground" ]; then
   if [ -r save/host-setup.token ]; then
     prev_token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
   fi
+  : > save/logs/console.log # what the start before said doesn't count for this one
   HNMO_FOREGROUND=1 nohup "$0" --foreground > save/logs/console.log 2>&1 &
   child=$!
   echo "$child" > save/hnmo.pid
@@ -216,6 +225,24 @@ if [ -z "$foreground" ]; then
         grep -v '^[[:space:]]*$' save/logs/console.log 2>/dev/null | tail -n 3 >&2 || true
         echo "What to do: save/logs/update.log. / Cách xử lý: xem save/logs/update.log." >&2
         exit 75
+      fi
+    fi
+  fi
+  # A start that can't read the host's settings file stops at once with exit code 77 and names the file: wait until HNMO
+  # says that it has read the file (at most 25 s: it waits up to 15 s for a file another program holds), or tell why here.
+  if [ -f save/hnmo-settings.json ]; then
+    ticks=125
+    while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null && ! grep -q 'HNMO: settings read' save/logs/console.log 2>/dev/null; do sleep 0.2; ticks=$((ticks - 1)); done
+    if ! kill -0 "$child" 2>/dev/null; then
+      status=0
+      wait "$child" || status=$?
+      if [ "$status" -eq 77 ]; then
+        rm -f save/hnmo.pid
+        grep 'hnmo-settings\.json' save/logs/console.log 2>/dev/null | tail -n 1 >&2 || true
+        if [ "$gui_mode" = "1" ]; then
+          show_gui_error_dialog "HNMO did not start: it can't read its settings file save/hnmo-settings.json. The file was not changed. What to do: save/logs/launcher.log. / HNMO chưa khởi động: không đọc được tệp cài đặt save/hnmo-settings.json. Tệp không bị thay đổi. Cách xử lý: xem save/logs/launcher.log."
+        fi
+        exit 77
       fi
     fi
   fi
@@ -247,12 +274,12 @@ if [ -z "$foreground" ]; then
     if [ -n "${HNMO_SKIP_READY_WAIT:-}" ]; then
       if kill -0 "$child" 2>/dev/null; then gui_ready=1; fi
     else
-      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-      admin_port="${admin_port:-8095}"
+      admin_port="$(read_admin_port)"
       gui_wait="${HNMO_GUI_WAIT_SECONDS:-300}"
       case "$gui_wait" in ''|*[!0-9]*) gui_wait=300 ;; esac
       gui_ticks=$(( gui_wait * 2 ))
       while [ "$gui_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+        admin_port="$(read_admin_port)"
         if is_admin_ready "$admin_port"; then
           gui_ready=1
           break

@@ -7,6 +7,8 @@
 @using HNMO.Web.AdminPanel.Services
 @inject IServiceProvider Services
 @inject NavigationManager Navigation
+@using System.Threading
+@implements IDisposable
 
 <nav class="hn-season-switch" id="season-switcher" aria-label="@L("Season", "Mùa")">
     @foreach (var panel in this._panels)
@@ -22,16 +24,29 @@
             <a class="hn-season-switch__option is-current hn-season-@panel.Season" id="season-switch-@panel.Season" href="" aria-current="page"
                title="@string.Format(CultureInfo.CurrentCulture, Resources.SeasonBadgeTitle, name)">@name</a>
         }
+        else if (!this.CanOpen(panel.Season))
+        {
+            <a class="hn-season-switch__option is-off" id="season-switch-@panel.Season" href="seasons" title="@this.WaitTitle(panel.Season, name)">@name</a>
+        }
         else
         {
-            <a class="hn-season-switch__option hn-season-@panel.Season" id="season-switch-@panel.Season" href="@panel.Url" target="_top"
-               title="@L($"Open the {name} admin panel", $"Mở trang quản trị {name}")">@name</a>
+            <a class="hn-season-switch__option hn-season-@panel.Season" id="season-switch-@panel.Season" href="@panel.Url" target="_top" @onclick="() => this.ShowOpeningAsync(panel.Season)"
+               title="@L($"Open the {name} admin panel", $"Mở trang quản trị {name}")">@if (this._opening == panel.Season)
+                {
+                    <span class="spinner-border spinner-border-sm me-1" role="status" aria-label="@L("Opening", "Đang mở")"></span>
+                }@name</a>
         }
     }
 </nav>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private IReadOnlyList<SeasonPanel> _panels = [];
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyDictionary<string, RealmPanelState>? _states;
+    private Task _watch = Task.CompletedTask;
+    private string? _opening;
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
@@ -45,11 +60,95 @@
     };
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override void OnInitialized() => this.LoadPanels();
+
+    private void LoadPanels()
     {
         // Same addresses as the Dashboard's season buttons: website paths behind a domain, ports on the host computer.
         // The links carry target="_top" so that a season under the same website path loads its own panel instead of
         // being taken over by this panel's router.
         this._panels = SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri);
+    }
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            RealmPanelStates.Changed += this.OnSeasonsChanged;
+            this._watch = this.WatchAsync(this._disposed.Token);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        RealmPanelStates.Changed -= this.OnSeasonsChanged;
+        this._disposed.Cancel();
+        this._disposed.Dispose();
+    }
+
+    /// <summary>Shows at once that the click arrived: the other season's panel needs a moment for its first page.</summary>
+    private async Task ShowOpeningAsync(string season)
+    {
+        this._opening = season;
+        this.StateHasChanged();
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20), this._disposed.Token).ConfigureAwait(true);
+            this._opening = null;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The other panel is open.
+        }
+    }
+
+    private bool CanOpen(string season) =>
+        this._states is null || !this._states.TryGetValue(season, out var state) || state.CanOpen;
+
+    private string WaitTitle(string season, string name) =>
+        this._states?.GetValueOrDefault(season)?.IsComingUp is true
+            ? L($"{name} is starting. Click to see how far it is.", $"{name} đang khởi động. Bấm để xem tiến trình.")
+            : L($"{name} is not running yet. Click to see its state.", $"{name} chưa chạy. Bấm để xem trạng thái.");
+
+    private void OnSeasonsChanged() => _ = this._language.InvokeAsync(this.InvokeAsync, () =>
+    {
+        if (this._disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        this.LoadPanels();
+        this.StateHasChanged();
+        if (this._watch.IsCompleted)
+        {
+            this._watch = this.WatchAsync(this._disposed.Token);
+        }
+    });
+
+    private async Task WatchAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Until every season that is switched on is up; a season that can't start is looked at for ten minutes.
+            for (var round = 0; round < 200; round++)
+            {
+                var states = await RealmPanelStates.GetAsync().ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
+                this._states = states;
+                this.StateHasChanged();
+                if (states is null || this._panels.All(p => p.Url is null || p.IsCurrent || this.CanOpen(p.Season)))
+                {
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was left.
+        }
     }
 }

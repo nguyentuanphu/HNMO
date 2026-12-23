@@ -140,6 +140,8 @@
 </tr>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
 
     private bool _isDeleted;
     private bool _isDisposed;
@@ -252,7 +254,7 @@
         this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {
@@ -265,7 +267,7 @@
     {
         try
         {
-            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+            await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
         }
         catch
         {

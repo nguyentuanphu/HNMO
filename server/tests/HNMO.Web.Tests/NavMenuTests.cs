@@ -443,6 +443,36 @@ public class NavMenuTests
         }
     }
 
+    /// <summary>
+    /// The live page starts with the whole menu the first draw showed, not with "Loading…" (owner, 23 Dec 2026: a season
+    /// change flickered).
+    /// </summary>
+    [Test]
+    public void TheLivePageStartsWithTheMenuOfTheFirstDraw()
+    {
+        var store = new HNMO.Web.AdminPanel.Services.FirstDraw();
+        string? key = null;
+        using (var first = CreateContext(true, AdminPolicies.Administrator, AdminPolicies.Viewer))
+        {
+            first.Services.AddSingleton(store);
+            var page = first.AddBunitPersistentComponentState();
+            var menu = first.Render<NavMenu>();
+            menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+            page.TriggerOnPersisting();
+
+            // The menu may still be drawing on another thread; the values are then taken right after it.
+            Assert.That(() => page.TryTake("first-draw-menu", out key), Is.True.After(10000, 20));
+        }
+
+        // The live page's database never answers here: what it shows can only come from the first draw.
+        using var live = CreateContext(false, AdminPolicies.Administrator, AdminPolicies.Viewer);
+        live.Services.AddSingleton(store);
+        live.AddBunitPersistentComponentState().Persist("first-draw-menu", key);
+        var liveMenu = live.Render<NavMenu>();
+        Assert.That(liveMenu.Markup, Does.Not.Contain(HNMO.Web.AdminPanel.Properties.Resources.Loading));
+        Assert.That(liveMenu.FindAll("#nav-group-players"), Is.Not.Empty);
+    }
+
     private static BunitContext CreateContext(bool loaded, params string[] policies)
     {
         var context = new BunitContext();

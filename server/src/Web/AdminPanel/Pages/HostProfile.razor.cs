@@ -32,6 +32,8 @@ using QRCoder;
 /// </summary>
 public partial class HostProfile : ComponentBase, IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private const string PhoneReachSection = "hostPhoneReach";
     private HostBrandSettings _brand = new();
     private string _brandName = HostBrandSettings.DefaultName;
@@ -202,7 +204,7 @@ public partial class HostProfile : ComponentBase, IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             if (this._disposed)
             {
@@ -368,6 +370,10 @@ public partial class HostProfile : ComponentBase, IDisposable
             HnmoStateStore.OpenShared(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
             this.RefreshQrSvg();
             this.ToastService.ShowSuccess(L("Phone-reach & directory settings saved.", "Đã lưu cài đặt điện thoại & danh bạ."));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._phoneReachError = L("The settings couldn't be saved because the save file is in use. Please try again.", "Không lưu được cài đặt vì tệp lưu đang được dùng. Vui lòng thử lại.");
         }
         finally
         {

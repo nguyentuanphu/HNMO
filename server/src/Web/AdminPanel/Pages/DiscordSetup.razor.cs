@@ -33,6 +33,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class DiscordSetup : IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     /// <summary>
     /// Keeps status refreshes from creating excessive Discord requests.
     /// </summary>
@@ -316,7 +318,7 @@ public partial class DiscordSetup : IDisposable
 
     private void OnIntegrationPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _ = this.InvokeAsync(() =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, () =>
         {
             if (this.Bot?.ServerState == ServerState.Started)
             {

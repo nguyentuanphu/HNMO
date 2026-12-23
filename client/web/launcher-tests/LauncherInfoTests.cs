@@ -386,6 +386,7 @@ public sealed class LauncherInfoTests
                     .Select(s => (Id: s.GetProperty("id").GetString()!, Port: s.GetProperty("port").GetInt32()))
                     .ToList();
                 Assert.That(seasons, Is.EqualTo(new[] { ("s9", 44510), ("classic", 44710) }));
+                Assert.That(doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44510), "the port of the season which runs first");
             }
             finally
             {

@@ -52,6 +52,22 @@ public class DatabaseConnectionLimitsTest
         Assert.That(builder.CommandTimeout, Is.EqualTo(120));
     }
 
+    /// <summary>
+    /// "localhost" is dialed as 127.0.0.1: on Windows every new connection waited two seconds for the refusal at ::1, where
+    /// the packaged database doesn't listen. Other hosts stay as configured.
+    /// </summary>
+    /// <param name="configured">The host of the settings.</param>
+    /// <param name="expected">The dialed host.</param>
+    [TestCase("localhost", "127.0.0.1")]
+    [TestCase(" LOCALHOST ", "127.0.0.1")]
+    [TestCase("", "127.0.0.1")]
+    [TestCase(null, "127.0.0.1")]
+    [TestCase("127.0.0.1", "127.0.0.1")]
+    [TestCase("::1", "::1")]
+    [TestCase("db.example.test", "db.example.test")]
+    public void LocalhostIsDialedWithoutTheIpv6Wait(string? configured, string expected)
+        => Assert.That(DatabaseConnectionStringHelper.DialedHost(configured), Is.EqualTo(expected));
+
     /// <summary>The connection strings which the program gets through the configurator have the pool size too.</summary>
     [Test]
     public void TheConfiguratorGivesTheCappedConnectionString()
