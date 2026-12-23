@@ -8,6 +8,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
 import { read, type PacketValues } from '../net/packets.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface GremoryRewardItem {
   /** The reward's id: 32 hex digits (F5 62 "id"). */
@@ -240,6 +241,7 @@ export class GremoryCaseWindow {
 
   isOpen(): boolean { return this.panel.isOpen(); }
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.refresh();
   }
@@ -364,6 +366,7 @@ export class GremoryCaseWindow {
     const list = body.querySelector<HTMLElement>('#hnmo-gremory-list')!;
     if (this.loading && this.items.length === 0) {
       list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
+      loadingLine(list.querySelector<HTMLElement>('div')!);
       return;
     }
     if (visible.length === 0) {
@@ -416,7 +419,7 @@ export class EventInventoryRummyWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.command('status'); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.command('status'); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
@@ -484,7 +487,7 @@ export class EventInventoryRummyWindow {
         <span>${escapeHtml(tx('Card Pieces', 'Mảnh Bài'))}: <strong id="rummy-pieces">${piecesLabel}</strong></span>
         <span>${escapeHtml(tx('Card Decks', 'Bộ Bài'))}: <strong id="rummy-decks">${decksLabel}</strong></span>
       </div>
-      <div style="font-size:12px;opacity:0.9;">${state ? scoreLine : escapeHtml(tx('Loading MU Rummy status...', 'Đang tải trạng thái MU Rummy...'))}</div>
+      <div id="rummy-line" style="font-size:12px;opacity:0.9;">${state ? scoreLine : escapeHtml(tx('Loading MU Rummy status...', 'Đang tải trạng thái MU Rummy...'))}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;">
         <button type="button" id="rummy-status">${escapeHtml(tx('Refresh', 'Làm Mới'))}</button>
         <button type="button" id="rummy-combine">${escapeHtml(tx('Combine Pieces', 'Ghép Mảnh'))}</button>
@@ -498,6 +501,7 @@ export class EventInventoryRummyWindow {
       <div id="rummy-meld-preview" style="font-size:12px;min-height:18px;opacity:0.9;"></div>
       <div><button type="button" id="rummy-match">${escapeHtml(tx('Match Selected 3 Cards', 'Ghép 3 Lá Đã Chọn'))}</button></div>
     `;
+    if (!state) loadingLine(body.querySelector<HTMLElement>('#rummy-line')!);
 
     body.querySelector<HTMLElement>('#rummy-status-text')!.textContent = this.status;
     if (this.lastReward) {
@@ -589,7 +593,7 @@ export class MatchingWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.command('list', { q: this.query }); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.command('list', { q: this.query }); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
@@ -702,6 +706,7 @@ export class MatchingWindow {
     const listings = state?.listings ?? [];
     if (!state) {
       list.innerHTML = `<div style="padding:10px;opacity:0.8;">${escapeHtml(tx('Loading...', 'Đang tải...'))}</div>`;
+      loadingLine(list.querySelector<HTMLElement>('div')!);
       return;
     }
     if (listings.length === 0) {
@@ -770,7 +775,7 @@ export class StoreSearchWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 

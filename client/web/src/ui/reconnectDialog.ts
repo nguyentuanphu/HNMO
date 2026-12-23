@@ -82,6 +82,7 @@ export class ReconnectDialog {
   private closed = false;
   private step: ReconnectStep = 'probing';
   private countdown = 0;
+  private note = '';
   private dim = DIM_ALPHA;
   readonly model: RmlModel;
   private readonly onResize = () => this.render();
@@ -116,6 +117,12 @@ export class ReconnectDialog {
     this.render();
   }
 
+  /** Why the last try failed ("The server is full."), shown while the next one waits; '' for none. */
+  setNote(note: string): void {
+    this.note = note;
+    this.render();
+  }
+
   get currentStep(): ReconnectStep { return this.step; }
 
   close(): void {
@@ -130,7 +137,7 @@ export class ReconnectDialog {
     const scale = boxScale(window.innerWidth, window.innerHeight);
     placeModel(m, scale, boxPlace(window.innerWidth, window.innerHeight, scale));
     m.dim_alpha = this.dim;
-    m.step_text = STEP_TEXT[this.step];
+    m.step_text = this.countdown > 0 && this.note ? this.note : STEP_TEXT[this.step];
     m.countdown_text = this.countdown > 0 ? `Retrying in ${this.countdown} seconds...` : '';
     m.progress_width = (GAUGE_WIDTH * STEP_INDEX[this.step]) / STEP_COUNT;
     this.doc?.update();

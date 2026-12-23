@@ -9,8 +9,11 @@ namespace HNMO.GameLogic.PlugIns.BuildCalculator;
 /// </summary>
 public sealed class BuildCalculatorResult
 {
-    /// <summary>Gets or sets character class name.</summary>
+    /// <summary>Gets or sets the character class name (English).</summary>
     public string ClassName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the character class name in Vietnamese.</summary>
+    public string ClassNameVi { get; set; } = string.Empty;
 
     /// <summary>Gets or sets effective total Strength.</summary>
     public int TotalStrength { get; set; }

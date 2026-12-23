@@ -1,4 +1,5 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { websiteServerName } from './websiteServerName.js';
 import { parseLaunchSeason } from './launchSeason.js';
 
 type Name = { en: string | null; vi: string | null };
@@ -227,7 +228,7 @@ function mount(root: HTMLElement): void {
     status.textContent = pending ? text('loading') : problem ? text('unavailable') : !snapshot?.enabled ? text('disabled') : !snapshot.details ? text('empty') : '';
     status.hidden = status.textContent === '';
     if (!visible || !snapshot?.enabled) { result.replaceChildren(); return; }
-    server.replaceChildren(...snapshot.servers.map(row => new Option(row.name ?? `#${row.id}`, String(row.id))));
+    server.replaceChildren(...snapshot.servers.map(row => new Option(websiteServerName(row.id, row.name, currentLanguage() === 'vi' ? 'vi' : 'en'), String(row.id))));
     server.value = String(selection.serverId ?? snapshot.serverId);
     characterClass.replaceChildren(...snapshot.classes.map(row => new Option(name(row.name, `#${row.id}`), String(row.id))));
     characterClass.value = String(selection.classId ?? snapshot.details?.id ?? '');
