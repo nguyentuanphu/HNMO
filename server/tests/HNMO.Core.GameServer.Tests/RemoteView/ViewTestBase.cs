@@ -167,6 +167,9 @@ internal abstract class ViewTestBase
         /// <summary>Gets or sets its number.</summary>
         public ushort Id { get; set; }
 
+        /// <summary>Gets or sets its attributes.</summary>
+        public ICombatAttributes? Attributes { get; set; }
+
         /// <summary>Gets or sets how it died.</summary>
         public DeathInformation? LastDeath { get; set; }
 
@@ -175,6 +178,7 @@ internal abstract class ViewTestBase
         {
             "get_Id" => this.Id,
             "get_LastDeath" => this.LastDeath,
+            "get_Attributes" when this.Attributes is not null => this.Attributes,
             _ => throw new NotSupportedException(targetMethod?.Name),
         };
     }

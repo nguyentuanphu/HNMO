@@ -51,6 +51,16 @@ internal class PlayerFightTests
         Assert.That(others.TakeLog(), Is.EqualTo(new[] { "other hit 20+30" }));
     }
 
+    /// <summary>The views learn that a hit causes a hit shock.</summary>
+    [Test]
+    public async Task HitShockAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        this._views.TakeLog();
+        await this._player.TakeHitAsync(Hit(20, 0) with { CausesHitShock = true }, Attacker()).ConfigureAwait(false);
+        Assert.That(() => this._views.TakeLog(), Is.EqualTo(new[] { "me hit 20+0 shock" }).After(2000, 5));
+    }
+
     /// <summary>What the shield can't take costs health. If that's much, the shield bursts.</summary>
     /// <param name="shieldDamage">The damage to a shield of 50.</param>
     /// <param name="health">The health which is left of 100.</param>

@@ -14,4 +14,4 @@ using HNMO.Core.PlugIns;
 [PlugIn]
 [Guid("AF89AC54-B902-490E-987F-3ED87145A884")]
 [MaximumClient(0, 89, ClientLanguage.Invariant)]
-public class ShowAnimationPlugIn075(RemotePlayer player) : ShowAnimationPlugInBase(player);
+public class ShowAnimationPlugIn075(RemotePlayer player) : ShowAnimationPlugInBase(player, 100);

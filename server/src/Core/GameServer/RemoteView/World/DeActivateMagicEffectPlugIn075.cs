@@ -22,5 +22,5 @@ public class DeActivateMagicEffectPlugIn075(RemotePlayer player) : IDeactivateMa
 {
     /// <inheritdoc />
     public ValueTask DeactivateMagicEffectAsync(MagicEffect effect, IAttackable affectedObject)
-        => player.Connection.SendMagicEffectCancelled075Async((byte)effect.Id, affectedObject.GetId(player));
+        => effect.Id > 0 ? player.Connection.SendMagicEffectCancelled075Async((byte)effect.Id, affectedObject.GetId(player)) : default;
 }

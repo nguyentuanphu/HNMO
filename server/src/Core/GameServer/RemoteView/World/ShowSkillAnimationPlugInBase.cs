@@ -12,11 +12,12 @@ using HNMO.GameLogic.Views.World;
 /// <summary>
 /// Shows skills which are used on somebody.
 /// </summary>
-/// <remarks>Unconfirmed: the number for the start of Nova. Missing: the number for a completed combo, so nothing is sent for it.</remarks>
 /// <param name="player">The player who sees it.</param>
 public abstract class ShowSkillAnimationPlugInBase(RemotePlayer player) : IShowSkillAnimationPlugIn
 {
     private const short NovaStart = 58;
+
+    private const short Combo = 59;
 
     /// <summary>Gets the player who sees it.</summary>
     protected RemotePlayer Player => player;
@@ -30,10 +31,11 @@ public abstract class ShowSkillAnimationPlugInBase(RemotePlayer player) : IShowS
         => this.SendAsync((ushort)skillNumber, attacker.GetId(player), target.GetId(player), effectApplied);
 
     /// <inheritdoc />
-    public ValueTask ShowComboAnimationAsync(IAttacker attacker, IAttackable? target) => default;
+    public virtual ValueTask ShowComboAnimationAsync(IAttacker attacker, IAttackable? target)
+        => this.SendAsync((ushort)Combo, attacker.GetId(player), (target ?? (IIdentifiable)attacker).GetId(player), false);
 
     /// <inheritdoc />
-    public ValueTask ShowNovaStartAsync(IAttacker attacker) => this.ShowSkillAnimationAsync(attacker, null, NovaStart, false);
+    public virtual ValueTask ShowNovaStartAsync(IAttacker attacker) => this.ShowSkillAnimationAsync(attacker, null, NovaStart, false);
 
     /// <summary>Sends the packet.</summary>
     /// <param name="skill">The number of the skill.</param>

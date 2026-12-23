@@ -172,7 +172,7 @@ internal sealed partial class PlayerViews : ICustomPlugInContainer<IViewPlugIn>,
     /// <inheritdoc />
     public async ValueTask ShowHitAsync(IAttackable target, HitInfo hitInfo)
     {
-        await this.Write($"{this.NameOf(target)} hit {hitInfo.HealthDamage}+{hitInfo.ShieldDamage}").ConfigureAwait(false);
+        await this.Write($"{this.NameOf(target)} hit {hitInfo.HealthDamage}+{hitInfo.ShieldDamage}{(hitInfo.CausesHitShock ? " shock" : string.Empty)}").ConfigureAwait(false);
         await (this.OnHit?.Invoke() ?? default).ConfigureAwait(false);
     }
 

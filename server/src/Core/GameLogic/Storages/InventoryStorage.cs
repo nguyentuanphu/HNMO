@@ -60,7 +60,7 @@ public sealed class InventoryStorage : Storage, IInventoryStorage
         }
 
         // If a listener fails, the others are told too, or what the item adds would stay wrong.
-        var args = new EquippedItemsChangedEventArgs(item, isAdded);
+        var args = new EquippedItemsChangedEventArgs(item, slot, isAdded);
         List<Exception>? errors = null;
         foreach (var listener in changed.GetInvocationList().Cast<EventHandler<EquippedItemsChangedEventArgs>>())
         {

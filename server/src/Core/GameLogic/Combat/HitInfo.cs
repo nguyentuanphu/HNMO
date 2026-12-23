@@ -16,4 +16,7 @@ public readonly record struct HitInfo(uint HealthDamage, uint ShieldDamage, Dama
 {
     /// <summary>Gets the damage to health and shield together. A miss has none.</summary>
     public uint TotalDamage => this.HealthDamage + this.ShieldDamage;
+
+    /// <summary>Gets a value indicating whether the target gets a hit shock. It's only set for the views.</summary>
+    public bool CausesHitShock { get; init; }
 }
