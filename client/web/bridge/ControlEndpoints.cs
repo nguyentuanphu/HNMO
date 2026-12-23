@@ -1970,7 +1970,7 @@ internal static class ControlEndpoints
 
         // A season which is on but which the start left off (no Hub link) doesn't run, so the list doesn't call it on. The
         // launcher's note may be older than the settings: a season which may run by now counts as on.
-        bool KeptOff(string season) => launcher?.IsLeftOff(season) == true && (live is null || !HnmoSeasonInstance.IsPlayableSeason(live, season));
+        bool KeptOff(string season) => launcher?.IsLeftOffAndDown(season) == true && (live is null || !HnmoSeasonInstance.IsPlayableSeason(live, season));
         s9Effective = s9Effective && !KeptOff(HnmoSeasonInstance.SeasonNine);
         classicEnabled = classicEnabled && !KeptOff(HnmoSeasonInstance.Classic);
         arenaEnabled = arenaEnabled && !KeptOff(HnmoSeasonInstance.Arena);

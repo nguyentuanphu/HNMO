@@ -340,6 +340,9 @@ public class SeasonsPayloadTests
             options.SettingsFilePath = Path.Combine(folder.FullName, HostSettingsStore.FileName);
             HostSettingsStore.Save(options.SettingsFilePath, new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true });
             Assert.That(Serialize(ControlEndpoints.BuildSeasonsPayload(options, launcher, null)).GetProperty("s9").GetBoolean(), Is.False, "Two seasons need the link.");
+            launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonNine, true);
+            Assert.That(Serialize(ControlEndpoints.BuildSeasonsPayload(options, launcher, null)).GetProperty("s9").GetBoolean(), Is.True, "A season which runs is never hidden.");
+            launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonNine, false);
 
             HostSettingsStore.Save(options.SettingsFilePath, new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true });
             Assert.That(Serialize(ControlEndpoints.BuildSeasonsPayload(options, launcher, null)).GetProperty("s9").GetBoolean(), Is.True, "The only season may run without the link.");

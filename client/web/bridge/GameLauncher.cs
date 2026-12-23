@@ -290,8 +290,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private string? DownReasonOf(string season) =>
         season == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(season)?.DownReason;
 
-    /// <summary>Whether the last start left the season off although the host has it on (no Hub link).</summary>
-    internal bool IsLeftOff(string season) =>
+    /// <summary>Whether the season doesn't run because the start left it off although the host has it on (no Hub link).</summary>
+    internal bool IsLeftOffAndDown(string season) => this.IsLeftOff(season) && !this.IsRealmRunningUnlocked(season);
+
+    private bool IsLeftOff(string season) =>
         this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
 
     // The host, the Hub's switch or another program keeps the season off: the version before the update couldn't run it either.

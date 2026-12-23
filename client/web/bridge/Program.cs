@@ -1216,7 +1216,7 @@ app.Map("/relay", async context =>
     var address = await ResolveAllowedAsync(host).ConfigureAwait(false);
     if (address is null)
     {
-        if (relayRefusals.ShouldLog(port, "host"))
+        if (relayRefusals.ShouldLog(port, $"host {host[..Math.Min(host.Length, 253)]}"))
         {
             app.Logger.LogWarning("Refused relay to {Host}:{Port}, it isn't an allowed host.", host, port);
         }
