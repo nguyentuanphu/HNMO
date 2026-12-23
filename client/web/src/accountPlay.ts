@@ -65,7 +65,25 @@ let fallbackCreds: { loginName: string; password: string } | null = null;
 let lastPlayStatus: { key: string; ok: boolean } | null = null;
 let latestLauncherInfo: LauncherInfoPayload | null = null;
 const requestedPlaySeason = new URLSearchParams(location.search).get('season')?.trim().toLowerCase() || 's6';
+/** The one choice of the realm: the realm cards and the season list next to "Play on desktop" both show and set it. */
 let selectedRealm = requestedPlaySeason;
+/** The player chose it here (else "Play now" keeps to the address's season, or leaves the choice to the game). */
+let realmPicked = false;
+
+function pickRealm(id: string): void {
+  selectedRealm = id.toLowerCase();
+  realmPicked = true;
+  renderRealmCards();
+  showRealmInList();
+  updatePlayDownloadLinks(selectedRealm);
+}
+
+/** The season list shows the chosen realm, when it offers it. */
+function showRealmInList(): void {
+  const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
+  const option = select && [...select.options].find((o) => o.value.toLowerCase() === selectedRealm);
+  if (select && option) select.value = option.value;
+}
 
 function sayPlay(text: string, ok: boolean): void {
   const el = byId('playMessage');
@@ -127,11 +145,7 @@ function renderRealmCards(): void {
       detail.textContent = String(desc);
       btn.append(detail);
     }
-    btn.addEventListener('click', () => {
-      selectedRealm = id;
-      renderRealmCards();
-      updatePlayDownloadLinks(id);
-    });
+    btn.addEventListener('click', () => { pickRealm(id); });
     container.append(btn);
   }
   box.hidden = false;
@@ -293,8 +307,7 @@ function syncDesktopSeasonOptions(info: LauncherInfoPayload | null): void {
     return;
   }
 
-  const currentValue = select.value;
-  const resolved = resolveDesktopLaunchTarget(currentValue ? `?season=${encodeURIComponent(currentValue)}` : location.search, info);
+  const resolved = resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selectedRealm)}`, info);
   select.replaceChildren(
     ...list.map((s) => {
       const option = document.createElement('option');
@@ -305,11 +318,13 @@ function syncDesktopSeasonOptions(info: LauncherInfoPayload | null): void {
   );
   select.value = list.some((s) => s.id === resolved.season) ? resolved.season : list[0].id;
   select.hidden = false;
+  // Without the realm cards the list is the only place that shows the choice: what it shows is what starts.
+  if (document.getElementById('playRealmBox')?.hidden !== false) selectedRealm = select.value.toLowerCase();
   updatePlayDownloadLinks(select.value);
 }
 
 document.getElementById('desktopSeasonSelect')?.addEventListener('change', (ev) => {
-  updatePlayDownloadLinks((ev.target as HTMLSelectElement).value);
+  pickRealm((ev.target as HTMLSelectElement).value);
 });
 
 async function launchDesktopAsync(): Promise<void> {
@@ -475,7 +490,7 @@ byId('playNowButton').addEventListener('click', async () => {
     const account = encodeURIComponent(data.loginName || signedInAccount || fallbackCreds?.loginName || '');
     const info = latestLauncherInfo ?? (await fetchLauncherInfoAsync());
     const realmBox = document.getElementById('playRealmBox');
-    const season = selectedRealm && realmBox && !realmBox.hidden
+    const season = selectedRealm && (realmPicked || (realmBox && !realmBox.hidden))
       ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selectedRealm)}`, info).season
       : new URLSearchParams(location.search).get('season');
     const seasonSuffix = season ? `&season=${encodeURIComponent(season)}` : '';
