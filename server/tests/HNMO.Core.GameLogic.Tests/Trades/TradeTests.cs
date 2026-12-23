@@ -228,6 +228,7 @@ internal class TradeTests
         await this.OpenAsync().ConfigureAwait(false);
         await OfferAsync(this[0], axe).ConfigureAwait(false);
         await OfferAsync(this[0], 200).ConfigureAwait(false);
+        await OfferAsync(this[1], 50).ConfigureAwait(false);
         await PressAsync(this[0]).ConfigureAwait(false);
         await PressAsync(this[1]).ConfigureAwait(false);
         if (result == TradeSaveResult.NotSaved)
@@ -240,6 +241,93 @@ internal class TradeTests
             Assert.That((this[0].SavesDisabled, this[1].SavesDisabled), Is.EqualTo((true, true)));
             Assert.That(() => this[0].PlayerState.CurrentState == PlayerState.Finished && this[1].PlayerState.CurrentState == PlayerState.Finished, Is.True.After(2000, 5));
         }
+    }
+
+    /// <summary>If nobody knows whether the exchange was saved, nothing is saved any more: not even by somebody who already waits for it.</summary>
+    /// <param name="isError">Whether the saver throws an error, which doesn't tell what the database has kept.</param>
+    [Test]
+    public async Task NoSaveAfterUnknownResultAsync([Values] bool isError)
+    {
+        var saver = new WaitingSaver();
+        this._world.TradeSaver = saver;
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], 200).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        var pressing = Task.Run(() => PressAsync(this[1]).AsTask());
+        await saver.Saving.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        var waiting = this._all.Take(2).Select(x => Task.Run(() => x.Player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(x.Player.SavesDisabled)).AsTask())).ToList();
+        await Task.Delay(50).ConfigureAwait(false);
+        if (isError)
+        {
+            saver.Answer.SetException(new TimeoutException("Test"));
+        }
+        else
+        {
+            saver.Answer.SetResult(TradeSaveResult.Unknown);
+        }
+
+        Assert.That(await Task.WhenAll(waiting).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.EqualTo(new[] { true, true }));
+        await pressing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(() => this[0].PlayerState.CurrentState == PlayerState.Finished && this[1].PlayerState.CurrentState == PlayerState.Finished, Is.True.After(2000, 5));
+        Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(isError ? 1 : 0));
+        this._world.Logger.Errors.Clear();
+    }
+
+    /// <summary>Who dies while the exchange is saved, and is brought away, still gets back the offer if it wasn't saved.</summary>
+    [Test]
+    public async Task WarpOfADeadPlayerWhileSavedAsync()
+    {
+        var saver = new WaitingSaver();
+        this._world.TradeSaver = saver;
+        var axe = this.AddItem(0);
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await OfferAsync(this[0], 200).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        var pressing = Task.Run(() => PressAsync(this[1]).AsTask());
+        await saver.Saving.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await this[0].TakeHitAsync(new(new HitInfo(500, 0, default)), TestCombatant.Monster()).ConfigureAwait(false);
+        Assert.That(() => this[0].PlayerState.CurrentState, Is.EqualTo(PlayerState.Dead).After(2000, 5));
+        Assert.That(await this[0].WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false), Is.True);
+        saver.Answer.SetResult(TradeSaveResult.NotSaved);
+        await pressing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(() => this[0].TradeSession, Is.Null.After(2000, 5));
+        Assert.That((this[0].Money, this[0].Inventory!.Items.Single(), this[1].Money, this[0].BackupInventory is null), Is.EqualTo((500, axe, 500, true)));
+    }
+
+    /// <summary>Both are saved before the trade opens, and each end is counted.</summary>
+    [Test]
+    public async Task SavedBeforeAndCountedAsync()
+    {
+        var counted = new List<string>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, owner) =>
+        {
+            if (instrument.Meter.Name == "HNMO.GameLogic.PlayerActions.Trade")
+            {
+                owner.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<int>((instrument, value, _, _) => counted.Add($"{instrument.Name} {value}"));
+        listener.Start();
+        var context = System.Reflection.DispatchProxy.Create<HNMO.Persistence.IPlayerContext, PlayerPersistenceTests.SavingContext>();
+        var state = (PlayerPersistenceTests.SavingContext)(object)context;
+        state.IsSaved = true;
+        var provider = System.Reflection.DispatchProxy.Create<HNMO.Persistence.IPersistenceContextProvider, PlayerPersistenceTests.OneContextProvider>();
+        ((PlayerPersistenceTests.OneContextProvider)(object)provider).Context = context;
+        this._world.PersistenceContextProvider = provider;
+        this._all.Add(await this._world.EnterAsync(this._world.Character()).ConfigureAwait(false));
+        this._all.Add(await this._world.EnterAsync(this._world.Character()).ConfigureAwait(false));
+        await RequestAsync(this[3], this[4]).ConfigureAwait(false);
+        Assert.That(state.Saves, Is.Zero);
+        await AcceptAsync(this[4], true).ConfigureAwait(false);
+        Assert.That((state.Saves, this[3].PlayerState.CurrentState), Is.EqualTo((2, PlayerState.TradeOpened)));
+        await new TradeCancelAction().CancelTradeAsync(this[3]).ConfigureAwait(false);
+        Assert.That(counted, Is.EqualTo(new[] { "CancelledTradesCount 1" }));
+        await this.OpenAsync().ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        Assert.That(counted, Is.EqualTo(new[] { "CancelledTradesCount 1", "FinishedTradesCount 1" }));
     }
 
     /// <summary>Money which is offered after the exchange, but before the end, isn't lost.</summary>
@@ -511,6 +599,19 @@ internal class TradeTests
             onSave();
             await Task.Delay(100).ConfigureAwait(false);
             return TradeSaveResult.Saved;
+        }
+    }
+
+    private sealed class WaitingSaver : ITradeSaver
+    {
+        public TaskCompletionSource Saving { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<TradeSaveResult> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond)
+        {
+            this.Saving.SetResult();
+            return await this.Answer.Task.ConfigureAwait(false);
         }
     }
 

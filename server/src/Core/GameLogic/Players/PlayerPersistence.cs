@@ -74,19 +74,37 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
     /// <summary>Saves the changes.</summary>
     /// <returns><c>false</c> if they weren't saved. They stay in memory for the next save.</returns>
-    public ValueTask<bool> SaveAsync()
+    public async ValueTask<bool> SaveAsync() => await this.TrySaveAsync().ConfigureAwait(false) is true;
+
+    /// <summary>Makes sure that nothing is saved any more, for example when it's unknown what the database has kept.</summary>
+    /// <returns><c>true</c> for the first caller.</returns>
+    public bool TryBlockSaves()
     {
-        return this.RunExclusiveAsync(async () =>
+        var isFirst = Interlocked.Exchange(ref this._isBlocked, 1) == 0;
+        (context as ISaveBlockingContext)?.BlockSaves();
+        return isFirst;
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this._turn.Dispose();
+
+    /// <summary>Saves the changes, and tells more about the result.</summary>
+    /// <returns><c>false</c> if they weren't saved; <c>null</c> after an error of the database, which can have kept them nevertheless.</returns>
+    internal ValueTask<bool?> TrySaveAsync()
+    {
+        return this.RunExclusiveAsync<bool?>(async () =>
         {
             if (this.SavesDisabled)
             {
                 return false;
             }
 
+            var hasBegun = false;
             try
             {
                 this.MakeChanges();
                 this.Saving?.Invoke();
+                hasBegun = true;
                 if (await context.SaveChangesAsync().ConfigureAwait(false))
                 {
                     return true;
@@ -104,22 +122,10 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "The progress of a player couldn't be saved.");
-                return false;
+                return hasBegun ? null : false;
             }
         });
     }
-
-    /// <summary>Makes sure that nothing is saved any more, for example when it's unknown what the database has kept.</summary>
-    /// <returns><c>true</c> for the first caller.</returns>
-    public bool TryBlockSaves()
-    {
-        var isFirst = Interlocked.Exchange(ref this._isBlocked, 1) == 0;
-        (context as ISaveBlockingContext)?.BlockSaves();
-        return isFirst;
-    }
-
-    /// <inheritdoc />
-    public void Dispose() => this._turn.Dispose();
 
     /// <summary>
     /// Makes a short change as one step for everybody who works with the stored data or saves it. If somebody does so now, it

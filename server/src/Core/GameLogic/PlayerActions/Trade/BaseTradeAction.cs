@@ -12,7 +12,7 @@ using HNMO.GameLogic.Views.Trade;
 /// <summary>What the actions of a trade have in common.</summary>
 /// <remarks>
 /// Only one caller ends a trade, and only this one waits for the turn of the other player. So nobody waits for each other, even if
-/// both are just changing their stored data.
+/// both are just changing their stored data. Whoever accepts a trade also waits for the other one, who can only wait for an answer then.
 /// </remarks>
 public class BaseTradeAction
 {

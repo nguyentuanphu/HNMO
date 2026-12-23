@@ -242,8 +242,17 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets a value indicating whether the caller is a part of what is just changing the stored data of this player.</summary>
     internal bool IsChangingStoredData => this._persistence.IsInside;
 
+    /// <summary>Gets a value indicating whether the character isn't in the world any more, or is just leaving it.</summary>
+    internal bool IsLeaving => this._loaded is not { IsLeaving: false };
+
+    /// <summary>Gets a value indicating whether the player fights in a duel which was accepted, or watches one.</summary>
+    internal bool IsInDuel => this._duelRoom is { State: not DuelState.DuelRequested };
+
     /// <summary>Gets a value indicating whether the caller is a part of something which has to end before the player can leave.</summary>
     private bool IsInsideOfOwnWork => this._persistence.IsInside || WorkQueue.IsInside || this._leavingFlow.Value is { Task.IsCompleted: false };
+
+    /// <summary>Gets a value indicating whether a trade or a question for a trade or a party is open.</summary>
+    private bool IsAsked => this.PlayerState.CurrentState is var state && (state == GameLogic.PlayerState.PartyRequest || TradeStates.Contains(state));
 
     // Late damage can arrive when the player has already left the world.
     private PlayerFight Fight => this._fight ?? throw new InvalidOperationException("No character was in the world yet.");
@@ -362,7 +371,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
             this.Vault = null;
             this.OpenedNpc = null;
-            this.BackupInventory = null;
+            if (this.TradeSession is null)
+            {
+                // Otherwise the end of the trade still needs it. A dead player can be brought away while the exchange is saved.
+                this.BackupInventory = null;
+            }
+
             this._place = map.Definition;
             this.Position = target;
             this.ReviveIfDead();
@@ -509,14 +523,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns>The task.</returns>
     public async ValueTask DisconnectWithoutSaveAsync()
     {
-        if (this._persistence.TryBlockSaves())
-        {
-            // It doesn't wait for the client, which may never answer.
-            var queue = MapPresence.Of(this).Views;
-            queue.Add(() => this.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(PlayerMessage.DatabaseInterruptedLogInAgain, MessageType.BlueNormal)));
-            queue.Start();
-        }
-
+        this.BlockSaves();
         await this.DisconnectAsync().ConfigureAwait(false);
     }
 
@@ -738,6 +745,62 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         await this.PlayerState.TryAdvanceFromAsync(TradeStates, GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
     });
 
+    /// <summary>Saves the progress, and tells more about the result.</summary>
+    /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
+    internal ValueTask<bool?> TrySaveProgressAsync() => this._persistence.TrySaveAsync();
+
+    /// <summary>Makes sure that nothing is saved any more, and tells it to the player. The caller lets the player leave.</summary>
+    internal void BlockSaves()
+    {
+        if (!this._persistence.TryBlockSaves())
+        {
+            return;
+        }
+
+        // It doesn't wait for the client, which may never answer.
+        var queue = MapPresence.Of(this).Views;
+        queue.Add(() => this.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(PlayerMessage.DatabaseInterruptedLogInAgain, MessageType.BlueNormal)));
+        queue.Start();
+    }
+
+    /// <summary>Goes to another map, also if somebody has just asked the player for a trade or a party. The question, and a trade, end then.</summary>
+    /// <param name="gate">The gate.</param>
+    /// <param name="limit">How long it waits for a trade which is just being saved.</param>
+    /// <returns><c>false</c> if it isn't possible.</returns>
+    internal async ValueTask<bool> WarpDespiteQuestionAsync(ExitGate gate, TimeSpan limit)
+    {
+        var isAsked = this.IsAsked;
+        while (!await this.WarpToAsync(gate).ConfigureAwait(false))
+        {
+            var wasAsked = isAsked;
+            isAsked = this.IsAsked;
+            if (!isAsked && !wasAsked)
+            {
+                return false;
+            }
+
+            if (await this.PlayerState.TryAdvanceFromAsync([GameLogic.PlayerState.PartyRequest], GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
+            {
+                this.LastPartyRequester = null;
+            }
+
+            await this.CancelTradeAsync().ConfigureAwait(false);
+            if (this.IsAsked)
+            {
+                if (limit <= TimeSpan.Zero)
+                {
+                    return false;
+                }
+
+                var wait = TimeSpan.FromSeconds(1);
+                limit -= wait;
+                await this.GameContext.Clock.Delay(wait).ConfigureAwait(false);
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Enters the room of a duel. Only the room calls it.</summary>
     /// <param name="room">The room.</param>
     /// <returns><c>false</c> without a character in the world, or if there is a room already.</returns>
@@ -904,6 +967,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         return isAdvanced || this.PlayerState.CurrentState == state;
     }
 
+    /// <summary>Ends a trade or the question for it, unless it's just being finished.</summary>
     private Task CancelTradeAsync()
         => this.TradeSession is { } session ? this.RunLoggedAsync(() => BaseTradeAction.CancelTradeAsync(this, session)) : Task.CompletedTask;
 
@@ -1056,7 +1120,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         GameMap? map = null;
         if (gate.Map is { } definition)
         {
-            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
+            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapForPlaceAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         return map?.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position ? (map, position) : null;
@@ -1072,7 +1136,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         var map = current;
         if (current.Definition.SafezoneMap is { } safe)
         {
-            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapAsync(safe).ConfigureAwait(false) ?? current).ConfigureAwait(false);
+            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapForPlaceAsync(safe).ConfigureAwait(false) ?? current).ConfigureAwait(false);
         }
 
         var gate = map.Definition.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random);

@@ -16,18 +16,23 @@ using HNMO.GameLogic.Views.Duel;
 /// <remarks>
 /// Until the answer, whoever ends the duel also cleans up. After a yes only <see cref="RunAsync"/> or a failed start does it; everybody
 /// else just changes the state. The lock of a player may be taken within the one of the room, but not the other way.
-/// Unconfirmed: whoever gives up, goes away or disconnects during the fight loses; before it nobody wins, and the fee is gone.
+/// Unconfirmed: whoever gives up, goes away or disconnects during the fight loses; before it nobody wins, and the fee is gone. If one of
+/// the two can't get to the area, both get back the fee. A question for a trade or a party, and a trade, end when the player is brought
+/// to the area or away from it.
 /// </remarks>
 public sealed class DuelRoom
 {
     private const int Countdown = 5;
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan EndDelay = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan WayLimit = TimeSpan.FromSeconds(Countdown - 1);
+    private static readonly TimeSpan ReturnLimit = TimeSpan.FromMinutes(1);
 
     private readonly Lock _lock = new();
     private readonly DuelRoomManager _manager;
     private readonly DuelConfiguration _settings;
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _bothGone = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly LatestViews _healthViews = new();
     private volatile IReadOnlyList<Player> _spectators = [];
 
@@ -35,6 +40,7 @@ public sealed class DuelRoom
     private volatile DuelState _state = DuelState.DuelRequested;
     private DuelScore _score;
     private Player? _winner;
+    private int _fee;
 
     /// <summary>Initializes a new instance of the <see cref="DuelRoom"/> class.</summary>
     /// <param name="manager">Knows the rooms.</param>
@@ -125,8 +131,12 @@ public sealed class DuelRoom
     }
 
     /// <summary>Brings both to the area and lets them fight, without letting the caller wait for the other one.</summary>
-    internal void Start()
-        => ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.Requester.RunLoggedAsync(this.RunAsync), null);
+    /// <param name="fee">What each of the two has paid.</param>
+    internal void Start(int fee)
+    {
+        this._fee = fee;
+        ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.Requester.RunLoggedAsync(this.RunAsync), null);
+    }
 
     /// <summary>Lets somebody watch.</summary>
     /// <param name="player">Who wants to watch.</param>
@@ -159,15 +169,18 @@ public sealed class DuelRoom
         }
     }
 
-    /// <summary>Brings a player to a gate of the area. Who can't go there leaves the duel.</summary>
+    /// <summary>Brings a player to a gate of the area. If one of the two can't go there, the duel doesn't start.</summary>
     /// <param name="player">The player.</param>
     /// <param name="gate">The gate.</param>
     /// <returns>The task.</returns>
     internal async ValueTask BringToAsync(Player player, ExitGate? gate)
     {
-        if (gate is null || !await player.WarpToAsync(gate).ConfigureAwait(false))
+        if (gate is null || !await player.WarpDespiteQuestionAsync(gate, WayLimit).ConfigureAwait(false))
         {
-            this.Leave(player);
+            if (player.IsLeaving || !this.TryGiveUpStart(player))
+            {
+                this.Leave(player);
+            }
         }
         else if (player.DuelRoom != this)
         {
@@ -184,7 +197,7 @@ public sealed class DuelRoom
     {
         if (this._settings.Exit is { } exit && this.Area.FirstPlayerGate?.Map is { } map && player.IsOnTheWayTo(map))
         {
-            await player.WarpToAsync(exit).ConfigureAwait(false);
+            await player.WarpDespiteQuestionAsync(exit, ReturnLimit).ConfigureAwait(false);
         }
     }
 
@@ -203,6 +216,11 @@ public sealed class DuelRoom
             if (this._state != DuelState.DuelRequested)
             {
                 this.EndWith(other);
+                if (player.IsLeaving && other.IsLeaving)
+                {
+                    this._bothGone.TrySetResult();
+                }
+
                 return;
             }
 
@@ -231,6 +249,31 @@ public sealed class DuelRoom
             {
                 this.EndWith(killer);
             }
+        }
+    }
+
+    /// <summary>Ends a duel before the fight, because one of the two can't get to the area.</summary>
+    /// <param name="player">Who can't get there.</param>
+    /// <returns><c>false</c> if the player only watches, or if the fight has begun or the duel has ended.</returns>
+    private bool TryGiveUpStart(Player player)
+    {
+        // Whoever leaves the game waits for the lock before the save, so the fee is stored too.
+        lock (this._lock)
+        {
+            if (this._state != DuelState.DuelAccepted || this.GetOpponent(player) is null)
+            {
+                return false;
+            }
+
+            this._state = DuelState.DuelStartFailed;
+            foreach (var payer in new[] { this.Requester, this.Opponent })
+            {
+                payer.TryRemoveMoney(-this._fee);
+                payer.Show<IShowDuelRequestResultPlugIn>(x => x.ShowDuelRequestResultAsync(DuelStartResult.FailedByError, this.GetOpponent(payer)!));
+            }
+
+            this._ended.TrySetResult();
+            return true;
         }
     }
 
@@ -275,7 +318,7 @@ public sealed class DuelRoom
             var text = string.Format(CultureInfo.InvariantCulture, PlayerMessage.DuelBattleBeginsInSecondsFormat, seconds);
             this.Requester.ShowMessage(text);
             this.Opponent.ShowMessage(text);
-            await this.WaitAsync().ConfigureAwait(false);
+            await this.WaitAsync(Second, this._ended.Task).ConfigureAwait(false);
         }
 
         if (this.TryMove(DuelState.DuelAccepted, DuelState.DuelStarted))
@@ -291,25 +334,25 @@ public sealed class DuelRoom
                 this._healthViews.Show<IDuelHealthUpdatePlugIn>(player, x => x.UpdateHealthAsync(this));
             }
 
-            await this.WaitAsync().ConfigureAwait(false);
+            await this.WaitAsync(Second, this._ended.Task).ConfigureAwait(false);
         }
 
         if (this._winner is { } winner)
         {
             var loser = this.GetOpponent(winner)!;
             this.ShowAll<IDuelFinishedPlugIn>(x => x.DuelFinishedAsync(winner, loser));
-            await this.Requester.GameContext.Clock.Delay(EndDelay).ConfigureAwait(false);
+            await this.WaitAsync(EndDelay, this._bothGone.Task).ConfigureAwait(false);
         }
 
         this.Close();
     }
 
-    /// <summary>Waits for a second, or until the duel ends.</summary>
-    private async ValueTask WaitAsync()
+    /// <summary>Waits for a while, or until something has happened.</summary>
+    private async ValueTask WaitAsync(TimeSpan time, Task end)
     {
         using var source = new CancellationTokenSource();
 #pragma warning disable VSTHRD003 // It never waits for anything else.
-        await Task.WhenAny(this.Requester.GameContext.Clock.Delay(Second, source.Token), this._ended.Task).ConfigureAwait(false);
+        await Task.WhenAny(this.Requester.GameContext.Clock.Delay(time, source.Token), end).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
         await source.CancelAsync().ConfigureAwait(false);
     }

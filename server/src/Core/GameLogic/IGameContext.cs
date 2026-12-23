@@ -11,7 +11,7 @@ using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The running game in which the players are.</summary>
-/// <remarks>Missing: the members for drops, parties, duels, features, changes of the configuration and experience, until these parts need them.</remarks>
+/// <remarks>Missing: the members for features, changes of the configuration and the tables of the experience, until other parts need them.</remarks>
 public interface IGameContext
 {
     /// <summary>Gets the configuration.</summary>
@@ -75,4 +75,9 @@ public interface IGameContext
     /// <param name="definition">The definition of the map.</param>
     /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>
     ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition);
+
+    /// <summary>Gets a map only to choose a place on it. That's also possible while the game ends and all players are stored.</summary>
+    /// <param name="definition">The stored map.</param>
+    /// <returns>The map; <c>null</c> if it isn't available.</returns>
+    ValueTask<GameMap?> GetMapForPlaceAsync(GameMapDefinition definition);
 }

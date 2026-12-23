@@ -129,6 +129,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     public Func<ValueTask>? BeforeMap { get; set; }
 
     /// <inheritdoc />
+    public ValueTask<GameMap?> GetMapForPlaceAsync(GameMapDefinition definition) => this.GetMapAsync(definition);
+
+    /// <inheritdoc />
     public async ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition)
     {
         await (this.BeforeMap?.Invoke() ?? default).ConfigureAwait(false);

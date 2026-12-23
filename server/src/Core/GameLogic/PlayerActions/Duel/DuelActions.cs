@@ -83,7 +83,7 @@ public class DuelActions
         {
             Fail(room);
         }
-        else if (!TryPay(player, target, player.GameContext.Configuration.DuelConfiguration!.EntranceFee))
+        else if (player.GameContext.Configuration.DuelConfiguration!.EntranceFee is var fee && !TryPay(player, target, fee))
         {
             Fail(room);
         }
@@ -91,7 +91,7 @@ public class DuelActions
         {
             Show(player, DuelStartResult.Success, target);
             Show(target, DuelStartResult.Success, player);
-            room.Start();
+            room.Start(fee);
         }
 
         return default;

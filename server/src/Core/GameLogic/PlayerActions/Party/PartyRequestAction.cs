@@ -20,10 +20,12 @@ public class PartyRequestAction
     /// <param name="player">The one who asks.</param>
     /// <param name="toRequest">The one who is asked.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: nobody is told anything if the other player is busy, or if somebody asks the own player.</remarks>
+    /// <remarks>
+    /// Unconfirmed: nobody is told anything if the other player is busy, if somebody asks the own player, or if one of them is in a duel.
+    /// </remarks>
     public async ValueTask HandlePartyRequestAsync(Player player, Player toRequest)
     {
-        if (player == toRequest)
+        if (player == toRequest || player.IsInDuel || toRequest.IsInDuel)
         {
             return;
         }
@@ -50,6 +52,13 @@ public class PartyRequestAction
         {
             // Nobody else gets here meanwhile, because of the state.
             toRequest.LastPartyRequester = player;
+            if (toRequest.PlayerState.CurrentState != PlayerState.PartyRequest)
+            {
+                // The player has died or left at the same moment.
+                toRequest.LastPartyRequester = null;
+                return;
+            }
+
             toRequest.Show<IShowPartyRequestPlugIn>(x => x.ShowPartyRequestAsync(player));
             player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.RequestedPlayerForParty, toRequest.Name));
         }

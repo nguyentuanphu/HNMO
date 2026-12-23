@@ -15,9 +15,10 @@ public sealed class TradeSaver : ITradeSaver
     {
         Move(toFirst, second, first);
         Move(toSecond, first, second);
-        if (await first.SaveProgressAsync().ConfigureAwait(false))
+        var isFirstSaved = await first.TrySaveProgressAsync().ConfigureAwait(false);
+        if (isFirstSaved is not false)
         {
-            return await second.SaveProgressAsync().ConfigureAwait(false) ? TradeSaveResult.Saved : TradeSaveResult.Unknown;
+            return isFirstSaved is true && await second.SaveProgressAsync().ConfigureAwait(false) ? TradeSaveResult.Saved : TradeSaveResult.Unknown;
         }
 
         Move(toFirst, first, second);
