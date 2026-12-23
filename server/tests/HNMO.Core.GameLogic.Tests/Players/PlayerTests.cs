@@ -37,7 +37,7 @@ internal class PlayerTests
         Assert.That(this._world.FirstMap.GetObject(player.Id), Is.SameAs(player));
         Assert.That(player.Attributes![Stats.CurrentHealth], Is.EqualTo(50));
         Assert.That(new object?[] { player.Inventory, player.ShopStorage, player.TemporaryStorage }, Has.All.Not.Null);
-        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "stats", "items", "me here" }));
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "stats", "items", "skills", "me here" }));
     }
 
     /// <summary>It's only possible from the selection of the characters, and only once.</summary>
