@@ -1135,9 +1135,11 @@ internal sealed class Portal(
         var classicEnabled = hostSettings.ClassicEnabled;
         var arenaEnabled = hostSettings.ArenaEnabled
             && HNMO.Interfaces.HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
-        var connectPort = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
-            HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
-            hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort);
+
+        // The season ports count from Season 6.3's port; the server's own port is the one of the season which runs first.
+        var basePort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort;
+        var connectPort = options.ResolveConnectServerPort?.Invoke()
+            ?? HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(hostSettings.GetPrimarySeason(), basePort);
         var effectiveReadiness = this.WebReadiness ?? readiness;
         var seasons = new List<object>();
         var anyOnline = false;
@@ -1156,7 +1158,7 @@ internal sealed class Portal(
                 continue;
             }
 
-            var port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(id, connectPort);
+            var port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(id, basePort);
             var online = false;
             if (effectiveReadiness is not null)
             {

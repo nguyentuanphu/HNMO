@@ -77,7 +77,9 @@ internal static class HostUpdateWiring
                 urls.Add(At(HNMO.Interfaces.HnmoSeasonInstance.AdminPortOffsetFor(HNMO.Interfaces.HnmoSeasonInstance.Classic)));
             }
 
-            return urls;
+            // The primary season's panel first: the update's lines go into its activity log.
+            var primary = At(HnmoSeasonInstance.AdminPortOffsetFor(app.Services.GetService<GameLauncher>()?.PrimarySeason ?? options.PrimarySeason(live)));
+            return [.. urls.OrderByDescending(url => url == primary)];
         }
 
         var trust = UpdateTrust.Embedded;

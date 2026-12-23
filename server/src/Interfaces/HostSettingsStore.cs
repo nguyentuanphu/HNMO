@@ -293,6 +293,7 @@ public static class HostSettingsStore
     {
         var loaded = JsonSerializer.Deserialize<HostSettings>(raw, JsonOptions)!;
         migrated = NormalizeLoadedSettings(loaded);
+        loaded.IsSeasonNineDataMissing = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") == "0"; // the launcher tells its programs
         using var doc = JsonDocument.Parse(raw);
         if (skipGrandfatherCheck || GrandfatherSealStore.DisableForDemo)
         {
@@ -680,8 +681,9 @@ public static class HostSettingsStore
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="settings"/> carries a cryptographically verified
-    /// pre-1.0.8 grandfathered entitlement permitting all currently enabled playable seasons (and optional
-    /// <paramref name="targetSeason"/>). Unverified/tampered JSON flags always return <see langword="false"/>.
+    /// pre-1.0.8 grandfathered entitlement for <paramref name="targetSeason"/>, or for all currently enabled playable
+    /// seasons when no season is given. A season which is on but wasn't there before 1.0.8 stays off itself and never
+    /// keeps an old one from running. Unverified/tampered JSON flags always return <see langword="false"/>.
     /// </summary>
     /// <param name="settings">Loaded or proposed host settings.</param>
     /// <param name="targetSeason">Optional canonical season key being started/checked.</param>
@@ -695,13 +697,22 @@ public static class HostSettingsStore
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(targetSeason) && !verified.Contains(targetSeason))
+        if (!string.IsNullOrWhiteSpace(targetSeason))
         {
-            return false;
+            return verified.Contains(targetSeason);
         }
 
         return HnmoSeasonInstance.EnabledPlayableSeasons(settings).All(verified.Contains);
     }
+
+    /// <summary>
+    /// Gets or sets how the settings learn whether a save folder has a verified Hub link. The launcher and the server
+    /// programs set it at their start; the check itself is in another library.
+    /// </summary>
+    public static Func<string, bool>? HubLinkReader { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this is a server program, which follows <see cref="PrimarySeasonFile"/>.</summary>
+    public static bool FollowsLauncher { get; set; }
 
     private static void ApplyGrandfatherAdmissionState(HostSettings loaded, string settingsPath, JsonElement root)
     {
@@ -714,6 +725,9 @@ public static class HostSettingsStore
         }
 
         var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(dir);
+        loaded.OnlyOldSeason = GrandfatherSealStore.GetOnlyOldSeason(dir);
+        loaded.HubLinkCheck = HubLinkReader is { } reader ? () => reader(dir) : null;
+        loaded.LaunchedPrimaryCheck = FollowsLauncher ? () => PrimarySeasonFile.Read(dir)?.Season : null;
         if (verifiedSeasons.Length > 1)
         {
             loaded.GrandfatheredMultiSeason = true;

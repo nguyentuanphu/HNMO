@@ -157,7 +157,7 @@ public static class GrandfatherSealStore
                 if (existing.Checked)
                 {
                     LastUnknownBySaveDir.Remove(normalizedSaveDir);
-                    return new GrandfatherEvaluationResult(NormalizeSeasons(existing.Seasons), [], SealWritten: true);
+                    return new GrandfatherEvaluationResult(GrantedOf(existing.Seasons), [], SealWritten: true);
                 }
 
                 pendingFound = NormalizeSeasons(existing.Seasons);
@@ -185,9 +185,7 @@ public static class GrandfatherSealStore
 
             var detected = NormalizeSeasons(pendingFound.Concat(probeResult.FoundSeasons));
             var unknown = NormalizeSeasons(probeResult.UnknownSeasons);
-            var playableCount = detected.Count(static s =>
-                s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
-            var granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
+            var granted = GrantedOf(detected);
 
             var storeDir = ResolveStoreDirectory(createIfMissing: true);
             var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
@@ -203,14 +201,12 @@ public static class GrandfatherSealStore
                 if (existingAtPath.Checked)
                 {
                     LastUnknownBySaveDir.Remove(normalizedSaveDir);
-                    return new GrandfatherEvaluationResult(NormalizeSeasons(existingAtPath.Seasons), [], SealWritten: true);
+                    return new GrandfatherEvaluationResult(GrantedOf(existingAtPath.Seasons), [], SealWritten: true);
                 }
 
                 hasPendingFile = true;
                 detected = NormalizeSeasons(detected.Concat(existingAtPath.Seasons));
-                playableCount = detected.Count(static s =>
-                    s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
-                granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
+                granted = GrantedOf(detected);
             }
 
             if (unknown.Length > 0)
@@ -236,7 +232,7 @@ public static class GrandfatherSealStore
             {
                 Version = CurrentVersion,
                 Checked = true,
-                Seasons = granted,
+                Seasons = detected,
                 CheckedUtc = DateTime.UtcNow,
             };
 
@@ -244,13 +240,35 @@ public static class GrandfatherSealStore
             {
                 // Another process created the record first, or storage is unwritable: never re-grant silently.
                 var racedSeasons = File.Exists(filePath) && TryReadVerifiedRecord(filePath, entropy, out var raced) && raced is { Checked: true }
-                    ? NormalizeSeasons(raced.Seasons)
+                    ? GrantedOf(raced.Seasons)
                     : [];
                 return new GrandfatherEvaluationResult(racedSeasons, [], SealWritten: File.Exists(filePath));
             }
 
             return new GrandfatherEvaluationResult(granted, [], SealWritten: true);
         }
+    }
+
+    /// <summary>
+    /// Returns the one season (never Arena) which had characters before 1.0.8, when the check found no other one. It
+    /// grants no further season; it only tells which season the host's players use.
+    /// </summary>
+    /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
+    /// <returns>The canonical season key, or <see langword="null"/>.</returns>
+    public static string? GetOnlyOldSeason(string saveDirectory)
+    {
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return null;
+        }
+
+        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return TryFindExistingRecordPath(normalizedSaveDir) is { } filePath
+            && TryReadVerifiedRecord(filePath, BuildEntropy(normalizedSaveDir), out var record)
+            && record is not null
+            && NormalizeSeasons(record.Seasons) is [var only] && only != HnmoSeasonInstance.Arena
+                ? only
+                : null;
     }
 
     /// <summary>Returns whether a permanent <c>checked = true</c> record exists for <paramref name="saveDirectory"/>.</summary>
@@ -457,6 +475,13 @@ public static class GrandfatherSealStore
                 }
             }
         }
+    }
+
+    // One old season alone, or Arena without another one, grants nothing.
+    private static string[] GrantedOf(IEnumerable<string>? seasons)
+    {
+        var found = NormalizeSeasons(seasons);
+        return found.Length >= 2 && found.Any(static s => s != HnmoSeasonInstance.Arena) ? found : [];
     }
 
     private static string[] NormalizeSeasons(IEnumerable<string>? seasons)
