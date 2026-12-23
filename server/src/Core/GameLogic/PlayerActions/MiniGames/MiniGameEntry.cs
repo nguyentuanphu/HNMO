@@ -43,10 +43,14 @@ public sealed record MiniGameEntry
     /// <summary>Gets a value indicating whether the character is an outlaw and this mini game doesn't let them in.</summary>
     public bool IsRefusedAsOutlaw { get; init; }
 
-    /// <summary>Gets a value indicating whether there is a free place.</summary>
-    public bool HasFreePlace { get; init; }
+    /// <summary>Gets a value indicating whether a guild war of the player is agreed or runs.</summary>
+    public bool IsInGuildWar { get; init; }
+
+    /// <summary>Gets a value indicating whether players can enter now.</summary>
+    public bool IsOpen { get; init; }
 
     /// <summary>Checks all conditions. The first one which isn't fulfilled gives the answer.</summary>
+    /// <remarks>Whether there is a free place is left to the game itself, because others enter at the same moment.</remarks>
     /// <returns>The answer.</returns>
     public EnterResult Check()
     {
@@ -58,7 +62,8 @@ public sealed record MiniGameEntry
             { FulfillsMapRequirements: false } or { HasTicket: false } => EnterResult.Failed,
             _ when this.Money < this.Fee => EnterResult.NotEnoughMoney,
             { IsRefusedAsOutlaw: true } => EnterResult.PlayerKillerCantEnter,
-            { HasFreePlace: false } => EnterResult.Full,
+            { IsInGuildWar: true } => EnterResult.Failed,
+            { IsOpen: false } => EnterResult.NotOpen,
             _ => EnterResult.Success,
         };
     }

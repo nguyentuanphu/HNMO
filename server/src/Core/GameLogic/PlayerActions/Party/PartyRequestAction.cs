@@ -11,7 +11,7 @@ using HNMO.GameLogic.Views.Party;
 
 /// <summary>Asks another player to join the party.</summary>
 /// <remarks>
-/// Missing until their parts are there: events without parties, players who don't want any requests, and bots and offline players,
+/// Missing until their parts are there: players who don't want any requests, and bots and offline players,
 /// who agree at once.
 /// </remarks>
 public class PartyRequestAction
@@ -27,6 +27,12 @@ public class PartyRequestAction
     {
         if (player == toRequest)
         {
+            return;
+        }
+
+        if (player.CurrentMiniGame is { Definition.AllowParty: false })
+        {
+            player.ShowMessage(PlayerMessage.PartyNotPossibleDuringEvent);
             return;
         }
 

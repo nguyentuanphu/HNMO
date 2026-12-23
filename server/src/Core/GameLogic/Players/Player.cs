@@ -82,6 +82,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this._persistence.Saving += this.WritePlace;
         this._left.SetResult();
         this._movement = new(this, this._lock, gameContext.Clock);
+        this.MuHelper = new(this);
     }
 
     /// <summary>Occurs once, when the player has left the game and the connection has to be closed.</summary>
@@ -144,6 +145,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <inheritdoc />
     public int TradingMoney { get; private set; }
+
+    /// <summary>Gets what lets the helper of the client play.</summary>
+    public MuHelper.MuHelper MuHelper { get; }
 
     /// <summary>Gets the room in which the player fights or watches a duel, also while it's only a question.</summary>
     public DuelRoom? DuelRoom => this._duelRoom;
@@ -424,6 +428,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         Func<ValueTask> leaving;
 
         DuelRoom? duelPlace = null;
+        GameMap? gameMap = null;
         (GameMap Map, Point Position)? otherPlace = null;
         var origin = (Map: (GameMap?)null, this.Position);
         lock (this._lock)
@@ -440,6 +445,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 left = this._left = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 origin = (this._currentMap, this.Position);
                 duelPlace = this._duelPlace;
+                if (this._miniGame is { } game)
+                {
+                    gameMap = (this._destination?.Map ?? this._currentMap) == game.Map ? game.Map : null;
+                    this.LeaveMiniGame(game);
+                }
+
                 leaving = this.LeaveMap();
                 this._destination = null;
             }
@@ -460,6 +471,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             if (duelPlace?.Exit is { } exit)
             {
                 await this.RunLoggedAsync(async () => otherPlace = await this.SelectPlaceAsync(exit).ConfigureAwait(false)).ConfigureAwait(false);
+            }
+
+            // Nobody can come back to a mini game in this way, so whoever leaves it is stored where the dead of its map would return.
+            if (gameMap is not null)
+            {
+                await this.RunLoggedAsync(async () => otherPlace = await this.SelectReturnPlaceAsync(gameMap, origin.Position).ConfigureAwait(false)).ConfigureAwait(false);
             }
 
             // Whoever leaves while dead is stored where it would have returned. Nobody dies any more outside of a map.
@@ -1013,6 +1030,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
 
         this._movement.Die();
+        if (this.MuHelper.End())
+        {
+            this.MuHelper.ShowEnd();
+        }
 
         // The time counts from the death. What the attacker holds, such as its turn to change stored data, isn't passed on:
         // two players who kill each other would otherwise wait for each other.
@@ -1155,7 +1176,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     {
         // Unconfirmed: a random free tile of the gate. One draw selects it.
         if (gate.Map is not { } definition
-            || await this.GameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } map
+            || await this.GetMapAsync(definition).ConfigureAwait(false) is not { } map
             || map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2)) is not { } target
             || isWanted?.Invoke() is false)
         {
@@ -1395,6 +1416,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private void GoTo(Destination destination, DuelRoom? duelRoom)
     {
         this._destination = destination;
+        if (this._miniGame is { } game && game.Map != destination.Map)
+        {
+            this.LeaveMiniGame(game);
+        }
+
         if (duelRoom is not null || this._duelPlace?.IsOn(destination.Map) is false)
         {
             this._duelPlace = duelRoom;
@@ -1408,12 +1434,18 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this.Disturb();
         var leaving = this._currentMap?.Remove(this);
         this._currentMap = null;
+        var hasHelperEnded = this.MuHelper.End();
         var summon = Interlocked.Exchange(ref this._summon, null);
         return async () =>
         {
             if (leaving is not null)
             {
                 await leaving().ConfigureAwait(false);
+            }
+
+            if (hasHelperEnded)
+            {
+                this.MuHelper.ShowEnd();
             }
 
             await RemoveSummonAsync(summon).ConfigureAwait(false);

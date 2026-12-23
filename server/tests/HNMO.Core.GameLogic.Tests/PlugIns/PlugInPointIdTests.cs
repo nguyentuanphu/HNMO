@@ -8,6 +8,7 @@ using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 /// <summary>Tests that the plug-in points have the ids of the contract.</summary>
 [TestFixture]
@@ -54,6 +55,7 @@ internal class PlugInPointIdTests
         [typeof(IPlayerTalkToNpcPlugIn)] = "95E5446D-10D9-4399-BF98-D32808D2BBD1",
         [typeof(ITargetedSkillPlugin)] = "744CD623-1811-46EE-ABB2-2E9C016F0102",
         [typeof(IAreaSkillPlugIn)] = "BAE1E31E-08EA-4B77-BE0E-89DECD9EAA29",
+        [typeof(IPeriodicMiniGameStartPlugIn)] = "D88FFCCF-5C57-49E0-8E05-1C75A95A9AF2",
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
     };
 
