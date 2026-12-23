@@ -281,4 +281,55 @@ public sealed class ClassicContentActivationTests
         Assert.That(unknownSword.IsActive, Is.True);
         Assert.That((await audit.ReadAsync(0, 20).ConfigureAwait(false)).Items.Single().Operation, Is.EqualTo("content_set_active"));
     }
+
+    /// <summary>
+    /// The host is told next to the switch that a quest to the next class holds back the later ones; other quests have no such text.
+    /// </summary>
+    /// <param name="culture">The language of the panel.</param>
+    /// <param name="hint">The start of the text.</param>
+    [TestCase("en", "The quests to the next class follow each other")]
+    [TestCase("vi", "Các nhiệm vụ chuyển nghề nối tiếp nhau")]
+    public async Task TheClassQuestsHaveAHintAsync(string culture, string hint)
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo(culture);
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var context = persistence.CreateNewContext())
+        {
+            config = context.CreateNew<GameConfiguration>();
+            var npc = context.CreateNew<MonsterDefinition>();
+            foreach (var (group, name) in new[] { ((short)0, "Class Quest"), ((short)20, "Other Quest") })
+            {
+                var quest = context.CreateNew<HNMO.DataModel.Configuration.Quests.QuestDefinition>();
+                quest.Group = group;
+                quest.Number = 1;
+                quest.Name = name;
+                npc.Quests.Add(quest);
+            }
+
+            config.Monsters.Add(npc);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var operations = new ContentActivationOperations(persistence, source.Object, AdminOperationTestServices.CreateExecutor(audit: new InMemoryAdminAuditRepository()), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+
+        using var bunit = new BunitContext();
+        bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+        bunit.Services.AddSingleton(operations);
+        bunit.Services.AddSingleton<IModalService>(new TestModalService(true));
+        bunit.Services.AddSingleton(Mock.Of<IToastService>());
+        bunit.Services.AddSingleton(Mock.Of<ILogger<ContentActivation>>());
+        bunit.Services.AddSingleton<LoadingOverlayService>();
+        bunit.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var cut = bunit.Render<ContentActivation>();
+        cut.WaitForState(() => cut.FindAll("select").Count > 1, TimeSpan.FromSeconds(15));
+        await cut.FindAll("select")[1].ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = nameof(ContentActivationType.Quests) }).ConfigureAwait(false);
+
+        var rows = cut.FindAll("tbody tr");
+        Assert.That(rows.Single(row => row.TextContent.Contains("Class Quest")).TextContent, Does.Contain(hint));
+        Assert.That(rows.Single(row => row.TextContent.Contains("Other Quest")).TextContent, Does.Not.Contain(hint));
+    }
 }

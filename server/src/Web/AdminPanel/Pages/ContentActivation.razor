@@ -90,7 +90,13 @@ else if (this._entries is null)
                            @bind:get="this.IsActive(entry)" @bind:set="value => this.SetActive(entry, value)" />
                 </td>
                 <td>@entry.Key</td>
-                <td><MarkedText Marked="@this._filter" Text="@entry.Name" /></td>
+                <td>
+                    <MarkedText Marked="@this._filter" Text="@entry.Name" />
+                    @if (IsClassQuest(entry))
+                    {
+                        <div class="text-muted small">@ClassQuestHint</div>
+                    }
+                </td>
                 <td>@GetCaption(entry.IntroducedIn)</td>
             </tr>
         }
