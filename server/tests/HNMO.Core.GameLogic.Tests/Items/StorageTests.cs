@@ -310,9 +310,9 @@ internal class StorageTests
         });
         for (var i = 0; i < 100_000; i++)
         {
-            this._stored.Money = 5000;
+            this._stored.Money = 1_000_000_000;
             await backup.RestoreAsync().ConfigureAwait(false);
-            if (this._stored.Money > 3000 || item.ItemSlot != 12)
+            if (this._stored.Money > 500_000_000 || item.ItemSlot != 12)
             {
                 break;
             }
@@ -320,7 +320,7 @@ internal class StorageTests
 
         await ended.CancelAsync().ConfigureAwait(false);
         await others.ConfigureAwait(false);
-        Assert.That((this._stored.Money < 3000, item.ItemSlot), Is.EqualTo((true, (byte)12)));
+        Assert.That((this._stored.Money < 500_000_000, item.ItemSlot), Is.EqualTo((true, (byte)12)));
     }
 
     /// <summary>Two storages can take everything from each other at the same time.</summary>

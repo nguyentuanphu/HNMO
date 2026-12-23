@@ -4,11 +4,13 @@
 
 namespace HNMO.GameLogic.Tests.Players;
 
+using System.Reflection;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests how a player comes into the world, changes the map and leaves again.</summary>
@@ -586,6 +588,25 @@ internal class PlayerTests
         goOn.SetResult();
         await Task.WhenAll(turn, leaving, disposing).WaitAsync(Patience).ConfigureAwait(false);
         Assert.That(this._world.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>A late save after the end does nothing, and the access to the stored data is closed.</summary>
+    [Test]
+    public async Task SavesAfterTheEndAsync()
+    {
+        var context = DispatchProxy.Create<IPlayerContext, PlayerPersistenceTests.SavingContext>();
+        var state = (PlayerPersistenceTests.SavingContext)(object)context;
+        state.IsSaved = true;
+        var provider = DispatchProxy.Create<IPersistenceContextProvider, PlayerPersistenceTests.OneContextProvider>();
+        ((PlayerPersistenceTests.OneContextProvider)(object)provider).Context = context;
+        this._world.PersistenceContextProvider = provider;
+        var player = new Player(this._world, new PlayerViews());
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        await player.DisposeAsync().ConfigureAwait(false);
+        var saves = state.Saves;
+        Assert.That(state.SavesAtTheEnd, Is.EqualTo(saves));
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        Assert.That(state.Saves, Is.EqualTo(saves));
     }
 
     /// <summary>A plug-in can disconnect a player who is already leaving, without waiting for itself.</summary>
