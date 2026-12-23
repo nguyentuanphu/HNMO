@@ -130,6 +130,15 @@ std::optional<ScenePose> ReadCameraFile(std::span<const std::uint8_t> file)
     return ParseCameraFile(std::string_view(reinterpret_cast<const char*>(body->data()), body->size()));
 }
 
+bool IsMarkerObject(int folder, int type)
+{
+    if (folder == CharacterSceneFolder)
+        return (type >= 13 && type <= 17) || type == 39 || type == 40 || (type >= 54 && type <= 56);
+    if (folder == LoginSceneFolder)
+        return type == 38 || type == 54;
+    return false;
+}
+
 CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot)
 {
     (void)scene;

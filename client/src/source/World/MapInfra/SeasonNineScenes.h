@@ -61,6 +61,12 @@ inline constexpr float CharacterDarkHorseHeight = 194.5f;
     return darkHorse ? CharacterDarkHorseHeight : CharacterBaseHeight;
 }
 
+// True for an object of a scene folder (LoginSceneFolder, CharacterSceneFolder) that only marks a place or where an
+// effect plays: a bare box, never drawn. The character scene's are the characters' five places (13 to 17), the
+// shooting stars (39, 40) and the smoke (54 to 56), the login scene's the fog (38) and the smoke (54). The same
+// list as the web game's (web/src/world.ts, HIDDEN_OBJECTS).
+[[nodiscard]] bool IsMarkerObject(int folder, int type);
+
 // Which scene the login screen shows. The Realm is known only once the server list's discovery answered (the
 // Season 9 connect port in config.ini, or a realm tab); before that the login screen shows the scene of the last
 // Realm the player entered (config.ini [CONNECTION SETTINGS] LastRealm), and it changes to the Realm's own scene

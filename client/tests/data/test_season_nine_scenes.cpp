@@ -106,6 +106,27 @@ TEST_CASE("Season 9 scenes: the five character places use fixed yaws and Dark Ho
     CHECK(Scenes::HeightOfSlot(true) == doctest::Approx(194.5f));
 }
 
+TEST_CASE("Season 9 scenes: the boxes which only mark a place or an effect are hidden")
+{
+    // The character scene: the five places (13 to 17, stone-like pillars over the characters when drawn), the
+    // shooting stars' and the smoke's boxes. The login scene: a fog and a smoke box.
+    int characterScene = 0;
+    int loginScene = 0;
+    for (int type = 0; type < 200; ++type)
+    {
+        characterScene += Scenes::IsMarkerObject(Scenes::CharacterSceneFolder, type) ? 1 : 0;
+        loginScene += Scenes::IsMarkerObject(Scenes::LoginSceneFolder, type) ? 1 : 0;
+        CHECK_FALSE(Scenes::IsMarkerObject(74, type)); // Season 6.3's two scenes keep every object.
+        CHECK_FALSE(Scenes::IsMarkerObject(75, type));
+    }
+    CHECK(characterScene == 10);
+    CHECK(loginScene == 2);
+    for (const int type : {13, 14, 15, 16, 17, 39, 40, 54, 55, 56})
+        CHECK(Scenes::IsMarkerObject(Scenes::CharacterSceneFolder, type));
+    CHECK(Scenes::IsMarkerObject(Scenes::LoginSceneFolder, 38));
+    CHECK(Scenes::IsMarkerObject(Scenes::LoginSceneFolder, 54));
+}
+
 TEST_CASE("Season 9 scenes: the login screen's scene before and after the Realm is known")
 {
     using Scenes::SceneSeason;
