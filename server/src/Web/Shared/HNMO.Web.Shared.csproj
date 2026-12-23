@@ -44,7 +44,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Components\GamePictures\*.txt" LogicalName="GamePictures.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Components\GamePictures\*.list" LogicalName="GamePictures.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,7 +1,7 @@
 // Draws the pictures the admin panel's choosers show for monsters, NPCs, skills and maps, with the web game's own
 // code, so a host sees what players see:
-//   server/src/Web/Shared/wwwroot/img/game/monsters.webp   one 96x96 cell for each number (order: monsters.txt)
-//   server/src/Web/Shared/wwwroot/img/game/skills.webp     one 40x56 cell for each number (order: skills.txt)
+//   server/src/Web/Shared/wwwroot/img/game/monsters.webp   one 96x96 cell for each number (order: monsters.list)
+//   server/src/Web/Shared/wwwroot/img/game/skills.webp     one 40x56 cell for each number (order: skills.list)
 //   server/src/Web/Shared/wwwroot/img/game/map_<number>.webp   the game's own map picture
 // Usage: node client/web/tools/make-admin-pictures.mjs [web game URL, default http://127.0.0.1:8081]
 // Needs the web game's development bridge and `npm run build`; no game server. Only the data folder which every
@@ -41,7 +41,7 @@ async function writeSheet(name, pictures, width, height) {
   })));
   await sharp({ create: { width: COLUMNS * width, height: rows * height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite(cells).webp({ quality: 82, alphaQuality: 90, effort: 6 }).toFile(path.join(imageDir, `${name}.webp`));
-  fs.writeFileSync(path.join(listDir, `${name}.txt`), `${pictures.map((picture) => picture.number).join('\n')}\n`);
+  fs.writeFileSync(path.join(listDir, `${name}.list`), `${pictures.map((picture) => picture.number).join('\n')}\n`);
   console.log(`${name}: ${pictures.length} pictures`);
 }
 
@@ -196,6 +196,6 @@ const maps = await page.evaluate(async () => {
 for (const map of maps) {
   await sharp(dataUrl(map.png)).resize(320, 320, { fit: 'inside' }).webp({ quality: 80, effort: 6 }).toFile(path.join(imageDir, `map_${map.number}.webp`));
 }
-fs.writeFileSync(path.join(listDir, 'maps.txt'), `${maps.map((map) => map.number).join('\n')}\n`);
+fs.writeFileSync(path.join(listDir, 'maps.list'), `${maps.map((map) => map.number).join('\n')}\n`);
 console.log(`maps: ${maps.map((map) => map.number).join(', ')}`);
 await browser.close();

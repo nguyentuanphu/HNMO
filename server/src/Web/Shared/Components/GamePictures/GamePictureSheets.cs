@@ -41,7 +41,7 @@ public static class GamePictureSheets
 
     private static FrozenDictionary<int, int> Read(string name)
     {
-        using var stream = typeof(GamePictureSheets).Assembly.GetManifestResourceStream($"GamePictures.{name}.txt")
+        using var stream = typeof(GamePictureSheets).Assembly.GetManifestResourceStream($"GamePictures.{name}.list")
             ?? throw new FileNotFoundException($"The list of the {name} pictures is missing.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd()
