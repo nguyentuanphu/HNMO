@@ -1524,7 +1524,8 @@ public sealed class RealmLifecycleControlTests
             bool hubLinked = true,
             bool classicEnabled = false,
             string hostSetupToken = "test-host-token",
-            Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null)
+            Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null,
+            IHostApplicationLifetime? lifetime = null)
         {
             var rootDir = Path.Combine(Path.GetTempPath(), $"hnmo-i264-{Guid.NewGuid():N}");
             var saveDir = Path.Combine(rootDir, "save");
@@ -1582,7 +1583,7 @@ public sealed class RealmLifecycleControlTests
                 SeasonNineDataAvailable = s9DataAvailable,
             };
 
-            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), logger ?? NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, rootDir, lifetime ?? new StubLifetime(), logger ?? NullLogger<GameLauncher>.Instance);
             if (hubLinked)
             {
                 launcher.OverrideHubLinkReaderForTest = static () => new HNMO.Interfaces.HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok");

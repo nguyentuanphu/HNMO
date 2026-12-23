@@ -4249,6 +4249,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return Task.CompletedTask;
         }
 
+        this.StopWhenTheHostStops();
+
         // Closing the window (Windows) or the terminal (SIGHUP) ends this program at once, without the
         // usual shutdown: stop the game server and the database right here, or they stay behind.
         // Note: in plain console-window mode on Windows, close/logoff only gives ~5 s before the OS kills the process;
@@ -4634,6 +4636,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._lifecycleLock.Release();
         }
     }
+
+    /// <summary>
+    /// Saves the players and stops the seasons as soon as this program is asked to end (a service, Ctrl+C, the computer
+    /// shuts down). <see cref="StopAsync"/> alone is too late: before it, the web server waits until every open game page
+    /// is closed, and the players only leave when their season ends. That used up all the time a service gets.
+    /// </summary>
+    internal void StopWhenTheHostStops()
+        => lifetime.ApplicationStopping.Register(() => _ = Task.Run(() => this.StopAsync(CancellationToken.None)));
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
