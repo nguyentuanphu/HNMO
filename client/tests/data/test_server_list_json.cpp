@@ -715,9 +715,9 @@ TEST_CASE("ServerListJson: the shipped file reads without problems and is writte
     CHECK_MESSAGE(loaded.issues.empty(), Messages(loaded.issues));
     CHECK(loaded.complete);
     REQUIRE(loaded.list.groups.size() == 3);
-    CHECK(loaded.list.groups[0].name == "Valhalla");
-    CHECK(loaded.list.groups[1].name == "Helheim");
-    CHECK(loaded.list.groups[2].name == "Midgard");
+    CHECK(loaded.list.groups[0].name == "World 1");
+    CHECK(loaded.list.groups[1].name == "World 2");
+    CHECK(loaded.list.groups[2].name == "World 3");
     // Channels 1 to 4 Gold with PvP off, 5 Gold with PvP, 6 to 8 PvP off, the rest PvP.
     for (const ServerGroup& group : loaded.list.groups)
     {
