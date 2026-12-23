@@ -4,7 +4,10 @@
 
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -16,12 +19,20 @@ using Microsoft.Win32.SafeHandles;
 /// </summary>
 public static class DatabasePath
 {
-    private const string LinkPrefix = "HNMO-";
+    private const string LinkPrefix = "HNMO-link-";
 
     private static readonly DatabasePathLinks Links = new(
-        LinkFolders,
-        CreateJunction,
-        FitsSystemCodePage);
+        () => Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        (link, target) =>
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                CreateJunction(link, target);
+            }
+        },
+        FitsSystemCodePage,
+        CanBeLinked,
+        link => OperatingSystem.IsWindows() && IsOwnLink(link));
 
     /// <summary>
     /// Gets the path to give to a PostgreSQL program.
@@ -43,22 +54,10 @@ public static class DatabasePath
         }
     }
 
-    // Both are the same for every user name and may be written by every user.
-    private static IEnumerable<string> LinkFolders()
-    {
-        foreach (var folder in new[] { Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.CommonDocuments })
-        {
-            var path = Environment.GetFolderPath(folder);
-            if (path.Length > 0)
-            {
-                yield return Path.Combine(path, "HNMO", "links");
-            }
-        }
-    }
-
     private static bool FitsSystemCodePage(string path)
     {
-        if (!OperatingSystem.IsWindows())
+        const uint utf8 = 65001;
+        if (!OperatingSystem.IsWindows() || GetACP() == utf8)
         {
             return true;
         }
@@ -68,7 +67,27 @@ public static class DatabasePath
         return WideCharToMultiByte(systemCodePage, noBestFit, path, path.Length, IntPtr.Zero, 0, IntPtr.Zero, out var replaced) > 0 && !replaced;
     }
 
-    // .NET makes symbolic links only, and those need administrator rights or the developer mode.
+    // A junction can't lead to another computer.
+    private static bool CanBeLinked(string folder)
+    {
+        if (folder.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(folder)!).DriveType != DriveType.Network;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    // .NET makes symbolic links only, and those need administrator rights or the developer mode. The folder is made for
+    // this user alone before it becomes a link, so that nothing of the target's permissions is touched.
+    [SupportedOSPlatform("windows")]
     private static void CreateJunction(string link, string target)
     {
         const uint genericWrite = 0x40000000;
@@ -77,7 +96,15 @@ public static class DatabasePath
         const uint openTheLinkItself = 0x02200000; // backup semantics (needed for a folder) + open reparse point
         const uint setReparsePoint = 0x000900A4;
 
-        Directory.CreateDirectory(link);
+        using var user = WindowsIdentity.GetCurrent();
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        foreach (var owner in LinkOwners(user))
+        {
+            security.AddAccessRule(new FileSystemAccessRule(owner, FileSystemRights.FullControl, AccessControlType.Allow));
+        }
+
+        new DirectoryInfo(link).Create(security);
         try
         {
             using var handle = CreateFileW(link, genericWrite, shareAll, IntPtr.Zero, openExisting, openTheLinkItself, IntPtr.Zero);
@@ -96,6 +123,43 @@ public static class DatabasePath
         {
             Directory.Delete(link, recursive: false);
             throw;
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static IEnumerable<SecurityIdentifier> LinkOwners(WindowsIdentity user) =>
+    [
+        user.User ?? throw new UnauthorizedAccessException("The Windows user is unknown."),
+        new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+        new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+    ];
+
+    // The owner of the link itself, not of the folder it leads to.
+    [SupportedOSPlatform("windows")]
+    private static bool IsOwnLink(string link)
+    {
+        const uint readControl = 0x00020000;
+        const uint shareAll = 0x7;
+        const uint openExisting = 3;
+        const uint openTheLinkItself = 0x02200000;
+        const int fileObject = 1;
+        const int ownerInformation = 1;
+
+        using var handle = CreateFileW(link, readControl, shareAll, IntPtr.Zero, openExisting, openTheLinkItself, IntPtr.Zero);
+        if (handle.IsInvalid
+            || GetSecurityInfo(handle, fileObject, ownerInformation, out var owner, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out var descriptor) != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var user = WindowsIdentity.GetCurrent();
+            return LinkOwners(user).Contains(new SecurityIdentifier(owner));
+        }
+        finally
+        {
+            LocalFree(descriptor);
         }
     }
 
@@ -126,6 +190,15 @@ public static class DatabasePath
         return stream.ToArray();
     }
 
+    [DllImport("kernel32.dll")]
+    private static extern uint GetACP();
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+
+    [DllImport("advapi32.dll")]
+    private static extern uint GetSecurityInfo(SafeFileHandle handle, int objectType, int information, out IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl, out IntPtr descriptor);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int WideCharToMultiByte(uint codePage, uint flags, string text, int length, IntPtr output, int outputLength, IntPtr defaultCharacter, [MarshalAs(UnmanagedType.Bool)] out bool replaced);
 
@@ -139,10 +212,12 @@ public static class DatabasePath
     /// <summary>
     /// Makes, finds and removes the links; the system's part is given to it, so that it can be tested on every system.
     /// </summary>
-    /// <param name="linkFolders">The folders which can hold links, the best first.</param>
+    /// <param name="linkFolder">The folder which holds the links.</param>
     /// <param name="createLink">Makes a link (first argument) to a folder (second argument).</param>
     /// <param name="isReadable">Whether PostgreSQL can read a path without a link.</param>
-    internal sealed class DatabasePathLinks(Func<IEnumerable<string>> linkFolders, Action<string, string> createLink, Func<string, bool> isReadable)
+    /// <param name="canBeLinked">Whether a link can lead to a folder.</param>
+    /// <param name="isOwnLink">Whether a link was made by this user or an administrator; another one is never used or removed.</param>
+    internal sealed class DatabasePathLinks(Func<string> linkFolder, Action<string, string> createLink, Func<string, bool> isReadable, Func<string, bool> canBeLinked, Func<string, bool> isOwnLink)
     {
         private const int NamesPerFolder = 3;
 
@@ -184,7 +259,7 @@ public static class DatabasePath
             string? reason = null;
             lock (this._lock)
             {
-                if ((this._links.TryGetValue(target, out var link) && LeadsTo(link, target)) || this.TryFindOrMake(target, out link, out reason))
+                if ((this._links.TryGetValue(target, out var link) && this.LeadsTo(link, target)) || this.TryFindOrMake(target, out link, out reason))
                 {
                     this._links[target] = link!;
                     var linked = link + full[target.TrimEnd(Path.DirectorySeparatorChar).Length..];
@@ -218,43 +293,53 @@ public static class DatabasePath
         {
             lock (this._lock)
             {
-                foreach (var folder in linkFolders())
+                string[] links;
+                try
+                {
+                    links = Directory.GetFileSystemEntries(linkFolder(), LinkPrefix + "*");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+                {
+                    logger.LogDebug(ex, "The old folder links couldn't be looked up.");
+                    return;
+                }
+
+                foreach (var link in links)
                 {
                     try
                     {
-                        if (!Directory.Exists(folder))
+                        if (new DirectoryInfo(link).LinkTarget is not { } target || !IsGone(target) || !isOwnLink(link))
                         {
                             continue;
                         }
 
-                        foreach (var link in Directory.GetFileSystemEntries(folder, LinkPrefix + "*"))
+                        if (File.GetAttributes(link).HasFlag(FileAttributes.Directory))
                         {
-                            if (new DirectoryInfo(link).LinkTarget is { } target && IsGone(target))
-                            {
-                                if (File.GetAttributes(link).HasFlag(FileAttributes.Directory))
-                                {
-                                    Directory.Delete(link, recursive: false);
-                                }
-                                else
-                                {
-                                    File.Delete(link); // how Linux shows a link which leads nowhere
-                                }
-
-                                logger.LogInformation("Removed the database's folder link {Link}: its folder is gone.", link);
-                            }
+                            Directory.Delete(link, recursive: false);
                         }
+                        else
+                        {
+                            File.Delete(link); // how Linux shows a link which leads nowhere
+                        }
+
+                        logger.LogInformation("Removed the database's folder link {Link}: its folder is gone.", link);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        logger.LogDebug(ex, "The old folder links in {Folder} couldn't be cleaned up.", folder);
+                        logger.LogDebug(ex, "The old folder link {Link} couldn't be removed.", link);
                     }
                 }
             }
         }
 
-        // A folder this user may not open is another user's HNMO, not a gone one.
+        // A folder this user may not open is another user's HNMO, not a gone one; a drive which isn't there may come back.
         private static bool IsGone(string folder)
         {
+            if (Path.GetPathRoot(folder) is not { Length: > 0 } root || !Directory.Exists(root))
+            {
+                return false;
+            }
+
             try
             {
                 _ = File.GetAttributes(folder);
@@ -266,13 +351,22 @@ public static class DatabasePath
             }
         }
 
-        private static bool LeadsTo(string link, string target)
+        // Whether the folder behind a link can be read: Windows says that a link exists even when it leads nowhere.
+        private static bool Opens(string link)
+        {
+            using var entries = Directory.EnumerateFileSystemEntries(link).GetEnumerator();
+            _ = entries.MoveNext();
+            return true;
+        }
+
+        private bool LeadsTo(string link, string target)
         {
             try
             {
                 return new DirectoryInfo(link).LinkTarget is { } found
                        && string.Equals(Path.TrimEndingDirectorySeparator(found), Path.TrimEndingDirectorySeparator(target), StringComparison.OrdinalIgnoreCase)
-                       && Directory.Exists(link);
+                       && isOwnLink(link)
+                       && Opens(link);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -284,36 +378,39 @@ public static class DatabasePath
         {
             reason = null;
             var name = LinkPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(target.ToUpperInvariant())))[..16];
-            foreach (var folder in linkFolders().Where(f => Ascii.IsValid(f)))
+            var folder = linkFolder();
+            if (folder.Length == 0 || !Ascii.IsValid(folder) || !canBeLinked(target))
             {
-                for (var number = 1; number <= NamesPerFolder; number++)
+                link = null;
+                return false;
+            }
+
+            for (var number = 1; number <= NamesPerFolder; number++)
+            {
+                link = Path.Combine(folder, number == 1 ? name : $"{name}-{number}");
+                if (this.LeadsTo(link, target))
                 {
-                    link = Path.Combine(folder, number == 1 ? name : $"{name}-{number}");
-                    if (LeadsTo(link, target))
+                    return true;
+                }
+
+                if (Path.Exists(link) || new DirectoryInfo(link).LinkTarget is not null)
+                {
+                    // Something else has this name; it isn't ours to remove.
+                    continue;
+                }
+
+                try
+                {
+                    createLink(link, target);
+                    if (this.LeadsTo(link, target))
                     {
                         return true;
                     }
-
-                    if (Path.Exists(link) || new DirectoryInfo(link).LinkTarget is not null)
-                    {
-                        // Something else has this name; it isn't ours to remove.
-                        continue;
-                    }
-
-                    try
-                    {
-                        Directory.CreateDirectory(folder);
-                        createLink(link, target);
-                        if (LeadsTo(link, target))
-                        {
-                            return true;
-                        }
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or OverflowException)
-                    {
-                        reason = ex.Message;
-                        break;
-                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or OverflowException or PrivilegeNotHeldException)
+                {
+                    reason = ex.Message;
+                    break;
                 }
             }
 

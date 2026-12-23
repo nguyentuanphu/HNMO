@@ -11,13 +11,15 @@ public class DatabasePathTests
     private string _root = string.Empty;
     private string _linkFolder = string.Empty;
     private int _made;
+    private readonly HashSet<string> _foreign = [];
 
     [SetUp]
     public void SetUp()
     {
         this._root = Directory.CreateTempSubdirectory("hnmo-database-path").FullName;
-        this._linkFolder = Path.Combine(this._root, "links");
+        this._linkFolder = Directory.CreateDirectory(Path.Combine(this._root, "links")).FullName;
         this._made = 0;
+        this._foreign.Clear();
     }
 
     [TearDown]
@@ -39,7 +41,7 @@ public class DatabasePathTests
     {
         var folder = Directory.CreateDirectory(Path.Combine(this._root, "My HNMO", "save")).FullName;
         Assert.That(this.Links().For(folder), Is.EqualTo(folder));
-        Assert.That(Directory.Exists(this._linkFolder), Is.False);
+        Assert.That(this._made, Is.Zero);
     }
 
     [Test]
@@ -89,6 +91,39 @@ public class DatabasePathTests
     }
 
     [Test]
+    public void ALinkOfAnotherUserIsNeitherUsedNorRemoved()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(this._root, "Máy chủ")).FullName;
+        var foreign = this.Links().For(folder);
+        this._foreign.Add(foreign);
+        var own = this.Links().For(folder);
+        Assert.That(own, Is.Not.EqualTo(foreign));
+
+        Directory.Delete(folder);
+        this.Links().RemoveLeftOver(NullLogger.Instance);
+        Assert.That(new DirectoryInfo(foreign).LinkTarget, Is.Not.Null);
+        Assert.That(new DirectoryInfo(own).LinkTarget, Is.Null);
+    }
+
+    [Test]
+    public void AFolderOnAnotherComputerNeverGetsALink()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(this._root, "Máy chủ")).FullName;
+        Action<string, string> never = (_, _) => Assert.Fail("a link was made");
+        Assert.That(new DatabasePath.DatabasePathLinks(() => this._linkFolder, never, _ => true, _ => false, _ => true).For(folder), Is.EqualTo(folder));
+        Assert.Throws<InvalidOperationException>(() => new DatabasePath.DatabasePathLinks(() => this._linkFolder, never, _ => false, _ => false, _ => true).For(folder));
+    }
+
+    [Test]
+    public void ALinkWhichLeadsNowhereIsNotUsed()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(this._root, "Máy chủ")).FullName;
+        var gone = Path.Combine(this._root, "Đi đâu");
+        var links = new DatabasePath.DatabasePathLinks(() => this._linkFolder, (link, _) => Directory.CreateSymbolicLink(link, gone), _ => false, _ => true, _ => true);
+        Assert.Throws<InvalidOperationException>(() => links.For(folder));
+    }
+
+    [Test]
     public void OnlyLinksWhoseFolderIsGoneAreRemoved()
     {
         var gone = Directory.CreateDirectory(Path.Combine(this._root, "Đã xóa")).FullName;
@@ -97,7 +132,7 @@ public class DatabasePathTests
         var goneLink = links.For(gone);
         var keptLink = links.For(kept);
         File.WriteAllText(Path.Combine(kept, "save.txt"), "kept");
-        var folder = Directory.CreateDirectory(Path.Combine(this._linkFolder, "HNMO-folder")).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(this._linkFolder, "HNMO-link-folder")).FullName;
         Directory.Delete(gone);
 
         links.RemoveLeftOver(NullLogger.Instance);
@@ -113,8 +148,8 @@ public class DatabasePathTests
         var folder = Directory.CreateDirectory(Path.Combine(this._root, "Máy chủ")).FullName;
         Action<string, string> refuse = (_, _) => throw new UnauthorizedAccessException("refused");
 
-        Assert.That(new DatabasePath.DatabasePathLinks(() => [this._linkFolder], refuse, _ => true).For(folder), Is.EqualTo(folder));
-        var error = Assert.Throws<InvalidOperationException>(() => new DatabasePath.DatabasePathLinks(() => [this._linkFolder], refuse, _ => false).For(folder));
+        Assert.That(new DatabasePath.DatabasePathLinks(() => this._linkFolder, refuse, _ => true, _ => true, _ => true).For(folder), Is.EqualTo(folder));
+        var error = Assert.Throws<InvalidOperationException>(() => new DatabasePath.DatabasePathLinks(() => this._linkFolder, refuse, _ => false, _ => true, _ => true).For(folder));
         Assert.That(error!.Message, Does.Contain("move the whole HNMO folder").And.Contain("chuyển cả thư mục HNMO").And.Contain("refused"));
     }
 
@@ -145,11 +180,13 @@ public class DatabasePathTests
     }
 
     private DatabasePath.DatabasePathLinks Links() => new(
-        () => [this._linkFolder],
+        () => this._linkFolder,
         (link, target) =>
         {
             this._made++;
             Directory.CreateSymbolicLink(link, target);
         },
-        _ => false);
+        _ => false,
+        _ => true,
+        link => !this._foreign.Contains(link));
 }

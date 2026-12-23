@@ -74,15 +74,13 @@ function Test-NormalizedPathMatch([string]$exe, [string]$cmd, [string]$resolvedR
 # (bridge/DatabasePath.cs): the same path through that link, or the path itself when there is none.
 function Get-DatabasePath([string]$path) {
   if ($path -notmatch '[^\x00-\x7F]') { return $path }
-  foreach ($folder in @([Environment]::GetFolderPath('CommonApplicationData'), [Environment]::GetFolderPath('CommonDocuments'))) {
-    if (-not $folder) { continue }
-    foreach ($link in @(Get-ChildItem -Path (Join-Path $folder 'HNMO\links\HNMO-*') -Directory -ErrorAction SilentlyContinue)) {
-      $target = [string](@($link.Target)[0])
-      if (-not $target) { continue }
-      $target = $target.TrimEnd('\')
-      if ($path -eq $target -or $path.StartsWith($target + '\', [StringComparison]::OrdinalIgnoreCase)) {
-        return $link.FullName + $path.Substring($target.Length)
-      }
+  $links = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'HNMO-link-*'
+  foreach ($link in @(Get-ChildItem -Path $links -Directory -ErrorAction SilentlyContinue)) {
+    $target = [string](@($link.Target)[0])
+    if (-not $target) { continue }
+    $target = $target.TrimEnd('\')
+    if ($path -eq $target -or $path.StartsWith($target + '\', [StringComparison]::OrdinalIgnoreCase)) {
+      return $link.FullName + $path.Substring($target.Length)
     }
   }
   return $path
@@ -414,8 +412,14 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     }
     if ($pgCtl) {
       try {
-        $pgOut = (& (Get-DatabasePath $pgCtl) stop -D (Get-DatabasePath $dbDir) -m fast -w -t 300 2>&1) -join "`n"
-        $pgRc = $LASTEXITCODE
+        # From inside the folder: PostgreSQL can't read every letter of its path.
+        Push-Location -LiteralPath $dbDir
+        try {
+          $pgOut = (& $pgCtl stop -D . -m fast -w -t 300 2>&1) -join "`n"
+          $pgRc = $LASTEXITCODE
+        } finally {
+          Pop-Location
+        }
         if ($pgRc -ne 0 -or (Test-Path $pmPidFile)) {
           $errors.Add("pg_ctl stop failed (exit $pgRc) for $dbRel`: $pgOut")
         }
