@@ -72,9 +72,9 @@ public sealed class WebsiteAccountController(
         }
 
         var cancellationToken = this.HttpContext.RequestAborted;
-        var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        var configuration = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
-        using var context = shared.CreateNewPlayerContext(configuration);
+        using var context = shared.CreateSharedPlayerContext(configuration);
         var offset = request.Page * PageSize;
         (Account? Account, IReadOnlyList<CashShopCoinGrant> Grants, IReadOnlyList<CashShopCoinGrant> Pending) snapshot;
         try
@@ -110,7 +110,7 @@ public sealed class WebsiteAccountController(
         var goblinPoints = SumBalanceWithPending(account.GoblinPoints, pendingGrants, CashShopCoinType.GoblinPoints);
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
         Account? realmAccount = account;
-        if (SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
+        if (configuration is not null && SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
         {
             using var realmContext = persistence.CreateNewPlayerContext(configuration);
             realmAccount = await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
@@ -122,7 +122,7 @@ public sealed class WebsiteAccountController(
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
         var (cashShopExists, cashShopStoredActive, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(persistence, typeof(CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
-        var cashShopInConfig = configuration.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID);
+        var cashShopInConfig = configuration?.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID);
         var cashShopEnabled = (cashShopExists ? cashShopStoredActive : cashShopInConfig?.IsActive ?? false)
             && HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop");
         var (marketHistory, jewelBankHistory, giftCodeHistory, bankRequests) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
@@ -196,8 +196,8 @@ public sealed class WebsiteAccountController(
         }
 
         var cancellationToken = this.HttpContext.RequestAborted;
-        var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(configuration);
+        var configuration = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
+        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateSharedPlayerContext(configuration);
         try
         {
             return await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false) is { } account
@@ -233,9 +233,9 @@ public sealed class WebsiteAccountController(
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(this.HttpContext.RequestAborted);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var cancellationToken = timeout.Token;
-        var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        var configuration = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
-        using var authentication = shared.CreateNewPlayerContext(configuration);
+        using var authentication = shared.CreateSharedPlayerContext(configuration);
         Account? account;
         try
         {
@@ -267,10 +267,10 @@ public sealed class WebsiteAccountController(
         }
     }
 
-    private async ValueTask<IActionResult> WritePasswordAsync(GameConfiguration configuration, string loginName, string password, string nextPassword, CancellationToken cancellationToken)
+    private async ValueTask<IActionResult> WritePasswordAsync(GameConfiguration? configuration, string loginName, string password, string nextPassword, CancellationToken cancellationToken)
     {
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
-        using var context = shared.CreateNewPlayerContext(configuration);
+        using var context = shared.CreateSharedPlayerContext(configuration);
 
         // Re-read and authenticate under the reservation: an earlier password change must invalidate old credentials.
         var account = await context.GetAccountByLoginNameAsync(loginName, password, cancellationToken).ConfigureAwait(false);

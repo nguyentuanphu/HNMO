@@ -343,6 +343,46 @@ public sealed class SharedHostPanelTests
         Assert.That(status, Is.EqualTo(CashShopCoinGrantStatus.Created));
     }
 
+    /// <summary>The website's account page, password change and welcome coins work without a world.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task WebsiteAccountWorksWithoutAWorldAsync()
+    {
+        var provider = await CreateAccountAsync().ConfigureAwait(false);
+        using (var players = provider.CreateNewPlayerContext(null!))
+        {
+            var account = (await players.GetAccountByLoginNameAsync("ann").ConfigureAwait(false))!;
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("OldPass1");
+            account.WCoinC = 70;
+            await players.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var shared = new Mock<ISharedPersistenceContextProvider>();
+        shared.Setup(s => s.CreateSharedPlayerContext(null)).Returns(() => provider.CreateNewPlayerContext(null!));
+        var login = new Mock<ILoginServer>();
+        login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        var servers = new Mock<IServerProvider>();
+        servers.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+        var website = new WebsiteAccountController(provider, MissingConfiguration(), login.Object, servers.Object, NullLogger<WebsiteAccountController>.Instance, shared.Object)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() },
+        };
+
+        var overview = await website.OverviewAsync(new WebsiteAccountRequest("ann", "OldPass1")).ConfigureAwait(false);
+        Assert.That(overview, Is.TypeOf<Microsoft.AspNetCore.Mvc.OkObjectResult>());
+        var json = System.Text.Json.JsonSerializer.Serialize(((Microsoft.AspNetCore.Mvc.OkObjectResult)overview).Value);
+        Assert.That(json, Does.Contain("\"wCoinC\":70"));
+
+        var welcome = await website.WelcomeCoinsAsync(new WebsiteAccountRequest("ann", "wrong")).ConfigureAwait(false);
+        Assert.That(welcome, Is.TypeOf<Microsoft.AspNetCore.Mvc.UnauthorizedObjectResult>());
+
+        var changed = await website.ChangePasswordAsync(new WebsitePasswordChangeRequest("ann", "OldPass1", "NewPass1")).ConfigureAwait(false);
+        Assert.That(changed, Is.TypeOf<Microsoft.AspNetCore.Mvc.OkObjectResult>());
+        using var check = provider.CreateNewPlayerContext(null!);
+        Assert.That(await check.GetAccountByLoginNameAsync("ann", "NewPass1").ConfigureAwait(false), Is.Not.Null);
+    }
+
     /// <summary>
     /// A new host's Shared Host has no saved settings, because no season has written them there. Each shared feature
     /// can be set up all the same, starting with its default settings.
