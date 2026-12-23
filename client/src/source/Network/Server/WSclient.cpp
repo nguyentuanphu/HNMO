@@ -1284,6 +1284,9 @@ void ResetClientToLoginScene()
         g_bGameServerConnected = false;
     }
 
+    // Still up when the connection closed before the world was there.
+    HideLoadingSceneOverlay();
+
     // Drop packets received for the session we just tore down so they are not
     // processed against the freed world data on the next frame.
     Network::IncomingPacketQueue::Instance().Clear();
