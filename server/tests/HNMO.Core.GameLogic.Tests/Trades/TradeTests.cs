@@ -212,18 +212,21 @@ internal class TradeTests
         this.AssertFree();
     }
 
-    /// <summary>Items don't keep the price which they had in the store of the other one.</summary>
+    /// <summary>Items don't keep the price which they had in the store of the other one. That's saved too. Without a trade they keep it.</summary>
+    /// <param name="isSaved">Whether the trade can be saved.</param>
     [Test]
-    public async Task PriceIsForgottenAsync()
+    public async Task PriceIsForgottenAsync([Values] bool isSaved)
     {
         var axe = this.AddItem(0);
         axe.StorePrice = 7;
+        int? saved = 0;
+        this._world.TradeSaver = new ObservedSaver(() => saved = axe.StorePrice, isSaved ? TradeSaveResult.Saved : TradeSaveResult.NotSaved);
         await this.OpenAsync().ConfigureAwait(false);
         await OfferAsync(this[0], axe).ConfigureAwait(false);
         await PressAsync(this[0]).ConfigureAwait(false);
         await PressAsync(this[1]).ConfigureAwait(false);
         this.AssertFree();
-        Assert.That((this[1].Inventory!.Items.Single(), axe.StorePrice), Is.EqualTo(((Item)axe, (int?)null)));
+        Assert.That((this[isSaved ? 1 : 0].Inventory!.Items.Single(), saved, axe.StorePrice), Is.EqualTo(((Item)axe, (int?)null, isSaved ? null : (int?)7)));
     }
 
     /// <summary>Nobody offers more than there is, or more than the most which anybody can have.</summary>
@@ -650,13 +653,13 @@ internal class TradeTests
     }
 
     /// <summary>Saves, but gives somebody else the time to wait for the turn of a player.</summary>
-    private sealed class ObservedSaver(Action onSave) : ITradeSaver
+    private sealed class ObservedSaver(Action onSave, TradeSaveResult result = TradeSaveResult.Saved) : ITradeSaver
     {
         public async ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond)
         {
             onSave();
             await Task.Delay(100).ConfigureAwait(false);
-            return TradeSaveResult.Saved;
+            return result;
         }
     }
 
