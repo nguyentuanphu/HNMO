@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Components;
 /// <summary>The game's own picture of a thing which is otherwise only a number.</summary>
 public partial class GamePicture
 {
+    private const double MaximumItemScale = 2.5;
     private const string Folder = "_content/HNMO.Web.Shared/img/game/";
 
     /// <summary>Gets or sets the kind.</summary>
@@ -39,18 +40,24 @@ public partial class GamePicture
 
     private string BoxStyle => FormattableString.Invariant($"width:{this.Size}px;height:{this.Size}px");
 
-    private string? ItemUrl
+    private string? MapUrl => this.Resolved is { Kind: GamePictureKind.Map } map && GamePictureSheets.Find(GamePictureKind.Map, map.Number) is not null
+        ? FormattableString.Invariant($"{Folder}map_{map.Number}.webp")
+        : null;
+
+    private string? ItemStyle
     {
         get
         {
-            if (this.Resolved is not { Kind: GamePictureKind.Item } item)
+            if (this.Resolved is not { Kind: GamePictureKind.Item } item || GamePictureSheets.FindItem(item.Group, item.Number) is not { } cut)
             {
-                return this.Resolved is { Kind: GamePictureKind.Map } map && GamePictureSheets.Find(GamePictureKind.Map, map.Number) is not null
-                    ? FormattableString.Invariant($"{Folder}map_{map.Number}.webp")
-                    : null;
+                return null;
             }
 
-            return FormattableString.Invariant($"_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png");
+            // Without its empty edges the drawing fills the box; tiny drawings aren't blown up without limit.
+            double width = cut.Right - cut.Left;
+            double height = cut.Bottom - cut.Top;
+            var scale = Math.Min(MaximumItemScale, (this.Size - 8) / Math.Max(width, height));
+            return FormattableString.Invariant($"width:{width * scale:0.##}px;height:{height * scale:0.##}px;background-image:url(_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png);background-size:{cut.Width * scale:0.##}px {cut.Height * scale:0.##}px;background-position:-{cut.Left * scale:0.##}px -{cut.Top * scale:0.##}px");
         }
     }
 
