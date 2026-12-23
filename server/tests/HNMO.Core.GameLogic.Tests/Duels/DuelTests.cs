@@ -619,6 +619,29 @@ internal class DuelTests
         Assert.That(this._all[1].Views.TakeLog(), Does.Contain("duel FailedByError A").And.Contain("duel ended"));
     }
 
+    /// <summary>If one of the two leaves the game on the way to the area, that isn't a failed start: the fee is gone.</summary>
+    [Test]
+    public async Task LeavesTheGameOnTheWayAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var (room, bag) = (this[0].DuelRoom!, this[0].SelectedCharacter!.Inventory!);
+        var gate = new TaskCompletionSource();
+        this._world.BeforeMap = () => new(gate.Task);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        this._world.FirstMap.ObjectRemoved += async e =>
+        {
+            if (e.Item == this[0])
+            {
+                // The way to the area ends while the player is still leaving.
+                this._world.BeforeMap = null;
+                gate.TrySetResult();
+                await this.AdvanceUntilAsync(() => room.State != DuelState.DuelAccepted).ConfigureAwait(false);
+            }
+        };
+        await this[0].DisconnectAsync().ConfigureAwait(false);
+        Assert.That((room.State, bag.Money, this[1].Money), Is.EqualTo((DuelState.DuelCancelled, 500 - Fee, 500 - Fee)));
+    }
+
     /// <summary>In a duel nobody can form a party, neither with each other nor with others.</summary>
     [Test]
     public async Task NoPartyAsync()
