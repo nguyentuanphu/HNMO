@@ -335,8 +335,8 @@ public static class TrayState
         _ => "HNMO",
     };
 
-    /// <summary>The notice at the end of a start: "ready" only when no season has a closed port.</summary>
-    /// <param name="closedSeasons">The names of the seasons with a closed port.</param>
+    /// <summary>The notice at the end of a start: "ready" only when every season is open.</summary>
+    /// <param name="closedSeasons">The names of the seasons which didn't start or have a closed port.</param>
     /// <param name="language">The host's language.</param>
     /// <returns>The text.</returns>
     public static string ReadyNotice(IReadOnlyList<string> closedSeasons, string? language)
@@ -344,8 +344,18 @@ public static class TrayState
         var names = string.Join(", ", closedSeasons);
         return closedSeasons.Count == 0
             ? L("HNMO is ready.", "HNMO đã sẵn sàng.", language)
-            : L($"HNMO is running, but a port is closed: {names}. The host window shows which one.", $"HNMO đang chạy, nhưng có cổng đang đóng: {names}. Cửa sổ quản lý cho biết cổng nào.", language);
+            : L($"HNMO is running, but not everything is open: {names}. The host window shows why.", $"HNMO đang chạy, nhưng chưa mở hết: {names}. Cửa sổ quản lý cho biết lý do.", language);
     }
+
+    /// <summary>The short status text of the tray icon and the list of recent events.</summary>
+    /// <param name="status">The status.</param>
+    /// <param name="closedSeasons">How many seasons didn't start or have a closed port.</param>
+    /// <param name="language">The host's language.</param>
+    /// <returns>The text.</returns>
+    public static string StatusText(TrayStatus status, int closedSeasons, string? language) =>
+        status == TrayStatus.Ready && closedSeasons > 0
+            ? L("HNMO is running, but not everything is open", "HNMO đang chạy, nhưng chưa mở hết", language)
+            : StatusText(status, language);
 
     public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
     {

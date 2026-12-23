@@ -48,6 +48,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
     private CancellationTokenSource? _starting;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
+    private bool _closedPortReported;
     private volatile string? _advertisedHost;
 
     /// <summary>
@@ -169,6 +170,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener(port);
         this._registration?.Dispose();
+        this._closedPortReported = false;
         this._registration = this.RegisterEndpoint(this._listener, this._bridgeListener, port);
 
         IPAddress advertised;
@@ -212,6 +214,12 @@ public class DefaultTcpGameServerListener : IGameServerListener
     internal void ReportClosedPort()
     {
         var port = this.ListenerPort;
+        if (this._closedPortReported)
+        {
+            return; // it stays shown between two tries, without a gap
+        }
+
+        this._closedPortReported = true;
         this._registration?.Dispose();
         this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
             "GameServer",
@@ -253,6 +261,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._bridgeListener = null;
         this._registration?.Dispose();
         this._registration = null;
+        this._closedPortReported = false;
         if (this._listener is null || !this._listener.IsBound)
         {
             this._logger.LogDebug("listener not running, nothing to shut down.");
@@ -282,8 +291,9 @@ public class DefaultTcpGameServerListener : IGameServerListener
                     listener.Start();
                     return;
                 }
-                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt <= BindRetries)
+                catch (SocketException ex) when (LaterStart.IsPortTaken(ex) && attempt <= BindRetries)
                 {
+                    starting.Token.ThrowIfCancellationRequested();
                     if (attempt == 1)
                     {
                         this.ReportClosedPort();

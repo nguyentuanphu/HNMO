@@ -136,11 +136,11 @@ public class GamePortRetryTests
         server.StartAgainDelay = TimeSpan.FromMilliseconds(100);
         server.AddListener(this._listener);
         var start = server.StartAsync().AsTask();
-        await Task.Delay(30).ConfigureAwait(false);
-        for (var i = 0; i < 60; i++)
+        Assert.That(State, Is.EqualTo(EndpointBindState.Stopped).After(5000, 5));
+        for (var end = DateTime.UtcNow.AddMilliseconds(800); DateTime.UtcNow < end;)
         {
-            Assert.That(State(), Is.EqualTo(EndpointBindState.Stopped), $"round {i}");
-            await Task.Delay(10).ConfigureAwait(false);
+            // Without a pause, so that a short gap between two tries is seen, too.
+            Assert.That(State(), Is.EqualTo(EndpointBindState.Stopped));
         }
 
         await start.ConfigureAwait(false);
@@ -168,6 +168,69 @@ public class GamePortRetryTests
         Assert.That(server.ServerState, Is.EqualTo(ServerState.Stopped));
         Assert.That(this._listener.IsListening(), Is.False);
     }
+
+    /// <summary>A server has a port for each kind of client: a taken one doesn't close the others, and only it is reported.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ATakenPortDoesNotCloseTheOtherOneAsync()
+    {
+        DefaultTcpGameServerListener.BindRetries = 1;
+        using var probe = new TcpListener(IPAddress.Any, 0);
+        probe.Start();
+        var freePort = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        var takenPort = ((IPEndPoint)this._blocker.LocalEndpoint).Port;
+        var resolver = new Mock<IIpAddressResolver>();
+        resolver.Setup(r => r.ResolveIPv4Async()).Returns(new ValueTask<IPAddress>(IPAddress.Loopback));
+        var other = new DefaultTcpGameServerListener(
+            new Persistence.BasicModel.GameServerEndpoint { NetworkPort = (ushort)freePort, Client = new Persistence.BasicModel.GameClientDefinition { Season = 6, Episode = 3, Language = ClientLanguage.English } },
+            new ServerInfo(0, "s6", 0, 10),
+            this._context,
+            this._observer.Object,
+            resolver.Object,
+            new NullLoggerFactory());
+        await using var server = TestGameServers.Create(TestGameServers.CreateStartableConfiguration());
+        server.StartAgainDelay = TimeSpan.FromMilliseconds(50);
+        server.AddListener(this._listener);
+        server.AddListener(other);
+
+        await server.StartAsync().ConfigureAwait(false);
+        for (var i = 0; i < 40; i++)
+        {
+            Assert.That((server.ServerState, other.IsListening()), Is.EqualTo((ServerState.Started, true)), $"round {i}");
+            Assert.That(ClosedPorts(), Is.EqualTo(new[] { takenPort }), $"round {i}");
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        this._blocker.Stop();
+        Assert.That(this._listener.IsListening, Is.True.After(5000, 20));
+        Assert.That(ClosedPorts(), Is.Empty);
+        await server.ShutdownAsync().ConfigureAwait(false);
+        Assert.That((this._listener.IsListening(), other.IsListening()), Is.EqualTo((false, false)));
+
+        int[] ClosedPorts() => EndpointRegistry.Snapshot().Where(e => e.PrimaryPort == takenPort || e.PrimaryPort == freePort).Where(e => e.PrimaryError is not null).Select(e => e.PrimaryPort).ToArray();
+    }
+
+    /// <summary>A stop which comes in the last moment before a planned start wins.</summary>
+    [Test]
+    public void APlannedStartDoesNotBeginAfterAStop()
+    {
+        var later = new LaterStart();
+        var first = later.Begin();
+        Assert.That(later.TryBeginAgain(first, out var second), Is.True);
+        Assert.That(later.TryBeginAgain(first, out _), Is.False, "another start came first");
+        later.Cancel();
+        Assert.That(second.IsCancellationRequested, Is.True);
+        Assert.That(later.HasNewerStart(second), Is.False, "only stopped");
+        Assert.That(later.TryBeginAgain(second, out _), Is.False);
+        later.Begin();
+        Assert.That(later.HasNewerStart(second), Is.True, "started again: the old start leaves its ports alone");
+    }
+
+    /// <summary>A port which the system keeps for itself (Windows) is tried again like one of another program.</summary>
+    [Test]
+    public void AReservedPortCountsAsTaken()
+        => Assert.That(LaterStart.IsPortTaken(new SocketException((int)SocketError.AccessDenied)), Is.True);
 
     /// <summary>The wait is longer than the minute for which Linux keeps the port of a closed connection.</summary>
     [Test]

@@ -61,6 +61,22 @@ public sealed class OperationalPanelErrorTests
         Assert.That(component.FindAll("button"), Is.Not.Empty);
     }
 
+    /// <summary>A server which waits for a taken port is "Stopped" between two tries: "Stop" must reach it, so that it ends the trying.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StopAlsoReachesAServerWhichWaitsForItsPortAsync()
+    {
+        var server = new Mock<IGameServer>();
+        server.SetupGet(s => s.Id).Returns(4);
+        server.SetupGet(s => s.Type).Returns(ServerType.GameServer);
+        server.SetupGet(s => s.ServerState).Returns(ServerState.Stopped);
+        var provider = new Mock<IServerProvider>();
+        provider.SetupGet(p => p.Servers).Returns(new List<IManageableServer> { server.Object });
+        var operations = new ServerWriteOperations(provider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings());
+        await operations.StopAsync(4, ServerType.GameServer, default).ConfigureAwait(false);
+        server.Verify(s => s.ShutdownAsync(), Times.Once);
+    }
+
     /// <summary>Account creation reports an audit outage without escaping its UI handler or touching game data.</summary>
     [Test]
     public async Task AccountCreationContainsAuditFailureAsync()

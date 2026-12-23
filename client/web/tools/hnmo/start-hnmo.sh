@@ -301,7 +301,7 @@ fi
 if [ -z "$cli" ]; then
 echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
-echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
+echo "A bar with a percentage shows how far the start is. When it reaches 100%, the last lines"
 echo "name the address to open (no browser opens automatically; copy that address into your browser)."
 if [ ! -f save/host-account-ready.json ]; then
   echo "Run ./start-hnmo.sh in another terminal once started to print the sign-up URL with the host token."

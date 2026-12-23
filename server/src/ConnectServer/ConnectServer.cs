@@ -147,24 +147,33 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await this.StartAsyncCore(cancellationToken).ConfigureAwait(false);
+        await this.StartAsyncCore(cancellationToken, null).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public async ValueTask StartAsync()
     {
-        await this.StartAsyncCore(CancellationToken.None).ConfigureAwait(false);
+        await this.StartAsyncCore(CancellationToken.None, null).ConfigureAwait(false);
     }
 
-    private async ValueTask StartAsyncCore(CancellationToken cancellationToken)
+    private async ValueTask StartAsyncCore(CancellationToken cancellationToken, CancellationToken? planned)
     {
         if (this.ServerState != ServerState.Stopped)
         {
             return;
         }
 
+        CancellationToken stopped;
+        if (planned is not { } plannedToken)
+        {
+            stopped = this._laterStart.Begin();
+        }
+        else if (!this._laterStart.TryBeginAgain(plannedToken, out stopped))
+        {
+            return;
+        }
+
         this._logger.LogInformation("Begin starting");
-        var stopped = this._laterStart.Begin();
         this.ServerState = HNMO.Interfaces.ServerState.Starting;
         try
         {
@@ -173,7 +182,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             if (stopped.IsCancellationRequested)
             {
                 // Stopped in the moment in which the port opened.
-                this.ClientListener.StopListener();
+                this.EndCancelledStart(stopped);
                 return;
             }
 
@@ -182,7 +191,8 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         }
         catch (OperationCanceledException) when (stopped.IsCancellationRequested)
         {
-            // Stopped while it waited for its port: the stop has set the state.
+            // Stopped while it waited for its port.
+            this.EndCancelledStart(stopped);
         }
         catch (Exception ex)
         {
@@ -191,8 +201,22 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             if (LaterStart.IsPortTaken(ex))
             {
                 this._logger.LogInformation("ConnectServer goes on trying to open port {Port}. Another program uses it; players can't connect until it is free.", this.Settings.ClientListenerPort);
-                this._laterStart.Schedule(this.StartAgainDelay, () => this.StartAsyncCore(CancellationToken.None), stopped);
+                this._laterStart.Schedule(this.StartAgainDelay, () => this.StartAsyncCore(CancellationToken.None, stopped), stopped);
             }
+        }
+    }
+
+    private void EndCancelledStart(CancellationToken stopped)
+    {
+        if (this._laterStart.HasNewerStart(stopped))
+        {
+            return;
+        }
+
+        this.ClientListener.StopListener();
+        if (this.ServerState == HNMO.Interfaces.ServerState.Starting)
+        {
+            this.ServerState = HNMO.Interfaces.ServerState.Stopped;
         }
     }
 

@@ -311,6 +311,30 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         Assert.That(env.Logger.Messages, Has.Some.StartsWith("HNMO is running, but not everything is open yet: Season 9."));
     }
 
+    /// <summary>Another program uses a season's port: the season and the port are named, also in the host window and the admin panel.</summary>
+    /// <param name="s6">Whether Season 6.3 is on; else the season which can't start is the first one, and Classic runs.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RealPostgres_ASeasonWhosePortIsTakenIsNamedAsync(bool s6)
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(PostgresBin(), s6Enabled: s6, s9Enabled: true, arenaEnabled: false, classicEnabled: true).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(("hnmo", true), ("hnmo_s9", true), ("hnmo_classic", true)).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+        var port = env.ConnectPortFor("s9");
+        using var other = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+        other.Start();
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().WaitAsync(TimeSpan.FromMinutes(3)).ConfigureAwait(false);
+
+        Assert.That(outcome.State, Is.Not.EqualTo(RealmOperationState.Failed), outcome.MessageEn);
+        Assert.That(env.Logger.Messages, Has.None.StartsWith("HNMO is ready"));
+        Assert.That(env.Logger.Messages, Has.Some.StartsWith($"HNMO is running, but not everything is open yet: Season 9 (port {port}). Not started: Season 9."));
+        var realm = System.Text.Json.JsonSerializer.SerializeToElement(env.Launcher.RealmStatusSnapshots()).EnumerateArray().Single(r => r.GetProperty("season").GetString() == "s9");
+        Assert.That(realm.GetProperty("notOpen").GetBoolean(), Is.True);
+        Assert.That(realm.GetProperty("closedPortsEn").GetString(), Does.Contain($"port {port}").And.Not.Contain("keeps trying"));
+        Assert.That(realm.GetProperty("closedPortsVi").GetString(), Does.Contain($"cổng {port}"));
+    }
+
     private static string PostgresBin()
     {
         var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);

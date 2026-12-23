@@ -177,7 +177,9 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     }
 
     /// <inheritdoc/>
-    public async ValueTask StartAsync()
+    public ValueTask StartAsync() => this.StartCoreAsync(null);
+
+    private async ValueTask StartCoreAsync(CancellationToken? planned)
     {
         using var logScope = this._logger.BeginScope(("GameServer", this.Id));
         if (this._gameContext.Configuration.ItemPriceDefinitions.Count == 0)
@@ -211,38 +213,79 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             this._logger.LogWarning("{count} items which can be worn have no item stat profile, so they have the formulas of the profile '{profileName}' and not the ones of their kind: {items}. Give them the profile of their kind on the admin panel, e.g. 'armor', 'shield' or 'book'.", itemsWithoutProfile.Count, ItemStatProfile.DefaultName, listedItems);
         }
 
-        var stopped = this._laterStart.Begin();
+        CancellationToken stopped;
+        if (planned is not { } plannedToken)
+        {
+            stopped = this._laterStart.Begin();
+        }
+        else if (!this._laterStart.TryBeginAgain(plannedToken, out stopped))
+        {
+            return;
+        }
+
         this.ServerState = ServerState.Starting;
+
+        // Every listener has its own port (one per kind of client) and waits for it alone: the server runs as soon as one
+        // is open, and a port which another program holds doesn't keep out the players of the others.
+        var starts = this._listeners.Select(listener => (Listener: listener, Start: listener.StartAsync().AsTask())).ToList();
         try
         {
-            foreach (var listener in this._listeners)
+            var pending = starts.Select(s => s.Start).ToList();
+            while (pending.Count > 0)
             {
-                await listener.StartAsync().ConfigureAwait(false);
-                stopped.ThrowIfCancellationRequested();
+                var first = await Task.WhenAny(pending).ConfigureAwait(false);
+                pending.Remove(first);
+                if (first.IsCompletedSuccessfully)
+                {
+                    break;
+                }
+            }
+
+            stopped.ThrowIfCancellationRequested();
+            if (starts.Count > 0 && starts.All(s => s.Start.IsCompleted && !s.Start.IsCompletedSuccessfully))
+            {
+                await starts[0].Start.ConfigureAwait(false); // throws
             }
 
             (this._gameContext as GameContext)?.ResumePeriodicTasks();
             this.ServerState = ServerState.Started;
+            foreach (var (listener, start) in starts.Where(s => !s.Start.IsCompletedSuccessfully))
+            {
+                _ = this.KeepOpeningAsync(listener, start, stopped);
+            }
         }
         catch (OperationCanceledException) when (stopped.IsCancellationRequested)
         {
             this._logger.LogInformation("The server was stopped while it waited for its port.");
-            this.StopListeners();
+            if (!this._laterStart.HasNewerStart(stopped))
+            {
+                this.StopListeners();
+                if (this.ServerState == ServerState.Starting)
+                {
+                    this.ServerState = ServerState.Stopped;
+                }
+            }
         }
         catch (Exception e)
         {
             this._logger.LogError(e, $"Could not start the server listeners: {e.Message}");
-            this.StopListeners();
+            var taken = starts.Where(s => s.Start.Exception?.InnerException is { } error && LaterStart.IsPortTaken(error)).Select(s => s.Listener).ToList();
+            foreach (var listener in this._listeners.Except(taken))
+            {
+                listener.Stop();
+            }
+
             this.ServerState = ServerState.Stopped;
             if (LaterStart.IsPortTaken(e))
             {
+                // Their ports stay reported as closed until the next try, without a gap.
                 this._logger.LogInformation("The server goes on trying to open its port. Another program uses it; players can't enter this server until it is free.");
-                foreach (var listener in this._listeners.OfType<DefaultTcpGameServerListener>())
+                foreach (var listener in taken)
                 {
-                    listener.ReportClosedPort();
+                    (listener as DefaultTcpGameServerListener)?.ReportClosedPort();
                 }
 
-                this._laterStart.Schedule(this.StartAgainDelay, this.StartAgainAsync, stopped);
+                this._laterStart.Schedule(this.StartAgainDelay, () => this.StartAgainAsync(stopped), stopped);
             }
         }
     }
@@ -660,11 +703,53 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         }
     }
 
-    private async ValueTask StartAgainAsync()
+    private async ValueTask StartAgainAsync(CancellationToken planned)
     {
         if (this.ServerState == ServerState.Stopped)
         {
-            await this.StartAsync().ConfigureAwait(false);
+            await this.StartCoreAsync(planned).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The server runs, but one of its ports is still taken: goes on trying to open it until the server is stopped.</summary>
+    private async Task KeepOpeningAsync(IGameServerListener listener, Task start, CancellationToken stopped)
+    {
+        while (true)
+        {
+            try
+            {
+                await start.ConfigureAwait(false);
+                if (stopped.IsCancellationRequested && this.ServerState is ServerState.Stopping or ServerState.Stopped)
+                {
+                    listener.Stop(); // it opened in the moment of the stop
+                }
+
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex) when (LaterStart.IsPortTaken(ex))
+            {
+                this._logger.LogInformation("The server runs and goes on trying to open its other port, which another program uses.");
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "The server runs, but one of its listeners could not be started: {Message}", ex.Message);
+                return;
+            }
+
+            try
+            {
+                await Task.Delay(this.StartAgainDelay, stopped).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            start = listener.StartAsync().AsTask();
         }
     }
 

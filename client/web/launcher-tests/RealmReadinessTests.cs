@@ -154,9 +154,33 @@ public class RealmReadinessTests
     public void TheLastLineNamesTheSeasonsWhichAreClosed()
     {
         Assert.That(GameLauncher.CompletionText([]), Is.EqualTo(("HNMO is ready", "HNMO đã sẵn sàng")));
-        var (en, vi) = GameLauncher.CompletionText([("Season 6.3", [55902, 55904]), ("Arena", [44606]), ("Classic", [])]);
+        var (en, vi) = GameLauncher.CompletionText([new("Season 6.3", [55902, 55904], true), new("Arena", [44606], true), new("Classic", [], false)]);
         Assert.That(en, Does.Not.Contain("ready").And.Contain("Season 6.3 (ports 55902, 55904), Arena (port 44606), Classic"));
         Assert.That(vi, Does.Not.Contain("sẵn sàng").And.Contain("Season 6.3 (cổng 55902, 55904), Arena (cổng 44606), Classic"));
+    }
+
+    /// <summary>"HNMO keeps trying" is only said of seasons whose program runs.</summary>
+    [Test]
+    public void OnlyARunningSeasonGoesOnTrying()
+    {
+        var running = GameLauncher.NextStepText([new("Season 6.3", [55902], true)]);
+        Assert.That(running.En, Does.Contain("keeps trying").And.Not.Contain("Not started"));
+        Assert.That(running.Vi, Does.Contain("tiếp tục thử").And.Not.Contain("Chưa khởi động"));
+        var down = GameLauncher.NextStepText([new("Classic", [44706], false)]);
+        Assert.That(down.En, Does.Contain("Not started: Classic").And.Not.Contain("keeps trying"));
+        Assert.That(down.Vi, Does.Contain("Chưa khởi động: Classic").And.Not.Contain("tiếp tục thử"));
+    }
+
+    [Test]
+    public async Task ResetForgetsTheClosedPortsOfTheOldProgramAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Stopped"));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        readiness.Reset("s6", "stopping");
+        Assert.That(readiness.Get("s6").Endpoints, Is.Empty);
+        Assert.That(catalog.Get("s6"), Is.Null);
     }
 
     [Test]

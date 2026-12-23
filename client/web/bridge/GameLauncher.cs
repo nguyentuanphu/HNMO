@@ -502,9 +502,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal ShutdownOutcome? LastShutdown => this._lastShutdown ?? TryReadLastShutdown(this.SaveFullPath);
 
     /// <summary>The last line of a start: "ready" only when every season is open, else the seasons and ports which are closed.</summary>
-    /// <param name="closed">The seasons which are closed or have a closed port, with these ports (none: another reason).</param>
+    /// <param name="closed">The seasons which didn't start or have a closed port.</param>
     /// <returns>The text in English and Vietnamese.</returns>
-    internal static (string En, string Vi) CompletionText(IReadOnlyList<(string Name, IReadOnlyList<int> Ports)> closed)
+    internal static (string En, string Vi) CompletionText(IReadOnlyList<ClosedSeason> closed)
     {
         if (closed.Count == 0)
         {
@@ -515,29 +515,64 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return ($"HNMO is running, but not everything is open yet: {List("port", "ports")}.", $"HNMO đang chạy, nhưng chưa mở hết: {List("cổng", "cổng")}.");
     }
 
-    private async Task<IReadOnlyList<(string Name, IReadOnlyList<int> Ports)>> FindClosedSeasonsAsync(string primarySeason, CancellationToken cancellationToken)
+    /// <summary>What happens next with the seasons which aren't open: a running one goes on trying, one which didn't start doesn't.</summary>
+    /// <param name="closed">The seasons which didn't start or have a closed port.</param>
+    /// <returns>The text in English and Vietnamese.</returns>
+    internal static (string En, string Vi) NextStepText(IReadOnlyList<ClosedSeason> closed)
+    {
+        var en = new List<string>();
+        var vi = new List<string>();
+        if (closed.Any(c => c.Running))
+        {
+            en.Add("HNMO keeps trying to open the closed ports.");
+            vi.Add("HNMO tiếp tục thử mở các cổng đang đóng.");
+        }
+
+        var notStarted = string.Join(", ", closed.Where(c => !c.Running).Select(c => c.Name));
+        if (notStarted.Length > 0)
+        {
+            en.Add($"Not started: {notStarted}. The Server control page of the admin panel shows why; start it there again afterwards.");
+            vi.Add($"Chưa khởi động: {notStarted}. Trang Điều khiển máy chủ của trang quản trị cho biết lý do; sau đó hãy bật lại tại đó.");
+        }
+
+        return (string.Join(" ", en), string.Join(" ", vi));
+    }
+
+    // A season which is off on purpose: the host stopped it, or it isn't allowed to run.
+    private static bool IsOffOnPurpose(string? downReason) =>
+        downReason is "stopped"
+            or SeasonAdmissionRules.HubLinkRequiredDownReason
+            or SeasonSwitchEvaluator.SwitchedOffReasonKey
+            or SeasonSwitchEvaluator.ArenaDependencyReasonKey;
+
+    // It is on and should run, but its program doesn't.
+    private static bool HasNotStarted(SecondaryProgram secondary) =>
+        secondary.Enabled() && !secondary.Restarting && secondary.Process is not { HasExited: false } && !IsOffOnPurpose(secondary.DownReason);
+
+    private static (string En, string Vi) DescribeTakenPort(int port) =>
+        ($"Not started: another program uses port {port}. Close that program, then start this season again.",
+            $"Chưa khởi động: chương trình khác đang dùng cổng {port}. Hãy đóng chương trình đó rồi bật lại season này.");
+
+    private async Task<IReadOnlyList<ClosedSeason>> FindClosedSeasonsAsync(CancellationToken cancellationToken)
     {
         // A season which is on but didn't start: there is nothing to wait for.
-        IReadOnlyList<(string Name, IReadOnlyList<int> Ports)> failed = this._secondary
-            .Where(s => s.Process is not { HasExited: false } && s.DownReason == "failed")
-            .Select(s => (s.Name, (IReadOnlyList<int>)[]))
+        var notStarted = this._secondary.Where(HasNotStarted)
+            .Select(s => new ClosedSeason(s.Name, s.DownReason == "port-in-use" && s.TakenPort > 0 ? [s.TakenPort] : [], false))
             .ToList();
         if (this.WebReadiness is not { } readiness)
         {
-            return failed;
+            return notStarted;
         }
 
-        var running = this._secondary.Where(s => s.Process is { HasExited: false }).Select(s => s.Season)
-            .Append(primarySeason).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
         // The first season had its own, longer wait: when it still isn't open, waiting on doesn't help.
+        var running = this._secondary.Select(s => s.Season).Prepend(HnmoSeasonInstance.SeasonSix).Where(this.IsRealmRunningUnlocked).ToList();
         var states = await WithProgressAsync(
             logger,
             "Still checking that all seasons are open",
             () => readiness.WaitAllAsync(running, this.WebIssue is null ? AllSeasonsReadyTimeout : TimeSpan.Zero, cancellationToken)).ConfigureAwait(false);
         return states.Where(s => !s.WebReady || s.ClosedPorts.Count > 0)
-            .Select(s => (this._secondary.FirstOrDefault(x => string.Equals(x.Season, s.Realm, StringComparison.OrdinalIgnoreCase))?.Name ?? "Season 6.3", s.ClosedPorts))
-            .Concat(failed)
+            .Select(s => new ClosedSeason(this._secondary.FirstOrDefault(x => string.Equals(x.Season, s.Realm, StringComparison.OrdinalIgnoreCase))?.Name ?? "Season 6.3", s.ClosedPorts, true))
+            .Concat(notStarted)
             .ToList();
     }
 
@@ -1382,6 +1417,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 webReason = s6Enabled || s6Running ? s6Readiness?.Reason : null,
                 closedPortsEn = s6Closed?.En,
                 closedPortsVi = s6Closed?.Vi,
+                notOpen = s6Closed is not null || s6State == "failed",
                 connectServerPort = s6ConnectPort,
                 adminUrl = this.SeasonSixAdminUrl(),
             },
@@ -1409,7 +1445,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(startedTicks, TimeSpan.Zero)).TotalSeconds)
                 : null;
             var online = onlineCounts is not null && onlineCounts.TryGetValue(s.Season, out var secCnt) ? secCnt : 0;
-            var closed = running && readiness is not null ? RealmReadinessState.DescribeClosedPorts(readiness.ClosedPorts) : null;
+            var closed = running && readiness is not null
+                ? RealmReadinessState.DescribeClosedPorts(readiness.ClosedPorts)
+                : enabled && !running && s is { DownReason: "port-in-use", TakenPort: > 0 } ? DescribeTakenPort(s.TakenPort) : null;
             list.Add(new
             {
                 season = s.Season,
@@ -1427,6 +1465,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 webReason = readiness?.Reason,
                 closedPortsEn = closed?.En,
                 closedPortsVi = closed?.Vi,
+                notOpen = closed is not null || HasNotStarted(s),
                 connectServerPort = s.ConnectPort(),
                 adminUrl = s.AdminUrl(),
             });
@@ -6524,6 +6563,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
             // and /api/readiness, /api/control/status and the control page show which endpoint fails.
             var primarySeason = this.PrimarySeason;
+            if (!this.IsRealmRunningUnlocked(primarySeason))
+            {
+                // It didn't start, but another one did: that one is what players can reach.
+                primarySeason = this._secondary.Select(s => s.Season).FirstOrDefault(this.IsRealmRunningUnlocked) ?? primarySeason;
+            }
+
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
@@ -6538,11 +6583,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
-            var closedSeasons = await this.FindClosedSeasonsAsync(primarySeason, cancellationToken).ConfigureAwait(false);
+            var closedSeasons = await this.FindClosedSeasonsAsync(cancellationToken).ConfigureAwait(false);
             var completion = CompletionText(closedSeasons);
             if (closedSeasons.Count > 0)
             {
-                logger.LogWarning("{English} HNMO keeps trying. {Vietnamese} HNMO tiếp tục thử.", completion.En, completion.Vi);
+                var next = NextStepText(closedSeasons);
+                logger.LogWarning("{English} {EnglishNext} {Vietnamese} {VietnameseNext}", completion.En, next.En, completion.Vi, next.Vi);
             }
 
             var primaryAdminUrl = this.PrimaryAdminUrl;
@@ -7681,6 +7727,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var msg = $"{secondary.Name} isn't started: another program uses port {port}.";
                     secondary.DownReason = "port-in-use";
+                    secondary.TakenPort = port;
                     secondary.LastError = msg;
                     logger.LogWarning("{Message}", msg);
                     return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", msg, $"Một chương trình khác đang dùng cổng {secondary.Name} ({port}).");
@@ -7690,6 +7737,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var msg = $"{secondary.Name} isn't started: another program uses port {adminPort}.";
                     secondary.DownReason = "port-in-use";
+                    secondary.TakenPort = adminPort;
                     secondary.LastError = msg;
                     logger.LogWarning("{Message}", msg);
                     return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", msg, $"Một chương trình khác đang dùng cổng {secondary.Name} ({adminPort}).");
@@ -8933,7 +8981,24 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
         }
 
-        throw new TimeoutException($"The game server didn't open port {port} in time.");
+        throw new TimeoutException(IsPortTaken(port)
+            ? $"The game server didn't open port {port} in time: another program uses this port."
+            : $"The game server didn't open port {port} in time.");
+    }
+
+    // Also true for a program which listens on another address of this computer only, so that a connection to 127.0.0.1 doesn't find it.
+    private static bool IsPortTaken(int port)
+    {
+        try
+        {
+            using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+            return false;
+        }
+        catch (SocketException ex)
+        {
+            return ex.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied;
+        }
     }
 
     /// <summary>
@@ -9006,6 +9071,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 }
 
 // A game server program next to Season 6.3's (Season 9 or the Arena) and what the launcher knows of it.
+/// <summary>A season which isn't open at the end of a start.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Ports">Its closed ports (none: another reason).</param>
+/// <param name="Running">Whether its program runs and goes on trying to open them.</param>
+internal sealed record ClosedSeason(string Name, IReadOnlyList<int> Ports, bool Running);
+
 internal sealed class SecondaryProgram(string season, string name, string logFile, Func<bool> enabled, Func<int> connectPort, Func<string> adminUrl)
 {
     public string Season { get; } = season;
@@ -9039,6 +9110,9 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public int LaunchedProgramCount;
 
     public volatile string? DownReason;
+
+    /// <summary>The port which another program uses, while <see cref="DownReason"/> is "port-in-use".</summary>
+    public volatile int TakenPort;
 
     public volatile string? LastError;
 

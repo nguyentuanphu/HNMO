@@ -26,6 +26,7 @@ internal class ClientListener
     private Listener? _listener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
+    private bool _closedPortReported;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientListener" /> class.
@@ -142,9 +143,10 @@ internal class ClientListener
                 this._listener = listener;
                 break;
             }
-            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < delays.Count)
+            catch (SocketException ex) when (LaterStart.IsPortTaken(ex) && attempt < delays.Count)
             {
                 listener.Stop();
+                cancellationToken.ThrowIfCancellationRequested();
                 if (attempt == 0)
                 {
                     this.ReportClosedPort();
@@ -170,6 +172,7 @@ internal class ClientListener
         this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener();
         this._registration?.Dispose();
+        this._closedPortReported = false;
         this._registration = this.RegisterEndpoint(this._listener!, this._bridgeListener);
 
         this._logger.LogInformation("Client Listener started, Port {0}", port);
@@ -185,6 +188,7 @@ internal class ClientListener
         this._bridgeListener = null;
         this._registration?.Dispose();
         this._registration = null;
+        this._closedPortReported = false;
         this._logger.LogInformation("Client Listener stopped");
     }
 
@@ -229,6 +233,12 @@ internal class ClientListener
     private void ReportClosedPort()
     {
         var settings = this._connectServerSettings;
+        if (this._closedPortReported)
+        {
+            return; // it stays shown between two tries, without a gap
+        }
+
+        this._closedPortReported = true;
         this._registration?.Dispose();
         this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
             "ConnectServer",

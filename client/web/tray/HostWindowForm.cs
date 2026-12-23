@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
 internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi);
@@ -926,7 +926,7 @@ internal sealed class HostWindowForm : Form
             }
 
             this._currentStatus = status;
-            this.PushRecent(TrayState.StatusText(status, this._tray.Settings.Language));
+            this.PushRecent(TrayState.StatusText(status, this.SeasonsNotOpen.Count, this._tray.Settings.Language));
         }
 
         if (status != TrayStatus.Stopping)
@@ -1102,7 +1102,7 @@ internal sealed class HostWindowForm : Form
                 var downReason = r.TryGetProperty("downReason", out var downReasonEl) && downReasonEl.ValueKind == JsonValueKind.String ? downReasonEl.GetString() : null;
                 var closedEn = r.TryGetProperty("closedPortsEn", out var closedEnEl) && closedEnEl.ValueKind == JsonValueKind.String ? closedEnEl.GetString() : null;
                 var closedVi = r.TryGetProperty("closedPortsVi", out var closedViEl) && closedViEl.ValueKind == JsonValueKind.String ? closedViEl.GetString() : null;
-                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi));
+                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True));
             }
         }
 
@@ -1305,8 +1305,8 @@ internal sealed class HostWindowForm : Form
     /// <summary>Gets a value indicating whether a restore stopped halfway and its rescue copy is there (i369).</summary>
     internal bool HasInterruptedRestore => !string.IsNullOrEmpty(this._interruptedRestoreId);
 
-    /// <summary>Gets the names of the seasons with a closed port.</summary>
-    internal IReadOnlyList<string> SeasonsWithClosedPorts => this._realms.Where(r => r.ClosedPortsEn is not null).Select(r => r.Name).ToList();
+    /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
+    internal IReadOnlyList<string> SeasonsNotOpen => this._realms.Where(r => r.NotOpen).Select(r => r.Name).ToList();
 
     internal bool IsStartupInProgress =>
         this._startupStage == "starting"
@@ -1769,7 +1769,16 @@ internal sealed class HostWindowForm : Form
                 "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.");
         }
 
-        return downReason;
+        return downReason.ToLowerInvariant() switch
+        {
+            "port-in-use" => null, // the row names the port
+            "failed" => this.T("It could not start. The admin panel's Server control page shows why.", "Không khởi động được. Trang Điều khiển máy chủ của trang quản trị cho biết lý do."),
+            "stopped" => this.T("Stopped.", "Đã dừng."),
+            "missing-data" => this.T("Its game data is missing in this folder.", "Thư mục này thiếu dữ liệu game của season này."),
+            "missing-binary" => this.T("The game server program is missing in this folder.", "Thư mục này thiếu chương trình máy chủ game."),
+            "arena-requires-running-realms" => this.T("Arena needs one other running season.", "Đấu trường (Arena) cần ít nhất một season khác đang chạy."),
+            _ => downReason,
+        };
     }
 
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)

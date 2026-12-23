@@ -163,7 +163,7 @@
                                 : "Season 9 data pack (Data/packs/s9) is not included in this build.")
                         </div>
                     }
-                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9Status) && !string.IsNullOrWhiteSpace(s9Status.DownReason))
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9Status) && !string.IsNullOrWhiteSpace(s9Status.DownReason) && !(s9Status.DownReason == "port-in-use" && s9Status.ClosedPortsEn is not null))
                     {
                         <div class="small text-danger mb-1" id="season-s9-down-reason">@FormatDownReason(s9Status.DownReason)</div>
                     }
@@ -217,7 +217,7 @@
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-arena-error">@arenaErrLive.LastError</div>
                     }
-                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaStatus) && !string.IsNullOrWhiteSpace(arenaStatus.DownReason))
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaStatus) && !string.IsNullOrWhiteSpace(arenaStatus.DownReason) && !(arenaStatus.DownReason == "port-in-use" && arenaStatus.ClosedPortsEn is not null))
                     {
                         <div class="small text-danger mb-1" id="season-arena-down-reason">@FormatDownReason(arenaStatus.DownReason)</div>
                     }
@@ -278,7 +278,7 @@
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-classic-error">@classicErrLive.LastError</div>
                     }
-                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicStatus) && !string.IsNullOrWhiteSpace(classicStatus.DownReason))
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicStatus) && !string.IsNullOrWhiteSpace(classicStatus.DownReason) && !(classicStatus.DownReason == "port-in-use" && classicStatus.ClosedPortsEn is not null))
                     {
                         <div class="small text-danger mb-1" id="season-classic-down-reason">@FormatDownReason(classicStatus.DownReason)</div>
                     }

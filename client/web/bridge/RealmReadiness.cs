@@ -250,7 +250,10 @@ internal sealed class RealmReadiness
     public void Reset(string realm, string reason)
     {
         var current = this.Get(realm);
-        this._states[realm] = current with { State = ReadinessStates.Starting, WebReady = false, ReadySinceUtc = null, Reason = reason, CheckedUtc = DateTime.UtcNow };
+
+        // What the program told about its ports before doesn't count any more.
+        this._catalog.Remove(realm);
+        this._states[realm] = current with { Endpoints = [], State = ReadinessStates.Starting, WebReady = false, ReadySinceUtc = null, Reason = reason, CheckedUtc = DateTime.UtcNow };
     }
 
     /// <summary>Probes every enabled Realm once (one round at a time).</summary>

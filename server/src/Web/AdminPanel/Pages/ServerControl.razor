@@ -221,7 +221,7 @@ else
                                             }
                                         </div>
                                     }
-                                    @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
+                                    @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason && !(realm.DownReason == "port-in-use" && realm.ClosedPortsEn is not null))
                                     {
                                         var downReason = FormatDownReason(realm.DownReason);
                                         var scrubbedDownReason = ScrubLauncherText(downReason);
