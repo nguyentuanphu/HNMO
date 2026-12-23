@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\SharedAssemblyInfo.cs" Link="Properties\SharedAssemblyInfo.cs" />
     <Compile Include="..\..\src\SharedGlobalUsings.cs" Link="SharedGlobalUsings.cs" />
     <Compile Include="..\SharedTestUsings.cs" Link="SharedTestUsings.cs" />
+    <Compile Include="..\HNMO.Core.Network.Tests\ManualTimerProvider.cs" Link="Connections\ManualTimerProvider.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -38,6 +39,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\GameLogic\HNMO.Core.GameLogic.csproj" />
+    <ProjectReference Include="..\..\src\Core\GameServer\HNMO.Core.GameServer.csproj" />
     <ProjectReference Include="..\..\src\Core\Persistence.InMemory\HNMO.Core.Persistence.InMemory.csproj" />
   </ItemGroup>
 

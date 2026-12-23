@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>HNMO.GameServer</RootNamespace>
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GameLogic\HNMO.Core.GameLogic.csproj" />
+    <ProjectReference Include="..\Network\HNMO.Core.Network.csproj" />
+    <ProjectReference Include="..\Packets\HNMO.Core.Packets.csproj" />
+  </ItemGroup>
+
+</Project>
