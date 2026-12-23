@@ -21,6 +21,7 @@ using Model = HNMO.Persistence.BasicModel;
 internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFactory
 {
     private readonly Dictionary<short, GameMap> _maps = [];
+    private SelfDefenseRegister<Player>? _selfDefense;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerWorld"/> class.</summary>
     public PlayerWorld()
@@ -60,6 +61,18 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
 
     /// <inheritdoc />
     public RealmKind Realm { get; set; }
+
+    /// <inheritdoc />
+    public ExperienceAward Leveling { get; set; } = new(new LevelingRules(400, 200, 95));
+
+    /// <inheritdoc />
+    public ServerExperienceRates ExperienceRates { get; set; } = new(1, 1);
+
+    /// <inheritdoc />
+    public IOutlawRules OutlawRules { get; set; } = GameLogic.OutlawRules.For(RealmKind.SeasonSix);
+
+    /// <inheritdoc />
+    public SelfDefenseRegister<Player> SelfDefense => this._selfDefense ??= new(this.Clock);
 
     /// <summary>Gets or sets the random source of the next players.</summary>
     public IRandomizer Random { get; set; } = new RecordingRandomSource(1);
@@ -171,7 +184,7 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
             terrain[3 + (y * 256) + 50] = 4;
         }
 
-        var map = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = number, TerrainData = terrain }, logger: this.Logger);
+        var map = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = number, TerrainData = terrain, ExpMultiplier = 1 }, logger: this.Logger);
         this._maps.Add(number, map);
         return map;
     }

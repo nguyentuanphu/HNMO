@@ -11,7 +11,6 @@ using HNMO.GameLogic.Views.Character;
 /// </summary>
 public sealed class ExperienceAward
 {
-    private readonly LevelingRules _rules;
     private readonly long[] _normalTable;
     private readonly long[] _masterTable;
 
@@ -19,10 +18,13 @@ public sealed class ExperienceAward
     /// <param name="rules">The level limits.</param>
     public ExperienceAward(LevelingRules rules)
     {
-        this._rules = rules;
+        this.Rules = rules;
         this._normalTable = ExperienceTables.CreateNormal(rules.MaximumLevel);
         this._masterTable = ExperienceTables.CreateMaster(rules.MaximumMasterLevel);
     }
+
+    /// <summary>Gets the level limits.</summary>
+    public LevelingRules Rules { get; }
 
     /// <summary>
     /// Determines whether a character gains master experience instead of normal experience. An effective
@@ -45,7 +47,7 @@ public sealed class ExperienceAward
     /// <returns>The result.</returns>
     public LevelingProgress Add(LevelingState state, int experience, float? monsterLevel)
     {
-        return IsMasterExperience(this._rules, state)
+        return IsMasterExperience(this.Rules, state)
             ? this.AddMaster(state, experience, monsterLevel)
             : this.AddNormal(state, Math.Max(experience, 0));
     }
@@ -54,7 +56,7 @@ public sealed class ExperienceAward
 
     private LevelingProgress AddNormal(LevelingState state, long gained)
     {
-        if (state.Level >= this._rules.EffectiveMaximumLevel)
+        if (state.Level >= this.Rules.EffectiveMaximumLevel)
         {
             return Nothing(ExperienceType.MaxLevelReached, state, gained);
         }
@@ -72,7 +74,7 @@ public sealed class ExperienceAward
             experience += added;
             remaining -= added;
             level += rises ? 1 : 0;
-            canRise = !this._rules.PreventExperienceOverflow && level < this._rules.EffectiveMaximumLevel;
+            canRise = !this.Rules.PreventExperienceOverflow && level < this.Rules.EffectiveMaximumLevel;
         }
 
         var gainedLevels = level - state.Level;
@@ -87,12 +89,12 @@ public sealed class ExperienceAward
 
     private LevelingProgress AddMaster(LevelingState state, long gained, float? monsterLevel)
     {
-        if (state.MasterLevel >= this._rules.MaximumMasterLevel)
+        if (state.MasterLevel >= this.Rules.MaximumMasterLevel)
         {
             return Nothing(ExperienceType.MaxMasterLevelReached, state, gained);
         }
 
-        if (monsterLevel < this._rules.MinimumMonsterLevelForMasterExperience)
+        if (monsterLevel < this.Rules.MinimumMonsterLevelForMasterExperience)
         {
             return Nothing(ExperienceType.MonsterLevelTooLowForMasterExperience, state, gained);
         }

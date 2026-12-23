@@ -1,0 +1,173 @@
+// <copyright file="PlayerProgress.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Globalization;
+using System.Threading;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Character;
+using HNMO.Interfaces;
+
+/// <summary>The experience and the levels of a character in the world, and whether it's a hero or an outlaw.</summary>
+/// <remarks>
+/// Unconfirmed: the client is told about the experience first, then about the new level, the points and the filled values. Several
+/// levels at once are told once. Everybody around sees the effect of a new level.
+/// </remarks>
+internal sealed class PlayerProgress
+{
+    // It's taken before the lock of the fight.
+    private readonly Lock _lock = new();
+    private readonly Player _player;
+    private readonly Character _character;
+    private readonly ItemAwareAttributeSystem _attributes;
+    private readonly PlayerFight _fight;
+    private readonly WholeSecondCounter _seconds = new();
+
+    /// <summary>Initializes a new instance of the <see cref="PlayerProgress"/> class.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="character">The character.</param>
+    /// <param name="attributes">The attributes of the character.</param>
+    /// <param name="fight">The health and the other values which a new level fills up.</param>
+    public PlayerProgress(Player player, Character character, ItemAwareAttributeSystem attributes, PlayerFight fight)
+    {
+        this._player = player;
+        this._character = character;
+        this._attributes = attributes;
+        this._fight = fight;
+    }
+
+    /// <summary>Gets a value indicating whether the character gains master experience.</summary>
+    public bool IsGainingMasterExperience => ExperienceAward.IsMasterExperience(this._player.GameContext.Leveling.Rules, this.State);
+
+    private LevelingState State => new(
+        (int)this._attributes[Stats.Level],
+        this._character.Experience,
+        (int)this._attributes[Stats.MasterLevel],
+        this._character.MasterExperience,
+        this._character.CharacterClass?.IsMasterClass is true,
+        this._attributes[Stats.PointsPerLevelUp],
+        this._attributes[Stats.MasterPointsPerLevelUp]);
+
+    /// <summary>Adds experience of the kind which the character currently gains.</summary>
+    /// <param name="experience">The experience.</param>
+    /// <param name="killed">What was killed for it, if anything.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask AddExperienceAsync(int experience, IAttackable? killed)
+    {
+        LevelingProgress progress;
+        lock (this._lock)
+        {
+            progress = this._player.GameContext.Leveling.Add(this.State, experience, (killed as AttackableNpcBase)?.Attributes[Stats.Level]);
+            this._character.Experience = progress.State.Experience;
+            this._character.MasterExperience = progress.State.MasterExperience;
+            if (progress.GainedLevels > 0)
+            {
+                this.Raise(progress);
+            }
+
+            var gained = (int)Math.Clamp(progress.AddedExperience, int.MinValue, int.MaxValue);
+            this.Queue<IAddExperiencePlugIn>(x => x.AddExperienceAsync(gained, killed, progress.Type));
+            if (progress.GainedLevels > 0)
+            {
+                this.QueueLevel(progress);
+            }
+        }
+
+        MapPresence.Of(this._player).Views.Start();
+        if (progress.GainedLevels > 0)
+        {
+            await this.TellOthersAsync<IShowEffectPlugIn>(x => x.ShowEffectAsync(this._player, EffectType.LevelUp)).ConfigureAwait(false);
+            await this.TellPlugInsAsync(progress.Type == ExperienceType.Master).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Changes whether the character is a hero or an outlaw. Everybody sees a new state.</summary>
+    /// <param name="change">Gets the new status.</param>
+    public void ChangeStatus(Func<HeroStatus, HeroStatus> change)
+    {
+        lock (this._lock)
+        {
+            var old = new HeroStatus(this._character.State, this._character.StateRemainingSeconds, this._character.PlayerKillCount);
+            var status = change(old);
+            (this._character.State, this._character.StateRemainingSeconds, this._character.PlayerKillCount) = status;
+            if (status.State == old.State)
+            {
+                return;
+            }
+
+            this.Queue<IUpdateCharacterHeroStatePlugIn>(x => x.UpdateCharacterHeroStateAsync(this._player));
+        }
+
+        MapPresence.Of(this._player).Views.Start();
+        _ = this._player.RunLoggedAsync(() => this.TellOthersAsync<IUpdateCharacterHeroStatePlugIn>(x => x.UpdateCharacterHeroStateAsync(this._player)));
+    }
+
+    /// <summary>Lets time pass for a hero or an outlaw. Don't call it twice at the same time.</summary>
+    /// <param name="elapsed">The time.</param>
+    public void Elapse(TimeSpan elapsed)
+    {
+        if (this._seconds.Add(elapsed) is > 0 and var seconds)
+        {
+            this.ChangeStatus(x => this._player.GameContext.OutlawRules.Elapse(HeroFading.Elapse(x, seconds), seconds));
+        }
+    }
+
+    private void Raise(LevelingProgress progress)
+    {
+        if (progress.Type == ExperienceType.Master)
+        {
+            this._attributes[Stats.MasterLevel] = progress.State.MasterLevel;
+            this._character.MasterLevelUpPoints += progress.GainedPoints;
+        }
+        else
+        {
+            this._attributes[Stats.Level] = progress.State.Level;
+            this._character.LevelUpPoints += progress.GainedPoints;
+        }
+    }
+
+    private void QueueLevel(LevelingProgress progress)
+    {
+        var isMaster = progress.Type == ExperienceType.Master;
+        this.Queue<IUpdateLevelPlugIn>(x => isMaster ? x.UpdateMasterLevelAsync() : x.UpdateLevelAsync());
+        var text = isMaster
+            ? string.Format(CultureInfo.InvariantCulture, PlayerMessage.MasterLevelUpCongrats, progress.State.MasterLevel)
+            : string.Format(CultureInfo.InvariantCulture, PlayerMessage.LevelUpCongrats, progress.State.Level);
+        this.Queue<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal));
+        this._fight.FillUp();
+        this.Queue<IShowEffectPlugIn>(x => x.ShowEffectAsync(this._player, EffectType.LevelUp));
+    }
+
+    private void Queue<T>(Func<T, ValueTask> action)
+        where T : class, HNMO.Core.PlugIns.IViewPlugIn
+        => MapPresence.Of(this._player).Views.Add(() => this._player.ShowAsync(action));
+
+    private async ValueTask TellOthersAsync<T>(Func<T, ValueTask> action)
+        where T : class, HNMO.Core.PlugIns.IViewPlugIn
+    {
+        if (this._player.CurrentMap is { } map)
+        {
+            await map.NotifyAsync(this._player, x => x.ShowAsync(action)).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask TellPlugInsAsync(bool isMaster)
+    {
+        var plugIns = this._player.GameContext.PlugInManager;
+        if (isMaster)
+        {
+            await (plugIns.GetPlugInPoint<ICharacterMasterLevelUpPlugIn>()?.CharacterMasterLeveledUpAsync(this._player) ?? default).ConfigureAwait(false);
+        }
+        else
+        {
+            await (plugIns.GetPlugInPoint<ICharacterLevelUpPlugIn>()?.CharacterLeveledUpAsync(this._player) ?? default).ConfigureAwait(false);
+        }
+    }
+}

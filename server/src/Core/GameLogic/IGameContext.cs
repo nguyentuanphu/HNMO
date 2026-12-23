@@ -33,6 +33,18 @@ public interface IGameContext
     /// <summary>Gets the realm, whose rules can differ.</summary>
     RealmKind Realm { get; }
 
+    /// <summary>Gets what adds experience and raises levels.</summary>
+    ExperienceAward Leveling { get; }
+
+    /// <summary>Gets the experience rates of the server.</summary>
+    ServerExperienceRates ExperienceRates { get; }
+
+    /// <summary>Gets the rules for the points of an outlaw.</summary>
+    IOutlawRules OutlawRules { get; }
+
+    /// <summary>Gets who may defend against whom.</summary>
+    SelfDefenseRegister<Player> SelfDefense { get; }
+
     /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
     /// <param name="definition">The definition of the map.</param>
     /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>

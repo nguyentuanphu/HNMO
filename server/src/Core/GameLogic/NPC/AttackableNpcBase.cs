@@ -123,6 +123,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         }
     }
 
+    /// <summary>Gets what the killer and others get for its death, if anything.</summary>
+    public KillRewards? Rewards { get; init; }
+
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
 
@@ -208,7 +211,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
                 this.CountDamage(responsible, damage);
                 if (this._health == 0)
                 {
-                    death = new(responsible, hit.Hit, this.GetDamages(), this.Position);
+                    death = new(responsible, hit.Hit, this.GetDamages(), this.Position) { Striker = attacker.Kind };
                     this._lastDeath = death;
                 }
             }
@@ -366,6 +369,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         _ = this.TryStartReturnTime(out var returnTime);
         await this.RunLoggedAsync(this.MagicEffectList.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => this.Rewards?.GiveAsync(this, death) ?? default).ConfigureAwait(false);
         _ = this.RunLoggedAsync(() => this.EndAsync(death, dropTime, returnTime is null));
         if (returnTime is not null)
         {

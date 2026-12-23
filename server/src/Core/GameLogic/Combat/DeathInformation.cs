@@ -13,4 +13,8 @@ using HNMO.Pathfinding;
 /// <param name="Hit">The last hit.</param>
 /// <param name="Damages">The damage of each player, in the order of their first hits. The parties aren't filled in.</param>
 /// <param name="Position">Where they died.</param>
-public sealed record DeathInformation(ICombatant Killer, HitInfo Hit, IReadOnlyList<DamageDealt<ICombatant>> Damages, Point Position);
+public sealed record DeathInformation(ICombatant Killer, HitInfo Hit, IReadOnlyList<DamageDealt<ICombatant>> Damages, Point Position)
+{
+    /// <summary>Gets what struck the blow, which can be a helper of the <see cref="Killer"/>.</summary>
+    public CombatantKind Striker { get; init; }
+}

@@ -1,0 +1,98 @@
+// <copyright file="PlayerAttack.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Threading;
+using HNMO.AttributeSystem;
+using HNMO.GameLogic.Attributes;
+
+/// <summary>The attacks of a character in the world, and what they cost its weapons and ammunition.</summary>
+/// <remarks>
+/// Unconfirmed: a weapon wears off and ammunition is used after the target has got the hit, also by a miss; the durability of the
+/// worn ammunition is its amount, and what is used up stays there without any amount.
+/// Not here yet: the wear of a pet, the pentagrams, and the settings of the host which change damage.
+/// </remarks>
+internal sealed class PlayerAttack : IDisposable
+{
+    private readonly Lock _lock = new();
+    private readonly Player _player;
+    private readonly IInventoryStorage _inventory;
+    private readonly PlayerFight _fight;
+    private readonly IRandomizer _random;
+    private readonly SimpleElement _ammunition = new();
+
+    /// <summary>Initializes a new instance of the <see cref="PlayerAttack"/> class.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="attributes">The attributes of the character.</param>
+    /// <param name="inventory">The bag and the worn items.</param>
+    /// <param name="fight">The other side of a fight.</param>
+    /// <param name="random">The random source.</param>
+    public PlayerAttack(Player player, ItemAwareAttributeSystem attributes, IInventoryStorage inventory, PlayerFight fight, IRandomizer random)
+    {
+        this._player = player;
+        this._inventory = inventory;
+        this._fight = fight;
+        this._random = random;
+        inventory.EquippedItemsChanged += this.OnEquippedItemsChanged;
+        attributes.AddElement(this._ammunition, Stats.AmmunitionAmount);
+        this.CountAmmunition();
+    }
+
+    /// <summary>Attacks a target.</summary>
+    /// <param name="target">The target.</param>
+    /// <param name="skill">The skill, if there is one.</param>
+    /// <param name="isCombo">Whether the skill completed a combo.</param>
+    /// <param name="damageFactor">The damage factor of the skill.</param>
+    /// <returns>The hit, which can be a miss; <c>null</c> if there was no attack.</returns>
+    public async ValueTask<HitResult?> ExecuteAsync(IAttackable target, AttackSkill? skill, bool isCombo, double damageFactor)
+    {
+        if (!this._fight.IsAlive || !target.IsAlive || this._player.CurrentMap is not { } map || target.CurrentMap != map)
+        {
+            return null;
+        }
+
+        var attack = new Attack(this._player.GameContext.Realm, this._player, target, skill)
+        {
+            IsCombo = isCombo,
+            DamageFactor = damageFactor,
+            MapNumber = map.Definition.Number,
+        };
+        var hit = DamageCalculator.CalculateHit(attack, this._random);
+        await target.TakeHitAsync(hit, this._player).ConfigureAwait(false);
+        this.UseAmmunition(hit.Hit.Attributes);
+        this.WearOff(hit.Hit.PetDamage);
+        return hit;
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this._inventory.EquippedItemsChanged -= this.OnEquippedItemsChanged;
+
+    private void WearOff(int petDamage)
+    {
+        if (petDamage > 0)
+        {
+            var attributes = this._fight.CombatAttributes;
+            var slot = ItemWear.SelectWeaponSlot(attributes[CombatAttribute.HasDoubleWield] > 0, this._random);
+            this._fight.WearOff(slot, ItemWear.GetWeaponLoss(petDamage, attributes[CombatAttribute.DurabilityReductionFactor]));
+        }
+    }
+
+    private void UseAmmunition(DamageAttributes attributes)
+    {
+        lock (this._lock)
+        {
+            var used = this._ammunition.Value - ItemWear.GetRemainingAmmunition(this._fight.CombatAttributes, attributes);
+            if (this._inventory.EquippedAmmunitionItem is { } item)
+            {
+                this._fight.WearOff(item.ItemSlot, used);
+                this.CountAmmunition();
+            }
+        }
+    }
+
+    private void CountAmmunition() => this._ammunition.Value = (float)(this._inventory.EquippedAmmunitionItem?.Durability ?? 0);
+
+    private void OnEquippedItemsChanged(object? sender, EquippedItemsChangedEventArgs e) => this.CountAmmunition();
+}

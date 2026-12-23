@@ -482,6 +482,61 @@ internal class PlayerFightTests
         Assert.That(() => this._views.TakeLog(), Is.EqualTo(new[] { "me hit 30+0", "Current Health 80", "Current Health 100" }).After(2000, 5));
     }
 
+    /// <summary>A heal doesn't take health which is above the maximum.</summary>
+    [Test]
+    public async Task HealAboveTheMaximumAsync()
+    {
+        var character = this.CreateCharacter();
+        character.Attributes.Single(a => a.Definition == Stats.CurrentHealth).Value = 120;
+        await this.EnterAsync(character).ConfigureAwait(false);
+        this._player.Heal(5);
+        Assert.That(this.Health, Is.EqualTo(120));
+    }
+
+    /// <summary>An item without durability doesn't protect anymore.</summary>
+    [Test]
+    public async Task BrokenArmorAsync()
+    {
+        this.SetBaseValue(Stats.DurabilityReductionFactor, 564);
+        var character = this.CreateCharacter();
+        for (byte slot = EquipmentSlots.HelmSlot; slot <= EquipmentSlots.BootsSlot; slot++)
+        {
+            var definition = ModelBuilder.Definition(slot);
+            definition.BasePowerUpAttributes.Add(ModelBuilder.BaseValue(Stats.HealthRecoveryAbsolute, 3));
+            var item = ModelBuilder.Item(definition);
+            item.ItemSlot = slot;
+            item.Durability = 1;
+            character.Inventory!.Items.Add(item);
+        }
+
+        await this.EnterAsync(character).ConfigureAwait(false);
+        Assert.That(this._player.Attributes![Stats.HealthRecoveryAbsolute], Is.EqualTo(15));
+        await this._player.TakeHitAsync(Hit(1), Attacker()).ConfigureAwait(false);
+        Assert.That(this._player.Attributes[Stats.HealthRecoveryAbsolute], Is.EqualTo(12));
+    }
+
+    /// <summary>Who leaves the world leaves no running effect behind.</summary>
+    [Test]
+    public async Task LeavesWithAnEffectAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        await this._player.MagicEffectList.AddEffectAsync(Effect(3, false)).ConfigureAwait(false);
+        Assert.That(this._world.Clock.RunningDelays, Is.EqualTo(1));
+        await this._player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That(() => this._world.Clock.RunningDelays, Is.Zero.After(2000, 5));
+    }
+
+    /// <summary>Less than one point of health isn't enough to live.</summary>
+    [Test]
+    public async Task FractionOfHealthAsync()
+    {
+        var character = this.CreateCharacter();
+        character.Attributes.Single(a => a.Definition == Stats.CurrentHealth).Value = 50.5f;
+        await this.EnterAsync(character).ConfigureAwait(false);
+        await this._player.TakeHitAsync(Hit(50), Attacker()).ConfigureAwait(false);
+        Assert.That((this._player.IsAlive, this.Health), Is.EqualTo((false, 0f)));
+    }
+
     /// <summary>From the first stage of a player killer on, guards attack.</summary>
     /// <param name="state">The state.</param>
     /// <param name="isOutlaw">Whether it's an outlaw.</param>

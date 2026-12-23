@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.World;
@@ -18,7 +19,7 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObjectMovedPlugIn, IMapChangePlugIn, IUpdateMoneyPlugIn,
     INewPlayersInScopePlugIn, IObjectsOutOfScopePlugIn, GameLogic.Views.IShowMessagePlugIn, IUpdateCharacterStatsPlugIn, IUpdateInventoryListPlugIn,
     IShowHitPlugIn, IObjectGotKilledPlugIn, IRespawnAfterDeathPlugIn, IUpdateStatsPlugIn, IShowEffectPlugIn, IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn,
-    IItemDurabilityChangedPlugIn
+    IItemDurabilityChangedPlugIn, IAddExperiencePlugIn, IUpdateLevelPlugIn, IUpdateCharacterHeroStatePlugIn
 {
     private readonly ConcurrentQueue<string> _log = new();
 
@@ -109,6 +110,19 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
 
     /// <inheritdoc />
     public ValueTask ItemDurabilityChangedAsync(Item item, bool causedByConsumption) => this.Write($"durability {item.Durability:0}");
+
+    /// <inheritdoc />
+    public ValueTask AddExperienceAsync(int gainedExperience, IAttackable? killedObject, ExperienceType experienceType)
+        => this.Write($"{experienceType} +{gainedExperience}{(killedObject is null ? string.Empty : " by a kill")}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateLevelAsync() => this.Write($"level {this.Player.Attributes![Stats.Level]}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateMasterLevelAsync() => this.Write($"master level {this.Player.Attributes![Stats.MasterLevel]}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateCharacterHeroStateAsync(Player affectedPlayer) => this.Write($"{this.NameOf(affectedPlayer)} is {affectedPlayer.SelectedCharacter!.State}");
 
     private string NameOf(IIdentifiable obj) => obj == this.Player ? "me" : "other";
 

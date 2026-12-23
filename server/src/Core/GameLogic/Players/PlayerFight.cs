@@ -25,12 +25,12 @@ internal sealed class PlayerFight : IDisposable
     /// <summary>The effect of the spell of protection. Unconfirmed: another spec only lets it lower the damage.</summary>
     private const short SpellOfProtection = 0x22;
 
-    private static readonly (RegenerationRule Rule, AttributeDefinition Current, AttributeDefinition Maximum, AttributeDefinition Multiplier, AttributeDefinition Absolute)[] Recoveries =
+    private static readonly (RegenerationRule Rule, AttributeDefinition Current, AttributeDefinition Maximum, AttributeDefinition Multiplier, AttributeDefinition Absolute, AttributeDefinition KillMultiplier, AttributeDefinition KillAbsolute)[] Recoveries =
     [
-        (RegenerationRule.Mana, Stats.CurrentMana, Stats.MaximumMana, Stats.ManaRecoveryMultiplier, Stats.ManaRecoveryAbsolute),
-        (RegenerationRule.Health, Stats.CurrentHealth, Stats.MaximumHealth, Stats.HealthRecoveryMultiplier, Stats.HealthRecoveryAbsolute),
-        (RegenerationRule.Ability, Stats.CurrentAbility, Stats.MaximumAbility, Stats.AbilityRecoveryMultiplier, Stats.AbilityRecoveryAbsolute),
-        (RegenerationRule.Shield, Stats.CurrentShield, Stats.MaximumShield, Stats.ShieldRecoveryMultiplier, Stats.ShieldRecoveryAbsolute),
+        (RegenerationRule.Mana, Stats.CurrentMana, Stats.MaximumMana, Stats.ManaRecoveryMultiplier, Stats.ManaRecoveryAbsolute, Stats.ManaAfterMonsterKillMultiplier, Stats.ManaAfterMonsterKillAbsolute),
+        (RegenerationRule.Health, Stats.CurrentHealth, Stats.MaximumHealth, Stats.HealthRecoveryMultiplier, Stats.HealthRecoveryAbsolute, Stats.HealthAfterMonsterKillMultiplier, Stats.HealthAfterMonsterKillAbsolute),
+        (RegenerationRule.Ability, Stats.CurrentAbility, Stats.MaximumAbility, Stats.AbilityRecoveryMultiplier, Stats.AbilityRecoveryAbsolute, Stats.AbilityAfterMonsterKillMultiplier, Stats.AbilityAfterMonsterKillAbsolute),
+        (RegenerationRule.Shield, Stats.CurrentShield, Stats.MaximumShield, Stats.ShieldRecoveryMultiplier, Stats.ShieldRecoveryAbsolute, Stats.ShieldAfterMonsterKillMultiplier, Stats.ShieldAfterMonsterKillAbsolute),
     ];
 
     // It's taken after the gate, and never held while something is awaited.
@@ -118,7 +118,7 @@ internal sealed class PlayerFight : IDisposable
                 if (this._attributes[Stats.CurrentHealth] < 1)
                 {
                     this._attributes[Stats.CurrentHealth] = 0;
-                    death = new(responsible, hit.Hit, [], this._player.Position);
+                    death = new(responsible, hit.Hit, [], this._player.Position) { Striker = attacker.Kind };
                     this._lastDeath = death;
                 }
             }
@@ -140,6 +140,7 @@ internal sealed class PlayerFight : IDisposable
         _ = this._player.RunLoggedAsync(async () => await this._lateDamage.ReflectAsync(hit.Hit, attacker, this._player).ConfigureAwait(false));
         this.WearOff(ItemWear.SelectArmorSlot(this._random), ItemWear.GetArmorLoss(this.CombatAttributes[CombatAttribute.DurabilityReductionFactor]));
         this._presence.Views.Start();
+        PlayerKilling.OnHit(this._player, attacker, hit.Hit);
         var hitNotice = this._player.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotHitPlugIn>() is { } plugIn
             ? this._player.RunLoggedAsync(() => plugIn.AttackableGotHitAsync(this._player, attacker, hit.Hit))
             : Task.CompletedTask;
@@ -203,8 +204,14 @@ internal sealed class PlayerFight : IDisposable
     }
 
     /// <summary>Lets mana, health, ability and shield recover for the time since the last call. The dead recover too, but stay dead.</summary>
+    /// <param name="alsoElapses">Gets the same time.</param>
     /// <returns>The task.</returns>
-    public ValueTask RegenerateAsync() => this._timer.RunAsync(this.RecoverAsync);
+    public ValueTask RegenerateAsync(Action<TimeSpan> alsoElapses) => this._timer.RunAsync(elapsed =>
+    {
+        this.Recover(elapsed);
+        alsoElapses(elapsed);
+        return default;
+    });
 
     /// <summary>Counts the time without a disturbance of the shield.</summary>
     public void UpdateShieldRecovery()
@@ -223,6 +230,61 @@ internal sealed class PlayerFight : IDisposable
             this.CombatAttributes[CombatAttribute.MaximumShield]);
         this._hiatus.Value = this._shieldRecovery.Hiatus;
         this._isInSafezone.Value = isInSafezone ? 1 : 0;
+    }
+
+    /// <summary>Fills up all values after a new level. The dead stay dead.</summary>
+    public void FillUp()
+    {
+        lock (this._lock)
+        {
+            foreach (var recovery in Recoveries)
+            {
+                this.Change(recovery.Current, this._attributes[recovery.Maximum]);
+            }
+        }
+    }
+
+    /// <summary>Gives the player what it recovers for a killed monster.</summary>
+    /// <param name="striker">What struck the blow. Only an own blow counts.</param>
+    public void RecoverAfterKill(CombatantKind striker)
+    {
+        lock (this._lock)
+        {
+            if (this.IsAlive)
+            {
+                foreach (var recovery in Recoveries)
+                {
+                    this.Change(recovery.Current, KillRegeneration.Regenerate(this.GetState(recovery.Current, recovery.Maximum, recovery.KillMultiplier, recovery.KillAbsolute), striker));
+                }
+            }
+        }
+
+        this._presence.Views.Start();
+    }
+
+    /// <summary>Takes durability from a worn item. Unconfirmed: a part of a point counts at once. The client is told when the whole number changes.</summary>
+    /// <param name="slot">The slot, which can be empty.</param>
+    /// <param name="loss">The loss.</param>
+    public void WearOff(byte slot, double loss)
+    {
+        if (loss <= 0 || this._inventory.GetItem(slot) is not { } item)
+        {
+            return;
+        }
+
+        double old;
+        lock (this._inventory.ItemStorage)
+        {
+            old = item.Durability;
+            item.Durability = Math.Max(0, old - loss);
+        }
+
+        if ((int)old != (int)item.Durability)
+        {
+            this._attributes.Refresh(item);
+            this._presence.Views.Add(() => this._player.ShowAsync<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false)));
+            this._presence.Views.Start();
+        }
     }
 
     /// <summary>Lets the character live again. Unconfirmed: with everything at its maximum.</summary>
@@ -260,25 +322,23 @@ internal sealed class PlayerFight : IDisposable
         return result;
     }
 
-    private ValueTask RecoverAsync(TimeSpan elapsed)
+    private void Recover(TimeSpan elapsed)
     {
         lock (this._lock)
         {
             var conditions = new RegenerationConditions(this._attributes[Stats.IsResting], this._attributes[Stats.IsShieldRecoveryActive], this._attributes[Stats.ShieldRecoveryHiatus]);
             foreach (var recovery in Recoveries)
             {
-                var state = new ResourceState(
-                    this._attributes[recovery.Current],
-                    this._attributes[recovery.Maximum],
-                    this._attributes[recovery.Multiplier],
-                    this._attributes[recovery.Absolute]);
+                var state = this.GetState(recovery.Current, recovery.Maximum, recovery.Multiplier, recovery.Absolute);
                 this.Change(recovery.Current, recovery.Rule.Regenerate(state, conditions, elapsed));
             }
         }
 
         this._presence.Views.Start();
-        return default;
     }
+
+    private ResourceState GetState(AttributeDefinition current, AttributeDefinition maximum, AttributeDefinition multiplier, AttributeDefinition absolute)
+        => new(this._attributes[current], this._attributes[maximum], this._attributes[multiplier], this._attributes[absolute]);
 
     private void Change(AttributeDefinition attribute, float value)
     {
@@ -294,27 +354,5 @@ internal sealed class PlayerFight : IDisposable
     {
         var value = this._attributes[attribute];
         this._presence.Views.Add(() => this._player.ShowAsync<IUpdateStatsPlugIn>(x => x.UpdateStatsAsync(attribute, value)));
-    }
-
-    private void WearOff(byte slot, double loss)
-    {
-        if (loss <= 0 || this._inventory.GetItem(slot) is not { } item)
-        {
-            return;
-        }
-
-        // Unconfirmed: a part of a point counts at once. The client is told when the whole number changes.
-        double old;
-        lock (this._inventory.ItemStorage)
-        {
-            old = item.Durability;
-            item.Durability = Math.Max(0, old - loss);
-        }
-
-        if ((int)old != (int)item.Durability)
-        {
-            this._attributes.Refresh(item);
-            this._presence.Views.Add(() => this._player.ShowAsync<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false)));
-        }
     }
 }

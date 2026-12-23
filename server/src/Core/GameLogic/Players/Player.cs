@@ -181,6 +181,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <summary>Gets a value indicating whether the packets of the client are ignored.</summary>
     public bool IsDroppingPackets => this.SavesDisabled;
 
+    /// <summary>Gets a value indicating whether the character gains master experience; <c>null</c> without a character in the world.</summary>
+    internal bool? IsGainingMasterExperience => this._loaded?.Progress.IsGainingMasterExperience;
+
     // Late damage can arrive when the player has already left the world.
     private PlayerFight Fight => this._fight ?? throw new InvalidOperationException("No character was in the world yet.");
 
@@ -453,9 +456,24 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <param name="percent">The percentage.</param>
     public void BurnShield(int percent) => this._loaded?.Fight.BurnShield(percent);
 
-    /// <summary>Lets mana, health, ability and shield recover for the time since the last call. Don't call it twice at the same time.</summary>
+    /// <summary>Attacks a target. The caller checks before whether the player is allowed to attack it from its place.</summary>
+    /// <param name="target">The target.</param>
+    /// <param name="skill">The skill, if there is one.</param>
+    /// <param name="isCombo">Whether the skill completed a combo.</param>
+    /// <param name="damageFactor">The damage factor of the skill.</param>
+    /// <returns>The hit, which can be a miss; <c>null</c> if there was no attack, because one of both is dead or on another map.</returns>
+    public ValueTask<HitResult?> AttackAsync(IAttackable target, AttackSkill? skill = null, bool isCombo = false, double damageFactor = 1)
+        => this._loaded?.Attack.ExecuteAsync(target, skill, isCombo, damageFactor) ?? default;
+
+    /// <summary>Adds experience of the kind which the character currently gains.</summary>
+    /// <param name="experience">The experience.</param>
+    /// <param name="killed">What was killed for it, if anything.</param>
     /// <returns>The task.</returns>
-    public ValueTask RegenerateAsync() => this._loaded?.Fight.RegenerateAsync() ?? default;
+    public ValueTask AddExperienceAsync(int experience, IAttackable? killed = null) => this._loaded?.Progress.AddExperienceAsync(experience, killed) ?? default;
+
+    /// <summary>Lets mana, health, ability and shield recover, and a hero or an outlaw fade, for the time since the last call. Don't call it twice at the same time.</summary>
+    /// <returns>The task.</returns>
+    public ValueTask RegenerateAsync() => this._loaded is { } loaded ? loaded.Fight.RegenerateAsync(loaded.Progress.Elapse) : default;
 
     /// <summary>Counts the time without a disturbance of the shield. Call it once per second.</summary>
     public void UpdateShieldRecovery() => this._loaded?.Fight.UpdateShieldRecovery();
@@ -468,6 +486,20 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         this.PersistenceContext.Dispose();
         GC.SuppressFinalize(this);
     }
+
+    /// <summary>Gives the player what a killed monster brings besides experience.</summary>
+    /// <param name="striker">What struck the blow.</param>
+    /// <param name="monsterLevel">The level of the monster.</param>
+    /// <param name="isSummoned">Whether a player has summoned it.</param>
+    internal void OnKilledMonster(CombatantKind striker, int monsterLevel, bool isSummoned)
+    {
+        this._loaded?.Fight.RecoverAfterKill(striker);
+        this.ChangeHeroStatus(x => this.GameContext.OutlawRules.AddMonsterKill(x, monsterLevel, isSummoned));
+    }
+
+    /// <summary>Changes whether the character is a hero or an outlaw.</summary>
+    /// <param name="change">Gets the new status.</param>
+    internal void ChangeHeroStatus(Func<HeroStatus, HeroStatus> change) => this._loaded?.Progress.ChangeStatus(change);
 
     /// <summary>Does something whose failure is only logged.</summary>
     /// <param name="action">What has to be done.</param>
@@ -507,8 +539,11 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         character.Inventory ??= this.PersistenceContext.CreateNew<ItemStorage>();
         var inventory = new InventoryStorage(character.Inventory, character.InventoryExtensions);
         var attributes = new ItemAwareAttributeSystem(this.Account, character, this.GameContext.Configuration, inventory, this.GameContext.ItemPowerUpFactory, this.Logger);
-        this._fight = new(this, attributes, inventory, this._random);
-        return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()), this._fight);
+        var fight = new PlayerFight(this, attributes, inventory, this._random);
+        this._fight = fight;
+        var attack = new PlayerAttack(this, attributes, inventory, fight, this._random);
+        var progress = new PlayerProgress(this, character, attributes, fight);
+        return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()), fight, attack, progress);
     }
 
 #pragma warning disable VSTHRD003 // The notice is already running, and the time of the clock doesn't need any thread.
@@ -522,6 +557,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false);
         }
 
+        PlayerKilling.OnKilled(this, death.Killer);
         this.CloseVault();
         await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this._loaded == loaded ? this.PutBackItemsAsync(loaded) : default)).ConfigureAwait(false);
         await this.RunLoggedAsync(loaded.Fight.MagicEffects.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
@@ -624,6 +660,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this.Vault = null;
         }
 
+        loaded.Attack.Dispose();
         loaded.Fight.Dispose();
         loaded.Attributes.Dispose();
     }
@@ -689,5 +726,5 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         return true;
     }
 
-    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight);
+    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight, PlayerAttack Attack, PlayerProgress Progress);
 }
