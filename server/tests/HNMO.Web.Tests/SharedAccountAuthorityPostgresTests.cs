@@ -410,8 +410,16 @@ public sealed class SharedAccountAuthorityPostgresTests
                 Assert.That(results.Count(r => r == BankTopUpResult.Credited), Is.EqualTo(1), string.Join(", ", results));
                 Assert.That(results.Where(r => r != BankTopUpResult.Credited), Is.All.EqualTo(BankTopUpResult.AlreadyCredited));
                 Assert.That(
-                    await ExecuteScalarAsync(env.SharedConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant";""").ConfigureAwait(false),
+                    await ExecuteScalarAsync(env.SharedConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant" WHERE "Reference" LIKE 'topup:%';""").ConfigureAwait(false),
                     Is.EqualTo(500 * (round + 1)));
+
+                // The welcome coins of the new account are the only other coins: nothing is paid under another reference.
+                Assert.That(
+                    await ExecuteScalarAsync(env.SharedConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant" WHERE "Reference" IS DISTINCT FROM 'welcome-richhero';""").ConfigureAwait(false),
+                    Is.EqualTo(500 * (round + 1)));
+                Assert.That(
+                    await ExecuteScalarAsync(env.SharedConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant" WHERE "Reference" = 'welcome-richhero';""").ConfigureAwait(false),
+                    Is.EqualTo(1000));
             }
         }
         finally
