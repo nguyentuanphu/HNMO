@@ -1473,7 +1473,7 @@ internal sealed class HostWindowForm : Form
     }
 
     private string FormatMetaText() =>
-        $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} ({TrayState.FormatOrDash(this._lastTimeZone)})  ·  ◷ {DateTime.Now:HH:mm:ss}";
+        $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} {TrayState.TimeZoneText(this._lastTimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
     private void UpdateStatusLine()
     {
@@ -1743,30 +1743,6 @@ internal sealed class HostWindowForm : Form
         _ => season,
     };
 
-    private string? FormatRealmDownReason(string? downReason)
-    {
-        if (string.IsNullOrWhiteSpace(downReason))
-        {
-            return null;
-        }
-
-        if (string.Equals(downReason, "grandfather-probe-failed", StringComparison.OrdinalIgnoreCase))
-        {
-            return this.T(
-                "The database for this realm could not be checked. Restart HNMO to check again.",
-                "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.");
-        }
-
-        if (string.Equals(downReason, "hub-link-required", StringComparison.OrdinalIgnoreCase))
-        {
-            return this.T(
-                "Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.",
-                "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.");
-        }
-
-        return downReason;
-    }
-
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
         var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
@@ -1828,7 +1804,7 @@ internal sealed class HostWindowForm : Form
 
         row.AddRow(buttons);
 
-        var formattedDownReason = this.FormatRealmDownReason(realm?.DownReason);
+        var formattedDownReason = TrayState.DownReasonText(realm?.DownReason, this._tray.Settings.Language);
         if (!string.IsNullOrWhiteSpace(formattedDownReason))
         {
             row.AddRow(NewText(formattedDownReason, 8.75f, AmberAccent));

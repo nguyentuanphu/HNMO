@@ -169,6 +169,7 @@ public sealed class HostWindowTests
     public Task AfterAStopOnlyStartIsOpen() => this.RunAsync("en", async (hnmo, session, window) =>
     {
         await session.PollAsync();
+        Assert.That(Texts(), Does.Contain("3/4"));
         hnmo.Answers["/api/control/shutdown"] = (200, """{"ok":true}""");
         var stop = session.StopAsync();
         await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
@@ -176,6 +177,7 @@ public sealed class HostWindowTests
         Assert.That(await stop, Is.True, session.LastError);
         Assert.That(session.StoppedByHost, Is.True);
         Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
+        Assert.That(Texts(), Does.Contain("0/4"), "nothing runs any more");
         foreach (var key in new[] { "stop-hnmo", "restart-hnmo", "admin-panel", "backup-now", "message-all", "realm-stop:s6", "maintenance" })
         {
             Assert.That(window.Buttons[key][0].IsEnabled, Is.False, key);
@@ -186,6 +188,8 @@ public sealed class HostWindowTests
         await session.PollAsync();
         Assert.That(session.StoppedByHost, Is.False);
         Assert.That(window.Buttons["stop-hnmo"][0].IsEnabled, Is.True);
+
+        IEnumerable<string?> Texts() => window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
     });
 
     [Test]

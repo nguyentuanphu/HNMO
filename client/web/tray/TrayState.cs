@@ -87,6 +87,31 @@ public static class TrayState
     public static string FormatOrDash(object? value) =>
         value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
 
+    /// <summary>The server's time zone after its time. Some systems name it "(UTC+10:00) Sydney", which needs no second pair of brackets.</summary>
+    /// <param name="timeZone">The name HNMO answered.</param>
+    /// <returns>The name in brackets.</returns>
+    public static string TimeZoneText(string? timeZone) =>
+        timeZone?.TrimStart().StartsWith('(') == true ? timeZone.Trim() : $"({FormatOrDash(timeZone)})";
+
+    /// <summary>Says why a season doesn't run. Nothing for a season which was simply stopped: its state says so already.</summary>
+    /// <param name="reason">The reason key of the launcher.</param>
+    /// <param name="language">The language of the window.</param>
+    /// <returns>The text, or <c>null</c>.</returns>
+    public static string? DownReasonText(string? reason, string language) => reason?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "stopped" => null,
+        "grandfather-probe-failed" => L("The database for this realm could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.", language),
+        "hub-link-required" => L("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.", language),
+        "port-in-use" => L("Another program uses a port of this season. Close it, then start the season again.", "Một chương trình khác đang dùng cổng của season này. Hãy tắt chương trình đó rồi bật lại season.", language),
+        "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
+        "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình máy chủ game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),
+        "arena-requires-running-realms" => L("Arena runs only while one other season runs: Season 6.3, Season 9 or Classic.", "Đấu trường (Arena) chỉ chạy khi có thêm một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.", language),
+        "pending-restore" => L("A restore stopped halfway. Finish or undo it first.", "Lần khôi phục trước bị dừng giữa chừng. Hãy hoàn tất hoặc hủy trước.", language),
+        "stop-failed" => L("The season did not stop properly. See the log.", "Season chưa dừng đúng cách. Hãy xem nhật ký.", language),
+        "failed" => L("The season ended by itself. See the log.", "Season tự dừng. Hãy xem nhật ký.", language),
+        _ => reason,
+    };
+
     public static string FormatDuration(int? seconds)
     {
         if (seconds is null or < 0)

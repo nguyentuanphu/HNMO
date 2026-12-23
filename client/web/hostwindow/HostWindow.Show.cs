@@ -128,13 +128,13 @@ internal sealed partial class HostWindow
     }
 
     private string MetaText() =>
-        $"{this._data?.GameName ?? "HenryN Mu Online"} Host  ·  v{this._data?.Version ?? "—"}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._data?.Uptime)}  ·  {TrayState.FormatOrDash(this._data?.ServerTime)} ({TrayState.FormatOrDash(this._data?.TimeZone)})  ·  ◷ {DateTime.Now:HH:mm:ss}";
+        $"{this._data?.GameName ?? "HenryN Mu Online"} Host  ·  v{this._data?.Version ?? "—"}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._data?.Uptime)}  ·  {TrayState.FormatOrDash(this._data?.ServerTime)} {TrayState.TimeZoneText(this._data?.TimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
     private void ShowFacts()
     {
         var realms = this._data?.Realms ?? [];
-        this._online.Text = (this._data?.Online ?? 0).ToString(CultureInfo.InvariantCulture);
-        this._running.Text = $"{realms.Count(r => r.IsUp)}/{realms.Count}";
+        this._online.Text = (this.HnmoUp ? this._data?.Online ?? 0 : 0).ToString(CultureInfo.InvariantCulture);
+        this._running.Text = $"{(this.HnmoUp ? realms.Count(r => r.IsUp) : 0)}/{realms.Count}";
         this._runningBelow.Text = realms.Count > 0 ? string.Join(" · ", realms.Select(r => r.Name)) : this.WaitingText();
         var last = this._data?.LastBackup;
         this._backup.Text = last is null ? "—" : TrayState.FormatBackupClockTime(last.Created);
@@ -222,7 +222,7 @@ internal sealed partial class HostWindow
             buttons.Children.Add(box);
         }
 
-        if (this.DownReason(realm?.DownReason) is { } reason)
+        if (TrayState.DownReasonText(realm?.DownReason, this.Language) is { } reason)
         {
             rows.Add(Ui.Text(reason, 11.5, Ui.Amber));
         }
@@ -244,14 +244,6 @@ internal sealed partial class HostWindow
         "arena" => this.T("Arena", "Đấu trường (Arena)"),
         "classic" => this.T("Classic 0.97d", "Cổ điển 0.97d"),
         _ => season,
-    };
-
-    private string? DownReason(string? reason) => reason?.ToLowerInvariant() switch
-    {
-        null or "" => null,
-        "grandfather-probe-failed" => this.T("The database for this realm could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại."),
-        "hub-link-required" => this.T("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season."),
-        _ => reason,
     };
 
     private void ShowPlayers()

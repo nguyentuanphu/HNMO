@@ -748,6 +748,13 @@ OUT="$(cd "$stale_dir" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"
 contains "its own number: HNMO isn't started twice" "$OUT" "already running"
 kill "$other" "$(cat "$stale_dir/save/hnmo.pid")" 2>/dev/null || true
 
+# 7d) HNMO was stopped a moment ago and its number isn't cleared away yet: a restart starts it all the same
+sh -c 'true & echo $! > "$1/save/hnmo.pid"; exec sleep 60' sh "$stale_dir" & keeper=$!
+sleep 0.5
+OUT="$(cd "$stale_dir" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"
+contains "HNMO which just ended: a restart starts it" "$OUT" "starting in the background"
+kill "$keeper" "$(cat "$stale_dir/save/hnmo.pid")" 2>/dev/null || true
+
 # 8) No curl (wget fallback) + unset HNMO_GUI in server env
 nocurl_dir="$tmp/gui-nocurl"; fake_folder "$nocurl_dir" 'echo "HNMO: settings read"; env > ../save/server-env.txt; sleep 60'
 printf 'nocurl-tok\n' > "$nocurl_dir/save/host-setup.token"
