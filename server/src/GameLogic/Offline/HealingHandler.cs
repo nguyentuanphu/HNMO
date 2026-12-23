@@ -187,6 +187,7 @@ public sealed class HealingHandler
 
     private SkillEntry? FindSkillByType(SkillType type)
     {
-        return this._player.SkillList?.Skills.FirstOrDefault(s => s.Skill?.SkillType == type);
+        var rules = PlugIns.GameplayRules.PlayerRulesPlugIn.For(this._player.GameContext);
+        return this._player.SkillList?.Skills.FirstOrDefault(s => s.Skill is { } skill && skill.SkillType == type && !rules.IsOff(skill));
     }
 }

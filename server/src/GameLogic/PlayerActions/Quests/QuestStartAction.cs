@@ -34,6 +34,12 @@ public class QuestStartAction
             return;
         }
 
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(quest) && !player.HasStarted(quest))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.QuestIsSwitchedOff)).ConfigureAwait(false);
+            return;
+        }
+
         var questState = player.SelectedCharacter!.QuestStates.FirstOrDefault(q => q.Group == group);
         if (questState is null)
         {
@@ -52,12 +58,6 @@ public class QuestStartAction
         if (Equals(questState.LastFinishedQuest, quest) && !quest.Repeatable)
         {
             player.Logger.LogDebug("The quest is not repeatable.");
-            return;
-        }
-
-        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(quest))
-        {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.QuestIsSwitchedOff)).ConfigureAwait(false);
             return;
         }
 

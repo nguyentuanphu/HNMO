@@ -71,7 +71,7 @@ public static class AdminNavHints
         ["onboarding-starter-kit"] = ("New-player guide, kit", "Hướng dẫn tân thủ, quà"),
         ["community"] = ("Community events, Discord", "Sự kiện cộng đồng, Discord"),
         ["guilds-levels-ladder"] = ("Guild levels, prizes", "Cấp bang, phần thưởng"),
-        ["content-activation"] = ("Turn maps, classes on/off", "Bật/tắt bản đồ, lớp"),
+        ["content-activation"] = ("Maps, skills, quests on/off", "Bật/tắt bản đồ, kỹ năng"),
         ["lucky-number"] = ("Daily lucky draw", "Quay số may mắn mỗi ngày"),
         ["marriage"] = ("Weddings, couple buffs", "Kết hôn, buff vợ chồng"),
         ["catchup"] = ("Daily caps, catch-up EXP", "Giới hạn ngày, EXP đuổi kịp"),

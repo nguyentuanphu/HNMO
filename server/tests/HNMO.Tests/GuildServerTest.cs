@@ -62,6 +62,42 @@ public class GuildServerTest : GuildTestBase
     }
 
     /// <summary>
+    /// The old master enters the game while the guild passes on: the game server gets the new position, not the one which
+    /// was stored when the character entered.
+    /// </summary>
+    [Test]
+    public async ValueTask AnOldMasterWhoEntersMeanwhileIsNoMasterAnymoreAsync()
+    {
+        var guildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        if (guildId == 0)
+        {
+            await this.GuildServer.PlayerEnteredGameAsync(this.GuildMaster.Id, this.GuildMaster.Name, 0).ConfigureAwait(false);
+            guildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        }
+
+        await this.GuildServer.CreateGuildMemberAsync(guildId, Guid.NewGuid(), "Successor", GuildPosition.NormalMember, 1).ConfigureAwait(false);
+        var otherId = Guid.NewGuid();
+        await this.GuildServer.CreateGuildMemberAsync(guildId, otherId, "Other", GuildPosition.NormalMember, 1).ConfigureAwait(false);
+        await this.GuildServer.GuildMemberLeftGameAsync(guildId, this.GuildMaster.Id, 0).ConfigureAwait(false);
+
+        // The guild server is busy with another member: the change waits first, then the entering master.
+        var busy = new TaskCompletionSource();
+        this.GameServer1.Setup(s => s.AssignGuildToPlayerAsync("Other", It.IsAny<GuildMemberStatus>())).Returns(new ValueTask(busy.Task));
+        var other = this.GuildServer.PlayerEnteredGameAsync(otherId, "Other", 1).AsTask();
+        var pass = this.GuildServer.PassLeadershipAsync(guildId, this.GuildMaster.Name, "Successor").AsTask();
+        var enter = this.GuildServer.PlayerEnteredGameAsync(this.GuildMaster.Id, this.GuildMaster.Name, 0).AsTask();
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That(pass.IsCompleted || enter.IsCompleted, Is.False);
+        this.GameServer0.Invocations.Clear();
+        busy.SetResult();
+        await Task.WhenAll(other, pass, enter).ConfigureAwait(false);
+
+        Assert.That(await pass.ConfigureAwait(false), Is.True);
+        this.GameServer0.Verify(s => s.AssignGuildToPlayerAsync(this.GuildMaster.Name, It.Is<GuildMemberStatus>(g => g.Position == GuildPosition.NormalMember)), Times.Once);
+        this.GameServer0.Verify(s => s.AssignGuildToPlayerAsync(this.GuildMaster.Name, It.Is<GuildMemberStatus>(g => g.Position == GuildPosition.GuildMaster)), Times.Never);
+    }
+
+    /// <summary>
     /// Tests that a persistent guild identifier can be resolved by name without an online guild member.
     /// </summary>
     [Test]

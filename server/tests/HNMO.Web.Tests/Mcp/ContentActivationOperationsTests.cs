@@ -218,6 +218,34 @@ public sealed class ContentActivationOperationsTests
         }
     }
 
+    /// <summary>The settings which the server's first start stores (objects with an empty "$id", lists as "$values") are readable.</summary>
+    [Test]
+    public async Task SettingsStoredByTheServersStartAreReadableAsync()
+    {
+        using (var context = this._persistence.CreateNewContext())
+        {
+            this.AddSkill(context, 8, "Twister", SkillType.AreaSkillAutomaticHits);
+            this.AddSkill(context, 9, "Evil Spirit", SkillType.AreaSkillAutomaticHits);
+            var stored = context.CreateNew<PlugInConfiguration>();
+            stored.TypeId = typeof(PlayerRulesPlugIn).GUID;
+            stored.IsActive = true;
+            stored.CustomConfiguration = """{"$id":"","RespawnSeconds":20,"DisabledSkills":{"$id":"","$values":[9]},"DisabledQuests":{"$id":"","$values":[{"$id":"","Group":3,"Number":7}]}}""";
+            this._config.PlugInConfigurations.Add(stored);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var operations = this.CreateOperations();
+        var skills = (await operations.GetEntriesAsync(default).ConfigureAwait(false)).Where(e => e.Type == ContentActivationType.Skills).ToList();
+        Assert.That(skills.Select(s => (s.Key, s.IsActive)), Is.EqualTo(new[] { ("8", true), ("9", false) }));
+
+        var preview = await operations.SetActiveAsync([], [skills[0].Id], false, null, default).ConfigureAwait(false);
+        await operations.SetActiveAsync([], [skills[0].Id], true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+        var rules = this._config.PlugInConfigurations.Single(p => p.TypeId == typeof(PlayerRulesPlugIn).GUID).GetConfiguration<PlayerRulesConfiguration>(null)!;
+        Assert.That(rules.DisabledSkills, Is.EqualTo(new short[] { 9, 8 }));
+        Assert.That(rules.DisabledQuests, Is.EqualTo(new[] { new DisabledQuest(3, 7) }));
+        Assert.That(rules.RespawnSeconds, Is.EqualTo(20));
+    }
+
     /// <summary>
     /// A change of many entries omits their keys in the diff, so that it still fits into the audit.
     /// </summary>

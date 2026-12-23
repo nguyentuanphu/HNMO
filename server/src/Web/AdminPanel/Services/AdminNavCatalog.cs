@@ -143,7 +143,7 @@ public static class AdminNavCatalog
                 new("chat-commands", "rules", "oi-terminal", "Chat Commands", "Lệnh chat", "Inspect available player and GM slash commands.", "Xem danh sách lệnh chat của người chơi và GM.", "plugins", "admin-guide", "banned-words"),
                 new("marriage", "rules", "oi-heart", "Marriage", "Kết hôn", "Configure /marry Devias ceremony, couples buffs, and web list.", "Cấu hình kết hôn tại Devias, buff cặp đôi và bảng công khai.", "custom-ranks", "party-options", "community"),
                 new("mounts", "rules", "oi-badge", "Mount Chain", "Chuỗi thú cưỡi", "Configure Golden Boss shards and Shift+U mount upgrades.", "Rơi mảnh từ Boss Hoàng Kim và nâng cấp thú cưỡi Shift+U.", "world-bosses-rankings", "leftovers", "item-definitions"),
-                new("content-activation", "rules", "oi-circle-check", "Content Activation", "Kích hoạt tính năng", "Quickly enable/disable major Season 6 maps, classes, and systems.", "Bật/tắt nhanh các bản đồ, lớp nhân vật và hệ thống Season 6.", "setup", "season-plan", "plugins") { SearchKeywords = "Classic content" },
+                new("content-activation", "rules", "oi-circle-check", "Content Activation", "Kích hoạt tính năng", "Switch maps, classes, monsters, items, mini games, skills and quests on or off.", "Bật/tắt bản đồ, lớp nhân vật, quái, vật phẩm, mini game, kỹ năng và nhiệm vụ.", "setup", "season-plan", "plugins") { SearchKeywords = "Classic content skill quest kỹ năng nhiệm vụ" },
             ]),
         new(
             "items",
@@ -254,7 +254,6 @@ public static class AdminNavCatalog
         ["season-plan"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["leftovers"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["talismans"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
-        ["content-activation"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic], true),
         ["jewel-bank"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["market"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["escrow-contracts"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),

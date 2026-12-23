@@ -107,6 +107,7 @@ public sealed class ResetsRelifePageTests
         cut.FindAll(".resets-tier .tier-items")[3].Change("14:13:0:2; 14:22");
         cut.FindAll(".resets-tier .tier-mode")[3].Change(nameof(ResetPointsMode.Add));
         cut.FindAll(".resets-tier .tier-from-level")[3].Change("380");
+        cut.FindAll(".resets-tier .tier-level")[3].Change("380");
         cut.Find("#resets-vip-level").Change("33");
         cut.Find("#resets-relife-resets").Change("80");
         cut.Find("#resets-relife-items").Change("14:22:0:1");
@@ -133,9 +134,13 @@ public sealed class ResetsRelifePageTests
     [Test]
     public void TheSameResetsNeedDifferentLevels()
     {
-        (ResetTier Tier, string Items)[] Tiers(int fromLevel) => [(new ResetTier { FromResets = 0, ToResets = -1 }, string.Empty), (new ResetTier { FromResets = 0, ToResets = -1, FromLevel = fromLevel }, string.Empty)];
+        (ResetTier Tier, string Items)[] Tiers(int fromLevel) => [(new ResetTier { FromResets = 0, ToResets = -1 }, string.Empty), (new ResetTier { FromResets = 0, ToResets = -1, FromLevel = fromLevel, RequiredLevel = Math.Max(1, fromLevel) }, string.Empty)];
         Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [.. Tiers(380)], string.Empty), Is.Empty);
         Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [.. Tiers(0)], string.Empty).Single(), Does.Contain("overlap"));
+
+        // From level 380 this one would count, but refuse everybody below 400.
+        var late = new ResetTier { FromResets = 0, ToResets = -1, FromLevel = 380, RequiredLevel = 400 };
+        Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [(late, string.Empty)], string.Empty).Single(), Does.Contain("starts at level 380"));
     }
 
     /// <summary>

@@ -564,7 +564,7 @@ public sealed class ClassicU1ToU6AndNavTests
         {
             [HnmoSeasonInstance.SeasonSix] = ["arena", "s9-systems"],
             [HnmoSeasonInstance.SeasonNine] = ["arena"],
-            [HnmoSeasonInstance.Arena] = ["s9-systems", "mounts", "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "content-activation", "jewel-bank", "market", "escrow-contracts"],
+            [HnmoSeasonInstance.Arena] = ["s9-systems", "mounts", "cash-shop-catalog", "gremory-case", "castle-siege", "season-plan", "leftovers", "talismans", "jewel-bank", "market", "escrow-contracts"],
             [HnmoSeasonInstance.Classic] = ["arena", "s9-systems", "mounts", "gremory-case", "season-plan", "leftovers", "talismans", "jewel-bank", "market", "escrow-contracts"],
         };
 

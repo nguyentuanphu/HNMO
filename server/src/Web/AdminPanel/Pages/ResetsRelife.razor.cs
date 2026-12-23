@@ -139,6 +139,13 @@ public partial class ResetsRelife : ComponentBase
             tier.ToResets = Math.Max(-1, tier.ToResets);
             tier.FromLevel = Math.Clamp(tier.FromLevel, 0, 2000);
             tier.RequiredLevel = Math.Clamp(tier.RequiredLevel, 1, 2000);
+            if (tier.FromLevel > 0 && tier.RequiredLevel > tier.FromLevel)
+            {
+                errors.Add(T(
+                    $"Tier {number} starts at level {tier.FromLevel}, but asks for level {tier.RequiredLevel}: nobody could reset in between.",
+                    $"Mức {number} bắt đầu từ cấp {tier.FromLevel} nhưng đòi cấp {tier.RequiredLevel}: không ai reset được ở khoảng giữa."));
+            }
+
             tier.LevelAfterReset = Math.Clamp(tier.LevelAfterReset, 1, 2000);
             tier.Zen = Math.Max(0, tier.Zen);
             tier.Coins = Math.Clamp(tier.Coins, 0, 1_000_000);

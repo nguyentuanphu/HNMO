@@ -13,6 +13,8 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameServer.MessageHandler.Quests;
+using HNMO.GameServer.RemoteView.Quest;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -92,6 +94,40 @@ public class PlayerRulesTest
 
         rules.DisabledQuests.Add(new DisabledQuest(3, 7));
         Assert.That(player.GetAvailableQuestsOfOpenedNpc(), Is.EqualTo(new QuestDefinition[] { quest }), "It can be finished.");
+    }
+
+    /// <summary>
+    /// The quests to the next class follow each other: while one is off, the later ones aren't offered, because a player
+    /// who finished a later one would never get the earlier one again.
+    /// </summary>
+    [Test]
+    public async Task ASwitchedOffClassQuestIsNotSkippedAsync()
+    {
+        var (player, rules) = await CreateAsync().ConfigureAwait(false);
+        var npc = new HNMO.Persistence.BasicModel.MonsterDefinition();
+        var quests = Enumerable.Range(1, 3).Select(n => new HNMO.Persistence.BasicModel.QuestDefinition { Group = QuestConstants.LegacyQuestGroup, Number = (short)n }).ToList();
+        quests.ForEach(npc.Quests.Add);
+        player.OpenedNpc = new HNMO.GameLogic.NPC.NonPlayerCharacter(new HNMO.Persistence.BasicModel.MonsterSpawnArea(), npc, player.CurrentMap!);
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState> { new HNMO.Persistence.BasicModel.CharacterQuestState { Group = QuestConstants.LegacyQuestGroup, LastFinishedQuest = quests[0] } });
+        Assert.That(player.GetNextLegacyQuest(), Is.SameAs(quests[1]));
+
+        rules.DisabledQuests.Add(new DisabledQuest(QuestConstants.LegacyQuestGroup, 2));
+        Assert.That(player.GetNextLegacyQuest(), Is.Null);
+    }
+
+    /// <summary>A healer in offline play uses a potion or nothing while healing is switched off.</summary>
+    /// <param name="isOff">Whether the host switched the skill off.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task OfflineHealingFollowsTheHostAsync(bool isOff)
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.FeaturePlugIns.GetPlugIn<PlayerRulesPlugIn>()!.Configuration = new PlayerRulesConfiguration { DisabledSkills = isOff ? [26] : [] };
+        var player = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(context).ConfigureAwait(false);
+        await player.SkillList!.AddLearnedSkillAsync(new HNMO.Persistence.BasicModel.Skill { Number = 26, Name = "Heal", SkillType = SkillType.Regeneration }).ConfigureAwait(false);
+        var handler = new HNMO.GameLogic.Offline.HealingHandler(player, null);
+        var find = typeof(HNMO.GameLogic.Offline.HealingHandler).GetMethod("FindSkillByType", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.That(find.Invoke(handler, [SkillType.Regeneration]), isOff ? Is.Null : Is.Not.Null);
     }
 
     /// <summary>The wait after a death stays within its limits, and is 3 seconds until the host changes it.</summary>

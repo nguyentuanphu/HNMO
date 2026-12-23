@@ -59,6 +59,23 @@ public static class PlayerQuestExtensions
     /// <param name="player">The player.</param>
     /// <returns>The available quests of the currently opened NPC depending on the players character class.</returns>
     public static IEnumerable<QuestDefinition> GetAvailableQuestsOfOpenedNpc(this Player player)
+        => player.GetQuestsOfOpenedNpcForClass().Where(q => !player.IsSwitchedOff(q));
+
+    /// <summary>
+    /// Determines whether the host switched a quest off, so that the player can't start it. A started quest can be finished.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The quest.</param>
+    /// <returns><c>true</c>, if the player can't start it.</returns>
+    public static bool IsSwitchedOff(this Player player, QuestDefinition quest)
+        => PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(quest) && !player.HasStarted(quest);
+
+    /// <summary>
+    /// Gets the quests of the currently opened NPC which fit to the player, also the ones which the host switched off.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The quests.</returns>
+    public static IEnumerable<QuestDefinition> GetQuestsOfOpenedNpcForClass(this Player player)
     {
         return player.OpenedNpc?.Definition.Quests
                    .Where(q => q.QualifiedCharacter is null
@@ -67,7 +84,6 @@ public static class PlayerQuestExtensions
                                && (q.MaximumCharacterLevel == default || q.MaximumCharacterLevel >= player.Level))
                    .Where(q => !q.EvolvesIntoInactiveClass(player))
                    .Where(q => !q.LeadsToEvolutionOfLastClass(player))
-                   .Where(q => !PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(q) || player.HasStarted(q))
                ?? Enumerable.Empty<QuestDefinition>();
     }
 

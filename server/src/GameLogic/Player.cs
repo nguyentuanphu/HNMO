@@ -1408,10 +1408,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         return ValueTask.FromResult(consumed);
     }
 
-    // Events and duels keep their own time.
+    // Mini games and duels keep their own time.
     private TimeSpan GetRespawnDelay()
         => this.RespawnDelay
-           ?? (this.CurrentMiniGame is not null || this.DuelRoom is not null
+           ?? (this.CurrentMiniGame is not null || this.DuelRoom?.IsDuelist(this) is true
                ? TimeSpan.FromSeconds(PlugIns.GameplayRules.PlayerRulesConfiguration.DefaultRespawnSeconds)
                : PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).GetRespawnDelay());
 

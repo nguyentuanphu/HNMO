@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.GameplayRules;
 
 using System.IO;
 using System.Text.Json;
+using HNMO.GameLogic.PlugIns.Missions;
 
 /// <summary>
 /// Keeps when the members of guilds were last in the game, for <see cref="AbsentGuildMasterPlugIn"/>. All game servers
@@ -17,6 +18,8 @@ public sealed class AbsentGuildMasterStore
     private const string SectionKey = "absentGuildMasters";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly Lazy<AbsentGuildMasterStore> SharedStore = new(() => new AbsentGuildMasterStore(HnmoStateStore.StateFileName));
+
+    private static readonly MissionClock Clock = new("Australia/Sydney", 0);
 
     private readonly HnmoStateStore? _stateStore;
     private bool _changed;
@@ -40,12 +43,12 @@ public sealed class AbsentGuildMasterStore
     /// <summary>Gets the data.</summary>
     public AbsentGuildMasterData Data { get; private set; }
 
-    /// <summary>Counts the day, when it's another one than at the last call.</summary>
+    /// <summary>Counts the day (Sydney time), when it's another one than at the last call.</summary>
     /// <param name="utcNow">The current time.</param>
     /// <returns>The number of days on which the server ran.</returns>
     public int CountDay(DateTime utcNow)
     {
-        var today = DateOnly.FromDateTime(utcNow).DayNumber;
+        var today = Clock.Day(utcNow).DayNumber;
         if (this.Data.LastDay != today)
         {
             this.Data.LastDay = today;
@@ -108,18 +111,14 @@ public sealed class AbsentGuildMasterStore
         }
     }
 
-    /// <summary>Takes the message for a player, if there is one.</summary>
+    /// <summary>Gets the message for a player, if there is one.</summary>
     /// <param name="name">The character's name.</param>
     /// <returns>The message.</returns>
-    public AbsentGuildMasterData.Notice? TakeNotice(string name)
-    {
-        if (this.Data.Notices.Remove(name, out var notice))
-        {
-            this._changed = true;
-        }
+    public AbsentGuildMasterData.Notice? GetNotice(string name) => this.Data.Notices.GetValueOrDefault(name);
 
-        return notice;
-    }
+    /// <summary>Removes the message for a player who has got it.</summary>
+    /// <param name="name">The character's name.</param>
+    public void RemoveNotice(string name) => this._changed |= this.Data.Notices.Remove(name);
 
     /// <summary>Forgets when the members were in the game. Messages which nobody read yet stay.</summary>
     public void Forget()
@@ -144,7 +143,7 @@ public sealed class AbsentGuildMasterStore
             this._stateStore?.WriteSection(SectionKey, this.Data, JsonOptions);
             this._changed = false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
         {
             // It's saved at the next check.
         }

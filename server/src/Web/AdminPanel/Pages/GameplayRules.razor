@@ -245,7 +245,7 @@ else
                     <input class="form-control form-control-sm" id="gr-guild-absent-days" type="number" min="0" max="3650" @bind="this._guildLimitsConfig.AbsentMasterDays" />
                 </div>
             </div>
-            <p class="form-text">@L("The assistant takes over, else a battle master, else another member who was in the game in these days and may create a guild. The old master stays in the guild as an ordinary member. Only days on which the server ran count, from the day you switch this on.", "Phó bang lên thay, nếu không có thì chiến tướng, rồi đến thành viên khác có vào game trong những ngày đó và đủ cấp lập bang. Chủ bang cũ vẫn ở lại bang như thành viên thường. Chỉ tính những ngày máy chủ chạy, kể từ ngày bạn bật mục này.")</p>
+            <p class="form-text">@L("The assistant takes over, else a battle master, else another member who was in the game in these days and may create a guild. The old master stays in the guild as an ordinary member. Only full days on which the server ran count, from the day you switch this on. It works only while the guild limits are enabled.", "Phó bang lên thay, nếu không có thì chiến tướng, rồi đến thành viên khác có vào game trong những ngày đó và đủ cấp lập bang. Chủ bang cũ vẫn ở lại bang như thành viên thường. Chỉ tính những ngày trọn vẹn máy chủ có chạy, kể từ ngày bạn bật mục này. Chỉ có tác dụng khi giới hạn bang hội đang bật.")</p>
             <button type="button" class="btn btn-sm btn-primary" id="gr-guild-limits-save" disabled="@this._isSaving" @onclick="this.SaveGuildLimitsAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save guild limits", "Lưu giới hạn bang hội")</button>
         </div>
     </section>
@@ -259,7 +259,7 @@ else
                     <input class="form-control form-control-sm" id="gr-respawn-seconds" type="number" min="1" max="@PlayerRulesConfiguration.MaximumRespawnSeconds" @bind="this._respawnSeconds" />
                 </div>
             </div>
-            <p class="form-text">@L("Without a change it is 3 seconds. Events and duels keep their own time. Skills and quests are switched on and off on the page \"Content Activation\".", "Nếu không đổi thì là 3 giây. Sự kiện và đấu tay đôi giữ thời gian riêng. Kỹ năng và nhiệm vụ bật tắt ở trang \"Bật/tắt nội dung\".")</p>
+            <p class="form-text">@L("Without a change it is 3 seconds. Mini games (for example Blood Castle) and duels keep their own time. Skills and quests are switched on and off on the page \"Content Activation\".", "Nếu không đổi thì là 3 giây. Mini game (ví dụ Blood Castle) và đấu tay đôi giữ thời gian riêng. Kỹ năng và nhiệm vụ bật tắt ở trang \"Bật/tắt nội dung\".")</p>
             <button type="button" class="btn btn-sm btn-primary" id="gr-player-save" disabled="@this._isSaving" @onclick="this.SavePlayerRulesAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save", "Lưu")</button>
         </div>
     </section>
