@@ -19,6 +19,13 @@ public class ResetTier
     [Range(-1, 100_000)]
     public int ToResets { get; set; } = -1;
 
+    /// <summary>
+    /// Gets or sets the character level from which this tier counts; 0 is every level. When several tiers cover a reset
+    /// count, the one with the highest start level which the character reached counts.
+    /// </summary>
+    [Range(0, 2000)]
+    public int FromLevel { get; set; }
+
     /// <summary>Gets or sets the level needed.</summary>
     [Range(1, 2000)]
     public int RequiredLevel { get; set; } = 400;

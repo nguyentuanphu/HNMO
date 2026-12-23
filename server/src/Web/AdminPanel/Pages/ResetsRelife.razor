@@ -83,13 +83,14 @@ else
     <section class="card mb-3" id="resets-tiers">
         <div class="card-body">
             <h2 class="h5">@T("Reset tiers", "Các mức reset")</h2>
-            <p class="form-text">@T("For each range of resets (the count before the reset; -1 = no end): the level needed, the level after, the costs, the points and what the reset does with them (Total: free points = the points of every reset done + the relife bonus; Add: added to the free points; Keep: none), whether the stats go back to the start, and the resets a day (0 = no limit). Items: group:number:level:count, separated by ;, e.g. 14:13:0:1 for one Jewel of Bless.", "Với mỗi khoảng reset (số lần trước khi reset; -1 = không giới hạn): cấp cần, cấp sau reset, chi phí, điểm và cách xử lý điểm (Total: điểm tự do = điểm của mọi lần reset + thưởng relife; Add: cộng thêm vào điểm tự do; Keep: không cho điểm), có trả chỉ số về ban đầu không, và số lần reset mỗi ngày (0 = không giới hạn). Vật phẩm: nhóm:số:cấp:số lượng, cách nhau bằng ;, ví dụ 14:13:0:1 là một Ngọc Ước Nguyện.")</p>
+            <p class="form-text">@T("For each range of resets (the count before the reset; -1 = no end): the level needed, the level after, the costs, the points and what the reset does with them (Total: free points = the points of every reset done + the relife bonus; Add: added to the free points; Keep: none), whether the stats go back to the start, and the resets a day (0 = no limit). For levels from: 0 = every level; to give more for a reset at a higher level, add a second tier with the same resets and a higher start level, and the highest one which the character reached counts. Items: group:number:level:count, separated by ;, e.g. 14:13:0:1 for one Jewel of Bless.", "Với mỗi khoảng reset (số lần trước khi reset; -1 = không giới hạn): cấp cần, cấp sau reset, chi phí, điểm và cách xử lý điểm (Total: điểm tự do = điểm của mọi lần reset + thưởng relife; Add: cộng thêm vào điểm tự do; Keep: không cho điểm), có trả chỉ số về ban đầu không, và số lần reset mỗi ngày (0 = không giới hạn). Dùng từ cấp: 0 = mọi cấp; muốn reset ở cấp cao hơn được thưởng nhiều hơn, hãy thêm một mức có cùng khoảng reset và cấp bắt đầu cao hơn, mức cao nhất mà nhân vật đã đạt sẽ được dùng. Vật phẩm: nhóm:số:cấp:số lượng, cách nhau bằng ;, ví dụ 14:13:0:1 là một Ngọc Ước Nguyện.")</p>
             <div class="table-responsive">
                 <table class="table table-sm align-middle" id="resets-tier-table">
                     <thead>
                         <tr>
                             <th>@T("From", "Từ")</th>
                             <th>@T("To", "Đến")</th>
+                            <th>@T("For levels from", "Dùng từ cấp")</th>
                             <th>@T("Level", "Cấp")</th>
                             <th>@T("Level after", "Cấp sau")</th>
                             <th>Zen</th>
@@ -112,6 +113,7 @@ else
                             <tr class="resets-tier">
                                 <td><input class="form-control form-control-sm tier-from" type="number" min="0" style="width:6em" @bind="row.Tier.FromResets" /></td>
                                 <td><input class="form-control form-control-sm tier-to" type="number" min="-1" style="width:6em" @bind="row.Tier.ToResets" /></td>
+                                <td><input class="form-control form-control-sm tier-from-level" type="number" min="0" style="width:6em" @bind="row.Tier.FromLevel" /></td>
                                 <td><input class="form-control form-control-sm tier-level" type="number" min="1" style="width:6em" @bind="row.Tier.RequiredLevel" /></td>
                                 <td><input class="form-control form-control-sm tier-level-after" type="number" min="1" style="width:6em" @bind="row.Tier.LevelAfterReset" /></td>
                                 <td><input class="form-control form-control-sm tier-zen" type="number" min="0" style="width:9em" @bind="row.Tier.Zen" /></td>

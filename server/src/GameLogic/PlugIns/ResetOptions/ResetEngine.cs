@@ -96,7 +96,17 @@ public sealed class ResetEngine
     /// </summary>
     /// <param name="resets">The reset count.</param>
     /// <returns>The tier; <c>null</c>, if none covers it.</returns>
-    public ResetTier? TierFor(int resets) => this.Configuration.Tiers.FirstOrDefault(t => t.Covers(resets));
+    public ResetTier? TierFor(int resets) => this.Configuration.Tiers.Where(t => t.Covers(resets)).MinBy(t => t.FromLevel);
+
+    /// <summary>
+    /// Gets the tier of a reset count (before the reset) and a level: of the tiers which cover the count, the one with the
+    /// highest start level which the character reached; when it reached none, the one with the lowest start level.
+    /// </summary>
+    /// <param name="resets">The reset count.</param>
+    /// <param name="level">The level.</param>
+    /// <returns>The tier; <c>null</c>, if none covers the count.</returns>
+    public ResetTier? TierFor(int resets, int level)
+        => this.Configuration.Tiers.Where(t => t.Covers(resets) && t.FromLevel <= level).MaxBy(t => t.FromLevel) ?? this.TierFor(resets);
 
     /// <summary>
     /// Whether the VIP advantages count for a VIP value.
@@ -140,6 +150,7 @@ public sealed class ResetEngine
                 copy.DelegatedUntold = record.DelegatedUntold;
                 copy.DelegatedBlocked = record.DelegatedBlocked;
                 copy.LastAtUtc = record.LastAtUtc;
+                copy.LevelTierPoints = new Dictionary<int, int>(record.LevelTierPoints);
                 copy.DayKey = this.Clock.DayKey(nowUtc);
                 if (record.DayKey == copy.DayKey)
                 {
@@ -255,7 +266,8 @@ public sealed class ResetEngine
             return plan;
         }
 
-        var tier = this.TierFor(subject.Resets);
+        var levelReduction = vip ? Math.Max(0, configuration.Vip.LevelReduction) : 0;
+        var tier = this.TierFor(subject.Resets, subject.Level + levelReduction);
         if (configuration.MaximumResets > 0 && subject.Resets >= configuration.MaximumResets)
         {
             plan.Result = ResetResult.MaximumResets;
@@ -268,7 +280,8 @@ public sealed class ResetEngine
             return plan;
         }
 
-        plan.RequiredLevel = Math.Max(1, tier.RequiredLevel - (vip ? configuration.Vip.LevelReduction : 0));
+        plan.RequiredLevel = Math.Max(1, Math.Max(tier.RequiredLevel, tier.FromLevel) - levelReduction);
+        plan.LevelTierPoints = ReferenceEquals(tier, this.TierFor(subject.Resets)) ? null : Math.Max(0, tier.Points);
         plan.LevelAfter = Math.Max(1, tier.LevelAfterReset);
         plan.ClearStats = tier.ClearStats;
         plan.PointsMode = tier.PointsMode;
@@ -290,7 +303,7 @@ public sealed class ResetEngine
 
         plan.Coins = coins;
         plan.Items = tier.Items.Where(i => i.Count > 0).ToList();
-        plan.Points = this.PointsAfter(tier, subject, plan, vip);
+        plan.Points = this.PointsAfter(tier, record, plan, vip);
 
         plan.Result = subject.Level < plan.RequiredLevel ? ResetResult.LevelTooLow
             : plan.DailyLimit > 0 && plan.Today >= plan.DailyLimit ? ResetResult.DailyLimit
@@ -329,7 +342,7 @@ public sealed class ResetEngine
             Items = options.Items.Where(i => i.Count > 0).ToList(),
         };
         AddCoins(plan.Coins, options.CoinType, vip ? (int)Discount(options.Coins, this.Configuration.Vip.CoinsDiscountPercent) : options.Coins);
-        plan.Points = this.TotalPoints(kept, plan.RelifesAfter, this.IsVip(subject.VipLevel));
+        plan.Points = this.TotalPoints(kept, plan.RelifesAfter, this.IsVip(subject.VipLevel), record.LevelTierPoints);
 
         plan.Result = !options.Enabled ? ResetResult.RelifeOff
             : plan.Maximum > 0 && record.Relifes >= plan.Maximum ? ResetResult.MaximumRelifes
@@ -347,13 +360,14 @@ public sealed class ResetEngine
     /// <param name="resets">The resets.</param>
     /// <param name="relifes">The relifes.</param>
     /// <param name="vip">Whether the VIP bonus counts.</param>
+    /// <param name="levelTierPoints">The points of the resets which were done by a tier for higher levels.</param>
     /// <returns>The points.</returns>
-    public int TotalPoints(int resets, int relifes, bool vip)
+    public int TotalPoints(int resets, int relifes, bool vip, IReadOnlyDictionary<int, int>? levelTierPoints = null)
     {
         long total = 0;
         for (var r = 0; r < resets && total < int.MaxValue; r++)
         {
-            total += Math.Max(0, this.TierFor(r)?.Points ?? 0);
+            total += levelTierPoints?.TryGetValue(r, out var points) is true ? Math.Max(0, points) : Math.Max(0, this.TierFor(r)?.Points ?? 0);
         }
 
         total += (long)Math.Max(0, relifes) * Math.Max(0, this.Configuration.Relife.PointsPerRelife);
@@ -415,6 +429,7 @@ public sealed class ResetEngine
                 record.DelegatedBlocked = string.Empty;
             }
 
+            SetLevelTierPoints(record.LevelTierPoints, plan);
             record.Relifes = plan.RelifesAfter;
             record.Resets = plan.ResetsAfter;
             record.LastAtUtc = nowUtc;
@@ -532,12 +547,28 @@ public sealed class ResetEngine
         }
     }
 
-    private int PointsAfter(ResetTier tier, ResetSubject subject, ResetPlan plan, bool vip)
+    private static void SetLevelTierPoints(Dictionary<int, int> levelTierPoints, ResetPlan plan)
+    {
+        // Entries of this count and above are of resets which the character doesn't have any more.
+        foreach (var count in levelTierPoints.Keys.Where(k => k >= plan.ResetsAfter - (plan.IsRelife ? 0 : 1)).ToList())
+        {
+            levelTierPoints.Remove(count);
+        }
+
+        if (!plan.IsRelife && plan.LevelTierPoints is { } points)
+        {
+            levelTierPoints[plan.ResetsAfter - 1] = points;
+        }
+    }
+
+    private int PointsAfter(ResetTier tier, ResetCharacterRecord record, ResetPlan plan, bool vip)
     {
         switch (tier.PointsMode)
         {
             case ResetPointsMode.Total:
-                return this.TotalPoints(plan.ResetsAfter, plan.RelifesAfter, vip);
+                var levelTierPoints = new Dictionary<int, int>(record.LevelTierPoints);
+                SetLevelTierPoints(levelTierPoints, plan);
+                return this.TotalPoints(plan.ResetsAfter, plan.RelifesAfter, vip, levelTierPoints);
             case ResetPointsMode.Add:
                 var points = (long)Math.Max(0, tier.Points);
                 if (vip)

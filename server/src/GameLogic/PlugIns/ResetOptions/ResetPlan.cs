@@ -52,6 +52,9 @@ public sealed class ResetPlan
     /// <summary>Gets or sets the points: the new free points (<see cref="ResetPointsMode.Total"/>) or the points added (<see cref="ResetPointsMode.Add"/>).</summary>
     public int Points { get; set; }
 
+    /// <summary>Gets or sets the points of the tier when it is one for higher levels; otherwise <c>null</c>.</summary>
+    public int? LevelTierPoints { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the stats go back to the start values.</summary>
     public bool ClearStats { get; set; }
 
