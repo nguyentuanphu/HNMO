@@ -522,7 +522,11 @@ public partial class Licence : ComponentBase, IDisposable
 
         try
         {
-            await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(true);
+            // Only the path is from this page: everything else may have been changed elsewhere while it was open.
+            var settings = this.SettingsService.Load();
+            settings.LicenseFilePath = this._settings.LicenseFilePath;
+            await this.SettingsService.SaveAsync(settings, newDatabasePassword: null).ConfigureAwait(true);
+            this._settings = settings;
             this._status = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
             this.Say(L("Plan file path saved.", "Đã lưu đường dẫn tệp gói."), error: false);
         }

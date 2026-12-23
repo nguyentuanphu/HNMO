@@ -308,7 +308,8 @@ internal static class ControlEndpoints
         ILogger logger,
         PortalOptions? portalOptions = null,
         RealmReadiness? readiness = null,
-        HubLinkService? hubLinkService = null)
+        HubLinkService? hubLinkService = null,
+        UpnpPortForwardingEngine? upnpService = null)
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
@@ -316,6 +317,17 @@ internal static class ControlEndpoints
         var hostStopping = app.Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
         var tunnel = new CloudflaredTunnelService(contentRoot, logger);
         app.Lifetime.ApplicationStopping.Register(tunnel.Dispose);
+        var activeUpnp = upnpService ?? new UpnpPortForwardingEngine(
+            () => LoadLiveSettings(options, saveDir) ?? new HostSettings(),
+            _ => { },
+            () => options.WebPort,
+            () => [],
+            new DisabledUpnpGatewayTransport(),
+            logger);
+        if (upnpService is null)
+        {
+            app.Lifetime.ApplicationStopped.Register(activeUpnp.Dispose);
+        }
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
@@ -1878,6 +1890,107 @@ internal static class ControlEndpoints
             () => HNMO.Web.ClientUpdateService.ReadManifest(saveDir),
             req => HNMO.Web.ClientUpdateService.Publish(saveDir, req.Version, req.MinVersion, req.ForceUpdate, req.BrandName));
         ControlIpcEndpoints.MapClientUpdateAndTunnel(app, HasHostToken, clientUpdates, options.WebPort, tunnel);
+
+        static IResult UpnpHostOnlyResult() => Results.Json(
+            new UpnpStatusSnapshot(
+                Enabled: false,
+                State: UpnpServiceState.Error,
+                ActiveProtocol: UpnpProtocolKind.None,
+                GatewayAddress: null,
+                ExternalIpAddress: null,
+                IsCgnatOrDoubleNat: false,
+                LastSyncUtc: null,
+                ErrorCode: UpnpErrorCodes.HostOnly,
+                MessageEn: "UPnP / NAT-PMP settings can only be changed directly on the host computer.",
+                MessageVi: "Chỉ có thể thay đổi cài đặt UPnP / NAT-PMP trực tiếp trên máy chủ.",
+                Mappings: []),
+            statusCode: StatusCodes.Status403Forbidden);
+
+        static IResult UpnpInvalidBodyResult() => Results.BadRequest(
+            new UpnpStatusSnapshot(
+                Enabled: false,
+                State: UpnpServiceState.Error,
+                ActiveProtocol: UpnpProtocolKind.None,
+                GatewayAddress: null,
+                ExternalIpAddress: null,
+                IsCgnatOrDoubleNat: false,
+                LastSyncUtc: null,
+                ErrorCode: UpnpErrorCodes.UnknownError,
+                MessageEn: "Invalid request body.",
+                MessageVi: "Dữ liệu yêu cầu không hợp lệ.",
+                Mappings: []));
+
+        app.MapGet("/api/control/upnp/status", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            return Results.Ok(await activeUpnp.GetStatusAsync(ctx.RequestAborted).ConfigureAwait(false));
+        });
+
+        app.MapGet("/api/control/upnp/ports", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            return Results.Ok(await activeUpnp.ResolveEligiblePortsAsync(ctx.RequestAborted).ConfigureAwait(false));
+        });
+
+        app.MapPost("/api/control/upnp/apply", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            UpnpApplyOptions? body;
+            try
+            {
+                body = await ctx.Request.ReadFromJsonAsync<UpnpApplyOptions>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return UpnpInvalidBodyResult();
+            }
+
+            if (body is null)
+            {
+                return UpnpInvalidBodyResult();
+            }
+
+            // Decouple gateway mutation from client disconnect so half-finished mapping loops do not leave inconsistent state.
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.ApplyAsync(body, opCts.Token).ConfigureAwait(false));
+        });
+
+        app.MapPost("/api/control/upnp/refresh", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.RefreshAsync(opCts.Token).ConfigureAwait(false));
+        });
+
+        app.MapPost("/api/control/upnp/clear", async (HttpContext ctx) =>
+        {
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
+            {
+                return UpnpHostOnlyResult();
+            }
+
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.ClearMappingsAsync(opCts.Token).ConfigureAwait(false));
+        });
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
         {

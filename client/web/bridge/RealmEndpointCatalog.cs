@@ -73,6 +73,9 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     /// <summary>The snapshot of a Realm, if one was read.</summary>
     public RealmEndpointSnapshot? Get(string realm) => this._snapshots.TryGetValue(realm, out var snapshot) ? snapshot : null;
 
+    /// <summary>All fresh snapshots currently held in the catalog.</summary>
+    public IReadOnlyList<RealmEndpointSnapshot> CurrentSnapshots() => [.. this.Current()];
+
     /// <summary>Why the last read of a Realm's snapshot failed, if it did.</summary>
     public string? ErrorOf(string realm) => this._errors.TryGetValue(realm, out var error) ? error : null;
 

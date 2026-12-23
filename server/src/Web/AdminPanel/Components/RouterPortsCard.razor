@@ -1,0 +1,75 @@
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Auth
+
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <Authorized>
+        <section class="card" id="profile-router-ports" aria-labelledby="profile-router-ports-title">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h5 mb-0" id="profile-router-ports-title">@L("Open the game ports in your router (UPnP)", "Mở cổng game trên router (UPnP)")</h2>
+                    <span class="badge @this.StateClass" id="router-ports-state">@this.StateText</span>
+                </div>
+                <p class="text-muted small mb-3">
+                    @L("Lets players from outside your home connect directly. HNMO asks your router to open the ports of the running seasons, and closes them again when a season or HNMO stops. The admin panel and the database are never opened.", "Để người chơi ngoài nhà bạn kết nối trực tiếp. HNMO nhờ router mở cổng của các season đang chạy và đóng lại khi season hoặc HNMO dừng. Trang quản trị và cơ sở dữ liệu không bao giờ được mở.")
+                </p>
+
+                @if (this._status is { } status && this.ProblemText(status) is { } problem)
+                {
+                    <div class="alert alert-warning py-2 small" id="router-ports-problem" role="status">@problem</div>
+                }
+
+                @if (this._status?.ExternalIpAddress is { Length: > 0 } address && this._status.Enabled)
+                {
+                    <p class="small mb-2" id="router-ports-address">@L("Your public address", "Địa chỉ công khai của bạn"): <code>@address</code></p>
+                }
+
+                @if (this._status is { Enabled: true, Mappings.Count: > 0 })
+                {
+                    <table class="table table-sm small mb-3" id="router-ports-list">
+                        <thead>
+                            <tr>
+                                <th scope="col">@L("For", "Dùng cho")</th>
+                                <th scope="col">@L("Port", "Cổng")</th>
+                                <th scope="col">@L("State", "Trạng thái")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var port in this._status.Mappings)
+                            {
+                                <tr>
+                                    <td>@NameOf(port.Role, port.RealmKey)</td>
+                                    <td>@port.ExternalPort</td>
+                                    <td class="@(port.Mapped ? "text-success" : "text-danger")">@(port.Mapped ? L("Open", "Đang mở") : ErrorText(port.ErrorCode))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+
+                @if (this.CanChange && this._status?.Enabled != true)
+                {
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" id="router-ports-web" disabled="@this._busy" @bind="this._includeWeb" />
+                        <label class="form-check-label small" for="router-ports-web">@L("Also open the port of the web game (without encryption; a Cloudflare Tunnel is safer for it)", "Mở cả cổng của game web (không mã hóa; dùng Cloudflare Tunnel sẽ an toàn hơn)")</label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="router-ports-understood" disabled="@this._busy" @bind="this._understood" />
+                        <label class="form-check-label small" for="router-ports-understood">@L("I understand that players can then see the public internet address (IP) of my home.", "Tôi hiểu rằng khi đó người chơi có thể thấy địa chỉ internet công khai (IP) của nhà tôi.")</label>
+                    </div>
+                }
+
+                <div class="d-flex flex-wrap gap-2">
+                    @if (this._status?.Enabled == true)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="router-ports-close" title="@L("Close the ports in the router and stop opening them", "Đóng các cổng trên router và ngừng mở")" disabled="@(this._busy || !this.CanChange)" @onclick="this.CloseAsync">@L("Close the ports", "Đóng cổng")</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="router-ports-again" title="@L("Ask the router again", "Hỏi lại router")" disabled="@(this._busy || !this.CanChange)" @onclick="this.TryAgainAsync">@L("Try again now", "Thử lại ngay")</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm btn-primary" id="router-ports-open" title="@L("Ask the router to open the ports of the running seasons", "Nhờ router mở cổng của các season đang chạy")" disabled="@(this._busy || !this.CanChange || !this._understood)" @onclick="this.OpenAsync">@(this._busy ? L("Asking the router…", "Đang hỏi router…") : L("Open the ports", "Mở cổng"))</button>
+                    }
+                </div>
+            </div>
+        </section>
+    </Authorized>
+</AuthorizeView>
