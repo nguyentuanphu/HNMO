@@ -201,7 +201,7 @@ internal sealed class GuildWarMatch
         this._participants.Add(master, context);
         foreach (var member in master.Party?.PartyList.OfType<Player>() ?? [])
         {
-            if (member != master && member.GuildStatus?.GuildId == context.GuildId && member.TryEnterGuildWar(context))
+            if (member != master && member.TryEnterGuildWar(context))
             {
                 this._participants.Add(member, context);
             }
@@ -215,7 +215,7 @@ internal sealed class GuildWarMatch
 
     private void AddPoints(GuildWarTeam team, int points)
     {
-        if (this._state != GuildWarState.Started || !this.Score.AddPoints(team, points))
+        if (!this.Score.AddPoints(team, points))
         {
             return;
         }

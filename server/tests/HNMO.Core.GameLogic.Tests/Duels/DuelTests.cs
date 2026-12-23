@@ -769,11 +769,11 @@ internal class DuelTests
         Assert.That((this[0].Party, this[0].PlayerState.CurrentState), Is.EqualTo(((HNMO.GameLogic.Party?)null, PlayerState.EnteredWorld)));
     }
 
-    /// <summary>Somebody asks a player for a trade or for a party just before everybody is sent away. The player still leaves the area.</summary>
+    /// <summary>Somebody asks a player for a trade, a party or a guild just before everybody is sent away. The player still leaves the area.</summary>
     /// <param name="question">The question.</param>
     /// <param name="isSpectator">Whether somebody is asked who only watches.</param>
     [Test]
-    public async Task QuestionAtTheEndAsync([Values("trade", "opened trade", "party")] string question, [Values] bool isSpectator)
+    public async Task QuestionAtTheEndAsync([Values("trade", "opened trade", "party", "guild")] string question, [Values] bool isSpectator)
     {
         await this.FightAsync().ConfigureAwait(false);
         var who = isSpectator ? 2 : 0;
@@ -789,6 +789,11 @@ internal class DuelTests
             await this[who].PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false);
             this[who].LastPartyRequester = this[3];
         }
+        else if (question == "guild")
+        {
+            await this[who].PlayerState.TryAdvanceToAsync(PlayerState.GuildRequest).ConfigureAwait(false);
+            this[who].LastGuildRequester = this[3];
+        }
         else
         {
             Assert.That(await new TradeRequestAction().RequestTradeAsync(this[3], this[who]).ConfigureAwait(false), Is.True);
@@ -801,7 +806,7 @@ internal class DuelTests
 
         await this.AdvanceUntilAsync(() => this[who].DuelRoom is null).ConfigureAwait(false);
         await this.AssertExitAsync(who).ConfigureAwait(false);
-        Assert.That((this[who].LastPartyRequester, this[who].TradeSession, this[3].TradeSession), Is.EqualTo(((Player?)null, (TradeSession?)null, (TradeSession?)null)));
+        Assert.That((this[who].LastPartyRequester, this[who].LastGuildRequester, this[who].TradeSession, this[3].TradeSession), Is.EqualTo(((Player?)null, (Player?)null, (TradeSession?)null, (TradeSession?)null)));
         Assert.That(this[3].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
     }
 

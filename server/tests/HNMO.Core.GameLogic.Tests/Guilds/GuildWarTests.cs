@@ -100,6 +100,7 @@ internal class GuildWarTests
 
         await this.AnswerAsync("A", true).ConfigureAwait(false);
         await this.AnswerAsync("a", true).ConfigureAwait(false);
+        await this.AnswerAsync("A", false).ConfigureAwait(false);
         this.AssertLogs();
         await this.AnswerAsync("B", true).ConfigureAwait(false);
 
@@ -239,15 +240,36 @@ internal class GuildWarTests
         }
     }
 
-    /// <summary>The members of a guild whose master leaves are told so.</summary>
-    [Test]
-    public async Task OwnMasterLeavesAsync()
+    /// <summary>The members of a guild whose master leaves are told so, whoever wanted the war.</summary>
+    [TestCase("B", "CancelledWar against Lions")]
+    [TestCase("A", "OtherGuildMasterCancelledWar against Lions")]
+    public async Task MasterLeavesAsync(string name, string expected)
     {
         await this.StartAsync(this["b"]).ConfigureAwait(false);
         this["b"].GuildStatus = new(2, GuildPosition.AssistantMaster);
         Assert.That(this["b"].IsInGuildWar, Is.True);
-        await this["B"].RemoveFromGameAsync().ConfigureAwait(false);
-        Assert.That(this.TakeLogs()["b"], Does.Contain("CancelledWar against Lions"));
+        await this[name].RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That(this.TakeLogs()["b"], Does.Contain(expected));
+    }
+
+    /// <summary>In another guild a player doesn't take part any more.</summary>
+    [Test]
+    public async Task OtherGuildAsync()
+    {
+        await this.StartAsync(this["b"]).ConfigureAwait(false);
+        this["b"].GuildStatus = new(3, GuildPosition.NormalMember);
+        Assert.That((this["b"].GuildWarContext, this["b"].GuildStatus!.GuildId), Is.EqualTo(((GuildWarContext?)null, 3u)));
+        await this.KillAsync("A", "b").ConfigureAwait(false);
+        Assert.That(this["A"].GuildWarContext!.Score.SecondGuildScore, Is.Zero);
+    }
+
+    /// <summary>What a pet kills counts for its owner.</summary>
+    [Test]
+    public async Task PetKillsAsync()
+    {
+        await this.StartAsync(this["b"]).ConfigureAwait(false);
+        await this.KilledAsync(this["A"], new TestCombatant(CombatantKind.Pet) { Owner = this["b"] }).ConfigureAwait(false);
+        Assert.That(this["A"].GuildWarContext!.Score.FirstGuildScore, Is.EqualTo(2));
     }
 
     /// <summary>An open question ends when one of both leaves.</summary>
