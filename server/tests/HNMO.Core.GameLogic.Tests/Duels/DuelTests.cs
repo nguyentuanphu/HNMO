@@ -11,6 +11,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Duel;
 using HNMO.GameLogic.PlayerActions.Party;
+using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -802,6 +803,37 @@ internal class DuelTests
         await this.AssertExitAsync(who).ConfigureAwait(false);
         Assert.That((this[who].LastPartyRequester, this[who].TradeSession, this[3].TradeSession), Is.EqualTo(((Player?)null, (TradeSession?)null, (TradeSession?)null)));
         Assert.That(this[3].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+    }
+
+    /// <summary>The opponents can hurt each other on a server which doesn't allow it otherwise.</summary>
+    [Test]
+    public async Task HostileOnlyInDuelAsync()
+    {
+        var rules = new SkillRules(false);
+        Assert.That(rules.IsHostile(this[0], this[1]), Is.False);
+        await this.FightAsync().ConfigureAwait(false);
+        Assert.That((rules.IsHostile(this[0], this[1]), rules.IsHostile(this[1], this[0]), rules.IsHostile(this[2], this[0])), Is.EqualTo((true, true, false)));
+    }
+
+    /// <summary>Nobody is called out of a duel by a skill of its party.</summary>
+    [Test]
+    public async Task NotSummonedAsync()
+    {
+        var skill = new Model.Skill { Id = Guid.NewGuid(), Number = 63, SkillType = SkillType.Other };
+        this._world.Configuration.Skills.Add(skill);
+        this[3].SkillList!.Learn(skill);
+        await this.FightAsync().ConfigureAwait(false);
+        this._world.PartyManager.CreateParty(this[3], this[0]);
+        var (map, position) = (this[0].CurrentMap, this[0].Position);
+        await new SummonPartySkillPlugin().PerformSkillAsync(this[3], this[3], 63).ConfigureAwait(false);
+        Assert.That(this._all[3].Views.TakeLog(), Has.Some.Contains("uses 63"));
+        for (var i = 0; i < 6; i++)
+        {
+            this._world.Clock.Advance(1000);
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        Assert.That((this[0].CurrentMap, this[0].Position), Is.EqualTo((map, position)));
     }
 
     /// <summary>The same between the answer and the way to the area. The duel takes place.</summary>
