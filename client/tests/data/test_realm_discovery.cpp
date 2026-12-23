@@ -486,8 +486,7 @@ TEST_CASE("The connect port the client was started with makes its realm the acti
     CHECK(ActivateRealmOfConnectPort(failed, 44406) == 44406);
     CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
 
-    cache.SwitchRealm(RealmKey::SeasonSix, 44406);
-    cache.SetDiscovery({});
+    cache.ClearAll();
 }
 
 TEST_CASE("Arena is supported on desktop only when active and fetches /website/data/arena [data][season]")
