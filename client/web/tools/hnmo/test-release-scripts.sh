@@ -722,7 +722,38 @@ printf '{}\n' > "$gui_dir/save/host-account-ready.json"
 contains "Account exists offers Open admin panel" "$(cat "$tmp/gui-osascript.log")" "Open admin panel"
 contains "Account exists opens /server-control" "$(cat "$tmp/open.log")" "http://127.0.0.1:18095/server-control"
 
+# 7b) The host window takes the place of the dialogs when there is a screen; any failure brings them back
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/window.log"\nexit "${FAKE_WINDOW_RC:-0}"\n' "$tmp" > "$tmp/fake-window"; chmod +x "$tmp/fake-window"
+gui_window() { : > "$tmp/window.log"; : > "$tmp/zenity.log"; (cd "$gui_dir" && env -u WAYLAND_DISPLAY HNMO_GUI=1 HNMO_HOST_WINDOW="$tmp/fake-window" HNMO_OSASCRIPT="" HNMO_ZENITY="$tmp/fake-zenity" HNMO_XDG_OPEN="$tmp/fake-open" "$@" ./start-hnmo.sh > /dev/null 2>&1); }
+gui_window DISPLAY=:77
+contains "Host window: opened for this folder" "$(cat "$tmp/window.log")" "$gui_dir"
+check "Host window: no dialog beside it" "$(cat "$tmp/zenity.log")" ""
+gui_window DISPLAY=:77 FAKE_WINDOW_RC=139
+contains "Host window can't open: the dialog takes its place" "$(cat "$tmp/zenity.log")" "HNMO is ready"
+gui_window DISPLAY=
+check "No screen: no host window" "$(cat "$tmp/window.log")" ""
+gui_window DISPLAY=:77 HNMO_GUI=0
+check "In a terminal: no host window" "$(cat "$tmp/window.log")" ""
+
 kill "$(cat "$gui_dir/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
+
+# 7c) After a restart of the computer the number in save/hnmo.pid is another program's: HNMO starts
+stale_dir="$tmp/stale-pid"; fake_folder "$stale_dir" 'echo "HNMO: settings read"; sleep 30'
+rm -f "$stale_dir"/save/updates/*/verify.json; printf '{}\n' > "$stale_dir/save/hnmo-settings.json"
+(cd / && exec sleep 60) & other=$!
+echo "$other" > "$stale_dir/save/hnmo.pid"
+OUT="$(cd "$stale_dir" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"
+contains "another program's number in hnmo.pid: HNMO starts" "$OUT" "starting in the background"
+OUT="$(cd "$stale_dir" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"
+contains "its own number: HNMO isn't started twice" "$OUT" "already running"
+kill "$other" "$(cat "$stale_dir/save/hnmo.pid")" 2>/dev/null || true
+
+# 7d) HNMO was stopped a moment ago and its number isn't cleared away yet: a restart starts it all the same
+sh -c 'true & echo $! > "$1/save/hnmo.pid"; exec sleep 60' sh "$stale_dir" & keeper=$!
+sleep 0.5
+OUT="$(cd "$stale_dir" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"
+contains "HNMO which just ended: a restart starts it" "$OUT" "starting in the background"
+kill "$keeper" "$(cat "$stale_dir/save/hnmo.pid")" 2>/dev/null || true
 
 # 8) No curl (wget fallback) + unset HNMO_GUI in server env
 nocurl_dir="$tmp/gui-nocurl"; fake_folder "$nocurl_dir" 'echo "HNMO: settings read"; env > ../save/server-env.txt; sleep 60'

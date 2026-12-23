@@ -712,20 +712,7 @@ internal static class ControlEndpoints
                     var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
                     var tsUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
                     var tsQr = tsUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tsUrl);
-                    string? lanIp = null;
-                    try
-                    {
-                        lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
-                                && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-                            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                            .Select(a => a.Address)
-                            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
-                    }
-                    catch (System.Net.NetworkInformation.NetworkInformationException)
-                    {
-                    }
-
+                    var lanIp = HomeNetwork.FindAddress();
                     var lan = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
                     return (lan, tsUrl, tsQr);
                 });
@@ -838,6 +825,7 @@ internal static class ControlEndpoints
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
+                backupFailure = BackupAlarm.Read(saveDir) is { } failed ? new { at = failed.At, automatic = failed.Automatic } : null,
                 backupTotalBytes = backups.Sum(b => b.SizeBytes),
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
@@ -1514,13 +1502,27 @@ internal static class ControlEndpoints
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
                 var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                if (databaseDump)
+                {
+                    BackupAlarm.Worked(saveDir);
+                }
+                else if (launcher is not null)
+                {
+                    BackupAlarm.Failed(saveDir, automatic: false);
+                }
+
                 var backupKind = isManual ? "Manual backup" : "Backup";
-                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
+                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} without the players' data ({backup.FileName}): the database could not be saved.", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Backup failed.");
+                if (ex is not OperationCanceledException)
+                {
+                    BackupAlarm.Failed(saveDir, automatic: false);
+                }
+
                 return Results.BadRequest(new { message = ex.Message, messageKey = "backupFailed" });
             }
             finally

@@ -68,6 +68,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _stopping;
     private bool _readyNotified;
     private bool _diskAlerted;
+    private string? _backupTold;
     private bool _hostStopped;
     private bool _pollInFlight;
     private bool _lifecycleBusy;
@@ -475,7 +476,7 @@ internal sealed class TrayAppContext : ApplicationContext
             var (shutdownOutcome, httpOutcome) = await this.StopTreeAsync().ConfigureAwait(true);
             this._stopping = false;
             var notice = TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language);
-            if (!this.ShutdownStopped(httpOutcome))
+            if (!await this.ShutdownStoppedAsync(httpOutcome).ConfigureAwait(true))
             {
                 this.ReportNotStopped("Restart HNMO", notice);
                 return false;
@@ -574,7 +575,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
             // Only a real stop counts (#753 review): a refused shutdown leaves HNMO running, so the tray keeps polling it,
             // keeps Restart/Stop and makes Quit stop it, instead of saying "stopped".
-            if (!this.ShutdownStopped(httpOutcome))
+            if (!await this.ShutdownStoppedAsync(httpOutcome).ConfigureAwait(true))
             {
                 this.ReportNotStopped("Stop HNMO", notice);
                 return false;
@@ -604,7 +605,7 @@ internal sealed class TrayAppContext : ApplicationContext
     }
 
     /// <summary>Whether the last <see cref="StopTreeAsync"/> really stopped HNMO (see <see cref="TrayState.ShutdownStoppedHnmo"/>).</summary>
-    private bool ShutdownStopped(TrayState.TrayLastShutdown? httpOutcome)
+    private async Task<bool> ShutdownStoppedAsync(TrayState.TrayLastShutdown? httpOutcome)
     {
         bool? ownExited;
         try
@@ -616,7 +617,25 @@ internal sealed class TrayAppContext : ApplicationContext
             ownExited = true;
         }
 
+        if (ownExited is null && httpOutcome is { Ok: false } && !await this.IsHealthyAsync().ConfigureAwait(true))
+        {
+            // An HNMO which the tray didn't start, gone after its warning.
+            ownExited = true;
+        }
+
         return TrayState.ShutdownStoppedHnmo(httpOutcome, ownExited);
+    }
+
+    // The launcher may take up to 200 seconds to end after its answer.
+    private async Task WaitUntilGoneAsync()
+    {
+        for (var end = DateTime.UtcNow + TimeSpan.FromSeconds(210); DateTime.UtcNow < end; await Task.Delay(300).ConfigureAwait(true))
+        {
+            if (this._process is { } own ? own.HasExited : !await this.IsHealthyAsync().ConfigureAwait(true))
+            {
+                return;
+            }
+        }
     }
 
     /// <summary>HNMO is still running after a refused shutdown: say why, and keep following it.</summary>
@@ -674,7 +693,7 @@ internal sealed class TrayAppContext : ApplicationContext
             var (shutdownOutcome, httpOutcome) = await this.StopTreeAsync().ConfigureAwait(true);
             this._stopping = false;
             var notice = TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language);
-            if (!this.ShutdownStopped(httpOutcome))
+            if (!await this.ShutdownStoppedAsync(httpOutcome).ConfigureAwait(true))
             {
                 // HNMO still runs: the tray stays so the host can still control it.
                 this.ReportNotStopped("Quit", notice);
@@ -981,6 +1000,11 @@ internal sealed class TrayAppContext : ApplicationContext
                 this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.L("Disk space is low.", "Dung lượng ổ đĩa sắp hết.", this.Settings.Language), ToolTipIcon.Warning);
             }
 
+            if (this.Settings.AlertBackupFailed && TrayState.NewBackupAlert(this._rootDir, root, ref this._backupTold, this.Settings.Language) is { } backupAlert)
+            {
+                this._notifyIcon.ShowBalloonTip(10000, "HNMO", backupAlert, ToolTipIcon.Warning);
+            }
+
             if (await this.GetJsonAsync("/api/control/hub-link/status").ConfigureAwait(true) is { } hubLink)
             {
                 var linked = hubLink.TryGetProperty("isLinked", out var lEl) && lEl.ValueKind == JsonValueKind.True;
@@ -1089,6 +1113,8 @@ internal sealed class TrayAppContext : ApplicationContext
             if (httpOutcome is { Ok: false })
             {
                 // Preserve live launcher/DB processes when graceful shutdown reported a refusal/failure instead of force-killing.
+                // It usually ends all the same after such an answer (e.g. a season wasn't confirmed as saved): wait for it.
+                await this.WaitUntilGoneAsync().ConfigureAwait(true);
                 return (httpOutcome, httpOutcome);
             }
 

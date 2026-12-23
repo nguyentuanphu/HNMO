@@ -1,0 +1,493 @@
+// <copyright file="HostWindowTests.cs" company="HNMO">
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
+// </copyright>
+
+namespace HNMO.HostWindow.Tests;
+
+using System.Text.Json.Nodes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using HNMO.Tray;
+using NUnit.Framework;
+
+/// <summary>The host window for Linux in front of a stand-in HNMO.</summary>
+[System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+[TestFixture]
+[NonParallelizable]
+public sealed class HostWindowTests
+{
+    private static readonly string[] AllActions =
+    [
+        "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "update-hnmo", "restore-undo", "restore-discard", "create-account", "create-account-offline",
+        "cancel-restart", "online-players", "message-all", "backup-now", "backup-history", "schedule-restart", "view-logs", "open-save-folder", "settings-language",
+        "maintenance", "weekend-boost", "copy-lan", "copy-internet", "copy-tailscale", "test-outside", "diagnose-ports", "event-timetable", "hub-link", "hub-unlink",
+    ];
+
+    private HeadlessUnitTestSession _session = null!;
+
+    [OneTimeSetUp]
+    public void Start() => this._session = HeadlessUnitTestSession.StartNew(typeof(TestApp));
+
+    [OneTimeTearDown]
+    public void Stop() => this._session.Dispose();
+
+    [Test]
+    public Task AllSeasonsAndActionsAreShown() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Ready));
+        Assert.That(window.Title, Is.EqualTo("HNMO test server"));
+        Assert.That(window.TotalOnline, Is.EqualTo(3));
+        foreach (var season in new[] { "s6", "s9", "arena", "classic" })
+        {
+            Assert.That(window.Buttons[$"realm-start:{season}"], Has.Count.EqualTo(2), season);
+            Assert.That(window.Buttons[$"realm-start:{season}"][0].IsEnabled, Is.EqualTo(season == "classic"), season);
+            Assert.That(window.Buttons[$"realm-stop:{season}"][0].IsEnabled, Is.EqualTo(season != "classic"), season);
+        }
+
+        Assert.That(window.Buttons.Keys, Is.SupersetOf(AllActions));
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.False);
+        Assert.That(window.Buttons["stop-hnmo"][0].IsEnabled, Is.True);
+    });
+
+    [Test]
+    public Task WithoutHostAccountTheSignUpComesFirst() => this.RunAsync("vi", async (hnmo, session, window) =>
+    {
+        hnmo.Summary["hostAccountReady"] = false;
+        await session.PollAsync();
+        var open = window.Buttons.Where(b => b.Value.Any(x => x.IsEnabled)).Select(b => b.Key);
+        Assert.That(open, Is.EquivalentTo(new[] { "admin-panel", "web-game", "restart-hnmo", "stop-hnmo", "create-account", "create-account-offline", "view-logs", "settings-language" }));
+        Assert.That(window.Buttons["admin-panel"][0].Content, Is.EqualTo("Đăng ký"));
+        Assert.That(window.Buttons["create-account"][0].FindAncestorOfType<Border>()!.IsEffectivelyVisible, Is.True);
+
+        hnmo.Summary["hostAccountReady"] = true;
+        await session.PollAsync();
+        Assert.That(window.Buttons["message-all"].All(b => b.IsEnabled), Is.True);
+        Assert.That(window.Buttons["create-account"][0].IsEffectivelyVisible, Is.False);
+    });
+
+    [Test]
+    public Task ActionsReachHnmo() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        window.AnswerForTest = _ => true;
+        window.TextForTest = "Hello";
+        foreach (var (key, path, body) in new[]
+        {
+            ("message-all", "/api/control/host-window/message", """{"message":"Hello"}"""),
+            ("player-kick:s9:Rage", "/api/control/host-window/kick", """{"season":"s9","playerName":"Rage"}"""),
+            ("player-message:s6:Hero", "/api/control/host-window/message", """{"season":"s6","playerName":"Hero","message":"Hello"}"""),
+            ("maintenance", "/api/control/host-window/maintenance", """{"enabled":true}"""),
+            ("weekend-boost", "/api/control/host-window/weekend-boost", """{"enabled":false}"""),
+            ("schedule-restart", "/api/control/host-window/restart-countdown", """{"minutes":5}"""),
+            ("realm-start:classic", "/api/control/realms/classic/start", "{}"),
+            ("realm-restart:s9", "/api/control/realms/s9/restart", "{}"),
+            ("realm-stop:s6", "/api/control/realms/s6/stop", "{}"),
+            ("backup-now", "/api/control/backup", """{"manual":true}"""),
+            ("test-outside", "/api/control/host-window/test-outside", "{}"),
+        })
+        {
+            hnmo.Posts.Clear();
+            Click(window.Buttons[key][0]);
+            await UntilAsync(() => hnmo.Posts.Count > 0 && window.Buttons[key][0].IsEnabled | window.IsAllowed(key) is false | key.Contains(':'), key);
+            Assert.That(hnmo.Posts.First(), Is.EqualTo((path, body)), key);
+        }
+    });
+
+    /// <summary>A backup without the players' data isn't told as a success.</summary>
+    [Test]
+    public Task ABackupWithoutPlayerDataIsAFailure() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        window.AnswerForTest = _ => true;
+        hnmo.Answers["/api/control/backup"] = (200, """{"backup":{"fileName":"a.zip"},"databaseDump":false}""");
+        Click(window.Buttons["backup-now"][0]);
+        await UntilAsync(() => window.ResultText.StartsWith("The players' data was not saved: a.zip", StringComparison.Ordinal), "the failure is told");
+        hnmo.Answers["/api/control/backup"] = (200, """{"backup":{"fileName":"b.zip"},"databaseDump":true}""");
+        await UntilAsync(() => window.Buttons["backup-now"][0].IsEnabled, "ready again");
+        Click(window.Buttons["backup-now"][0]);
+        await UntilAsync(() => window.ResultText.Contains("b.zip", StringComparison.Ordinal) && window.ResultText.StartsWith("Backup created", StringComparison.Ordinal), "the success is told");
+    });
+
+    [Test]
+    public Task ANoAnswerChangesNothing() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        var asked = 0;
+        window.AnswerForTest = _ =>
+        {
+            asked++;
+            return false;
+        };
+        string[] keys = ["stop-hnmo", "restart-hnmo", "realm-stop:s6", "realm-restart:s6", "maintenance", "weekend-boost", "player-kick:s6:Hero", "schedule-restart", "restore:hnmo-backup-20261223-040012.zip"];
+        foreach (var key in keys)
+        {
+            Click(window.Buttons[key][0]);
+        }
+
+        await UntilAsync(() => asked == keys.Length, "every action asks first");
+        await Task.Delay(100);
+        Assert.That(hnmo.Posts, Is.Empty);
+    });
+
+    /// <summary>HNMO answers a stop before it ends: a restart must wait for the end, or nothing would run afterwards.</summary>
+    [Test]
+    public Task ARestartWaitsUntilHnmoIsGone() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var program = hnmo.RunProgram();
+        await session.PollAsync();
+        hnmo.Answers["/api/control/shutdown"] = (200, """{"ok":true}""");
+        var restart = session.RestartAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
+        await Task.Delay(1000);
+        Assert.That(hnmo.Starts, Is.Zero, "started while the old one still ran");
+        Assert.That(restart.IsCompleted, Is.False);
+        hnmo.GoAway();
+        await Task.Delay(700);
+        Assert.That(hnmo.Starts, Is.Zero, "started while the old program still ran");
+        program.Kill();
+        await program.WaitForExitAsync();
+        Assert.That(await restart, Is.True, session.LastError);
+        await UntilAsync(() => hnmo.Starts == 1, "the start script runs");
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Starting));
+    });
+
+    /// <summary>After "not everybody could be saved" HNMO ends all the same: the warning is shown, and Start opens.</summary>
+    [Test]
+    public Task AStopWithAProblemOpensStartOnceHnmoIsGone() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var program = hnmo.RunProgram();
+        await session.PollAsync();
+        hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"Not all players were saved."}""");
+        var stop = session.StopAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
+        hnmo.GoAway();
+        await Task.Delay(700);
+        Assert.That(stop.IsCompleted, Is.False, "the program still runs");
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.False);
+        program.Kill();
+        await program.WaitForExitAsync();
+        Assert.That(await stop, Is.True, session.LastError);
+        Assert.That(session.StoppedByHost, Is.True);
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
+        Assert.That(window.Buttons["stop-hnmo"][0].IsEnabled, Is.False);
+        Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Has.Some.Contains("Not all players were saved."));
+    });
+
+    /// <summary>One season wasn't confirmed as saved: HNMO ends all the same, so a restart must start it again.</summary>
+    [Test]
+    public Task ARestartWithAProblemStartsAgainAndShowsTheWarning() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var program = hnmo.RunProgram();
+        await session.PollAsync();
+        hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"Season 9 was not confirmed."}""");
+        var restart = session.RestartAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
+        await Task.Delay(700);
+        Assert.That(hnmo.Starts, Is.Zero, "started while the old one still ran");
+        hnmo.GoAway();
+        program.Kill();
+        await program.WaitForExitAsync();
+        Assert.That(await restart, Is.True, session.LastError);
+        await UntilAsync(() => hnmo.Starts == 1, "the start script runs");
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Starting));
+        Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Has.Some.Contains("Season 9 was not confirmed."), "the warning stays while HNMO starts");
+    });
+
+    /// <summary>HNMO which stays although it answered a stop is not called stopped, and nothing is started next to it.</summary>
+    [Test]
+    public Task ARestartOfAnHnmoWhichStaysStartsNothing() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        hnmo.RunProgram();
+        await session.PollAsync();
+        var limit = HostSession.EndLimit;
+        HostSession.EndLimit = TimeSpan.FromSeconds(1);
+        try
+        {
+            hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"Season 9 was not confirmed."}""");
+            Assert.That(await session.RestartAsync(), Is.False);
+        }
+        finally
+        {
+            HostSession.EndLimit = limit;
+        }
+
+        Assert.That(session.LastError, Does.Contain("Season 9 was not confirmed."));
+        Assert.That(session.StoppedByHost, Is.False);
+        Assert.That(hnmo.Starts, Is.Zero);
+    });
+
+    /// <summary>HNMO which refuses the request (the host's key is wrong) doesn't end: the window says so at once.</summary>
+    [Test]
+    public Task ARefusedRequestIsNotWaitedFor() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        hnmo.RunProgram();
+        await session.PollAsync();
+        hnmo.Answers["/api/control/shutdown"] = (403, """{"message":"Only on the host's computer."}""");
+        var stop = session.StopAsync();
+        Assert.That(await Task.WhenAny(stop, Task.Delay(5000)), Is.SameAs(stop));
+        Assert.That(await stop, Is.False);
+        Assert.That(session.LastError, Does.Contain("Only on the host's computer."));
+    });
+
+    /// <summary>Each reason of the launcher why a season doesn't run has a text; an unknown one would show its key.</summary>
+    /// <param name="reason">The launcher's reason key.</param>
+    /// <param name="en">A part of the English text.</param>
+    /// <param name="vi">A part of the Vietnamese text.</param>
+    [TestCase("seasonSwitchedOffByHub", "HNMO turned this season off", "HNMO đã tắt season này")]
+    [TestCase("arenaDependencyTurnedOff", "the seasons that Arena needs", "các season mà Arena cần")]
+    public void ASeasonWhichTheHubSwitchedOffSaysSo(string reason, string en, string vi)
+    {
+        Assert.That(TrayState.DownReasonText(reason, "en"), Does.Contain(en));
+        Assert.That(TrayState.DownReasonText(reason, "vi"), Does.Contain(vi));
+    }
+
+    [Test]
+    public Task AfterAStopOnlyStartIsOpen() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        Assert.That(Texts(), Does.Contain("3/4"));
+        hnmo.Answers["/api/control/shutdown"] = (200, """{"ok":true}""");
+        var stop = session.StopAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
+        hnmo.GoAway();
+        Assert.That(await stop, Is.True, session.LastError);
+        Assert.That(session.StoppedByHost, Is.True);
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
+        Assert.That(Texts(), Does.Contain("0/4"), "nothing runs any more");
+        foreach (var key in new[] { "stop-hnmo", "restart-hnmo", "admin-panel", "backup-now", "message-all", "realm-stop:s6", "maintenance" })
+        {
+            Assert.That(window.Buttons[key][0].IsEnabled, Is.False, key);
+        }
+
+        // Started again elsewhere, for example in a terminal: the window follows it.
+        hnmo.Listen();
+        await session.PollAsync();
+        Assert.That(session.StoppedByHost, Is.False);
+        Assert.That(window.Buttons["stop-hnmo"][0].IsEnabled, Is.True);
+
+        IEnumerable<string?> Texts() => window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text);
+    });
+
+    [Test]
+    public Task AStartWhichHnmoRefusesIsExplained() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var asked = string.Empty;
+        window.AnswerForTest = q =>
+        {
+            asked = q;
+            return false;
+        };
+        hnmo.RunProgram("exit 77").Kill();
+        hnmo.GoAway();
+        await UntilAsync(() => HostSystem.Running(hnmo.Root) is null, "the program ends");
+        Assert.That(await session.StartAsync(), Is.True);
+        await UntilAsync(() => asked.Contains("hnmo-settings.json", StringComparison.Ordinal), "the reason");
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
+    });
+
+    [Test]
+    public Task AnUpdateIsNotAStop() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var program = hnmo.RunProgram();
+        await session.PollAsync();
+        Directory.CreateDirectory(Path.Combine(hnmo.Root, "save", "updates", "runner"));
+        var runner = Path.Combine(hnmo.Root, "save", "updates", "runner", "HNMO");
+        File.Copy(Path.Combine(hnmo.Root, "web", "HNMO"), runner);
+        using var installer = System.Diagnostics.Process.Start(runner, "60");
+        HostSession.MissingLimit = TimeSpan.Zero;
+        program.Kill();
+        await program.WaitForExitAsync();
+        hnmo.GoAway();
+        await session.PollAsync();
+        Assert.That(session.StoppedByHost, Is.False);
+        Assert.That(session.Leaving, Is.False);
+        var came = 0;
+        session.CameBack = () => came++;
+        hnmo.Listen();
+        await session.PollAsync();
+        Assert.That(came, Is.EqualTo(1));
+        installer.Kill();
+        await installer.WaitForExitAsync();
+    });
+
+    [Test]
+    public Task AQuestionBringsAHiddenWindowBack() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        window.Close();
+        Assert.That(window.IsVisible, Is.False, "closing only hides");
+        var question = window.ConfirmAsync("Really?", "HNMO");
+        await UntilAsync(() => window.OwnedWindows.Count == 1, "the question opens");
+        Assert.That(window.IsVisible, Is.True);
+        window.OwnedWindows[0].Close();
+        Assert.That(await question, Is.False);
+    });
+
+    [Test]
+    public async Task ABrowserWhichDoesntOpenIsToldWithoutTheKey()
+    {
+        var script = Path.GetTempFileName();
+        File.WriteAllText(script, "#!/bin/sh\necho \"no way to open $1\" >&2\nexit 3\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Environment.SetEnvironmentVariable("HNMO_XDG_OPEN", script);
+        try
+        {
+            await this.RunAsync("en", async (hnmo, session, window) =>
+            {
+                File.WriteAllText(Path.Combine(hnmo.Root, "save", "host-setup.token"), "secret-key");
+                hnmo.Summary["hostAccountReady"] = false;
+                await session.PollAsync();
+                Click(window.Buttons["create-account"][0]);
+                await UntilAsync(() => window.ResultText.StartsWith("Could not open it", StringComparison.Ordinal), "the reason");
+                Assert.That(window.ResultText, Does.Contain("create-host-account").And.Not.Contain("secret-key"));
+                Assert.That(File.ReadAllText(TrayLog.PathFor(hnmo.Root)), Does.Not.Contain("secret-key"));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_XDG_OPEN", null);
+            File.Delete(script);
+        }
+    }
+
+    [Test]
+    public void OneWindowForAFolder()
+    {
+        using var hnmo = new FakeHnmo();
+        using var first = SingleWindow.Take(hnmo.Root, TimeSpan.Zero);
+        Assert.That(first, Is.Not.Null);
+        Assert.That(first!.WasAskedFor(), Is.False);
+        Assert.That(SingleWindow.Take(hnmo.Root, TimeSpan.Zero), Is.Null);
+        Assert.That(first.WasAskedFor(), Is.True);
+        Assert.That(first.WasAskedFor(), Is.False);
+    }
+
+    [Test]
+    public Task HnmoWhichGoesAwayIsShownAsStopped() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var asked = string.Empty;
+        window.AnswerForTest = q =>
+        {
+            asked = q;
+            return false;
+        };
+        await session.PollAsync();
+        hnmo.GoAway();
+        HostSession.MissingLimit = TimeSpan.Zero;
+        await session.PollAsync();
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Error));
+        Assert.That(asked, Does.StartWith("HNMO stopped by itself."));
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
+    });
+
+    [TestCase("overview", 0)]
+    [TestCase("players", 1)]
+    [TestCase("seasons", 2)]
+    [TestCase("connection", 3)]
+    [TestCase("events", 4)]
+    [TestCase("settings", 5)]
+    public async Task EverySectionIsDrawnInBothLanguages(string name, int section)
+    {
+        foreach (var language in new[] { "en", "vi" })
+        {
+            await this.RunAsync(language, async (hnmo, session, window) =>
+            {
+                await session.PollAsync();
+                window.Select(section);
+                Save(window, $"{name}-{language}");
+                foreach (var text in window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible))
+                {
+                    Assert.That(text.Bounds.Width, Is.LessThanOrEqualTo(window.Width), text.Text);
+                }
+            });
+        }
+    }
+
+    [TestCase("en")]
+    [TestCase("vi")]
+    public Task SpecialStatesAreDrawn(string language) => this.RunAsync(language, async (hnmo, session, window) =>
+    {
+        hnmo.Summary["hostAccountReady"] = false;
+        await session.PollAsync();
+        Save(window, $"first-start-{language}");
+        window.Select(HostWindow.Options);
+        Save(window, $"first-start-settings-{language}");
+        window.Select(HostWindow.Overview);
+        hnmo.Summary["hostAccountReady"] = true;
+        hnmo.Summary["interruptedRestoreId"] = "x";
+        hnmo.Summary["interruptedRestoreTime"] = "2026-12-23 13:00";
+        hnmo.Summary["webGame"] = false;
+        hnmo.Summary["scheduledRestart"] = new JsonObject { ["active"] = true, ["remainingSeconds"] = 299 };
+        await session.PollAsync();
+        Save(window, $"notices-{language}");
+        hnmo.Summary["startup"] = new JsonObject { ["stage"] = "starting", ["percent"] = 40, ["phase"] = "server", ["text"] = "Setting up the game server", ["firstRun"] = true, ["elapsedSeconds"] = 80 };
+        await session.PollAsync();
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Starting));
+        Save(window, $"starting-{language}");
+    });
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static async Task UntilAsync(Func<bool> done, string what)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if (done())
+            {
+                return;
+            }
+
+            await Task.Delay(25);
+        }
+
+        Assert.Fail("Waited too long: " + what);
+    }
+
+    // With HNMO_WINDOW_PICTURES set, the pictures stay for a person to look at.
+    private static void Save(HostWindow window, string name)
+    {
+        var folder = Environment.GetEnvironmentVariable("HNMO_WINDOW_PICTURES");
+        if (!string.IsNullOrEmpty(folder))
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var page = window.GetVisualDescendants().OfType<ScrollViewer>().First(v => v.IsEffectivelyVisible && v.Content is StackPanel);
+            window.Height = Math.Max(560, window.Height + page.Extent.Height - page.Viewport.Height);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame();
+        Assert.That(frame, Is.Not.Null);
+        if (!string.IsNullOrEmpty(folder))
+        {
+            frame!.Save(Path.Combine(folder, name + ".png"), new PngBitmapEncoderOptions());
+        }
+    }
+
+    private Task RunAsync(string language, Func<FakeHnmo, HostSession, HostWindow, Task> test) => this._session.Dispatch(
+        async () =>
+        {
+            HostSession.MissingLimit = TimeSpan.FromSeconds(20);
+            using var hnmo = new FakeHnmo(language);
+            using var session = new HostSession(hnmo.Root, TraySettings.Load(hnmo.Root), () => { });
+            var window = new HostWindow(session);
+            session.Attach(window);
+            window.Show();
+            await test(hnmo, session, window);
+            session.Leave();
+            window.Close();
+            return true;
+        },
+        CancellationToken.None);
+
+    private sealed class TestApp : Application
+    {
+        public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure(() => new HostWindowApp(string.Empty, null)).UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+    }
+}
