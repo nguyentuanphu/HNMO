@@ -534,6 +534,39 @@ internal class MonsterTests
         Assert.That(monster.Position, Is.EqualTo(new Point((byte)expected, 10)));
     }
 
+    /// <summary>A monster which appeared in a safezone also wanders there.</summary>
+    [Test]
+    public async Task WandersInSafezoneAsync()
+    {
+        for (var i = 0; i < 256 * 256; i++)
+        {
+            this._terrain[HeaderLength + i] = 1;
+        }
+
+        var monster = await this.SpawnAsync(this.CreateMap(), x => x.MoveRange = 3).ConfigureAwait(false);
+        var places = new HashSet<Point>();
+        for (var i = 0; i < 20; i++)
+        {
+            await this.PassAsync(600, 5).ConfigureAwait(false);
+            places.Add(monster.Position);
+        }
+
+        Assert.That(places, Has.Count.GreaterThan(2));
+    }
+
+    /// <summary>Others are told once about a walk, not about each step.</summary>
+    [Test]
+    public async Task WalkIsShownOnceAsync()
+    {
+        var map = this.CreateMap();
+        var observer = await AddAsync(map, new TestTarget(14, 14)).ConfigureAwait(false);
+        var monster = await this.SpawnAsync(map, x => x.ViewRange = 0).ConfigureAwait(false);
+        await monster.WalkToAsync(new Point(12, 10), new[] { Step(10, 11), Step(11, 12) }).ConfigureAwait(false);
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(monster.Position, Is.EqualTo(new Point(12, 10)));
+        Assert.That(observer.Log, Is.EqualTo(new[] { "Walk 11/10" }));
+    }
+
     /// <summary>Impossible configured times don't end the acting.</summary>
     /// <param name="milliseconds">The time.</param>
     [TestCase(-1)]
