@@ -15,8 +15,8 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>Moves a player, and compares what the client says with what the server knows.</summary>
 /// <remarks>
-/// The gate is held while a move is decided, so that no warp comes in between. A step of the walk doesn't take it: whoever
-/// holds the gate ends the walk first.
+/// The gate is held while a move is decided, so that no warp comes in between, but not while it's shown. A step of the walk
+/// doesn't take it: whoever moves the player ends the walk first.
 /// </remarks>
 internal sealed class PlayerMovement : IWalkerSubject, IDisposable
 {
@@ -61,12 +61,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     {
         if (this._player.CurrentMap is not { } map)
         {
-            Volatile.Write(ref this._clientIsElsewhere, 1);
-            if (this._player.CurrentMap is not null)
-            {
-                await this.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
-            }
-
+            await this.RememberElsewhereAsync().ConfigureAwait(false);
             return;
         }
 
@@ -77,7 +72,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         }
 
         // Unconfirmed: what a plug-in refuses is answered in the same way as a blocked first step.
-        if (steps.IsEmpty || !await this.IsAllowedAsync(target, steps).ConfigureAwait(false) || WalkRules.CutAtObstacle(map.Terrain, steps) is not { IsEmpty: false } free)
+        if (steps.IsEmpty || steps.Length > Walker.MaximumSteps || !await this.IsAllowedAsync(target, steps).ConfigureAwait(false) || WalkRules.CutAtObstacle(map.Terrain, steps) is not { IsEmpty: false } free)
         {
             await this.RejectAsync().ConfigureAwait(false);
             return;
@@ -90,37 +85,45 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
 
         WalkTicket ticket = default;
         WalkingStep? charged = null;
-        ValueTask<bool>? shown = null;
+        AreaChange? shown = null;
+        var isMapChanged = false;
         lock (this._gate)
         {
-            if (this._player.CurrentMap != map)
-            {
-                return;
-            }
-
+            isMapChanged = this._player.CurrentMap != map;
             var client = free.Span[0].From;
             var isOnWalk = this.IsWalking && this._walker.IsPointOfWalk(client);
-            var largestOffset = StepDelays.GetWalkStartOffset(isOnWalk ? this.GetLagOffset() : null);
-            this.Halt();
-            if (WalkRules.CanStartAt(map.Terrain, this._player.Position, client, largestOffset))
-            {
-                charged = this.Correct(client);
-                this._player.Position = client;
-                ticket = this._walker.Prepare(target, free);
 
-                // Unconfirmed: the others are told once, at the start. The client already shows its own walk.
-                shown = map.UpdatePositionAsync(this._player, MoveNotice.OnlyOthers);
+            // Unconfirmed: the largest offset is a setting, which is always the default here.
+            var largestOffset = StepDelays.GetWalkStartOffset(isOnWalk ? this.GetLagOffset() : null);
+            if (!isMapChanged)
+            {
+                this.Halt();
+                if (WalkRules.CanStartAt(map.Terrain, this._player.Position, client, largestOffset))
+                {
+                    charged = this.Correct(client);
+                    this._player.Position = client;
+                    ticket = this._walker.Prepare(target, free);
+
+                    // Unconfirmed: the others are told once, at the start. The client already shows its own walk.
+                    shown = map.QueueMove(this._player, null, MoveType.Walk, MoveNotice.OnlyOthers);
+                }
             }
         }
 
-        if (shown is not { } showing)
+        if (isMapChanged)
+        {
+            await this.RememberElsewhereAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (shown is null)
         {
             await this.RejectAsync().ConfigureAwait(false);
             return;
         }
 
         this.Charge(charged);
-        await showing.ConfigureAwait(false);
+        await GameMap.ShowAsync(shown).ConfigureAwait(false);
         this._walker.Start(ticket);
     }
 
@@ -130,7 +133,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     public async ValueTask StopWalkAtAsync(Point stopPoint)
     {
         WalkingStep? charged = null;
-        ValueTask<bool> shown;
+        AreaChange? shown;
         lock (this._gate)
         {
             if (this._player.CurrentMap is not { } map)
@@ -154,10 +157,10 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
             {
                 case StopVerdict.TakeOver:
                     charged = this.Correct(stopPoint);
-                    shown = map.MoveAsync(this._player, stopPoint, MoveType.Instant, MoveNotice.OnlyOthers);
+                    shown = map.QueueMove(this._player, stopPoint, MoveType.Instant, MoveNotice.OnlyOthers);
                     break;
                 case StopVerdict.CorrectClient:
-                    shown = map.MoveAsync(this._player, this._player.Position, MoveType.Instant);
+                    shown = map.QueueMove(this._player, null, MoveType.Instant, MoveNotice.Everybody);
                     break;
                 default:
                     return;
@@ -165,7 +168,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         }
 
         this.Charge(charged);
-        await shown.ConfigureAwait(false);
+        await GameMap.ShowAsync(shown).ConfigureAwait(false);
     }
 
     /// <summary>Puts the player to another place of the map.</summary>
@@ -173,7 +176,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     /// <returns>The task.</returns>
     public async ValueTask MoveAsync(Point target)
     {
-        ValueTask<bool> shown;
+        AreaChange? shown;
         lock (this._gate)
         {
             if (this._player.CurrentMap is not { } map)
@@ -183,16 +186,17 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
 
             this.Halt();
             this._corrections.Reset();
-            shown = map.MoveAsync(this._player, target, MoveType.Instant);
+            shown = map.QueueMove(this._player, target, MoveType.Instant, MoveNotice.Everybody);
         }
 
-        await shown.ConfigureAwait(false);
+        await GameMap.ShowAsync(shown).ConfigureAwait(false);
     }
 
     /// <summary>Puts the player to another place, because the client asks for it.</summary>
     /// <param name="target">The place.</param>
     /// <returns>The task.</returns>
-    public ValueTask MoveByClientRequestAsync(Point target) => this.CanMove ? this.MoveAsync(target) : this.HoldAsync();
+    public ValueTask MoveByClientRequestAsync(Point target)
+        => this._player.CurrentMap is null ? default : this.CanMove ? this.MoveAsync(target) : this.HoldAsync();
 
     /// <summary>Ends the walk for a change of the map. The caller holds the gate.</summary>
     public void Leave()
@@ -272,8 +276,19 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     {
         if (step is { } charged)
         {
+            // Missing: the spec names a time of the last change of the position here, but nothing which uses it.
             var delay = this.GetStepDelay(charged.From, null);
             this._player.GameContext.PlugInManager.GetPlugInPoint<IWalkStepPlugIn>()?.WalkStepPerformed(this._player, charged, delay);
+        }
+    }
+
+    /// <summary>The client walked where the player isn't any more. It's put back when it's on the new map.</summary>
+    private async ValueTask RememberElsewhereAsync()
+    {
+        Volatile.Write(ref this._clientIsElsewhere, 1);
+        if (this._player.CurrentMap is not null)
+        {
+            await this.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
         }
     }
 

@@ -83,7 +83,12 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
     public AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice)
         => this.Step(obj, moveType, notice, () =>
         {
-            obj.Position = target ?? obj.Position;
+            // Without a target nothing is written, because a walk changes the position without this lock.
+            if (target is { } position)
+            {
+                obj.Position = position;
+            }
+
             return true;
         });
 

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 /// Lets the changes of a player's stored data and the saves follow each other.
 /// </summary>
 /// <remarks>
-/// Work can contain further work of the same player. Never wait here for another player's turn, unless everybody who needs
+/// Work can contain further work of the same player. If it doesn't wait for it, the turn only ends when both have ended. Never wait here for another player's turn, unless everybody who needs
 /// both turns takes them in the same order.
 /// </remarks>
 /// <param name="context">The context of the player's data.</param>
@@ -28,6 +28,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
     /// <summary>Gets a value indicating whether nothing is saved any more.</summary>
     public bool SavesDisabled => Volatile.Read(ref this._isBlocked) != 0;
+
+    /// <summary>Gets a value indicating whether the caller is a part of the work which runs now.</summary>
+    internal bool IsInside => this._surroundingWork.Value is { IsRunning: true };
 
     /// <summary>Does some work while no other work and no save runs.</summary>
     /// <param name="work">The work.</param>
@@ -47,25 +50,22 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <returns>The result.</returns>
     public async ValueTask<T> RunExclusiveAsync<T>(Func<ValueTask<T>> work)
     {
-        if (this._surroundingWork.Value is { IsRunning: true })
+        if (this._surroundingWork.Value is not { } mark || !mark.TryJoin())
         {
-            return await work().ConfigureAwait(false);
+            await this._turn.WaitAsync().ConfigureAwait(false);
+
+            // A task which is started by the work gets this mark too. When the work has ended, it doesn't count any more.
+            mark = new(this._turn);
+            this._surroundingWork.Value = mark;
         }
 
-        await this._turn.WaitAsync().ConfigureAwait(false);
-
-        // A task which is started by the work gets this mark too. When the work has ended, it doesn't count any more.
-        var mark = new Work { IsRunning = true };
-        this._surroundingWork.Value = mark;
         try
         {
             return await work().ConfigureAwait(false);
         }
         finally
         {
-            mark.IsRunning = false;
-            this._surroundingWork.Value = null;
-            this._turn.Release();
+            mark.Leave();
         }
     }
 
@@ -83,7 +83,17 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             try
             {
                 this.Saving?.Invoke();
-                return await context.SaveChangesAsync().ConfigureAwait(false);
+                if (await context.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    return true;
+                }
+
+                if (!this.SavesDisabled)
+                {
+                    logger.LogError("The progress of a player wasn't saved.");
+                }
+
+                return false;
             }
 #pragma warning disable CA1031 // The player goes on, and the next save can succeed.
             catch (Exception ex)
@@ -107,14 +117,48 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <inheritdoc />
     public void Dispose() => this._turn.Dispose();
 
-    private sealed class Work
+    /// <summary>One turn. It ends with the last work which runs in it.</summary>
+    private sealed class Work(SemaphoreSlim turn)
     {
-        private volatile bool _isRunning;
+        private readonly Lock _lock = new();
+        private int _running = 1;
 
         public bool IsRunning
         {
-            get => this._isRunning;
-            set => this._isRunning = value;
+            get
+            {
+                lock (this._lock)
+                {
+                    return this._running > 0;
+                }
+            }
+        }
+
+        public bool TryJoin()
+        {
+            lock (this._lock)
+            {
+                if (this._running == 0)
+                {
+                    return false;
+                }
+
+                this._running++;
+                return true;
+            }
+        }
+
+        public void Leave()
+        {
+            lock (this._lock)
+            {
+                if (--this._running > 0)
+                {
+                    return;
+                }
+            }
+
+            turn.Release();
         }
     }
 }

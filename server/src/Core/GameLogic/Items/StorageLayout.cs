@@ -18,6 +18,9 @@ public sealed record StorageLayout(int FirstSlot, int SlotCount, int SingleSlotC
     /// <summary>The highest number of inventory extensions.</summary>
     public const int MaximumInventoryExtensions = 4;
 
+    /// <summary>The number of a stored item which has no place. No layout has this slot.</summary>
+    public const byte NoSlot = byte.MaxValue;
+
     private const int ExtensionSlotCount = 32;
 
     /// <summary>Gets the layout of the worn items and the main bag.</summary>

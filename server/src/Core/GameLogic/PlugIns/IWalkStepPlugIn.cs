@@ -9,7 +9,7 @@ using HNMO.Core.PlugIns;
 
 /// <summary>Is called for the steps of the players.</summary>
 /// <remarks>Unconfirmed: the parameters, the id and the texts of the plug-in point.</remarks>
-[Guid("6C3E0C0F-6E0C-4C8B-8E0B-52B0E9E2F7A1")]
+[Guid("E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61")]
 [PlugInPoint("Walk step", "Is called when a player has taken a step.")]
 public interface IWalkStepPlugIn
 {

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Items;
 
+using System.Threading;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Tests.Bridge;
@@ -239,6 +240,152 @@ internal class StorageTests
         Assert.That(await backup.RestoreAsync().ConfigureAwait(false), Is.False);
         Assert.That(this._stored.Items, Is.EquivalentTo(new[] { item, other }));
         Assert.That((item.ItemSlot, other.ItemSlot), Is.EqualTo(((byte)12, otherSlot)));
+    }
+
+    /// <summary>A listener which fails doesn't cost an item, and the others are told anyway.</summary>
+    [Test]
+    public void BackupWithAFailingListener()
+    {
+        var items = new[] { this.Stored(2), this.Stored(3), this.Stored(20) };
+        var inventory = new InventoryStorage(this._stored, 0);
+        var backup = new BackupItemStorage(inventory);
+        var told = 0;
+        inventory.EquippedItemsChanged += (_, _) =>
+        {
+            told++;
+            throw new InvalidOperationException();
+        };
+        Assert.That(async () => await backup.RestoreAsync().ConfigureAwait(false), Throws.InstanceOf<AggregateException>());
+        Assert.That((told, this._stored.Items.Count, inventory.Items.Count), Is.EqualTo((4, 3, 3)));
+        Assert.That(items.Select(x => x.ItemSlot), Is.EqualTo(new byte[] { 2, 3, 20 }));
+    }
+
+    /// <summary>An item which went to another part of the same list isn't stored twice.</summary>
+    [Test]
+    public async Task BackupOfASoldItemAsync()
+    {
+        var item = this.Stored(12);
+        var inventory = new InventoryStorage(this._stored, 0);
+        var backup = new BackupItemStorage(inventory);
+        await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+        await new ShopStorage(this._stored).AddItemAsync(204, item).ConfigureAwait(false);
+        await backup.RestoreAsync().ConfigureAwait(false);
+        Assert.That((this._stored.Items.Single(), item.ItemSlot), Is.EqualTo((item, (byte)12)));
+    }
+
+    /// <summary>What was stored in both hands comes back, even if it couldn't be put there now.</summary>
+    [Test]
+    public async Task BackupOfBothHandsAsync()
+    {
+        var (twoHanded, shield) = (Item(2, 1, 0), Item(1, 1, 1));
+        shield.Definition!.Group = 6;
+        shield.ItemSlot = 1;
+        this._stored.Items.Add(twoHanded);
+        this._stored.Items.Add(shield);
+        var inventory = new InventoryStorage(this._stored, 0);
+        Assert.That(await new BackupItemStorage(inventory).RestoreAsync().ConfigureAwait(false), Is.True);
+        Assert.That(inventory.EquippedItems, Is.EqualTo(new[] { twoHanded, shield }));
+    }
+
+    /// <summary>Nobody can change the money or take a place in the middle of a restore.</summary>
+    [Test]
+    public async Task BackupAtTheSameTimeAsync()
+    {
+        var item = this.Stored(12);
+        this._stored.Money = 1000;
+        var inventory = new InventoryStorage(this._stored, 0);
+        var backup = new BackupItemStorage(inventory);
+        using var ended = new CancellationTokenSource();
+        var others = Task.Run(async () =>
+        {
+            while (!ended.IsCancellationRequested)
+            {
+                inventory.TryAddMoney(1);
+                var other = Item();
+                if (await inventory.AddItemAsync(12, other).ConfigureAwait(false))
+                {
+                    await inventory.RemoveItemAsync(other).ConfigureAwait(false);
+                }
+            }
+        });
+        for (var i = 0; i < 100_000; i++)
+        {
+            this._stored.Money = 1_000_000_000;
+            await backup.RestoreAsync().ConfigureAwait(false);
+            if (this._stored.Money > 500_000_000 || item.ItemSlot != 12)
+            {
+                break;
+            }
+        }
+
+        await ended.CancelAsync().ConfigureAwait(false);
+        await others.ConfigureAwait(false);
+        Assert.That((this._stored.Money < 500_000_000, item.ItemSlot), Is.EqualTo((true, (byte)12)));
+    }
+
+    /// <summary>Two storages can take everything from each other at the same time.</summary>
+    [Test]
+    public async Task TakeFromEachOtherAsync()
+    {
+        var first = new Storage(StorageLayout.Temporary, this._stored);
+        var second = new Storage(StorageLayout.Temporary, new TemporaryItemStorage());
+        await first.AddItemAsync(Item()).ConfigureAwait(false);
+        await second.AddItemAsync(Item()).ConfigureAwait(false);
+        await Task.WhenAll(new[] { (first, second), (second, first) }.Select(x => Task.Run(async () =>
+        {
+            for (var i = 0; i < 50_000; i++)
+            {
+                await x.Item1.TryTakeAllAsync(x.Item2).ConfigureAwait(false);
+            }
+        }))).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        Assert.That(first.Items.Count + second.Items.Count, Is.EqualTo(2));
+    }
+
+    /// <summary>Taking everything from itself changes nothing.</summary>
+    [Test]
+    public async Task TakeFromItselfAsync()
+    {
+        var item = this.Stored(5);
+        var storage = new Storage(StorageLayout.Vault, this._stored);
+        Assert.That(await storage.TryTakeAllAsync(storage).ConfigureAwait(false), Is.True);
+        Assert.That((storage.Items.Single(), item.ItemSlot), Is.EqualTo((item, (byte)5)));
+    }
+
+    /// <summary>There are at most four extensions of the bag, and never less than none.</summary>
+    /// <param name="count">The stored number.</param>
+    /// <param name="slots">The free slots.</param>
+    [TestCase(-1, 64)]
+    [TestCase(9, 192)]
+    public void ExtensionCount(int count, int slots)
+        => Assert.That(new InventoryStorage(this._stored, count).FreeSlots, Has.Count.EqualTo(slots));
+
+    /// <summary>A listener learns whether an item was put on or taken off.</summary>
+    [Test]
+    public async Task PutOnAndTakenOffAsync()
+    {
+        var inventory = new InventoryStorage(this._stored, 0);
+        var changes = new List<bool>();
+        inventory.EquippedItemsChanged += (_, e) => changes.Add(e.IsEquipped);
+        var item = Item(1, 1, 2);
+        await inventory.AddItemAsync(2, item).ConfigureAwait(false);
+        await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+        Assert.That(changes, Is.EqualTo(new[] { true, false }));
+    }
+
+    /// <summary>When many change the money at once, nothing gets lost.</summary>
+    [Test]
+    public async Task MoneyAtOnceAsync()
+    {
+        var storage = new Storage(StorageLayout.Vault, this._stored);
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            for (var i = 0; i < 50_000; i++)
+            {
+                storage.TryAddMoney(2);
+                storage.TryRemoveMoney(1);
+            }
+        }))).ConfigureAwait(false);
+        Assert.That(this._stored.Money, Is.EqualTo(200_000));
     }
 
     /// <summary>When many take and put at once, no item gets lost or doubled.</summary>

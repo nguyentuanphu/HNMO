@@ -15,6 +15,8 @@ using Model = HNMO.Persistence.BasicModel;
 [TestFixture]
 internal class PlayerTests
 {
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
     private PlayerWorld _world = null!;
 
     /// <summary>Makes a new world.</summary>
@@ -405,6 +407,241 @@ internal class PlayerTests
         Assert.That(character.Inventory!.Items.Count(x => x == item), Is.EqualTo(1));
         Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(isFull ? 1 : 0));
     }
+
+    /// <summary>Whoever loses the connection while a packet brings the character to the world doesn't stay there.</summary>
+    [Test]
+    public async Task LosesTheConnectionWhileEnteringAsync()
+    {
+        var (player, views) = await this._world.LogInAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        views.OnStats = () => new(goOn.Task);
+        var entering = player.HandlePacketExclusiveAsync(async () => await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false)).AsTask();
+        var leaving = player.DisconnectAsync().AsTask();
+        goOn.SetResult();
+        await Task.WhenAll(entering, leaving).WaitAsync(Patience).ConfigureAwait(false);
+        ExpectGone(player);
+    }
+
+    /// <summary>Whoever is leaving can't go to another map any more, and not arrive there.</summary>
+    /// <param name="warpsBefore">Whether the warp has begun before.</param>
+    [Test]
+    public async Task WarpsWhileLeavingAsync([Values] bool warpsBefore)
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var gate = PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20);
+        if (warpsBefore)
+        {
+            await player.WarpToAsync(gate).ConfigureAwait(false);
+        }
+
+        var goOn = new TaskCompletionSource();
+        var turn = player.RunPersistenceExclusiveAsync(() => new ValueTask(goOn.Task)).AsTask();
+        var leaving = player.RemoveFromGameAsync().AsTask();
+        Assert.That(await player.WarpToAsync(gate).ConfigureAwait(false), Is.False);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        goOn.SetResult();
+        await Task.WhenAll(turn, leaving).WaitAsync(Patience).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        ExpectGone(player);
+    }
+
+    /// <summary>A packet which waits for its turn while the player leaves can't put an item aside or give money after the last save.</summary>
+    [Test]
+    public async Task PacketWhileLeavingAsync()
+    {
+        var character = this._world.Character();
+        var item = NewItem(20);
+        character.Inventory!.Items.Add(item);
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        var turn = player.RunPersistenceExclusiveAsync(() => new ValueTask(goOn.Task)).AsTask();
+        var leaving = player.RemoveFromGameAsync().AsTask();
+        var hasMoney = true;
+        var packet = player.HandlePacketExclusiveAsync(async () =>
+        {
+            hasMoney = player.TryAddMoney(5);
+            if (player.Inventory is { } inventory && await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+            {
+                await player.TemporaryStorage!.AddItemAsync(0, item).ConfigureAwait(false);
+            }
+        }).AsTask();
+        goOn.SetResult();
+        await Task.WhenAll(turn, leaving, packet).WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That((character.Inventory.Items.Single(), item.ItemSlot, hasMoney, character.Inventory.Money), Is.EqualTo((item, (byte)20, false, 0)));
+    }
+
+    /// <summary>All money which was really given before the character left is saved.</summary>
+    [Test]
+    public async Task MoneyWhileLeavingAsync()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var character = this._world.Character();
+            var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+            var saved = -1;
+            player.PlayerDisconnected += _ =>
+            {
+                saved = character.Inventory!.Money;
+                return default;
+            };
+            var giving = Task.Run(() => Enumerable.Range(0, 500).Count(_ => player.TryAddMoney(1)));
+            await player.DisconnectAsync().ConfigureAwait(false);
+            Assert.That(await giving.ConfigureAwait(false), Is.EqualTo(saved));
+        }
+    }
+
+    /// <summary>A plug-in which fails when the state changes doesn't keep the player in the world.</summary>
+    [Test]
+    public async Task FailingStateWhileLeavingAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var closed = 0;
+        player.PlayerState.StateChanging += (_, _) => throw new InvalidOperationException();
+        player.PlayerDisconnected += _ =>
+        {
+            closed++;
+            throw new InvalidOperationException();
+        };
+        await player.DisconnectAsync().ConfigureAwait(false);
+        await player.DisconnectAsync().ConfigureAwait(false);
+        ExpectGone(player);
+        Assert.That((closed, this._world.Logger.Errors.Count), Is.EqualTo((1, 2)));
+    }
+
+    /// <summary>A plug-in which refuses the world, or fails, doesn't keep the character selected.</summary>
+    /// <param name="fails">Whether it fails.</param>
+    [Test]
+    public async Task RefusedStateWhileEnteringAsync([Values] bool fails)
+    {
+        var (player, _) = await this._world.LogInAsync().ConfigureAwait(false);
+        var isRefused = true;
+        player.PlayerState.StateChanging += (_, e) =>
+        {
+            e.Cancel = isRefused;
+            if (fails && isRefused)
+            {
+                throw new InvalidOperationException();
+            }
+        };
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.False);
+        Assert.That(player.SelectedCharacter, Is.Null);
+        isRefused = false;
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>A plug-in of a map which fails doesn't stop the way to another map.</summary>
+    [Test]
+    public async Task FailingMapPlugInsAsync()
+    {
+        var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
+        this._world.FirstMap.ObjectRemoved += _ => throw new InvalidOperationException();
+        this._world.SecondMap.ObjectAdded += _ => throw new InvalidOperationException();
+        Assert.That(await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false), Is.True);
+        Assert.That(views.TakeLog(), Does.Contain("map"));
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.PlayerState.CurrentState), Is.EqualTo((this._world.SecondMap, PlayerState.EnteredWorld)));
+    }
+
+    /// <summary>A plug-in can send a player away as soon as it arrives.</summary>
+    [Test]
+    public async Task SentAwayOnArrivalAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        this._world.SecondMap.ObjectAdded += async _ => await player.WarpToAsync(PlayerWorld.Gate(this._world.FirstMap, 30, 30, 30, 30)).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.PlayerState.CurrentState), Is.EqualTo(((GameMap?)null, PlayerState.ChangingMap)));
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.PlayerState.CurrentState), Is.EqualTo((this._world.FirstMap, PlayerState.EnteredWorld)));
+    }
+
+    /// <summary>A plug-in which moves one player while another one leaves the map doesn't block both.</summary>
+    [Test]
+    public async Task PlugInMovesTheOtherAsync()
+    {
+        var (first, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var (second, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        using var both = new Barrier(2);
+        this._world.FirstMap.ObjectRemoved += e =>
+        {
+            both.SignalAndWait(Patience);
+            return (e.Item == first ? second : first).MoveAsync(new(30, 30));
+        };
+        var gate = PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20);
+        var warps = new[] { first, second }.Select(x => Task.Run(() => x.WarpToAsync(gate).AsTask()));
+        Assert.That(await Task.WhenAll(warps).WaitAsync(Patience).ConfigureAwait(false), Is.All.True);
+    }
+
+    /// <summary>Whoever disposes the player waits for a disconnect which is still saving.</summary>
+    [Test]
+    public async Task DisposesAfterTheSaveAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        var turn = player.RunPersistenceExclusiveAsync(() => new ValueTask(goOn.Task)).AsTask();
+        var leaving = player.RemoveFromGameAsync().AsTask();
+        var disposing = player.DisposeAsync().AsTask();
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(disposing.IsCompleted, Is.False);
+        goOn.SetResult();
+        await Task.WhenAll(turn, leaving, disposing).WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(this._world.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>A plug-in can disconnect a player who is already leaving, without waiting for itself.</summary>
+    [Test]
+    public async Task DisconnectsInsideOfLeavingAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        this._world.FirstMap.ObjectRemoved += _ => player.DisconnectAsync();
+        await player.RemoveFromGameAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
+        await player.DisposeAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
+        ExpectGone(player);
+    }
+
+    /// <summary>A client which doesn't answer can't stop a disconnect without a save.</summary>
+    [Test]
+    public async Task DisconnectsWithoutAnAnswerAsync()
+    {
+        var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        views.OnMessage = () => new(goOn.Task);
+        await player.DisconnectWithoutSaveAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
+        ExpectGone(player);
+        goOn.SetResult();
+    }
+
+    /// <summary>An item without a place isn't worn the next time, whatever its number was before.</summary>
+    [Test]
+    public async Task ItemWithoutPlaceIsNotWornAsync()
+    {
+        var character = this._world.Character();
+        for (byte slot = 12; slot < 76; slot++)
+        {
+            character.Inventory!.Items.Add(NewItem(slot));
+        }
+
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        await player.TemporaryStorage!.AddItemAsync(3, NewItem(0)).ConfigureAwait(false);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        var (again, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        Assert.That((again.Inventory!.EquippedItems.Count, character.Inventory!.Items.Count), Is.EqualTo((0, 65)));
+    }
+
+    /// <summary>A warp closes the vault, and what the bag was like before a dialog doesn't come back later.</summary>
+    [Test]
+    public async Task WarpClosesTheDialogAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
+        player.OpenVault();
+        player.BackupInventory = new(player.Inventory!);
+        await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        Assert.That((player.Vault, player.BackupInventory), Is.EqualTo(((IStorage?)null, (BackupItemStorage?)null)));
+    }
+
+    private static void ExpectGone(Player player)
+        => Assert.That((player.CurrentMap, player.Id, player.SelectedCharacter), Is.EqualTo(((GameMap?)null, (ushort)0, (Character?)null)));
 
     private static Model.Item NewItem(byte slot)
     {

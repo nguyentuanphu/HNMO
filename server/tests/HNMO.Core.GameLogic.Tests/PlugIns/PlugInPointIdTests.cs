@@ -1,0 +1,34 @@
+// <copyright file="PlugInPointIdTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.PlugIns;
+
+using HNMO.Core.PlugIns;
+using HNMO.GameLogic.PlugIns;
+
+/// <summary>Tests the fixed ids of the plug-in points. Stored settings refer to them.</summary>
+[TestFixture]
+internal class PlugInPointIdTests
+{
+    private static readonly Dictionary<Type, string> Ids = new()
+    {
+        [typeof(IMovementStateResetPlugIn)] = "B8ED165D-4A63-4D24-864B-738673D82A95",
+        [typeof(IWalkRequestValidationPlugIn)] = "90D91C0D-5E7D-4908-A9C6-D18A4C4EEA04",
+        [typeof(IAttackableGotHitPlugIn)] = "4FD59298-0424-4F93-83E5-290C8E7EB5E5",
+        [typeof(IAttackableGotKilledPlugIn)] = "89CC1180-8FB4-4194-B895-D1F8D88124F9",
+        [typeof(ICharacterLevelUpPlugIn)] = "049D9A94-504B-4BED-9DC9-13793F8AC7E4",
+        [typeof(ICharacterMasterLevelUpPlugIn)] = "4F63B5A9-2E4E-4F0F-8A6B-19B7A9E1D4C3",
+        [typeof(IExperienceCalculationPlugIn)] = "35B0F1F6-EE79-4C0E-9C5C-6A9E0F8DCB70",
+        [typeof(IPlayerGainedExperiencePlugIn)] = "D5A0F2F1-3C1E-4E60-9E8B-59A6EF8A0C21",
+        [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
+    };
+
+    /// <summary>Every plug-in point has its id.</summary>
+    [Test]
+    public void Ids_AreFixed()
+    {
+        var points = typeof(IWalkStepPlugIn).Assembly.GetTypes().Where(x => x.IsDefined(typeof(PlugInPointAttribute), false));
+        Assert.That(points.ToDictionary(x => x, x => x.GUID), Is.EquivalentTo(Ids.ToDictionary(x => x.Key, x => Guid.Parse(x.Value))));
+    }
+}

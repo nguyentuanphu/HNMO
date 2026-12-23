@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Players;
 
+using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Tests.Map;
 using HNMO.Persistence;
@@ -88,6 +89,38 @@ internal class PlayerPersistenceTests
         Assert.That(hasRun, Is.True);
     }
 
+    /// <summary>Others wait for work which was started inside and runs on when the outer work has ended.</summary>
+    [Test]
+    public async Task OutlivesTheOuterWorkAsync()
+    {
+        var goOn = new TaskCompletionSource();
+        Task? started = null;
+        await this._persistence.RunExclusiveAsync(() =>
+        {
+            started = this._persistence.RunExclusiveAsync(() => new ValueTask(goOn.Task)).AsTask();
+            return default;
+        }).ConfigureAwait(false);
+        var other = this._persistence.SaveAsync().AsTask();
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(other.IsCompleted, Is.False);
+        goOn.SetResult();
+        await started!.ConfigureAwait(false);
+        Assert.That(await other.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>The result says whether the data was really saved. What wasn't is logged.</summary>
+    /// <param name="isSaved">Whether the data can be saved.</param>
+    [Test]
+    public async Task ResultAsync([Values] bool isSaved)
+    {
+        var context = DispatchProxy.Create<IPlayerContext, SavingContext>();
+        ((SavingContext)(object)context).IsSaved = isSaved;
+        using var persistence = new PlayerPersistence(context, this._logger);
+        Assert.That(await persistence.SaveAsync().ConfigureAwait(false), Is.EqualTo(isSaved));
+        Assert.That(((SavingContext)(object)context).Saves, Is.EqualTo(1));
+        Assert.That(this._logger.Errors, Has.Count.EqualTo(isSaved ? 0 : 1));
+    }
+
     /// <summary>After an error, the next one can work.</summary>
     [Test]
     public async Task AfterAnErrorAsync()
@@ -113,5 +146,24 @@ internal class PlayerPersistenceTests
         this._persistence.Saving += () => throw new InvalidOperationException();
         Assert.That(await this._persistence.SaveAsync().ConfigureAwait(false), Is.False);
         Assert.That(this._logger.Errors.Single(), Is.TypeOf<InvalidOperationException>());
+    }
+
+    /// <summary>A context which only counts the saves.</summary>
+    internal class SavingContext : DispatchProxy
+    {
+        public bool IsSaved { get; set; }
+
+        public int Saves { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name != nameof(IPlayerContext.SaveChangesAsync))
+            {
+                return null;
+            }
+
+            this.Saves++;
+            return new ValueTask<bool>(this.IsSaved);
+        }
     }
 }

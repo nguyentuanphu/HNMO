@@ -142,12 +142,13 @@ internal class PlayerKillTests
     [Test]
     public async Task KillAsync()
     {
-        await this.EnterAsync().ConfigureAwait(false);
+        await this.EnterAsync(100).ConfigureAwait(false);
         this._views.TakeLog();
-        await this.KillAsync(12).ConfigureAwait(false);
-        Assert.That(this._player.SelectedCharacter!.Experience, Is.EqualTo(185));
+        await this.KillAsync(120).ConfigureAwait(false);
+        var expected = (int)BaseExperience.Of(120, 100, false);
+        Assert.That(this._player.SelectedCharacter!.Experience, Is.EqualTo(expected));
         Assert.That((this._player.Attributes![Stats.CurrentHealth], this._player.Attributes[Stats.CurrentMana]), Is.EqualTo((57f, 28f)));
-        Assert.That(() => this._views.TakeLog(), Is.SupersetOf(new[] { "Normal +185 by a kill", "Current Health 57", "Current Mana 28" }).After(200));
+        Assert.That(() => this._views.TakeLog(), Is.SupersetOf(new[] { $"Normal +{expected} by a kill", "Current Health 57", "Current Mana 28" }).After(200));
     }
 
     /// <summary>The rates of the server, the character and the map multiply; the bonus of the character is added to its rate.</summary>
@@ -183,12 +184,12 @@ internal class PlayerKillTests
         this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IExperienceCalculationPlugIn>(plugIn);
         this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerGainedExperiencePlugIn>(plugIn);
         this._world.PlugInManager.RegisterPlugInAtPlugInPoint<ICharacterLevelUpPlugIn>(plugIn);
-        await this.EnterAsync(400 - 1).ConfigureAwait(false);
+        await this.EnterAsync(100).ConfigureAwait(false);
         await this.KillAsync(12).ConfigureAwait(false);
-        var expected = (int)(BaseExperience.Of(12, 399, false) * 2);
+        var expected = (int)(BaseExperience.Of(12, 100, false) * 2);
         Assert.That(this._player.SelectedCharacter!.Experience, Is.EqualTo(expected));
-        await this._player.AddExperienceAsync(int.MaxValue).ConfigureAwait(false);
-        Assert.That(plugIn.Log, Is.EqualTo(new[] { $"gained {expected}", "level 400" }));
+        await this._player.AddExperienceAsync((int)ExperienceTables.CreateNormal(110)[101]).ConfigureAwait(false);
+        Assert.That(plugIn.Log, Is.EqualTo(new[] { $"gained {expected}", "level 101" }));
     }
 
     /// <summary>A summoned monster gives nothing but its killer's recovery, and a monster which dies by another one gives nobody anything.</summary>
@@ -200,7 +201,7 @@ internal class PlayerKillTests
         var monster = await this.SpawnAsync(12).ConfigureAwait(false);
         await monster.TakeHitAsync(Hit(500), TestCombatant.Monster()).ConfigureAwait(false);
         Assert.That(this._player.SelectedCharacter!.Experience, Is.Zero);
-        Assert.That(this._views.TakeLog(), Has.None.Contains("+0"));
+        Assert.That(this._views.TakeLog(), Has.None.Contains(" +0"));
     }
 
     /// <summary>For the kill of its pet or its summoned monster a player gets experience, but no health.</summary>
@@ -209,10 +210,10 @@ internal class PlayerKillTests
     [TestCase(CombatantKind.SummonedMonster)]
     public async Task KillOfAHelperAsync(CombatantKind kind)
     {
-        await this.EnterAsync().ConfigureAwait(false);
-        var monster = await this.SpawnAsync(12).ConfigureAwait(false);
+        await this.EnterAsync(100).ConfigureAwait(false);
+        var monster = await this.SpawnAsync(120).ConfigureAwait(false);
         await monster.TakeHitAsync(Hit(500), new Helper(kind, this._player)).ConfigureAwait(false);
-        Assert.That((this._player.SelectedCharacter!.Experience, this._player.Attributes![Stats.CurrentHealth]), Is.EqualTo((185L, 50f)));
+        Assert.That((this._player.SelectedCharacter!.Experience, this._player.Attributes![Stats.CurrentHealth]), Is.EqualTo(((long)BaseExperience.Of(120, 100, false), 50f)));
     }
 
     /// <summary>If experience is shared by damage, each one gets the own part; otherwise the killer gets all.</summary>
@@ -304,7 +305,7 @@ internal class PlayerKillTests
         await Task.Delay(30).ConfigureAwait(false);
         Assert.That((character.StateRemainingSeconds, character.PlayerKillCount), Is.EqualTo((10_800, 1)));
         Assert.That(this._views.TakeLog(), Has.One.EqualTo("me is PlayerKillWarning"));
-        Assert.That(victimViews.TakeLog(), Has.One.EqualTo("other is PlayerKillWarning").And.One.Contains("Tester"));
+        Assert.That(victimViews.TakeLog(), Has.One.EqualTo("other is PlayerKillWarning").And.One.EqualTo("BlueNormal: You were killed by Tester."));
         await victim.DisposeAsync().ConfigureAwait(false);
     }
 

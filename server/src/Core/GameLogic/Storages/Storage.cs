@@ -150,6 +150,7 @@ public class Storage : IStorage
         List<(Item Item, byte Slot)> taken;
         if (source == this)
         {
+            // Unconfirmed: the items could also move to the first free places. Nobody does this at the moment.
             return new(true);
         }
 
@@ -183,9 +184,7 @@ public class Storage : IStorage
         List<(Item Item, byte Slot)> removed;
         lock (this.ItemStorage)
         {
-            removed = [.. this._grid.FindItems(_ => true).Select(x => (x.Item, x.Item.ItemSlot))];
-            this._grid.Clear();
-            removed.ForEach(x => this.ItemStorage.Items.Remove(x.Item));
+            removed = this.TakeOut();
         }
 
         removed.ForEach(x => this.OnChanged(x.Slot, x.Item, false));
@@ -215,6 +214,57 @@ public class Storage : IStorage
         }
     }
 
+    /// <summary>Replaces all items and the money by what was there before.</summary>
+    /// <param name="items">The items with their slots and their durability.</param>
+    /// <param name="money">The money.</param>
+    /// <returns><c>true</c> if every item is back in its slot.</returns>
+    /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
+    internal bool Restore(IReadOnlyList<(Item Item, byte Slot, double Durability)> items, int money)
+    {
+        List<(Item Item, byte Slot)> removed;
+        var homeless = new List<Item>();
+        lock (this.ItemStorage)
+        {
+            removed = this.TakeOut();
+            this.ItemStorage.Money = money;
+            foreach (var (item, slot, durability) in items)
+            {
+                // It can be in another part of the same list now.
+                this.ItemStorage.Items.Remove(item);
+                this.ItemStorage.Items.Add(item);
+                item.Durability = durability;
+                item.ItemSlot = slot;
+
+                // Like when it's loaded, it isn't asked whether the item could be put there now.
+                if (!this.TryPlace(slot, item))
+                {
+                    homeless.Add(item);
+                }
+            }
+
+            foreach (var item in homeless)
+            {
+                // Without a place it stays stored, so that it isn't lost.
+                if (this.CheckInvSpace(item) is { } slot && this.TryPlace(slot, item))
+                {
+                    item.ItemSlot = slot;
+                }
+            }
+        }
+
+        var errors = new List<Exception>();
+        removed.ForEach(x => this.TellOfRestore(x.Item, x.Slot, false, errors));
+        foreach (var (item, slot, _) in items)
+        {
+            if (!homeless.Contains(item))
+            {
+                this.TellOfRestore(item, slot, true, errors);
+            }
+        }
+
+        return errors.Count == 0 ? homeless.Count == 0 : throw new AggregateException(errors);
+    }
+
     /// <summary>Determines whether an item may be put in a slot where it fits.</summary>
     /// <param name="slot">The slot.</param>
     /// <param name="item">The item.</param>
@@ -227,6 +277,28 @@ public class Storage : IStorage
     /// <param name="isAdded">If set to <c>true</c>, it was put in.</param>
     private protected virtual void OnChanged(byte slot, Item item, bool isAdded)
     {
+    }
+
+    private void TellOfRestore(Item item, byte slot, bool isAdded, List<Exception> errors)
+    {
+        try
+        {
+            this.OnChanged(slot, item, isAdded);
+        }
+#pragma warning disable CA1031 // The others have to be told too. The caller gets it at the end.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            errors.Add(exception);
+        }
+    }
+
+    private List<(Item Item, byte Slot)> TakeOut()
+    {
+        List<(Item Item, byte Slot)> result = [.. this._grid.FindItems(_ => true).Select(x => (x.Item, x.Item.ItemSlot))];
+        this._grid.Clear();
+        result.ForEach(x => this.ItemStorage.Items.Remove(x.Item));
+        return result;
     }
 
     private bool TryTake(Storage source, List<(Item Item, byte Slot)> items)

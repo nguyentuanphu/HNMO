@@ -32,6 +32,12 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     /// <summary>Gets or sets what happens when the client gets a hit.</summary>
     public Func<ValueTask>? OnHit { get; set; }
 
+    /// <summary>Gets or sets what happens when the client gets a message.</summary>
+    public Func<ValueTask>? OnMessage { get; set; }
+
+    /// <summary>Gets for each group of players who came whether they were new in the world.</summary>
+    public List<bool> Spawned { get; } = [];
+
     /// <summary>Returns the entries since the last call.</summary>
     /// <returns>The entries.</returns>
     public string[] TakeLog()
@@ -64,13 +70,20 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
 
     /// <inheritdoc />
     public ValueTask NewPlayersInScopeAsync(IEnumerable<Player> newObjects, bool isSpawned = true)
-        => this.Write(string.Join(",", newObjects.Select(this.NameOf).Order()) + " here");
+    {
+        this.Spawned.Add(isSpawned);
+        return this.Write(string.Join(",", newObjects.Select(this.NameOf).Order()) + " here");
+    }
 
     /// <inheritdoc />
     public ValueTask ObjectsOutOfScopeAsync(IEnumerable<IIdentifiable> objects) => this.Write($"{objects.Count()} gone");
 
     /// <inheritdoc />
-    public ValueTask ShowMessageAsync(string message, MessageType messageType) => this.Write($"{messageType}: {message}");
+    public async ValueTask ShowMessageAsync(string message, MessageType messageType)
+    {
+        await this.Write($"{messageType}: {message}").ConfigureAwait(false);
+        await (this.OnMessage?.Invoke() ?? default).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public async ValueTask UpdateCharacterStatsAsync()
