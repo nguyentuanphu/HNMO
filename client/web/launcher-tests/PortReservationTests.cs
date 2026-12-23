@@ -20,7 +20,7 @@ public class PortReservationTests
     public void ThePortsOfAllSeasonsAreHeld()
     {
         var ports = PortReservation.PortsOf(44406, 55432);
-        Assert.That(ports, Is.SupersetOf(new[] { 44406, 44506, 44606, 44706, 45901, 45906, 46001, 46106, 46201, 45980, 46080, 46180, 46280, 55432 }));
+        Assert.That(ports, Is.SupersetOf(new[] { 44405, 44406, 44506, 44606, 44706, 45901, 45906, 46001, 46106, 46201, 45980, 46080, 46180, 46280, 55432 }));
         Assert.That(PortReservation.InRange(ports, (45000, 46000)), Is.EquivalentTo(new[] { 45901, 45902, 45903, 45904, 45905, 45906, 45980 }));
     }
 

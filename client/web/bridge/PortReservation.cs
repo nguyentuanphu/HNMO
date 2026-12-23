@@ -117,7 +117,7 @@ internal sealed class PortReservation : IDisposable
     internal static IReadOnlyList<int> PortsOf(int connectPort, int databasePort)
     {
         // Another connect port than the normal one moves only itself: the game ports stand in the database.
-        int[] perSeason = [connectPort - 1, connectPort, .. Enumerable.Range(45901, 6), 45980];
+        int[] perSeason = [44405, connectPort - 1, connectPort, .. Enumerable.Range(45901, 6), 45980];
         string[] seasons = [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
         return [.. seasons.SelectMany(s => perSeason.Select(p => p + HnmoSeasonInstance.PortOffsetFor(s))).Append(databasePort).Where(p => p is > 0 and <= IPEndPoint.MaxPort).Distinct()];
     }
@@ -194,9 +194,10 @@ internal sealed class PortReservation : IDisposable
 
             foreach (var port in this._missing.ToList())
             {
-                var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                Socket? socket = null;
                 try
                 {
+                    socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
                     socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                     socket.Bind(new IPEndPoint(IPAddress.Any, port));
                     this._held.Add(port, socket);
@@ -204,7 +205,7 @@ internal sealed class PortReservation : IDisposable
                 }
                 catch (SocketException)
                 {
-                    socket.Dispose();
+                    socket?.Dispose();
                 }
             }
 
