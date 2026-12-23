@@ -19,6 +19,23 @@ using Microsoft.Extensions.Logging.Abstractions;
 [NonParallelizable]
 internal class ConfigurationNameResourcesTests
 {
+    /// <summary>
+    /// The keys which only existing databases use: a host may have changed one of the removed Gold Channel packages, so it
+    /// stays in the shop there, and its name has to stay translated.
+    /// </summary>
+    private static readonly string[] KeysOfFormerData =
+    [
+        "CashShopPackageNames/BlueGoldChannelPackage",
+        "CashShopPackageNames/BonusGPGoldChannelTicket30Day",
+        "CashShopPackageNames/BonusGPGoldChannelTicket7Day",
+        "CashShopPackageNames/BracketedGoldChannelTicket",
+        "CashShopPackageNames/GoldChannelTicket",
+        "CashShopPackageNames/PlatinumGoldChannelPackage",
+        "CashShopPackageNames/PremiumService",
+        "CashShopPackageNames/RareItemTicket11",
+        "CashShopPackageNames/RareItemTicket8",
+    ];
+
     private static readonly (string Name, ResourceManager ResourceManager)[] Sources =
     [
         (nameof(CharacterClassNames), CharacterClassNames.ResourceManager),
@@ -132,7 +149,7 @@ internal class ConfigurationNameResourcesTests
 
         var allSourceKeys = Sources.SelectMany(source => GetKeys(source.ResourceManager, CultureInfo.InvariantCulture)
             .Select(key => LocalizedStringResources.CreateSourceKey(source.Name, key)));
-        Assert.That(usedSourceKeys, Is.EquivalentTo(allSourceKeys));
+        Assert.That(usedSourceKeys, Is.EquivalentTo(allSourceKeys.Except(KeysOfFormerData)));
     }
 
     private static IReadOnlyList<string> GetKeys(ResourceManager resourceManager, CultureInfo culture)
