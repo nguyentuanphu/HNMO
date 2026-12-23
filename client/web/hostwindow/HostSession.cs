@@ -105,7 +105,7 @@ internal sealed class HostSession : IDisposable
         }
     }
 
-    /// <summary>Stops HNMO after it saved everybody. When it refuses, it keeps running and the reason is shown.</summary>
+    /// <summary>Stops HNMO after it saved everybody. When it doesn't end, or ends with a warning, the reason is shown.</summary>
     /// <returns>Whether HNMO is stopped.</returns>
     public async Task<bool> StopAsync()
     {
@@ -374,11 +374,7 @@ internal sealed class HostSession : IDisposable
         var answer = await this.Client.PostAsync("/api/control/shutdown", new { }).ConfigureAwait(true);
         var outcome = answer.Body is { } body ? TrayState.TryParseLastShutdownJson(body.GetRawText()) : null;
         bool stopped;
-        if (outcome is { Ok: false })
-        {
-            stopped = false;
-        }
-        else if (answer.StatusCode == 0)
+        if (answer.StatusCode == 0)
         {
             // Nobody answers: HNMO's own script stops what is left and never ends a program which still saves.
             stopped = await HostSystem.RunStopScriptAsync(this.Root).ConfigureAwait(true);
@@ -386,8 +382,9 @@ internal sealed class HostSession : IDisposable
         }
         else
         {
-            // It answers before it ends. Only once it is really gone may it be called stopped or be started again.
-            stopped = answer.Ok && TrayState.ShutdownStoppedHnmo(outcome, await this.IsGoneAsync().ConfigureAwait(true));
+            // It answers before it ends, also with a warning (409: for example a season wasn't confirmed as saved). Only once
+            // it is really gone may it be called stopped or be started again. Any other answer refuses the stop.
+            stopped = (answer.Ok || answer.StatusCode == 409) && TrayState.ShutdownStoppedHnmo(outcome, await this.IsGoneAsync().ConfigureAwait(true));
         }
 
         var notice = TrayState.FormatLastShutdownNotice(outcome, language);

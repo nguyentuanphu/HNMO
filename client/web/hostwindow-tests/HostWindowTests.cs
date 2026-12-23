@@ -157,28 +157,95 @@ public sealed class HostWindowTests
         Assert.That(session.Status, Is.EqualTo(TrayStatus.Starting));
     });
 
-    /// <summary>After "not everybody could be saved" the launcher ends all the same: then Start must open.</summary>
+    /// <summary>After "not everybody could be saved" HNMO ends all the same: the warning is shown, and Start opens.</summary>
     [Test]
     public Task AStopWithAProblemOpensStartOnceHnmoIsGone() => this.RunAsync("en", async (hnmo, session, window) =>
     {
         var program = hnmo.RunProgram();
-        window.AnswerForTest = _ => false;
         await session.PollAsync();
         hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"Not all players were saved."}""");
-        Assert.That(await session.StopAsync(), Is.False);
-        Assert.That(session.LastError, Is.Not.Empty);
-        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.False, "it still runs");
-        HostSession.MissingLimit = TimeSpan.Zero;
+        var stop = session.StopAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
         hnmo.GoAway();
-        await session.PollAsync();
-        Assert.That(session.StoppedByHost, Is.False, "the program still runs");
+        await Task.Delay(700);
+        Assert.That(stop.IsCompleted, Is.False, "the program still runs");
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.False);
         program.Kill();
         await program.WaitForExitAsync();
-        await session.PollAsync();
+        Assert.That(await stop, Is.True, session.LastError);
         Assert.That(session.StoppedByHost, Is.True);
         Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
         Assert.That(window.Buttons["stop-hnmo"][0].IsEnabled, Is.False);
+        Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Has.Some.Contains("Not all players were saved."));
     });
+
+    /// <summary>One season wasn't confirmed as saved: HNMO ends all the same, so a restart must start it again.</summary>
+    [Test]
+    public Task ARestartWithAProblemStartsAgainAndShowsTheWarning() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var program = hnmo.RunProgram();
+        await session.PollAsync();
+        hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"Season 9 was not confirmed."}""");
+        var restart = session.RestartAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
+        await Task.Delay(700);
+        Assert.That(hnmo.Starts, Is.Zero, "started while the old one still ran");
+        hnmo.GoAway();
+        program.Kill();
+        await program.WaitForExitAsync();
+        Assert.That(await restart, Is.True, session.LastError);
+        await UntilAsync(() => hnmo.Starts == 1, "the start script runs");
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Starting));
+        Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Has.Some.Contains("Season 9 was not confirmed."), "the warning stays while HNMO starts");
+    });
+
+    /// <summary>HNMO which stays although it answered a stop is not called stopped, and nothing is started next to it.</summary>
+    [Test]
+    public Task ARestartOfAnHnmoWhichStaysStartsNothing() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        hnmo.RunProgram();
+        await session.PollAsync();
+        var limit = HostSession.EndLimit;
+        HostSession.EndLimit = TimeSpan.FromSeconds(1);
+        try
+        {
+            hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"Season 9 was not confirmed."}""");
+            Assert.That(await session.RestartAsync(), Is.False);
+        }
+        finally
+        {
+            HostSession.EndLimit = limit;
+        }
+
+        Assert.That(session.LastError, Does.Contain("Season 9 was not confirmed."));
+        Assert.That(session.StoppedByHost, Is.False);
+        Assert.That(hnmo.Starts, Is.Zero);
+    });
+
+    /// <summary>HNMO which refuses the request (the host's key is wrong) doesn't end: the window says so at once.</summary>
+    [Test]
+    public Task ARefusedRequestIsNotWaitedFor() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        hnmo.RunProgram();
+        await session.PollAsync();
+        hnmo.Answers["/api/control/shutdown"] = (403, """{"message":"Only on the host's computer."}""");
+        var stop = session.StopAsync();
+        Assert.That(await Task.WhenAny(stop, Task.Delay(5000)), Is.SameAs(stop));
+        Assert.That(await stop, Is.False);
+        Assert.That(session.LastError, Does.Contain("Only on the host's computer."));
+    });
+
+    /// <summary>Each reason of the launcher why a season doesn't run has a text; an unknown one would show its key.</summary>
+    /// <param name="reason">The launcher's reason key.</param>
+    /// <param name="en">A part of the English text.</param>
+    /// <param name="vi">A part of the Vietnamese text.</param>
+    [TestCase("seasonSwitchedOffByHub", "HNMO turned this season off", "HNMO đã tắt season này")]
+    [TestCase("arenaDependencyTurnedOff", "the seasons that Arena needs", "các season mà Arena cần")]
+    public void ASeasonWhichTheHubSwitchedOffSaysSo(string reason, string en, string vi)
+    {
+        Assert.That(TrayState.DownReasonText(reason, "en"), Does.Contain(en));
+        Assert.That(TrayState.DownReasonText(reason, "vi"), Does.Contain(vi));
+    }
 
     [Test]
     public Task AfterAStopOnlyStartIsOpen() => this.RunAsync("en", async (hnmo, session, window) =>

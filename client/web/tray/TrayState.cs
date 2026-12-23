@@ -115,6 +115,8 @@ public static class TrayState
         "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
         "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình máy chủ game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),
         "arena-requires-running-realms" => L("Arena runs only while one other season runs: Season 6.3, Season 9 or Classic.", "Đấu trường (Arena) chỉ chạy khi có thêm một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.", language),
+        "seasonswitchedoffbyhub" => L("HNMO turned this season off for now. The admin panel says why.", "HNMO đã tắt season này trong lúc này. Xem lý do trong trang quản trị.", language),
+        "arenadependencyturnedoff" => L("Arena can't run because HNMO turned off the seasons that Arena needs.", "Đấu trường (Arena) không chạy được vì HNMO đã tắt các season mà Arena cần.", language),
         "pending-restore" => L("A restore stopped halfway. Finish or undo it first.", "Lần khôi phục trước bị dừng giữa chừng. Hãy hoàn tất hoặc hủy trước.", language),
         "stop-failed" => L("The season did not stop properly. See the log.", "Season chưa dừng đúng cách. Hãy xem nhật ký.", language),
         "failed" => L("The season ended by itself. See the log.", "Season tự dừng. Hãy xem nhật ký.", language),
