@@ -43,11 +43,11 @@ public class SoulDrainSkillPlugIn : IAreaSkillPlugIn
         var mana = hit.TotalDamage * DrainedPartOfDamage;
         if (target is Player { Attributes: { } targetAttributes })
         {
-            mana = Math.Min(mana, targetAttributes[Stats.CurrentMana]);
-            targetAttributes[Stats.CurrentMana] -= mana;
+            var targetMana = targetAttributes.Update(Stats.CurrentMana, value => Math.Max(0, value - mana));
+            mana = targetMana.Previous - targetMana.Current;
         }
 
-        attributes[Stats.CurrentMana] = Math.Min(attributes[Stats.MaximumMana], attributes[Stats.CurrentMana] + mana);
+        attributes.Restore(Stats.CurrentMana, Stats.MaximumMana, mana);
         return ValueTask.CompletedTask;
     }
 }

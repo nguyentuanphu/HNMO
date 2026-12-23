@@ -154,6 +154,28 @@ public class WebsiteResetsControllerTests
         Assert.That(ranking.GetProperty("monthly")[0].GetProperty("name").GetString(), Is.EqualTo("AnnWizard"));
     }
 
+    /// <summary>
+    /// A website reset to a level above 1 starts with the experience of that level in the realm's table, not with 0.
+    /// </summary>
+    /// <param name="formula">The experience formula of the realm; <c>null</c> for the default one.</param>
+    /// <param name="expectedExperience">The experience at the start of level 10.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null, 14_580)]
+    [TestCase("level * 7", 70)]
+    public async Task AWebsiteResetStartsWithTheExperienceOfItsLevelAsync(string? formula, long expectedExperience)
+    {
+        this._configuration.MaximumLevel = 400;
+        this._configuration.ExperienceFormula = formula;
+        var configuration = JsonSerializer.Deserialize<ResetOptionsConfiguration>(this._plugin.CustomConfiguration!)!;
+        configuration.Tiers.Single().LevelAfterReset = 10;
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(configuration);
+
+        Assert.That((await this.ActAsync("reset").ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("Ok"));
+
+        var character = await this.CharacterAsync().ConfigureAwait(false);
+        Assert.That((Value(character, Stats.Level), character.Experience), Is.EqualTo((10, expectedExperience)));
+    }
+
     /// <summary>Website reset and stat-clearing fees are recorded once in the same account context.</summary>
     /// <param name="action">The requested website action.</param>
     /// <param name="cost">The configured fee.</param>
