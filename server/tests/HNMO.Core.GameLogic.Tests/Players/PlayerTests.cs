@@ -138,6 +138,18 @@ internal class PlayerTests
         Assert.That((player.CurrentMap, player.Id), Is.EqualTo(((GameMap?)null, (ushort)0)));
     }
 
+    /// <summary>Whoever is sent to another map while entering the world doesn't appear on the first one.</summary>
+    [Test]
+    public async Task SentElsewhereWhileEnteringAsync()
+    {
+        var (player, views) = await this._world.LogInAsync().ConfigureAwait(false);
+        views.OnStats = async () => await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
+        Assert.That(player.CurrentMap, Is.Null);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.Position), Is.EqualTo((this._world.SecondMap, new Point(20, 20))));
+    }
+
     /// <summary>Whoever goes back to the selection between two maps doesn't arrive any more.</summary>
     [Test]
     public async Task LeavesBetweenTheMapsAsync()
