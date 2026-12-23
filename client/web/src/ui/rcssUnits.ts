@@ -10,3 +10,13 @@
 export function remToDocumentRem(text: string): string {
   return text.replace(/(?<![\w.-])([-+]?)(\d*\.?\d+)rem\b/g, (_, sign: string, value: string) => `calc(${sign === '-' ? '-' : ''}${value} * var(--rml-rem, 12px))`);
 }
+
+/**
+ * RmlUi's tiled-horizontal decorator as a CSS background: the two ends at their own widths, the middle stretched
+ * between them. It never lies under the ends, whose transparent edges would show it.
+ */
+export function tiledHorizontalCss(urls: readonly (string | null)[], leftWidth: number, rightWidth: number): string {
+  const [left, middle, right] = urls;
+  return `background: url("${left}") left top / ${leftWidth}px 100% no-repeat, url("${right}") right top / ${rightWidth}px 100% no-repeat,`
+    + ` url("${middle}") ${leftWidth}px top / calc(100% - ${leftWidth + rightWidth}px) 100% no-repeat;`;
+}

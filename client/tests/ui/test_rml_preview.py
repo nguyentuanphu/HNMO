@@ -211,6 +211,14 @@ class DocumentTest(unittest.TestCase):
                 for url in re.findall(r"url\((img/[^)]+)\)", css):
                     self.assertTrue((out / url).is_file(), url)
 
+    def test_a_template_links_another_themes_sheet_with_that_themes_tokens(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = pathlib.Path(temp)
+            rml_preview.render("news_window", "s9", rml_preview.load_states(None), (1024, 768), 100, out, "#000")
+            css = (out / "preview.css").read_text(encoding="utf-8")
+            self.assertIn("themes/legacy/hnmo_window.rcss", css)
+            self.assertNotIn("token(", css)
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

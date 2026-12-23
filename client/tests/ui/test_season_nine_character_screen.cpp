@@ -8,13 +8,9 @@
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
 
-#include <algorithm>
 #include <array>
-#include <cctype>
 #include <filesystem>
 #include <regex>
-#include <set>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -34,30 +30,8 @@ const std::filesystem::path& RmlRoot()
     return root;
 }
 
-std::string Lower(std::string text)
-{
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-    return text;
-}
-
-// Season 9's own files, lowercase and relative to its Data: those kept apart and those equal to Season 6.3's.
-const std::set<std::string>& SeasonNineFiles()
-{
-    static const std::set<std::string> files = []
-    {
-        const std::filesystem::path bin = RmlRoot().parent_path().parent_path().parent_path();
-        std::set<std::string> found;
-        std::istringstream same(UI::Tests::ReadFile(bin / "Data_S9.same-as-Data.txt"));
-        for (std::string line; std::getline(same, line);)
-            if (!line.empty() && line.front() != '#')
-                found.insert(Lower(line));
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(bin / "Data_S9"))
-            if (entry.is_regular_file())
-                found.insert(Lower(entry.path().lexically_relative(bin / "Data_S9").generic_string()));
-        return found;
-    }();
-    return files;
-}
+using UI::Tests::Lower;
+using UI::Tests::SeasonNineFiles;
 
 // What the game itself fills flat on this screen, without a picture in its data: the dimmed scene behind a window,
 // the backings of the create dialog's stats and description, and the blocked account's strip and message.

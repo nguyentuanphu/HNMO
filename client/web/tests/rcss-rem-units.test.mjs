@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { remToDocumentRem } from '../public/js/ui/rcssUnits.js';
+import { remToDocumentRem, tiledHorizontalCss } from '../public/js/ui/rcssUnits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RMLUI = path.resolve(__dirname, '../../src/bin/Data/Interface/RmlUi');
@@ -67,4 +67,11 @@ test('every theme RCSS has no rem left in page units, negative ones included', (
   }
   // server_select (-6rem), char_sel_main (-3rem), login_main (-105rem, -59rem).
   assert.ok(negatives >= 4, `negative rem lengths found: ${negatives}`);
+});
+
+test('a tiled-horizontal frame stretches its middle between its ends, never under them', () => {
+  const css = tiledHorizontalCss(['l', 'm', 'r'], 26, 20);
+  assert.ok(css.includes('url("l") left top / 26px 100% no-repeat'));
+  assert.ok(css.includes('url("r") right top / 20px 100% no-repeat'));
+  assert.ok(css.includes('url("m") 26px top / calc(100% - 46px) 100% no-repeat'));
 });

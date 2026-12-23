@@ -1,0 +1,248 @@
+// HNMO's own windows (jewel bank, market, VIP, news, ...) and the Ultimate Auto Play bar are drawn from the game's own
+// pictures in every theme. They all share one frame, the template hnmo_window.rml: RmlUi has no @import rule, and the
+// windows that shared their look through one were shown without any frame.
+#include "stdafx.h"
+#include <doctest.h>
+
+#include "RmlLayoutFixture.h"
+
+#include <array>
+#include <filesystem>
+#include <regex>
+#include <set>
+#include <string>
+
+namespace
+{
+constexpr std::array Themes = {"legacy", "classic", "modern", "s9"};
+constexpr std::array Windows = {
+    "arena_window",       "bug_report_window", "escrow_window",        "gift_box_window",    "guide_window",
+    "jewel_bank_window",  "leftovers_window",  "lucky_number_window",  "market_window",      "marriage_window",
+    "mount_chain_window", "news_window",       "party_options_window", "season_plan_window", "settings_window",
+    "timetable_window",   "vip_window"};
+constexpr const char* AutoplayBar = "ultimate_autoplay_window";
+
+const std::filesystem::path& RmlRoot()
+{
+    static const std::filesystem::path root = MU_RMLUI_DIR;
+    return root;
+}
+
+std::string PropertyText(Rml::Element& element, const char* name)
+{
+    const Rml::Property* property = element.GetProperty(name);
+    return property == nullptr ? std::string() : property->ToString();
+}
+
+bool HasPicture(Rml::Element& element)
+{
+    const std::string decorator = PropertyText(element, "decorator");
+    return decorator.find("image(") != std::string::npos || decorator.find("tiled-") != std::string::npos ||
+           decorator.find("ninepatch(") != std::string::npos;
+}
+
+void CheckNothingSelfDrawn(Rml::Element& element)
+{
+    CAPTURE(element.GetAddress());
+    CHECK(PropertyText(element, "decorator").find("gradient") == std::string::npos);
+    const auto& style = element.GetComputedValues();
+    CHECK(style.border_top_width() + style.border_right_width() + style.border_bottom_width() +
+              style.border_left_width() ==
+          doctest::Approx(0.f));
+    CHECK(static_cast<int>(style.background_color().alpha) == 0);
+    for (int child = 0; child < element.GetNumChildren(); ++child)
+        CheckNothingSelfDrawn(*element.GetChild(child));
+}
+
+void CheckPictures(Rml::ElementDocument& document, const char* selector, bool required = true)
+{
+    CAPTURE(std::string(selector));
+    Rml::ElementList elements;
+    document.QuerySelectorAll(elements, selector);
+    if (required)
+        CHECK_FALSE(elements.empty());
+    for (Rml::Element* element : elements)
+        CHECK(HasPicture(*element));
+}
+
+// Its list, made longer than its box: the scrollbar's parts are the game's.
+void CheckScrollbar(Rml::ElementDocument& document, UI::Tests::RmlLayoutFixture& fixture)
+{
+    Rml::Element* list = document.QuerySelector(".hnmo-scroll");
+    REQUIRE(list != nullptr);
+    auto filler = document.CreateElement("div");
+    filler->SetProperty("display", "block");
+    filler->SetProperty("height", "3000px");
+    list->AppendChild(std::move(filler));
+    fixture.Refresh();
+    int parts = 0;
+    for (int child = 0; child < list->GetNumChildren(true); ++child)
+    {
+        Rml::Element* bar = list->GetChild(child);
+        if (bar->GetTagName() != "scrollbarvertical")
+            continue;
+        CHECK(bar->IsVisible());
+        for (int part = 0; part < bar->GetNumChildren(true); ++part)
+        {
+            CAPTURE(bar->GetChild(part)->GetTagName());
+            CHECK(HasPicture(*bar->GetChild(part)));
+            ++parts;
+        }
+    }
+    CHECK(parts == 4);
+}
+
+std::string Body(const std::filesystem::path& path)
+{
+    const std::string text = UI::Tests::ReadFile(path);
+    const size_t start = text.find("<body");
+    REQUIRE(start != std::string::npos);
+    return text.substr(start);
+}
+} // namespace
+
+TEST_CASE("no interface sheet uses an at-rule RmlUi rejects [ui][styling][data]")
+{
+    // StyleSheetParser.cpp's own list; anything else is reported, and the rules after it are lost with it.
+    const std::set<std::string> known = {"keyframes", "decorator", "spritesheet", "media", "font-face"};
+    const std::regex comment(R"(/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)");
+    const std::regex atRule(R"((?:^|[\s};])@([\w-]+))");
+    int sheets = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(RmlRoot()))
+    {
+        if (entry.path().extension() != ".rcss")
+            continue;
+        ++sheets;
+        CAPTURE(entry.path().lexically_relative(RmlRoot()).generic_string());
+        const std::string text = std::regex_replace(UI::Tests::ReadFile(entry.path()), comment, " ");
+        for (auto it = std::sregex_iterator(text.begin(), text.end(), atRule); it != std::sregex_iterator(); ++it)
+            CHECK_MESSAGE(known.count((*it)[1].str()) == 1, (*it)[1].str());
+    }
+    CHECK(sheets > 100);
+}
+
+TEST_CASE("every HNMO window has the game's frame, buttons, close button and scrollbar in every theme "
+          "[ui][styling][data]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    for (const char* theme : Themes)
+        for (const char* name : Windows)
+        {
+            CAPTURE(std::string(theme));
+            CAPTURE(std::string(name));
+            Rml::ElementDocument* document = fixture.Load(theme, name);
+            CheckNothingSelfDrawn(*document);
+            // The template's body is the window's panel, so it is the document itself.
+            Rml::Element* panel = document->GetElementById("panel");
+            REQUIRE(panel != nullptr);
+            CHECK(HasPicture(*panel));
+            for (const char* part : {".hnmo-title-banner", ".hnmo-close", ".hnmo-btn"})
+                CheckPictures(*document, part);
+            for (const char* part : {"input", ".hnmo-check"})
+                CheckPictures(*document, part, false);
+            CheckScrollbar(*document, fixture);
+            document->Close();
+            fixture.Refresh();
+        }
+}
+
+TEST_CASE("an HNMO window with a long list stays on the screen, its parts inside its frame [ui][styling][data]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    for (const Rml::Vector2i screen : {Rml::Vector2i(640, 360), Rml::Vector2i(1024, 768), Rml::Vector2i(1920, 1080)})
+        for (const char* theme : Themes)
+            for (const char* name : Windows)
+            {
+                CAPTURE(screen.x);
+                CAPTURE(std::string(theme));
+                CAPTURE(std::string(name));
+                fixture.Configure(screen, 100);
+                Rml::ElementDocument* document = fixture.Load(theme, name);
+                CheckScrollbar(*document, fixture);
+                Rml::Element* panel = document->GetElementById("panel");
+                REQUIRE(panel != nullptr);
+                const Rml::Vector2f at = panel->GetAbsoluteOffset(Rml::BoxArea::Border);
+                const Rml::Vector2f size = panel->GetBox().GetSize(Rml::BoxArea::Border);
+                CHECK(at.x >= 0.f);
+                CHECK(at.x + size.x <= static_cast<float>(screen.x));
+                CHECK(at.y + size.y <= static_cast<float>(screen.y));
+                Rml::ElementList buttons;
+                document->QuerySelectorAll(buttons, ".hnmo-footer .hnmo-btn, .hnmo-close");
+                for (Rml::Element* button : buttons)
+                {
+                    const Rml::Vector2f corner = button->GetAbsoluteOffset(Rml::BoxArea::Border);
+                    const Rml::Vector2f box = button->GetBox().GetSize(Rml::BoxArea::Border);
+                    CHECK(corner.x >= at.x);
+                    CHECK(corner.y >= at.y);
+                    CHECK(corner.x + box.x <= at.x + size.x);
+                    CHECK(corner.y + box.y <= at.y + size.y);
+                }
+                document->Close();
+                fixture.Refresh();
+            }
+}
+
+TEST_CASE("the Ultimate Auto Play bar is drawn from the game's pictures in every theme [ui][styling][data]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    for (const char* theme : Themes)
+    {
+        CAPTURE(std::string(theme));
+        Rml::ElementDocument* document = fixture.Load(theme, AutoplayBar);
+        CheckNothingSelfDrawn(*document);
+        CheckPictures(*document, "#hnmo-ultimate-hud");
+        CheckPictures(*document, ".uap-btn");
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("every picture of the HNMO windows is in the Season 6.3 and the Season 9 data [ui][styling][data]")
+{
+    const std::filesystem::path data = RmlRoot().parent_path().parent_path();
+    std::set<std::string> seasonSix;
+    for (const auto& entry : std::filesystem::directory_iterator(data / "Interface"))
+        seasonSix.insert("interface/" + UI::Tests::Lower(entry.path().filename().string()));
+    const std::regex source(R"rcss(src:\s*"\.\./\.\./\.\./([^"]+)\.(tga|jpg)")rcss");
+    for (const char* sheet : {"hnmo_window.rcss", "ultimate_autoplay_window.rcss"})
+    {
+        CAPTURE(std::string(sheet));
+        const std::string text = UI::Tests::ReadFile(RmlRoot() / "themes" / "legacy" / sheet);
+        int pictures = 0;
+        for (auto it = std::sregex_iterator(text.begin(), text.end(), source); it != std::sregex_iterator(); ++it)
+        {
+            ++pictures;
+            const std::string file =
+                "interface/" + UI::Tests::Lower((*it)[1].str()) + ((*it)[2].str() == "tga" ? ".ozt" : ".ozj");
+            CAPTURE(file);
+            CHECK(seasonSix.count(file) == 1);
+            CHECK(UI::Tests::SeasonNineFiles().count(file) == 1);
+        }
+        CHECK(pictures > 0);
+        // Every sprite a decorator names is one the sheet cuts out of those pictures.
+        const std::regex decorator(R"(decorator:([^;]*);)");
+        const std::regex sprite(R"((?:hnmo|uap)-[\w-]+)");
+        for (auto it = std::sregex_iterator(text.begin(), text.end(), decorator); it != std::sregex_iterator(); ++it)
+        {
+            const std::string value = (*it)[1].str();
+            for (auto name = std::sregex_iterator(value.begin(), value.end(), sprite); name != std::sregex_iterator();
+                 ++name)
+            {
+                CAPTURE(name->str());
+                CHECK(std::regex_search(text, std::regex(name->str() + R"(:\s+\d+px\s+\d+px\s+\d+px\s+\d+px;)")));
+            }
+        }
+    }
+}
+
+TEST_CASE("the modern theme's copies of the HNMO templates keep the legacy theme's markup [ui][styling][data]")
+{
+    const std::filesystem::path themes = RmlRoot() / "themes";
+    for (const char* name : {"hnmo_window.rml", "autoplay_bar.rml"})
+    {
+        CAPTURE(std::string(name));
+        CHECK(Body(themes / "modern" / name) == Body(themes / "legacy" / name));
+    }
+}

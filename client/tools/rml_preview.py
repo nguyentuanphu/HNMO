@@ -1068,7 +1068,15 @@ def render(document, theme, states, window, ui_scale, out_dir, background):
     hrefs = [href for template in templates.values() for href in stylesheet_links(template)]
     css = []
     for href in hrefs + stylesheet_links(root):
-        path = resolve_virtual((RMLUI_ROOT / href).resolve(), RMLUI_ROOT.resolve(), chain)
+        # A sheet of another theme, named by its folder (../legacy/hnmo_window.rcss): that theme's file and tokens.
+        named = re.fullmatch(r"\.\./([a-z0-9_-]+)/([^/]+)", href)
+        if named and (RMLUI_ROOT / "themes" / named[1]).is_dir():
+            other = theme_chain(RMLUI_ROOT / "themes" / named[1])
+            path = resolve_virtual((RMLUI_ROOT / named[2]).resolve(), RMLUI_ROOT.resolve(), other)
+            converter.tokens = load_tokens(other)
+        else:
+            path = resolve_virtual((RMLUI_ROOT / href).resolve(), RMLUI_ROOT.resolve(), chain)
+            converter.tokens = load_tokens(chain)
         if not path.is_file():
             path = (rml_path.parent / href).resolve()
         if not path.is_file():
@@ -1076,6 +1084,7 @@ def render(document, theme, states, window, ui_scale, out_dir, background):
             continue
         css.append(f"/* {path.relative_to(REPO_ROOT).as_posix()} */\n"
                    + converter.convert(path.read_text(encoding="utf-8-sig"), path.parent))
+    converter.tokens = load_tokens(chain)
     for inline in re.findall(r"<style[^>]*>(.*?)</style>", source, re.S):
         css.append(converter.convert(inline, rml_path.parent))
 

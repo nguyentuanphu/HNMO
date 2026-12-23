@@ -1,0 +1,23 @@
+<template name="hnmo_window" content="content">
+<!-- The frame of HNMO's own windows (jewel bank, market, news, VIP, ...): the game's message box, with its title
+     banner. A window links this file as a template resource and names it in its own body element's template
+     attribute; what it holds is spliced into #content. It adds its close X (.hnmo-close, with its own close event),
+     its list (.hnmo-scroll scroll-pane) and its buttons (.hnmo-footer), all styled in hnmo_window.rcss, and its
+     model binds `title`. It links no base.rcss of its own: the template brings the one whose scrollbar is the
+     game's.
+
+     The modern theme has its own copy of this file (the Season 9 theme takes that one) with the same markup and
+     links to this theme's sheets, so all themes share one look: RmlUi knows no import rule in a sheet. Keep the
+     markup of both the same (test_hnmo_window_frames.cpp checks it).
+
+     As in window_shell.rml: never write an example of a document's own tags in a comment here. -->
+<head>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="hnmo_window.rcss"/>
+</head>
+<body id="panel" class="hnmo-panel native-text">
+	<div class="hnmo-title-banner"></div>
+	<div class="hnmo-title">{{title}}</div>
+	<div id="content" class="hnmo-content"></div>
+</body>
+</template>

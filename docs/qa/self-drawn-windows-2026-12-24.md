@@ -1,7 +1,8 @@
 # Self-drawn windows and pictures in the desktop client (24 December 2026)
 
 This list names every window of the desktop client that still draws something of our own instead of the game's own
-picture. Nothing in it is fixed yet, except the Season 9 character screen (section 1).
+picture. Fixed so far: the Season 9 character screen (section 1) and the HNMO
+windows that had no frame (section 2a).
 
 **How the pictures were made.** The desktop client was not running: it cannot run on the machine this was made on. The
 pictures are drawn from the window's own files (RML and RCSS) and the art files with `client/tools/rml_preview.py`, a
@@ -21,7 +22,7 @@ the program's icon (`client/src/bin/HNMOIcon.png`, `HNMOIcon1024.png`, `icon1.ic
 
 | Group | Windows | Has an original in the data |
 | --- | --- | --- |
-| HNMO windows whose style sheet does not load (2a) | 18 | only frame and buttons |
+| HNMO windows whose style sheet did not load (2a): fixed | 18 | only frame and buttons |
 | HNMO windows with our own rows (2b) | 7 | only frame and buttons |
 | Season 9 windows on the right frame, inside ours (3) | 25 | yes |
 | Season 9 windows fully our own (4) | 52 | 51 yes, the rest no picture found |
@@ -63,38 +64,62 @@ Season 9 sheet falls back to it.
 These windows are new in HNMO, so the game data has no original of the window itself. The message box frame
 (`newui_msgbox_*`) and buttons (`newui_btn_empty*`) of the game can carry them.
 
-### 2a. The style sheet does not load: loose text without a frame
+### 2a. The style sheet did not load: fixed
 
-**This is a fault, not only a matter of taste.** These sheets take their look from another sheet with `@import`, which
-the client's interface engine does not know ("Invalid at-rule identifier 'import'"). It was measured in that engine for the market,
-news, settings and VIP windows: no width, no background. So the window shows as loose lines of text. Where a sheet does load (Guide),
-its background is written as `0.94`, which the engine reads as 0.94 of 255, so it is invisible.
-The Ultimate Auto Play bar is complete in 6.3, Arena and Classic; only its Season 9 and Modern sheet has the fault.
+The 18 windows: Arena, Bug report, Safe trade (escrow), Gift box, Guide, Jewel bank, Leftovers (items kept for the player), Lucky number, Market, Marriage, Mount chain, News, Party options, Season plan, HNMO settings, Event timetable, Ultimate Auto Play bar, VIP.
 
-"No way to open it found" means: no key, button or command in the client code opens the window today.
+**Cause.** 34 theme sheets took their look from another sheet with `@import`. The client's interface engine does not know
+that rule ("Invalid at-rule identifier 'import'"): it dropped it and the rule after it, so the window had no frame, no
+width and no font, and without a font the engine draws no text either. This was confirmed in the engine's source
+and by running it. The Guide's sheet did load, but wrote its background as `0.94`, which the engine reads as 0.94 of
+255, so it was invisible.
 
-| Window | Where the player sees it | Drawn by | Original in the data | Picture (6.3 look) |
-| --- | --- | --- | --- | --- |
-| Arena | no way to open it found | `themes/legacy/arena_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-arena-window.jpg) |
-| Bug report | no way to open it found | `themes/legacy/bug_report_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-bug-report-window.jpg) |
-| Safe trade (escrow) | no way to open it found | `themes/legacy/escrow_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-escrow-window.jpg) |
-| Gift box | no way to open it found | `themes/legacy/gift_box_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-gift-box-window.jpg) |
-| Guide | no way to open it found | `themes/legacy/guide_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-guide-window.jpg) |
-| Jewel bank | no way to open it found | `themes/legacy/jewel_bank_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-jewel-bank-window.jpg) |
-| Leftovers (items kept for the player) | no way to open it found | `themes/legacy/leftovers_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-leftovers-window.jpg) |
-| Lucky number | no way to open it found | `themes/legacy/lucky_number_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-lucky-number-window.jpg) |
-| Market | no way to open it found | `themes/legacy/market_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-market-window.jpg) |
-| Marriage | no way to open it found | `themes/legacy/marriage_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-marriage-window.jpg) |
-| Mount chain | no way to open it found | `themes/legacy/mount_chain_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-mount-chain-window.jpg) |
-| News | no way to open it found | `themes/legacy/news_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-news-window.jpg) |
-| Party options | no way to open it found | `themes/legacy/party_options_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-party-options-window.jpg) |
-| Season plan | no way to open it found | `themes/legacy/season_plan_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-season-plan-window.jpg) |
-| HNMO settings | no way to open it found | `themes/legacy/settings_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-settings-window.jpg) |
-| Event timetable | no way to open it found | `themes/legacy/timetable_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-timetable-window.jpg) |
-| Ultimate Auto Play bar | bottom left, while auto play runs | `themes/legacy/ultimate_autoplay_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-ultimate-autoplay-window.jpg) |
-| VIP | Alt+U | `themes/legacy/vip_window.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-vip-window.jpg) |
+**Now.** 17 windows share one template, `themes/legacy/hnmo_window.rml`, with one sheet. The copy in `themes/modern`
+links the same sheet, so the windows look the same in Season 6.3, Season 9, Arena and Classic. The 34 sheets and the
+Guide's own are gone. The Ultimate Auto Play bar has its own small template and sheet, also in the web game.
+
+| Part | The game's picture |
+| --- | --- |
+| Frame and stone back | `newui_msgbox_top.tga`, `_middle.tga`, `_bottom.tga`, `newui_msgbox_back.jpg` |
+| Title bar | `newui_Message_03.tga` |
+| Buttons | `newui_btn_empty_very_small.tga` |
+| Close button | `newui_exit_00.tga` |
+| Text field, back of the Auto Play bar | `newui_guildmakeeditbox.tga` |
+| Line between rows | `newui_separate_Line.jpg` |
+| Chosen VIP package | `newui_option_check.tga` |
+| Scrollbar | the one of the game's other windows (`themes/legacy/base.rcss`) |
+
+Also corrected: the Vietnamese words of these windows had no accents, and the Guide's title had a fixed game name.
+
+**How the pictures were made.** Not with the preview of the other sections: the client's own interface engine laid out and
+drew the real files with made-up contents. The desktop client itself was not running.
+
+Before, English (nothing but the Guide's border shows):
+
+![Before](self-drawn-windows-2026-12-24/hnmo-frames-before.jpg)
+
+After, Season 6.3 look, English:
+
+![After, English](self-drawn-windows-2026-12-24/hnmo-frames-after-en.jpg)
+
+After, Season 9 look, Vietnamese:
+
+![After, Vietnamese](self-drawn-windows-2026-12-24/hnmo-frames-after-vi.jpg)
+
+After, at 640x360 and 1920x1080, in the four looks:
+
+![After, other sizes](self-drawn-windows-2026-12-24/hnmo-frames-sizes.jpg)
+
+Ultimate Auto Play bar, desktop and web, before and after:
+
+![Auto Play bar](self-drawn-windows-2026-12-24/hnmo-autoplay-bar.jpg)
 
 ### 2b. Framed, with our own rows inside
+
+**Found while fixing 2a, not fixed.** In the client's interface engine these seven windows show their frame, but no text, and
+white boxes for buttons. Their styles stand inside the document, where `token(...)` is not replaced (so there is no font)
+and the button picture's path points to the wrong folder. The pictures below come from the preview, which hides this. The
+shared template of 2a would solve it.
 
 In Season 6.3, Arena and Classic the frame and buttons are the game's; the rows, borders and bars inside are ours. In
 Season 9 the frame is ours too.

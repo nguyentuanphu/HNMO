@@ -102,13 +102,13 @@ void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlM
 void CHnmoCommunityWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &CommunityRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &CommunityRmlModel::eventsHead, "events_head", Tx("Community events", "Su kien cong dong"));
-    SyncField(b, &CommunityRmlModel::noEventsLabel, "no_events_label", Tx("No events active.", "Chua co su kien."));
-    SyncField(b, &CommunityRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phan thuong cho nhan"));
-    SyncField(b, &CommunityRmlModel::takeLabel, "take_label", Tx("Claim", "Nhan"));
-    SyncField(b, &CommunityRmlModel::enterLabel, "enter_label", Tx("Submit", "Gui"));
-    SyncField(b, &CommunityRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &CommunityRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &CommunityRmlModel::eventsHead, "events_head", Tx("Community events", "Sự kiện cộng đồng"));
+    SyncField(b, &CommunityRmlModel::noEventsLabel, "no_events_label", Tx("No events active.", "Chưa có sự kiện."));
+    SyncField(b, &CommunityRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
+    SyncField(b, &CommunityRmlModel::takeLabel, "take_label", Tx("Claim", "Nhận"));
+    SyncField(b, &CommunityRmlModel::enterLabel, "enter_label", Tx("Submit", "Gửi"));
+    SyncField(b, &CommunityRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoCommunityWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -127,7 +127,7 @@ bool CHnmoCommunityWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         {
             events.push_back({JsonStr(ev, vi ? "titleVi" : "titleEn", JsonStr(ev, "titleEn")),
                               JsonStr(ev, vi ? "descriptionVi" : "descriptionEn", JsonStr(ev, "descriptionEn")),
-                              "", JsonBool(ev, "done", false) ? Tx("Done", "Xong") : Tx("Open", "Mo"),
+                              "", JsonBool(ev, "done", false) ? Tx("Done", "Xong") : Tx("Open", "Mở"),
                               JsonBool(ev, "done", false)});
         }
     }
@@ -195,13 +195,13 @@ void CHnmoGuildLevelsWindow::BindModel(Rml::DataModelConstructor& c, GuildLevels
 void CHnmoGuildLevelsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &GuildLevelsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &GuildLevelsRmlModel::noneLabel, "none_label", Tx("Not in a guild.", "Chua vao bang hoi."));
-    SyncField(b, &GuildLevelsRmlModel::buffHead, "buff_head", Tx("Guild buff", "Buff bang hoi"));
-    SyncField(b, &GuildLevelsRmlModel::ladderHead, "ladder_head", Tx("Guild ladder", "Bang xep hang bang"));
-    SyncField(b, &GuildLevelsRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phan thuong cho nhan"));
-    SyncField(b, &GuildLevelsRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &GuildLevelsRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &GuildLevelsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &GuildLevelsRmlModel::noneLabel, "none_label", Tx("Not in a guild.", "Chưa vào bang hội."));
+    SyncField(b, &GuildLevelsRmlModel::buffHead, "buff_head", Tx("Guild buff", "Buff bang hội"));
+    SyncField(b, &GuildLevelsRmlModel::ladderHead, "ladder_head", Tx("Guild ladder", "Bảng xếp hạng bang"));
+    SyncField(b, &GuildLevelsRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
+    SyncField(b, &GuildLevelsRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &GuildLevelsRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoGuildLevelsWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -281,12 +281,12 @@ void CHnmoMarriageWindow::BindModel(Rml::DataModelConstructor& c, MarriageRmlMod
 void CHnmoMarriageWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &MarriageRmlModel::title, "title", Tx("Marriage", "Ket hon"));
-    SyncField(b, &MarriageRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &MarriageRmlModel::proposeLabel, "propose_label", Tx("Propose", "Cau hon"));
-    SyncField(b, &MarriageRmlModel::acceptLabel, "accept_label", Tx("Accept", "Dong y"));
-    SyncField(b, &MarriageRmlModel::divorceLabel, "divorce_label", Tx("Divorce", "Ly hon"));
-    SyncField(b, &MarriageRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &MarriageRmlModel::title, "title", Tx("Marriage", "Kết hôn"));
+    SyncField(b, &MarriageRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &MarriageRmlModel::proposeLabel, "propose_label", Tx("Propose", "Cầu hôn"));
+    SyncField(b, &MarriageRmlModel::acceptLabel, "accept_label", Tx("Accept", "Đồng ý"));
+    SyncField(b, &MarriageRmlModel::divorceLabel, "divorce_label", Tx("Divorce", "Ly hôn"));
+    SyncField(b, &MarriageRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoMarriageWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -298,7 +298,7 @@ bool CHnmoMarriageWindow::HandlePacket(const std::uint8_t* data, std::size_t siz
     RefreshLabels();
     auto& b = m_View.Binder();
     SyncField(b, &MarriageRmlModel::loading, "loading", false);
-    SyncField(b, &MarriageRmlModel::statusText, "status_text", JsonStr(j, "spouse", Tx("Single", "Doc than")));
+    SyncField(b, &MarriageRmlModel::statusText, "status_text", JsonStr(j, "spouse", Tx("Single", "Độc thân")));
     return true;
 }
 
@@ -348,11 +348,11 @@ void CHnmoPartyOptionsWindow::BindModel(Rml::DataModelConstructor& c, PartyOptio
 void CHnmoPartyOptionsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &PartyOptionsRmlModel::title, "title", Tx("Party Options", "Tuy chon to doi"));
-    SyncField(b, &PartyOptionsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &PartyOptionsRmlModel::autoAcceptLabel, "auto_accept_label", Tx("Toggle Auto-Accept", "Bat/Tat tu dong nhan"));
-    SyncField(b, &PartyOptionsRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &PartyOptionsRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &PartyOptionsRmlModel::title, "title", Tx("Party Options", "Tùy chọn tổ đội"));
+    SyncField(b, &PartyOptionsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &PartyOptionsRmlModel::autoAcceptLabel, "auto_accept_label", Tx("Toggle Auto-Accept", "Bật/Tắt tự động nhận"));
+    SyncField(b, &PartyOptionsRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &PartyOptionsRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoPartyOptionsWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -365,8 +365,8 @@ bool CHnmoPartyOptionsWindow::HandlePacket(const std::uint8_t* data, std::size_t
     auto& b = m_View.Binder();
     SyncField(b, &PartyOptionsRmlModel::loading, "loading", false);
     SyncField(b, &PartyOptionsRmlModel::statusText, "status_text",
-              JsonBool(j, "autoAccept", false) ? Tx("Auto-accept: ON", "Tu dong nhan: BAT")
-                                               : Tx("Auto-accept: OFF", "Tu dong nhan: TAT"));
+              JsonBool(j, "autoAccept", false) ? Tx("Auto-accept: ON", "Tự động nhận: BẬT")
+                                               : Tx("Auto-accept: OFF", "Tự động nhận: TẮT"));
     return true;
 }
 
@@ -421,10 +421,10 @@ void CHnmoArenaWindow::BindModel(Rml::DataModelConstructor& c, ArenaRmlModel& mo
 void CHnmoArenaWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &ArenaRmlModel::title, "title", Tx("Arena", "Dau truong"));
-    SyncField(b, &ArenaRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
+    SyncField(b, &ArenaRmlModel::title, "title", Tx("Arena", "Đấu trường"));
+    SyncField(b, &ArenaRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &ArenaRmlModel::joinLabel, "join_label", Tx("Join", "Tham gia"));
-    SyncField(b, &ArenaRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &ArenaRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoArenaWindow::HandlePacket(const std::uint8_t* data, std::size_t size)

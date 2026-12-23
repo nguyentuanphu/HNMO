@@ -71,13 +71,13 @@ void CHnmoGiftCodesWindow::BindModel(Rml::DataModelConstructor& c, GiftCodesRmlM
 void CHnmoGiftCodesWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &GiftCodesRmlModel::introText, "intro_text", Tx("Enter a gift code to redeem.", "Nhap ma qua tang de nhan."));
-    SyncField(b, &GiftCodesRmlModel::codePlaceholder, "code_placeholder", Tx("Gift code", "Ma qua"));
-    SyncField(b, &GiftCodesRmlModel::enterLabel, "enter_label", Tx("Redeem", "Nhan"));
-    SyncField(b, &GiftCodesRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Qua cho nhan"));
-    SyncField(b, &GiftCodesRmlModel::takeLabel, "take_label", Tx("Claim", "Nhan"));
-    SyncField(b, &GiftCodesRmlModel::recentHead, "recent_head", Tx("Recent", "Gan day"));
-    SyncField(b, &GiftCodesRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &GiftCodesRmlModel::introText, "intro_text", Tx("Enter a gift code to redeem.", "Nhập mã quà tặng để nhận."));
+    SyncField(b, &GiftCodesRmlModel::codePlaceholder, "code_placeholder", Tx("Gift code", "Mã quà"));
+    SyncField(b, &GiftCodesRmlModel::enterLabel, "enter_label", Tx("Redeem", "Nhận"));
+    SyncField(b, &GiftCodesRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Quà chờ nhận"));
+    SyncField(b, &GiftCodesRmlModel::takeLabel, "take_label", Tx("Claim", "Nhận"));
+    SyncField(b, &GiftCodesRmlModel::recentHead, "recent_head", Tx("Recent", "Gần đây"));
+    SyncField(b, &GiftCodesRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoGiftCodesWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -159,13 +159,13 @@ void CHnmoJewelBankWindow::BindModel(Rml::DataModelConstructor& c, JewelBankRmlM
 void CHnmoJewelBankWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &JewelBankRmlModel::title, "title", Tx("Jewel Bank", "Ngan hang Ngoc"));
-    SyncField(b, &JewelBankRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &JewelBankRmlModel::emptyLabel, "empty_label", Tx("No jewels stored.", "Chua co ngoc."));
-    SyncField(b, &JewelBankRmlModel::depositLabel, "deposit_label", Tx("Deposit 1", "Gui 1"));
-    SyncField(b, &JewelBankRmlModel::withdrawLabel, "withdraw_label", Tx("Withdraw 1", "Rut 1"));
-    SyncField(b, &JewelBankRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &JewelBankRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &JewelBankRmlModel::title, "title", Tx("Jewel Bank", "Ngân hàng Ngọc"));
+    SyncField(b, &JewelBankRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &JewelBankRmlModel::emptyLabel, "empty_label", Tx("No jewels stored.", "Chưa có ngọc."));
+    SyncField(b, &JewelBankRmlModel::depositLabel, "deposit_label", Tx("Deposit 1", "Gửi 1"));
+    SyncField(b, &JewelBankRmlModel::withdrawLabel, "withdraw_label", Tx("Withdraw 1", "Rút 1"));
+    SyncField(b, &JewelBankRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &JewelBankRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoJewelBankWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -252,13 +252,13 @@ void CHnmoMarketWindow::BindModel(Rml::DataModelConstructor& c, MarketRmlModel& 
 void CHnmoMarketWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &MarketRmlModel::title, "title", Tx("Player Market", "Cho nguoi choi"));
-    SyncField(b, &MarketRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &MarketRmlModel::emptyLabel, "empty_label", Tx("No listings.", "Chua co vat pham."));
+    SyncField(b, &MarketRmlModel::title, "title", Tx("Player Market", "Chợ người chơi"));
+    SyncField(b, &MarketRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &MarketRmlModel::emptyLabel, "empty_label", Tx("No listings.", "Chưa có vật phẩm."));
     SyncField(b, &MarketRmlModel::buyLabel, "buy_label", Tx("Buy", "Mua"));
-    SyncField(b, &MarketRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &MarketRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &MarketRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &MarketRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &MarketRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &MarketRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoMarketWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -329,11 +329,11 @@ void CHnmoEscrowWindow::BindModel(Rml::DataModelConstructor& c, EscrowRmlModel& 
 void CHnmoEscrowWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &EscrowRmlModel::title, "title", Tx("Escrow", "Giao dich trung gian"));
-    SyncField(b, &EscrowRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &EscrowRmlModel::emptyLabel, "empty_label", Tx("No escrow offers.", "Chua co giao dich."));
-    SyncField(b, &EscrowRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &EscrowRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &EscrowRmlModel::title, "title", Tx("Escrow", "Giao dịch trung gian"));
+    SyncField(b, &EscrowRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &EscrowRmlModel::emptyLabel, "empty_label", Tx("No escrow offers.", "Chưa có giao dịch."));
+    SyncField(b, &EscrowRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &EscrowRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoEscrowWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -413,12 +413,12 @@ void CHnmoLeftoversWindow::BindModel(Rml::DataModelConstructor& c, LeftoversRmlM
 void CHnmoLeftoversWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &LeftoversRmlModel::title, "title", Tx("Leftovers", "Vat pham cho nhan"));
-    SyncField(b, &LeftoversRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &LeftoversRmlModel::emptyLabel, "empty_label", Tx("No leftover items.", "Khong co vat pham."));
-    SyncField(b, &LeftoversRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &LeftoversRmlModel::claimAllLabel, "claim_all_label", Tx("Claim All", "Nhan tat ca"));
-    SyncField(b, &LeftoversRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &LeftoversRmlModel::title, "title", Tx("Leftovers", "Vật phẩm chờ nhận"));
+    SyncField(b, &LeftoversRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &LeftoversRmlModel::emptyLabel, "empty_label", Tx("No leftover items.", "Không có vật phẩm."));
+    SyncField(b, &LeftoversRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &LeftoversRmlModel::claimAllLabel, "claim_all_label", Tx("Claim All", "Nhận tất cả"));
+    SyncField(b, &LeftoversRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoLeftoversWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -498,12 +498,12 @@ void CHnmoGiftBoxWindow::BindModel(Rml::DataModelConstructor& c, GiftBoxRmlModel
 void CHnmoGiftBoxWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &GiftBoxRmlModel::title, "title", Tx("Gift Box", "Hop qua"));
-    SyncField(b, &GiftBoxRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &GiftBoxRmlModel::emptyLabel, "empty_label", Tx("No gifts waiting.", "Khong co qua."));
-    SyncField(b, &GiftBoxRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &GiftBoxRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &GiftBoxRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &GiftBoxRmlModel::title, "title", Tx("Gift Box", "Hộp quà"));
+    SyncField(b, &GiftBoxRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &GiftBoxRmlModel::emptyLabel, "empty_label", Tx("No gifts waiting.", "Không có quà."));
+    SyncField(b, &GiftBoxRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &GiftBoxRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &GiftBoxRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoGiftBoxWindow::HandlePacket(const std::uint8_t* data, std::size_t size)

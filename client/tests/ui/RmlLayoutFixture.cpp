@@ -5,6 +5,8 @@
 #include "UI/RmlBridge/RmlScaleInputs.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -44,6 +46,30 @@ std::string AssetMarkup(const std::string& theme, const std::string& name)
     }
     resolved.append(markup, end, std::string::npos);
     return resolved;
+}
+
+std::string Lower(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    return text;
+}
+
+const std::set<std::string>& SeasonNineFiles()
+{
+    static const std::set<std::string> files = []
+    {
+        const std::filesystem::path bin = std::filesystem::path(MU_RMLUI_DIR).parent_path().parent_path().parent_path();
+        std::set<std::string> found;
+        std::istringstream same(ReadFile(bin / "Data_S9.same-as-Data.txt"));
+        for (std::string line; std::getline(same, line);)
+            if (!line.empty() && line.front() != '#')
+                found.insert(Lower(line));
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(bin / "Data_S9"))
+            if (entry.is_regular_file())
+                found.insert(Lower(entry.path().lexically_relative(bin / "Data_S9").generic_string()));
+        return found;
+    }();
+    return files;
 }
 
 RmlLayoutFixture::RmlLayoutFixture()

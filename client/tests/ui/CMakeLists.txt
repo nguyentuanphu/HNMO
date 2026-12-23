@@ -403,6 +403,7 @@ mu_add_test(
     SOURCES
         test_rml_styling_regressions.cpp
         test_season_nine_character_screen.cpp
+        test_hnmo_window_frames.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )

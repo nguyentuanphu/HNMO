@@ -88,6 +88,12 @@ the theme's `main_frame.rcss` with its contents laid out from its own corner, so
 or hides a part without touching the others. The skill list's grid fans out from its part's box,
 the first cell's position, so it docks wherever the theme puts that box.
 
+HNMO's own windows (VIP, jewel bank, market, guide and the others) have one look for all themes: the template
+`hnmo_window` (`themes/legacy/hnmo_window.rml` and `.rcss`) carries the message box frame, the title, the close
+button, the buttons, the fields and the scrollbar, all cut from the game's own pictures. `modern` has a copy of the
+template only, which links the legacy sheets by their folder (`../legacy/hnmo_window.rcss`), so they load with the legacy
+tokens. A new window of this kind needs `<body template="hnmo_window">` and no sheet of its own.
+
 **Fork the RML only when a theme needs markup the shared file cannot reasonably carry** — prefer
 adding the element to the shared file and letting the other theme hide it. A fork's
 ids/classes/bindings have to be kept in step with the shared file by hand;

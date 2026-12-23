@@ -8,7 +8,7 @@ import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
-import { remToDocumentRem } from './rcssUnits.js';
+import { remToDocumentRem, tiledHorizontalCss } from './rcssUnits.js';
 
 const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
@@ -412,7 +412,7 @@ async function tiledCss(kind: string, args: string, sprites: Sprites): Promise<s
   const urls = await Promise.all(names.map((n) => { const sprite = sprites.get(n); return sprite ? spriteUrl(sprite.src, sprite.rect) : null; }));
   const sizes = names.map((n) => sprites.get(n)?.rect ?? [0, 0, 0, 0]);
   if (kind === 'tiled-horizontal' && urls.length >= 3) {
-    return `background: url("${urls[0]}") left top / ${sizes[0][2]}px 100% no-repeat, url("${urls[2]}") right top / ${sizes[2][2]}px 100% no-repeat, url("${urls[1]}") left top / auto 100% repeat-x;`;
+    return tiledHorizontalCss(urls, sizes[0][2], sizes[2][2]);
   }
   if (kind === 'tiled-box' && urls.length >= 9) {
     const [tl, t, tr, l, c, r, bl, b, br] = urls;
