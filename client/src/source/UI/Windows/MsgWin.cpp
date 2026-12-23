@@ -264,6 +264,9 @@ void CMsgWin::SetMsg(MSG_WIN_TYPE eType, std::wstring lpszMsg, std::wstring lpsz
 
     SetCtrlPosition();
 
+    // The two-line copy below writes no terminator: nothing of a longer message before may follow it.
+    memset(m_aszMsg, 0, sizeof(m_aszMsg));
+
     if (lpszMsg2.empty())
     {
         m_nMsgLine = ::SeparateTextIntoLines(lpszMsg.c_str(), m_aszMsg[0], MW_MSG_LINE_MAX, MW_MSG_ROW_MAX);

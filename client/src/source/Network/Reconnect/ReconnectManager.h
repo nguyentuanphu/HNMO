@@ -90,6 +90,7 @@ public:
     // The connection closed where the session can't be resumed: back to the login screen, which says why.
     void RequestReturnToLogin(LostIn where);
     void NoteKicked(); // the host ends this session: no reconnect, and the login screen says so
+    void NoteClientOutdated(); // the server needs a newer client: no try helps, and the caller tells the player
     // The server refused a login. True when it was the reconnect's and it goes on trying (nothing to show); a refusal
     // that won't pass ends the reconnect, and the caller tells the player.
     bool HandleLoginRefusal(uint8_t result);

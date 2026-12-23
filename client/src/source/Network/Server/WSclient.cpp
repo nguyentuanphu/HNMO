@@ -810,6 +810,7 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
         else if (actual < received)
         {
             Core::Platform::ClearOneTimeLoginTicket();
+            ReconnectManager::Instance().NoteClientOutdated();
             UI::LoginScene::HideLoginWindow();
             UI::LoginScene::ShowMessage(MESSAGE_VERSION);
             g_ErrorReport.Write(L"Version dismatch - Join server.\r\n");

@@ -719,4 +719,19 @@ TEST_SUITE("Reconnect manager [reconnect]")
             client.server.CloseClient(); // the next login comes without a frame that passes game time
         }
     }
+
+    TEST_CASE("a server that needs a newer client ends the reconnect, and the player reads that")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.Settles([&client] { return client.server.TakesClient(); }));
+        client.server.Greet(1);
+        CHECK(client.Settles([&client] { return !client.manager.IsActive(); }));
+        for (int second = 0; second < 60; ++second)
+        {
+            client.Frame(1000.0);
+        }
+        CHECK_FALSE(client.server.TakesClient());
+        CHECK(UI::LoginScene::IsShowingMessage(MESSAGE_VERSION));
+    }
 }

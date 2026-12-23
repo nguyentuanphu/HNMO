@@ -215,6 +215,17 @@ void ReconnectManager::NoteKicked()
     m_kicked = true;
 }
 
+void ReconnectManager::NoteClientOutdated()
+{
+    if (!m_active)
+    {
+        return;
+    }
+
+    mu::log::Get("network")->info("NET: reconnect ended: the server needs a newer client");
+    End();
+}
+
 bool ReconnectManager::HandleLoginRefusal(uint8_t result)
 {
     if (!m_active || m_phase != Phase::LoggingIn)
