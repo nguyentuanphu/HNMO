@@ -45,7 +45,12 @@ const std::vector<S9Window>& Windows()
         {"empire_guardian_enter", {"#frame_corner_close", ".entry-btn"}},
         {"duel_watch", {"#frame_corner_close", ".watch-btn"}},
         {"gold_bowman", {"#frame_corner_close", ".entry-btn"}},
-        {"gateman", {"#btn_exit", "#restriction", "#checkbox", "#check_mark", "#fee_back", ".fee-btn", "#btn_confirm", "#btn_enter"}},
+        {"gateman", {"#btn_exit", "#restriction", "#checkbox", "#check_mark", "#fee_back", ".fee-btn", "#btn_confirm", "#btn_enter"}},        {"muun_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
+        {"pentagram_window", {"#btn_exit", ".s9-row", ".s9-btn"}},
+        {"gremory_case", {"#btn_exit", ".s9-row", ".s9-btn"}},
+        {"event_inventory", {"#btn_exit", ".s9-btn"}},
+        {"matching_window", {"#btn_exit", ".s9-list .s9-row", ".s9-btn", ".s9-input"}},
+        {"store_search", {"#btn_exit", ".s9-btn"}},
     };
     return windows;
 }

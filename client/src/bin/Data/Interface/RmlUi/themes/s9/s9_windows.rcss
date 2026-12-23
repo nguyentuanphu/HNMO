@@ -76,7 +76,8 @@
 .s9w-quest_progress #btn_complete,
 .s9w-guild_info #btn_guild_out,
 .s9w-empire_guardian_enter .entry-btn,
-.s9w-gateman #btn_enter {
+.s9w-gateman #btn_enter,
+.s9w-matching_window .s9-list .s9-btn {
 	width: 95px;
 	height: 35px;
 	padding: 0px;
@@ -96,13 +97,15 @@
 .s9w-quest_progress #btn_complete:hover,
 .s9w-guild_info #btn_guild_out:hover,
 .s9w-empire_guardian_enter .entry-btn:hover,
-.s9w-gateman #btn_enter:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_l02.png fill); }
+.s9w-gateman #btn_enter:hover,
+.s9w-matching_window .s9-list .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_l02.png fill); }
 .s9w-my_quest_info .quest-btn-open:active,
 .s9w-my_quest_info .quest-btn-giveup:active,
 .s9w-quest_progress #btn_complete:active,
 .s9w-guild_info #btn_guild_out:active,
 .s9w-empire_guardian_enter .entry-btn:active,
-.s9w-gateman #btn_enter:active { background-color: transparent; decorator: image(s9tex://btn_l03.png fill); }
+.s9w-gateman #btn_enter:active,
+.s9w-matching_window .s9-list .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_l03.png fill); }
 .s9w-my_quest_info .quest-btn-open..locked,
 .s9w-my_quest_info .quest-btn-giveup..locked,
 .s9w-quest_progress #btn_complete..disabled,
@@ -122,7 +125,8 @@
 .s9w-guild_make #btn_make,
 .s9w-guild_info #btn_union_create,
 .s9w-guild_info #btn_union_out,
-.s9w-gold_bowman .entry-btn {
+.s9w-gold_bowman .entry-btn,
+.s9w-matching_window .s9-card > .s9-btn-row .s9-btn {
 	width: 125px;
 	height: 35px;
 	padding: 0px;
@@ -140,11 +144,13 @@
 .s9w-guild_make #btn_make:hover,
 .s9w-guild_info #btn_union_create:hover,
 .s9w-guild_info #btn_union_out:hover,
-.s9w-gold_bowman .entry-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_xl02.png fill); }
+.s9w-gold_bowman .entry-btn:hover,
+.s9w-matching_window .s9-card > .s9-btn-row .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_xl02.png fill); }
 .s9w-guild_make #btn_make:active,
 .s9w-guild_info #btn_union_create:active,
 .s9w-guild_info #btn_union_out:active,
-.s9w-gold_bowman .entry-btn:active { background-color: transparent; decorator: image(s9tex://btn_xl03.png fill); }
+.s9w-gold_bowman .entry-btn:active,
+.s9w-matching_window .s9-card > .s9-btn-row .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_xl03.png fill); }
 .s9w-gold_bowman .entry-btn..locked,
 .s9w-gold_bowman .entry-btn..locked:hover,
 .s9w-gold_bowman .entry-btn..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_xl04.png fill); }
@@ -154,7 +160,12 @@
 .s9w-guild_info #gi_tab_hit_0,
 .s9w-guild_info #gi_tab_hit_1,
 .s9w-guild_info #gi_tab_hit_2,
-.s9w-gateman #btn_confirm {
+.s9w-gateman #btn_confirm,
+.s9w-muun_window .s9-btn,
+.s9w-gremory_case .s9-btn,
+.s9w-matching_window .s9-btn,
+.s9w-store_search .s9-btn,
+.s9w-pentagram_window .s9-btn {
 	width: 70px;
 	height: 30px;
 	padding: 0px;
@@ -174,13 +185,23 @@
 .s9w-guild_info #gi_tab_hit_0:hover,
 .s9w-guild_info #gi_tab_hit_1:hover,
 .s9w-guild_info #gi_tab_hit_2:hover,
-.s9w-gateman #btn_confirm:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-gateman #btn_confirm:hover,
+.s9w-muun_window .s9-btn:hover,
+.s9w-gremory_case .s9-btn:hover,
+.s9w-matching_window .s9-btn:hover,
+.s9w-store_search .s9-btn:hover,
+.s9w-pentagram_window .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_s02.png fill); }
 .s9w-my_quest_info .tab-row #tab_quest:active,
 .s9w-my_quest_info .tab-row #tab_jobchange:active,
 .s9w-guild_info #gi_tab_hit_0:active,
 .s9w-guild_info #gi_tab_hit_1:active,
 .s9w-guild_info #gi_tab_hit_2:active,
-.s9w-gateman #btn_confirm:active { background-color: transparent; decorator: image(s9tex://btn_s03.png fill); }
+.s9w-gateman #btn_confirm:active,
+.s9w-muun_window .s9-btn:active,
+.s9w-gremory_case .s9-btn:active,
+.s9w-matching_window .s9-btn:active,
+.s9w-store_search .s9-btn:active,
+.s9w-pentagram_window .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_s03.png fill); }
 .s9w-my_quest_info .tab-row #tab_quest.active,
 .s9w-my_quest_info .tab-row #tab_jobchange.active,
 .s9w-my_quest_info .tab-row #tab_quest.active:hover,
@@ -189,7 +210,8 @@
 .s9w-gateman #btn_confirm..locked:hover,
 .s9w-gateman #btn_confirm..locked:active { color: #706858; background-color: transparent; border-width: 0px; filter: none; opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
 /* 110 x 30 */
-.s9w-my_quest_info .tab-row #tab_castletemple {
+.s9w-my_quest_info .tab-row #tab_castletemple,
+.s9w-event_inventory .s9-btn {
 	width: 110px;
 	height: 30px;
 	padding: 0px;
@@ -204,8 +226,10 @@
 	white-space: nowrap;
 	decorator: image(s9tex://btn_s01_1.png fill);
 }
-.s9w-my_quest_info .tab-row #tab_castletemple:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_s02.png fill); }
-.s9w-my_quest_info .tab-row #tab_castletemple:active { background-color: transparent; decorator: image(s9tex://btn_s03_1.png fill); }
+.s9w-my_quest_info .tab-row #tab_castletemple:hover,
+.s9w-event_inventory .s9-btn:hover { color: #ffffff; background-color: transparent; border-width: 0px; filter: none; decorator: image(s9tex://btn_s02.png fill); }
+.s9w-my_quest_info .tab-row #tab_castletemple:active,
+.s9w-event_inventory .s9-btn:active { background-color: transparent; decorator: image(s9tex://btn_s03_1.png fill); }
 .s9w-my_quest_info .tab-row #tab_castletemple.active,
 .s9w-my_quest_info .tab-row #tab_castletemple.active:hover { color: #ffe0a0; background-color: transparent; border-width: 0px; decorator: image(s9tex://btn_s02.png fill); }
 /* the pager's arrows */
@@ -773,3 +797,146 @@
 .s9w-gateman .gk-btn.locked .gk-label { color: #706858; }
 .s9w-duel_watch .watch-btn:not(.enabled), .s9w-duel_watch .watch-btn:not(.enabled):hover, .s9w-duel_watch .watch-btn:not(.enabled):active { cursor: auto; decorator: image(s9tex://btn_m04.png fill); }
 .s9w-gateman #heading { color: #ffe0a0; font-weight: bold; }
+
+/* ---- the windows of rows (muun, pentagram, gremory case, card game, party matching, shop search): their notes, cards,
+   rows, fields and buttons share one look ---- */
+.s9-canvas-text .s9-body { left: 0px; top: 0px; width: 327px; height: 639px; overflow: visible; pointer-events: none; }
+.s9-canvas-text .s9-body > * { position: absolute; left: 30px; width: 266px; margin: 0px; }
+.s9-canvas-text .s9-note, .s9-canvas-text .s9-summary, .s9-canvas-text .s9-card, .s9-canvas-text .s9-row { margin: 0px; padding: 0px; background-color: transparent; border-width: 0px; border-radius: 0px; opacity: 1; }
+.s9-canvas-text .s9-text { color: #e8e0d0; }
+.s9-canvas-text .s9-gold, .s9-canvas-text .s9-soon { color: #ffe0a0; }
+.s9-canvas-text .s9-muted { color: #a8a090; }
+.s9-canvas-text .s9-error { color: #ff8060; }
+.s9-canvas-text .s9-excellent { color: #80e060; }
+.s9-canvas-text .s9-line { margin: 0px; }
+.s9-canvas-text .s9-btn-row { margin: 0px; gap: 0px; }
+.s9-canvas-text .s9-btn { flex: 0 0 auto; position: relative; }
+.s9-canvas-text .s9-btn-label { width: 100%; font-size: 11px; line-height: 30px; text-align: center; white-space: nowrap; color: #d8c8a0; }
+.s9-canvas-text .s9-btn:hover .s9-btn-label { color: #ffffff; }
+.s9-canvas-text .s9-btn.selected { decorator: image(s9tex://btn_s02.png fill); }
+.s9-canvas-text .s9-btn.selected .s9-btn-label { color: #ffe0a0; }
+.s9-canvas-text .s9-btn.disabled, .s9-canvas-text .s9-btn.disabled:hover { opacity: 1; decorator: image(s9tex://btn_s04.png fill); }
+.s9-canvas-text .s9-btn.disabled .s9-btn-label { color: #706858; }
+.s9-canvas-text .s9-tag { width: 70px; height: 30px; padding: 0px; }
+.s9-canvas-text .s9-tag .sharp-text { width: 70px; line-height: 30px; font-size: 11px; text-align: center; }
+.s9-canvas-text .s9-list { max-height: none; overflow-y: auto; pointer-events: auto; }
+.s9-canvas-text .s9-row { width: 230px; margin-bottom: 4px; padding: 6px 6px 4px 8px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9-canvas-text .s9-body .s9-input { box-sizing: border-box; height: 24px; margin: 0px; padding: 3px 6px; background-color: transparent; border-width: 0px; border-radius: 0px; color: #ffffff; font-size: 12px; line-height: 18px;
+	decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
+
+/* muun: the pet that is out above the line, the bag's pets in S9's field below it */
+.s9w-muun_window .s9-summary { top: 84px; }
+.s9w-muun_window .s9-card { top: 104px; }
+.s9w-muun_window .s9-card .s9-btn-row { margin-top: 3px; }
+.s9w-muun_window .s9-list { left: 30px; top: 224px; width: 268px; height: 346px; }
+.s9w-muun_window .s9-note { top: 588px; }
+.s9w-muun_window .s9-note .sharp-text { text-align: center; }
+
+/* pentagram: the worn one and its slots above the line, the bag's below it */
+.s9w-pentagram_window .s9-summary { top: 84px; }
+.s9w-pentagram_window .s9-card { top: 102px; height: 254px; }
+.s9w-pentagram_window .s9-card > .s9-line { width: 190px; margin-top: 8px; }
+.s9w-pentagram_window .s9-card > .s9-btn-row { position: absolute; right: 0px; top: 0px; }
+.s9w-pentagram_window .s9-slot-list { position: absolute; left: 0px; top: 34px; width: 266px; height: 220px; max-height: none; pointer-events: auto; }
+.s9w-pentagram_window .s9-slot-list .s9-row { display: flex; align-items: center; padding: 3px 4px 3px 8px; }
+.s9w-pentagram_window .s9-slot-list .s9-line { flex: 1 1 0px; }
+.s9w-pentagram_window .s9-slot-list .s9-btn-row { flex: 0 0 auto; flex-wrap: nowrap; }
+.s9w-pentagram_window .s9-slot-list .s9-btn { width: 50px; height: 24px; }
+.s9w-pentagram_window .s9-slot-list .s9-btn-label { line-height: 24px; font-size: 10px; }
+.s9w-pentagram_window .s9-slot-list .s9-row.selected .s9-text { color: #ffe0a0; }
+.s9w-pentagram_window .s9-body > .s9-list { top: 384px; height: 200px; }
+.s9w-pentagram_window .s9-note { top: 590px; }
+.s9w-pentagram_window .s9-note .sharp-text { text-align: center; }
+
+/* gremory case: S9's own row, words left and the button right */
+.s9w-gremory_case .s9-body > *:nth-child(1) { left: 29px; top: 165px; width: 154px; }
+.s9w-gremory_case .s9-body > *:nth-child(1) .s9-btn, .s9w-gremory_case .s9-body > *:nth-child(1) .s9-btn:hover { width: 77px; height: 31px; decorator: image(s9tex://macro_mbtn02_1.png fill); }
+.s9w-gremory_case .s9-body > *:nth-child(1) .s9-btn.selected { decorator: image(s9tex://macro_mbtn02.png fill); }
+.s9w-gremory_case .s9-body > *:nth-child(2) { left: 226px; top: 164px; width: 70px; }
+.s9w-gremory_case .s9-note { top: 88px; }
+.s9w-gremory_case .s9-status { top: 598px; }
+.s9w-gremory_case .s9-status .sharp-text { text-align: center; }
+.s9w-gremory_case .s9-body > *:nth-child(5) { top: 214px; }
+.s9w-gremory_case .s9-body > *:nth-child(5) .sharp-text { text-align: center; }
+.s9w-gremory_case .s9-list { left: 28px; top: 201px; width: 270px; height: 384px; }
+.s9w-gremory_case .s9-row { position: relative; width: 246px; height: 63px; margin: 0px; padding: 0px; decorator: image(s9tex://gremory_itembtn00.png fill); }
+.s9w-gremory_case .s9-row .s9-line { position: absolute; left: 24px; top: 5px; width: 214px; height: 15px; overflow: hidden; }
+.s9w-gremory_case .s9-row .s9-line .sharp-text { white-space: nowrap; }
+.s9w-gremory_case .s9-row .s9-line:nth-child(2) { left: 12px; top: 33px; width: 154px; }
+.s9w-gremory_case .s9-row .s9-btn-row { position: absolute; left: 170px; top: 26px; }
+
+/* the card game: the hand on S9's card places, a chosen card in S9's yellow frame; the title is longer than S9's */
+.s9w-event_inventory .s9-title { left: 62px; top: 45px; width: 203px; text-align: center; }
+.s9w-event_inventory .s9-disabled-card { top: 328px; }
+.s9w-event_inventory .s9-disabled-card .sharp-text { font-size: 11px; line-height: 13px; }
+.s9w-event_inventory .s9-disabled-card .s9-line:nth-child(2) { position: absolute; right: 0px; top: 0px; width: 120px; }
+.s9w-event_inventory .s9-disabled-card .s9-line:nth-child(2) .sharp-text { text-align: right; }
+.s9w-event_inventory .s9-note { top: 200px; }
+.s9w-event_inventory .s9-note .sharp-text { font-size: 11px; line-height: 13px; text-align: center; }
+.s9w-event_inventory .s9-body > *:nth-child(3) { left: 48px; top: 266px; width: 232px; }
+.s9w-event_inventory .s9-body > *:nth-child(3) .s9-btn { margin: 0px 3px -2px 3px; }
+.s9w-event_inventory .s9-body > *:nth-child(4) { left: 0px; top: 88px; width: 327px; }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-line .sharp-text { font-size: 11px; line-height: 17px; text-align: center; }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row { position: absolute; left: 53px; top: 26px; width: 221px; flex-wrap: nowrap; }
+.s9w-event_inventory .s9-body > *:nth-child(4) .s9-btn-row:nth-child(3) { left: 108px; top: 80px; width: 111px; }
+.s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn, .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn:hover, .s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn.disabled { width: 44px; height: 52px; decorator: image(s9tex://event_cardslot.png fill); }
+.s9w-event_inventory .s9-btn-row:nth-child(2) .s9-btn-label { line-height: 52px; }
+.s9w-event_inventory .s9-btn.occupied .s9-btn-label { display: none; }
+.s9w-event_inventory .s9-card-art { position: absolute; left: 4px; top: 4px; width: 36px; height: 44px; }
+.s9w-event_inventory .s9-btn.selected .s9-btn-label { display: block; position: absolute; left: 4px; top: 4px; width: 36px; height: 45px; color: transparent; decorator: image(s9tex://item_select.png fill); }
+.s9w-event_inventory .card-1 { decorator: image(s9tex://card01_1.png fill); }
+.s9w-event_inventory .card-2 { decorator: image(s9tex://card02_1.png fill); }
+.s9w-event_inventory .card-3 { decorator: image(s9tex://card03_1.png fill); }
+.s9w-event_inventory .card-4 { decorator: image(s9tex://card04_1.png fill); }
+.s9w-event_inventory .card-5 { decorator: image(s9tex://card05_1.png fill); }
+.s9w-event_inventory .card-6 { decorator: image(s9tex://card06_1.png fill); }
+.s9w-event_inventory .card-7 { decorator: image(s9tex://card07_1.png fill); }
+.s9w-event_inventory .card-8 { decorator: image(s9tex://card08_1.png fill); }
+.s9w-event_inventory .card-9 { decorator: image(s9tex://card09_1.png fill); }
+.s9w-event_inventory .card-R { image-color: #ff8878; }
+.s9w-event_inventory .card-B { image-color: #88b8ff; }
+.s9w-event_inventory .card-Y { image-color: #ffe070; }
+
+/* party matching: S9's two tabs, the search, the own listing and the list */
+.s9w-matching_window .s9-body > *:nth-child(1) { left: 28px; top: 85px; width: 218px; }
+.s9w-matching_window .s9-body > *:nth-child(1) .s9-btn, .s9w-matching_window .s9-body > *:nth-child(1) .s9-btn:hover { width: 109px; height: 31px; decorator: image(s9tex://miniwindow_tap01.png fill); }
+.s9w-matching_window .s9-body > *:nth-child(1) .s9-btn.selected { decorator: image(s9tex://miniwindow_tap02.png fill); }
+.s9w-matching_window .s9-body > *:nth-child(2) { top: 122px; }
+.s9w-matching_window .s9-body > .s9-input { top: 139px; width: 178px; }
+.s9w-matching_window .s9-body > *:nth-child(4) { left: 226px; top: 136px; width: 70px; }
+.s9w-matching_window .s9-card { left: 23px; top: 170px; width: 266px; height: 136px; padding: 7px; overflow-y: auto; pointer-events: auto; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
+		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
+		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
+.s9w-matching_window .s9-card .s9-input { width: 240px; }
+.s9w-matching_window .s9-card .s9-input.s9-level { width: 56px; margin-right: 8px; }
+.s9w-matching_window .s9-card .s9-btn-row { margin-top: 3px; }
+.s9w-matching_window .s9-card .s9-row .s9-btn, .s9w-matching_window .s9-card .s9-row .s9-btn:hover { width: 70px; height: 30px; }
+.s9w-matching_window .s9-card .s9-row .s9-btn-row { margin-top: 0px; }
+.s9w-matching_window .s9-list .s9-btn-label, .s9w-matching_window .s9-card > .s9-btn-row .s9-btn-label { line-height: 35px; }
+.s9w-matching_window .s9-list .s9-btn.disabled, .s9w-matching_window .s9-list .s9-btn.disabled:hover { decorator: image(s9tex://btn_l04.png fill); }
+.s9w-matching_window .s9-card .s9-row { width: 224px; decorator: none; padding: 0px; }
+.s9w-matching_window .s9-note { top: 596px; }
+.s9w-matching_window .s9-note .sharp-text { text-align: center; }
+.s9w-matching_window .s9-body > *:nth-child(8) { top: 340px; }
+.s9w-matching_window .s9-list { left: 24px; top: 322px; width: 278px; height: 266px; }
+.s9w-matching_window .s9-list .s9-row, .s9w-store_search .s9-list .s9-row { position: relative; width: 236px; }
+.s9w-matching_window .s9-list .s9-row { min-height: 30px; }
+.s9w-matching_window .s9-list .s9-row .s9-line { width: 134px; }
+.s9w-matching_window .s9-list .s9-row .s9-btn-row { position: absolute; right: 6px; top: 8px; }
+
+/* shop search: the list above, the field S9 has for the name below it */
+.s9w-store_search .s9-body > *:nth-child(1) { left: 56px; top: 92px; width: 215px; }
+.s9w-store_search .s9-body > *:nth-child(1) .sharp-text { text-align: center; color: #ffe0a0; }
+.s9w-store_search .s9-body > .s9-input { left: 33px; top: 482px; width: 176px; decorator: none; }
+.s9w-store_search .s9-body > *:nth-child(3) { left: 224px; top: 479px; width: 70px; }
+.s9w-store_search .s9-body > *:nth-child(4) { top: 526px; }
+.s9w-store_search .s9-body > *:nth-child(4) .sharp-text { text-align: center; }
+.s9w-store_search .s9-body > *:nth-child(5), .s9w-store_search .s9-body > *:nth-child(6) { display: flex; align-items: center; left: 42px; top: 120px; width: 254px; height: 24px; }
+.s9w-store_search .s9-body > *:nth-child(7) { display: flex; align-items: center; left: 42px; top: 120px; width: 254px; height: 24px; }
+.s9w-store_search .s9-body > *:nth-child(5) .sharp-text, .s9w-store_search .s9-body > *:nth-child(6) .sharp-text, .s9w-store_search .s9-body > *:nth-child(7) .sharp-text { font-size: 11px; line-height: 12px; }
+.s9w-store_search .s9-list { left: 31px; top: 172px; width: 267px; height: 288px; }
+.s9w-store_search .s9-list .s9-row { decorator: none; padding: 5px 4px 3px 8px; }
+.s9w-store_search .s9-list .s9-line { width: 156px; }
+.s9w-store_search .s9-list .s9-btn-row { position: absolute; right: 2px; top: 6px; }
