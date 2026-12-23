@@ -35,7 +35,7 @@ internal sealed partial class HostWindow
     internal void ApplyStatus(TrayStatus status)
     {
         this._stoppingSince = status == TrayStatus.Stopping ? DateTimeOffset.UtcNow : null;
-        this.AddRecent(TrayState.StatusText(status, this.Language));
+        this.AddRecent(TrayState.StatusText(status, this._data?.Realms.Count(r => r.NotOpen) ?? 0, this.Language));
         if (status == TrayStatus.Stopping)
         {
             this.ShowResult(TrayState.StoppingProgressText(0, this.Language), Ui.Amber);
@@ -165,7 +165,7 @@ internal sealed partial class HostWindow
     {
         var realms = this._data?.Realms ?? [];
         var switches = this._data?.Switches ?? [];
-        if (this.Changed("realms", string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)))
+        if (this.Changed("realms", string.Join('\n', realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(switches.Select(s => s.ToString()))) + (realms.Count == 0 ? this.WaitingText() : string.Empty)))
         {
             this.Forget("realm-");
             this._realmStates.Clear();
@@ -222,7 +222,11 @@ internal sealed partial class HostWindow
             buttons.Children.Add(box);
         }
 
-        if (TrayState.DownReasonText(realm?.DownReason, this.Language) is { } reason)
+        if (realm?.ClosedPortsEn is { } closedPorts)
+        {
+            rows.Add(Ui.Text(this.T(closedPorts, realm.ClosedPortsVi ?? closedPorts), 11.5, Ui.Amber));
+        }
+        else if (TrayState.DownReasonText(realm?.DownReason, this.Language) is { } reason)
         {
             rows.Add(Ui.Text(reason, 11.5, Ui.Amber));
         }

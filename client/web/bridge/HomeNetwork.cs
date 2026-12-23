@@ -22,9 +22,7 @@ internal static class HomeNetwork
     {
         try
         {
-            return Choose(NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                .SelectMany(ReadCard));
+            return Choose(ReadCards(NetworkInterface.GetAllNetworkInterfaces()));
         }
         catch (NetworkInformationException)
         {
@@ -38,25 +36,51 @@ internal static class HomeNetwork
     internal static IPAddress? Choose(IEnumerable<Card> cards)
         => cards.Where(c => c.Address.AddressFamily == AddressFamily.InterNetwork
                 && !IPAddress.IsLoopback(c.Address)
+                && !c.Address.Equals(IPAddress.Any)
+                && c.Address.GetAddressBytes() is not [169, 254, ..]
                 && !HNMO.Web.TailscaleHelper.IsTailscaleIpv4(c.Address)
                 && !IsTunnel(c.Type)
                 && !Names(c, PrivateNetworkPrograms))
             .OrderBy(c => Names(c, VirtualCards))
-            .ThenBy(c => c.Address.GetAddressBytes() is [169, 254, ..])
             .ThenByDescending(c => c.HasRouter)
+            .ThenByDescending(c => IsCableOrWifi(c.Type))
             .ThenByDescending(c => IsHomeRange(c.Address))
             .FirstOrDefault()?.Address;
 
-    private static IEnumerable<Card> ReadCard(NetworkInterface card)
+    /// <summary>Reads the addresses of the cards which are on. One which can't be read doesn't lose the others.</summary>
+    /// <param name="cards">The network cards.</param>
+    /// <returns>Their addresses.</returns>
+    internal static List<Card> ReadCards(IEnumerable<NetworkInterface> cards)
     {
-        var properties = card.GetIPProperties();
-        var hasRouter = properties.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
-        return properties.UnicastAddresses.Select(a => new Card(a.Address, $"{card.Name} {card.Description}", card.NetworkInterfaceType, hasRouter));
+        var result = new List<Card>();
+        foreach (var card in cards)
+        {
+            try
+            {
+                if (card.OperationalStatus != OperationalStatus.Up || card.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+
+                var properties = card.GetIPProperties();
+                var hasRouter = properties.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                result.AddRange(properties.UnicastAddresses.Select(a => new Card(a.Address, $"{card.Name} {card.Description}", card.NetworkInterfaceType, hasRouter)).ToList());
+            }
+            catch (Exception)
+            {
+                // A card can disappear or refuse while it is read.
+            }
+        }
+
+        return result;
     }
 
     private static bool Names(Card card, string[] words) => words.Any(w => card.Name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsTunnel(NetworkInterfaceType type) => type is NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp;
+
+    private static bool IsCableOrWifi(NetworkInterfaceType type) => type is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet
+        or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.Wireless80211;
 
     private static bool IsHomeRange(IPAddress address) => address.GetAddressBytes() is [192, 168, ..] or [10, ..] or [172, >= 16 and <= 31, ..];
 

@@ -247,6 +247,25 @@ public sealed class HostWindowTests
         Assert.That(TrayState.DownReasonText(reason, "vi"), Does.Contain(vi));
     }
 
+    /// <summary>A season whose port is closed names the port, as the Windows window does, and HNMO isn't called ready.</summary>
+    [TestCase("en", "Port 44405 is closed.", "HNMO is running, but not everything is open")]
+    [TestCase("vi", "Cổng 44405 đang đóng.", "HNMO đang chạy, nhưng chưa mở hết")]
+    public Task AClosedPortIsNamed(string language, string port, string status) => this.RunAsync(language, async (hnmo, session, window) =>
+    {
+        var season = hnmo.Summary["realmStatuses"]!.AsArray()[1]!;
+        season["downReason"] = "port-in-use";
+        season["closedPortsEn"] = "Port 44405 is closed.";
+        season["closedPortsVi"] = "Cổng 44405 đang đóng.";
+        season["notOpen"] = true;
+        hnmo.Summary["recentEvents"] = new JsonArray(); // so the overview shows the lines of the window itself
+        await session.PollAsync();
+        var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+        Assert.That(texts, Has.Some.EqualTo(port));
+        Assert.That(texts, Has.None.EqualTo(TrayState.DownReasonText("port-in-use", language)));
+
+        Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Has.Some.Contains(status));
+    });
+
     [Test]
     public Task AfterAStopOnlyStartIsOpen() => this.RunAsync("en", async (hnmo, session, window) =>
     {
