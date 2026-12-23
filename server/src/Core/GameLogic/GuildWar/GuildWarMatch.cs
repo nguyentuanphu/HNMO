@@ -50,7 +50,7 @@ internal sealed class GuildWarMatch
     /// <summary>Gets how far the war is.</summary>
     public GuildWarState State => this._state;
 
-    /// <summary>Asks another guild master for a war.</summary>
+    /// <summary>Asks another guild master for a war, and tells the requester that it was asked.</summary>
     /// <param name="warType">The kind of the war.</param>
     /// <param name="guildServer">The guild server.</param>
     /// <param name="asked">Who is asked, with the guild.</param>
@@ -155,6 +155,8 @@ internal sealed class GuildWarMatch
                 return false;
             }
 
+            // Under the lock, so that no answer can come before it.
+            this._requester.Show<IShowShowGuildWarRequestResultPlugIn>(x => x.ShowResultAsync(GuildWarRequestResult.RequestSentToGuildMaster));
             this._asked.Show<IShowGuildWarRequestPlugIn>(x => x.ShowRequestAsync(requesterName, this.WarType));
         }
 

@@ -27,13 +27,15 @@ public class GuildWarRequestAction
     {
         if (player.GameContext is IGameServerContext { GuildServer: { } guilds } server)
         {
-            var result = await TryRequestAsync(player, server, guilds, targetGuildName, warType).ConfigureAwait(false);
-            player.Show<IShowShowGuildWarRequestResultPlugIn>(x => x.ShowResultAsync(result));
+            if (await TryRequestAsync(player, server, guilds, targetGuildName, warType).ConfigureAwait(false) is { } failure)
+            {
+                player.Show<IShowShowGuildWarRequestResultPlugIn>(x => x.ShowResultAsync(failure));
+            }
         }
     }
 
     /// <remarks>Unconfirmed: the order of the checks, and that nobody can ask the own guild.</remarks>
-    private static async ValueTask<GuildWarRequestResult> TryRequestAsync(Player player, IGameServerContext server, IGuildServer guilds, string targetGuildName, GuildWarType warType)
+    private static async ValueTask<GuildWarRequestResult?> TryRequestAsync(Player player, IGameServerContext server, IGuildServer guilds, string targetGuildName, GuildWarType warType)
     {
         if (player.GuildStatus is not { GuildId: var guildId })
         {
@@ -69,7 +71,7 @@ public class GuildWarRequestAction
         }
 
         return GuildWarMatch.TryRequest(warType, guilds, (master, targetId, targetName), (player, guildId, ownName))
-            ? GuildWarRequestResult.RequestSentToGuildMaster
+            ? null
             : GuildWarRequestResult.AlreadyInWar;
     }
 }
