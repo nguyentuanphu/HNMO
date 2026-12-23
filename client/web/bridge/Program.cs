@@ -1252,9 +1252,15 @@ app.Map("/relay", async context =>
         return;
     }
 
-    using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
+    using var socket = await context.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext
+    {
+        // A browser whose network is gone closes nothing: without an answer to the relay's ping its game session ends, so
+        // that the player who comes back isn't refused as still signed in.
+        KeepAliveInterval = TimeSpan.FromSeconds(20),
+        KeepAliveTimeout = TimeSpan.FromSeconds(30),
+    }).ConfigureAwait(false);
     var browser = context.Connection.RemoteIpAddress is { } remoteAddress ? new IPEndPoint(remoteAddress, context.Connection.RemotePort) : null;
-    await RelayAsync(socket, decision, encrypted, browser, context.RequestAborted).ConfigureAwait(false);
+    await RelayAsync(socket, decision, encrypted, context.Request.Query["beat"] == "1", browser, context.RequestAborted).ConfigureAwait(false);
 }).RequireRateLimiting("relay-upgrade");
 
 // Liveness (/health) only says this web server runs. Readiness: per Realm, whether a browser's way through /relay works
@@ -1308,7 +1314,7 @@ async Task<IPAddress?> ResolveAllowedAsync(string host)
     return RelayRouting.PickAddress(host, addresses, allowedHosts, allowLoopback);
 }
 
-async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, IPEndPoint? browser, CancellationToken cancellationToken)
+async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, bool beats, IPEndPoint? browser, CancellationToken cancellationToken)
 {
     // A game server on this computer has a listener for this bridge next to each of its ports (the port its server
     // bound plus HNMO_BRIDGE_PORT_OFFSET, on 127.0.0.1), which requires the browser's address first, as a "PROXY" line.
@@ -1349,10 +1355,10 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
     var connection = new Connection(pipe, decryptor, encryptor, NullLogger<Connection>.Instance, remoteEndPoint: null, idleTimeout: TimeSpan.FromMinutes(3));
     var sendLock = new SemaphoreSlim(1, 1);
 
-    connection.PacketReceived += packet => SendToBrowserAsync(packet.ToArray());
+    connection.PacketReceived += packet => SendToBrowserAsync(packet.ToArray(), WebSocketMessageType.Binary);
     connection.Disconnected += () => CloseQuietlyAsync(socket, WebSocketCloseStatus.NormalClosure, "server closed");
 
-    async ValueTask SendToBrowserAsync(byte[] bytes)
+    async ValueTask SendToBrowserAsync(byte[] bytes, WebSocketMessageType type)
     {
         try
         {
@@ -1373,7 +1379,7 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
             {
                 using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
                 sendTimeout.CancelAfter(TimeSpan.FromSeconds(15));
-                await socket.SendAsync(bytes, WebSocketMessageType.Binary, true, sendTimeout.Token).ConfigureAwait(false);
+                await socket.SendAsync(bytes, type, true, sendTimeout.Token).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
@@ -1392,7 +1398,26 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
         }
     }
 
+    // The page can't see the ping of the WebSocket itself: a short text frame tells it that the link is there
+    // (client: net/linkWatch.ts). Only for a page that asks: an older one would take it for a packet.
+    async Task BeatAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(sessionCts.Token).ConfigureAwait(false))
+            {
+                await SendToBrowserAsync("beat"u8.ToArray(), WebSocketMessageType.Text).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The session ended.
+        }
+    }
+
     var receiving = connection.BeginReceiveAsync();
+    var beating = beats ? BeatAsync() : Task.CompletedTask;
     try
     {
         await ForwardBrowserPacketsAsync(socket, connection, sessionCts.Token).ConfigureAwait(false);
@@ -1406,6 +1431,7 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
         sessionCts.Cancel();
         await connection.DisconnectAsync().ConfigureAwait(false);
         await receiving.ConfigureAwait(false);
+        await beating.ConfigureAwait(false);
         await CloseQuietlyAsync(socket, WebSocketCloseStatus.NormalClosure, "relay closed").ConfigureAwait(false);
         pipe.Dispose();
         sendLock.Dispose();
@@ -1425,7 +1451,6 @@ async Task ForwardBrowserPacketsAsync(WebSocket socket, Connection connection, C
             var frames = 0;
             ValueWebSocketReceiveResult result;
             using var assemblyTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            assemblyTimeout.CancelAfter(TimeSpan.FromSeconds(30));
             do
             {
                 if (length >= MaximumPacketSize)
@@ -1457,6 +1482,11 @@ async Task ForwardBrowserPacketsAsync(WebSocket socket, Connection connection, C
                 }
 
                 length += result.Count;
+                if (frames == 1 && !result.EndOfMessage)
+                {
+                    // The rest of a started packet has to come; a player who sends nothing (the character choice) may wait.
+                    assemblyTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+                }
             }
             while (!result.EndOfMessage);
 

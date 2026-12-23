@@ -964,6 +964,7 @@ async function installAllWebsiteMocks(
     if (route.request().method() === 'POST') {
       return fulfillJson(route, {
         className: 'Blade Knight',
+        classNameVi: 'Hiệp Sĩ',
         totalStrength: 500,
         totalAgility: 300,
         totalVitality: 150,
@@ -994,7 +995,7 @@ async function installAllWebsiteMocks(
     }
     return fulfillJson(route, {
       v: 1,
-      classes: [{ number: 4, name: 'Blade Knight', canCreate: true, isMaster: false, defaults: { str: 28, agi: 20, vit: 25, ene: 10, cmd: 0 } }],
+      classes: [{ number: 4, nameEn: 'Blade Knight', nameVi: 'Hiệp Sĩ', canCreate: true, isMaster: false, defaults: { str: 28, agi: 20, vit: 25, ene: 10, cmd: 0 } }],
       items: [{ group: 0, number: 0, nameEn: 'Kris', nameVi: 'Dao Găm Kris', maxLevel: 15, hasSkill: false, slots: [0], slotGroupName: 'Right Hand', classes: [] }],
     });
   });

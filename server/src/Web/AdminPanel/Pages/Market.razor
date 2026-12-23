@@ -12,7 +12,7 @@
 <PaymentsBetaNotice />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarket">
     <ul class="mb-0 mt-1">
-        <li>@L("Enable the plug-in when ready (OFF by default). Players press F6 or talk to NPC 547 (Market Julia).", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F6 hoặc nói chuyện NPC 547 (Chợ Julia).")</li>
+        <li>@L("Enable the plug-in when ready (OFF by default). Players press F6, or talk to the NPC you choose below.", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F6, hoặc nói chuyện với NPC bạn chọn bên dưới.")</li>
         <li>@L("Escrowed items leave the bag immediately so they cannot be duplicated; buyers claim bought items from Market when their bag is full.", "Vật phẩm rao bán được tách khỏi túi đồ ngay lập tức để chống nhân bản; người mua có thể nhận đồ ở Kho chợ nếu túi đầy.")</li>
         <li>@L("Use Banned items (one group:number per line, e.g. 14:14) to block specific jewels, boxes, or quest items from trading.", "Dùng mục Vật phẩm cấm (mỗi dòng group:number, ví dụ 14:14) để chặn giao dịch ngọc, hộp hoặc đồ nhiệm vụ.")</li>
     </ul>
@@ -85,7 +85,7 @@ else
                     <label class="form-label" for="market-expiry">@L("Expiry (hours)", "Thời hạn (giờ)")</label>
                     <input class="form-control" type="number" min="1" max="720" id="market-expiry" @bind="c.ExpiryHours" />
                 </div>
-                <div class="col-sm-2" title="@L("NPC number in town that opens Item Market (default 547 Market Julia, 0 to disable).", "Mã NPC mở Chợ (mặc định 547 Julia, 0 để tắt).")">
+                <div class="col-sm-2" title="@L("Number of an NPC without a window of its own that opens the Item Market. Market Julia (547) keeps her own question, the trip to the Loren Market. 0 = none.", "Mã của một NPC không có cửa sổ riêng, dùng để mở Chợ. Market Julia (547) vẫn giữ câu hỏi riêng: đi tới Loren Market. 0 = không dùng.")">
                     <label class="form-label" for="market-npc">@L("NPC number", "Mã NPC chợ")</label>
                     <input class="form-control" type="number" min="0" max="10000" id="market-npc" @bind="c.MarketNpcNumber" />
                 </div>

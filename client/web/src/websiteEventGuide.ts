@@ -1,4 +1,5 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { websiteServerName } from './websiteServerName.js';
 import { websiteEventTime } from './websiteEventTime.js';
 import { appendRequestedSeason } from './launchSeason.js';
 
@@ -238,7 +239,7 @@ function mount(root: HTMLElement): void {
     state.textContent = request ? text('loading') : failed ? text('unavailable') : data?.enabled === false ? text('off') : '';
     state.hidden = state.textContent === '';
     if (!data?.enabled || failed) { result.replaceChildren(); return; }
-    server.replaceChildren(...data.servers.map(row => new Option(row.name ?? `#${row.id}`, String(row.id))));
+    server.replaceChildren(...data.servers.map(row => new Option(websiteServerName(row.id, row.name, locale()), String(row.id))));
     server.value = String(selection ?? data.serverId);
     if (request) { result.replaceChildren(); return; }
     const { events, eventsTruncated, quests, questsTruncated } = data.guide;

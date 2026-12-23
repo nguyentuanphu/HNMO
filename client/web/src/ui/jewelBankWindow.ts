@@ -5,6 +5,7 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface JewelEntryState {
   key: string;
@@ -87,6 +88,7 @@ export class JewelBankWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.setTitle(tx('Jewel Bank (F7)', 'Ngân Hàng Ngọc (F7)'));
     this.panel.open();
     this.requestState();
@@ -139,7 +141,7 @@ export class JewelBankWindow {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
       p.textContent = tx('Loading Jewel Bank…', 'Đang tải Ngân Hàng Ngọc…');
-      body.append(p);
+      body.append(loadingLine(p));
       return;
     }
 

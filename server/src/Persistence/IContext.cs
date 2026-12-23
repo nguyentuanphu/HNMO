@@ -111,6 +111,23 @@ public interface IContext : IDisposable
     void AttachWithoutParent(object item) => this.Attach(item);
 
     /// <summary>
+    /// Takes over the tracking of an item and its aggregate members from the context which tracked it until now, with
+    /// their states. The previous context doesn't track them anymore afterwards.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="previousContext">The context which tracked the item until now.</param>
+    /// <remarks>
+    /// Unlike <see cref="Detach"/> followed by <see cref="Attach"/>, an item which was never saved stays a new one, and
+    /// changes which weren't saved yet stay pending. Like <see cref="AttachWithoutParent"/>, it doesn't traverse the
+    /// parent storage of the item.
+    /// </remarks>
+    void TakeOver(object item, IContext previousContext)
+    {
+        previousContext.Detach(item);
+        this.AttachWithoutParent(item);
+    }
+
+    /// <summary>
     /// Creates a new instance of <typeparamref name="T" />.
     /// Attention: This operation needs a currently used context in the current thread!.
     /// </summary>

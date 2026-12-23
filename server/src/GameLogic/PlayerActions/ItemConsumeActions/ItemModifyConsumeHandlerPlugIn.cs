@@ -49,6 +49,7 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 
         // K3: read before the jewel is used up. A bound jewel makes the item it goes into bound (owner decision, #506).
         var boundSource = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound([item]);
+        var previousOptions = targetItem.ItemOptions.ToList();
         CurrentConsumingPlayer.Value = player;
         bool modified;
         try
@@ -63,6 +64,12 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         if (!modified)
         {
             return false;
+        }
+
+        // An option which was removed from the item is deleted: without its item, its row would stay in the database forever.
+        foreach (var removedOption in previousOptions.Except(targetItem.ItemOptions))
+        {
+            await player.PersistenceContext.DeleteAsync(removedOption).ConfigureAwait(false);
         }
 
         HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(boundSource, [targetItem], "JewelApply");

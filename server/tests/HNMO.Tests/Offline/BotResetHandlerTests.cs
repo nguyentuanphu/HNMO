@@ -23,7 +23,7 @@ public class BotResetHandlerTests
     [SetUp]
     public void SetUp()
     {
-        this._gameContext = GameContextTestHelper.CreateGameContext();
+        this._gameContext = GameContextTestHelper.CreateGameContext(maximumLevel: 400);
     }
 
     /// <summary>
@@ -85,7 +85,7 @@ public class BotResetHandlerTests
         Assert.That((int)player.Attributes[Stats.Resets], Is.EqualTo(1));
         Assert.That((int)player.Attributes[Stats.Level], Is.EqualTo(10));
         Assert.That(player.SelectedCharacter!.LevelUpPoints, Is.EqualTo(1000));
-        Assert.That(player.SelectedCharacter.Experience, Is.EqualTo(0));
+        Assert.That(player.SelectedCharacter.Experience, Is.EqualTo(this._gameContext.ExperienceTable[10]).And.GreaterThan(0));
         Assert.That(player.Money, Is.EqualTo(100));
     }
 

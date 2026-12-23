@@ -2,7 +2,7 @@
 // the connect server, then login and character list on the chosen game server.
 
 import { currentLanguage } from '../i18n.js';
-import { Connection } from './connection.js';
+import { Connection, ConnectionError } from './connection.js';
 import type { ServerAddress } from './connection.js';
 import { read } from './packets.js';
 import type { PacketValues } from './packets.js';
@@ -66,6 +66,8 @@ export interface CharacterInformation extends PacketValues {
 }
 
 export const LOGIN_INVALID_PASSWORD = 0;
+export const LOGIN_ALREADY_CONNECTED = 3;
+export const LOGIN_SERVER_FULL = 4;
 export const LOGIN_CONNECTION_ERROR = 7;
 export const LOGIN_NO_CHARGE_INFO = 9;
 export const LOGIN_SUBSCRIPTION_OVER = 10;
@@ -73,7 +75,8 @@ export const LOGIN_SUBSCRIPTION_OVER = 10;
 export class LoginRefusedError extends Error {
   readonly code: number;
 
-  constructor(code: number, message: string) {
+  /** hasNotice: the message is the server's own (a ban), not the code's. */
+  constructor(code: number, message: string, readonly hasNotice = false) {
     super(message);
     this.name = 'LoginRefusedError';
     this.code = code;
@@ -167,7 +170,7 @@ export async function withProbeAbort<T>(connection: Connection, signal: AbortSig
       onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    if (timeoutMs > 0) timer = setTimeout(() => reject(new Error('No answer from the game server.')), timeoutMs);
+    if (timeoutMs > 0) timer = setTimeout(() => reject(new ConnectionError('No answer from the game server.')), timeoutMs);
   });
   ended.catch(() => undefined);
   const task = work(connection);
@@ -231,7 +234,8 @@ export async function login(relayUrl: string, gameServer: ServerAddress, usernam
   }, 'ServerToClient', 'LoginResponse');
   if (response.Success !== LOGIN_OK) {
     connection.close();
-    throw new LoginRefusedError(response.Success, getBanNotice() ?? loginResultMessage(response.Success));
+    const notice = getBanNotice();
+    throw new LoginRefusedError(response.Success, notice ?? loginResultMessage(response.Success), notice !== null);
   }
   connection.playerId = welcome.PlayerId;
   return connection;
@@ -251,7 +255,8 @@ export async function loginWithTicket(relayUrl: string, gameServer: ServerAddres
   if (response.Success !== LOGIN_OK) {
     connection.close();
     // A ticket has no password: "wrong password" would send the player to the wrong fix (a ban notice still goes first).
-    throw new LoginRefusedError(response.Success, getBanNotice() ?? (response.Success === 0 ? ticketRefusedMessage() : loginResultMessage(response.Success)));
+    const notice = getBanNotice();
+    throw new LoginRefusedError(response.Success, notice ?? (response.Success === 0 ? ticketRefusedMessage() : loginResultMessage(response.Success)), notice !== null);
   }
   connection.playerId = welcome.PlayerId;
   return connection;

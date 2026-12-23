@@ -1,4 +1,4 @@
-// HNMO Item Market in-game window (F6 or NPC 547 Julia): browse/search/filter listings, sell bag items into
+// HNMO Item Market in-game window (F6, or the NPC the host chose): browse/search/filter listings, sell bag items into
 // escrow, cancel own listings, and claim bought items or earned Zen.
 // Uses F5 38 (HnmoMarketCommand) and F5 39 (HnmoMarketState).
 
@@ -6,6 +6,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export type MarketCurrencyName = 'Zen' | 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 
@@ -156,6 +157,7 @@ export class MarketWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.pendingOpen = true;
     this.panel.setTitle(tx('Item Market (F6)', 'Chợ Vật Phẩm (F6)'));
     this.panel.open();
@@ -217,7 +219,7 @@ export class MarketWindow {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
       p.textContent = tx('Loading marketplace…', 'Đang tải Chợ Vật Phẩm…');
-      body.append(p);
+      body.append(loadingLine(p));
       return;
     }
 
