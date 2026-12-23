@@ -15,8 +15,8 @@ using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>Everything a client can ask for about duels.</summary>
 /// <remarks>
-/// Missing until their parts are there, see <see cref="IDuelRules"/>: offline players, players who don't want any requests, mini games and
-/// the battles of the arena.
+/// Missing until their parts are there, see <see cref="IDuelRules"/>: offline players, players who don\'t want any requests, and the battles
+/// of the arena.
 /// </remarks>
 public class DuelActions
 {

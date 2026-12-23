@@ -8,6 +8,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.MiniGames;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -104,6 +105,12 @@ public interface IGameContext
 
     /// <summary>Gets what other parts of the game say about quests.</summary>
     IQuestRules QuestRules { get; }
+
+    /// <summary>Gets the rules of HNMO for mini games.</summary>
+    IMiniGameRules MiniGameRules { get; }
+
+    /// <summary>Gets what knows the running mini games.</summary>
+    IMiniGameManager MiniGames { get; }
 
     /// <summary>Gets the rules of HNMO about chatting.</summary>
     IChatRules ChatRules { get; }

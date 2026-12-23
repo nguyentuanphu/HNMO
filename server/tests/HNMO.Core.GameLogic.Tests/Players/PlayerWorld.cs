@@ -11,6 +11,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Map;
 using HNMO.Interfaces;
@@ -143,6 +144,12 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <inheritdoc />
     public IGuildRules GuildRules { get; set; } = GameLogic.GuildRules.Instance;
+
+    /// <inheritdoc />
+    public IMiniGameRules MiniGameRules { get; set; } = GameLogic.MiniGameRules.Instance;
+
+    /// <inheritdoc />
+    public IMiniGameManager MiniGames { get; set; } = NoMiniGames.Instance;
 
     /// <inheritdoc />
     public IChatRules ChatRules { get; set; } = GameLogic.ChatRules.Instance;

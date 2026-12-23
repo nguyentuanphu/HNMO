@@ -7,8 +7,8 @@ namespace HNMO.GameLogic;
 using HNMO.GameLogic.Limits;
 
 /// <summary>
-/// Stands in for the parts of HNMO which know who plays offline, who wants no questions and who fights in the arena. Missing: the events,
-/// which don't belong to these parts, but don't tell yet who is in them.
+/// Stands in for the parts of HNMO which know who plays offline, who wants no questions and who fights in the arena. The mini games don't
+/// belong to these parts: the player knows its own.
 /// </summary>
 public sealed class DuelRules : IDuelRules
 {
@@ -19,7 +19,7 @@ public sealed class DuelRules : IDuelRules
     public bool IsUnattended(Player player) => false;
 
     /// <inheritdoc />
-    public bool IsInMiniGame(Player player) => false;
+    public bool IsInMiniGame(Player player) => player.CurrentMiniGame is not null;
 
     /// <inheritdoc />
     public string? GetRequestRefusal(Player player, Player target) => null;
