@@ -75,7 +75,7 @@ function render(): void {
   picker.id = 'combat-guide-server';
   serverLabel.setAttribute('for', picker.id);
   for (const candidate of guide.servers) {
-    picker.add(new Option(candidate.name || label(`Server ${candidate.id}`, `Máy chủ ${candidate.id}`), String(candidate.id)));
+    picker.add(new Option(candidate.name || label(`Server ${(candidate.id % 20) + 1}`, `Máy chủ ${(candidate.id % 20) + 1}`), String(candidate.id)));
   }
   picker.value = String(server.id);
   picker.addEventListener('change', () => {
