@@ -46,4 +46,15 @@ internal class ClientVersionResolverTests
         Assert.That(ClientVersionResolver.Resolve(version), Is.EqualTo("77001"u8.ToArray()));
         Assert.That(ClientVersionResolver.Resolve("77002"u8.ToArray()), Is.EqualTo(version));
     }
+
+    /// <summary>The key consists of all bits of the five bytes. Too few bytes belong to the key 0.</summary>
+    [Test]
+    public void Keys()
+    {
+        Assert.That(ClientVersionResolver.Resolve(new byte[] { 0x32, 0x30, 0x34, 0x30, 0x24 }), Is.EqualTo(ClientVersionResolver.DefaultVersion));
+        var version = new ClientVersion(78, 1, ClientLanguage.Japanese);
+        ClientVersionResolver.Register("78"u8.ToArray(), version);
+        Assert.That(ClientVersionResolver.Resolve(new byte[5]), Is.EqualTo(version));
+        Assert.That(ClientVersionResolver.Resolve("78"u8.ToArray()), Is.EqualTo(ClientVersionResolver.DefaultVersion));
+    }
 }

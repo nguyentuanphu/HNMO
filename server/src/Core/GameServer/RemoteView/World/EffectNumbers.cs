@@ -8,7 +8,6 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Consumption;
 
 /// <summary>The numbers of effects which old clients get in a different way.</summary>
-/// <remarks>Missing: the numbers for greater damage and defense, so these clients never see them.</remarks>
 public static class EffectNumbers
 {
     /// <summary>The number of the poison effect.</summary>
@@ -17,8 +16,14 @@ public static class EffectNumbers
     /// <summary>The number of the ice effect.</summary>
     public const short Iced = Antidote.Ice;
 
-    /// <summary>Gets the numbers of the effects which others see.</summary>
+    /// <summary>The number of the effect for greater damage.</summary>
+    public const short GreaterDamage = 1;
+
+    /// <summary>The number of the effect for greater defense.</summary>
+    public const short GreaterDefense = 2;
+
+    /// <summary>Gets the numbers of the effects which others see. The client never gets to know an effect whose number isn't positive.</summary>
     /// <param name="effects">The effects.</param>
     /// <returns>The numbers.</returns>
-    internal static byte[] GetVisibleNumbers(this MagicEffectsList effects) => [.. effects.VisibleEffects.Select(x => (byte)x.Id)];
+    internal static byte[] GetVisibleNumbers(this MagicEffectsList effects) => [.. effects.VisibleEffects.Where(x => x.Id > 0).Select(x => (byte)x.Id)];
 }
