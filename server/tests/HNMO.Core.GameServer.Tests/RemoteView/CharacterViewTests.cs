@@ -325,4 +325,34 @@ internal class CharacterViewTests : ViewTestBase
             }
         }
     }
+
+    /// <summary>The level in the list is at least 1, also if none was stored.</summary>
+    /// <param name="level">The stored level.</param>
+    /// <param name="expected">The expected level.</param>
+    [TestCase(null, 1)]
+    [TestCase(0, 1)]
+    [TestCase(1, 1)]
+    [TestCase(400, 400)]
+    [TestCase(70000, 65535)]
+    public async Task LevelAsync(int? level, int expected)
+    {
+        this.Character.Attributes.Remove(this.Character.Attributes.First(x => x.Definition == Stats.Level));
+        if (level is { } value)
+        {
+            this.SetStat(Stats.Level, value);
+        }
+
+        CharacterCreationSuccessfulRef packet = await this.ShowOneAsync<IShowCreatedCharacterPlugIn>(x => x.ShowCreatedCharacterAsync(this.Character)).ConfigureAwait(false);
+        Assert.That(packet.Level, Is.EqualTo(expected));
+    }
+
+    /// <summary>More points than the packet can hold are shown as the largest number.</summary>
+    [Test]
+    public async Task ManyPointsAsync()
+    {
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        this.Character.LevelUpPoints = 70000;
+        CharacterLevelUpdateRef packet = await this.ShowOneAsync<IUpdateLevelPlugIn>(x => x.UpdateLevelAsync()).ConfigureAwait(false);
+        Assert.That(packet.LevelUpPoints, Is.EqualTo(65535));
+    }
 }
