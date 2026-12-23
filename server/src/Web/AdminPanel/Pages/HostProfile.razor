@@ -175,6 +175,9 @@ else
         <AuthorizeView Policy="@AdminPolicies.Administrator">
             <Authorized>
                 <div class="col-12">
+                    <InternetCheckCard />
+                </div>
+                <div class="col-12">
                     <CloudflareTunnelCard />
                 </div>
             </Authorized>
