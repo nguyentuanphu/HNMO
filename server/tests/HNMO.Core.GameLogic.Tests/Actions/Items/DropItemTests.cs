@@ -163,6 +163,37 @@ internal class DropItemTests : ActionTestBase
         this.World.Logger.Errors.Clear();
     }
 
+    /// <summary>Then it's in the same slot again, and that is saved.</summary>
+    [Test]
+    public async Task BackAndSavedAsync()
+    {
+        var (player, _, provider) = await this.EnterWithProviderAsync().ConfigureAwait(false);
+        await player.Inventory!.AddItemAsync(20, ModelBuilder.Item(this.Kind())).ConfigureAwait(false);
+        await this.FillGroundAsync().ConfigureAwait(false);
+        var saved = new List<int>();
+        provider.Saving = () => saved.Add(player.SelectedCharacter!.Inventory!.Items.Count);
+        await this._action.DropItemAsync(player, 20, Target).ConfigureAwait(false);
+        Assert.That(player.Inventory.GetItem(20), Is.Not.Null);
+        Assert.That(saved, Is.EqualTo(new[] { 0, 1 }));
+        provider.Saving = null;
+        this.World.Logger.Errors.Clear();
+        await player.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>What is picked up goes on the stack with the lowest slot, whichever came first.</summary>
+    [Test]
+    public async Task FirstStackAsync()
+    {
+        var kind = this.Kind();
+        kind.Durability = 10;
+        await this.AddAsync(30, kind, 2).ConfigureAwait(false);
+        await this.AddAsync(Bag, kind, 1).ConfigureAwait(false);
+        await this.AddAsync(20, kind, 3).ConfigureAwait(false);
+        await this.DropAsync(Bag, $"dropped {Bag} True").ConfigureAwait(false);
+        await new PickupItemAction().PickupItemAsync(this.Player, this.Drops().Single().Id).ConfigureAwait(false);
+        Assert.That((this.Player.Inventory!.GetItem(20)?.Durability, this.Player.Inventory.GetItem(30)?.Durability), Is.EqualTo((4d, 2d)));
+    }
+
     /// <summary>The item is deleted and saved before it lies on the ground.</summary>
     [Test]
     public async Task SavedFirstAsync()
@@ -256,6 +287,39 @@ internal class DropItemTests : ActionTestBase
         await this.AddAsync(Bag, box).ConfigureAwait(false);
         await this.DropAsync(Bag, $"dropped {Bag} True").ConfigureAwait(false);
         Assert.That((this.Drops().Count, this.Player.Inventory!.Items.Count()), Is.EqualTo((0, 0)));
+    }
+
+    /// <summary>A box whose content is wrong stays in the bag.</summary>
+    [Test]
+    public async Task BrokenBoxAsync()
+    {
+        var (box, _) = this.Box(false);
+        (box.DropItems.Single().MinimumLevel, box.DropItems.Single().MaximumLevel) = (5, 2);
+        await this.AddAsync(Bag, box).ConfigureAwait(false);
+        try
+        {
+            await this._action.DropItemAsync(this.Player, Bag, Target).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not AssertionException)
+        {
+            // Whoever handles the packets logs it.
+        }
+
+        Assert.That((this.Drops().Count, this.Player.Inventory!.GetItem(Bag)?.Definition), Is.EqualTo((0, (ItemDefinition?)box)));
+        this.World.Logger.Errors.Clear();
+    }
+
+    /// <summary>What lies on the ground isn't in the bag too, though a listener has failed.</summary>
+    /// <param name="isBox">Whether it's a box.</param>
+    [Test]
+    public async Task ListenerFailsAsync([Values] bool isBox)
+    {
+        this.World.FirstMap.ObjectAdded += _ => throw new InvalidOperationException("test");
+        await this.AddAsync(Bag, isBox ? this.Box(true).Kind : null).ConfigureAwait(false);
+        await this._action.DropItemAsync(this.Player, Bag, Target).ConfigureAwait(false);
+        Assert.That((this.Drops().Count, this.Player.Inventory!.Items.Count()), Is.EqualTo((1, 0)));
+        Assert.That(this.World.Logger.Errors, Is.Not.Empty);
+        this.World.Logger.Errors.Clear();
     }
 
     /// <summary>A box which can't be saved as opened stays closed.</summary>

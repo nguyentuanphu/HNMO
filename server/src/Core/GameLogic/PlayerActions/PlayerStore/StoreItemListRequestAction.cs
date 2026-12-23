@@ -5,7 +5,6 @@
 namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
 using HNMO.GameLogic.Properties;
-using HNMO.GameLogic.Views.PlayerShop;
 
 /// <summary>Looks at the store of another player.</summary>
 public class StoreItemListRequestAction
@@ -27,6 +26,6 @@ public class StoreItemListRequestAction
             return;
         }
 
-        await player.InvokeViewPlugInAsync<IShowShopItemListPlugIn>(x => x.ShowShopItemListAsync(requestedPlayer, false)).ConfigureAwait(false);
+        await player.ShowStoreAsync(requestedPlayer, false).ConfigureAwait(false);
     }
 }

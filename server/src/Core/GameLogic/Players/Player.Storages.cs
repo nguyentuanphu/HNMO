@@ -64,7 +64,7 @@ public partial class Player
     public bool TryDepositVaultMoney(int amount)
         => this.GetStorage(GameLogic.Storages.Vault) is { } vault
             && this._loaded is { } loaded
-            && Storage.TryMoveMoney(loaded.Inventory.ItemStorage, vault.ItemStorage, amount, this.GameContext.Configuration.MaximumVaultMoney);
+            && Storage.TryMoveMoney(loaded.Inventory.ItemStorage, vault.ItemStorage, amount, this.GameContext.Configuration.MaximumVaultMoney is > 0 and var maximum ? maximum : int.MaxValue);
 
     /// <summary>Takes money out of the vault.</summary>
     /// <param name="amount">The amount.</param>
@@ -149,7 +149,10 @@ public partial class Player
 
     /// <summary>Ends a dialog.</summary>
     /// <returns>The NPC; <c>null</c> if there was no dialog.</returns>
-    /// <remarks>What was put into the window of the NPC stays there. It comes back to the bag when the character leaves.</remarks>
+    /// <remarks>
+    /// What was put into the window of the NPC stays there. It comes back to the bag when the character leaves. Missing: a save before that
+    /// doesn't know these items, so they are lost if the server fails until then. The same goes for the offer of an open trade.
+    /// </remarks>
     internal NonPlayerCharacter? CloseDialog()
     {
         lock (this._lock)
@@ -231,7 +234,7 @@ public partial class Player
     /// <summary>Takes an item, or a part of its amount, out of the bag and gives it to somebody else, or something else for it.</summary>
     /// <param name="item">The item.</param>
     /// <param name="amount">The amount; <c>null</c> for the whole item.</param>
-    /// <param name="give">Gives it. The result is <c>false</c> if that wasn't possible.</param>
+    /// <param name="give">Gives it. If that isn't possible, the result is <c>false</c>, or it fails.</param>
     /// <returns><c>false</c> if nothing was given. Then the bag has the same content as before.</returns>
     /// <remarks>Only the one who has the turn of the persistence may call it.</remarks>
     internal async ValueTask<bool> TryGiveAwayAsync(Item item, int? amount, Func<ValueTask<bool>> give)
@@ -243,22 +246,34 @@ public partial class Player
             return false;
         }
 
-        if (await give().ConfigureAwait(false))
+        var isGiven = false;
+        try
         {
-            return true;
+            isGiven = await give().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!isGiven)
+            {
+                await TakeBackAsync().ConfigureAwait(false);
+            }
         }
 
-        if (amount is not null)
-        {
-            item.Durability += amount.Value;
-        }
-        else if (this.Inventory is { } inventory)
-        {
-            await inventory.AddItemAsync(slot, this.CreateStoredItem(copy)).ConfigureAwait(false);
-        }
+        return isGiven;
 
-        await this.SaveProgressAsync().ConfigureAwait(false);
-        return false;
+        async ValueTask TakeBackAsync()
+        {
+            if (amount is not null)
+            {
+                item.Durability += amount.Value;
+            }
+            else if (this.Inventory is { } inventory)
+            {
+                await inventory.AddItemAsync(slot, this.CreateStoredItem(copy)).ConfigureAwait(false);
+            }
+
+            await this.SaveProgressAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Makes an item which is saved with the character.</summary>

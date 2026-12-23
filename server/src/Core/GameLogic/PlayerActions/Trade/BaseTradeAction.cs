@@ -9,8 +9,8 @@ using HNMO.GameLogic.Views.Trade;
 
 /// <summary>What the actions of a trade have in common.</summary>
 /// <remarks>
-/// Only one caller ends a trade, and only this one waits for the turn of the other player. So nobody waits for each other, even if
-/// both are just changing their stored data. Whoever accepts a trade also waits for the other one, who can only wait for an answer then.
+/// Only one caller ends a trade. Nobody waits for the turn of the other player while having the own one: a purchase or another trade can
+/// need both turns at the same moment. What needs both runs separately and takes them in the order of <see cref="PersistenceTurns.Sort"/>.
 /// </remarks>
 public class BaseTradeAction
 {
@@ -35,6 +35,19 @@ public class BaseTradeAction
         {
             await trader.PlayerState.TryAdvanceFromAsync([PlayerState.TradeButtonPressed], PlayerState.TradeOpened).ConfigureAwait(false);
             trader.Show<IChangeTradeButtonStatePlugIn>(x => x.ChangeTradeButtonStateAsync(TradeButtonState.Red));
+        }
+    }
+
+    /// <summary>Does something which needs the turns of both players, without having one of them already.</summary>
+    /// <param name="player">The player who has caused it.</param>
+    /// <param name="action">What has to be done.</param>
+    /// <returns>The task. If the player is just changing stored data, it doesn't wait for the action.</returns>
+    private protected static async ValueTask RunForBothAsync(Player player, Func<ValueTask> action)
+    {
+        var running = PersistenceTurns.RunSeparatelyAsync(() => player.RunLoggedAsync(action));
+        if (!player.IsChangingStoredData)
+        {
+            await running.ConfigureAwait(false);
         }
     }
 

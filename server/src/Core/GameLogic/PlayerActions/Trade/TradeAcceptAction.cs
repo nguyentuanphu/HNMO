@@ -12,7 +12,7 @@ public class TradeAcceptAction : BaseTradeAction
     /// <summary>Handles the answer. Only the asked one can give it.</summary>
     /// <param name="tradeAccepter">The one who answers.</param>
     /// <param name="accept">Whether the answer is yes.</param>
-    /// <returns>The task.</returns>
+    /// <returns>The task. If the player is just changing stored data, it doesn't wait until the trade is open.</returns>
     /// <remarks>Unconfirmed: a yes is shown to both, a no only to the one who has asked.</remarks>
     public async ValueTask HandleTradeAcceptAsync(ITrader tradeAccepter, bool accept)
     {
@@ -32,11 +32,15 @@ public class TradeAcceptAction : BaseTradeAction
             return;
         }
 
-        if (!session.TryBeginAccept(player))
+        if (session.TryBeginAccept(player))
         {
-            return;
+            await RunForBothAsync(player, () => OpenForBothAsync(player, requester, session)).ConfigureAwait(false);
         }
+    }
 
+    /// <summary>Opens the trade. It takes one turn after the other, and never both.</summary>
+    private static async ValueTask OpenForBothAsync(Player player, Player requester, TradeSession session)
+    {
         if (!await player.PrepareTradeAsync(session).ConfigureAwait(false)
             || !await requester.PrepareTradeAsync(session).ConfigureAwait(false)
             || !await OpenAsync(requester, session).ConfigureAwait(false)
