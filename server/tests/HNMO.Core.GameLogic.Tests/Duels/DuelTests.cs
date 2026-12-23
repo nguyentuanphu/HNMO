@@ -111,6 +111,7 @@ internal class DuelTests
     [TestCase("money", "duel FailedByNotEnoughMoney B")]
     [TestCase("rooms", "duel FailedByNoFreeRoom B")]
     [TestCase("first stage", "")]
+    [TestCase("exact money", "")]
     public async Task ConditionsAsync(string reason, string? expected)
     {
         var target = this[1];
@@ -147,6 +148,9 @@ internal class DuelTests
             case "money":
                 target.TryRemoveMoney(201);
                 break;
+            case "exact money":
+                target.TryRemoveMoney(200);
+                break;
             case "rooms":
                 await this._actions.HandleDuelRequestAsync(this[2], this[3]).ConfigureAwait(false);
                 this._settings.DuelAreas.Remove(this._settings.DuelAreas.First());
@@ -170,12 +174,26 @@ internal class DuelTests
         await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
         await this._actions.HandleDuelResponseAsync(this[0], this[1], true).ConfigureAwait(false);
         await this._actions.HandleDuelResponseAsync(this[2], this[0], true).ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[0], this[0], true).ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[1], this[1], true).ConfigureAwait(false);
         Assert.That(this[0].DuelRoom!.State, Is.EqualTo(DuelState.DuelRequested));
         await this.TakeViewsAsync().ConfigureAwait(false);
         await this._actions.HandleDuelResponseAsync(this[1], this[0], false).ConfigureAwait(false);
         await this.AssertViewsAsync(0, "duel Refused B").ConfigureAwait(false);
         Assert.That((this[0].DuelRoom, this[1].DuelRoom, this[0].Money), Is.EqualTo(((DuelRoom?)null, (DuelRoom?)null, 500)));
         Assert.That(this._world.DuelRoomManager.Rooms, Is.All.Null);
+    }
+
+    /// <summary>The conditions are checked again at the answer. Nobody pays if they aren't met any more.</summary>
+    [Test]
+    public async Task ConditionsAtTheAnswerAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        this[0].Attributes![Stats.Level] = 29;
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await this.AssertViewsAsync(0, "duel FailedByTooLowLevel B").ConfigureAwait(false);
+        Assert.That((this[0].DuelRoom, this[1].DuelRoom, this[0].Money, this[1].Money), Is.EqualTo(((DuelRoom?)null, (DuelRoom?)null, 500, 500)));
     }
 
     /// <summary>If one of both can't pay any more, nobody pays.</summary>
