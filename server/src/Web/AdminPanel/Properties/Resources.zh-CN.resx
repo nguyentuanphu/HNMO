@@ -3145,4 +3145,10 @@
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Arena 需要同时启用 Season 6.3 和 Season 9。请关联您的 HNMO Hub (Google) 账号以免费解锁多赛季运行。</value>
   </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>镶嵌孔数量表</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>决定此组掉落的镶嵌物品的孔数，可超过普通掉落的三个孔，最多到物品的最大孔数。留空表示使用物品的数量表。</value>
+  </data>
 </root>

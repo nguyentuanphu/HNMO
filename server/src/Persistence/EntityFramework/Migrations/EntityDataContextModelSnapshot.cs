@@ -10,7 +10,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace HNMO.Persistence.EntityFramework.Migrations
 {
-    [DbContext(typeof(EntityDataContext))]
+    [DbContext(typeof(HNMO.Persistence.EntityFramework.EntityDataContext))]
     partial class EntityDataContextModelSnapshot : ModelSnapshot
     {
         protected override void BuildModel(ModelBuilder modelBuilder)
@@ -734,6 +734,12 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<Guid?>("LandOfTrialsMapDefinitionId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("LordsMixLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LordsMixLimitPeriod")
+                        .HasColumnType("integer");
+
                     b.Property<int>("MaxAttackingGuilds")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -802,6 +808,12 @@ namespace HNMO.Persistence.EntityFramework.Migrations
 
                     b.Property<bool>("IsOccupied")
                         .HasColumnType("boolean");
+
+                    b.Property<int>("LordsMixCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("LordsMixCountDate")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("OwnerGuildId")
                         .HasColumnType("uuid");
@@ -1617,11 +1629,16 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<Guid?>("MonsterId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SocketCountTableId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("GameConfigurationId");
 
                     b.HasIndex("MonsterId");
+
+                    b.HasIndex("SocketCountTableId");
 
                     b.ToTable("DropItemGroup", "config");
                 });
@@ -2491,6 +2508,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("IntroducedIn")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ItemCraftingHandlerClassName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2502,7 +2522,7 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<byte>("Number")
+                    b.Property<short>("Number")
                         .HasColumnType("smallint");
 
                     b.Property<Guid?>("SimpleCraftingSettingsId")
@@ -2529,6 +2549,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
 
                     b.Property<int>("FailResult")
                         .HasColumnType("integer");
+
+                    b.Property<byte>("LevelAfterFail")
+                        .HasColumnType("smallint");
 
                     b.Property<byte>("MaximumAmount")
                         .HasColumnType("smallint");
@@ -2601,6 +2624,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .HasColumnType("smallint");
 
                     b.Property<byte?>("Durability")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte?>("ExcellentOptionChance")
                         .HasColumnType("smallint");
 
                     b.Property<Guid?>("ItemDefinitionId")
@@ -2721,6 +2747,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<Guid?>("SkillId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SocketCountTableId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("StatProfileId")
                         .HasColumnType("uuid");
 
@@ -2744,6 +2773,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.HasIndex("PriceDefinitionId");
 
                     b.HasIndex("SkillId");
+
+                    b.HasIndex("SocketCountTableId");
 
                     b.HasIndex("StatProfileId");
 
@@ -2847,6 +2878,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<short>("RequiredCharacterLevel")
                         .HasColumnType("smallint");
 
+                    b.Property<Guid?>("SocketCountTableId")
+                        .HasColumnType("uuid");
+
                     b.Property<byte>("SourceItemLevel")
                         .HasColumnType("smallint");
 
@@ -2855,6 +2889,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.HasIndex("ItemDefinitionId");
 
                     b.HasIndex("MonsterId");
+
+                    b.HasIndex("SocketCountTableId");
 
                     b.ToTable("ItemDropItemGroup", "config");
                 });
@@ -4423,6 +4459,12 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Property<byte>("ResultItemExcellentOptionChance")
                         .HasColumnType("smallint");
 
+                    b.Property<Guid?>("ResultItemExcellentOptionCountTableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ResultItemLevelTableId")
+                        .HasColumnType("uuid");
+
                     b.Property<byte>("ResultItemLuckOptionChance")
                         .HasColumnType("smallint");
 
@@ -4434,6 +4476,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations
 
                     b.Property<byte>("ResultItemSkillChance")
                         .HasColumnType("smallint");
+
+                    b.Property<Guid?>("ResultItemSocketCountTableId")
+                        .HasColumnType("uuid");
 
                     b.Property<byte>("SuccessPercent")
                         .HasColumnType("smallint");
@@ -4454,6 +4499,12 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ResultItemExcellentOptionCountTableId");
+
+                    b.HasIndex("ResultItemLevelTableId");
+
+                    b.HasIndex("ResultItemSocketCountTableId");
 
                     b.ToTable("SimpleCraftingSettings", "config");
                 });
@@ -4752,6 +4803,52 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.HasIndex("GateId");
 
                     b.ToTable("WarpInfo", "config");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.WeightedValue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("Weight")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid?>("WeightedValueTableId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WeightedValueTableId");
+
+                    b.ToTable("WeightedValue", "config");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("GameConfigurationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GameConfigurationId");
+
+                    b.ToTable("WeightedValueTable", "config");
                 });
 
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.Account", b =>
@@ -5329,7 +5426,13 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .WithMany()
                         .HasForeignKey("MonsterId");
 
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", "RawSocketCountTable")
+                        .WithMany()
+                        .HasForeignKey("SocketCountTableId");
+
                     b.Navigation("RawMonster");
+
+                    b.Navigation("RawSocketCountTable");
                 });
 
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.DropItemGroupItemDefinition", b =>
@@ -5789,6 +5892,10 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .WithMany()
                         .HasForeignKey("SkillId");
 
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", "RawSocketCountTable")
+                        .WithMany()
+                        .HasForeignKey("SocketCountTableId");
+
                     b.HasOne("HNMO.Persistence.EntityFramework.Model.ItemStatProfile", "RawStatProfile")
                         .WithMany()
                         .HasForeignKey("StatProfileId")
@@ -5801,6 +5908,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Navigation("RawPriceDefinition");
 
                     b.Navigation("RawSkill");
+
+                    b.Navigation("RawSocketCountTable");
 
                     b.Navigation("RawStatProfile");
                 });
@@ -5873,7 +5982,13 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .WithMany()
                         .HasForeignKey("MonsterId");
 
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", "RawSocketCountTable")
+                        .WithMany()
+                        .HasForeignKey("SocketCountTableId");
+
                     b.Navigation("RawMonster");
+
+                    b.Navigation("RawSocketCountTable");
                 });
 
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.ItemDropItemGroupItemDefinition", b =>
@@ -6558,6 +6673,27 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Navigation("RawSkillReward");
                 });
 
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.SimpleCraftingSettings", b =>
+                {
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", "RawResultItemExcellentOptionCountTable")
+                        .WithMany()
+                        .HasForeignKey("ResultItemExcellentOptionCountTableId");
+
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", "RawResultItemLevelTable")
+                        .WithMany()
+                        .HasForeignKey("ResultItemLevelTableId");
+
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", "RawResultItemSocketCountTable")
+                        .WithMany()
+                        .HasForeignKey("ResultItemSocketCountTableId");
+
+                    b.Navigation("RawResultItemExcellentOptionCountTable");
+
+                    b.Navigation("RawResultItemLevelTable");
+
+                    b.Navigation("RawResultItemSocketCountTable");
+                });
+
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.Skill", b =>
                 {
                     b.HasOne("HNMO.Persistence.EntityFramework.Model.AreaSkillSettings", "RawAreaSkillSettings")
@@ -6684,6 +6820,22 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                         .HasForeignKey("GateId");
 
                     b.Navigation("RawGate");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.WeightedValue", b =>
+                {
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", null)
+                        .WithMany("RawValues")
+                        .HasForeignKey("WeightedValueTableId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", b =>
+                {
+                    b.HasOne("HNMO.Persistence.EntityFramework.Model.GameConfiguration", null)
+                        .WithMany("RawWeightedValueTables")
+                        .HasForeignKey("GameConfigurationId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.Account", b =>
@@ -6831,6 +6983,8 @@ namespace HNMO.Persistence.EntityFramework.Migrations
                     b.Navigation("RawSkills");
 
                     b.Navigation("RawWarpList");
+
+                    b.Navigation("RawWeightedValueTables");
                 });
 
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.GameMapDefinition", b =>
@@ -7024,6 +7178,11 @@ namespace HNMO.Persistence.EntityFramework.Migrations
             modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.SkillComboDefinition", b =>
                 {
                     b.Navigation("RawSteps");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.EntityFramework.Model.WeightedValueTable", b =>
+                {
+                    b.Navigation("RawValues");
                 });
 #pragma warning restore 612, 618
         }

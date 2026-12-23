@@ -1142,4 +1142,13 @@ Mở rộng hành trang: {18}</value>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Một Bùa hộ mệnh của sự cơ động khác đang được sử dụng.</value>
   </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>Không thể dùng vật phẩm này ở bản đồ này.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Chỉ chủ bang đang giữ lâu đài mới dùng được Lord's Mix.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>Đã hết lượt Lord's Mix; bạn có thể dùng lại ở kỳ sau.</value>
+  </data>
 </root>

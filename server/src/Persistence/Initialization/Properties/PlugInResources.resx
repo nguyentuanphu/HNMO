@@ -530,4 +530,16 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Shows the percentage in the tooltips of Mace, Spear, Fire Tome, Wind Tome and Lightning Tome Mastery and Summoned Monster Strengthener. They showed 0.09 instead of 9. The effect of the skills does not change.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Apples heal at every level</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Apples heal 10 % of the maximum health, as in the original game. They healed nothing from level 50 on. Settings which you changed are kept.</value></data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
+    <value>Add the Gladiator's Honor</value>
+  </data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
+    <value>This update adds the Gladiator's Honor, which increases the experience in Vulcanus by 20 % for 30 minutes.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Adds the Lord's Mix to the castle senior: once per day, the guild master of the guild which owns the castle mixes 30 Jewels of Guardian, a Packed Jewel of Bless and a Packed Jewel of Soul (30 jewels each) and 1,000,000,000 zen into an excellent weapon or armor with two to four excellent options, or a normal one. Sets the limit of one mix per day, if there's no limit yet.</value>
+  </data>
 </root>

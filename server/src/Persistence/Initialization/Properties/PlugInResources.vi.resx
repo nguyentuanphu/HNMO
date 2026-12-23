@@ -936,4 +936,16 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Hiển thị đúng phần trăm trong mô tả của các kỹ năng tinh thông Chùy, Thương, Sách Lửa, Sách Gió, Sách Sét và Cường Hóa Quái Triệu Hồi. Trước đây hiện 0,09 thay vì 9. Hiệu quả của kỹ năng không đổi.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Táo hồi máu ở mọi cấp độ</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Táo hồi 10 % máu tối đa như trong game gốc. Trước đây từ cấp 50 trở lên táo không hồi máu. Các thiết lập bạn đã chỉnh được giữ nguyên.</value></data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
+    <value>Thêm Gladiator's Honor</value>
+  </data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
+    <value>Thêm vật phẩm Gladiator's Honor, tăng 20 % kinh nghiệm tại Vulcanus trong 30 phút.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Thêm Lord's Mix cho Castle Senior: mỗi ngày một lần, chủ bang đang giữ lâu đài ghép 30 Ngọc Bảo Vệ (Jewel of Guardian), một gói Ngọc Ước Nguyện và một gói Ngọc Tâm Linh (mỗi gói 30 viên) cùng 1.000.000.000 zen thành vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo, hoặc đồ thường. Đặt giới hạn một lần mỗi ngày nếu chưa có giới hạn.</value>
+  </data>
 </root>

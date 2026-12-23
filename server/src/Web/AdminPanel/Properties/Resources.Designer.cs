@@ -17187,5 +17187,23 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Gets the localized AccountCoinHistoryPackageBonus text.</summary>
         public static string AccountCoinHistoryPackageBonus => ResourceManager.GetString("AccountCoinHistoryPackageBonus", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string similar to Socket count table.
+        /// </summary>
+        public static string SocketCountTable {
+            get {
+                return ResourceManager.GetString("SocketCountTable", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Selects the number of sockets of the socket items this group drops, also above the three of a normal drop, up to the maximum sockets of the item. Empty means that the table of the item applies..
+        /// </summary>
+        public static string SocketCountTableHint {
+            get {
+                return ResourceManager.GetString("SocketCountTableHint", resourceCulture);
+            }
+        }
     }
 }

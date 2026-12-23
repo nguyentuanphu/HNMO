@@ -2313,4 +2313,7 @@
   <data name="GoblinGoldCoin" xml:space="preserve">
     <value>Goblin-Goldmünze</value>
   </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Ehre des Gladiators</value>
+  </data>
 </root>

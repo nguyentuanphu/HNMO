@@ -14,7 +14,7 @@ using HNMO.GameLogic.PlugIns;
 /// </summary>
 public class GameConfigurationInitializer : VersionSeasonSix.GameConfigurationInitializer
 {
-    private static readonly IReadOnlySet<byte> ClassicChaosMixNumbers = new HashSet<byte>
+    private static readonly IReadOnlySet<short> ClassicChaosMixNumbers = new HashSet<short>
     {
         1,  // Chaos Weapon
         2,  // Devil Square Ticket

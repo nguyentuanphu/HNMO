@@ -6088,4 +6088,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="AccountCoinHistoryPackageBonus" xml:space="preserve">
     <value>Điểm tặng kèm gói Cash Shop</value>
   </data>
+  <data name="SocketCountTable" xml:space="preserve">
+    <value>Bảng số lỗ khảm</value>
+  </data>
+  <data name="SocketCountTableHint" xml:space="preserve">
+    <value>Chọn số lỗ khảm cho đồ khảm rơi từ nhóm này, có thể hơn ba lỗ của lần rơi thường, tối đa bằng số lỗ tối đa của vật phẩm. Để trống: dùng bảng của vật phẩm.</value>
+  </data>
 </root>

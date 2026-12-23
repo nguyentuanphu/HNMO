@@ -1020,4 +1020,16 @@
   <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Zeigt den Prozentwert in den Tooltips der Meisterschaften für Streitkolben, Speer, Feuer-, Wind- und Blitzbuch und der Verstärkung beschworener Monster. Sie zeigten 0,09 statt 9. Die Wirkung der Fertigkeiten ändert sich nicht.</value></data>
   <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Äpfel heilen auf jeder Stufe</value></data>
   <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Äpfel heilen 10 % der maximalen Gesundheit, wie im Originalspiel. Ab Stufe 50 heilten sie nichts. Von dir geänderte Einstellungen bleiben erhalten.</value></data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
+    <value>Ehre des Gladiators hinzufügen</value>
+  </data>
+  <data name="AddGladiatorsHonorUpdatePlugIn_Description" xml:space="preserve">
+    <value>Dieses Update fügt die Ehre des Gladiators hinzu, welche die Erfahrung in Vulcanus 30 Minuten lang um 20 % erhöht.</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
+    <value>Lord's Mix</value>
+  </data>
+  <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
+    <value>Fügt dem Senior der Burg den Lord's Mix hinzu: einmal pro Tag mischt der Gildenmeister der Gilde, der die Burg gehört, 30 Juwelen des Wächters, ein gepacktes Juwel des Segens und ein gepacktes Juwel der Seele (je 30 Juwelen) und 1.000.000.000 Zen zu einer exzellenten Waffe oder Rüstung mit zwei bis vier exzellenten Optionen oder einer normalen. Setzt die Grenze auf einen Mix pro Tag, wenn es noch keine Grenze gibt.</value>
+  </data>
 </root>

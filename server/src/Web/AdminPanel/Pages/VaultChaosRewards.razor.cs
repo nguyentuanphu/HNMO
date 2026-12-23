@@ -23,7 +23,7 @@ public partial class VaultChaosRewards : ComponentBase
 {
     private ChaosRatesConfiguration _chaosConfig = new();
     private MultiVaultConfiguration _vaultConfig = new();
-    private IReadOnlyList<(byte Number, string Name)> _recipes = [];
+    private IReadOnlyList<(short Number, string Name)> _recipes = [];
     private IReadOnlyList<(Guid Id, MiniGameType Type, byte Level, string Name)> _definitions = [];
     private List<MiniGameRewardEntryDto> _allRewards = [];
     private List<MiniGameRewardEntryDto> _editableRewards = [];
@@ -73,7 +73,7 @@ public partial class VaultChaosRewards : ComponentBase
         where T : new() =>
         JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value)) ?? new T();
 
-    private string LookupRecipeName(byte num) =>
+    private string LookupRecipeName(short num) =>
         this._recipes.FirstOrDefault(r => r.Number == num).Name ?? $"Recipe #{num}";
 
     private async Task LoadAsync()
@@ -163,7 +163,7 @@ public partial class VaultChaosRewards : ComponentBase
         var first = this._recipes.FirstOrDefault();
         this._chaosConfig.RecipeOverrides.Add(new ChaosRecipeOverride
         {
-            RecipeNumber = first.Name is null ? (byte)1 : first.Number,
+            RecipeNumber = first.Name is null ? (short)1 : first.Number,
             RecipeName = first.Name ?? "Chaos Mix",
             RateMultiplier = 1.0,
         });

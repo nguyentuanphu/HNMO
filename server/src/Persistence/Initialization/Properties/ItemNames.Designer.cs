@@ -5605,5 +5605,14 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized GoblinGoldCoin text.</summary>
         public static string GoblinGoldCoin => ResourceManager.GetString("GoblinGoldCoin", resourceCulture);
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gladiator's Honor.
+        /// </summary>
+        public static string GladiatorsHonor {
+            get {
+                return ResourceManager.GetString("GladiatorsHonor", resourceCulture);
+            }
+        }
     }
 }

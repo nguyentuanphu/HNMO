@@ -1302,5 +1302,41 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized AddIllusionTempleArenaMonstersUpdatePlugIn_Description text.</summary>
         public static string AddIllusionTempleArenaMonstersUpdatePlugIn_Description => ResourceManager.GetString("AddIllusionTempleArenaMonstersUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Add the Gladiator's Honor.
+        /// </summary>
+        public static string AddGladiatorsHonorUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("AddGladiatorsHonorUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This update adds the Gladiator's Honor, which increases the experience in Vulcanus by 20 % for 30 minutes..
+        /// </summary>
+        public static string AddGladiatorsHonorUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("AddGladiatorsHonorUpdatePlugIn_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Lord's Mix.
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Adds the Lord's Mix to the castle senior: once per day, the guild master of the guild which owns the castle mixes 30 Jewels of Guardian, a Packed Jewel of Bless and a Packed Jewel of Soul (30 jewels each) and 1,000,000,000 zen into an excellent weapon or armor with two to four excellent options, or a normal one. Sets the limit of one mix per day, if there's no limit yet..
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_Description", resourceCulture);
+            }
+        }
     }
 }

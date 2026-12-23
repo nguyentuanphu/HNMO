@@ -20,7 +20,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     private readonly CastleSiegeTaxProvider _castleSiegeTaxProvider = new();
 
     /// <summary>Gets the recipe number (<c>ItemCrafting.Number</c>) bound to this handler.</summary>
-    public byte? CraftingNumber { get; internal set; }
+    public short? CraftingNumber { get; internal set; }
 
     /// <inheritdoc/>
     public async ValueTask<(CraftingResult Result, Item? Item)> DoMixAsync(Player player, byte socketSlot)
@@ -29,6 +29,11 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         if (player.TemporaryStorage is null)
         {
             return (CraftingResult.Failed, null);
+        }
+
+        if (await this.CheckPreconditionsAsync(player).ConfigureAwait(false) is { } preconditionError)
+        {
+            return (preconditionError, null);
         }
 
         var (error, items, successRate, price) = this.GetRequiredItemsAndPrice(player);
@@ -109,6 +114,12 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         return (null, items, PlugIns.GameplayRules.ChaosRatesPlugIn.AdjustSuccessRate(player, this.CraftingNumber, rate), price);
     }
 
+    /// <inheritdoc/>
+    public virtual (byte SuccessRate, int Price)? GetPreview(Player player)
+    {
+        return this.GetRequiredItemsAndPrice(player) is (null, _, var successRate, var price) ? (successRate, price) : null;
+    }
+
     /// <summary>
     /// Applies the <see cref="Stats.CraftingBonusPercentage"/> of the player to the success rate of a crafting.
     /// </summary>
@@ -128,6 +139,17 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         }
 
         return (byte)Math.Clamp(successRate + bonus, 1, 100);
+    }
+
+    /// <summary>
+    /// Checks the preconditions of the crafting which don't depend on the items, before the price is paid,
+    /// e.g. whether the player is allowed to use it at all.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The error, if the player can't do the crafting; otherwise, <c>null</c>.</returns>
+    protected virtual ValueTask<CraftingResult?> CheckPreconditionsAsync(Player player)
+    {
+        return ValueTask.FromResult<CraftingResult?>(null);
     }
 
     /// <summary>
@@ -264,6 +286,17 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                     item.Durability = item.GetMaximumDurabilityOfOnePiece();
                     player.Logger.LogDebug("Item {0} was downgraded from level {1} to {2}. Item option was removed.", item, previousLevel, item.Level);
                 });
+
+                break;
+            case MixResult.LevelLowered:
+                foreach (var item in itemLink.Items.Where(i => i.Level > itemLink.ItemRequirement.LevelAfterFail))
+                {
+                    var previousLevel = item.Level;
+                    var previousMaxDurability = item.GetMaximumDurabilityOfOnePiece();
+                    item.Level = itemLink.ItemRequirement.LevelAfterFail;
+                    item.Durability = item.GetMaximumDurabilityOfOnePiece() * item.Durability / previousMaxDurability;
+                    player.Logger.LogDebug("Item {Item} was lowered from level {PreviousLevel} to {Level}.", item, previousLevel, item.Level);
+                }
 
                 break;
             default:

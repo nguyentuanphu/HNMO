@@ -1251,4 +1251,13 @@ Inventory Extensions: {18}</value>
   <data name="TalismanAlreadyInUse" xml:space="preserve">
     <value>Another Talisman of Mobility is already in use.</value>
   </data>
+  <data name="ItemCantBeUsedOnThisMap" xml:space="preserve">
+    <value>This item can't be used on this map.</value>
+  </data>
+  <data name="LordsMixOnlyForCastleOwner" xml:space="preserve">
+    <value>Only the guild master of the guild which owns the castle can use the Lord's Mix.</value>
+  </data>
+  <data name="LordsMixLimitReached" xml:space="preserve">
+    <value>The limit of the Lord's Mix is reached; it can be used again in the next period.</value>
+  </data>
 </root>

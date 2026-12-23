@@ -75,7 +75,7 @@ else
                             var idx = i;
                             var r = this._chaosConfig.RecipeOverrides[idx];
                             <tr>
-                                <td><input class="form-control form-control-sm" type="number" min="0" max="255" @bind="r.RecipeNumber" /></td>
+                                <td><input class="form-control form-control-sm" type="number" min="0" max="32767" @bind="r.RecipeNumber" /></td>
                                 <td><input class="form-control form-control-sm" @bind="r.RecipeName" placeholder="@this.LookupRecipeName(r.RecipeNumber)" /></td>
                                 <td><input class="form-control form-control-sm" type="number" min="0" max="100" @bind="r.SuccessRateOverridePercent" /></td>
                                 <td><input class="form-control form-control-sm" type="number" step="0.1" min="0.1" max="10" @bind="r.RateMultiplier" /></td>

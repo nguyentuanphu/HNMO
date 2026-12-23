@@ -2409,4 +2409,7 @@
   <data name="GoblinGoldCoin" xml:space="preserve">
     <value>Goblin Gold Coin</value>
   </data>
+  <data name="GladiatorsHonor" xml:space="preserve">
+    <value>Gladiator's Honor</value>
+  </data>
 </root>
