@@ -22,5 +22,8 @@ public sealed class RateTuning : IRateTuning
     public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate) => successRate;
 
     /// <inheritdoc />
+    public int GetEventTicketBonus(Player player) => 0;
+
+    /// <inheritdoc />
     public ValueTask AnnounceCraftingAsync(Player player, Item item) => default;
 }

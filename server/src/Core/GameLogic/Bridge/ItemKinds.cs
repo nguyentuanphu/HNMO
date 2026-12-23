@@ -79,6 +79,17 @@ internal static class ItemKinds
     /// <returns><c>true</c>, if they are.</returns>
     public static bool IsShield(this ItemDefinition definition) => definition.Group == ShieldGroup;
 
+    /// <summary>Determines whether items are weapons, which includes staffs.</summary>
+    /// <param name="definition">The kind of item.</param>
+    /// <returns><c>true</c>, if they are.</returns>
+    /// <remarks>Unconfirmed: that the group decides.</remarks>
+    public static bool IsWeapon(this ItemDefinition definition) => definition is { Group: < ShieldGroup, IsAmmunition: false };
+
+    /// <summary>Determines whether items are armor, which includes shields.</summary>
+    /// <param name="definition">The kind of item.</param>
+    /// <returns><c>true</c>, if they are.</returns>
+    public static bool IsArmor(this ItemDefinition definition) => definition.IsShield() || definition.IsArmorPart();
+
     /// <summary>Determines whether items fit a slot from the helm to the boots.</summary>
     /// <param name="definition">The kind of item.</param>
     /// <returns><c>true</c>, if they do.</returns>

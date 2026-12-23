@@ -30,6 +30,11 @@ public interface IRateTuning
     /// <returns>The chance in percent.</returns>
     int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate);
 
+    /// <summary>Gets what a won Crywolf event adds to the chance to make the ticket for an event.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The addition in percent.</returns>
+    int GetEventTicketBonus(Player player);
+
     /// <summary>Tells everybody of an item which was made by combining, if the host wants that for its level.</summary>
     /// <param name="player">The player who made it.</param>
     /// <param name="item">The item.</param>

@@ -26,9 +26,9 @@ public static class HarmonyStones
     public static int RollLowerStones(int items, IRandomizer randomizer) => Roll(items, 20, randomizer);
 
     /// <summary>Gets the price to take off a harmony option.</summary>
-    /// <param name="level">The level of the option, from 0 to 13.</param>
+    /// <param name="level">The level of the option, from 0 on. Higher ones than 13 cost the same as it.</param>
     /// <returns>The price in Zen.</returns>
-    public static int GetRestorePrice(int level) => RestorePrices[level];
+    public static int GetRestorePrice(int level) => RestorePrices[Math.Clamp(level, 0, RestorePrices.Length - 1)];
 
     private static int Roll(int items, int percentage, IRandomizer randomizer)
     {

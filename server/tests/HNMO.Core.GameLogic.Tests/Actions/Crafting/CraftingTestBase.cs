@@ -50,6 +50,28 @@ internal abstract class CraftingTestBase : ActionTestBase
         await this.OpenAsync().ConfigureAwait(false);
     }
 
+    /// <summary>Lets another class work on the recipe.</summary>
+    /// <typeparam name="T">The class.</typeparam>
+    /// <param name="hasSettings">Whether the recipe has settings.</param>
+    protected void Use<T>(bool hasSettings = true)
+        where T : IItemCraftingHandler
+    {
+        this.Recipe.ItemCraftingHandlerClassName = typeof(T).FullName!;
+        this.Recipe.SimpleCraftingSettings = hasSettings ? this.Settings : null;
+    }
+
+    /// <summary>Adds a kind of item to those of the realm.</summary>
+    /// <param name="group">The group.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="slots">The slots where it can be worn.</param>
+    /// <returns>The kind of item.</returns>
+    protected Model.ItemDefinition Known(byte group, short number, params int[] slots)
+    {
+        var result = this.Kind(group, number, slots);
+        this.World.Configuration.Items.Add(result);
+        return result;
+    }
+
     /// <summary>Lets another player open the window.</summary>
     /// <param name="script">The draws.</param>
     /// <returns>The task.</returns>

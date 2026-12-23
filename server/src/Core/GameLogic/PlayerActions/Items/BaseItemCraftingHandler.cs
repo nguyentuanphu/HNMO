@@ -89,7 +89,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     /// <summary>Counts pieces.</summary>
     /// <param name="items">The items.</param>
     /// <returns>The pieces of all stacks, and one for each other item.</returns>
-    protected static int CountPieces(IEnumerable<Item> items) => items.Sum(GetPieces);
+    protected internal static int CountPieces(IEnumerable<Item> items) => items.Sum(GetPieces);
 
     /// <summary>Gets the pieces of one stack.</summary>
     /// <param name="item">The item.</param>
@@ -108,23 +108,47 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 
     /// <summary>Gets the options of some types which an item can have.</summary>
     /// <param name="item">The item.</param>
-    /// <param name="types">The types.</param>
+    /// <param name="types">The types; without any, all count.</param>
     /// <returns>The options.</returns>
     protected static List<IncreasableItemOption> GetPossibleOptions(Item item, params ItemOptionType[] types)
-        => [.. item.Definition!.PossibleItemOptions.SelectMany(x => x.PossibleOptions).Where(x => types.Any(type => type.Id == x.OptionType?.Id))];
+        => [.. item.Definition!.PossibleItemOptions.SelectMany(x => x.PossibleOptions).Where(x => types.Length == 0 || types.Any(type => type.Id == x.OptionType?.Id))];
 
     /// <summary>Adds an option to an item.</summary>
     /// <param name="player">The player.</param>
     /// <param name="item">The item.</param>
     /// <param name="option">The option.</param>
-    /// <param name="level">Its level.</param>
+    /// <param name="level">Its level; the lowest one which it has by default, or 0 if it has none.</param>
     /// <returns>The link between them.</returns>
-    protected static ItemOptionLink AddOption(Player player, Item item, IncreasableItemOption option, int level = 0)
+    protected static ItemOptionLink AddOption(Player player, Item item, IncreasableItemOption option, int? level = null)
     {
         var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
-        (link.ItemOption, link.Level) = (option, level);
+        (link.ItemOption, link.Level) = (option, level ?? option.LevelDependentOptions.Select(x => x.Level).DefaultIfEmpty().Min());
         item.ItemOptions.Add(link);
         return link;
+    }
+
+    /// <summary>Takes all options of a type off an item.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="type">The type.</param>
+    /// <returns>The task.</returns>
+    protected static async ValueTask RemoveOptionsAsync(Player player, Item item, ItemOptionType type)
+    {
+        foreach (var link in item.ItemOptions.Where(x => x.ItemOption?.OptionType?.Id == type.Id).ToList())
+        {
+            await RemoveOptionAsync(player, item, link).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Takes an option off an item.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="link">The link between them.</param>
+    /// <returns>The task.</returns>
+    protected static async ValueTask RemoveOptionAsync(Player player, Item item, ItemOptionLink link)
+    {
+        item.ItemOptions.Remove(link);
+        await player.PersistenceContext.DeleteAsync(link).ConfigureAwait(false);
     }
 
     /// <summary>Makes a new item, which isn't in the window yet.</summary>
@@ -199,16 +223,12 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 
     private static async ValueTask DowngradeAsync(Player player, Item item)
     {
-        var luck = item.ItemOptions.Where(x => x.ItemOption.GetKind() == ItemOptionKind.Luck).ToList();
-        var left = new ItemDowngrade(item.Level, item.HasSkill, luck.Count > 0).Apply(player.Random);
+        var hasLuck = item.ItemOptions.Any(x => x.ItemOption.GetKind() == ItemOptionKind.Luck);
+        var left = new ItemDowngrade(item.Level, item.HasSkill, hasLuck).Apply(player.Random);
         (item.Level, item.HasSkill) = ((byte)left.Level, left.HasSkill);
         if (!left.HasLuck)
         {
-            foreach (var link in luck)
-            {
-                item.ItemOptions.Remove(link);
-                await player.PersistenceContext.DeleteAsync(link).ConfigureAwait(false);
-            }
+            await RemoveOptionsAsync(player, item, ItemOptionTypes.Luck).ConfigureAwait(false);
         }
 
         // Unconfirmed: a lower level can't hold the old durability.

@@ -45,8 +45,14 @@ public static class SocketRules
     /// <param name="isWeapon">If set to <c>true</c>, the item is a weapon, otherwise armor.</param>
     /// <param name="sockets">The elements in the sockets of the item.</param>
     /// <returns><c>true</c>, if they do.</returns>
-    public static bool HasBonusCombination(bool isWeapon, IReadOnlyList<SocketElement> sockets)
-        => (isWeapon ? WeaponCombinations : ArmorCombinations).Any(combination => combination.SequenceEqual(sockets.Take(BonusSockets)));
+    public static bool HasBonusCombination(bool isWeapon, IReadOnlyList<SocketElement> sockets) => GetBonusCombination(isWeapon, sockets) >= 0;
+
+    /// <summary>Gets which of the two orders for a bonus option the first three sockets have.</summary>
+    /// <param name="isWeapon">If set to <c>true</c>, the item is a weapon, otherwise armor.</param>
+    /// <param name="sockets">The elements in the sockets of the item.</param>
+    /// <returns>The index, or -1 for none.</returns>
+    public static int GetBonusCombination(bool isWeapon, IReadOnlyList<SocketElement> sockets)
+        => Array.FindIndex(isWeapon ? WeaponCombinations : ArmorCombinations, combination => combination.SequenceEqual(sockets.Take(BonusSockets)));
 
     /// <summary>Rolls the bonus option after a seed sphere was mounted.</summary>
     /// <param name="isWeapon">If set to <c>true</c>, the item is a weapon, otherwise armor.</param>

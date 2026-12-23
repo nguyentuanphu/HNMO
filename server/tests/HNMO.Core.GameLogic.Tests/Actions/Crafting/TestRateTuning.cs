@@ -15,6 +15,9 @@ internal sealed class TestRateTuning : IRateTuning
     /// <summary>Gets what changes the chance of a recipe. The first value is its number.</summary>
     public Func<byte, int, int> Change { get; init; } = (_, percent) => percent;
 
+    /// <summary>Gets what is added to the chance of tickets.</summary>
+    public int TicketBonus { get; init; }
+
     /// <inheritdoc />
     public (int Success, int LuckBonus) GetEffectiveSoulRates(Player player, int defaultSuccess, int defaultLuckBonus) => (defaultSuccess, defaultLuckBonus);
 
@@ -23,6 +26,9 @@ internal sealed class TestRateTuning : IRateTuning
 
     /// <inheritdoc />
     public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate) => this.Change(craftingNumber, successRate);
+
+    /// <inheritdoc />
+    public int GetEventTicketBonus(Player player) => this.TicketBonus;
 
     /// <inheritdoc />
     public ValueTask AnnounceCraftingAsync(Player player, Item item)

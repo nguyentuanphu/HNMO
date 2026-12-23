@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Items;
 
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,26 @@ public class ItemCraftAction
     private static readonly Dictionary<string, Func<SimpleCraftingSettings, IItemCraftingHandler>> HandlersWithSettings = new()
     {
         [typeof(SimpleItemCraftingHandler).FullName!] = x => new SimpleItemCraftingHandler(x),
+        [typeof(ChaosWeaponAndFirstWingsCrafting).FullName!] = x => new ChaosWeaponAndFirstWingsCrafting(x),
+        [typeof(DarkHorseCrafting).FullName!] = x => new DarkHorseCrafting(x),
+        [typeof(DinorantCrafting).FullName!] = x => new DinorantCrafting(x),
+        [typeof(GuardianOptionCrafting).FullName!] = x => new GuardianOptionCrafting(x),
+        [typeof(MountSeedSphereCrafting).FullName!] = x => new MountSeedSphereCrafting(x),
+        [typeof(RefineStoneCrafting).FullName!] = x => new RefineStoneCrafting(x),
+        [typeof(RemoveSeedSphereCrafting).FullName!] = x => new RemoveSeedSphereCrafting(x),
+        [typeof(RestoreItemCrafting).FullName!] = x => new RestoreItemCrafting(x),
+        [typeof(SecondWingsCrafting).FullName!] = x => new SecondWingsCrafting(x),
+        [typeof(SeedSphereCrafting).FullName!] = x => new SeedSphereCrafting(x),
+        [typeof(ThirdWingsCrafting).FullName!] = x => new ThirdWingsCrafting(x),
+    };
+
+    private static readonly Dictionary<string, Func<IItemCraftingHandler>> HandlersWithoutSettings = new()
+    {
+        [typeof(BloodCastleTicketCrafting).FullName!] = () => new BloodCastleTicketCrafting(),
+        [typeof(DevilSquareTicketCrafting).FullName!] = () => new DevilSquareTicketCrafting(),
+        [typeof(FenrirUpgradeCrafting).FullName!] = () => new FenrirUpgradeCrafting(),
+        [typeof(FenrirUpgradeCraftingGold).FullName!] = () => new FenrirUpgradeCraftingGold(),
+        [typeof(IllusionTempleTicketCrafting).FullName!] = () => new IllusionTempleTicketCrafting(),
     };
 
     /// <summary>Makes the handler of a recipe.</summary>
@@ -23,7 +44,9 @@ public class ItemCraftAction
     /// <param name="settings">The settings of the recipe, if there are any.</param>
     /// <returns>The handler; <c>null</c> if there is no such class, or if it lacks its settings.</returns>
     public static IItemCraftingHandler? Create(string typeName, SimpleCraftingSettings? settings)
-        => settings is not null && HandlersWithSettings.TryGetValue(typeName, out var create) ? create(settings) : null;
+        => HandlersWithoutSettings.TryGetValue(typeName, out var create) ? create()
+            : settings is not null && HandlersWithSettings.TryGetValue(typeName, out var createWithSettings) ? createWithSettings(settings)
+            : null;
 
     /// <summary>Combines the items. Without the open window of such an NPC nothing happens.</summary>
     /// <param name="player">The player.</param>
