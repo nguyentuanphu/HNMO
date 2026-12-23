@@ -86,14 +86,22 @@ public class ItemStackAction
     /// <param name="stackId">The number of the kind of jewel.</param>
     /// <param name="slot">The slot of the bundle.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the place of the bundle itself doesn't count as free, and a bound bundle stays closed.</remarks>
+    /// <remarks>
+    /// Whoever tries it away from the right NPC is disconnected. Unconfirmed: the place of the bundle itself doesn't count as free, and a
+    /// bound bundle stays closed.
+    /// </remarks>
     public ValueTask UnstackItemsAsync(Player player, byte stackId, byte slot) => player.RunPersistenceExclusiveAsync(async () =>
     {
         if (!IsAtLahap(player)
             || FindKinds(player, stackId) is not { SingleJewel: { } single, MixedJewel: { } mixed }
-            || player.Inventory is not { } inventory)
+            || player.Inventory is not Storage inventory)
         {
             player.Logger.LogWarning("Jewels of the kind {StackId} can't be taken apart.", stackId);
+            if (player.OpenedNpc?.Definition.NpcWindow != NpcWindow.Lahap)
+            {
+                await player.DisconnectAsync().ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -109,7 +117,8 @@ public class ItemStackAction
             return;
         }
 
-        if (inventory.FreeSlots.Count < size)
+        var jewel = new TemporaryItem { Definition = single, Durability = 1 };
+        if (!inventory.HasSpaceFor(jewel, size))
         {
             player.ShowMessage(PlayerMessage.InventoryNotEnoughSpace);
             return;
@@ -124,7 +133,7 @@ public class ItemStackAction
         await RemoveAsync(player, inventory, bundle).ConfigureAwait(false);
         for (var i = 0; i < size; i++)
         {
-            await AddAsync(player, inventory, new TemporaryItem { Definition = single, Durability = 1 }).ConfigureAwait(false);
+            await AddAsync(player, inventory, jewel).ConfigureAwait(false);
         }
     });
 

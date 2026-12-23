@@ -88,6 +88,8 @@ public partial class Player
             item.Durability = this.GameContext.ItemPrices.GetMaximumDurability(item);
         }
 
+        // Otherwise it would be broken again, but paid, if the player leaves without closing the dialog.
+        this.BackupInventory?.Keep(item);
         loaded.Attributes.Refresh(item);
         this.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false));
     }
@@ -105,6 +107,23 @@ public partial class Player
             }
 
             this.OpenedNpc = npc;
+            return true;
+        }
+    }
+
+    /// <summary>Remembers what the player has, before an NPC works with it.</summary>
+    /// <param name="npc">The NPC.</param>
+    /// <returns><c>false</c> if the dialog has ended meanwhile.</returns>
+    internal bool TryBackUp(NonPlayerCharacter npc)
+    {
+        lock (this._lock)
+        {
+            if (this._loaded is not { } loaded || this.OpenedNpc != npc)
+            {
+                return false;
+            }
+
+            this.BackupInventory = new(loaded.Inventory, loaded.Temporary);
             return true;
         }
     }
@@ -187,6 +206,39 @@ public partial class Player
         }
 
         await inventory.AddItemAsync(slot, this.CreateStoredItem(copy)).ConfigureAwait(false);
+        return false;
+    }
+
+    /// <summary>Takes an item, or a part of its amount, out of the bag and gives it to somebody else, or something else for it.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="amount">The amount; <c>null</c> for the whole item.</param>
+    /// <param name="give">Gives it. The result is <c>false</c> if that wasn't possible.</param>
+    /// <returns><c>false</c> if nothing was given. Then the bag has the same content as before.</returns>
+    /// <remarks>Only the one who has the turn of the persistence may call it.</remarks>
+    internal async ValueTask<bool> TryGiveAwayAsync(Item item, int? amount, Func<ValueTask<bool>> give)
+    {
+        var (slot, copy) = (item.ItemSlot, new TemporaryItem());
+        copy.AssignValues(item);
+        if (!await this.TryUseUpAsync(item, amount).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (await give().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (amount is not null)
+        {
+            item.Durability += amount.Value;
+        }
+        else if (this.Inventory is { } inventory)
+        {
+            await inventory.AddItemAsync(slot, this.CreateStoredItem(copy)).ConfigureAwait(false);
+        }
+
+        await this.SaveProgressAsync().ConfigureAwait(false);
         return false;
     }
 

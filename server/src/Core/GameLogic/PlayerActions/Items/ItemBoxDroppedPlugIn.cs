@@ -19,9 +19,9 @@ using HNMO.Pathfinding;
 /// <summary>Opens a box which a player throws on the ground.</summary>
 /// <remarks>
 /// Unconfirmed: the level of the character counts for each group; only whoever opened it may take the content; the effect is shown to
-/// everybody nearby; of several boxes in one slot only one is opened; the identifier of the plug-in.
+/// everybody nearby; of several boxes in one slot only one is opened, and then the client is told that nothing was dropped.
 /// </remarks>
-[Guid("72DB64C3-DE39-43DE-8255-85B37A4D4056")]
+[Guid("3D15D55D-EEFE-4B5F-89B1-6934AB3F0BEE")]
 [PlugIn]
 public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
 {
@@ -47,39 +47,43 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
 
         var isOneOfMany = sourceItem.IsStackable() && sourceItem.Durability > 1;
         var place = player.Position;
-        if (!await player.TryUseUpAsync(sourceItem, isOneOfMany ? 1 : null).ConfigureAwait(false))
+        var isOpen = await player.TryGiveAwayAsync(sourceItem, isOneOfMany ? 1 : null, async () =>
         {
-            return;
-        }
+            var (isDropped, effect) = await this.TryOpenAsync(player, map, place, possible).ConfigureAwait(false);
+            if (isDropped && isOneOfMany)
+            {
+                player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(sourceItem, true));
+            }
 
-        // The client removes what was thrown away.
-        cancelArgs.Success = !isOneOfMany;
-        if (isOneOfMany)
-        {
-            player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(sourceItem, true));
-        }
+            if (isDropped && effect != ItemDropEffect.Undefined)
+            {
+                await player.ForEachWorldObserverAsync<IShowItemDropEffectPlugIn>(x => x.ShowEffectAsync(effect, place), true).ConfigureAwait(false);
+            }
 
-        await this.OpenAsync(player, map, place, possible).ConfigureAwait(false);
+            return isDropped;
+        }).ConfigureAwait(false);
+        cancelArgs.Success = isOpen && !isOneOfMany;
     }
 
-    private async ValueTask OpenAsync(Player player, GameMap map, Point place, IEnumerable<ItemDropItemGroup> groups)
+    /// <summary>Puts the content on the ground.</summary>
+    /// <returns><c>false</c> if there is content, but no place for any of it; and the effect.</returns>
+    private async ValueTask<(bool IsDropped, ItemDropEffect Effect)> TryOpenAsync(Player player, GameMap map, Point place, IEnumerable<ItemDropItemGroup> groups)
     {
         var context = player.GameContext;
         var catalog = context.DropCatalog;
         var content = this._generators.Get(catalog).GenerateItemDrop(groups.Select(catalog.GetGroup));
+        var drops = content.Items.Select(MapDrop (x) => new DroppedItem(catalog.CreateItem(x), place, map, context.Configuration.ItemDropDuration, [player], context.Clock)).ToList();
         if (content.Money > 0)
         {
-            await map.AddAsync(new DroppedMoney(content.Money, place, map, context.Configuration.MoneyDropDuration, [player], context.Clock)).ConfigureAwait(false);
+            drops.Insert(0, new DroppedMoney(content.Money, place, map, context.Configuration.MoneyDropDuration, [player], context.Clock));
         }
 
-        foreach (var item in content.Items)
+        var isDropped = drops.Count == 0;
+        foreach (var drop in drops)
         {
-            await map.AddAsync(new DroppedItem(catalog.CreateItem(item), place, map, context.Configuration.ItemDropDuration, [player], context.Clock)).ConfigureAwait(false);
+            isDropped |= await map.TryAddDropAsync(drop).ConfigureAwait(false);
         }
 
-        if (content.DropEffect is { } effect && effect != ItemDropEffect.Undefined)
-        {
-            await player.ForEachWorldObserverAsync<IShowItemDropEffectPlugIn>(x => x.ShowEffectAsync(effect, place), true).ConfigureAwait(false);
-        }
+        return (isDropped, content.DropEffect ?? ItemDropEffect.Undefined);
     }
 }
