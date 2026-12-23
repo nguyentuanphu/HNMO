@@ -45,6 +45,9 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     private HashSet<UpnpPortMappingRequest> _lastEligible = [];
     private DateTimeOffset _nextSyncUtc;
 
+    // The host cleared the ports while forwarding stays on: the check only goes on closing, it opens nothing.
+    private bool _isPaused;
+
     private sealed record OwnedMapping(
         UpnpDiscoveredGateway Gateway,
         UpnpPortMappingRequest Request,
@@ -186,7 +189,9 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     private async Task<UpnpStatusSnapshot> SwitchOffInternalAsync(CancellationToken cancellationToken)
     {
         this.StopRenewalTimer();
+        this._isPaused = false;
         var (removedCount, failures) = await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
+        this.TryClosingAgainLater(failures.Count);
         var now = this._timeProvider.GetUtcNow();
         var disabled = failures.Count == 0
             ? CreateDisabledSnapshot(now)
@@ -216,6 +221,8 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             this.ThrowIfDisposed();
             this.StopRenewalTimer();
             var (removedCount, failures) = await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
+            this._isPaused = true;
+            this.TryClosingAgainLater(failures.Count);
             var enabled = this._loadSettings().UpnpEnabled;
             var current = this.GetSnapshotCopy();
             var now = this._timeProvider.GetUtcNow();
@@ -330,11 +337,12 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     {
         // Without a router, or without a running season, it is tried again: a router restarts, and a season starts later.
         var next = RetryInterval;
+        this._isPaused = false;
         try
         {
             this._lastEligible = [.. this.ResolveEligible(settings)];
             var snapshot = await this.SyncOnceAsync(settings, cancellationToken).ConfigureAwait(false);
-            if (snapshot is { State: UpnpServiceState.Active, Mappings.Count: > 0 })
+            if (snapshot is { State: UpnpServiceState.Active, Mappings.Count: > 0 } && !this.HasPortsToClose())
             {
                 next = TimeSpan.FromSeconds(Math.Clamp(snapshot.Mappings.Min(m => m.LeaseDurationSeconds) / 2, 60, 43200));
             }
@@ -345,6 +353,39 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         {
             this._nextSyncUtc = this._timeProvider.GetUtcNow() + next;
             this.ScheduleCheck();
+        }
+    }
+
+    /// <summary>Gets a value indicating whether a port of a stopped season is still open, because the router refused to close it.</summary>
+    private bool HasPortsToClose()
+    {
+        var wanted = this._lastEligible.Select(e => (e.ExternalPort, e.Protocol)).ToHashSet();
+        lock (this._stateGate)
+        {
+            return this._ownedMappings.Keys.Any(key => !wanted.Contains(key));
+        }
+    }
+
+    /// <summary>The router refused to close a port: it's asked again, until it does or the port's time in the router is over.</summary>
+    private void TryClosingAgainLater(int stillOpen)
+    {
+        if (stillOpen > 0)
+        {
+            this._nextSyncUtc = this._timeProvider.GetUtcNow() + RetryInterval;
+            this.ScheduleCheck();
+        }
+    }
+
+    /// <summary>A port whose time in the router is over is closed by the router itself, there is nothing left to ask for.</summary>
+    private void ForgetExpiredMappings()
+    {
+        var now = this._timeProvider.GetUtcNow();
+        lock (this._stateGate)
+        {
+            foreach (var key in this._ownedMappings.Where(kv => kv.Value.ExpiresAtUtc <= now).Select(kv => kv.Key).ToList())
+            {
+                this._ownedMappings.Remove(key);
+            }
         }
     }
 
@@ -711,13 +752,16 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     internal async Task<bool> CheckAsync(CancellationToken cancellationToken)
     {
         var settings = this._loadSettings();
-        if (settings.UpnpEnabled && this._timeProvider.GetUtcNow() < this._nextSyncUtc && this._lastEligible.SetEquals(this.ResolveEligible(settings)))
+        var isWaiting = this._timeProvider.GetUtcNow() < this._nextSyncUtc;
+        var isClosing = settings.UpnpEnabled ? this._isPaused : !this.GetSnapshotCopy().Enabled;
+        if (isWaiting && (isClosing || (settings.UpnpEnabled && this._lastEligible.SetEquals(this.ResolveEligible(settings)))))
         {
             this.ScheduleCheck();
             return false;
         }
 
-        await this.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        this.ForgetExpiredMappings();
+        await (settings.UpnpEnabled && this._isPaused ? this.ClearMappingsAsync(cancellationToken) : this.RefreshAsync(cancellationToken)).ConfigureAwait(false);
         return true;
     }
 
