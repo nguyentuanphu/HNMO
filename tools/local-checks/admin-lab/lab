@@ -1,0 +1,34 @@
+#!/bin/bash
+# lab <n> <up|build|start <season>|stop|test <filter>|sweep <season> <en|vi> <out> [routes,comma]|open <season> <route> <out.jpg> <width> [selectors…]|node <script> …|sql <query>>
+# n=0 is $LAB_ROOT/admin, n=1..3 are $LAB_ROOT/a<n>. Each has its own network, database and test server.
+n=$1; shift; c=$1; shift; L=$LAB_TOOLS; W=$LAB_ROOT/a$n; [ $n = 0 ] && W=$LAB_ROOT/admin; D=$LAB_ROOT/demo/$n; NS=hnlab$n; P=/usr/lib/postgresql/16/bin
+port() { case $1 in s6) echo 5000;; s9) echo 5100;; arena) echo 5200;; classic) echo 5300;; esac; }
+export PATH=$DOTNET_ROOT:$PATH HNMO_DEVELOPER_HUB=off DOTNET_ROLL_FORWARD=Major DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+nx() { ip netns exec $NS "$@"; }
+stop() { [ -f $D/pid ] && kill $(cat $D/pid) 2>/dev/null && for i in $(seq 40); do kill -0 $(cat $D/pid) 2>/dev/null || break; sleep .5; done; rm -f $D/pid; }
+case $c in
+up) mkdir -p $D; ip netns list 2>/dev/null | grep -qw $NS || { ip netns add $NS; nx ip link set lo up; }
+  [ $n = 0 ] || [ -d $W ] || { cd $LAB_ROOT/admin; git worktree add -q --no-checkout -B local/109-admin-$n $W HEAD; cd $W; git sparse-checkout set server docs client/web/tools client/web/bridge client/web/src; git reset -q --hard; }
+  if [ ! -d $D/pg ]; then install -d -o hnmo $D/pg; su hnmo -s /bin/bash -c "cd /tmp; $P/initdb -D $D/pg -U postgres -A trust -E UTF8 --locale=C.UTF-8 >/dev/null"; fi
+  nx su hnmo -s /bin/bash -c "cd /tmp; $P/pg_ctl -D $D/pg -o '-p 55432 -k $D/pg -c shared_buffers=128MB -c fsync=off -c max_connections=300' -l $D/pg/log -w start" | tail -1;;
+build) cd $W/server; stop; $L/../heavy.sh dotnet build src/Startup -c Release -m:3 -p:RunAnalyzers=false 2>&1 | grep -E " error |Build succeeded" | sort -u | cut -c1-300;;
+start) stop; s=$1; p=$(port $s); mkdir -p $W/server/src/Startup/bin/save $D/$s
+  python3 - $s $W <<'P'
+import json,sys,os
+f=sys.argv[2]+'/server/src/Startup/bin/save/hnmo-settings.json'; s=json.load(open(f)) if os.path.exists(f) else {}
+for k,v in (('SeasonSixEnabled','s6'),('SeasonNineEnabled','s9'),('ArenaEnabled','arena'),('ClassicEnabled','classic')): s[k]= sys.argv[1]==v
+s['HostLoginName']='owner'; json.dump(s,open(f,'w'),indent=2)
+P
+  cd $D/$s; cp $W/server/src/Startup/appsettings*.json .
+  export ASPNETCORE_ENVIRONMENT=Development DB_HOST=127.0.0.1 DB_ADMIN_USER=postgres DB_ADMIN_PW=x ASPNETCORE_URLS=http://127.0.0.1:$p AdminPanel__Auth__BootstrapUser__LoginName=host AdminPanel__Auth__BootstrapUser__Password=${LAB_PASSWORD:?}
+  [ $s = s6 ] || export HNMO_SEASON=$s
+  setsid nohup ip netns exec $NS dotnet $W/server/src/Startup/bin/Release/HNMO.Startup.dll -autostart -resolveIP:loopback > $D/$s.log 2>&1 < /dev/null &
+  echo $! > $D/pid
+  for i in $(seq 60); do r=$(nx curl -s --noproxy '*' -o /dev/null -w "%{http_code}" http://127.0.0.1:$p/team); case $r in 000|503) sleep 2;; *) break;; esac; done; echo "$s $r after $((i*2))s, log $D/$s.log";;
+stop) stop;;
+test) cd $W/server; timeout 1500 $L/../heavy.sh dotnet test tests/HNMO.Web.Tests -c Release -m:3 -p:RunAnalyzers=false --filter "$1" > $D/test.log 2>&1; grep -E " error [A-Z]+[0-9]|^  Failed |Passed!|Failed!" $D/test.log | sort -u | cut -c1-300 | head -40;;
+sweep) p=$(port $1); shift; l=$1; o=$2; nx node $L/mjs/sweep.mjs http://127.0.0.1:$p $o $l $3;;
+open) p=$(port $1); shift; r=$1; shift; nx node $L/mjs/open-try.mjs http://127.0.0.1:$p $r "$@";;
+node) nx node "$@";;
+sql) nx psql -p 55432 -h 127.0.0.1 -U postgres -d ${DB:-hnmo} -At -c "$1";;
+esac

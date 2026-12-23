@@ -1,0 +1,15 @@
+import { chromium } from 'playwright';
+const base = process.argv[2]; const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-proxy-server'] });
+const p = await (await b.newContext({ viewport: { width: 1366, height: 1000 } })).newPage(); await p.goto(base + '/login'); await p.waitForTimeout(800);
+await p.fill('#login-name', 'owner'); await p.fill('#login-password', process.env.LAB_PASSWORD); await p.press('#login-password', 'Enter'); await p.waitForTimeout(2500);
+const save = async id => { await p.click(id); for (let i = 0; i < 40; i++) { await p.waitForTimeout(1000); const s = await p.evaluate(i => [document.querySelector(i)?.disabled, [...document.querySelectorAll('[class*=toast]')].map(e => e.innerText)[0], document.querySelector('.alert-danger')?.innerText], id); if (s[0] === false) return s; } return 'timeout'; };
+const v = n => String(n + Math.floor(Math.random() * 90)); const cap = v(300), dmg = v(20);
+await p.goto(base + '/missions-rewards'); await p.waitForSelector('#missions-cap'); await p.waitForTimeout(1500);
+await p.fill('#missions-cap', cap); await p.press('#missions-cap', 'Tab'); const day = p.locator('#calendar-days .coin-steps__coins').first(); await day.fill(dmg); await day.press('Tab');
+console.log(await save('#missions-save')); await p.goto(base + '/missions-rewards'); await p.waitForSelector('#missions-cap'); await p.waitForTimeout(1500);
+console.log('missions', cap, await p.inputValue('#missions-cap'), dmg, await p.locator('#calendar-days .coin-steps__coins').first().inputValue());
+await p.goto(base + '/world-bosses-rankings'); await p.waitForSelector('#wb-bosses'); await p.waitForTimeout(1500);
+await p.locator('[data-boss=red-dragon] summary').click(); await p.fill('#wb-1-despawn', dmg); await p.press('#wb-1-despawn', 'Tab'); await p.locator('#wb-1-days .days-field__day').first().click();
+const s = p.locator('[data-boss=red-dragon] .edit-row__text strong'); const before = await s.innerText();
+console.log(await save('#wb-save')); await p.goto(base + '/world-bosses-rankings'); await p.waitForSelector('#wb-bosses'); await p.waitForTimeout(1500);
+console.log(before); console.log(await s.innerText()); await b.close();

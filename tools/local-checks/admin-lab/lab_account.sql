@@ -1,0 +1,4 @@
+insert into data."Account"("Id","LoginName","PasswordHash","SecurityCode","EMail","RegistrationDate","State","TimeZone","VaultPassword","IsVaultExtended","IsTemplate","LanguageIsoCode","IsBot","IsNetworkObservationActive","GoblinPoints","WCoinC","WCoinP")
+values('00000000-0000-0000-0000-0000000000ab','labplayer',:'h','','',now(),0,0,'',false,false,'en',false,false,0,0,0);
+insert into data."Character"("Id","CharacterClassId","AccountId","Name","CharacterSlot","CreateDate","Experience","MasterExperience","LevelUpPoints","MasterLevelUpPoints","PositionX","PositionY","PlayerKillCount","StateRemainingSeconds","State","CharacterStatus","Pose","UsedFruitPoints","UsedNegFruitPoints","InventoryExtensions")
+select '00000000-0000-0000-0000-0000000000ac',(select "Id" from config."CharacterClass" where "CanGetCreated" limit 1),'00000000-0000-0000-0000-0000000000ab','LabWeb',0,now(),0,0,0,0,0,0,0,0,0,0,0,0,0,0;
