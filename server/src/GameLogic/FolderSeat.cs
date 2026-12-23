@@ -29,6 +29,7 @@ public static class FolderSeat
     private static bool _left;
     private static bool _startsAgain;
     private static FileStream? _fallbackSlotLock;
+    private static long _lastLoginCheck = long.MinValue / 2;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
     internal static string? FallbackDirectoryOverrideForTests { get; set; }
@@ -63,6 +64,20 @@ public static class FolderSeat
     {
         Evaluate();
         _timer ??= new Timer(_ => Beat(), null, FolderSeats.Heartbeat, FolderSeats.Heartbeat);
+    }
+
+    /// <summary>
+    /// A login while no seat is free: looks again now (at most every two seconds) instead of at the next heartbeat, so the
+    /// first player after the other folder stopped gets in.
+    /// </summary>
+    public static void RefreshForLogin()
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastLoginCheck);
+        if (IsBlocked && now - last >= 2000 && Interlocked.CompareExchange(ref _lastLoginCheck, now, last) == last)
+        {
+            Beat();
+        }
     }
 
     /// <summary>
@@ -247,6 +262,9 @@ public static class FolderSeat
         }
     }
 
+    /// <summary>Lets the next login look for a seat at once; for tests.</summary>
+    internal static void ForgetLastLoginCheckForTests() => Interlocked.Exchange(ref _lastLoginCheck, long.MinValue / 2);
+
     /// <summary>Forgets the seats and the status; for tests.</summary>
     internal static void Reset()
     {
@@ -256,6 +274,7 @@ public static class FolderSeat
             _seats = null;
             _left = false;
             _startsAgain = false;
+            ForgetLastLoginCheckForTests();
             _logger = null;
             _directoryFailed = false;
             _developerMachineLogged = false;
