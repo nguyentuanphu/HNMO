@@ -12,6 +12,14 @@ using Npgsql;
 /// <param name="connectionString">The connection string of any season's database.</param>
 public sealed class PostgresSeasonAccountContents(string connectionString) : ISeasonAccountContents
 {
+    /// <summary>What the name of Season 6.3's own database ends with, on a host whose seasons are split.</summary>
+    private const string SeasonSixSuffix = "_" + HnmoSeasonInstance.SeasonSix;
+
+    /// <summary>A letter of the gift box which hasn't run out; the caller adds that nobody collected it.</summary>
+    private const string WaitingGift =
+        "replace(a.\"Id\"::text, '-', '') IN (SELECT split_part(x.scope_id, ':', 1) FROM hnmo.player_feature_state x WHERE x.feature = 'giftBox.letter'"
+        + " AND coalesce((x.payload_json->>'expiresAtUtc')::timestamptz, 'infinity') > now()";
+
     /// <summary>
     /// What else an account can own, with the table it is in. A season which was switched off before an update may not
     /// have the newer tables yet; then nobody owns anything there.
@@ -31,32 +39,37 @@ public sealed class PostgresSeasonAccountContents(string connectionString) : ISe
         ("data.\"CashShopCoinGrant\"", "EXISTS (SELECT 1 FROM data.\"CashShopCoinGrant\" x WHERE x.\"AccountId\" = a.\"Id\" AND x.\"AppliedAt\" IS NULL AND coalesce(x.\"Reference\", '') NOT LIKE 'welcome-%')"),
     ];
 
-    /// <summary>A letter of the gift box which hasn't run out; the caller adds that nobody collected it.</summary>
-    private const string WaitingGift =
-        "replace(a.\"Id\"::text, '-', '') IN (SELECT split_part(x.scope_id, ':', 1) FROM hnmo.player_feature_state x WHERE x.feature = 'giftBox.letter'"
-        + " AND coalesce((x.payload_json->>'expiresAtUtc')::timestamptz, 'infinity') > now()";
-
     /// <inheritdoc />
     public async ValueTask<IReadOnlyDictionary<string, SeasonAccountContent>> ReadOtherSeasonsAsync(CancellationToken cancellationToken = default)
     {
         var result = new Dictionary<string, SeasonAccountContent>(StringComparer.OrdinalIgnoreCase);
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
         var sharedDatabase = HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
+        if (sharedDatabase.EndsWith(SeasonSixSuffix, StringComparison.OrdinalIgnoreCase))
+        {
+            sharedDatabase = sharedDatabase[..^SeasonSixSuffix.Length];
+        }
+
         builder.Pooling = false;
         builder.Options = "-c default_transaction_read_only=on";
         builder.Database = sharedDatabase;
         await ReadAsync(builder.ConnectionString, result, valuablesOnly: true, cancellationToken).ConfigureAwait(false);
-        foreach (var season in HnmoSeasonInstance.SecondarySeasons)
+
+        // After the split Season 6.3 has a database of its own as well, and the shared one no longer gets its new
+        // characters. Whether the split is on doesn't matter here: a database which is there is read.
+        foreach (var season in HnmoSeasonInstance.AllSeasons)
         {
-            builder.Database = HnmoSeasonInstance.DatabaseNameFor(season.Key, sharedDatabase);
+            builder.Database = season.Key == HnmoSeasonInstance.SeasonSix
+                ? sharedDatabase + SeasonSixSuffix
+                : HnmoSeasonInstance.DatabaseNameFor(season.Key, sharedDatabase);
             try
             {
                 await ReadAsync(builder.ConnectionString, result, valuablesOnly: false, cancellationToken).ConfigureAwait(false);
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
             {
-                // Usually this season was never set up on this host, so nobody owns anything there. While a backup is
-                // restored, or after that was interrupted, its data is under another name.
+                // Usually this season has no database of its own on this host, so nobody owns anything there. While a
+                // backup is restored, or after that was interrupted, its data is under another name.
                 if (await HasSnapshotCopyAsync(connectionString, builder.Database!, cancellationToken).ConfigureAwait(false))
                 {
                     throw new InvalidOperationException($"The database of season '{season.Key}' is being restored.", ex);

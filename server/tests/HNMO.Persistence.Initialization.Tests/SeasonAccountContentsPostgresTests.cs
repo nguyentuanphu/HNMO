@@ -20,6 +20,8 @@ internal class SeasonAccountContentsPostgresTests
     private string _database = string.Empty;
     private NpgsqlConnectionStringBuilder _server = null!;
 
+    private string SplitSeasonSix => this._database + "_s6";
+
     /// <summary>Finds the server when <c>HNMO_TEST_POSTGRES=1</c>.</summary>
     [SetUp]
     public void FindServer()
@@ -44,6 +46,7 @@ internal class SeasonAccountContentsPostgresTests
             return;
         }
 
+        await this.ExecuteAsync("postgres", $"DROP DATABASE IF EXISTS \"{this.SplitSeasonSix}\" WITH (FORCE)").ConfigureAwait(false);
         foreach (var season in HnmoSeasonInstance.AllSeasons)
         {
             await this.ExecuteAsync("postgres", $"DROP DATABASE IF EXISTS \"{this.NameOf(season.Key)}\" WITH (FORCE)").ConfigureAwait(false);
@@ -69,6 +72,50 @@ internal class SeasonAccountContentsPostgresTests
 
         Assert.That(contents, Has.Count.EqualTo(1));
         Assert.That(contents["player"], Is.EqualTo(new SeasonAccountContent(3, 3)));
+    }
+
+    /// <summary>
+    /// After the split, new Season 6.3 characters are only in <c>_s6</c>; every panel finds them, also Season 6.3's own.
+    /// </summary>
+    /// <param name="openDatabase">What the name of the open panel's database ends with.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CharactersOfTheSplitSeasonSixAreFoundAsync([Values("", "_s6", "_s9", "_arena", "_classic")] string openDatabase)
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "player", 0, 0).ConfigureAwait(false);
+        await this.CreateDatabaseAsync(this.SplitSeasonSix, "Player", 2, 1).ConfigureAwait(false);
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonNine, "player", 1, 0).ConfigureAwait(false);
+        if (openDatabase is "_arena" or "_classic")
+        {
+            // The database of the open panel is always there.
+            await this.CreateDatabaseAsync(this._database + openDatabase, "player", 0, 0).ConfigureAwait(false);
+        }
+
+        var contents = await this.ReadDatabaseAsync(this._database + openDatabase).ConfigureAwait(false);
+
+        Assert.That(contents, Has.Count.EqualTo(1));
+        Assert.That(contents["player"], Is.EqualTo(new SeasonAccountContent(3, 1)));
+    }
+
+    /// <summary>Season 6.3's own database is there but can't be read, or is being restored: an error, never "nothing found".</summary>
+    /// <param name="beingRestored">Whether a backup is restored; otherwise it refuses to answer.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnreadableSplitSeasonSixIsAnErrorAsync([Values] bool beingRestored)
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "player", 0, 0).ConfigureAwait(false);
+        var (_, backup) = PostgresBootstrap.CreateSnapshotCopyNames(this.SplitSeasonSix);
+        await this.ExecuteAsync("postgres", $"CREATE DATABASE \"{(beingRestored ? backup : this.SplitSeasonSix)}\" ALLOW_CONNECTIONS false").ConfigureAwait(false);
+        try
+        {
+            Assert.That(
+                async () => await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false),
+                beingRestored ? Throws.InvalidOperationException : Throws.InstanceOf<NpgsqlException>());
+        }
+        finally
+        {
+            await this.ExecuteAsync("postgres", $"DROP DATABASE IF EXISTS \"{backup}\"").ConfigureAwait(false);
+        }
     }
 
     /// <summary>A host who never used the other seasons has no databases of them; that is no error.</summary>
@@ -169,12 +216,18 @@ internal class SeasonAccountContentsPostgresTests
     private string ConnectionStringOf(string database) => new NpgsqlConnectionStringBuilder(this._server.ConnectionString) { Database = database }.ConnectionString;
 
     private ValueTask<IReadOnlyDictionary<string, SeasonAccountContent>> ReadAsync(string openSeason)
-        => new PostgresSeasonAccountContents(this.ConnectionStringOf(this.NameOf(openSeason))).ReadOtherSeasonsAsync();
+        => this.ReadDatabaseAsync(this.NameOf(openSeason));
 
-    private async Task CreateSeasonAsync(string season, string login, int characters, int vaultItems)
+    private ValueTask<IReadOnlyDictionary<string, SeasonAccountContent>> ReadDatabaseAsync(string openDatabase)
+        => new PostgresSeasonAccountContents(this.ConnectionStringOf(openDatabase)).ReadOtherSeasonsAsync();
+
+    private Task CreateSeasonAsync(string season, string login, int characters, int vaultItems)
+        => this.CreateDatabaseAsync(this.NameOf(season), login, characters, vaultItems);
+
+    private async Task CreateDatabaseAsync(string database, string login, int characters, int vaultItems)
     {
         // The real tables, without their data: the columns the reader asks for must be those of the game.
-        using var context = new EntityDataContext { ConnectionStringOverride = this.ConnectionStringOf(this.NameOf(season)) };
+        using var context = new EntityDataContext { ConnectionStringOverride = this.ConnectionStringOf(database) };
         await context.Database.MigrateAsync().ConfigureAwait(false);
         var account = new EntityFramework.Model.Account { Id = Guid.NewGuid(), LoginName = login, PasswordHash = "-", RegistrationDate = DateTime.UtcNow };
         var vault = new EntityFramework.Model.ItemStorage { Id = Guid.NewGuid() };
@@ -189,7 +242,7 @@ internal class SeasonAccountContentsPostgresTests
         context.Add(characterClass);
         for (var i = 0; i < characters; i++)
         {
-            account.RawCharacters.Add(new EntityFramework.Model.Character { Id = Guid.NewGuid(), Name = $"{season}{i}", CharacterSlot = (byte)i, CharacterClassId = characterClass.Id });
+            account.RawCharacters.Add(new EntityFramework.Model.Character { Id = Guid.NewGuid(), Name = $"Hero{i}", CharacterSlot = (byte)i, CharacterClassId = characterClass.Id });
         }
 
         await context.SaveChangesAsync().ConfigureAwait(false);
