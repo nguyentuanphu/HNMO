@@ -21,6 +21,16 @@ internal static class ClientValueExtensions
     /// <returns>The value; the greatest one if it's too big.</returns>
     public static uint GetInteger(this IAttributeSystem attributes, AttributeDefinition definition) => (uint)Math.Clamp((double)attributes[definition], uint.MinValue, uint.MaxValue);
 
+    /// <summary>Makes a number fit into four bytes.</summary>
+    /// <param name="value">The number.</param>
+    /// <returns>The whole number between 0 and the greatest one.</returns>
+    public static uint ToInteger(this double value) => (uint)Math.Clamp(value, uint.MinValue, uint.MaxValue);
+
+    /// <summary>Makes a number fit into four bytes without a sign.</summary>
+    /// <param name="value">The number.</param>
+    /// <returns>The number; 0 if it's negative.</returns>
+    public static uint ToInteger(this int value) => (uint)Math.Max(0, value);
+
     /// <summary>Makes a number fit into two bytes.</summary>
     /// <param name="value">The number.</param>
     /// <returns>The number between 0 and 65535.</returns>
