@@ -207,6 +207,44 @@ internal class PartyTests
         this.AssertViews([], ["party health 50 50"]);
     }
 
+    /// <summary>A client which doesn't answer gets no further health until it does, so that nothing piles up.</summary>
+    [Test]
+    public async Task SlowClientAsync()
+    {
+        await this.CreateAsync(2).ConfigureAwait(false);
+        this.TakeViews();
+        var answer = new TaskCompletionSource();
+        var (player, views) = this._all[1];
+        views.PartyHealthAnswer = answer.Task;
+        for (var i = 0; i < 5; i++)
+        {
+            views.IsPartyHealthOutdated = true;
+            await this._world.PartyManager.UpdateAsync().ConfigureAwait(false);
+            Assert.That(() => views.IsPartyHealthOutdated, Is.EqualTo(i > 0).After(50, 5));
+        }
+
+        views.PartyHealthAnswer = Task.CompletedTask;
+        answer.SetResult();
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(views.IsPartyHealthOutdated, Is.True, "Nothing has waited.");
+        await this._world.PartyManager.UpdateAsync().ConfigureAwait(false);
+        this.AssertViews([], ["party health 50 50", "party health 50 50"]);
+        Assert.That(player.Party, Is.Not.Null);
+    }
+
+    /// <summary>Of several places which wait, everybody gets the own one.</summary>
+    [Test]
+    public async Task OwnPlaceAsync()
+    {
+        var party = await this.CreateAsync(3).ConfigureAwait(false);
+        var character = this._all[2].Player.SelectedCharacter!;
+        await this._all[1].Player.DisposeAsync().ConfigureAwait(false);
+        await this._all[2].Player.DisposeAsync().ConfigureAwait(false);
+        this._all[2] = await this._world.EnterAsync(character).ConfigureAwait(false);
+        Assert.That(party.PartyList.Select(x => x.IsConnected), Is.EqualTo(new[] { true, false, true }));
+        Assert.That(party.PartyList[2], Is.EqualTo(this._all[2].Player));
+    }
+
     private float[] GetNearby() => [.. this._all.Select(x => x.Player.Attributes![Stats.NearbyPartyMemberCount])];
 
     private async Task<Player> EnterAsync(string name)

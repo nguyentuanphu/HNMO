@@ -189,6 +189,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
         return (player, views);
     }
 
+    /// <summary>Makes the drop groups anew, after the configuration has changed.</summary>
+    public void RefreshDrops() => this._dropCatalog = null;
+
     /// <inheritdoc />
     public object? GetService(Type serviceType) => null;
 

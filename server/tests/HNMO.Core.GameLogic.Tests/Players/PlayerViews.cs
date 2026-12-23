@@ -45,6 +45,9 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     /// <summary>Gets or sets a value indicating whether the client shows old values of the party.</summary>
     public bool IsPartyHealthOutdated { get; set; }
 
+    /// <summary>Gets or sets what the client waits for before it takes the health of the party.</summary>
+    public Task PartyHealthAnswer { get; set; } = Task.CompletedTask;
+
     /// <summary>Returns the entries since the last call.</summary>
     /// <returns>The entries.</returns>
     public string[] TakeLog()
@@ -106,11 +109,11 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     public bool IsHealthUpdateNeeded() => this.IsPartyHealthOutdated;
 
     /// <inheritdoc />
-    public ValueTask UpdatePartyHealthAsync()
+    public async ValueTask UpdatePartyHealthAsync()
     {
         this._log.Enqueue($"party health {string.Join(' ', this.Player.Party!.PartyList.Select(x => x.CurrentHealth))}");
         this.IsPartyHealthOutdated = false;
-        return default;
+        await this.PartyHealthAnswer.ConfigureAwait(false);
     }
 
     /// <inheritdoc />

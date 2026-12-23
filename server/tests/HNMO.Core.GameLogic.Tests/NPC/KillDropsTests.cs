@@ -185,7 +185,32 @@ internal class KillDropsTests
         this._world.PartyManager.CreateParty(two, one)!.Add(three);
         await three.DisconnectAsync().ConfigureAwait(false);
         await this.KillAsync(one, this.Group(this._axe), this.Group(SpecialItemType.Money)).ConfigureAwait(false);
+        Assert.That(this.Drops, Has.Count.EqualTo(2).After(2000, 5));
         Assert.That(this.Drops().Select(x => x.Owners), Is.EqualTo(new[] { new[] { two, one }, new[] { two, one } }));
+    }
+
+    /// <summary>After a change of the configuration, the new one counts.</summary>
+    [Test]
+    public async Task ChangedConfigurationAsync()
+    {
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        var drops = new KillDrops(this._world, new RecordingRandomSource(1));
+        this._axe.DropsFromMonsters = this._ring.DropsFromMonsters = true;
+        this._world.Configuration.Items.Remove(this._ring);
+        this._world.FirstMap.Definition.DropItemGroups.Add(this.Group(SpecialItemType.RandomItem));
+        foreach (var expected in new[] { this._axe, this._ring })
+        {
+            var monster = await this.SpawnAsync(null, drops).ConfigureAwait(false);
+            await monster.TakeHitAsync(Hit(500), player).ConfigureAwait(false);
+            this._world.Clock.Advance(1000);
+            Assert.That(this.Drops, Has.Count.EqualTo(1).After(2000, 5));
+            Assert.That(((DroppedItem)this.Drops().Single()).Item.Definition, Is.EqualTo(expected));
+            this._world.Clock.Advance(60_000);
+            Assert.That(this.Drops, Is.Empty.After(2000, 5));
+            this._world.Configuration.Items.Clear();
+            this._world.Configuration.Items.Add(this._ring);
+            this._world.RefreshDrops();
+        }
     }
 
     /// <summary>Without a player there are no drops, and a summoned monster never leaves any.</summary>
@@ -252,7 +277,10 @@ internal class KillDropsTests
 
     private Task<Monster> SpawnAsync(params Model.DropItemGroup[] groups) => this.SpawnAsync(null, groups);
 
-    private async Task<Monster> SpawnAsync(ICombatant? summoner, params Model.DropItemGroup[] groups)
+    private Task<Monster> SpawnAsync(ICombatant? summoner, params Model.DropItemGroup[] groups)
+        => this.SpawnAsync(summoner, new(this._world, new RecordingRandomSource(1)), groups);
+
+    private async Task<Monster> SpawnAsync(ICombatant? summoner, KillDrops drops, params Model.DropItemGroup[] groups)
     {
         var definition = MonsterAttributeTests.CreateDefinition((Stats.Level, 12), (Stats.MaximumHealth, 100));
         definition.RespawnDelay = TimeSpan.FromHours(1);
@@ -268,7 +296,7 @@ internal class KillDropsTests
         {
             SummonedBy = summoner,
             Rewards = new(this._world, false, new RecordingRandomSource(1)),
-            Drops = new(this._world, new RecordingRandomSource(1)),
+            Drops = drops,
         };
         this._monsters.Add(monster);
         await monster.SpawnAsync().ConfigureAwait(false);

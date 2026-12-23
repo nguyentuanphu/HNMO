@@ -304,6 +304,37 @@ internal class PlayerKillTests
         await stranger.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>The class, the rates and the random range of each member count, and the multipliers of the map and of the host.</summary>
+    /// <param name="hasHostBonus">Whether the host has set another bonus.</param>
+    [Test]
+    public async Task PartyExperienceFactorsAsync([Values] bool hasHostBonus)
+    {
+        this._world.ExperienceRates = new(2, 3);
+        this._world.FirstMap.Definition.ExpMultiplier = 1.5;
+        var characters = new[] { 1, 4, 8 }.Select(this.CreateMember).ToArray();
+        var others = new List<Player>();
+        foreach (var character in characters[1..])
+        {
+            others.Add((await this._world.EnterAsync(character).ConfigureAwait(false)).Player);
+        }
+
+        await this.EnterAsync(400, characters[0]).ConfigureAwait(false);
+        Func<int, bool, double>? bonus = hasHostBonus ? (count, isSet) => count + (isSet ? 10 : 0) : null;
+        this._world.PartyManager.CreateParty(this._player, others[0])!.Add(others[1]);
+        var members = new[] { 1, 4, 8 }.Select((x, i) => new PartyExperienceMember(x, i == 0 ? 400 : 100, i == 0 ? 3 : 2, x + 1, new(2, 5))).ToArray();
+        var expected = PartyExperience.Split(new(100, false, 1.5f), members, 1, new RecordingRandomSource(7), bonus);
+        var before = this.GetExperience([.. others]);
+        var monster = await this.SpawnAsync(100).ConfigureAwait(false);
+        var rewards = new KillRewards(this._world, false, new RecordingRandomSource(7)) { PartyBonus = bonus };
+        await rewards.GiveAsync(monster, new(this._player, new HitInfo(500, 0, default), [], default)).ConfigureAwait(false);
+        Assert.That(this._player.SelectedCharacter!.MasterExperience, Is.EqualTo(expected[0]));
+        Assert.That(this.GetExperience([.. others]).Zip(before, (after, x) => after - x), Is.EqualTo(expected[1..]));
+        foreach (var other in others)
+        {
+            await other.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Plug-ins change and hear of the part of each member. Who can't gain any experience gets none, but its part still counts.</summary>
     [Test]
     public async Task PartyExperiencePlugInsAsync()
@@ -542,6 +573,26 @@ internal class PlayerKillTests
     }
 
     private readonly List<Model.Item> _items = [];
+
+    /// <summary>Makes a character of another class, with own rates. The first one is a master.</summary>
+    private Model.Character CreateMember(int classNumber)
+    {
+        var isMaster = classNumber == 1;
+        var result = this.CreateCharacter(isMaster ? 400 : 100);
+        var characterClass = new Model.CharacterClass { Id = Guid.NewGuid(), Number = (byte)classNumber, IsMasterClass = isMaster };
+        foreach (var value in this._world.Class.BaseAttributeValues)
+        {
+            var isRate = value.Definition == Stats.ExperienceRate || value.Definition == Stats.MasterExperienceRate;
+            characterClass.BaseAttributeValues.Add(new Model.ConstValueAttribute(isRate ? classNumber + 1 : value.Value, value.Definition!) { Id = Guid.NewGuid() });
+        }
+
+        characterClass.BaseAttributeValues.Add(new Model.ConstValueAttribute(2, ModelBuilder.Stored(Stats.RandomExperienceMinMultiplier)) { Id = Guid.NewGuid() });
+        characterClass.BaseAttributeValues.Add(new Model.ConstValueAttribute(5, ModelBuilder.Stored(Stats.RandomExperienceMaxMultiplier)) { Id = Guid.NewGuid() });
+        characterClass.AttributeCombinations.Add(Relation(Stats.Level));
+        characterClass.AttributeCombinations.Add(Relation(Stats.MasterLevel));
+        result.CharacterClass = characterClass;
+        return result;
+    }
 
     private async Task EnterAsync(int level = 1, Model.Character? character = null)
     {
