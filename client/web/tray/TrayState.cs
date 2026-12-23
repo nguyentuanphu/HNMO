@@ -120,7 +120,7 @@ public static class TrayState
         "pending-restore" => L("A restore stopped halfway. Finish or undo it first.", "Lần khôi phục trước bị dừng giữa chừng. Hãy hoàn tất hoặc hủy trước.", language),
         "stop-failed" => L("The season did not stop properly. See the log.", "Season chưa dừng đúng cách. Hãy xem nhật ký.", language),
         "failed" => L("The season ended by itself. See the log.", "Season tự dừng. Hãy xem nhật ký.", language),
-        _ => reason,
+        _ => L("The season doesn't run. The log says why.", "Season này không chạy. Xem lý do trong nhật ký.", language),
     };
 
     public static string FormatDuration(int? seconds)
