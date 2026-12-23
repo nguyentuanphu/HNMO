@@ -15,7 +15,7 @@ using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for wars between guilds. A leads the guild 1, B the guild 2, and the others are members.</summary>
 [TestFixture]
-internal class GuildWarTests
+internal partial class GuildWarTests
 {
     private readonly Dictionary<string, (Player Player, PlayerViews Views)> _all = [];
     private PlayerWorld _world = null!;

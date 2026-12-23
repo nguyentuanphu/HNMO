@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlayerActions.Guild;
 
+using HNMO.GameLogic.GuildWar;
+
 /// <summary>Handles the answers of guild masters who were asked for a war.</summary>
 public class GuildWarAnswerAction
 {
@@ -11,20 +13,19 @@ public class GuildWarAnswerAction
     /// <param name="player">The guild master.</param>
     /// <param name="isWarAccepted">Whether there shall be a war.</param>
     /// <returns>The task.</returns>
-    public ValueTask ProcessAnswerAsync(Player player, bool isWarAccepted)
+    public async ValueTask ProcessAnswerAsync(Player player, bool isWarAccepted)
     {
         if (player.GuildWarContext is { Match: var match })
         {
             if (isWarAccepted)
             {
-                match.Accept(player);
+                var field = match.WarType == GuildWarType.Soccer ? await SoccerBattle.FindFieldAsync(player.GameContext).ConfigureAwait(false) : null;
+                match.Accept(player, field);
             }
             else
             {
                 match.Refuse(player);
             }
         }
-
-        return default;
     }
 }

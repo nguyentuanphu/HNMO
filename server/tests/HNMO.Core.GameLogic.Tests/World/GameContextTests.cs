@@ -182,11 +182,16 @@ internal class GameContextTests : GameContextTestBase
         monster.Dispose();
     }
 
-    /// <summary>One who can't come doesn't stop the others.</summary>
-    [Test]
-    public async Task OneMonsterFailsAsync()
+    /// <summary>A soccer ball only comes for a match.</summary>
+    /// <param name="type">The kind of ground; <c>null</c> without one.</param>
+    /// <param name="isField">Whether it's a map for soccer.</param>
+    [TestCase(null, false)]
+    [TestCase(BattleType.Normal, false)]
+    [TestCase(BattleType.Soccer, true)]
+    public async Task SoccerAsync(BattleType? type, bool isField)
     {
         var definition = Map(5);
+        definition.BattleZone = type is { } known ? new Model.BattleZoneDefinition { Id = Guid.NewGuid(), Type = known } : null;
         foreach (var kind in new[] { NpcObjectKind.SoccerBall, NpcObjectKind.Monster })
         {
             var npc = Npc((short)kind);
@@ -195,8 +200,7 @@ internal class GameContextTests : GameContextTestBase
         }
 
         var map = await this.Game.GetMapAsync(definition).ConfigureAwait(false);
-        Assert.That((map!.GetObjects().Count, this.World.Logger.Errors.Single()), Is.EqualTo((1, (Exception?)this.World.Logger.Errors[0])));
-        Assert.That(this.World.Logger.Errors[0], Is.InstanceOf<NotSupportedException>());
+        Assert.That((map!.GetObjects().Count, map is SoccerGameMap), Is.EqualTo((1, isField)));
     }
 
     /// <summary>A guard hunts outlaws. The stored behaviour decides, or else the kind. An unknown one is logged.</summary>

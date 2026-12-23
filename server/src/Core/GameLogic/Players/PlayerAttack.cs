@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
 
 /// <summary>The attacks of a character in the world, and what they cost its weapons and ammunition.</summary>
 /// <remarks>
@@ -68,7 +69,12 @@ internal sealed class PlayerAttack : IDisposable
             MapNumber = map.Definition.Number,
             IsDuel = this._player.GetDuelOpponent() == target,
         };
-        var hit = DamageCalculator.CalculateHit(attack, this._random);
+        var hit = DamageCalculator.CalculateHit(attack, this._random) with { IsFromSkill = skill is not null };
+        if (target is SoccerBall)
+        {
+            hit = hit with { Hit = new(0, 0, hit.Hit.Attributes) };
+        }
+
         await target.TakeHitAsync(hit, this._player).ConfigureAwait(false);
         this.UseAmmunition(hit.Hit.Attributes);
         this.WearOff(hit.Hit.PetDamage);

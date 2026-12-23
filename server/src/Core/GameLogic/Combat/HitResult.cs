@@ -10,4 +10,8 @@ namespace HNMO.GameLogic;
 /// <param name="Hit">The damage.</param>
 /// <param name="CausesHitShock">Whether the defender gets a hit shock.</param>
 /// <param name="ElementalDamage">The part of the damage which comes from pentagrams, to show it.</param>
-public readonly record struct HitResult(HitInfo Hit, bool CausesHitShock = false, int ElementalDamage = 0);
+public readonly record struct HitResult(HitInfo Hit, bool CausesHitShock = false, int ElementalDamage = 0)
+{
+    /// <summary>Gets a value indicating whether a player has used a skill.</summary>
+    public bool IsFromSkill { get; init; }
+}

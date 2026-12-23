@@ -191,7 +191,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     }
 
     /// <inheritdoc />
-    public async ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
+    public virtual async ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
     {
         // It's shown what killed it. Unconfirmed: this is the owner for a pet, but the summoned monster itself.
         var killer = (attacker.Kind == CombatantKind.Pet ? attacker.Owner : attacker) as IAttacker;

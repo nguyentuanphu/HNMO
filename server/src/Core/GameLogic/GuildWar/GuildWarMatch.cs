@@ -50,6 +50,9 @@ internal sealed class GuildWarMatch
     /// <summary>Gets how far the war is.</summary>
     public GuildWarState State => this._state;
 
+    /// <summary>Gets what happens on the ground, if they play soccer.</summary>
+    public SoccerBattle? Battle { get; private set; }
+
     /// <summary>Asks another guild master for a war, and tells the requester that it was asked.</summary>
     /// <param name="warType">The kind of the war.</param>
     /// <param name="guildServer">The guild server.</param>
@@ -74,7 +77,8 @@ internal sealed class GuildWarMatch
 
     /// <summary>Answers with yes.</summary>
     /// <param name="player">Who answers.</param>
-    public void Accept(Player player)
+    /// <param name="field">The map for a soccer match, if there is one.</param>
+    public void Accept(Player player, SoccerGameMap? field)
     {
         lock (this._lock)
         {
@@ -83,8 +87,8 @@ internal sealed class GuildWarMatch
                 return;
             }
 
-            // Missing: the soccer field.
-            if (this.WarType == GuildWarType.Soccer)
+            if (this.WarType == GuildWarType.Soccer
+                && (this.Battle = field is null ? null : SoccerBattle.TryBegin(field, player.GameContext, this.AddGoal)) is null)
             {
                 this.CancelRequest();
                 return;
@@ -94,6 +98,11 @@ internal sealed class GuildWarMatch
             this._state = GuildWarState.Started;
             this.AddTeam(this._asked, this._first);
             this.AddTeam(this._requester, this._second);
+            if (this.Battle is { } battle)
+            {
+                this._requester.RunInBackground(battle.AddBallAsync);
+            }
+
             this.ShowScore();
         }
     }
@@ -128,6 +137,7 @@ internal sealed class GuildWarMatch
             else if (this._state == GuildWarState.Started && this._participants.Remove(player, out var context))
             {
                 player.LeaveGuildWar(context);
+                this.Battle?.SendAway(player);
                 if (player == this._asked || player == this._requester)
                 {
                     this.End(x => x.Team == context.Team ? GuildWarResult.CancelledWar : GuildWarResult.OtherGuildMasterCancelledWar);
@@ -210,6 +220,15 @@ internal sealed class GuildWarMatch
         foreach (var (player, _) in this._participants.Where(x => x.Value == context))
         {
             player.Show<IShowGuildWarDeclaredPlugIn>(x => x.ShowDeclaredAsync());
+            this.Battle?.Bring(player, context.Team);
+        }
+    }
+
+    private void AddGoal(GuildWarTeam team)
+    {
+        lock (this._lock)
+        {
+            this.AddPoints(team, 20);
         }
     }
 
@@ -247,6 +266,12 @@ internal sealed class GuildWarMatch
         foreach (var (player, context) in this._participants)
         {
             player.Show<IShowGuildWarResultPlugIn>(x => x.ShowResultAsync(context.EnemyGuildName, getResult(context)));
+            this.Battle?.SendAway(player);
+        }
+
+        if (this.Battle is { } battle)
+        {
+            this._requester.RunInBackground(battle.End());
         }
 
         this._participants.Clear();

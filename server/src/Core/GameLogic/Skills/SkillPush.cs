@@ -52,7 +52,10 @@ public static class SkillPush
     public static Point GetPositionByChance(Point attacker, Point target, float chance, GameMapTerrain terrain, IRandomizer random)
         => random.NextRandomBool((double)chance) ? GetPosition(attacker, target, MasteryDistance, terrain, random) : target;
 
-    private static (int X, int Y) GetStep(Direction direction) => direction switch
+    /// <summary>Gets the next tile in a direction.</summary>
+    /// <param name="direction">The direction.</param>
+    /// <returns>The differences of the coordinates.</returns>
+    internal static (int X, int Y) GetStep(Direction direction) => direction switch
     {
         Direction.West => (-1, -1),
         Direction.SouthWest => (0, -1),

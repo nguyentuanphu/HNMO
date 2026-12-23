@@ -39,7 +39,8 @@ public sealed class MapInitializer : IMapInitializer
     /// <inheritdoc />
     public GameMap CreateMap(GameMapDefinition definition)
     {
-        var map = new GameMap(definition, logger: this._gameContext.LoggerFactory.CreateLogger<GameMap>());
+        var logger = this._gameContext.LoggerFactory.CreateLogger<GameMap>();
+        var map = definition.BattleZone is { Type: BattleType.Soccer } zone ? new SoccerGameMap(definition, zone, logger: logger) : new GameMap(definition, logger: logger);
         map.ObjectAdded += e => this._gameContext.PlugInManager.GetPlugInPoint<IObjectAddedToMapPlugIn>()?.ObjectAddedToMapAsync(map, e.Item) ?? default;
         map.ObjectRemoved += e => this._gameContext.PlugInManager.GetPlugInPoint<IObjectRemovedFromMapPlugIn>()?.ObjectRemovedFromMapAsync(map, e.Item) ?? default;
         return map;
@@ -94,7 +95,8 @@ public sealed class MapInitializer : IMapInitializer
                 await new Monster(area, definition, map, realm, this.GetIntelligence(definition), clock, this._random) { Rewards = this._rewards, Drops = this._drops }.SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.SoccerBall:
-                throw new NotSupportedException("There are no soccer balls yet.");
+                // It only comes for a match.
+                break;
             default:
                 await new Destructible(area, definition, map, clock, this._random) { Rewards = this._rewards, Drops = this._drops }.SpawnAsync().ConfigureAwait(false);
                 break;
