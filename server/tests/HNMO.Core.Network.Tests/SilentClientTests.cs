@@ -12,7 +12,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 [TestFixture]
 internal class SilentClientTests
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    // Shorter than the time of a send, so that the real time can't end it.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(4);
     private static readonly byte[] Packet = [0xC1, 0x04, 0x71, 0x00];
 
     private ManualTimerProvider _time = null!;
@@ -115,6 +116,29 @@ internal class SilentClientTests
         Assert.That((isBuilt, this._closings), Is.EqualTo((false, 1)));
     }
 
+    /// <summary>One send alone is enough to close the connection of a client which doesn't read.</summary>
+    [Test]
+    public async Task NotReadingOneSendAsync()
+    {
+        var sending = this.SendAsync(8);
+        this._time.Advance(5);
+        await sending.WaitAsync(Patience).ConfigureAwait(false);
+        await this._closed.Task.WaitAsync(Patience).ConfigureAwait(false);
+    }
+
+    /// <summary>Waiting for the turn to send ends after five seconds too.</summary>
+    [Test]
+    public async Task WaitingForTurnAsync()
+    {
+        using var turn = await this._connection.OutputLock.LockAsync().ConfigureAwait(false);
+        var sending = this.SendAsync(4);
+        this._time.Advance(4.9);
+        Assert.That(sending.IsCompleted, Is.False);
+        this._time.Advance(0.1);
+        await sending.WaitAsync(Patience).ConfigureAwait(false);
+        await this._closed.Task.WaitAsync(Patience).ConfigureAwait(false);
+    }
+
     /// <summary>When the connection closes for another reason, waiting for the client ends at once.</summary>
     [Test]
     public async Task CloseEndsWaitingAsync()
@@ -135,8 +159,9 @@ internal class SilentClientTests
         var read = await this._pipe.SendPipe.Reader.ReadAsync().ConfigureAwait(false);
         this._pipe.SendPipe.Reader.AdvanceTo(read.Buffer.End);
         await sending.WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(this._time.RunningTimers, Is.Zero);
         this._time.Advance(10);
-        Assert.That((this._connection.Connected, this._time.RunningTimers), Is.EqualTo((true, 0)));
+        Assert.That((this._connection.Connected, this._closings), Is.EqualTo((true, 0)));
     }
 
     private async Task AnswerOnceAsync()

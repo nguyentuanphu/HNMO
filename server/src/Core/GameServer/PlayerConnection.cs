@@ -37,11 +37,9 @@ public sealed class PlayerConnection : IAsyncDisposable
     /// <returns>The task.</returns>
     public async ValueTask DisposeAsync()
     {
+        // First the connection, so that nothing of the player waits for the client any more.
         await this._connection.DisconnectAsync().ConfigureAwait(false);
         await this._player.DisconnectAsync().ConfigureAwait(false);
-        this._connection.IdleProbeRequested -= this.AskClient;
-        this._connection.Disconnected -= this._player.DisconnectAsync;
-        this._player.PlayerDisconnected -= this.CloseAsync;
         this._connection.Dispose();
     }
 

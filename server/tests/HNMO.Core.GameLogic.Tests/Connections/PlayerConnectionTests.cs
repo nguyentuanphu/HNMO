@@ -18,7 +18,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 [TestFixture]
 internal class PlayerConnectionTests
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    // Shorter than the time of a send, so that the real time can't end it.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(4);
 
     private ManualTimerProvider _time = null!;
     private PlayerWorld _world = null!;
@@ -146,13 +147,38 @@ internal class PlayerConnectionTests
         Assert.That(() => (this._player.CurrentMap, this._connection.Connected), Is.EqualTo(((GameMap?)null, false)).After(10_000, 5));
     }
 
-    /// <summary>After the end, nothing of the player is left at the connection.</summary>
+    /// <summary>The end closes the connection, and the player leaves.</summary>
     [Test]
     public async Task DisposeAsync()
     {
         await this._link.DisposeAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
         await this.ExpectLeftAsync().ConfigureAwait(false);
         Assert.That(this._time.RunningTimers, Is.Zero);
+    }
+
+    /// <summary>The end doesn't wait for a client which doesn't read.</summary>
+    [Test]
+    public async Task DisposeWhileWaitingAsync()
+    {
+        var packet = this._player.HandlePacketExclusiveAsync(() => this._connection.SendAsync(() =>
+        {
+            this._connection.Output.GetSpan(8)[0] = 0xC1;
+            return 8;
+        })).AsTask();
+        await this._link.DisposeAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(packet.IsCompleted, Is.True);
+        await this.ExpectLeftAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>The end takes the player out, even if the connection was closed before both were joined.</summary>
+    [Test]
+    public async Task ClosedBeforeAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        using var connection = new Connection(new DuplexPipe(), null, null, NullLogger<Connection>.Instance);
+        await connection.DisconnectAsync().ConfigureAwait(false);
+        await new PlayerConnection(player, connection).DisposeAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(player.CurrentMap, Is.Null);
     }
 
     private async Task ExpectLeftAsync()
