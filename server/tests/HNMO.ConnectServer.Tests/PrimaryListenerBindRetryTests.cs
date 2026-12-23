@@ -120,6 +120,54 @@ public class PrimaryListenerBindRetryTests
         }
     }
 
+    /// <summary>A port which is let go long after the start gave up is opened then, without a restart.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task APortWhichIsLetGoLaterIsOpenedThenAsync()
+    {
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var blocker = new TcpListener(IPAddress.Any, port);
+        blocker.Start();
+        var server = new ConnectServer(CreateSettings(port), new RecordingLoggerFactory()) { StartAgainDelay = TimeSpan.FromMilliseconds(50) };
+        try
+        {
+            await server.StartAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(server.ServerState, Is.Not.EqualTo(ServerState.Started));
+            await Task.Delay(500).ConfigureAwait(false);
+            blocker.Stop();
+            Assert.That(() => server.ServerState, Is.EqualTo(ServerState.Started).After(5000, 20));
+        }
+        finally
+        {
+            blocker.Stop();
+            await server.ShutdownAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A server which is stopped while its port is taken stays stopped.</summary>
+    /// <param name="wait">How long after the start it is stopped: while the start itself waits, or after it gave up.</param>
+    /// <returns>A task.</returns>
+    [TestCase(20)]
+    [TestCase(400)]
+    public async Task AStoppedServerDoesNotOpenItsPortLaterAsync(int wait)
+    {
+        var (port, bridgePort) = GetFreePortPair();
+        ProxyHeader.BridgePortOffset = bridgePort - port;
+        var blocker = new TcpListener(IPAddress.Any, port);
+        blocker.Start();
+        var server = new ConnectServer(CreateSettings(port), new RecordingLoggerFactory()) { StartAgainDelay = TimeSpan.FromMilliseconds(100) };
+        var start = server.StartAsync(CancellationToken.None);
+        await Task.Delay(wait).ConfigureAwait(false);
+        await server.ShutdownAsync().ConfigureAwait(false);
+        blocker.Stop();
+        await start.ConfigureAwait(false);
+        await Task.Delay(500).ConfigureAwait(false);
+        Assert.That(server.ServerState, Is.EqualTo(ServerState.Stopped));
+        using var free = new TcpListener(IPAddress.Any, port);
+        Assert.DoesNotThrow(free.Start);
+    }
+
     /// <summary>Default bind retry window is longer than the minute for which Linux keeps the port of a closed connection.</summary>
     [Test]
     public void DefaultBindRetryWindowCoversAtLeastThirtySeconds()

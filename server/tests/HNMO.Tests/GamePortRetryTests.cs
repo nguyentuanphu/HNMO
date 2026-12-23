@@ -105,6 +105,70 @@ public class GamePortRetryTests
         this.VerifyRegistered(Times.Never());
     }
 
+    /// <summary>A port which is let go long after the start gave up is opened then, without a restart.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AServerWhosePortIsLetGoLaterStartsThenAsync()
+    {
+        DefaultTcpGameServerListener.BindRetries = 1;
+        await using var server = TestGameServers.Create(TestGameServers.CreateStartableConfiguration());
+        server.StartAgainDelay = TimeSpan.FromMilliseconds(50);
+        server.AddListener(this._listener);
+        await server.StartAsync().ConfigureAwait(false);
+        Assert.That(server.ServerState, Is.Not.EqualTo(ServerState.Started));
+        await Task.Delay(700).ConfigureAwait(false);
+
+        this._blocker.Stop();
+        Assert.That(() => server.ServerState, Is.EqualTo(ServerState.Started).After(5000, 20));
+        Assert.That(this._listener.IsListening(), Is.True);
+        await server.ShutdownAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>The launcher and the admin panel can see which port is closed, all the time until it opens or the server is stopped.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AClosedPortIsReportedUntilTheServerIsStoppedAsync()
+    {
+        DefaultTcpGameServerListener.BindRetries = 1;
+        var port = ((IPEndPoint)this._blocker.LocalEndpoint).Port;
+        EndpointBindState? State() => EndpointRegistry.Snapshot().SingleOrDefault(e => e.Role == "GameServer" && e.PrimaryPort == port)?.PrimaryState;
+        await using var server = TestGameServers.Create(TestGameServers.CreateStartableConfiguration());
+        server.StartAgainDelay = TimeSpan.FromMilliseconds(100);
+        server.AddListener(this._listener);
+        var start = server.StartAsync().AsTask();
+        await Task.Delay(30).ConfigureAwait(false);
+        for (var i = 0; i < 60; i++)
+        {
+            Assert.That(State(), Is.EqualTo(EndpointBindState.Stopped), $"round {i}");
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        await start.ConfigureAwait(false);
+        await server.ShutdownAsync().ConfigureAwait(false);
+        Assert.That(State(), Is.Null);
+    }
+
+    /// <summary>A server which is stopped while its port is taken stays stopped.</summary>
+    /// <param name="wait">How long after the start it is stopped: while the start itself waits, or after it gave up.</param>
+    /// <returns>The task.</returns>
+    [TestCase(20)]
+    [TestCase(400)]
+    public async Task AStoppedServerDoesNotStartLaterAsync(int wait)
+    {
+        DefaultTcpGameServerListener.BindRetries = 2;
+        await using var server = TestGameServers.Create(TestGameServers.CreateStartableConfiguration());
+        server.StartAgainDelay = TimeSpan.FromMilliseconds(100);
+        server.AddListener(this._listener);
+        var start = server.StartAsync().AsTask();
+        await Task.Delay(wait).ConfigureAwait(false);
+        await server.ShutdownAsync().ConfigureAwait(false);
+        this._blocker.Stop();
+        await start.ConfigureAwait(false);
+        await Task.Delay(500).ConfigureAwait(false);
+        Assert.That(server.ServerState, Is.EqualTo(ServerState.Stopped));
+        Assert.That(this._listener.IsListening(), Is.False);
+    }
+
     /// <summary>The wait is longer than the minute for which Linux keeps the port of a closed connection.</summary>
     [Test]
     public void TheWaitIsLongerThanAMinute()

@@ -23,6 +23,7 @@ using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.Messenger;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Network.Analyzer;
 using HNMO.Network.Analyzer.Archive;
 using HNMO.Network.Packets.ServerToClient;
@@ -43,6 +44,8 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     private readonly ICollection<IGameServerListener> _listeners = new List<IGameServerListener>();
 
     private readonly NetworkObservationHandler? _observationHandler;
+
+    private readonly LaterStart _laterStart = new();
 
     private ServerState _serverState;
 
@@ -135,6 +138,9 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         }
     }
 
+    /// <summary>Gets or sets after how long a start is tried again whose port was still taken.</summary>
+    internal TimeSpan StartAgainDelay { get; set; } = TimeSpan.FromSeconds(5);
+
     /// <inheritdoc />
     public ServerType Type => ServerType.GameServer;
 
@@ -205,26 +211,39 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             this._logger.LogWarning("{count} items which can be worn have no item stat profile, so they have the formulas of the profile '{profileName}' and not the ones of their kind: {items}. Give them the profile of their kind on the admin panel, e.g. 'armor', 'shield' or 'book'.", itemsWithoutProfile.Count, ItemStatProfile.DefaultName, listedItems);
         }
 
+        var stopped = this._laterStart.Begin();
         this.ServerState = ServerState.Starting;
         try
         {
             foreach (var listener in this._listeners)
             {
                 await listener.StartAsync().ConfigureAwait(false);
+                stopped.ThrowIfCancellationRequested();
             }
 
             (this._gameContext as GameContext)?.ResumePeriodicTasks();
             this.ServerState = ServerState.Started;
         }
+        catch (OperationCanceledException) when (stopped.IsCancellationRequested)
+        {
+            this._logger.LogInformation("The server was stopped while it waited for its port.");
+            this.StopListeners();
+        }
         catch (Exception e)
         {
             this._logger.LogError(e, $"Could not start the server listeners: {e.Message}");
-            foreach (var listener in this._listeners)
-            {
-                listener.Stop();
-            }
-
+            this.StopListeners();
             this.ServerState = ServerState.Stopped;
+            if (LaterStart.IsPortTaken(e))
+            {
+                this._logger.LogInformation("The server goes on trying to open its port. Another program uses it; players can't enter this server until it is free.");
+                foreach (var listener in this._listeners.OfType<DefaultTcpGameServerListener>())
+                {
+                    listener.ReportClosedPort();
+                }
+
+                this._laterStart.Schedule(this.StartAgainDelay, this.StartAgainAsync, stopped);
+            }
         }
     }
 
@@ -240,10 +259,8 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         using var logScope = this._logger.BeginScope(("GameServer", this.Id));
         this.ServerState = ServerState.Stopping;
         this._logger.LogInformation("Server is shutting down. Stopping listener...");
-        foreach (var listener in this._listeners)
-        {
-            listener.Stop();
-        }
+        this._laterStart.Cancel();
+        this.StopListeners();
 
         // Stop the periodic tasks (bot maintenance, invasions, castle siege, ...) BEFORE
         // disconnecting the players: otherwise a timer tick starting a maintenance pass races the
@@ -614,6 +631,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2213:DisposableFieldsShouldBeDisposed", MessageId = "gameContext", Justification = "Null-conditional confuses the code analysis.")]
     public void Dispose()
     {
+        this._laterStart.Cancel();
         (this._gameContext as IDisposable)?.Dispose();
     }
 
@@ -623,6 +641,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     /// </remarks>
     public async ValueTask DisposeAsync()
     {
+        this._laterStart.Cancel();
         if (this._gameContext is IAsyncDisposable asyncDisposable)
         {
             await asyncDisposable.DisposeAsync().ConfigureAwait(false);
@@ -630,6 +649,22 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         else
         {
             this.Dispose();
+        }
+    }
+
+    private void StopListeners()
+    {
+        foreach (var listener in this._listeners)
+        {
+            listener.Stop();
+        }
+    }
+
+    private async ValueTask StartAgainAsync()
+    {
+        if (this.ServerState == ServerState.Stopped)
+        {
+            await this.StartAsync().ConfigureAwait(false);
         }
     }
 

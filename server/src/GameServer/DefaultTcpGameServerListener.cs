@@ -129,6 +129,8 @@ public class DefaultTcpGameServerListener : IGameServerListener
     /// </summary>
     private int ListenerPort => this._listenerPort ?? this._endPoint.NetworkPort;
 
+    private string? ClientVariant => this._endPoint.Client is { } client ? $"{client.Season}.{client.Episode} {client.Language}" : null;
+
     /// <summary>
     /// Gets the port which is published to the clients.
     /// </summary>
@@ -203,6 +205,32 @@ public class DefaultTcpGameServerListener : IGameServerListener
     /// <returns><c>true</c> when it is open.</returns>
     internal bool IsListening() => this._listener is { IsBound: true };
 
+    /// <summary>
+    /// Shows in <see cref="EndpointRegistry"/> that the players' port is closed, so that the launcher and the admin panel
+    /// can name it. It is shown until the port opens or <see cref="Stop"/> is called.
+    /// </summary>
+    internal void ReportClosedPort()
+    {
+        var port = this.ListenerPort;
+        this._registration?.Dispose();
+        this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
+            "GameServer",
+            (int)this._gameServerInfo.Id,
+            this.ClientVariant,
+            "0.0.0.0",
+            port,
+            EndpointBindState.Stopped,
+            this._advertisedHost,
+            this.PublishedPort,
+            "127.0.0.1",
+            ProxyHeader.BridgePortFor(port),
+            ProxyHeader.BridgePortOffset == 0 ? EndpointBindState.Off : EndpointBindState.Stopped,
+            null,
+            0,
+            null,
+            "another program uses the port"));
+    }
+
     /// <inheritdoc/>
     public void Stop()
     {
@@ -256,6 +284,11 @@ public class DefaultTcpGameServerListener : IGameServerListener
                 }
                 catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt <= BindRetries)
                 {
+                    if (attempt == 1)
+                    {
+                        this.ReportClosedPort();
+                    }
+
                     var delay = BridgeListenerHost.RetryDelay(attempt);
                     this._logger.LogWarning(
                         "Game server port {Port} is already in use (attempt {Attempt}/{MaxAttempts}); retrying in {DelayMs} ms.",
@@ -386,13 +419,11 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
     private IDisposable RegisterEndpoint(Listener primary, BridgeListenerHost bridge, int port)
     {
-        var client = this._endPoint.Client;
-        var variant = client is null ? null : $"{client.Season}.{client.Episode} {client.Language}";
         var serverId = (int)this._gameServerInfo.Id;
         return EndpointRegistry.Register(() => new EndpointSnapshot(
             "GameServer",
             serverId,
-            variant,
+            this.ClientVariant,
             "0.0.0.0",
             port,
             primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
