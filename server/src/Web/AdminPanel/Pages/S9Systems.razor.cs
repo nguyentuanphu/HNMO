@@ -356,7 +356,7 @@ public partial class S9Systems : ComponentBase
         1 when option.ConditionValue1 >= 0 => string.Format(EventText.L(", only on {0}", ", chỉ ở {0}"), this._words.Name(GamePictureKind.Map, 0, option.ConditionValue1)),
         2 => string.Format(EventText.L(", only for levels {0} to {1}", ", chỉ cho cấp {0} đến {1}"), option.ConditionValue1, option.ConditionValue2),
         3 => string.Format(EventText.L(", only from {0}:00 to {1}:59", ", chỉ từ {0}:00 đến {1}:59"), option.ConditionValue1, option.ConditionValue2),
-        4 when option.ConditionValue1 >= 0 => EventText.L(", only on ", ", chỉ vào ") + EventText.And(ConditionDays.Where(day => (option.ConditionValue1 & day.Bit) != 0).Select(day => EventText.DayName(day.Day))),
+        4 when option.ConditionValue1 >= 0 => EventText.L(", only on ", ", chỉ vào ") + EventText.And(ConditionDays.Where(day => (option.ConditionValue1 & day.Bit) != 0).Select(day => EventText.DayName(day.Day)).ToList()),
         _ => string.Empty,
     };
 
