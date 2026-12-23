@@ -2867,4 +2867,43 @@
   <data name="SocketCountTableHint" xml:space="preserve">
     <value>Define a quantidade de sockets dos itens com socket que este grupo dropa, inclusive acima dos três de um drop normal, até o máximo de sockets do item. Vazio significa que vale a tabela do item.</value>
   </data>
+  <data name="ApiKeyNoEnd" xml:space="preserve">
+    <value>Sem validade</value>
+  </data>
+  <data name="ApiKeyDays30" xml:space="preserve">
+    <value>30 dias</value>
+  </data>
+  <data name="ApiKeyDays90" xml:space="preserve">
+    <value>90 dias</value>
+  </data>
+  <data name="ApiKeyDays365" xml:space="preserve">
+    <value>365 dias</value>
+  </data>
+  <data name="ApiKeyLifetimeCaption" xml:space="preserve">
+    <value>Válida por (a partir de agora)</value>
+  </data>
+  <data name="ApiKeyEndCaption" xml:space="preserve">
+    <value>Válida até</value>
+  </data>
+  <data name="ApiKeyExpired" xml:space="preserve">
+    <value>Expirada</value>
+  </data>
+  <data name="ApiKeyEndsSoon" xml:space="preserve">
+    <value>Expira em breve</value>
+  </data>
+  <data name="ApiKeyChangeEnd" xml:space="preserve">
+    <value>Alterar validade</value>
+  </data>
+  <data name="ApiKeyChangeEndHint" xml:space="preserve">
+    <value>Escolha por quanto tempo esta chave funciona a partir de agora. A chave em si permanece a mesma.</value>
+  </data>
+  <data name="ApiKeyEndSaved" xml:space="preserve">
+    <value>A validade da chave foi salva.</value>
+  </data>
+  <data name="ApiKeyRotateExpired" xml:space="preserve">
+    <value>Esta chave expirou. Altere primeiro a validade e depois renove a chave.</value>
+  </data>
+  <data name="ApiKeysEndSoonHint" xml:space="preserve">
+    <value>Pelo menos uma chave expira em até 14 dias. Clique em "Alterar validade" se o programa vinculado precisar continuar funcionando.</value>
+  </data>
 </root>

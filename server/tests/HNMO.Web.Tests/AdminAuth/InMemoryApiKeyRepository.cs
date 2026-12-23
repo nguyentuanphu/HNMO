@@ -23,7 +23,7 @@ public class InMemoryApiKeyRepository : IApiKeyRepository
 
     /// <inheritdoc />
     public ValueTask<ApiKey?> GetEnabledByHashAsync(string keyHash, CancellationToken cancellationToken = default)
-        => ValueTask.FromResult(this._apiKeys.FirstOrDefault(k => k.KeyHash == keyHash && !k.IsDisabled));
+        => ValueTask.FromResult(this._apiKeys.FirstOrDefault(k => k.KeyHash == keyHash && !k.IsDisabled && !k.IsExpired(DateTime.UtcNow)));
 
     /// <inheritdoc />
     public virtual ValueTask AddAsync(ApiKey apiKey, CancellationToken cancellationToken = default)

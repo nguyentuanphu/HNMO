@@ -2994,4 +2994,43 @@
   <data name="SocketCountTableHint" xml:space="preserve">
     <value>Bestimmt die Sockelanzahl der Sockelgegenstände, die diese Gruppe fallen lässt, auch über die drei eines normalen Drops hinaus, bis zur maximalen Sockelanzahl des Gegenstands. Leer bedeutet, dass die Tabelle des Gegenstands gilt.</value>
   </data>
+  <data name="ApiKeyNoEnd" xml:space="preserve">
+    <value>Kein Ablaufdatum</value>
+  </data>
+  <data name="ApiKeyDays30" xml:space="preserve">
+    <value>30 Tage</value>
+  </data>
+  <data name="ApiKeyDays90" xml:space="preserve">
+    <value>90 Tage</value>
+  </data>
+  <data name="ApiKeyDays365" xml:space="preserve">
+    <value>365 Tage</value>
+  </data>
+  <data name="ApiKeyLifetimeCaption" xml:space="preserve">
+    <value>Gültig für (ab jetzt)</value>
+  </data>
+  <data name="ApiKeyEndCaption" xml:space="preserve">
+    <value>Gültig bis</value>
+  </data>
+  <data name="ApiKeyExpired" xml:space="preserve">
+    <value>Abgelaufen</value>
+  </data>
+  <data name="ApiKeyEndsSoon" xml:space="preserve">
+    <value>Läuft bald ab</value>
+  </data>
+  <data name="ApiKeyChangeEnd" xml:space="preserve">
+    <value>Laufzeit ändern</value>
+  </data>
+  <data name="ApiKeyChangeEndHint" xml:space="preserve">
+    <value>Wählen Sie, wie lange dieser Schlüssel ab jetzt gilt. Der Schlüssel selbst bleibt gleich.</value>
+  </data>
+  <data name="ApiKeyEndSaved" xml:space="preserve">
+    <value>Das Ablaufdatum des Schlüssels wurde gespeichert.</value>
+  </data>
+  <data name="ApiKeyRotateExpired" xml:space="preserve">
+    <value>Dieser Schlüssel ist abgelaufen. Ändern Sie zuerst sein Ablaufdatum und erneuern Sie ihn dann.</value>
+  </data>
+  <data name="ApiKeysEndSoonHint" xml:space="preserve">
+    <value>Mindestens ein Schlüssel läuft innerhalb von 14 Tagen ab. Klicken Sie auf „Laufzeit ändern“, wenn das Programm dahinter weiterlaufen soll.</value>
+  </data>
 </root>

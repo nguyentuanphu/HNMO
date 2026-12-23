@@ -3169,4 +3169,43 @@
   <data name="SocketCountTableHint" xml:space="preserve">
     <value>决定此组掉落的镶嵌物品的孔数，可超过普通掉落的三个孔，最多到物品的最大孔数。留空表示使用物品的数量表。</value>
   </data>
+  <data name="ApiKeyNoEnd" xml:space="preserve">
+    <value>无期限</value>
+  </data>
+  <data name="ApiKeyDays30" xml:space="preserve">
+    <value>30 天</value>
+  </data>
+  <data name="ApiKeyDays90" xml:space="preserve">
+    <value>90 天</value>
+  </data>
+  <data name="ApiKeyDays365" xml:space="preserve">
+    <value>365 天</value>
+  </data>
+  <data name="ApiKeyLifetimeCaption" xml:space="preserve">
+    <value>有效期（从现在起）</value>
+  </data>
+  <data name="ApiKeyEndCaption" xml:space="preserve">
+    <value>有效期至</value>
+  </data>
+  <data name="ApiKeyExpired" xml:space="preserve">
+    <value>已过期</value>
+  </data>
+  <data name="ApiKeyEndsSoon" xml:space="preserve">
+    <value>即将过期</value>
+  </data>
+  <data name="ApiKeyChangeEnd" xml:space="preserve">
+    <value>更改期限</value>
+  </data>
+  <data name="ApiKeyChangeEndHint" xml:space="preserve">
+    <value>选择此密钥从现在起的有效时长。密钥本身保持不变。</value>
+  </data>
+  <data name="ApiKeyEndSaved" xml:space="preserve">
+    <value>已保存密钥期限。</value>
+  </data>
+  <data name="ApiKeyRotateExpired" xml:space="preserve">
+    <value>此密钥已过期。请先更改其期限，然后再续期密钥。</value>
+  </data>
+  <data name="ApiKeysEndSoonHint" xml:space="preserve">
+    <value>至少有一个密钥将在 14 天内过期。如果后台程序需要继续运行，请点击“更改期限”。</value>
+  </data>
 </root>
