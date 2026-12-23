@@ -12,6 +12,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -34,7 +35,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
 
-    private static readonly string[] Logins = ["empty", "HasChar", "haschar", "hasitem", "sixchar", "byhand", "alice", "oldnote", "bought", "topup", "welcome", "zen", "vip", "stored", "banned", "second"];
+    private static readonly string[] Logins = ["empty", "HasChar", "haschar", "hasitem", "sixchar", "byhand", "alice", "oldnote", "bought", "topup", "welcome", "zen", "vip", "stored", "banned", "second", "bigvault", "card"];
 
     private ISeasonAccountContents? _previousContents;
     private InMemoryPersistenceContextProvider _shared = null!;
@@ -197,7 +198,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
     [Test]
     public async Task AccountWithValuablesIsNeverListedAsync()
     {
-        foreach (var login in new[] { "empty", "zen", "vip", "stored", "banned" })
+        foreach (var login in new[] { "empty", "zen", "vip", "stored", "banned", "bigvault", "card" })
         {
             await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
         }
@@ -206,6 +207,8 @@ public sealed class MaintenanceToolsOtherSeasonTests
         {
             (await context.GetAccountByLoginNameAsync("zen").ConfigureAwait(false))!.Vault!.Money = 1;
             (await context.GetAccountByLoginNameAsync("banned").ConfigureAwait(false))!.State = AccountState.Banned;
+            (await context.GetAccountByLoginNameAsync("bigvault").ConfigureAwait(false))!.IsVaultExtended = true;
+            (await context.GetAccountByLoginNameAsync("card").ConfigureAwait(false))!.UnlockedCharacterClasses.Add(context.CreateNew<CharacterClass>());
             var grant = context.CreateNew<AccountAttributeGrant>();
             grant.ValidUntil = DateTime.UtcNow.AddDays(1);
             (await context.GetAccountByLoginNameAsync("vip").ConfigureAwait(false))!.AttributeGrants.Add(grant);
@@ -232,6 +235,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         var loginServer = new Mock<ILoginServer>();
         loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(() =>
             !cameBack || ++asked > 2 ? new Dictionary<string, byte> { ["ALICE"] = 0 } : new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
         var operations = this.CreateOperations(this._season, this._seasonConfiguration, loginServer.Object);
 
         Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty", "alice"], default).ConfigureAwait(false), Is.EqualTo(1));
@@ -257,6 +261,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         var loginServer = new Mock<ILoginServer>();
         loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(() =>
             ++asked > 1 ? throw new InvalidOperationException("The login server is away.") : new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
         var operations = this.CreateOperations(this._season, this._seasonConfiguration, loginServer.Object);
 
         Assert.That(async () => await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty", "second"], default).ConfigureAwait(false), Throws.InvalidOperationException);
@@ -268,15 +273,75 @@ public sealed class MaintenanceToolsOtherSeasonTests
         }
     }
 
-    /// <summary>A character above a level limit which the host lowered later keeps the experience it earned.</summary>
+    /// <summary>No tool writes to an account which can't be held: its player is signing in, or another action uses it.</summary>
+    /// <param name="reserved">Whether the account can be held.</param>
     /// <returns>The task.</returns>
     [Test]
-    public async Task CharacterAboveALoweredLimitKeepsItsExperienceAsync()
+    public async Task OnlyHeldAccountsAreChangedAsync([Values] bool reserved)
     {
-        await AddAccountAsync(this._season, this._seasonConfiguration, "alice", "Alice", 390, ExperienceAboveSeasonLimit).ConfigureAwait(false);
+        await AddAccountAsync(this._shared, this._sharedConfiguration, "empty").ConfigureAwait(false);
+        await AddAccountAsync(this._season, this._seasonConfiguration, "alice", "Alice", 10, ExperienceAboveSeasonLimit).ConfigureAwait(false);
+        var held = new HashSet<(string, int)>();
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync((string login, int id) => reserved && held.Add((login, id)));
+        loginServer.Setup(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>())).Callback((string login, int id) => held.Remove((login, id)));
+        var operations = this.CreateOperations(this._season, this._seasonConfiguration, loginServer.Object);
+
+        Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty"], default).ConfigureAwait(false), Is.EqualTo(reserved ? 1 : 0));
+        Assert.That(await operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.EqualTo(reserved ? 1 : 0));
+
+        Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(reserved ? AccountState.Banned : AccountState.Normal));
+        var experience = await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false);
+        Assert.That(experience == ExperienceAboveSeasonLimit, Is.EqualTo(!reserved));
+        Assert.That(held, Is.Empty, "Every account is free again.");
+    }
+
+    /// <summary>A ban by the host after the clean-up stays when the account is restored, and "Unban" still ends it.</summary>
+    /// <param name="liftedFirst">Whether the host lifts the ban before restoring the account.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RestoreKeepsALaterBanAsync([Values] bool liftedFirst)
+    {
+        await AddAccountAsync(this._shared, this._sharedConfiguration, "empty").ConfigureAwait(false);
+        Assert.That(await this._operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty"], default).ConfigureAwait(false), Is.EqualTo(1));
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._sharedConfiguration);
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        var bans = new BanAdminOperations(this._shared, source.Object, loginServer.Object, AdminOperationTestServices.CreateExecutor(), TimeProvider.System, new InMemoryHnmoPlayerStateRowBackend());
+        var ban = await bans.IssueAsync(BanTargetKind.AccountBan, "empty", "Cheating", "Gian lận", null, "Cheating", default).ConfigureAwait(false);
+        Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Banned));
+
+        if (liftedFirst)
+        {
+            await bans.LiftAsync(ban.Id, "Mistake", default).ConfigureAwait(false);
+            Assert.That(AccountDeletionStore.FindByLogin("empty"), Is.Not.Null, "It is still deleted.");
+        }
+
+        await this.CreateAccountOperations().RestoreDeletedAccountAsync("empty", default).ConfigureAwait(false);
+        Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(liftedFirst ? AccountState.Normal : AccountState.Banned));
+
+        if (!liftedFirst)
+        {
+            await bans.LiftAsync(ban.Id, "Mistake", default).ConfigureAwait(false);
+            Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+        }
+    }
+
+    /// <summary>A character above a level limit which the host lowered later keeps the experience it earned.</summary>
+    /// <param name="level">The level; 350 is exactly the limit.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CharacterAboveALoweredLimitKeepsItsExperienceAsync([Values(350, 390)] int level)
+    {
+        // More than level 350 needs, so only the limit is checked here.
+        const long experience = ExperienceAboveSeasonLimit * 2;
+        await AddAccountAsync(this._season, this._seasonConfiguration, "alice", "Alice", level, experience).ConfigureAwait(false);
         Assert.That(await this._operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false), Is.Empty);
         Assert.That(await this._operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.Zero);
-        Assert.That(await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(ExperienceAboveSeasonLimit));
+        Assert.That(await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(experience));
     }
 
     /// <summary>

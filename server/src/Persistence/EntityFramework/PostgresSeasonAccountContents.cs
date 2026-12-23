@@ -18,13 +18,23 @@ public sealed class PostgresSeasonAccountContents(string connectionString) : ISe
     /// </summary>
     private static readonly (string Table, string Condition)[] Valuables =
     [
+        ("data.\"Account\"", "a.\"IsVaultExtended\""),
+        ("data.\"AccountCharacterClass\"", "EXISTS (SELECT 1 FROM data.\"AccountCharacterClass\" x WHERE x.\"AccountId\" = a.\"Id\")"),
         ("data.\"ItemStorage\"", "EXISTS (SELECT 1 FROM data.\"ItemStorage\" x WHERE x.\"Id\" = a.\"VaultId\" AND x.\"Money\" > 0)"),
         ("data.\"AccountAttributeGrant\"", "EXISTS (SELECT 1 FROM data.\"AccountAttributeGrant\" x WHERE x.\"AccountId\" = a.\"Id\" AND (x.\"ValidUntil\" IS NULL OR x.\"ValidUntil\" > now()))"),
         ("data.\"CashShopStorageItem\"", "EXISTS (SELECT 1 FROM data.\"CashShopStorageItem\" x WHERE x.\"AccountId\" = a.\"Id\")"),
         ("data.\"JewelBankBalance\"", "EXISTS (SELECT 1 FROM data.\"JewelBankBalance\" x WHERE x.\"AccountId\" = a.\"Id\" AND x.\"Count\" > 0)"),
         ("data.\"AssetOperation\"", "EXISTS (SELECT 1 FROM data.\"AssetOperation\" x WHERE x.\"AccountId\" = a.\"Id\" AND x.\"PendingCount\" > 0)"),
-        ("hnmo.player_feature_state", "lower(a.\"LoginName\") IN (SELECT lower(split_part(split_part(x.scope_id, ':', 1), '|', 1)) FROM hnmo.player_feature_state x WHERE x.feature IN ('multiVault.account', 'multiVault.storage', 'storage.overflow.items'))"),
+        ("hnmo.player_feature_state", "lower(a.\"LoginName\") IN (SELECT lower(split_part(split_part(x.scope_id, ':', 1), '|', 1)) FROM hnmo.player_feature_state x WHERE x.feature IN ('multiVault.account', 'multiVault.storage', 'storage.overflow.items', 'storage.overflow.corrupt'))"),
+
+        // Coins which wait for the next sign-in, except the welcome coins which every new account gets.
+        ("data.\"CashShopCoinGrant\"", "EXISTS (SELECT 1 FROM data.\"CashShopCoinGrant\" x WHERE x.\"AccountId\" = a.\"Id\" AND x.\"AppliedAt\" IS NULL AND coalesce(x.\"Reference\", '') NOT LIKE 'welcome-%')"),
     ];
+
+    /// <summary>A letter of the gift box which hasn't run out; the caller adds that nobody collected it.</summary>
+    private const string WaitingGift =
+        "replace(a.\"Id\"::text, '-', '') IN (SELECT split_part(x.scope_id, ':', 1) FROM hnmo.player_feature_state x WHERE x.feature = 'giftBox.letter'"
+        + " AND coalesce((x.payload_json->>'expiresAtUtc')::timestamptz, 'infinity') > now()";
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyDictionary<string, SeasonAccountContent>> ReadOtherSeasonsAsync(CancellationToken cancellationToken = default)
@@ -79,6 +89,13 @@ public sealed class PostgresSeasonAccountContents(string connectionString) : ISe
         return false;
     }
 
+    private static async ValueTask<bool> ExistsAsync(NpgsqlConnection connection, string table, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand("SELECT to_regclass(@table) IS NOT NULL", connection);
+        command.Parameters.AddWithValue("table", table);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
     private static async ValueTask ReadAsync(string seasonConnectionString, Dictionary<string, SeasonAccountContent> result, bool valuablesOnly, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(seasonConnectionString);
@@ -86,12 +103,17 @@ public sealed class PostgresSeasonAccountContents(string connectionString) : ISe
         var conditions = new List<string>();
         foreach (var (table, condition) in Valuables)
         {
-            await using var exists = new NpgsqlCommand("SELECT to_regclass(@table) IS NOT NULL", connection);
-            exists.Parameters.AddWithValue("table", table);
-            if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true)
+            if (await ExistsAsync(connection, table, cancellationToken).ConfigureAwait(false))
             {
                 conditions.Add(condition);
             }
+        }
+
+        if (await ExistsAsync(connection, "hnmo.player_feature_state", cancellationToken).ConfigureAwait(false))
+        {
+            conditions.Add(await ExistsAsync(connection, "data.\"CashShopCoinGrant\"", cancellationToken).ConfigureAwait(false)
+                ? $"{WaitingGift} AND NOT EXISTS (SELECT 1 FROM data.\"CashShopCoinGrant\" g WHERE g.\"Reference\" = 'mail:' || x.scope_id AND g.\"AppliedAt\" IS NOT NULL))"
+                : WaitingGift + ")");
         }
 
         var sql = $"""

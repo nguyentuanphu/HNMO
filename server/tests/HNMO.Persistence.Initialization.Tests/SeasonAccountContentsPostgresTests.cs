@@ -14,6 +14,9 @@ using Npgsql;
 [NonParallelizable]
 internal class SeasonAccountContentsPostgresTests
 {
+    private const string FeatureTable = "CREATE SCHEMA IF NOT EXISTS hnmo; CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (feature TEXT, scope_id TEXT, payload_json JSONB, updated_at_utc TIMESTAMPTZ); ";
+    private const string GiftLetter = FeatureTable + "INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) SELECT 'giftBox.letter', replace(\"Id\"::text, '-', '') || ':0123456789abcdef0123456789abcdef', '{\"expiresAtUtc\": null}', now() FROM data.\"Account\"";
+
     private string _database = string.Empty;
     private NpgsqlConnectionStringBuilder _server = null!;
 
@@ -129,7 +132,11 @@ internal class SeasonAccountContentsPostgresTests
             "UPDATE data.\"ItemStorage\" SET \"Money\" = 1",
             "INSERT INTO data.\"AccountAttributeGrant\" (\"Id\", \"AccountId\", \"Value\") SELECT gen_random_uuid(), \"Id\", 1 FROM data.\"Account\"",
             "INSERT INTO data.\"JewelBankBalance\" (\"Id\", \"AccountId\", \"JewelKey\", \"Count\") SELECT gen_random_uuid(), \"Id\", 'bless', 1 FROM data.\"Account\"",
-            "CREATE SCHEMA IF NOT EXISTS hnmo; CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (feature TEXT, scope_id TEXT, payload_json JSONB, updated_at_utc TIMESTAMPTZ); INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('multiVault.storage', 'PLAYER:2', '{}', now())")] string sql)
+            "CREATE SCHEMA IF NOT EXISTS hnmo; CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (feature TEXT, scope_id TEXT, payload_json JSONB, updated_at_utc TIMESTAMPTZ); INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('multiVault.storage', 'PLAYER:2', '{}', now())",
+            "UPDATE data.\"Account\" SET \"IsVaultExtended\" = true",
+            "INSERT INTO data.\"AccountCharacterClass\" (\"AccountId\", \"CharacterClassId\") SELECT a.\"Id\", c.\"Id\" FROM data.\"Account\" a, config.\"CharacterClass\" c",
+            "INSERT INTO data.\"CashShopCoinGrant\" (\"Id\", \"AccountId\", \"CoinType\", \"Amount\", \"Reference\", \"CreatedAt\") SELECT gen_random_uuid(), \"Id\", 0, 5, 'topup-1', now() FROM data.\"Account\"",
+            GiftLetter)] string sql)
     {
         await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "player", 0, 0).ConfigureAwait(false);
         await this.CreateSeasonAsync(HnmoSeasonInstance.Classic, "Player", 0, 0).ConfigureAwait(false);
@@ -140,6 +147,21 @@ internal class SeasonAccountContentsPostgresTests
 
         var contents = await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
         Assert.That(contents["player"], Is.EqualTo(new SeasonAccountContent(0, 0, true)));
+    }
+
+    /// <summary>Welcome coins, and gifts which were collected or ran out, don't keep an account for ever.</summary>
+    /// <param name="sql">What happened to the gift, or the welcome coins.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WhatIsOverOrGivenToEverybodyDoesNotCountAsync(
+        [Values(
+            GiftLetter + "; UPDATE hnmo.player_feature_state SET payload_json = '{\"expiresAtUtc\": \"2026-01-01T00:00:00Z\"}'",
+            GiftLetter + "; INSERT INTO data.\"CashShopCoinGrant\" (\"Id\", \"AccountId\", \"CoinType\", \"Amount\", \"Reference\", \"CreatedAt\", \"AppliedAt\") SELECT gen_random_uuid(), a.\"Id\", 0, 5, 'mail:' || x.scope_id, now(), now() FROM data.\"Account\" a, hnmo.player_feature_state x",
+            "INSERT INTO data.\"CashShopCoinGrant\" (\"Id\", \"AccountId\", \"CoinType\", \"Amount\", \"Reference\", \"CreatedAt\") SELECT gen_random_uuid(), \"Id\", 0, 5, 'welcome-welcome', now() FROM data.\"Account\"")] string sql)
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "player", 0, 0).ConfigureAwait(false);
+        await this.ExecuteAsync(this.NameOf(HnmoSeasonInstance.SeasonSix), sql).ConfigureAwait(false);
+        Assert.That(await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.Empty);
     }
 
     private string NameOf(string season) => HnmoSeasonInstance.DatabaseNameFor(season, this._database);

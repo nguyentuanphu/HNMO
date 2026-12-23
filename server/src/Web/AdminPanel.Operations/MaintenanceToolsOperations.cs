@@ -105,29 +105,33 @@ public sealed class MaintenanceToolsOperations(
                 {
                     foreach (var login in (await this.ListInactiveLoginsAsync(config, elsewhere, minInactiveDays, cancellationToken).ConfigureAwait(false)).Where(seen.Contains))
                     {
-                        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
-                        if (await TryLoadAsync(context, login, cancellationToken).ConfigureAwait(false) is not { } account
-                            || IsProtected(account)
-                            || !await OwnsNothingAsync(context, account, elsewhere, emptyOnly, cancellationToken).ConfigureAwait(false)
-                            || (await this.GetOnlineLoginsAsync().ConfigureAwait(false)).Contains(account.LoginName))
-                        {
-                            continue;
-                        }
+                        await this.WhileOfflineAsync(login, MarkAsync).ConfigureAwait(false);
 
-                        // The note comes first: an account which is banned without one can't be found and restored.
-                        var note = new AccountDeletionStore.DeletedAccountRecord
+                        async ValueTask MarkAsync()
                         {
-                            LoginName = account.LoginName,
-                            DeletedAtUtc = started,
-                            PurgeAfterUtc = started.AddDays(retention),
-                            DeletedBy = AccountDeletionStore.MaintenanceActor,
-                            AllSeasonsChecked = true,
-                            Reason = $"Inactive account cleanup (>{minInactiveDays} days)",
-                            PreviousState = account.State,
-                        };
-                        AccountDeletionStore.Upsert(note);
-                        marked.Add(note);
-                        await this.SetStateAsync(context, config, account, AccountState.Banned, cancellationToken).ConfigureAwait(false);
+                            using var context = this.SharedPersistence.CreateNewPlayerContext(config);
+                            if (await TryLoadAsync(context, login, cancellationToken).ConfigureAwait(false) is not { } account
+                                || IsProtected(account)
+                                || !await OwnsNothingAsync(context, account, elsewhere, emptyOnly, cancellationToken).ConfigureAwait(false))
+                            {
+                                return;
+                            }
+
+                            // The note comes first: an account which is banned without one can't be found and restored.
+                            var note = new AccountDeletionStore.DeletedAccountRecord
+                            {
+                                LoginName = account.LoginName,
+                                DeletedAtUtc = started,
+                                PurgeAfterUtc = started.AddDays(retention),
+                                DeletedBy = AccountDeletionStore.MaintenanceActor,
+                                AllSeasonsChecked = true,
+                                Reason = $"Inactive account cleanup (>{minInactiveDays} days)",
+                                PreviousState = account.State,
+                            };
+                            AccountDeletionStore.Upsert(note);
+                            marked.Add(note);
+                            await this.SetStateAsync(context, config, account, AccountState.Banned, cancellationToken).ConfigureAwait(false);
+                        }
                     }
 
                     // Somebody may have come back while the accounts were looked at.
@@ -149,7 +153,14 @@ public sealed class MaintenanceToolsOperations(
                 {
                     foreach (var note in marked)
                     {
-                        await this.UndoAsync(config, note).ConfigureAwait(false);
+                        try
+                        {
+                            await this.UndoAsync(config, note).ConfigureAwait(false);
+                        }
+                        catch (Exception)
+                        {
+                            // Its note stays, so the host can restore it. The others must still be taken back.
+                        }
                     }
 
                     throw;
@@ -254,23 +265,44 @@ public sealed class MaintenanceToolsOperations(
             async _ =>
             {
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
-                var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var expTable = GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel);
-                var matches = InspectExperienceIssues(accounts, expTable, config.MaximumLevel).ToList();
-                var online = await this.GetOnlineLoginsAsync().ConfigureAwait(false);
-                matches.RemoveAll(match => online.Contains(match.Issue.AccountLogin));
-                foreach (var item in matches)
+                List<string> logins;
+                using (var context = persistence.CreateNewPlayerContext(config))
                 {
-                    item.Character.Experience = item.Issue.FixedExperience;
+                    logins = InspectExperienceIssues(await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false), expTable, config.MaximumLevel)
+                        .Select(match => match.Issue.AccountLogin)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
                 }
 
-                if (matches.Count > 0)
+                var corrected = 0;
+                foreach (var login in logins)
                 {
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    // Read again while nobody can sign in: the player may have played since the search.
+                    await this.WhileOfflineAsync(login, CorrectAsync).ConfigureAwait(false);
+
+                    async ValueTask CorrectAsync()
+                    {
+                        using var context = persistence.CreateNewPlayerContext(config);
+                        if (await TryLoadAsync(context, login, cancellationToken).ConfigureAwait(false) is not { } account)
+                        {
+                            return;
+                        }
+
+                        var matches = InspectExperienceIssues([account], expTable, config.MaximumLevel).ToList();
+                        foreach (var match in matches)
+                        {
+                            match.Character.Experience = match.Issue.FixedExperience;
+                        }
+
+                        if (matches.Count > 0 && await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+                        {
+                            corrected += matches.Count;
+                        }
+                    }
                 }
 
-                return matches.Count;
+                return corrected;
             },
             cancellationToken);
 
@@ -438,7 +470,7 @@ public sealed class MaintenanceToolsOperations(
                             minExp,
                             "Below level floor"));
                 }
-                else if (ch.Experience > maxExp)
+                else if (ch.Experience > maxExp && level < maximumLevel)
                 {
                     yield return (
                         ch,
@@ -477,6 +509,32 @@ public sealed class MaintenanceToolsOperations(
                 && elsewhere.GetValueOrDefault(a.LoginName) is { Characters: 0, HasOtherValuables: false })
             .Select(a => a.LoginName)
             .ToList();
+    }
+
+    /// <summary>Works on an account while nobody can sign in to it. Does nothing if the player is online.</summary>
+    private async ValueTask WhileOfflineAsync(string login, Func<ValueTask> work)
+    {
+        if (loginServer is null)
+        {
+            await work().ConfigureAwait(false);
+            return;
+        }
+
+        var reservation = System.Security.Cryptography.RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
+        if ((await this.GetOnlineLoginsAsync().ConfigureAwait(false)).Contains(login)
+            || !await loginServer.TryReserveAccountAsync(login, reservation).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        try
+        {
+            await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            await loginServer.ReleaseAccountReservationAsync(login, reservation).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask<HashSet<string>> GetOnlineLoginsAsync()

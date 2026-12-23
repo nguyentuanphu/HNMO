@@ -174,6 +174,25 @@ public sealed class AccountDeletionStore
         }
     }
 
+    /// <summary>Changes the state which a deleted account gets when it is restored, for example after the host banned it.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="state">The state after a restore.</param>
+    /// <returns><c>true</c> if the account is marked as deleted.</returns>
+    public static bool TryChangePreviousState(string loginName, AccountState state)
+    {
+        lock (Gate)
+        {
+            if (FindByLogin(loginName) is not { } record)
+            {
+                return false;
+            }
+
+            record.PreviousState = state;
+            Upsert(record);
+            return true;
+        }
+    }
+
     /// <summary>Removes a soft-deleted account record (on restore or permanent deletion).</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="statePath">Optional state file path override.</param>
