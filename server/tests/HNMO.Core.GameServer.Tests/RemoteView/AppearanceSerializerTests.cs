@@ -203,6 +203,16 @@ internal class AppearanceSerializerTests
         Assert.That(this._look.ListenerCount, Is.EqualTo(1));
     }
 
+    /// <summary>Rings and what else nobody can see don't disturb.</summary>
+    [Test]
+    public void Ring()
+    {
+        this._look.Class(1);
+        var expected = this.Write(new AppearanceSerializer());
+        this._look.Wear(10, 13, 8);
+        Assert.That(this.Write(new AppearanceSerializer()), Is.EqualTo(expected));
+    }
+
     /// <summary>If the character changes while it's written, the old bytes aren't used again.</summary>
     [Test]
     public void ChangeWhileWriting()
