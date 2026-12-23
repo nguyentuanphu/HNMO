@@ -107,6 +107,37 @@ public class HostWindowRealmSwitchEndpointTests
         });
     }
 
+    /// <summary>
+    /// The host changes another setting in the admin panel while a season starts, and the season doesn't start: only the
+    /// switch goes back, the other setting stays.
+    /// </summary>
+    [Test]
+    public async Task ApplyAsync_SyncRefused_KeepsWhatWasSavedMeanwhileAsync()
+    {
+        await WithSettingsAsync(new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true, WebPort = 8123 }, async (save, settingsPath) =>
+        {
+            var decision = await HostWindowSupport.ApplyAsync(
+                settingsPath,
+                "classic",
+                enabled: false,
+                new HNMO.Integrity.SeasonAdmissionService(save),
+                () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                seasonNineDataAvailable: true,
+                _ =>
+                {
+                    var panel = HostSettingsStore.TryLoad(settingsPath)!;
+                    panel.WebPort = 8124;
+                    HostSettingsStore.Save(settingsPath, panel);
+                    return Task.FromResult(new RealmActionOutcome(false, 409, "test", "Test", "Test"));
+                },
+                CancellationToken.None);
+
+            Assert.That(decision.Allowed, Is.False);
+            var saved = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That((saved.ClassicEnabled, saved.WebPort), Is.EqualTo((true, 8124)));
+        });
+    }
+
     /// <summary>#753 review: a sync that throws writes the old settings back and drops the cache.</summary>
     [Test]
     public async Task ApplyAsync_SyncThrows_RollsBackSettingsAndClearsCacheAsync()

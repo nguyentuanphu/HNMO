@@ -378,12 +378,8 @@ public class SeasonSwitchProgressTests
         var ctx = new BunitContext();
         var settings = new Mock<IHostSettingsService>();
         settings.SetupGet(s => s.SettingsFilePath).Returns(Path.Combine(this._dir.FullName, "hnmo-settings.json"));
-        settings.Setup(s => s.Load()).Returns(() =>
-        {
-            var copy = this._saved.CloneAdmissionSnapshot();
-            copy.DatabasePassword = this._saved.DatabasePassword;
-            return copy;
-        });
+        settings.Setup(s => s.Load()).Returns(Copy);
+        settings.Setup(s => s.LoadToSave()).Returns(Copy);
         settings.Setup(s => s.IsHubAccountLinked()).Returns(true);
         settings.Setup(s => s.Validate(It.IsAny<HostSettings>(), It.IsAny<IReadOnlySet<int>?>())).Returns([]);
         settings.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -406,5 +402,12 @@ public class SeasonSwitchProgressTests
         });
         ctx.Services.AddSingleton<NavigationHistory>();
         return ctx;
+
+        HostSettings Copy()
+        {
+            var copy = this._saved.CloneAdmissionSnapshot();
+            copy.DatabasePassword = this._saved.DatabasePassword;
+            return copy;
+        }
     }
 }

@@ -3031,12 +3031,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         try
                         {
-                            var reverted = HostSettingsStore.TryLoad(options.SettingsFilePath);
-                            if (reverted is null)
-                            {
-                                logger.LogWarning("Skipping persisting reverted season flags after failed sync because settings file could not be loaded.");
-                            }
-                            else if (reverted.SeasonSixEnabled != settings.SeasonSixEnabled
+                            var reverted = HostSettingsStore.LoadToSave(options.SettingsFilePath);
+                            if (reverted.SeasonSixEnabled != settings.SeasonSixEnabled
                                 || reverted.SeasonNineEnabled != settings.SeasonNineEnabled
                                 || reverted.ArenaEnabled != settings.ArenaEnabled
                                 || reverted.ClassicEnabled != settings.ClassicEnabled)
@@ -7602,6 +7598,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._serverLogWriter = null;
     }
 
+    /// <summary>Tells a game server where the settings file is, and makes sure that it is there.</summary>
+    internal static void HandOverSettingsFile(IDictionary<string, string?> environment, string? settingsPath, ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPath))
+        {
+            return;
+        }
+
+        environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+        try
+        {
+            if (HostSettingsStore.PutBackIfMissing(settingsPath))
+            {
+                logger.LogWarning("The host's settings file was gone: HNMO wrote it again with the settings it last read.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The host's settings file is gone and couldn't be written again.");
+        }
+    }
+
     private Process StartServerUnlocked(long generation, string adminUrl, LaunchProgressReporter? launchProgress, int? programCount = null)
     {
         var serverDirectory = this.Full(options.ServerPath);
@@ -7652,10 +7670,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
         }
 
-        if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
-        {
-            start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
-        }
+        HandOverSettingsFile(start.Environment, options.SettingsFilePath, logger);
 
         this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         start.Environment["HNMO_SHUTDOWN_TOKEN"] = this._serverShutdownToken;
@@ -7861,10 +7876,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
                 }
 
-                if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
-                {
-                    start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
-                }
+                HandOverSettingsFile(start.Environment, options.SettingsFilePath, logger);
 
                 secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
@@ -8539,12 +8551,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         try
         {
-            var disk = HostSettingsStore.TryLoad(options.SettingsFilePath);
-            if (disk is null)
-            {
-                return;
-            }
-
+            var disk = HostSettingsStore.LoadToSave(options.SettingsFilePath);
             if (observedSettings is not null
                 && (disk.SeasonSixEnabled != observedSettings.SeasonSixEnabled
                     || disk.SeasonNineEnabled != observedSettings.SeasonNineEnabled

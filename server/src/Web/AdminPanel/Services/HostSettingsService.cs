@@ -26,6 +26,10 @@ public interface IHostSettingsService
     /// <returns>The loaded settings.</returns>
     HostSettings Load();
 
+    /// <summary>Loads the settings to change something in them and save them at once.</summary>
+    /// <returns>The settings.</returns>
+    HostSettings LoadToSave() => this.Load();
+
     /// <summary>
     /// Validates the given <see cref="HostSettings"/>.
     /// </summary>
@@ -147,6 +151,9 @@ public sealed class HostSettingsService : IHostSettingsService
             return HostSettingsStore.TryLoad(this.SettingsFilePath)!;
         }
     }
+
+    /// <inheritdoc />
+    public HostSettings LoadToSave() => HostSettingsStore.LoadToSave(this.SettingsFilePath);
 
     /// <inheritdoc />
     public bool IsHubAccountLinked()

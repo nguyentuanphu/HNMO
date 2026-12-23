@@ -314,6 +314,13 @@ public sealed class HostSettings
     public bool IsOldCopy { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether these settings come from memory, because the file was taken away while HNMO
+    /// runs. They may be saved while the file is missing, but not over one which was put back.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsFromMissingFile { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether at least one runnable playable game realm is enabled
     /// (Season 6.3, Season 9, or Classic when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is true).
     /// </summary>

@@ -440,6 +440,97 @@ public class SeasonsPageTests
         }
     }
 
+    /// <summary>
+    /// The launcher refuses the new seasons after the host saved another setting on another page: only the seasons go back.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task RefusedSeasonsKeepWhatWasSavedMeanwhileAsync()
+    {
+        var prevPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
+        var portListener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        portListener.Start();
+        var port = ((System.Net.IPEndPoint)portListener.LocalEndpoint).Port;
+        portListener.Stop();
+        using var listener = new System.Net.HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        var service = new FakeHostSettingsService { IsHubLinked = true };
+        var serveTask = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                try
+                {
+                    var context = await listener.GetContextAsync().ConfigureAwait(false);
+                    var json = "{}";
+                    if (context.Request.Url!.AbsolutePath.EndsWith("/seasons/sync", StringComparison.Ordinal))
+                    {
+                        var other = service.Load();
+                        other.WebPort = 8124;
+                        await service.SaveAsync(other, null).ConfigureAwait(false);
+                        context.Response.StatusCode = 409;
+                        json = """{"error":"Refused"}""";
+                    }
+
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                    context.Response.ContentType = "application/json";
+                    await context.Response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+                    context.Response.Close();
+                }
+                catch
+                {
+                    break;
+                }
+            }
+        });
+
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, port.ToString(CultureInfo.InvariantCulture));
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(service);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<ISeasonAdmissionService>(new FakeLinkedAdmissionService());
+            ctx.Services.AddSingleton<IHttpContextAccessor>(HostRequest(forwarded: false));
+            ctx.Services.AddSingleton<NavigationHistory>();
+
+            var cut = ctx.Render<SeasonsPage>();
+            cut.Find("#season-nine-enabled").Change(true);
+            cut.Find("#arena-enabled").Change(true);
+            cut.Find("#classic-enabled").Change(true);
+            cut.Find("#save-seasons-btn").Click();
+            cut.WaitForState(() => cut.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
+            cut.WaitForAssertion(
+                () =>
+                {
+                    var saved = service.Load();
+                    Assert.That((saved.SeasonSixEnabled, saved.SeasonNineEnabled, saved.ArenaEnabled, saved.ClassicEnabled), Is.EqualTo((true, false, false, false)));
+                    Assert.That(saved.WebPort, Is.EqualTo(8124));
+                },
+                TimeSpan.FromSeconds(5));
+
+            // The page's switches went back too. A second save of the page which is still open keeps the other change.
+            listener.Stop();
+            cut.WaitForState(() => !cut.Find("#season-nine-enabled").HasAttribute("checked"), TimeSpan.FromSeconds(10));
+            cut.Find("#classic-enabled").Change(true);
+            cut.Find("#save-seasons-btn").Click();
+            cut.WaitForAssertion(
+                () =>
+                {
+                    var saved = service.Load();
+                    Assert.That((saved.SeasonNineEnabled, saved.ClassicEnabled, saved.WebPort), Is.EqualTo((false, true, 8124)));
+                },
+                TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            listener.Stop();
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, prevPort);
+            try { await serveTask.ConfigureAwait(false); } catch { }
+        }
+    }
+
     /// <summary>Starting banner names Classic 0.97d rather than hardcoding Season 9 when restarting Classic.</summary>
     /// <param name="cultureName">Target UI culture.</param>
     /// <param name="expectedRealmLabel">Expected localized realm label.</param>

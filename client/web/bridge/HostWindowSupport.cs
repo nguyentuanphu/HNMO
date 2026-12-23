@@ -238,15 +238,14 @@ internal static class HostWindowSupport
         {
             var current = HostSettingsStore.TryLoad(settingsPath);
 
-            // More loads of the same file are the proposal and the way back, so every other setting is saved exactly as it was.
+            // A second load of the same file is the proposal, so every other setting is saved exactly as it was.
             var proposed = HostSettingsStore.TryLoad(settingsPath);
-            var previous = HostSettingsStore.TryLoad(settingsPath);
-            if (HostSettingsStore.IsUnreadable(settingsPath) || current?.IsOldCopy is true || proposed?.IsOldCopy is true || previous?.IsOldCopy is true)
+            if (HostSettingsStore.IsUnreadable(settingsPath) || current?.IsOldCopy is true || proposed?.IsOldCopy is true)
             {
                 return new HostWindowRealmSwitchDecision(false, StatusCodes.Status409Conflict, "settingsUnreadable", HostSettingsUnreadableException.En, HostSettingsUnreadableException.Vi);
             }
 
-            if (current is null || proposed is null || previous is null)
+            if (current is null || proposed is null)
             {
                 return new HostWindowRealmSwitchDecision(
                     false,
@@ -276,10 +275,21 @@ internal static class HostWindowSupport
                 return decision;
             }
 
-            void Rollback()
+            HostWindowRealmSwitchDecision Refuse(int statusCode, string? key, string? reasonEn, string? reasonVi)
             {
-                HostSettingsStore.Save(settingsPath, previous);
+                try
+                {
+                    // Only the switch goes back: the host may have saved other settings in the admin panel meanwhile.
+                    HostSettingsStore.Save(settingsPath, WithSwitch(HostSettingsStore.LoadToSave(settingsPath), normalized, !enabled));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    reasonEn = $"{reasonEn} {HostSettingsUnreadableException.SeasonsNotTakenBackEn}";
+                    reasonVi = $"{reasonVi} {HostSettingsUnreadableException.SeasonsNotTakenBackVi}";
+                }
+
                 ClearCache();
+                return new HostWindowRealmSwitchDecision(false, statusCode, key, reasonEn, reasonVi);
             }
 
             RealmActionOutcome outcome;
@@ -289,9 +299,7 @@ internal static class HostWindowSupport
             }
             catch (OperationCanceledException)
             {
-                Rollback();
-                return new HostWindowRealmSwitchDecision(
-                    false,
+                return Refuse(
                     StatusCodes.Status503ServiceUnavailable,
                     "syncCancelled",
                     "HNMO is shutting down, so the change was not applied.",
@@ -299,14 +307,12 @@ internal static class HostWindowSupport
             }
             catch (Exception ex)
             {
-                Rollback();
-                return new HostWindowRealmSwitchDecision(false, StatusCodes.Status500InternalServerError, "syncFailed", $"Could not apply the change: {ex.Message}", $"Không thể áp dụng thay đổi: {ex.Message}");
+                return Refuse(StatusCodes.Status500InternalServerError, "syncFailed", $"Could not apply the change: {ex.Message}", $"Không thể áp dụng thay đổi: {ex.Message}");
             }
 
             if (!outcome.Accepted)
             {
-                Rollback();
-                return new HostWindowRealmSwitchDecision(false, outcome.StatusCode is >= 400 ? outcome.StatusCode : StatusCodes.Status409Conflict, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
+                return Refuse(outcome.StatusCode is >= 400 ? outcome.StatusCode : StatusCodes.Status409Conflict, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
             }
 
             return decision;

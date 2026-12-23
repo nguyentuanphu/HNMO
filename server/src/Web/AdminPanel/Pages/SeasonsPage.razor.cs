@@ -315,6 +315,20 @@ public partial class SeasonsPage : IDisposable
             return;
         }
 
+        try
+        {
+            // The page may be open for long: everything but the four switches is what was saved last.
+            var chosen = this._settings;
+            var latest = this.SettingsService.LoadToSave();
+            CopySeasonSwitches(chosen, latest);
+            this._settings = latest;
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            this._errors.Add(ex.Message);
+            return;
+        }
+
         var admissionService = this.ServiceProvider.GetService<ISeasonAdmissionService>()
             ?? new HNMO.Integrity.SeasonAdmissionService(
                 System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(this.SettingsService.SettingsFilePath)) ?? ".",
@@ -435,16 +449,19 @@ public partial class SeasonsPage : IDisposable
     /// </summary>
     private async Task PutSwitchesBackAsync(HostSettings previous)
     {
-        var settings = this.SettingsService.Load();
-        settings.SeasonSixEnabled = previous.SeasonSixEnabled;
-        settings.SeasonNineEnabled = previous.SeasonNineEnabled;
-        settings.ArenaEnabled = previous.ArenaEnabled;
-        settings.ClassicEnabled = previous.ClassicEnabled;
         try
         {
+            var settings = this.SettingsService.LoadToSave();
+            CopySeasonSwitches(previous, settings);
             await this.SettingsService.SaveAsync(settings, newDatabasePassword: null).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is HostSettingsUnreadableException or System.IO.IOException or UnauthorizedAccessException)
+        catch (HostSettingsUnreadableException)
+        {
+            // The refused seasons couldn't be taken back: the host has to know that the file still holds them.
+            this._errors.Add(L(HostSettingsUnreadableException.SeasonsNotTakenBackEn, HostSettingsUnreadableException.SeasonsNotTakenBackVi));
+            return;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
             // The switches on the page keep showing what is in the file.
             this._errors.Add(ex.Message);
@@ -453,10 +470,7 @@ public partial class SeasonsPage : IDisposable
 
         if (this._settings is { } shown)
         {
-            shown.SeasonSixEnabled = previous.SeasonSixEnabled;
-            shown.SeasonNineEnabled = previous.SeasonNineEnabled;
-            shown.ArenaEnabled = previous.ArenaEnabled;
-            shown.ClassicEnabled = previous.ClassicEnabled;
+            CopySeasonSwitches(previous, shown);
             this.RefreshPanels();
         }
     }
@@ -747,6 +761,14 @@ public partial class SeasonsPage : IDisposable
             {
             }
         });
+    }
+
+    private static void CopySeasonSwitches(HostSettings from, HostSettings to)
+    {
+        to.SeasonSixEnabled = from.SeasonSixEnabled;
+        to.SeasonNineEnabled = from.SeasonNineEnabled;
+        to.ArenaEnabled = from.ArenaEnabled;
+        to.ClassicEnabled = from.ClassicEnabled;
     }
 
     private static string L(string en, string vi) =>

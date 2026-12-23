@@ -1777,11 +1777,9 @@ public static class ControlOperations
 
     private static byte[] MergePreservedLiveCredentials(byte[] restoredBytes, string liveSettingsPath)
     {
-        if (!File.Exists(liveSettingsPath))
-        {
-            return restoredBytes;
-        }
-
+        // The credentials are the live file's. When it is damaged or gone, HNMO still knows the ones it last read.
+        var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
+        var hasLiveFile = File.Exists(liveSettingsPath);
         JsonObject restoredObj;
         try
         {
@@ -1793,10 +1791,23 @@ public static class ControlOperations
             throw new InvalidDataException("Backup hnmo-settings.json is malformed JSON; refusing to overwrite live settings.", ex);
         }
 
-        byte[] liveBytes;
+        if (!HostSettingsStore.IsReadable(Encoding.UTF8.GetString(restoredBytes)))
+        {
+            throw new InvalidDataException("The settings in this backup (hnmo-settings.json) are damaged; refusing to overwrite live settings. Choose another backup. / Cài đặt trong bản sao lưu này (hnmo-settings.json) bị hỏng nên không ghi đè cài đặt hiện tại. Hãy chọn bản sao lưu khác.");
+        }
+
+        if (!hasLiveFile && lastRead is null)
+        {
+            return restoredBytes;
+        }
+
+        byte[] liveBytes = [];
         try
         {
-            liveBytes = File.ReadAllBytes(liveSettingsPath);
+            if (hasLiveFile)
+            {
+                liveBytes = File.ReadAllBytes(liveSettingsPath);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1807,7 +1818,7 @@ public static class ControlOperations
         JsonException? damage = null;
         try
         {
-            liveObj = JsonNode.Parse(liveBytes) as JsonObject;
+            liveObj = hasLiveFile ? JsonNode.Parse(liveBytes) as JsonObject : null;
         }
         catch (JsonException ex)
         {
@@ -1820,7 +1831,6 @@ public static class ControlOperations
 
         // A damaged file is what the host repairs with this restore. It can also be a JSON object in which a value has the
         // wrong type: what it still tells counts, the rest comes from what HNMO last read.
-        var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
         var liveIsReadable = liveObj is not null && !HostSettingsStore.IsUnreadable(liveSettingsPath);
         if (!liveIsReadable && lastRead is null)
         {
