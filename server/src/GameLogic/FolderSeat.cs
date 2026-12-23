@@ -26,6 +26,7 @@ public static class FolderSeat
     private static bool _directoryFailed;
     private static bool _developerMachineLogged;
     private static bool _subscribedToPolicyChanges;
+    private static bool _left;
     private static FileStream? _fallbackSlotLock;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
@@ -61,6 +62,33 @@ public static class FolderSeat
     {
         Evaluate();
         _timer ??= new Timer(_ => Beat(), null, FolderSeats.Heartbeat, FolderSeats.Heartbeat);
+    }
+
+    /// <summary>
+    /// This program has stopped its game servers and ends now: it gives its part of the folder's seat back, so that another
+    /// HNMO folder can take players without waiting for <see cref="FolderSeats.Expiry"/>. It doesn't check or beat again,
+    /// and where the limit is on it lets nobody in any more.
+    /// </summary>
+    public static void Leave()
+    {
+        lock (Sync)
+        {
+            if (_left)
+            {
+                return;
+            }
+
+            _left = true;
+            _timer?.Dispose();
+            _timer = null;
+            UpdatePolicySubscriptionLocked(false);
+            var status = _status;
+            if (_seats is { } seats && status.Enforced)
+            {
+                Volatile.Write(ref _status, new FolderSeatStatus(true, false, status.Allowed, status.MachineId, []));
+                seats.Leave();
+            }
+        }
     }
 
     /// <summary>One timer tick or policy-change trigger: never lets an error leave the thread (it would end the server).</summary>
@@ -119,6 +147,11 @@ public static class FolderSeat
         lock (Sync)
         {
             var previous = _status;
+            if (_left)
+            {
+                return previous;
+            }
+
             if (_seats is not { } seats)
             {
                 if (previous.Enforced)
@@ -205,6 +238,7 @@ public static class FolderSeat
         {
             UpdatePolicySubscriptionLocked(false);
             _seats = null;
+            _left = false;
             _logger = null;
             _directoryFailed = false;
             _developerMachineLogged = false;

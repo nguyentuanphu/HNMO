@@ -347,6 +347,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             try
             {
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+                if (Environment.ExitCode != HostSettingsStore.RestartExitCode)
+                {
+                    // Stopped completely, and not to start again at once: another HNMO folder may have the seat now.
+                    FolderSeat.Leave();
+                }
             }
             catch (OperationCanceledException)
             {

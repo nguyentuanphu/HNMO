@@ -334,6 +334,25 @@ public class FolderLimitTests
         Assert.That(FolderSeat.Evaluate(this._now).Enforced, Is.True, "unsigned FolderLimits=false never disables enforcement");
     }
 
+    /// <summary>A server which has stopped frees the seat, never beats again and lets nobody in, also when a check still comes.</summary>
+    [Test]
+    public void AStoppedServerFreesTheSeatForGood()
+    {
+        var seatDir = Path.Combine(this._dir.FullName, "seats");
+        DeveloperHub.ChangeState(s => s.FolderLimits = new HubFolderLimits { Enforce = true, ReceivedUtc = this._now });
+        var own = this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A");
+        FolderSeat.Configure(own, null);
+        Assert.That(FolderSeat.Evaluate(this._now).HasSeat, Is.True);
+
+        FolderSeat.Leave();
+
+        Assert.That(File.Exists(own.OwnFile), Is.False);
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.True);
+        Assert.That(File.Exists(own.OwnFile), Is.False, "a late check doesn't take the seat back");
+        Assert.That(LicensedPlayerLimit.TryAdmit(null, "test0"), Is.False);
+        Assert.That(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B").Refresh(1).HasSeat, Is.True);
+    }
+
     /// <summary>(d) i312 H1: the folder limit defaults ON (1 folder) and unsigned FolderLimits=false does not relax it.</summary>
     [Test]
     public void WithTheSwitchOffNothingChanges()
