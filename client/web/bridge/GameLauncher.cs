@@ -290,7 +290,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private string? DownReasonOf(string season) =>
         season == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(season)?.DownReason;
 
-    private bool IsLeftOff(string season) =>
+    /// <summary>Whether the last start left the season off although the host has it on (no Hub link).</summary>
+    internal bool IsLeftOff(string season) =>
         this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
 
     // The host, the Hub's switch or another program keeps the season off: the version before the update couldn't run it either.
@@ -7803,7 +7804,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 secondary.DownReason = cancelledByStop ? "stopped" : "failed";
                 secondary.LastError = errMsg;
                 this.WebReadiness?.Reset(secondary.Season, cancelledByStop ? "stopped" : "failed");
-                logger.LogError(ex, "{Name} couldn't start; Season 6.3 runs on.", secondary.Name);
+                logger.LogError(ex, "{Name} couldn't start{Rest}.", secondary.Name, this.IsSeasonSixRunning ? "; Season 6.3 runs on" : string.Empty);
                 return cancelledByStop
                     ? DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", errMsg, $"Đã hủy bật {secondary.Name} vì có yêu cầu dừng.")
                     : earlyExit

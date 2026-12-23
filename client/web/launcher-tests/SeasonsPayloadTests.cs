@@ -1,4 +1,5 @@
 using System.Text.Json;
+using HNMO.Interfaces;
 using HNMO.Network;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -314,6 +315,39 @@ public class SeasonsPayloadTests
         }
 
         return catalog;
+    }
+
+    /// <summary>A season which the host has on, but which the start left off, isn't called on; the one which runs is.</summary>
+    [Test]
+    public void SeasonsWhichTheStartLeftOffAreNotOn()
+    {
+        var folder = Directory.CreateTempSubdirectory("hnmo-seasons-");
+        var options = CreateAllEnabledOptions();
+        var launcher = new GameLauncher(options, folder.FullName, new UnusedLifetime(), NullLogger<GameLauncher>.Instance);
+        try
+        {
+            launcher.FindSecondary(HnmoSeasonInstance.SeasonNine)!.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+            launcher.FindSecondary(HnmoSeasonInstance.Arena)!.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+
+            var payload = Serialize(ControlEndpoints.BuildSeasonsPayload(options, launcher, null));
+
+            Assert.That(payload.GetProperty("s6").GetBoolean(), Is.True);
+            Assert.That(payload.GetProperty("s9").GetBoolean(), Is.False);
+            Assert.That(payload.GetProperty("arena").GetBoolean(), Is.False);
+            Assert.That(payload.GetProperty("classic").GetBoolean(), Is.True, "It wasn't left off.");
+            Assert.That(payload.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+            options.SettingsFilePath = Path.Combine(folder.FullName, HostSettingsStore.FileName);
+            HostSettingsStore.Save(options.SettingsFilePath, new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true });
+            Assert.That(Serialize(ControlEndpoints.BuildSeasonsPayload(options, launcher, null)).GetProperty("s9").GetBoolean(), Is.False, "Two seasons need the link.");
+
+            HostSettingsStore.Save(options.SettingsFilePath, new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true });
+            Assert.That(Serialize(ControlEndpoints.BuildSeasonsPayload(options, launcher, null)).GetProperty("s9").GetBoolean(), Is.True, "The only season may run without the link.");
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
     private static RealmReadinessState ReadyState(string realm, int connectPort) =>
