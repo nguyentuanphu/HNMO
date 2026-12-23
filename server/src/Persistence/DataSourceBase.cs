@@ -30,6 +30,8 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
 
     private TOwner? _owner;
 
+    private Guid _requestedOwnerId;
+
     private bool _invalidated;
 
     private IDictionary<Guid, IIdentifiable>? _subObjects;
@@ -99,7 +101,7 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
         }
 
         if (this._owner is { } owner
-            && (ownerId == Guid.Empty || owner.GetId() == ownerId))
+            && (ownerId == Guid.Empty || owner.GetId() == ownerId || this._requestedOwnerId == ownerId))
         {
             return owner;
         }
@@ -116,7 +118,7 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
             }
             else
             {
-                owner = await context.GetByIdAsync<TOwner>(ownerId, cancellationToken).ConfigureAwait(false);
+                owner = await this.LoadOwnerAsync(context, ownerId, cancellationToken).ConfigureAwait(false);
             }
         }
         catch
@@ -146,6 +148,7 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
         }
 
         this._owner = owner;
+        this._requestedOwnerId = ownerId;
         this._subObjects = null;
         this._logger.LogDebug("Loaded owner in {duration}", stopwatch.Elapsed);
         return owner;
@@ -209,7 +212,7 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
             return obj;
         }
 
-        return null;
+        return id != Guid.Empty && id == this._requestedOwnerId ? this.Owner as IIdentifiable : null;
     }
 
     /// <inheritdoc />
@@ -225,6 +228,16 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
     protected virtual ValueTask<IContext> CreateNewContextAsync()
     {
         return ValueTask.FromResult(this.ContextProvider.CreateNewContext());
+    }
+
+    /// <summary>Loads the owner into the context of this data source.</summary>
+    /// <param name="context">The context.</param>
+    /// <param name="ownerId">The id which was asked for; the loaded object may have another one.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The owner, or <see langword="null"/>.</returns>
+    protected virtual async ValueTask<TOwner?> LoadOwnerAsync(IContext context, Guid ownerId, CancellationToken cancellationToken)
+    {
+        return await context.GetByIdAsync<TOwner>(ownerId, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -259,6 +272,7 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
     {
         this._invalidated = false;
         this._owner = null;
+        this._requestedOwnerId = Guid.Empty;
         this._context?.Dispose();
         this._context = null;
         this._subObjects = null;

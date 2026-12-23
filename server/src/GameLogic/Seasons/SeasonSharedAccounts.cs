@@ -165,6 +165,33 @@ public static class SeasonSharedAccounts
     }
 
     /// <summary>
+    /// Writes a change of the fields which the shared database owns (state, chat ban, password …) there as well. The next
+    /// login copies them back into this season's database.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="configuration">The game configuration.</param>
+    /// <param name="change">The change.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>false</c> if the shared database doesn't have the account or didn't save it; <c>true</c> also without another database.</returns>
+    public static async ValueTask<bool> ChangeSharedAccountAsync(string loginName, GameConfiguration? configuration, Action<Account> change, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (SharedAccountStore.Current is not ISharedPersistenceContextProvider { IsSeparateDatabase: true } provider)
+        {
+            return true;
+        }
+
+        using var context = provider.CreateSharedPlayerContext(configuration);
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+        {
+            return false;
+        }
+
+        change(account);
+        return !context.HasChanges || await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Adds this season's coin changes to the shared balances and takes the shared balances back into the account.
     /// Called while the player's progress is saved; a failure leaves the change for the next save.
     /// </summary>

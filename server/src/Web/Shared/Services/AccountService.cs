@@ -87,7 +87,8 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
     {
         try
         {
-            var playerContext = (IPlayerContext)await this._dataSource.GetContextAsync().ConfigureAwait(false);
+            using var ownContext = await this.CreateAccountContextAsync().ConfigureAwait(false);
+            var playerContext = ownContext ?? (IPlayerContext)await this._dataSource.GetContextAsync().ConfigureAwait(false);
             var filter = this.SearchFilter.Trim();
             if (string.IsNullOrWhiteSpace(filter))
             {
@@ -160,7 +161,8 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                             throw new AdminOperationException(string.Format(Resources.NameRestrictedByRule, match.MatchedTerm, match.MatchMode), AdminOperationErrorKind.InvalidInput);
                         }
 
-                        var context = await this._dataSource.GetContextAsync().ConfigureAwait(false);
+                        using var ownContext = await this.CreateAccountContextAsync().ConfigureAwait(false);
+                        var context = ownContext ?? await this._dataSource.GetContextAsync().ConfigureAwait(false);
                         if (context is IPlayerContext playerContext
                             && await playerContext.GetAccountByLoginNameAsync(accountParameters.LoginName).ConfigureAwait(false) is not null)
                         {
@@ -193,6 +195,10 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
     {
         this._debouncer.Dispose();
     }
+
+    /// <summary>All accounts are in the shared database, while the data source edits the data of one season.</summary>
+    private async ValueTask<IPlayerContext?> CreateAccountContextAsync()
+        => this._dataSource is AccountDataSource accounts ? await accounts.CreateSharedContextAsync().ConfigureAwait(false) : null;
 
     private Task RaiseDataChangedAsync()
     {

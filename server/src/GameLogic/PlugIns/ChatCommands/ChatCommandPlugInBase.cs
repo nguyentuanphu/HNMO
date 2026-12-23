@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.GmManager;
+using HNMO.GameLogic.Seasons;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -241,6 +242,7 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
         }
 
         player.Account.ChatBanUntil = chatBanUntil;
+        await SeasonSharedAccounts.ChangeSharedAccountAsync(player.Account.LoginName, player.GameContext.Configuration, account => account.ChatBanUntil = chatBanUntil).ConfigureAwait(false);
         return true;
     }
 

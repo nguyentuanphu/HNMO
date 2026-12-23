@@ -15,6 +15,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -617,6 +618,7 @@ public partial class EscrowContracts : ComponentBase
                     using var ctx = this.PersistenceContextProvider.CreateNewPlayerContext(gameCfg);
                     if (await ctx.GetAccountByLoginNameAsync(loser, default).ConfigureAwait(true) is { } acc)
                     {
+                        await SeasonSharedAccounts.ChangeSharedAccountAsync(loser, gameCfg, static account => account.State = AccountState.Banned).ConfigureAwait(true);
                         acc.State = AccountState.Banned;
                         await ctx.SaveChangesAsync(default).ConfigureAwait(true);
                     }

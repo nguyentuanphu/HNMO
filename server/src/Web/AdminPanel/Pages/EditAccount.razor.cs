@@ -103,6 +103,12 @@ public partial class EditAccount : EditBase
             return await base.SaveContextAsync(context).ConfigureAwait(true);
         }
 
+        var accounts = this.AccountData as AccountDataSource;
+        if (accounts?.HasSeparateSharedDatabase is true && !string.Equals(account.LoginName, before.LoginName, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The login name is the same in every season, so it can't be changed in the data of one season. / Tên đăng nhập dùng chung cho mọi mùa, nên không đổi riêng trong dữ liệu của một mùa được.");
+        }
+
         await ValidateRenamesAsync(
             context,
             account,
@@ -112,6 +118,7 @@ public partial class EditAccount : EditBase
         var gift = before.GiftsIn(account);
         if (gift.NewItems.Count == 0 && gift.ImprovedItems.Count == 0 && gift.Raised.Count == 0)
         {
+            await SaveSharedFieldsAsync().ConfigureAwait(true);
             var plain = await base.SaveContextAsync(context).ConfigureAwait(true);
             this._snapshot = AccountSnapshot.Take(account);
             return plain;
@@ -166,6 +173,7 @@ public partial class EditAccount : EditBase
                 }
 
                 var saveDiff = RawEditorAudit.BuildBoundedDiff(context.GetPendingChanges() ?? [], 14500);
+                await SaveSharedFieldsAsync().ConfigureAwait(true);
                 saved = await context.SaveChangesAsync().ConfigureAwait(true);
                 if (saved)
                 {
@@ -195,6 +203,8 @@ public partial class EditAccount : EditBase
             default).ConfigureAwait(true);
         this._snapshot = AccountSnapshot.Take(account);
         return saved;
+
+        ValueTask SaveSharedFieldsAsync() => accounts?.SaveSharedFieldsAsync(account, before.SharedFields) ?? ValueTask.CompletedTask;
     }
 
     /// <summary>Validates new or renamed account and character names while leaving unchanged legacy names untouched.</summary>
@@ -274,7 +284,9 @@ public partial class EditAccount : EditBase
         private readonly Dictionary<string, double> _values = new(StringComparer.Ordinal);
         private readonly Dictionary<Character, string> _characterNames = new(ReferenceEqualityComparer.Instance);
 
-        public string LoginName { get; private set; } = string.Empty;
+        public string LoginName { get; private init; } = string.Empty;
+
+        public required SharedAccountFields SharedFields { get; init; }
 
         public bool TryGetOriginalCharacterName(Character character, out string name)
             => this._characterNames.TryGetValue(character, out name!);
@@ -284,6 +296,7 @@ public partial class EditAccount : EditBase
             var snapshot = new AccountSnapshot
             {
                 LoginName = account.LoginName,
+                SharedFields = SharedAccountFields.Of(account),
             };
             foreach (var character in account.Characters)
             {
