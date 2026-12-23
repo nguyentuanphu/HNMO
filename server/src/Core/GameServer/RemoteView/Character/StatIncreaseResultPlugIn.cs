@@ -1,0 +1,49 @@
+// <copyright file="StatIncreaseResultPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameServer.RemoteView.Character;
+
+using System.Runtime.InteropServices;
+using HNMO.AttributeSystem;
+using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Views.Character;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.World;
+using HNMO.Network.Packets;
+using HNMO.Network.Packets.ServerToClient;
+
+/// <summary>Shows that points were added to a stat.</summary>
+/// <param name="player">The player.</param>
+/// <remarks>Unconfirmed: the packet has no number of points, so that the client gets the whole character anew when it was more than one.</remarks>
+[PlugIn]
+[Guid("CE603B3C-CF25-426F-9CB9-5CC367843DE8")]
+public class StatIncreaseResultPlugIn(RemotePlayer player) : IStatIncreaseResultPlugIn
+{
+    /// <inheritdoc />
+    public async ValueTask StatIncreaseResultAsync(AttributeDefinition statType, ushort addedPoints)
+    {
+        if (player.Attributes is not { } attributes)
+        {
+            return;
+        }
+
+        var type = statType.GetCharacterStatAttribute();
+        var dependent = type switch
+        {
+            CharacterStatAttribute.Vitality => attributes.GetShort(Stats.MaximumHealth),
+            CharacterStatAttribute.Energy => attributes.GetShort(Stats.MaximumMana),
+            CharacterStatAttribute.Leadership => attributes.GetShort(Stats.MaximumAbility),
+            _ => (ushort)0,
+        };
+        await player.Connection.SendCharacterStatIncreaseResponseAsync(addedPoints > 0, type, dependent, attributes.GetShort(Stats.MaximumShield), attributes.GetShort(Stats.MaximumAbility)).ConfigureAwait(false);
+        if (addedPoints > 1)
+        {
+            await player.InvokeViewPlugInAsync<IObjectsOutOfScopePlugIn>(x => x.ObjectsOutOfScopeAsync([player])).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
+        }
+    }
+}

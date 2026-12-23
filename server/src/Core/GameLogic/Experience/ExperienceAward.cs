@@ -38,6 +38,16 @@ public sealed class ExperienceAward
         return state.IsMasterClass && state.Level >= rules.MaximumLevel;
     }
 
+    /// <summary>Gets the experience which a character needs for its next level.</summary>
+    /// <param name="level">The present level.</param>
+    /// <returns>The whole experience. Above the highest level it doesn't grow any more.</returns>
+    public long GetExperienceOfNextLevel(int level) => this._normalTable[Math.Clamp(level + 1, 0, this._normalTable.Length - 1)];
+
+    /// <summary>Gets the master experience which a character needs for its next master level.</summary>
+    /// <param name="masterLevel">The present master level.</param>
+    /// <returns>The whole master experience. Above the highest master level it doesn't grow any more.</returns>
+    public long GetMasterExperienceOfNextLevel(int masterLevel) => this._masterTable[Math.Clamp(masterLevel + 1, 0, this._masterTable.Length - 1)];
+
     /// <summary>Adds experience of the kind which the character currently gains.</summary>
     /// <param name="state">The character.</param>
     /// <param name="experience">

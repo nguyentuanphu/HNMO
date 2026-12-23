@@ -51,6 +51,29 @@ internal sealed class TestConnection(EndPoint? endPoint = null) : IConnection, I
     /// <summary>Gets a value indicating whether somebody handles the packets.</summary>
     public bool IsHeard => this.PacketReceived is not null;
 
+    /// <summary>Takes what was sent to the client since the last call.</summary>
+    /// <returns>The packets.</returns>
+    public List<byte[]> TakePackets()
+    {
+        List<byte[]> result = [];
+        if (!this._pipe.Reader.TryRead(out var read))
+        {
+            return result;
+        }
+
+        var rest = read.Buffer.ToArray();
+        while (rest.Length > 0)
+        {
+            var length = rest[0] is 0xC1 or 0xC3 ? rest[1] : (rest[1] << 8) + rest[2];
+            Assert.That(length, Is.InRange(3, rest.Length));
+            result.Add(rest[..length]);
+            rest = rest[length..];
+        }
+
+        this._pipe.Reader.AdvanceTo(read.Buffer.End);
+        return result;
+    }
+
     /// <summary>Sends a packet as the client.</summary>
     /// <param name="packet">The packet.</param>
     /// <returns>A task which ends when it's handled.</returns>

@@ -10,7 +10,7 @@ using HNMO.DataModel.Entities;
 using HNMO.Persistence;
 
 /// <summary>Describes how a character looks.</summary>
-internal static class CharacterAppearance
+public static class CharacterAppearance
 {
     /// <summary>Makes a lasting picture of a player.</summary>
     /// <param name="player">The player.</param>
@@ -29,7 +29,7 @@ internal static class CharacterAppearance
         {
             var picture = storage.CreateNew<ItemAppearance>();
             (picture.ItemSlot, picture.Definition, picture.Level) = (item.ItemSlot, item.Definition, item.Level);
-            foreach (var type in item.ItemOptions.Select(x => x.ItemOption?.OptionType).OfType<ItemOptionType>().Where(x => x.IsVisible).Distinct())
+            foreach (var type in GetVisibleOptions(item))
             {
                 picture.VisibleOptions.Add(type);
             }
@@ -39,6 +39,12 @@ internal static class CharacterAppearance
 
         return result;
     }
+
+    /// <summary>Gets the kinds of options which others can see at an item.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The kinds.</returns>
+    public static IEnumerable<ItemOptionType> GetVisibleOptions(Item item)
+        => item.ItemOptions.Select(x => x.ItemOption?.OptionType).OfType<ItemOptionType>().Where(x => x.IsVisible).Distinct();
 
     /// <summary>Checks whether somebody wears all pieces of an ancient set.</summary>
     /// <param name="items">The items.</param>

@@ -24,6 +24,15 @@ public class CreateCharacterAction
     private const int MaximumNameLength = 10;
     private const int MaximumCharacters = 5;
 
+    /// <summary>Checks whether an account can choose a class for a new character.</summary>
+    /// <param name="account">The account.</param>
+    /// <param name="characterClass">The class.</param>
+    /// <returns><c>true</c> if the class needs no level, or if the account or one of its characters has reached it.</returns>
+    public static bool IsAvailable(Account account, CharacterClass characterClass)
+        => characterClass.LevelRequirementByCreation <= 0
+            || account.UnlockedCharacterClasses.Contains(characterClass)
+            || account.Characters.Any(x => x.Attributes.FirstOrDefault(stat => stat.Definition == Stats.Level)?.Value >= characterClass.LevelRequirementByCreation);
+
     /// <summary>Makes a character.</summary>
     /// <param name="player">The player.</param>
     /// <param name="characterName">The name.</param>
@@ -138,10 +147,4 @@ public class CreateCharacterAction
             return false;
         }
     }
-
-    /// <summary>Checks whether a character of the account has the level for the class, or whether the class was unlocked.</summary>
-    private static bool IsAvailable(Account account, CharacterClass characterClass)
-        => characterClass.LevelRequirementByCreation <= 0
-            || account.UnlockedCharacterClasses.Contains(characterClass)
-            || account.Characters.Any(x => x.Attributes.FirstOrDefault(stat => stat.Definition == Stats.Level)?.Value >= characterClass.LevelRequirementByCreation);
 }

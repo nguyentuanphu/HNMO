@@ -34,6 +34,9 @@ internal sealed class PlayerFight : IDisposable
         (RegenerationRule.Shield, Stats.CurrentShield, Stats.MaximumShield, Stats.ShieldRecoveryMultiplier, Stats.ShieldRecoveryAbsolute, Stats.ShieldAfterMonsterKillMultiplier, Stats.ShieldAfterMonsterKillAbsolute),
     ];
 
+    /// <summary>What items and effects change, and what the client shows.</summary>
+    private static readonly AttributeDefinition[] ShownLimits = [Stats.MaximumHealth, Stats.MaximumShield, Stats.MaximumMana, Stats.MaximumAbility, Stats.AttackSpeed, Stats.MagicSpeed];
+
     // It's taken after the gate, and never held while something is awaited.
     private readonly Lock _lock = new();
     private readonly Player _player;
@@ -70,6 +73,11 @@ internal sealed class PlayerFight : IDisposable
         attributes.AddElement(this._nearbyMembers, Stats.NearbyPartyMemberCount);
         attributes.AddElement(this._hiatus, Stats.ShieldRecoveryHiatus);
         this._shieldRecovery = new(clock, this.CombatAttributes[CombatAttribute.MaximumShield]);
+
+        foreach (var attribute in ShownLimits)
+        {
+            attributes.GetOrCreateAttribute(attribute).ValueChanged += (_, _) => this.ShowLimit(attribute);
+        }
 
         // Unconfirmed: a character which was stored without health lives again.
         if (attributes[Stats.CurrentHealth] < 1)
@@ -428,6 +436,12 @@ internal sealed class PlayerFight : IDisposable
         {
             this.QueueValue(attribute);
         }
+    }
+
+    private void ShowLimit(AttributeDefinition attribute)
+    {
+        var value = this._attributes[attribute];
+        this._player.Show<IUpdateStatsPlugIn>(x => x.UpdateStatsAsync(attribute, value));
     }
 
     private void QueueValue(AttributeDefinition attribute)

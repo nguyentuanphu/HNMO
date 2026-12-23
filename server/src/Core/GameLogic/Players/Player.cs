@@ -356,6 +356,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<ISkillListViewPlugIn>(x => x.UpdateSkillListAsync()).ConfigureAwait(false);
+        await this.InvokeViewPlugInAsync<IApplyKeyConfigurationPlugIn>(x => x.ApplyKeyConfigurationAsync()).ConfigureAwait(false);
         Func<ValueTask>? coming;
         lock (this._lock)
         {

@@ -52,7 +52,7 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             return false;
         }
 
-        var maximum = FruitPoints.GetMaximum(GetFamily(characterClass), level);
+        var maximum = character.GetMaximumFruitPoints(level);
         var (outcome, points) = isAdding
             ? StatFruit.Add(character.UsedFruitPoints, maximum, player.Random)
             : StatFruit.Remove(character.UsedNegFruitPoints, maximum, (int)attributes[stat], (int)definition.BaseValue, player.Random);
@@ -85,11 +85,4 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         Show(isAdding ? FruitConsumptionResult.PlusSuccess : FruitConsumptionResult.MinusSuccess, points);
         return true;
     }
-
-    private static CharacterFamily GetFamily(CharacterClass characterClass) => characterClass.FruitCalculation switch
-    {
-        FruitCalculationStrategy.MagicGladiator => CharacterFamily.MagicGladiator,
-        FruitCalculationStrategy.DarkLord => CharacterFamily.DarkLord,
-        _ => CharacterFamily.DarkWizard,
-    };
 }
