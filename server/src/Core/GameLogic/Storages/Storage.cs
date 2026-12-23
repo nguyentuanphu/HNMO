@@ -294,7 +294,9 @@ public class Storage : IStorage
 
         var errors = new List<Exception>();
         removed.ForEach(x => x.Part.TellOfRestore(x.Item, x.Slot, false, errors));
-        foreach (var place in places.Except(homeless))
+
+        // Only somebody who looks at worn items is told. These always find their slot.
+        foreach (var place in places)
         {
             place.Part.TellOfRestore(place.Item, place.Slot, true, errors);
         }
