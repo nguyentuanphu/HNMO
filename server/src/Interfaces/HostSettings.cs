@@ -251,6 +251,28 @@ public sealed class HostSettings
     public IReadOnlySet<string>? VerifiedGrandfatheredSeasons { get; internal set; }
 
     /// <summary>
+    /// Gets the one season which had characters before 1.0.8, when it was the only one. It gives no further season; it
+    /// is the one that runs when more seasons are on than the host may run.
+    /// </summary>
+    [JsonIgnore]
+    public string? OnlyOldSeason { get; internal set; }
+
+    /// <summary>Gets a value indicating whether the Season 9 data pack is missing, so that Season 9 can't run although it is on.</summary>
+    [JsonIgnore]
+    public bool IsSeasonNineDataMissing { get; internal set; }
+
+    /// <summary>Gets a check whether the folder has a verified Hub link; <see langword="null"/> counts as not linked.</summary>
+    [JsonIgnore]
+    internal Func<bool>? HubLinkCheck { get; set; }
+
+    /// <summary>
+    /// Gets or sets how a server program asks for the primary season the launcher has written down
+    /// (<see cref="PrimarySeasonFile"/>); not set in the launcher itself.
+    /// </summary>
+    [JsonIgnore]
+    internal Func<string?>? LaunchedPrimaryCheck { get; set; }
+
+    /// <summary>
     /// Gets or sets unrecognized JSON extension properties so save/load round-trips preserve future flags.
     /// </summary>
     [JsonExtensionData]
@@ -494,14 +516,40 @@ public sealed class HostSettings
         VerifiedGrandfatheredSeasons = this.VerifiedGrandfatheredSeasons is { } vs
             ? new HashSet<string>(vs, StringComparer.OrdinalIgnoreCase)
             : null,
+        OnlyOldSeason = this.OnlyOldSeason,
+        IsSeasonNineDataMissing = this.IsSeasonNineDataMissing,
+        HubLinkCheck = this.HubLinkCheck,
+        LaunchedPrimaryCheck = this.LaunchedPrimaryCheck,
     };
 
-    /// <summary>Gets the active primary regular season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
+    /// <summary>
+    /// Gets the primary season (<c>s6</c>, <c>s9</c>, or <c>classic</c>): the one whose program has the admin panel and
+    /// the game port HNMO shows. It is the first one which is on and may run; a season which is on but must stay off
+    /// (see <see cref="HnmoSeasonInstance.SeasonsWithoutHubLink"/>) is never the primary one while another one runs.
+    /// </summary>
     /// <returns>The primary season key.</returns>
-    public string GetPrimarySeason() =>
+    public string GetPrimarySeason()
+    {
+        var first = this.GetFirstSeasonWhichIsOn();
+        if (HnmoSeasonInstance.EnabledPlayableSeasons(this).Count <= SeasonAdmissionRules.UnlinkedMaxSeasons)
+        {
+            return first;
+        }
+
+        var withoutLink = HnmoSeasonInstance.SeasonsWithoutHubLink(this);
+        if (withoutLink.Contains(first) || withoutLink.FirstOrDefault(s => s != HnmoSeasonInstance.Arena) is not { } running)
+        {
+            return first;
+        }
+
+        // Linked: every season which is on runs, but one the start had left off only once the host starts it.
+        return this.HubLinkCheck?.Invoke() is true && this.LaunchedPrimaryCheck?.Invoke() != running ? first : running;
+    }
+
+    private string GetFirstSeasonWhichIsOn() =>
         this.SeasonSixEnabled
             ? HnmoSeasonInstance.SeasonSix
-            : this.SeasonNineEnabled
+            : this.SeasonNineEnabled && !this.IsSeasonNineDataMissing
                 ? HnmoSeasonInstance.SeasonNine
                 : HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
                     ? HnmoSeasonInstance.Classic
@@ -531,12 +579,12 @@ public sealed class HostSettings
 
     private bool HasClassicExtensionEnabled() => this.IsExtensionFlagTrue(ClassicEnabledKey);
 
-    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
+    /// <summary>Gets the AdminPanel HTTP port of the primary season (<see cref="GetPrimarySeason"/>).</summary>
     /// <returns>The primary admin port.</returns>
     public int GetPrimaryAdminPort() =>
         this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(this.GetPrimarySeason());
 
-    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
+    /// <summary>Gets the ConnectServer TCP port of the primary season (<see cref="GetPrimarySeason"/>).</summary>
     /// <returns>The primary connect server port.</returns>
     public int GetPrimaryConnectServerPort() =>
         this.ConnectServerPort + HnmoSeasonInstance.PortOffsetFor(this.GetPrimarySeason());

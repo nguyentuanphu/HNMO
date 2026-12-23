@@ -151,7 +151,15 @@ public static class TrayState
                 adminOffset = 3;
             }
 
-            if (adminPort + adminOffset <= 65535)
+            // The launcher knows which season runs ("s9 8096"); a season can be on and stay off.
+            var primaryFile = Path.Combine(rootDir, "save", "primary-season");
+            if (File.Exists(primaryFile)
+                && File.ReadAllText(primaryFile).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [_, var livePort]
+                && int.TryParse(livePort, NumberStyles.None, CultureInfo.InvariantCulture, out var live) && live is >= 1 and <= 65535)
+            {
+                adminPort = live;
+            }
+            else if (adminPort + adminOffset <= 65535)
             {
                 adminPort += adminOffset;
             }
