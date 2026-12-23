@@ -22,6 +22,7 @@ internal class RootAndLoginViewTests : ViewTestBase
     [TestCase(6, MessageType.GoldenCenter, "C1 10 0D 00 30 30 30 30 30 30 30 30 30 48 69 00")]
     [TestCase(106, MessageType.BlueNormal, "C1 10 0D 01 30 30 30 30 30 30 30 30 30 48 69 00")]
     [TestCase(6, MessageType.GuildNotice, "C1 10 0D 02 30 30 30 30 30 30 30 30 30 48 69 00")]
+    [TestCase(1, MessageType.GoldenCenter, "C1 10 0D 00 30 30 30 30 30 30 30 30 30 48 69 00")]
     [TestCase(0, MessageType.BlueNormal, "C1 07 0D 01 48 69 00")]
     [TestCase(0, MessageType.SlideNotice, "C1 07 0D 00 48 69 00")]
     public async Task MessageAsync(int season, MessageType type, string expected)

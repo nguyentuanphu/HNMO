@@ -13,6 +13,6 @@ public static class MasterSkillExtensions
     /// <param name="skill">The skill.</param>
     /// <param name="characterClass">The class of the character.</param>
     /// <returns>The place from 1 to 106, or 0 if it has none.</returns>
-    /// <remarks>Missing: the specification doesn't say which skill has which place, so for now none has one.</remarks>
-    public static byte GetMasterSkillIndex(this Skill skill, CharacterClass characterClass) => 0;
+    public static byte GetMasterSkillIndex(this Skill skill, CharacterClass characterClass)
+        => skill.MasterDefinition is null ? (byte)0 : MasterSkillPlaces.Get(characterClass.Number, skill.Number);
 }

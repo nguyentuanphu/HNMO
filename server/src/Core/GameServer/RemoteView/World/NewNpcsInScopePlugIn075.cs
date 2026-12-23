@@ -32,6 +32,8 @@ public class NewNpcsInScopePlugIn075(RemotePlayer player) : NewNpcsInScopePlugIn
                 entry.Rotation = npcs[i].Rotation;
                 entry.IsPoisoned = npcs[i].Effects.Contains((byte)EffectNumbers.Poisoned);
                 entry.IsIced = npcs[i].Effects.Contains((byte)EffectNumbers.Iced);
+                entry.IsDamageBuffed = npcs[i].Effects.Contains((byte)EffectNumbers.GreaterDamage);
+                entry.IsDefenseBuffed = npcs[i].Effects.Contains((byte)EffectNumbers.GreaterDefense);
             }
         });
 
@@ -52,6 +54,8 @@ public class NewNpcsInScopePlugIn075(RemotePlayer player) : NewNpcsInScopePlugIn
                 entry.Rotation = monsters[i].Rotation;
                 entry.IsPoisoned = monsters[i].Effects.Contains((byte)EffectNumbers.Poisoned);
                 entry.IsIced = monsters[i].Effects.Contains((byte)EffectNumbers.Iced);
+                entry.IsDamageBuffed = monsters[i].Effects.Contains((byte)EffectNumbers.GreaterDamage);
+                entry.IsDefenseBuffed = monsters[i].Effects.Contains((byte)EffectNumbers.GreaterDefense);
                 entry.OwnerCharacterName = monsters[i].Owner;
             }
         });
