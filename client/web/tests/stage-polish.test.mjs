@@ -178,6 +178,20 @@ test('Cancel while the ticket is in flight: a late ticket, signed-out or rejecti
   }
 });
 
+test('the server is back but the website sign-in is gone: the third answer in a row asks the player and ends the tries', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
+  let asked = 0;
+  const ended = fakeRun({ ticket: async () => { ended.log.tickets++; if (ended.log.tickets > 8) ended.run.stop(); return 'signed-out'; }, signedOut: () => { asked++; } });
+  await ended.run.run(planOf(0));
+  assert.deepEqual([ended.log.tickets, asked, ended.log.resumed, ended.log.cancelled], [3, 1, 0, 0]);
+  assert.equal(ended.run.active, false);
+  // The server going away in between starts the count again: it may still be starting.
+  asked = 0;
+  const answers = ['signed-out', 'signed-out', null, 'signed-out', 'signed-out', { ticket: 't', loginName: 'test2' }];
+  const back = fakeRun({ ticket: async () => { const a = answers.shift(); if (!a) throw new Error('down'); return a; }, signedOut: () => { asked++; } });
+  await back.run.run(planOf(0));
+  assert.deepEqual([back.log.resumed, asked], [1, 0]);
+});
+
 test('stop() (the page is left) aborts without calling cancelled()', { skip: !reconnect && 'reconnect.js not loadable' }, async () => {
   const hold = gate();
   const { run, log } = fakeRun({ ticket: async () => { await hold.promise; return { ticket: 't', loginName: 'test2' }; } });
