@@ -35,6 +35,10 @@ public partial class MaintenanceTools : ComponentBase
     [Inject]
     private ILogger<MaintenanceTools> Logger { get; set; } = null!;
 
+    private string OnlyThisSeason => L(
+        "Only the characters and items of this season are checked and changed. Open the panel of another season for its characters.",
+        "Chỉ kiểm tra và thay đổi nhân vật, vật phẩm của mùa này. Hãy mở trang quản trị của mùa khác để xử lý nhân vật của mùa đó.");
+
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 

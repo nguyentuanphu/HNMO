@@ -222,6 +222,20 @@ public class LoginAction
         await this.CompleteLoginAsync(player, username, success, account).ConfigureAwait(false);
     }
 
+    /// <summary>Remembers the sign-in for the clean-up of inactive accounts; the player neither waits for it nor sees a failure.</summary>
+    private static void RecordLastLogin(Player player, string loginName)
+        => _ = Task.Run(() =>
+        {
+            try
+            {
+                AccountLastLogin.Record(loginName, DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Couldn't remember the sign-in time of [{Username}].", loginName);
+            }
+        });
+
     private static bool DefaultPasswordVerifier(string password, string hash) =>
         BCrypt.Net.BCrypt.Verify(password, hash);
 
@@ -542,6 +556,7 @@ public class LoginAction
             try
             {
                 await this.FinishLoginAsync(player, username, account).ConfigureAwait(false);
+                RecordLastLogin(player, account.LoginName);
             }
             catch (Exception ex)
             {

@@ -111,7 +111,7 @@ public sealed class MaintenanceToolsTests
         Assert.That(purgeAudit.Any(e => e.Operation == "maintenance_purge_inactive_accounts"), Is.True);
 
         var remaining = await this._ops.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
-        Assert.That(remaining.Select(p => p.LoginName), Is.EqualTo(new[] { "alice" }));
+        Assert.That(remaining, Is.Empty, "An account with a character is never listed.");
     }
 
     /// <summary>Verifies duplicate GUID scan detects cross-storage copies and audited cleanup removes extras.</summary>

@@ -1575,6 +1575,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // The HNMO Arena's points and ratings, in the shared database: earned in the Arena, spent and shown at home.
         ArenaShared.Current = new PostgresArenaShared(builder.ToString());
 
+        // The maintenance page asks every season's database before it calls a shared account empty.
+        SeasonAccountContents.Current = new PostgresSeasonAccountContents(connectionString);
+
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
         if (!HnmoSeasonInstance.IsSecondary)

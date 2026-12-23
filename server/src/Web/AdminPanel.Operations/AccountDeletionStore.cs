@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 using System.IO;
 using System.Text.Json;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 
@@ -23,7 +24,10 @@ public sealed class AccountDeletionStore
     public const string TombstoneFeatureKey = "accounts.purgedTombstones";
 
     /// <summary>Feature key for last-login timestamps.</summary>
-    public const string LastLoginFeatureKey = "accounts.lastLogin";
+    public const string LastLoginFeatureKey = AccountLastLogin.FeatureKey;
+
+    /// <summary>The <see cref="DeletedAccountRecord.DeletedBy"/> of the clean-up of inactive accounts.</summary>
+    public const string MaintenanceActor = "maintenance";
 
     private const string SettingsRowKey = "__settings__";
 
@@ -230,29 +234,6 @@ public sealed class AccountDeletionStore
             backend.EnsureSchema();
             var normalized = loginName.Trim().ToLowerInvariant();
             return backend.LoadAll(TombstoneFeatureKey).Any(r => string.Equals(r.ScopeId, normalized, StringComparison.OrdinalIgnoreCase));
-        }
-    }
-
-    /// <summary>Records the latest UTC login timestamp for an account.</summary>
-    public static void RecordLastLogin(string loginName, DateTime utcNow, string? statePath = null)
-    {
-        if (string.IsNullOrWhiteSpace(loginName))
-        {
-            return;
-        }
-
-        lock (Gate)
-        {
-            var backend = ResolveBackend(statePath);
-            backend.EnsureSchema();
-            var normalized = loginName.Trim().ToLowerInvariant();
-            var row = new HnmoFeatureRow(
-                LastLoginFeatureKey,
-                normalized,
-                JsonSerializer.Serialize(new { lastLoginUtc = utcNow }, JsonOptions),
-                utcNow,
-                null);
-            backend.UpsertBatch([row], []);
         }
     }
 

@@ -10,6 +10,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -32,6 +33,8 @@ public sealed class MaintenanceToolsOtherSeasonTests
     private const long ExperienceAboveSeasonLimit = 1_000_000_000;
 
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
+
+    private static readonly string[] Logins = ["empty", "HasChar", "haschar", "hasitem", "sixchar", "byhand", "alice"];
 
     private ISeasonAccountContents? _previousContents;
     private InMemoryPersistenceContextProvider _shared = null!;
@@ -56,7 +59,15 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
     /// <summary>Restores the shared state.</summary>
     [TearDown]
-    public void TearDown() => SeasonAccountContents.Current = this._previousContents;
+    public void TearDown()
+    {
+        SeasonAccountContents.Current = this._previousContents;
+        foreach (var login in Logins)
+        {
+            AccountDeletionStore.Remove(login);
+            AccountLastLogin.Record(login, DateTime.UnixEpoch);
+        }
+    }
 
     /// <summary>The level limit of one season must never cut the experience of another season's characters.</summary>
     /// <returns>The task.</returns>
@@ -118,8 +129,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         var empty = await operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false);
         Assert.That(empty.Select(a => a.LoginName), Is.EqualTo(new[] { "empty" }));
         var all = await operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
-        Assert.That(all.Single(a => a.LoginName == "HasChar").CharacterCount, Is.EqualTo(2));
-        Assert.That(all.Single(a => a.LoginName == "hasitem").VaultItemCount, Is.EqualTo(3));
+        Assert.That(all.Select(a => (a.LoginName, a.VaultItemCount)), Is.EquivalentTo(new[] { ("empty", 0), ("hasitem", 3) }));
 
         Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Is.EqualTo(1));
         Assert.That(await this.ReadStateAsync("HasChar").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
@@ -138,6 +148,76 @@ public sealed class MaintenanceToolsOtherSeasonTests
         Assert.That(async () => await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         Assert.That(async () => await this._operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+    }
+
+    /// <summary>A sign-in in any season counts: somebody who signed in lately is not inactive.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LatestSignInCountsAsync()
+    {
+        await AddAccountAsync(this._shared, this._sharedConfiguration, "empty").ConfigureAwait(false);
+        AccountLastLogin.Record("Empty", Now.UtcDateTime.AddDays(-89));
+        Assert.That(await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Is.Empty);
+
+        AccountLastLogin.Record("empty", Now.UtcDateTime.AddDays(-91));
+        Assert.That(await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Accounts which the clean-up banned by mistake earlier are kept when their 30 days are over; accounts which the
+    /// host deleted by hand, and really empty ones, are deleted.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FinalDeletionChecksAllSeasonsAgainAsync()
+    {
+        await AddAccountAsync(this._shared, this._sharedConfiguration, "sixchar", "InSix").ConfigureAwait(false);
+        foreach (var login in new[] { "empty", "haschar", "byhand" })
+        {
+            await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
+        }
+
+        using (var context = this._shared.CreateNewPlayerContext(this._sharedConfiguration))
+        {
+            foreach (var login in new[] { "empty", "haschar", "byhand", "sixchar" })
+            {
+                if (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false) is { } account)
+                {
+                    account.State = AccountState.Banned;
+                    AccountDeletionStore.Upsert(new AccountDeletionStore.DeletedAccountRecord
+                    {
+                        LoginName = login,
+                        DeletedAtUtc = DateTime.UtcNow.AddDays(-31),
+                        PurgeAfterUtc = DateTime.UtcNow.AddDays(-1),
+                        DeletedBy = login == "byhand" ? "admin" : AccountDeletionStore.MaintenanceActor,
+                    });
+                }
+            }
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var writer = this.CreateAccountOperations();
+        SeasonAccountContents.Current = new Contents(null);
+        Assert.That(async () => await writer.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+
+        SeasonAccountContents.Current = new Contents(new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["HasChar"] = new SeasonAccountContent(1, 0),
+            ["byhand"] = new SeasonAccountContent(1, 0),
+        });
+        foreach (var login in new[] { "haschar", "sixchar" })
+        {
+            Assert.That(async () => await writer.PermanentlyDeleteAccountAsync(login, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        }
+
+        await writer.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(false);
+
+        using var check = this._shared.CreateNewPlayerContext(this._sharedConfiguration);
+        var left = (await check.GetAccountsOrderedByLoginNameAsync(0, 10).ConfigureAwait(false)).Select(a => a.LoginName);
+        Assert.That(left, Is.EquivalentTo(new[] { "haschar", "sixchar" }));
+        await writer.RestoreDeletedAccountAsync("haschar", default).ConfigureAwait(false);
+        Assert.That(await this.ReadStateAsync("haschar").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
     }
 
     private static async ValueTask<GameConfiguration> CreateConfigurationAsync(InMemoryPersistenceContextProvider provider, short maximumLevel)
@@ -212,6 +292,15 @@ public sealed class MaintenanceToolsOtherSeasonTests
             AdminOperationTestServices.CreateExecutor(),
             new FixedTimeProvider(),
             new SharedAccounts(this._shared));
+    }
+
+    private AccountWriteOperations CreateAccountOperations()
+    {
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._sharedConfiguration);
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        return new AccountWriteOperations(this._shared, source.Object, loginServer.Object, AdminOperationTestServices.CreateExecutor(), new SharedAccounts(this._shared));
     }
 
     private sealed class SharedAccounts(InMemoryPersistenceContextProvider provider) : ISharedPersistenceContextProvider

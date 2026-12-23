@@ -31,6 +31,7 @@
 <section class="card mb-3" id="mt-inactive-card">
     <div class="card-body">
         <h2 class="h5">@L("1. Inactive & empty accounts", "1. Tài khoản không hoạt động / trống")</h2>
+        <p class="text-muted small mb-2">@L("Accounts belong to all seasons. An account with a character in any season is never listed, also when that season is switched off.", "Tài khoản dùng chung cho tất cả các mùa. Tài khoản có nhân vật ở bất kỳ mùa nào đều không bị liệt kê, kể cả khi mùa đó đang tắt.")</p>
         <div class="row g-2 align-items-end mb-2">
             <div class="col-sm-3">
                 <label class="form-label" for="mt-days" title="@L("Minimum days since account registration", "Số ngày tối thiểu kể từ khi đăng ký")">@L("Inactive at least (days)", "Không hoạt động ít nhất (ngày)")</label>
@@ -88,6 +89,7 @@
 <section class="card mb-3" id="mt-dupe-card">
     <div class="card-body">
         <h2 class="h5">@L("2. Duplicate item serial / GUID check", "2. Kiểm tra vật phẩm trùng mã GUID")</h2>
+        <p class="text-muted small mb-2">@this.OnlyThisSeason</p>
         <div class="d-flex gap-2 mb-2">
             <button type="button" class="btn btn-sm btn-outline-primary" id="mt-dupe-preview" disabled="@this._isBusy" title="@L("Scan vaults and character inventories for identical item GUIDs", "Quét rương và túi đồ để tìm mã GUID vật phẩm bị trùng")" @onclick="this.PreviewDuplicatesAsync">@L("Preview dry-run", "Xem trước")</button>
             <button type="button" class="btn btn-sm btn-warning" id="mt-dupe-apply" disabled="@(this._isBusy || this._duplicateItems.Count == 0)" title="@L("Keep first copy and remove extra duplicate items (audited)", "Giữ bản đầu tiên và xóa các bản sao trùng (có ghi kiểm toán)")" @onclick="this.RemoveDuplicatesAsync">@L($"Remove extra copies ({this._duplicateItems.Count})", $"Xóa bản trùng ({this._duplicateItems.Count})")</button>
@@ -133,6 +135,7 @@
 <section class="card" id="mt-exp-card">
     <div class="card-body">
         <h2 class="h5">@L("3. Character experience fixer", "3. Sửa lỗi kinh nghiệm nhân vật")</h2>
+        <p class="text-muted small mb-2">@this.OnlyThisSeason</p>
         <div class="d-flex gap-2 mb-2">
             <button type="button" class="btn btn-sm btn-outline-primary" id="mt-exp-preview" disabled="@this._isBusy" title="@L("Find characters whose XP falls outside their level range", "Tìm nhân vật có điểm kinh nghiệm lệch khỏi khoảng của cấp hiện tại")" @onclick="this.PreviewExpAsync">@L("Preview dry-run", "Xem trước")</button>
             <button type="button" class="btn btn-sm btn-success" id="mt-exp-apply" disabled="@(this._isBusy || this._expIssues.Count == 0)" title="@L("Clamp mismatched experience into valid level bounds (audited)", "Chỉnh lại kinh nghiệm về đúng khoảng cấp (có ghi kiểm toán)")" @onclick="this.FixExpAsync">@L($"Apply fix ({this._expIssues.Count})", $"Áp dụng sửa ({this._expIssues.Count})")</button>

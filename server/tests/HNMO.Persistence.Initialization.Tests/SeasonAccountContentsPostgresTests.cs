@@ -1,0 +1,126 @@
+// <copyright file="SeasonAccountContentsPostgresTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.Initialization.Tests;
+
+using HNMO.Interfaces;
+using HNMO.Persistence.EntityFramework;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+/// <summary>Reads what accounts own from real databases of Season 6.3, Season 9, Arena and Classic 0.97d.</summary>
+[TestFixture]
+[NonParallelizable]
+internal class SeasonAccountContentsPostgresTests
+{
+    private string _database = string.Empty;
+    private NpgsqlConnectionStringBuilder _server = null!;
+
+    /// <summary>Finds the server when <c>HNMO_TEST_POSTGRES=1</c>.</summary>
+    [SetUp]
+    public void FindServer()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        using var context = new EntityDataContext();
+        this._server = new NpgsqlConnectionStringBuilder(context.Database.GetConnectionString()) { Pooling = false };
+        this._database = "contents" + Guid.NewGuid().ToString("N")[..8];
+    }
+
+    /// <summary>Removes the databases of the test.</summary>
+    /// <returns>The task.</returns>
+    [TearDown]
+    public async Task RemoveDatabasesAsync()
+    {
+        if (this._database.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var season in HnmoSeasonInstance.AllSeasons)
+        {
+            await this.ExecuteAsync("postgres", $"DROP DATABASE IF EXISTS \"{this.NameOf(season.Key)}\" WITH (FORCE)").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The panel of every season finds the characters and vault items of all other seasons, whether these run or not:
+    /// only their databases are asked. Season 6.3's own are left to the caller.
+    /// </summary>
+    /// <param name="openSeason">The season whose panel is open.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EveryPanelFindsTheOtherSeasonsAsync(
+        [Values(HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic)] string openSeason)
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "OnlySix", 1, 0).ConfigureAwait(false);
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonNine, "Player", 2, 0).ConfigureAwait(false);
+        await this.CreateSeasonAsync(HnmoSeasonInstance.Arena, "nothing", 0, 0).ConfigureAwait(false);
+        await this.CreateSeasonAsync(HnmoSeasonInstance.Classic, "PLAYER", 1, 3).ConfigureAwait(false);
+
+        var contents = await this.ReadAsync(openSeason).ConfigureAwait(false);
+
+        Assert.That(contents, Has.Count.EqualTo(1));
+        Assert.That(contents["player"], Is.EqualTo(new SeasonAccountContent(3, 3)));
+    }
+
+    /// <summary>A host who never used the other seasons has no databases of them; that is no error.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MissingSeasonsOwnNothingAsync()
+        => Assert.That(await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.Empty);
+
+    /// <summary>A database which is there but refuses to answer is an error, never "nothing found".</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnreadableSeasonIsAnErrorAsync()
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.Classic, "player", 1, 0).ConfigureAwait(false);
+        await this.ExecuteAsync("postgres", $"ALTER DATABASE \"{this.NameOf(HnmoSeasonInstance.Classic)}\" ALLOW_CONNECTIONS false").ConfigureAwait(false);
+
+        Assert.That(async () => await this.ReadAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false), Throws.InstanceOf<NpgsqlException>());
+    }
+
+    private string NameOf(string season) => HnmoSeasonInstance.DatabaseNameFor(season, this._database);
+
+    private string ConnectionStringOf(string database) => new NpgsqlConnectionStringBuilder(this._server.ConnectionString) { Database = database }.ConnectionString;
+
+    private ValueTask<IReadOnlyDictionary<string, SeasonAccountContent>> ReadAsync(string openSeason)
+        => new PostgresSeasonAccountContents(this.ConnectionStringOf(this.NameOf(openSeason))).ReadOtherSeasonsAsync();
+
+    private async Task CreateSeasonAsync(string season, string login, int characters, int vaultItems)
+    {
+        // The real tables, without their data: the columns the reader asks for must be those of the game.
+        using var context = new EntityDataContext { ConnectionStringOverride = this.ConnectionStringOf(this.NameOf(season)) };
+        await context.Database.MigrateAsync().ConfigureAwait(false);
+        var account = new EntityFramework.Model.Account { Id = Guid.NewGuid(), LoginName = login, PasswordHash = "-", RegistrationDate = DateTime.UtcNow };
+        var vault = new EntityFramework.Model.ItemStorage { Id = Guid.NewGuid() };
+        account.RawVault = vault;
+        context.Add(account);
+        for (var i = 0; i < vaultItems; i++)
+        {
+            vault.RawItems.Add(new EntityFramework.Model.Item { Id = Guid.NewGuid(), ItemSlot = (byte)i });
+        }
+
+        var characterClass = new EntityFramework.Model.CharacterClass { Id = Guid.NewGuid(), Name = "Class" };
+        context.Add(characterClass);
+        for (var i = 0; i < characters; i++)
+        {
+            account.RawCharacters.Add(new EntityFramework.Model.Character { Id = Guid.NewGuid(), Name = $"{season}{i}", CharacterSlot = (byte)i, CharacterClassId = characterClass.Id });
+        }
+
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    private async Task ExecuteAsync(string database, string sql)
+    {
+        await using var connection = new NpgsqlConnection(this.ConnectionStringOf(database));
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+}

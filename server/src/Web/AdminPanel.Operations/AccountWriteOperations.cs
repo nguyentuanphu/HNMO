@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Nodes;
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -387,6 +388,16 @@ public sealed class AccountWriteOperations(
                         throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
                     }
 
+                    if (record.DeletedBy == AccountDeletionStore.MaintenanceActor
+                        && OwnsSomething(account, await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false)))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{record.LoginName}' vẫn còn nhân vật hoặc vật phẩm ở một mùa nên không bị xóa. Hãy khôi phục tài khoản."
+                                : $"Account '{record.LoginName}' still owns characters or items in a season, so it was not deleted. Restore the account.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
                     await context.DeleteAsync(account).ConfigureAwait(false);
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
@@ -414,13 +425,19 @@ public sealed class AccountWriteOperations(
                 var expired = AccountDeletionStore.LoadAll().Where(r => r.PurgeAfterUtc <= now).ToList();
                 if (expired.Count == 0)
                 {
-                    return AdminReadResult.From(new { purged = Array.Empty<string>() });
+                    return AdminReadResult.From(new { purged = Array.Empty<string>(), kept = Array.Empty<string>() });
                 }
+
+                // The clean-up of earlier versions called accounts empty which own characters in another season.
+                var elsewhere = expired.Any(r => r.DeletedBy == AccountDeletionStore.MaintenanceActor)
+                    ? await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false)
+                    : new Dictionary<string, SeasonAccountContent>();
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 var shared = this.SharedPersistence;
                 using var context = shared.CreateNewPlayerContext(config);
                 var purged = new List<string>();
+                var kept = new List<string>();
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
@@ -428,6 +445,12 @@ public sealed class AccountWriteOperations(
                     {
                         if (account.State != AccountState.Banned)
                         {
+                            continue;
+                        }
+
+                        if (record.DeletedBy == AccountDeletionStore.MaintenanceActor && OwnsSomething(account, elsewhere))
+                        {
+                            kept.Add(record.LoginName);
                             continue;
                         }
 
@@ -448,9 +471,13 @@ public sealed class AccountWriteOperations(
                     }
                 }
 
-                return AdminReadResult.From(new { purged });
+                return AdminReadResult.From(new { purged, kept });
             },
             cancellationToken);
+
+    /// <summary>Whether the account has characters in any season, or vault items in a season other than Season 6.3.</summary>
+    private static bool OwnsSomething(Account account, IReadOnlyDictionary<string, SeasonAccountContent> elsewhere)
+        => account.Characters.Count > 0 || elsewhere.ContainsKey(account.LoginName);
 
     private static void EnsurePurgeAllowedInCurrentTopology()
     {
