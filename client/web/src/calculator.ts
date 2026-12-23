@@ -5,7 +5,8 @@ import { loadGameName, showCommunityLinks } from './gameName.js';
 
 interface CalcClassMeta {
   number: number;
-  name: string;
+  nameEn: string;
+  nameVi: string;
   canCreate: boolean;
   isMaster: boolean;
   defaults: Record<string, number>;
@@ -31,6 +32,7 @@ interface CalcMetadata {
 
 interface CalcResult {
   className: string;
+  classNameVi: string;
   totalStrength: number;
   totalAgility: number;
   totalVitality: number;
@@ -95,6 +97,18 @@ let meta: CalcMetadata | null = null;
 const slotStates = new Map<number, SelectedSlotState>();
 let lastResult: CalcResult | null = null;
 
+/** The class list in the page's language; the choice stays. */
+function renderClasses(): void {
+  const select = el<HTMLSelectElement>('calc-class');
+  const chosen = select.value;
+  select.replaceChildren(...(meta?.classes ?? []).map((c) => new Option(t(c.nameEn, c.nameVi), String(c.number))));
+  if (meta?.classes.some((c) => String(c.number) === chosen)) select.value = chosen;
+}
+
+function showCalculatedFor(result: CalcResult): void {
+  el('calc-status').textContent = t(`Calculated for ${result.className}.`, `Đã tính cho ${result.classNameVi}.`);
+}
+
 const t = (en: string, vi: string) => (lang === 'vi' ? vi : en);
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -123,8 +137,9 @@ function applyStaticLabels(): void {
     'Pick a class, stats, and items below. Every calculation calls the live server attribute engine so min/max damage, wizardry, defense, speed, HP/MP/SD/AG, and PvM/PvP rates match in-game values.',
     'Chọn hệ nhân vật, điểm tiềm năng và trang bị. Kết quả được máy chủ tính trực tiếp bằng công thức chuẩn của game (sát thương, phòng thủ, tốc độ đánh, HP/MP/SD/AG, tỷ lệ PvM/PvP).',
   );
+  if (meta) renderClasses();
   renderSlots();
-  if (lastResult) renderResult(lastResult);
+  if (lastResult) { renderResult(lastResult); showCalculatedFor(lastResult); }
 }
 
 function renderSlots(): void {
@@ -306,7 +321,7 @@ async function runCalculation(): Promise<void> {
     }
     const result = (await res.json()) as CalcResult;
     renderResult(result);
-    status.textContent = t(`Calculated for ${result.className}.`, `Đã tính cho ${result.className}.`);
+    showCalculatedFor(result);
   } catch {
     status.textContent = t('Server unavailable.', 'Máy chủ không phản hồi.');
   }
@@ -324,13 +339,7 @@ async function init(): Promise<void> {
       if (res.ok) {
         meta = (await res.json()) as CalcMetadata;
         const clsSel = el<HTMLSelectElement>('calc-class');
-        clsSel.replaceChildren();
-        for (const c of meta.classes) {
-          const opt = document.createElement('option');
-          opt.value = String(c.number);
-          opt.textContent = c.name;
-          clsSel.append(opt);
-        }
+        renderClasses();
         if (requestedClass && meta.classes.some((c) => String(c.number) === requestedClass)) {
           clsSel.value = requestedClass;
         }

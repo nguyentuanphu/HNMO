@@ -79,4 +79,28 @@ public class BuildCalculatorTests
         Assert.That(calc.MaximumMana, Is.EqualTo((int)Math.Round(player.Attributes[Stats.MaximumMana])));
         Assert.That(calc.DefenseRatePvm, Is.EqualTo((int)Math.Round(player.Attributes[Stats.DefenseRatePvm])));
     }
+
+    /// <summary>
+    /// The website gets the class names as plain texts in both languages, never the stored form with all translations
+    /// (the page showed "[object Object]" in the class list).
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ClassNamesArePlainTexts()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var config = player.GameContext.Configuration;
+        var characterClass = player.SelectedCharacter!.CharacterClass!;
+        characterClass.Name = "Dark Wizard||vi=Phù Thủy";
+        config.CharacterClasses.Add(characterClass);
+
+        using var metadata = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(BuildCalculatorService.GetMetadata(config)));
+        var first = metadata.RootElement.GetProperty("classes")[0];
+        Assert.That(first.GetProperty("nameEn").GetString(), Is.EqualTo("Dark Wizard"));
+        Assert.That(first.GetProperty("nameVi").GetString(), Is.EqualTo("Phù Thủy"));
+
+        var result = BuildCalculatorService.Compute(config, new BuildCalculatorInput { ClassNumber = characterClass.Number, Level = 1 })!;
+        Assert.That(result.ClassName, Is.EqualTo("Dark Wizard"));
+        Assert.That(result.ClassNameVi, Is.EqualTo("Phù Thủy"));
+    }
 }
