@@ -214,6 +214,19 @@ internal class MessengerTests : ActionTestBase
         provider.IsFailing = false;
     }
 
+    /// <summary>If the store refuses the letter, nothing is saved, and the money comes back.</summary>
+    [Test]
+    public async Task RefusedLetterAsync()
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        provider.IsRefusingLetters = true;
+        provider.Log.Clear();
+        await this.SendAsync("Friend").ConfigureAwait(false);
+        Assert.That((this.Views.TakeLog(), this.Player.Money), Is.EqualTo((new[] { "money 300", "money 500", "BlueNormal: The letter couldn't be sent.", "letter 70000 TryAgain" }, 500)));
+        Assert.That(provider.Log, Does.Not.Contain("SaveChangesAsync"));
+        Assert.That(this.World.Servers.TakeLog(), Is.Empty);
+    }
+
     /// <summary>An opened letter counts as read. MESSENGER-BOUNDS-001: a place without a letter does nothing.</summary>
     [Test]
     public async Task ReadAsync()
