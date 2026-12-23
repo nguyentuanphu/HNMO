@@ -381,6 +381,8 @@ internal sealed class CharacterSelectionTests
 
         public ValueTask<bool> RefuseBannedAsync(Player player, Character character) => new(false);
 
+        public ValueTask RefundMasterSkillsAsync(Player player, Character character) => default;
+
         public ValueTask<Character> GetPlayedCharacterAsync(Player player, Character character) => new(this.Played ?? character);
     }
 

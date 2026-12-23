@@ -33,6 +33,12 @@ public interface ICharacterRules
     /// <returns><c>true</c> if nobody can play it now.</returns>
     ValueTask<bool> RefuseBannedAsync(Player player, Character character);
 
+    /// <summary>Takes back master skills which the class can't learn any more, and gives their points back.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="character">The character, which isn't in the world yet.</param>
+    /// <returns>The task.</returns>
+    ValueTask RefundMasterSkillsAsync(Player player, Character character);
+
     /// <summary>Gets the character with which the player comes into the world.</summary>
     /// <param name="player">The player.</param>
     /// <param name="character">The selected character.</param>

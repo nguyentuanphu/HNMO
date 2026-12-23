@@ -16,7 +16,7 @@ public static class SkillConverter
     /// <summary>Converts a skill.</summary>
     /// <param name="skill">The stored skill.</param>
     /// <returns>The skill for an attack.</returns>
-    /// <remarks>Missing: what learned master skills and the attributes of the skill add. They come with the list of the skills.</remarks>
+    /// <remarks>What learned master skills and the attributes of the skill add comes from <see cref="ISkillList.GetAttackSkill"/>.</remarks>
     public static AttackSkill ToAttackSkill(this Skill skill) => new(skill.DamageType, skill.AttackDamage)
     {
         ElementalModifier = skill.ElementalModifierTarget is { } target && Resistances.TryGetValue(target.Id, out var resistance) ? resistance : null,

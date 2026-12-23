@@ -27,6 +27,7 @@ public class SelectCharacterAction
         }
 
         var played = await rules.GetPlayedCharacterAsync(player, character).ConfigureAwait(false);
+        await player.RunPersistenceExclusiveAsync(() => rules.RefundMasterSkillsAsync(player, played)).ConfigureAwait(false);
         if (!await player.EnterWorldAsync(played).ConfigureAwait(false) && player.PlayerState.CurrentState == PlayerState.CharacterSelection)
         {
             await player.DisconnectAsync().ConfigureAwait(false);

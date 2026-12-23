@@ -62,7 +62,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.Clock = clock ?? SystemClock.Instance;
         this._logger = loggerFactory.CreateLogger<GameContext>();
         this.ItemStatSettings = new ResolvedItemStatProfile(configuration);
-        this.ItemPrices = new(new ItemPriceCalculator(), this.ItemStatSettings, loggerFactory.CreateLogger<ItemPrices>());
+        this.ItemPrices = new(new ItemPriceCalculator(new ItemPriceFormulas()), this.ItemStatSettings, loggerFactory.CreateLogger<ItemPrices>());
         this.ItemPowerUpFactory = new ItemPowerUpFactory(configuration, this.ItemStatSettings);
         this.OutlawRules = GameLogic.OutlawRules.For(realm);
         this.SelfDefense = new(this.Clock);

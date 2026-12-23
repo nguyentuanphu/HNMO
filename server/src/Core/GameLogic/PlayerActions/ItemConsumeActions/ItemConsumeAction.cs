@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
 using HNMO.Core.PlugIns;
+using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
@@ -12,6 +13,9 @@ using HNMO.GameLogic.Views.Inventory;
 /// <summary>Uses an item of the bag, such as a potion or a jewel.</summary>
 public class ItemConsumeAction
 {
+    /// <summary>The key of the handler for all items which teach a skill.</summary>
+    internal static readonly ItemIdentifier AnyWithSkill = new(0xFF, 0xFE);
+
     private static readonly ItemIdentifier AnyWithEffect = new(0xFF, 0xFF);
 
     /// <summary>Uses an item.</summary>
@@ -47,7 +51,9 @@ public class ItemConsumeAction
             return null;
         }
 
-        return handlers[new(definition.Group, definition.Number)] ?? (definition.ConsumeEffect is null ? null : handlers[AnyWithEffect]);
+        return handlers[new(definition.Group, definition.Number)]
+            ?? (definition.Skill is not null && !item.IsWearable() ? handlers[AnyWithSkill] : null)
+            ?? (definition.ConsumeEffect is null ? null : handlers[AnyWithEffect]);
     }
 
     private static async ValueTask TakeOneAsync(Player player, IInventoryStorage inventory, Item item)

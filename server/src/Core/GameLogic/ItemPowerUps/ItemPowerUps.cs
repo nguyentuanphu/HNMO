@@ -73,6 +73,31 @@ public static class ItemPowerUps
         return result;
     }
 
+    /// <summary>Creates the elements of an effect.</summary>
+    /// <param name="effect">The effect.</param>
+    /// <param name="factor">The factor for the constant value.</param>
+    /// <param name="aggregateType">How it's added.</param>
+    /// <param name="attributes">The attributes which the related values follow.</param>
+    /// <returns>The elements. They have to be disposed.</returns>
+    internal static IEnumerable<ItemPowerUp> Create(PowerUpEffect effect, float factor, AggregateType aggregateType, IAttributeSystem attributes)
+    {
+        // A constant of 0 next to related values only says that there is none. As a factor it would cancel everything.
+        if (effect.Constant != 0 || effect.RelatedValues.Count == 0)
+        {
+            yield return new(effect.Target, new ConstantElement(effect.Constant * factor, aggregateType));
+        }
+
+        foreach (var relationship in effect.RelatedValues)
+        {
+            var input = attributes.GetOrCreateAttribute(relationship.GetInputAttribute());
+            var element = new AttributeRelationshipElement([input], relationship.GetOperandElement(attributes), relationship.InputOperator)
+            {
+                AggregateType = aggregateType,
+            };
+            yield return new(effect.Target, element);
+        }
+    }
+
     private static bool Has(IPowerUpItem item, AttributeDefinition attribute) => item.BasePowerUps.Any(value => value.Target == attribute);
 
     private static bool HasRightHandValues(IPowerUpItem item)
@@ -245,23 +270,4 @@ public static class ItemPowerUps
 
     private static ItemPowerUp Follow(AttributeDefinition source, AttributeDefinition target, AggregateType aggregateType, IAttributeSystem attributes, Func<float, float>? calculate = null)
         => new(target, new FollowingElement(attributes.GetOrCreateAttribute(source), aggregateType, calculate));
-
-    private static IEnumerable<ItemPowerUp> Create(PowerUpEffect effect, float factor, AggregateType aggregateType, IAttributeSystem attributes)
-    {
-        // A constant of 0 next to related values only says that there is none. As a factor it would cancel everything.
-        if (effect.Constant != 0 || effect.RelatedValues.Count == 0)
-        {
-            yield return new(effect.Target, new ConstantElement(effect.Constant * factor, aggregateType));
-        }
-
-        foreach (var relationship in effect.RelatedValues)
-        {
-            var input = attributes.GetOrCreateAttribute(relationship.GetInputAttribute());
-            var element = new AttributeRelationshipElement([input], relationship.GetOperandElement(attributes), relationship.InputOperator)
-            {
-                AggregateType = aggregateType,
-            };
-            yield return new(effect.Target, element);
-        }
-    }
 }

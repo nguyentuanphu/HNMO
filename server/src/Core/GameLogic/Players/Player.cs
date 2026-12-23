@@ -102,6 +102,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets the attributes of the character.</summary>
     public ItemAwareAttributeSystem? Attributes => this._loaded?.Attributes;
 
+    /// <summary>Gets the skills of the character.</summary>
+    public ISkillList? SkillList => this._loaded?.Skills;
+
     /// <summary>Gets the bag and the worn items.</summary>
     public IInventoryStorage? Inventory => this._loaded?.Inventory;
 
@@ -326,6 +329,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         // Unconfirmed: which views are shown in which order.
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
+        await this.InvokeViewPlugInAsync<ISkillListViewPlugIn>(x => x.UpdateSkillListAsync()).ConfigureAwait(false);
         Func<ValueTask>? coming;
         lock (this._lock)
         {
@@ -1031,7 +1035,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         var shop = new ShopStorage(character.Inventory);
         inventory.OtherPart = shop;
         inventory.EquippedItemsChanged += this.OnEquippedItemsChanged;
-        return new(character, attributes, inventory, shop, new(StorageLayout.Temporary, new TemporaryItemStorage()), fight, attack, progress);
+        var skills = new SkillList(this, character, attributes, inventory);
+        return new(character, attributes, inventory, shop, new(StorageLayout.Temporary, new TemporaryItemStorage()), fight, attack, progress, skills);
     }
 
     /// <summary>Lets the state follow whether the player lives.</summary>
@@ -1323,6 +1328,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             // Whoever has begun to change the money ends before the save.
         }
 
+        loaded.Skills.Dispose();
         loaded.Attack.Dispose();
         loaded.Fight.Dispose();
         loaded.Attributes.Dispose();
@@ -1417,7 +1423,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         return true;
     }
 
-    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight, PlayerAttack Attack, PlayerProgress Progress)
+    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight, PlayerAttack Attack, PlayerProgress Progress, SkillList Skills)
     {
         /// <summary>Gets or sets a value indicating whether the character is just being taken out of the world.</summary>
         public bool IsLeaving { get; set; }

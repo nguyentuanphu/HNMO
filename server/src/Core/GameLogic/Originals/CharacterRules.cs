@@ -41,5 +41,17 @@ public sealed class CharacterRules : ICharacterRules
     }
 
     /// <inheritdoc />
+    /// <remarks>Unconfirmed: the points of all levels come back.</remarks>
+    public async ValueTask RefundMasterSkillsAsync(Player player, Character character)
+    {
+        foreach (var skill in character.LearnedSkills.Where(x => x.Skill is { MasterDefinition: not null } known && !known.QualifiedCharacters.Contains(character.CharacterClass!)).ToList())
+        {
+            character.MasterLevelUpPoints += skill.Level;
+            character.LearnedSkills.Remove(skill);
+            await player.PersistenceContext.DeleteAsync(skill).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask<Character> GetPlayedCharacterAsync(Player player, Character character) => new(character);
 }
