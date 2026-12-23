@@ -105,14 +105,24 @@ public class PlayerRulesTest
     {
         var (player, rules) = await CreateAsync().ConfigureAwait(false);
         var npc = new HNMO.Persistence.BasicModel.MonsterDefinition();
-        var quests = Enumerable.Range(1, 3).Select(n => new HNMO.Persistence.BasicModel.QuestDefinition { Group = QuestConstants.LegacyQuestGroup, Number = (short)n }).ToList();
+        var quests = Enumerable.Range(1, 3).Select(n => new HNMO.Persistence.BasicModel.QuestDefinition { Id = Guid.NewGuid(), Group = QuestConstants.LegacyQuestGroup, Number = (short)n }).ToList();
         quests.ForEach(npc.Quests.Add);
+        player.GameContext.Configuration.Monsters.Add(npc);
         player.OpenedNpc = new HNMO.GameLogic.NPC.NonPlayerCharacter(new HNMO.Persistence.BasicModel.MonsterSpawnArea(), npc, player.CurrentMap!);
         Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState> { new HNMO.Persistence.BasicModel.CharacterQuestState { Group = QuestConstants.LegacyQuestGroup, LastFinishedQuest = quests[0] } });
         Assert.That(player.GetNextLegacyQuest(), Is.SameAs(quests[1]));
 
         rules.DisabledQuests.Add(new DisabledQuest(QuestConstants.LegacyQuestGroup, 2));
         Assert.That(player.GetNextLegacyQuest(), Is.Null);
+
+        // The switched off one belongs to another NPC than the one which the player asks.
+        var other = new HNMO.Persistence.BasicModel.MonsterDefinition();
+        npc.Quests.Remove(quests[1]);
+        other.Quests.Add(quests[1]);
+        player.GameContext.Configuration.Monsters.Add(other);
+        Assert.That(player.GetNextLegacyQuest(), Is.Null);
+        rules.DisabledQuests.Clear();
+        Assert.That(player.GetNextLegacyQuest(), Is.SameAs(quests[2]), "As before, if nothing is switched off.");
     }
 
     /// <summary>A healer in offline play uses a potion or nothing while healing is switched off.</summary>

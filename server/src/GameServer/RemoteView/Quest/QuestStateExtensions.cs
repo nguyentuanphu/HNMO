@@ -78,8 +78,8 @@ internal static class QuestStateExtensions
     }
 
     /// <summary>
-    /// Gets the next legacy quest of the currently opened NPC. These quests follow each other: while the next one is
-    /// switched off by the host, none is offered. Otherwise the player would skip it, and never get it (and its reward) again.
+    /// Gets the next legacy quest of the currently opened NPC. These quests follow each other, also from one
+    /// NPC to another: while an earlier one is switched off by the host, none is offered. Otherwise the player would skip it, and never get it (and its reward) again.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns>The next legacy quest of the currently opened NPC.</returns>
@@ -89,7 +89,16 @@ internal static class QuestStateExtensions
         var next = player.GetQuestsOfOpenedNpcForClass()
             .Where(quest => quest.Group == QuestConstants.LegacyQuestGroup)
             .OrderBy(quest => quest.Number)
-            .FirstOrDefault(quest => quest.Number > (legacyQuestState?.LastFinishedQuest?.Number ?? -1));
-        return next is not null && player.IsSwitchedOff(next) ? null : next;
+            .FirstOrDefault(IsAhead);
+        return next is null || player.GameContext.Configuration.Monsters.SelectMany(m => m.Quests).Any(quest =>
+            quest.Group == QuestConstants.LegacyQuestGroup
+            && quest.Number <= next.Number
+            && IsAhead(quest)
+            && player.IsSwitchedOff(quest)
+            && player.IsQuestOfClass(quest))
+            ? null
+            : next;
+
+        bool IsAhead(QuestDefinition quest) => quest.Number > (legacyQuestState?.LastFinishedQuest?.Number ?? -1);
     }
 }
