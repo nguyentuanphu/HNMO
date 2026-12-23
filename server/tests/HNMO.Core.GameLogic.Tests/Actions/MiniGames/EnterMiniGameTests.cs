@@ -455,8 +455,8 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
     /// <param name="durability">How often the ticket can be used.</param>
     /// <param name="isSaved">Whether it can be saved.</param>
     /// <param name="log">What the client is told before the answer.</param>
-    [TestCase(1, true, "money 0, removed 12, money 25000, new 12 x1")]
-    [TestCase(2, true, "money 0, durability 1 by use, money 25000, durability 2 by use")]
+    [TestCase(1, true, "money 0, removed 12, 1 gone, money 25000, new 12 x1")]
+    [TestCase(2, true, "money 0, durability 1 by use, 1 gone, money 25000, durability 2 by use")]
     [TestCase(1, false, "money 0, money 25000")]
     [TestCase(2, false, "money 0, money 25000")]
     public async Task NoWayAsync(double durability, bool isSaved, string log)
@@ -467,8 +467,11 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         this.SetLevel(20);
         this.Money = 25000;
         await this.AddTicketAsync(Bag, "13:29+0", durability).ConfigureAwait(false);
+        await this.Player.SummonAsync(new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = 26 }).ConfigureAwait(false);
+        this.Views.TakeLog();
         provider.IsFailing = !isSaved;
         Assert.That(await this.EnterGameAsync(CC, 1, Bag).ConfigureAwait(false), Is.EqualTo($"{log}, ChaosCastle Failed"));
+        Assert.That(this.Player.Summon is null, Is.EqualTo(isSaved), "The summon is sent away before the player goes.");
         provider.IsFailing = false;
         Assert.That(this.World.Logger.Errors, Has.Count.EqualTo(isSaved ? 0 : 1));
         this.World.Logger.Errors.Clear();
@@ -478,6 +481,19 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         // The next try is possible.
         (entrance.X1, entrance.X2) = (60, 60);
         Assert.That(await this.EnterGameAsync(CC, 1, Bag).ConfigureAwait(false), Does.EndWith("map, ChaosCastle Success"));
+    }
+
+    /// <summary>If the money is gone while the game is made, the player doesn't stay in the game.</summary>
+    [Test]
+    public async Task MoneyIsGoneAsync()
+    {
+        this.SetLevel(20);
+        this.Money = 25000;
+        await this.AddTicketAsync(Bag, "13:29+0").ConfigureAwait(false);
+        this.Games.WhenRequested = () => this.Money = 24999;
+        Assert.That(await this.EnterGameAsync(CC, 1, Bag).ConfigureAwait(false), Does.EndWith("ChaosCastle NotEnoughMoney"));
+        Assert.That((this.Player.Money, this.Player.CurrentMiniGame, this.Games.All.Values.Single().PlayerCount), Is.EqualTo((24999, (MiniGameContext?)null, 0)));
+        Assert.That(this.Player.Inventory!.GetItem(Bag), Is.Not.Null);
     }
 
     /// <summary>A mini game without an entrance can't be entered.</summary>
