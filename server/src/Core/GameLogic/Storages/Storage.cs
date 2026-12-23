@@ -353,18 +353,28 @@ public class Storage : IStorage
     /// <param name="item">One of them.</param>
     /// <param name="count">The number of items.</param>
     /// <returns><c>true</c> if all of them fit.</returns>
-    internal bool HasSpaceFor(Item item, int count)
+    internal bool HasSpaceFor(Item item, int count) => this.HasSpaceFor(Enumerable.Repeat(item, count));
+
+    /// <summary>Checks whether there's space for several items, one after the other.</summary>
+    /// <param name="items">The items.</param>
+    /// <returns><c>true</c> if all of them fit.</returns>
+    internal bool HasSpaceFor(IEnumerable<Item> items)
     {
         lock (this.ItemStorage)
         {
             var places = new List<byte>();
-            while (places.Count < count && this.CheckInvSpace(item) is { } slot && this.TryPlace(slot, item))
+            var isFitting = items.All(item =>
             {
-                places.Add(slot);
-            }
+                if (this.CheckInvSpace(item) is not { } slot || !this.TryPlace(slot, item))
+                {
+                    return false;
+                }
 
+                places.Add(slot);
+                return true;
+            });
             places.ForEach(x => this._grid.Remove(x));
-            return places.Count == count;
+            return isFitting;
         }
     }
 

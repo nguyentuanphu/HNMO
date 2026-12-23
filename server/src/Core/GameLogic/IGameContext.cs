@@ -102,6 +102,9 @@ public interface IGameContext
     /// <summary>Gets the rules for guilds.</summary>
     IGuildRules GuildRules { get; }
 
+    /// <summary>Gets what other parts of the game say about quests.</summary>
+    IQuestRules QuestRules { get; }
+
     /// <summary>Gets the rules of HNMO about chatting.</summary>
     IChatRules ChatRules { get; }
 

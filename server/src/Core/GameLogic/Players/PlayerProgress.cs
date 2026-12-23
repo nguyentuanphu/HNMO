@@ -27,6 +27,9 @@ internal sealed class PlayerProgress
     private readonly PlayerFight _fight;
     private readonly WholeSecondCounter _seconds = new();
 
+    // The attributes are those of this class, also when a quest changes the class meanwhile.
+    private readonly bool _isMasterClass;
+
     /// <summary>Initializes a new instance of the <see cref="PlayerProgress"/> class.</summary>
     /// <param name="player">The player.</param>
     /// <param name="character">The character.</param>
@@ -38,6 +41,7 @@ internal sealed class PlayerProgress
         this._character = character;
         this._attributes = attributes;
         this._fight = fight;
+        this._isMasterClass = character.CharacterClass?.IsMasterClass is true;
     }
 
     /// <summary>Gets a value indicating whether the character gains master experience.</summary>
@@ -48,7 +52,7 @@ internal sealed class PlayerProgress
         this._character.Experience,
         (int)this._attributes[Stats.MasterLevel],
         this._character.MasterExperience,
-        this._character.CharacterClass?.IsMasterClass is true,
+        this._isMasterClass,
         this._attributes[Stats.PointsPerLevelUp],
         this._attributes[Stats.MasterPointsPerLevelUp]);
 

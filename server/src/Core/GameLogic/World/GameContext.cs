@@ -207,6 +207,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     public IGuildRules GuildRules { get; init; } = GameLogic.GuildRules.Instance;
 
     /// <inheritdoc />
+    public IQuestRules QuestRules { get; init; } = GameLogic.QuestRules.Instance;
+
+    /// <inheritdoc />
     public IChatRules ChatRules { get; init; } = GameLogic.ChatRules.Instance;
 
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>

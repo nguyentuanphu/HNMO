@@ -147,6 +147,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public IChatRules ChatRules { get; set; } = GameLogic.ChatRules.Instance;
 
+    /// <inheritdoc />
+    public IQuestRules QuestRules { get; set; } = GameLogic.QuestRules.Instance;
+
     /// <summary>Gets the pairs of hostile guilds.</summary>
     public HashSet<(uint Guild, uint OtherGuild)> Rivals { get; } = [];
 
