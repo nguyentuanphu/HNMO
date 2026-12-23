@@ -98,3 +98,28 @@ label > details.info-popup > div {
   color: var(--omu-text-muted);
   pointer-events: none;
 }
+
+/* Pages with one box per event (Components/EasyForm). */
+.event-grid { columns: 27rem; column-gap: 1rem; }
+.event-grid > * { break-inside: avoid; margin-bottom: 1rem; }
+.event-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: .9rem; align-items: start; }
+.event-fields > * { min-width: 0; }
+.event-fields .form-label { margin-bottom: .25rem; }
+.event-fields__wide { grid-column: span 2; }
+.event-fields__all { grid-column: 1 / -1; }
+.event-save { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.exchange-tiers { display: grid; gap: .6rem; margin-top: 1rem; }
+.exchange-tiers__tier { display: grid; grid-template-columns: 5rem 1fr; gap: .5rem; align-items: center; padding-top: .6rem; border-top: 1px solid var(--omu-border); }
+.exchange-tiers__rewards { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+.exchange-tiers__reward { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+.exchange-tiers__reward small { display: block; color: var(--omu-text-muted); }
+
+/* A table which becomes a list of boxes where its columns don't fit; each cell names itself with data-label. */
+@media (max-width: 767.98px) {
+  .event-fields__wide { grid-column: 1 / -1; }
+  .stack-table thead { display: none; }
+  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table tr { padding: .5rem 0; border-bottom: 1px solid var(--omu-border); }
+  .stack-table td { padding: .2rem .5rem; border: 0; overflow-wrap: anywhere; }
+  .stack-table td[data-label]::before { content: attr(data-label); display: block; font-size: .8rem; color: var(--omu-text-muted); }
+}

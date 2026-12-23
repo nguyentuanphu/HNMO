@@ -5159,7 +5159,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Tinh chỉnh tỉ lệ đập ngọc (Tâm Linh, Ước Nguyện, Sinh Mệnh), tỷ lệ xoay Chaos theo cấp và hệ số cân bằng sát thương PvP/PvM giữa các hệ phái.</value>
   </data>
   <data name="PageHelpTextS6Events" xml:space="preserve">
-    <value>Quản lý lịch sự kiện Season 6 kinh điển, giới hạn vé vào, thông báo Boss và phần thưởng cho Blood Castle, Devil Square, Chaos Castle và Skeleton King.</value>
+    <value>Chiến Trường Sinh Tử, Quái Xâm Lăng Loren Deep, đổi thưởng, Giáng Sinh, đào khoáng và trò chơi bài: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
     <value>Thiết lập lộ trình mở tính năng theo mùa (ngày mở theo giờ Sydney cho mốc reset, Cánh, Boss, Ngọc Khảm) hiển thị trực tiếp cho người chơi tại bảng F8.</value>
@@ -5363,7 +5363,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đang bật chế độ Season 9: bản web tự động áp dụng 210 ghi đè vật phẩm dùng chung và danh mục vật phẩm Season 9.</value>
   </data>
   <data name="PageHelpTextS9Events" xml:space="preserve">
-    <value>Cấu hình các sự kiện Season 9 (Hộ Vệ Acheron, Chiến Trường Arca, Hỗn Nguyên Lâu Sinh Tồn, Quảng Trường Đau Khổ, Trình Quản Lý Xâm Lăng) và quái Boss Núi Uruk (669-729).</value>
+    <value>Hộ Vệ Acheron, Chiến Trường Arca, Hỗn Nguyên Lâu Sinh Tồn, Quảng Trường Đau Khổ, xâm lăng và Núi Uruk: bật tắt, chọn giờ và phần thưởng.</value>
   </data>
   <data name="S9EventsTitle" xml:space="preserve">
     <value>Sự Kiện Season 9 &amp; Núi Uruk</value>

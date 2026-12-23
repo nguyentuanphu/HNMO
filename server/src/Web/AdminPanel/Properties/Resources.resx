@@ -5119,7 +5119,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Fine-tune Jewel upgrade rates (Soul, Bless, Life), Chaos Mix tiers, and class-vs-class PvP/PvM damage balance multipliers cleanly.</value>
   </data>
   <data name="PageHelpTextS6Events" xml:space="preserve">
-    <value>Manage classic Season 6 event schedules, entry ticket limits, boss spawn alerts, and prize pools across Blood Castle, Devil Square, Chaos Castle, and Skeleton King.</value>
+    <value>Last Man Standing, Loren Deep, the exchanges, Christmas, mining and the card game: turn them on or off, choose times and rewards.</value>
   </data>
   <data name="PageHelpTextSeasonPlan" xml:space="preserve">
     <value>Define progressive Season Plan milestones (Sydney unlock dates for resets, Wing tiers, Bosses, and Socket/Harmony content) visible to players in the F8 timeline.</value>
@@ -5323,7 +5323,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season 9 mode active: the web client applies the 210 Season 9 shared item overrides and Season 9 item catalog automatically.</value>
   </data>
   <data name="PageHelpTextS9Events" xml:space="preserve">
-    <value>Configure Season 9 events (Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, Invasion Manager) and Uruk Mountain boss waves (669-729). Settings stay gated to Season 9 unless Season-9-only is unchecked.</value>
+    <value>Acheron Guardian, Arca Battle, Chaos Castle Survival, Tormented Square, invasions and Uruk Mountain: turn them on or off, choose times and rewards.</value>
   </data>
   <data name="S9EventsTitle" xml:space="preserve">
     <value>Season 9 Events &amp; Uruk Mountain</value>

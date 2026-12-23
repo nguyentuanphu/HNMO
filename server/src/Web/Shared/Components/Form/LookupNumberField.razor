@@ -5,6 +5,12 @@
     {
         <span class="form-label d-block mb-1" id="@(this._id)-label" title="@this.Hint">@this.Label</span>
     }
+    @if (!string.IsNullOrEmpty(this.ButtonText))
+    {
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@this.Disabled" @onclick="this.OpenAsync" title="@(this.Hint ?? this.DialogTitle)" aria-haspopup="dialog">@this.ButtonText</button>
+    }
+    else
+    {
     <button type="button" class="lookup-number__value" disabled="@this.Disabled" @onclick="this.OpenAsync" title="@this.ValueHint" aria-haspopup="dialog" aria-labelledby="@(this._id)-label @(this._id)-name">
         @if (this.IsSpecial)
         {
@@ -12,7 +18,7 @@
         }
         else
         {
-            <GamePicture Kind="this.Kind" Group="this.Group" Number="this.Number" Size="this.PictureSize" KeepSpace="true" />
+            <GamePicture Kind="this.Kind" Group="this.Group" Number="this.Number" Size="this.PictureSize" KeepSpace="@(this.Kind != GamePictureKind.Map)" />
             <span class="lookup-number__name @(this._current is null && this._isLoaded ? "text-warning-emphasis" : null)" id="@(this._id)-name">
                 @(this._current?.DisplayName ?? (this._isLoaded ? L("Unknown in this season", "Không có trong mùa này") : L("Loading...", "Đang tải...")))
                 @if (this._current is { Detail.Length: > 0 }) { <small class="d-block text-muted">@this._current.Detail</small> }
@@ -21,6 +27,7 @@
         }
         <span class="lookup-number__change">@L("Change", "Đổi")</span>
     </button>
+    }
 </div>
 
 @if (this._isOpen)

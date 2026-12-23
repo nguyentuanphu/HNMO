@@ -1,0 +1,75 @@
+@* A real amount, with its unit behind it. Tells the page about every keystroke, so its sentence changes at once. *@
+@typeparam TValue where TValue : struct, System.Numerics.INumber<TValue>
+@using System.Globalization
+<div class="amount-field">
+    <label class="form-label" for="@this._id" title="@this.Hint">@this.Label</label>
+    <div class="input-group input-group-sm">
+        @if (this.Picture is not null) { <span class="input-group-text p-1">@this.Picture</span> }
+        <input id="@this._id" type="number" class="form-control" title="@this.Hint" step="@(this.Step ?? "1")" min="@Text(this.Min)" max="@Text(this.Max)" value="@Text(this.Value)" @oninput="this.InputAsync" @onchange="this.ChangeAsync" />
+        @if (!string.IsNullOrEmpty(this.Unit)) { <span class="input-group-text">@this.Unit</span> }
+    </div>
+    @if (long.CreateTruncating(this.Value) is >= 10_000 and var amount) { <small class="text-muted">@EventText.Amount(amount)</small> }
+</div>
+
+@code {
+    private readonly string _id = "amount-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the unit, for example "minutes".</summary>
+    [Parameter]
+    public string? Unit { get; set; }
+
+    /// <summary>Gets or sets the picture in front of the field.</summary>
+    [Parameter]
+    public RenderFragment? Picture { get; set; }
+
+    /// <summary>Gets or sets the smallest amount.</summary>
+    [Parameter]
+    public TValue? Min { get; set; }
+
+    /// <summary>Gets or sets the largest amount.</summary>
+    [Parameter]
+    public TValue? Max { get; set; }
+
+    /// <summary>Gets or sets the step.</summary>
+    [Parameter]
+    public string? Step { get; set; }
+
+    /// <summary>Gets or sets the amount.</summary>
+    [Parameter]
+    public TValue Value { get; set; }
+
+    /// <summary>Gets or sets the callback for a new amount.</summary>
+    [Parameter]
+    public EventCallback<TValue> ValueChanged { get; set; }
+
+    private static string? Text(TValue? value) => value?.ToString(null, CultureInfo.InvariantCulture);
+
+    // While typing, a half-written amount outside the limits isn't taken; at the end it's moved to the limit.
+    private Task InputAsync(ChangeEventArgs args) =>
+        TryRead(args, out var value) && (this.Min is not { } min || value >= min) && (this.Max is not { } max || value <= max)
+            ? this.ValueChanged.InvokeAsync(value)
+            : Task.CompletedTask;
+
+    private Task ChangeAsync(ChangeEventArgs args)
+    {
+        if (!TryRead(args, out var value))
+        {
+            return Task.CompletedTask;
+        }
+
+        value = this.Min is { } min && value < min ? min : value;
+        value = this.Max is { } max && value > max ? max : value;
+        return this.ValueChanged.InvokeAsync(value);
+    }
+
+    private static bool TryRead(ChangeEventArgs args, out TValue value) =>
+        TValue.TryParse(args.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+}

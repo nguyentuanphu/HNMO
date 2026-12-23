@@ -1,0 +1,17 @@
+@* The save button of a page with several cards. It stands above and below the cards and never covers a field. *@
+<div class="event-save mb-3">
+    <button type="button" class="btn btn-primary" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave" disabled="@this.IsSaving" @onclick="this.OnSave">
+        @(this.IsSaving ? EventText.L("Saving...", "Đang lưu...") : EventText.L("Save", "Lưu"))
+    </button>
+    <span class="text-muted">@EventText.L("Saves everything on this page. Changes work at once, without a restart.", "Lưu mọi thứ trên trang này. Thay đổi có hiệu lực ngay, không cần khởi động lại.")</span>
+</div>
+
+@code {
+    /// <summary>Gets or sets a value indicating whether it's saving right now.</summary>
+    [Parameter]
+    public bool IsSaving { get; set; }
+
+    /// <summary>Gets or sets the callback which saves.</summary>
+    [Parameter]
+    public EventCallback OnSave { get; set; }
+}

@@ -76,6 +76,10 @@ public partial class LookupNumberField
     [Parameter]
     public string SpecialText { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the text of a button which only opens the choice, to add something to a list.</summary>
+    [Parameter]
+    public string? ButtonText { get; set; }
+
     /// <summary>Gets or sets the size of the picture.</summary>
     [Parameter]
     public int PictureSize { get; set; } = 48;
