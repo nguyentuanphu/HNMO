@@ -5134,7 +5134,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Choose the NPCs which bring players to other places, and who may go where at what price.</value>
   </data>
   <data name="PageHelpTextTimetable" xml:space="preserve">
-    <value>See and move when every event, invasion and world boss starts, and choose what players see of it.</value>
+    <value>See and move when every event, invasion and world boss starts, and choose what players see of it. In the game players open the timetable with (H).</value>
   </data>
   <data name="PageHelpTextTopUpMilestones" xml:space="preserve">
     <value>Configure cumulative VND top-up reward tiers so accounts can claim one-time Coin, Zen, and Item bundles automatically on the account page or in game.</value>
