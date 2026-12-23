@@ -99,6 +99,8 @@ internal sealed class PlayerSummon
     {
         if (this.AliveMonster is { } summon)
         {
+            // A running walk would put it back to the coordinates of the old map.
+            await summon.StopWalkingAsync().ConfigureAwait(false);
             await map.RemoveAsync(summon).ConfigureAwait(false);
         }
     }

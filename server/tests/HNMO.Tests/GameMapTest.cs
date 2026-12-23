@@ -9,7 +9,9 @@ namespace HNMO.Tests;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.World;
+using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -389,6 +391,55 @@ public class GameMapTest
         await map.MoveAsync(player.Object, new Point(110, 110), new AsyncLock(), MoveType.Instant).ConfigureAwait(false);
 
         Assert.That(left, "left during the move");
+    }
+
+    /// <summary>
+    /// A step which waits for another one doesn't count anymore when the player respawned meanwhile, also not on the same map.
+    /// </summary>
+    [Test]
+    public async ValueTask WaitingMoveEndsWithTheStayOnTheMapAsync()
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var player = this.GetPlayerWithBuckets();
+        player.Object.Position = new Point(100, 100);
+        await map.AddAsync(player.Object).ConfigureAwait(false);
+        var moveLock = new AsyncLock();
+        Task move;
+        using (await moveLock.LockAsync().ConfigureAwait(false))
+        {
+            move = map.MoveAsync(player.Object, new Point(120, 120), moveLock, MoveType.Instant).AsTask();
+            player.Object.Position = new Point(50, 50);
+            await map.RespawnAsync(player.Object).ConfigureAwait(false);
+        }
+
+        await move.ConfigureAwait(false);
+
+        Assert.That(player.Object.Position, Is.EqualTo(new Point(50, 50)));
+        Assert.That(await this.SeenByNewcomerAsync(map, new Point(50, 50)).ConfigureAwait(false), Does.Contain(player.Object));
+        Assert.That(await this.SeenByNewcomerAsync(map, new Point(120, 120)).ConfigureAwait(false), Does.Not.Contain(player.Object));
+    }
+
+    /// <summary>
+    /// Being told twice that a party member is gone counts once, and not at all if the member wasn't seen.
+    /// </summary>
+    [Test]
+    public async ValueTask PartyMemberIsCountedOnceAsync()
+    {
+        var member = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var observer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var party = new Party(new PartyManager(5, new NullLogger<Party>()), 5, new NullLogger<Party>());
+        await party.AddAsync(member).ConfigureAwait(false);
+        await party.AddAsync(observer).ConfigureAwait(false);
+        await member.RemoveObserverAsync(observer).ConfigureAwait(false);
+        observer.Attributes![Stats.NearbyPartyMemberCount] = 0;
+
+        await member.AddObserverAsync(observer).ConfigureAwait(false);
+        await member.AddObserverAsync(observer).ConfigureAwait(false);
+        Assert.That(observer.Attributes[Stats.NearbyPartyMemberCount], Is.EqualTo(1));
+
+        await member.RemoveObserverAsync(observer).ConfigureAwait(false);
+        await member.RemoveObserverAsync(observer).ConfigureAwait(false);
+        Assert.That(observer.Attributes[Stats.NearbyPartyMemberCount], Is.EqualTo(0));
     }
 
     private Mock<ITestPlayer> GetPlayerWithBuckets()
