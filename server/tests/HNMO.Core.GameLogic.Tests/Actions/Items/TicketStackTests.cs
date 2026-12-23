@@ -46,4 +46,18 @@ internal sealed class TicketStackTests : ActionTestBase
         Assert.That((this.Player.Inventory!.Items.Single(), target.Definition!.Number, target.Level, target.Durability), Is.EqualTo((target, result, (byte)4, (double)amount)));
         Assert.That(this.Views.TakeLog().Contains("upgraded 20 +4"), Is.EqualTo(result != part));
     }
+
+    /// <summary>A ticket which the host has switched off isn't made.</summary>
+    [Test]
+    public async Task InactiveTicketAsync()
+    {
+        var (kind, ticket) = (this.Kind(), this.Kind());
+        (kind.Group, kind.Number, kind.Durability) = (14, 29, 5);
+        (ticket.Group, ticket.Number, ticket.IsActive) = (14, 28, false);
+        this.World.Configuration.Items.Add(ticket);
+        var target = await this.AddAsync(20, kind, 3).ConfigureAwait(false);
+        await this.AddAsync(21, kind, 2).ConfigureAwait(false);
+        await new MoveItemAction().MoveItemAsync(this.Player, 21, Storages.Inventory, 20, Storages.Inventory).ConfigureAwait(false);
+        Assert.That((target.Definition, target.Durability), Is.EqualTo((kind, 5.0)));
+    }
 }
