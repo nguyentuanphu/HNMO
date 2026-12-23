@@ -94,7 +94,7 @@ public sealed class AdminGoogleAuthTests
 
     /// <summary>
     /// Verifies that <see cref="AdminPanelContext"/> has zero pending model differences relative to
-    /// <see cref="AdminPanelContextModelSnapshot"/> and <see cref="AddAdminUserExternalLogins"/>, and enforces
+    /// <see cref="AdminPanelContextModelSnapshot"/> and its newest migration <see cref="AddApiKeyExpiry"/>, and enforces
     /// cascade deletion plus the 3 required unique PostgreSQL indexes.
     /// </summary>
     [Test]
@@ -117,11 +117,12 @@ public sealed class AdminGoogleAuthTests
         Assert.That(pendingForManagedTables, Is.Empty, "AdminPanelContextModelSnapshot has pending model differences for EF-managed tables.");
 
         var migration = new AddAdminUserExternalLogins();
-        var migrationModel = context.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel!);
+        var newestMigration = new AddApiKeyExpiry();
+        var migrationModel = context.GetService<IModelRuntimeInitializer>().Initialize(newestMigration.TargetModel!);
         var migrationDiff = modelDiffer.GetDifferences(
             migrationModel.GetRelationalModel(),
             snapshotModel.GetRelationalModel());
-        Assert.That(migrationDiff, Is.Empty, "AddAdminUserExternalLogins target model diverges from AdminPanelContextModelSnapshot.");
+        Assert.That(migrationDiff, Is.Empty, "AddApiKeyExpiry target model diverges from AdminPanelContextModelSnapshot.");
 
         var createTable = migration.UpOperations.OfType<CreateTableOperation>().Single(t => t.Name == nameof(AdminUserExternalLogin));
         Assert.That(createTable.Schema, Is.EqualTo("admin"));

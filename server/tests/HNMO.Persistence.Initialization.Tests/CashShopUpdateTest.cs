@@ -61,7 +61,7 @@ internal class CashShopUpdateTest
         var customTranslation = packages.Single(p => p.PackageSequence == 4);
         customTranslation.Name = customTranslation.Name.WithTranslation(chinese, "自定义药水");
         var result = ConfigurationCaptions.LinkSourceKeys(gameConfiguration, reference);
-        Assert.That(result.Linked, Is.EqualTo(204));
+        Assert.That(result.Linked, Is.EqualTo(packages.Count - 1));
         Assert.That(result.SkippedBecauseOfCustomizedNeutralText, Is.EqualTo(1));
         Assert.That(customized.Name.SourceKey, Is.Null);
         Assert.That(customTranslation.Name.GetOwnTranslation(chinese), Is.EqualTo("自定义药水"));
