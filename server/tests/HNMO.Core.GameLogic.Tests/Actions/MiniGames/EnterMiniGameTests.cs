@@ -327,6 +327,17 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         await (other?.DisposeAsync() ?? default).ConfigureAwait(false);
     }
 
+    /// <summary>Any dialog is right for the tower, but not a trade. Nothing of the player ends then.</summary>
+    [Test]
+    public async Task TowerDuringTradeAsync()
+    {
+        this.SetLevel(360);
+        this.Player.ShopStorage!.StoreOpen = true;
+        await this.Player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        Assert.That(await this.EnterGameAsync(KA, 0).ConfigureAwait(false), Is.EqualTo("Kanturu Failed"));
+        Assert.That((this.Player.ShopStorage.StoreOpen, this.Games.Requests), Is.EqualTo((true, 0)));
+    }
+
     /// <summary>The dialog of another NPC keeps the player outside.</summary>
     /// <param name="type">The type.</param>
     /// <param name="level">The level.</param>
@@ -383,7 +394,7 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         this.SetLevel(20);
         await this.AddTicketAsync(Bag, "13:18+1").ConfigureAwait(false);
         Assert.That(await this.EnterGameAsync(BC, 1).ConfigureAwait(false), Does.EndWith($"BloodCastle {result}"));
-        Assert.That(this.Player.Inventory!.GetItem(Bag) is null, Is.EqualTo(result == EnterResult.Success));
+        Assert.That((this.Player.Inventory!.GetItem(Bag) is null, this.Games.Requests), Is.EqualTo((result == EnterResult.Success, minutes == 0 || result == EnterResult.Success ? 1 : 0)));
     }
 
     /// <summary>A game of the player or its party needs no timetable. Without a manager which runs it, nobody can enter.</summary>
@@ -479,6 +490,7 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         this.SetLevel(360);
         Assert.That(await this.EnterGameAsync(KA, 0).ConfigureAwait(false), Is.EqualTo("Kanturu Failed"));
         Assert.That(await this.EnterGameAsync(KA, 9).ConfigureAwait(false), Is.EqualTo("Kanturu Failed"));
+        Assert.That(await this.EnterGameAsync(CC, 0).ConfigureAwait(false), Is.EqualTo("ChaosCastle Failed"));
     }
 
     /// <summary>A mini game which is switched off can't be entered, and bots can't enter any.</summary>
@@ -584,6 +596,39 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         }
     }
 
+    /// <summary>Whoever goes elsewhere while the ticket is saved doesn't come to the common map of the event, and gets everything back.</summary>
+    [Test]
+    public async Task GoneMeanwhileAsync()
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        this.World.AddMap(new GameMap(this.Get(CC, 1).Entrance!.Map!));
+        this.SetLevel(20);
+        this.Money = 25000;
+        await this.AddTicketAsync(Bag, "13:29+0").ConfigureAwait(false);
+        var warp = Task.FromResult(false);
+        provider.Saving = () =>
+        {
+            provider.Saving = null;
+            warp = this.Player.WarpToAsync(PlayerWorld.Gate(this.World.SecondMap, 70, 70, 70, 70)).AsTask();
+        };
+        Assert.That(await this.EnterGameAsync(CC, 1).ConfigureAwait(false), Does.EndWith("ChaosCastle Failed"));
+        Assert.That(await warp.ConfigureAwait(false), Is.True);
+        await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((this.Player.CurrentMap, this.Player.Money, this.Player.Inventory!.GetItem(Bag) is null), Is.EqualTo((this.World.SecondMap, 25000, false)));
+        Assert.That((this.Player.CurrentMiniGame, this.Games.All.Values.Single().PlayerCount), Is.EqualTo(((MiniGameContext?)null, 0)));
+    }
+
+    /// <summary>Nobody gets a place while it leaves the world.</summary>
+    [Test]
+    public async Task PlaceWhileLeavingAsync()
+    {
+        var game = this.Run(KA, 0);
+        var result = EnterResult.Success;
+        this.World.FirstMap.ObjectRemoved += async e => result = await game.TryEnterAsync((Player)e.Item).ConfigureAwait(false);
+        await this.Player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That((result, game.PlayerCount, this.Player.CurrentMiniGame), Is.EqualTo((EnterResult.Failed, 0, (MiniGameContext?)null)));
+    }
+
     /// <summary>Nobody gets two places, and nobody gets one after leaving the world.</summary>
     [Test]
     public async Task OnePlaceAsync()
@@ -593,6 +638,7 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         Assert.That(await first.TryEnterAsync(this.Player).ConfigureAwait(false), Is.EqualTo(EnterResult.Failed));
         Assert.That(await second.TryEnterAsync(this.Player).ConfigureAwait(false), Is.EqualTo(EnterResult.Failed));
         Assert.That((first.PlayerCount, second.PlayerCount, this.Player.CurrentMiniGame), Is.EqualTo((1, 0, first)));
+        Assert.That(await this.EnterGameAsync(BC, 1).ConfigureAwait(false), Is.EqualTo("BloodCastle Failed"), "The level would be too low, too.");
         await this.Player.RemoveFromGameAsync().ConfigureAwait(false);
         Assert.That(await second.TryEnterAsync(this.Player).ConfigureAwait(false), Is.EqualTo(EnterResult.Failed));
         Assert.That((first.PlayerCount, second.PlayerCount), Is.EqualTo((0, 0)));

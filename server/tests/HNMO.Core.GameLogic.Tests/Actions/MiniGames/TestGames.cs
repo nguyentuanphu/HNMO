@@ -14,10 +14,13 @@ internal sealed class TestGames : IMiniGameManager
 
     public bool IsBroken { get; set; }
 
+    public int Requests { get; private set; }
+
     public static TestGame Make(MiniGameDefinition definition) => new(definition, new GameMap(definition.Entrance!.Map!));
 
     public ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player requester)
     {
+        this.Requests++;
         if (this.IsBroken)
         {
             return default;
