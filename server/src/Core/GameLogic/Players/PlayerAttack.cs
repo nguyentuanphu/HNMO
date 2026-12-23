@@ -60,6 +60,7 @@ internal sealed class PlayerAttack : IDisposable
             IsCombo = isCombo,
             DamageFactor = damageFactor,
             MapNumber = map.Definition.Number,
+            IsDuel = this._player.GetDuelOpponent() == target,
         };
         var hit = DamageCalculator.CalculateHit(attack, this._random);
         await target.TakeHitAsync(hit, this._player).ConfigureAwait(false);

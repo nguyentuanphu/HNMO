@@ -59,6 +59,9 @@ public interface IGameContext
     /// <summary>Gets the parties.</summary>
     IPartyManager PartyManager { get; }
 
+    /// <summary>Gets the rooms for duels.</summary>
+    DuelRoomManager DuelRoomManager { get; }
+
     /// <summary>Gets what saves a trade.</summary>
     ITradeSaver TradeSaver { get; }
 

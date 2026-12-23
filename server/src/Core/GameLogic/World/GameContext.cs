@@ -61,6 +61,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.OutlawRules = GameLogic.OutlawRules.For(realm);
         this.SelfDefense = new(this.Clock);
         this.PartyManager = new PartyManager(configuration);
+        this.DuelRoomManager = new(configuration);
         this.FeaturePlugIns = new(plugInManager);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
@@ -155,6 +156,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     /// <remarks>Unconfirmed: the health of the members is looked at once per second.</remarks>
     public IPartyManager PartyManager { get; }
+
+    /// <inheritdoc />
+    public DuelRoomManager DuelRoomManager { get; }
 
     /// <inheritdoc />
     public ITradeSaver TradeSaver { get; init; } = new TradeSaver();

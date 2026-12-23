@@ -242,6 +242,26 @@ internal class TradeTests
         }
     }
 
+    /// <summary>Money which is offered after the exchange, but before the end, isn't lost.</summary>
+    [Test]
+    public async Task LateOfferAsync()
+    {
+        var offering = new TaskCompletionSource();
+        this._world.TradeSaver = new ObservedSaver(() => ThreadPool.UnsafeQueueUserWorkItem(_ => _ = OfferLateAsync(), null));
+        await this.OpenAsync().ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        await offering.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        this.AssertFree();
+        Assert.That((this[0].Money, this[1].Money), Is.EqualTo((500, 500)));
+
+        async Task OfferLateAsync()
+        {
+            await OfferAsync(this[0], 84).ConfigureAwait(false);
+            offering.SetResult();
+        }
+    }
+
     /// <summary>Items which were left from an earlier craft go back to the bag, before the place is used for the trade.</summary>
     [Test]
     public async Task EarlierItemsAsync()
@@ -356,6 +376,17 @@ internal class TradeTests
     {
         Thread.Sleep(50);
         Assert.That(this._all.Take(2).Select(x => x.Views.TakeLog().Where(entry => entry.StartsWith("trade", StringComparison.Ordinal))), Is.EqualTo(expected));
+    }
+
+    /// <summary>Saves, but gives somebody else the time to wait for the turn of a player.</summary>
+    private sealed class ObservedSaver(Action onSave) : ITradeSaver
+    {
+        public async ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond)
+        {
+            onSave();
+            await Task.Delay(100).ConfigureAwait(false);
+            return TradeSaveResult.Saved;
+        }
     }
 
     private sealed class FailingSaver(TradeSaveResult result) : ITradeSaver

@@ -69,7 +69,13 @@ internal static class PlayerKilling
     }
 
     private static PvpSituation GetSituation(Player aggressor, Player victim)
-        => new(new(aggressor.SelectedCharacter?.State ?? default), new(victim.SelectedCharacter?.State ?? default));
+        => new(GetParticipant(aggressor), GetParticipant(victim));
+
+    private static PvpParticipant GetParticipant(Player player) => new(player.SelectedCharacter?.State ?? default)
+    {
+        // The last kill can end the duel before it's looked at.
+        Duel = player.DuelRoom is { State: DuelState.DuelStarted or DuelState.DuelFinished } room && room.GetOpponent(player) is not null ? room : null,
+    };
 
     private static void Show(Player player, string text)
         => _ = player.RunLoggedAsync(() => player.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)));

@@ -4,9 +4,9 @@
 
 namespace HNMO.GameLogic;
 
-using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Party;
 
 /// <summary>Players who fight together. It ends when less than two members or no connected ones are left.</summary>
@@ -19,7 +19,7 @@ public sealed class Party
 {
     private readonly Lock _lock = new();
     private readonly GameConfiguration _configuration;
-    private readonly ConditionalWeakTable<Player, TaskCompletionSource> _healthViews = [];
+    private readonly LatestViews _healthViews = new();
     private volatile IReadOnlyList<IPartyMember> _members = [];
     private volatile bool _isClosed;
 
@@ -89,15 +89,7 @@ public sealed class Party
         {
             var observers = await player.GetObserversAsync().ConfigureAwait(false);
             player.SetNearbyMembers(this, members.Count(x => x is Player other && observers.Contains(other)));
-            if (this._healthViews.TryGetValue(player, out var last) && !last.Task.IsCompleted)
-            {
-                // A client which doesn't answer must not collect more and more of it.
-                continue;
-            }
-
-            var queue = MapPresence.Of(player).Views;
-            this._healthViews.AddOrUpdate(player, queue.Add(() => player.ShowAsync<IPartyHealthViewPlugIn>(x => player.Party == this && x.IsHealthUpdateNeeded() ? x.UpdatePartyHealthAsync() : default)));
-            queue.Start();
+            this._healthViews.Show<IPartyHealthViewPlugIn>(player, x => player.Party == this && x.IsHealthUpdateNeeded() ? x.UpdatePartyHealthAsync() : default);
         }
     }
 

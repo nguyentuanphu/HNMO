@@ -32,6 +32,7 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
         this.Configuration.MaximumInventoryMoney = 1000;
         this.Configuration.MaximumPartySize = 5;
         this.PartyManager = new PartyManager(this.Configuration);
+        this.DuelRoomManager = new(this.Configuration);
         this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, new ResolvedItemStatProfile(this.Configuration));
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
         this.Class = new() { Id = Guid.NewGuid(), Number = 1 };
@@ -95,6 +96,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
 
     /// <inheritdoc />
     public IPartyManager PartyManager { get; }
+
+    /// <inheritdoc />
+    public DuelRoomManager DuelRoomManager { get; }
 
     /// <inheritdoc />
     public ITradeSaver TradeSaver { get; set; } = new TradeSaver();

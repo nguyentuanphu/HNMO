@@ -1,0 +1,562 @@
+// <copyright file="DuelTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Duels;
+
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.Duel;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.Players;
+using HNMO.Pathfinding;
+using Model = HNMO.Persistence.BasicModel;
+
+/// <summary>Tests for the duel of two players.</summary>
+[TestFixture]
+internal class DuelTests
+{
+    private const int Fee = 300;
+
+    private readonly List<(Player Player, PlayerViews Views)> _all = [];
+    private readonly DuelActions _actions = new();
+    private PlayerWorld _world = null!;
+    private Model.DuelConfiguration _settings = null!;
+
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        this._world = new();
+        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
+        this._world.Configuration.DuelConfiguration = this._settings = new()
+        {
+            Id = Guid.NewGuid(),
+            MaximumScore = 3,
+            EntranceFee = Fee,
+            MinimumCharacterLevel = 30,
+            MaximumSpectatorsPerDuelRoom = 1,
+            Exit = PlayerWorld.Gate(this._world.FirstMap, 20, 20, 20, 20),
+        };
+        foreach (var index in new short[] { 1, 0 })
+        {
+            var y = (byte)(100 + index);
+            this._settings.DuelAreas.Add(new Model.DuelArea
+            {
+                Id = Guid.NewGuid(),
+                Index = index,
+                FirstPlayerGate = PlayerWorld.Gate(this._world.SecondMap, 100, y, 100, y),
+                SecondPlayerGate = PlayerWorld.Gate(this._world.SecondMap, 102, y, 102, y),
+                SpectatorsGate = PlayerWorld.Gate(this._world.SecondMap, 104, y, 104, y),
+            });
+        }
+
+        this._world.PlugInManager.RegisterPlugIn<IAttackableGotKilledPlugIn, UpdateDuelScorePlugIn>();
+        this._world.PlugInManager.RegisterPlugIn<IObjectRemovedFromMapPlugIn, EndDuelWhenLeavingDuelMapPlugIn>();
+        this._world.PlugInManager.RegisterPlugIn<IPlayerSpawnGateSelectionPlugIn, DuelSpawnGatePlugIn>();
+        foreach (var map in new[] { this._world.FirstMap, this._world.SecondMap })
+        {
+            map.ObjectRemoved += e => this._world.PlugInManager.GetPlugInPoint<IObjectRemovedFromMapPlugIn>()?.ObjectRemovedFromMapAsync(map, e.Item) ?? default;
+        }
+        this._all.Clear();
+        foreach (var name in new[] { "A", "B", "C", "D", "E" })
+        {
+            var character = this._world.Character();
+            character.Name = name;
+            character.Inventory!.Money = 500;
+            character.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(Stats.Level), 30) { Id = Guid.NewGuid() });
+            this._all.Add(await this._world.EnterAsync(character).ConfigureAwait(false));
+        }
+    }
+
+    [TearDown]
+    public async Task TearDownAsync()
+    {
+        foreach (var (player, _) in this._all)
+        {
+            await player.DisposeAsync().ConfigureAwait(false);
+        }
+
+        await this.AdvanceUntilAsync(() => this._world.DuelRoomManager.Rooms.All(x => x is null)).ConfigureAwait(false);
+        Assert.That(this._world.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>The other player is asked, and a room is reserved.</summary>
+    [Test]
+    public async Task RequestAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        Assert.That((room.State, room.Index, room.Requester, room.Opponent, this[1].DuelRoom), Is.EqualTo((DuelState.DuelRequested, 0, this[0], this[1], room)));
+        await this.AssertViewsAsync(1, "duel with A?").ConfigureAwait(false);
+        await this._actions.HandleDuelRequestAsync(this[0], this[2]).ConfigureAwait(false);
+        await this.AssertViewsAsync(0, "You are already in a duel.").ConfigureAwait(false);
+        await this._actions.HandleDuelRequestAsync(this[2], this[1]).ConfigureAwait(false);
+        await this.AssertViewsAsync(2, "B is already in a duel.").ConfigureAwait(false);
+    }
+
+    /// <summary>Who may not fight each other isn't asked.</summary>
+    /// <param name="reason">The reason.</param>
+    /// <param name="expected">What the one who asks sees.</param>
+    [TestCase("self", null)]
+    [TestCase("other map", "DuelRequestMustBeOnSameMap")]
+    [TestCase("own state", "NoDuelWhileBeingPlayerKiller")]
+    [TestCase("other state", "NoDuelWithPlayerKiller")]
+    [TestCase("self-defense", "NoDuelDuringSelfDefense")]
+    [TestCase("dialog", "NoDuelWithOpenedNpcDialog")]
+    [TestCase("busy", "NoDuelWithWrongState")]
+    [TestCase("level", "duel FailedByTooLowLevel B")]
+    [TestCase("money", "duel FailedByNotEnoughMoney B")]
+    [TestCase("rooms", "duel FailedByNoFreeRoom B")]
+    [TestCase("first stage", "")]
+    public async Task ConditionsAsync(string reason, string? expected)
+    {
+        var target = this[1];
+        switch (reason)
+        {
+            case "self":
+                target = this[0];
+                break;
+            case "other map":
+                await target.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 5, 5, 5, 5)).ConfigureAwait(false);
+                await target.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+                break;
+            case "own state":
+                this[0].SelectedCharacter!.State = HeroState.PlayerKiller2ndStage;
+                break;
+            case "other state":
+                target.SelectedCharacter!.State = HeroState.PlayerKiller2ndStage;
+                break;
+            case "first stage":
+                target.SelectedCharacter!.State = this[0].SelectedCharacter!.State = HeroState.PlayerKiller1stStage;
+                break;
+            case "self-defense":
+                await this[2].TakeHitAsync(Hit(1), target).ConfigureAwait(false);
+                break;
+            case "dialog":
+                await target.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
+                break;
+            case "busy":
+                await target.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+                break;
+            case "level":
+                target.Attributes![Stats.Level] = 29;
+                break;
+            case "money":
+                target.TryRemoveMoney(201);
+                break;
+            case "rooms":
+                await this._actions.HandleDuelRequestAsync(this[2], this[3]).ConfigureAwait(false);
+                this._settings.DuelAreas.Remove(this._settings.DuelAreas.First());
+                break;
+        }
+
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelRequestAsync(this[0], target).ConfigureAwait(false);
+        Assert.That(this[0].DuelRoom is not null && target.DuelRoom is not null, Is.EqualTo(expected is ""));
+        if (expected is { Length: > 0 })
+        {
+            var text = expected.Contains(' ', StringComparison.Ordinal) ? expected : (string)typeof(PlayerMessage).GetProperty(expected)!.GetValue(null)!;
+            await this.AssertViewsAsync(0, text).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>After a no the room is free again.</summary>
+    [Test]
+    public async Task RefuseAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[0], this[1], true).ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[2], this[0], true).ConfigureAwait(false);
+        Assert.That(this[0].DuelRoom!.State, Is.EqualTo(DuelState.DuelRequested));
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], false).ConfigureAwait(false);
+        await this.AssertViewsAsync(0, "duel Refused B").ConfigureAwait(false);
+        Assert.That((this[0].DuelRoom, this[1].DuelRoom, this[0].Money), Is.EqualTo(((DuelRoom?)null, (DuelRoom?)null, 500)));
+        Assert.That(this._world.DuelRoomManager.Rooms, Is.All.Null);
+    }
+
+    /// <summary>If one of both can't pay any more, nobody pays.</summary>
+    /// <param name="who">Who can't pay.</param>
+    /// <remarks>DUEL-FEE-REFUND-001, with other amounts.</remarks>
+    [Test]
+    public async Task NoMoneyAsync([Values(0, 1)] int who)
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        this[who].TryRemoveMoney(400);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        Assert.That((this[who].Money, this[1 - who].Money, room.State), Is.EqualTo((100, 500, DuelState.DuelStartFailed)));
+        Assert.That(this[0].DuelRoom ?? this[1].DuelRoom, Is.Null);
+    }
+
+    /// <summary>Both pay and go to the area. After five seconds the fight begins.</summary>
+    [Test]
+    public async Task StartAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await this.ArriveAsync(0).ConfigureAwait(false);
+        await this.ArriveAsync(1).ConfigureAwait(false);
+        Assert.That((this[0].Money, this[1].Money, room.State), Is.EqualTo((200, 200, DuelState.DuelAccepted)));
+        Assert.That((this[0].CurrentMap, this[0].Position, this[1].Position), Is.EqualTo((this._world.SecondMap, new Point(100, 100), new Point(102, 100))));
+        Assert.That(this[0].GetDuelOpponent(), Is.Null);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.That(room.State, Is.EqualTo(DuelState.DuelAccepted));
+            await this.AdvanceAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(() => room.State, Is.EqualTo(DuelState.DuelStarted).After(2000, 5));
+        Assert.That((this[0].GetDuelOpponent(), this[1].GetDuelOpponent()), Is.EqualTo((this[1], this[0])));
+        await this.AssertViewsAsync(
+            1,
+            ["duel Success A", "duel room 0", .. Enumerable.Range(1, 5).Reverse().Select(x => $"The duel begins in {x} seconds."), "duel 0:0"]).ConfigureAwait(false);
+        var before = this._all[0].Views.DuelHealthUpdates;
+        await this.AdvanceAsync().ConfigureAwait(false);
+        Assert.That(() => this._all[0].Views.DuelHealthUpdates, Is.GreaterThan(before).After(2000, 5));
+    }
+
+    /// <summary>Kills count, also the last one, without any penalty. After ten seconds both leave.</summary>
+    /// <remarks>DUEL-SCORE-WIN-001, with three points.</remarks>
+    [Test]
+    public async Task WinAsync()
+    {
+        var state = this[0].SelectedCharacter!.State;
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this.KillAsync(0, 1).ConfigureAwait(false);
+        Assert.That(this[1].Position, Is.EqualTo(new Point(102, 100)));
+        await this.KillAsync(1, 0).ConfigureAwait(false);
+        Assert.That(this[0].Position, Is.EqualTo(new Point(100, 100)));
+        await this.KillAsync(0, 1).ConfigureAwait(false);
+        Assert.That((room.State, room.Score.Requester, room.Score.Opponent), Is.EqualTo((DuelState.DuelStarted, 2, 1)));
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this.KillAsync(0, 1).ConfigureAwait(false);
+        Assert.That((room.State, room.Score.Requester), Is.EqualTo((DuelState.DuelFinished, 3)));
+        await this.AssertViewsAsync(0, "duel 3:1", "duel A beats B").ConfigureAwait(false);
+        Assert.That((this[0].SelectedCharacter!.State, this[0].SelectedCharacter!.PlayerKillCount), Is.EqualTo((state, 0)));
+        Assert.That((this[0].DuelRoom, this[0].GetDuelOpponent()), Is.EqualTo((room, (Player?)null)));
+        await this.AdvanceUntilAsync(() => this[0].DuelRoom is null && this[1].DuelRoom is null).ConfigureAwait(false);
+        await this.AssertExitAsync(0).ConfigureAwait(false);
+        await this.AssertExitAsync(1).ConfigureAwait(false);
+        await this.AssertViewsAsync(0, "duel ended").ConfigureAwait(false);
+        Assert.That((this[0].Money, this[1].Money), Is.EqualTo((200, 200)));
+    }
+
+    /// <summary>The end is shown for ten seconds.</summary>
+    [Test]
+    public async Task TenSecondsAsync()
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this._actions.HandleStopDuelRequestAsync(this[1]).ConfigureAwait(false);
+        await this.AssertViewsAsync(0, "duel A beats B").ConfigureAwait(false);
+        Assert.That(this._world.Clock.RunningDelays, Is.GreaterThan(0).After(2000, 5));
+        this._world.Clock.Advance(9_999);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(this[0].DuelRoom, Is.EqualTo(room));
+        this._world.Clock.Advance(1);
+        Assert.That(() => this[0].DuelRoom, Is.Null.After(2000, 5));
+    }
+
+    /// <summary>Whoever goes away loses.</summary>
+    /// <param name="how">How the player goes.</param>
+    [TestCase("stop")]
+    [TestCase("warp")]
+    [TestCase("disconnect")]
+    [TestCase("selection")]
+    public async Task GoAwayAsync(string how)
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        var character = this[0].SelectedCharacter!;
+        await (how switch
+        {
+            "stop" => this._actions.HandleStopDuelRequestAsync(this[0]),
+            "warp" => this.WarpAwayAsync(this[0]),
+            "disconnect" => this[0].DisconnectAsync(),
+            _ => this[0].RemoveFromGameAsync(),
+        }).ConfigureAwait(false);
+        Assert.That(() => room.State, Is.EqualTo(DuelState.DuelFinished).After(2000, 5));
+        await this.AssertViewsAsync(1, "duel B beats A").ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[1].DuelRoom is null).ConfigureAwait(false);
+        await this.AssertExitAsync(1).ConfigureAwait(false);
+        Assert.That(this[0].DuelRoom, Is.Null.After(2000, 5));
+        if (how is "disconnect" or "selection")
+        {
+            Assert.That((character.CurrentMap, character.PositionX, character.PositionY), Is.EqualTo((this._world.FirstMap.Definition, (byte)20, (byte)20)));
+        }
+        else if (how is "warp")
+        {
+            Assert.That(this[0].Position, Is.EqualTo(new Point(30, 30)));
+        }
+    }
+
+    /// <summary>Before the fight nobody wins.</summary>
+    /// <param name="isAccepted">Whether the duel was accepted already.</param>
+    [Test]
+    public async Task CancelAsync([Values] bool isAccepted)
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        if (isAccepted)
+        {
+            await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        }
+
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this[0].DisconnectAsync().ConfigureAwait(false);
+        Assert.That(room.State, Is.EqualTo(DuelState.DuelCancelled));
+        Assert.That(() => this[1].DuelRoom, Is.Null.After(2000, 5));
+        await this.AssertViewsAsync(1, isAccepted ? "duel ended" : "duel Refused A").ConfigureAwait(false);
+        Assert.That(() => this._world.DuelRoomManager.Rooms, Is.All.Null.After(2000, 5));
+    }
+
+    /// <summary>Others can watch, if there is room for them.</summary>
+    [Test]
+    public async Task SpectatorsAsync()
+    {
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+        Assert.That(this[2].DuelRoom, Is.Null);
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 1).ConfigureAwait(false);
+        Assert.That(this[2].DuelRoom, Is.Null);
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+        await this[2].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((this[2].DuelRoom, this[2].Position, room.Spectators.Single()), Is.EqualTo((room, new Point(104, 100), this[2])));
+        await this.AssertViewsAsync(2, "duel room 0", "duel 0:0", "duel spectators C").ConfigureAwait(false);
+        await this.AssertViewsAsync(0, "duel +C", "duel spectators C").ConfigureAwait(false);
+        Assert.That(this[2].GetDuelOpponent(), Is.Null);
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[3], 0).ConfigureAwait(false);
+        await this.AssertViewsAsync(3, "This duel already has the most spectators possible.").ConfigureAwait(false);
+        await this._actions.HandleStopDuelRequestAsync(this[2]).ConfigureAwait(false);
+        Assert.That(room.State, Is.EqualTo(DuelState.DuelStarted));
+
+        await this._actions.HandleDuelChannelQuitRequestAsync(this[0]).ConfigureAwait(false);
+        await this._actions.HandleDuelChannelQuitRequestAsync(this[2]).ConfigureAwait(false);
+        await this.AssertExitAsync(2).ConfigureAwait(false);
+        Assert.That((this[2].DuelRoom, room.Spectators.Count, room.State), Is.EqualTo(((DuelRoom?)null, 0, DuelState.DuelStarted)));
+        await this.AssertViewsAsync(2, "duel ended").ConfigureAwait(false);
+        await this.AssertViewsAsync(0, "duel -C", "duel spectators ").ConfigureAwait(false);
+
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[3], 0).ConfigureAwait(false);
+        await this[3].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await this._actions.HandleStopDuelRequestAsync(this[0]).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[3].DuelRoom is null).ConfigureAwait(false);
+        await this.AssertExitAsync(3).ConfigureAwait(false);
+        await this.AssertViewsAsync(3, "duel room 0", "duel 0:0", "duel spectators D", "duel B beats A", "duel ended").ConfigureAwait(false);
+    }
+
+    /// <summary>A spectator who goes away doesn't end the duel.</summary>
+    /// <param name="isDisconnected">Whether the spectator disconnects.</param>
+    [Test]
+    public async Task SpectatorGoesAwayAsync([Values] bool isDisconnected)
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+        await this[2].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await (isDisconnected ? this[2].DisconnectAsync() : this.WarpAwayAsync(this[2])).ConfigureAwait(false);
+        Assert.That(() => room.Spectators, Is.Empty.After(2000, 5));
+        Assert.That((this[2].DuelRoom, room.State), Is.EqualTo(((DuelRoom?)null, DuelState.DuelStarted)));
+    }
+
+    /// <summary>The damage between the two is smaller, and nobody has a right of self-defense.</summary>
+    [Test]
+    public async Task DamageAsync()
+    {
+        foreach (var (attribute, value) in new[] { (Stats.MinimumPhysBaseDmg, 20f), (Stats.MaximumPhysBaseDmg, 20f), (Stats.AttackRatePvp, 1000f), (Stats.AttackDamageIncrease, 1f), (Stats.DamageReceiveDecrement, 1f) })
+        {
+            this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(value, ModelBuilder.Stored(attribute)) { Id = Guid.NewGuid() });
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            var character = this[i].SelectedCharacter!;
+            await this[i].DisposeAsync().ConfigureAwait(false);
+            this._all[i] = await this._world.EnterAsync(character).ConfigureAwait(false);
+        }
+
+        var before = await this[0].AttackAsync(this[1]).ConfigureAwait(false);
+        this._world.Clock.Advance(61_000);
+        this[1].Heal(100);
+        await this.FightAsync().ConfigureAwait(false);
+        var hit = await this[0].AttackAsync(this[1]).ConfigureAwait(false);
+        Assert.That(hit!.Value.Hit.HealthDamage, Is.EqualTo(before!.Value.Hit.HealthDamage * 6 / 10).And.GreaterThan(0));
+        Assert.That(this._world.SelfDefense.CanArrangeDuel(this[0], this[1]), Is.True);
+    }
+
+    /// <summary>Many who ask, answer, stop and leave at the same time never leave a room or a player behind.</summary>
+    /// <param name="seed">The seed.</param>
+    [Test]
+    public async Task ManyAtOnceAsync([Range(1, 10)] int seed)
+    {
+        this._settings.EntranceFee = 1;
+        var random = new Random(seed);
+        var seeds = this._all.Select(_ => random.Next()).ToArray();
+        await Task.WhenAll(this._all.Select((x, i) => Task.Run(() => this.ActAsync(x.Player, new Random(seeds[i]))))).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+        foreach (var (player, _) in this._all)
+        {
+            await this._actions.HandleStopDuelRequestAsync(player).ConfigureAwait(false);
+            await this._actions.HandleDuelChannelQuitRequestAsync(player).ConfigureAwait(false);
+        }
+
+        await this.AdvanceUntilAsync(() => this._all.All(x => x.Player.DuelRoom is null)).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this._world.DuelRoomManager.Rooms.All(x => x is null)).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        foreach (var (player, _) in this._all)
+        {
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            Assert.That(player.CurrentMap, Is.EqualTo(this._world.FirstMap));
+        }
+    }
+
+    /// <summary>If the duel ends while somebody is on the way to it, nobody stays in the area.</summary>
+    /// <param name="isSpectator">Whether it's a spectator.</param>
+    [Test]
+    public async Task EndsOnTheWayAsync([Values] bool isSpectator)
+    {
+        var going = isSpectator ? 2 : 0;
+        if (isSpectator)
+        {
+            await this.FightAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        }
+
+        // The map comes late.
+        var map = new TaskCompletionSource();
+        this._world.BeforeMap = () => new(map.Task);
+        var joining = isSpectator ? this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0) : this._actions.HandleDuelResponseAsync(this[1], this[0], true);
+        await Task.Delay(50).ConfigureAwait(false);
+        this._world.BeforeMap = null;
+        await this._actions.HandleStopDuelRequestAsync(this[1]).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[going].DuelRoom is null).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        map.SetResult();
+        await joining.ConfigureAwait(false);
+        await this.AssertExitAsync(going).ConfigureAwait(false);
+    }
+
+    private Player this[int index] => this._all[index].Player;
+
+    private static HitResult Hit(uint damage) => new(new HitInfo(damage, 0, default));
+
+    private async Task ActAsync(Player player, Random random)
+    {
+        for (var i = 0; i < 15; i++)
+        {
+            var other = this[random.Next(5)];
+            switch (random.Next(8))
+            {
+                case < 3:
+                    await this._actions.HandleDuelRequestAsync(player, other).ConfigureAwait(false);
+                    break;
+                case < 5:
+                    if (player.DuelRoom is { } room)
+                    {
+                        await this._actions.HandleDuelResponseAsync(player, room.Requester, true).ConfigureAwait(false);
+                    }
+
+                    break;
+                case 5:
+                    await this._actions.HandleStopDuelRequestAsync(player).ConfigureAwait(false);
+                    break;
+                case 6:
+                    await this._actions.HandleDuelChannelJoinRequestAsync(player, (byte)random.Next(2)).ConfigureAwait(false);
+                    break;
+                default:
+                    this._world.Clock.Advance(3000);
+                    break;
+            }
+
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask WarpAwayAsync(Player player)
+    {
+        await player.WarpToAsync(PlayerWorld.Gate(this._world.FirstMap, 30, 30, 30, 30)).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Lets the first two players fight.</summary>
+    private async Task<DuelRoom> FightAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await this.ArriveAsync(0).ConfigureAwait(false);
+        await this.ArriveAsync(1).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => room.State == DuelState.DuelStarted).ConfigureAwait(false);
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        return room;
+    }
+
+    private async Task KillAsync(int killer, int killed)
+    {
+        var room = this[killer].DuelRoom!;
+        var points = room.Score.Requester + room.Score.Opponent;
+        await this[killed].TakeHitAsync(Hit(500), this[killer]).ConfigureAwait(false);
+        Assert.That(() => room.Score.Requester + room.Score.Opponent, Is.EqualTo(points + 1).After(2000, 5));
+        if (room.State == DuelState.DuelStarted)
+        {
+            await this.AdvanceUntilAsync(() => this[killed].IsAlive && this[killed].CurrentMap is not null).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Waits until a player goes to the area, and answers for the client.</summary>
+    private async Task ArriveAsync(int index)
+    {
+        for (var i = 0; i < 200 && this[index].CurrentMap != this._world.SecondMap; i++)
+        {
+            await Task.Delay(5).ConfigureAwait(false);
+            await this[index].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(this[index].CurrentMap, Is.EqualTo(this._world.SecondMap));
+    }
+
+    private async Task AdvanceAsync()
+    {
+        Assert.That(() => this._world.Clock.RunningDelays, Is.GreaterThan(0).After(2000, 5));
+        this._world.Clock.Advance(1000);
+        await Task.Delay(30).ConfigureAwait(false);
+    }
+
+    private async Task AdvanceUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+        {
+            this._world.Clock.Advance(1000);
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        Assert.That(condition(), Is.True);
+    }
+
+    private async Task AssertExitAsync(int index)
+    {
+        Assert.That(() => this[index].Position, Is.EqualTo(new Point(20, 20)).After(2000, 5));
+        await Task.Delay(20).ConfigureAwait(false);
+        await this[index].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(this[index].CurrentMap, Is.EqualTo(this._world.FirstMap));
+    }
+
+    private async Task TakeViewsAsync()
+    {
+        await Task.Delay(50).ConfigureAwait(false);
+        this._all.ForEach(x => x.Views.TakeLog());
+    }
+
+    /// <summary>Compares what is shown about duels since the last time.</summary>
+    private async Task AssertViewsAsync(int index, params string[] expected)
+    {
+        await Task.Delay(50).ConfigureAwait(false);
+        var log = this._all[index].Views.TakeLog();
+        Assert.That(log.Where(x => x.StartsWith("duel", StringComparison.Ordinal) || expected.Any(text => x.Contains(text, StringComparison.Ordinal))).Select(x => expected.FirstOrDefault(text => x.Contains(text, StringComparison.Ordinal)) ?? x), Is.EqualTo(expected));
+    }
+}

@@ -12,6 +12,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Party;
+using HNMO.GameLogic.Views.Duel;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
@@ -23,7 +24,9 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     IShowHitPlugIn, IObjectGotKilledPlugIn, IRespawnAfterDeathPlugIn, IUpdateStatsPlugIn, IShowEffectPlugIn, IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn,
     IItemDurabilityChangedPlugIn, IAddExperiencePlugIn, IUpdateLevelPlugIn, IUpdateCharacterHeroStatePlugIn,
     IUpdatePartyListPlugIn, IPartyMemberRemovedPlugIn, IPartyHealthViewPlugIn, IShowPartyRequestPlugIn,
-    IShowTradeRequestPlugIn, IShowTradeRequestAnswerPlugIn, IChangeTradeButtonStatePlugIn, ISetTradeMoneyPlugIn, IRequestedTradeMoneyHasBeenSetPlugIn, ITradeFinishedPlugIn
+    IShowTradeRequestPlugIn, IShowTradeRequestAnswerPlugIn, IChangeTradeButtonStatePlugIn, ISetTradeMoneyPlugIn, IRequestedTradeMoneyHasBeenSetPlugIn, ITradeFinishedPlugIn,
+    IShowDuelRequestPlugIn, IShowDuelRequestResultPlugIn, IInitializeDuelPlugIn, IShowDuelScoreUpdatePlugIn, IDuelHealthUpdatePlugIn, IDuelFinishedPlugIn, IDuelEndedPlugIn,
+    IDuelSpectatorAddedPlugIn, IDuelSpectatorRemovedPlugIn, IDuelSpectatorListUpdatePlugIn
 {
     private readonly ConcurrentQueue<string> _log = new();
 
@@ -44,6 +47,9 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
 
     /// <summary>Gets or sets a value indicating whether the client shows old values of the party.</summary>
     public bool IsPartyHealthOutdated { get; set; }
+
+    /// <summary>Gets the number of times when the health of a duel was shown.</summary>
+    public int DuelHealthUpdates { get; private set; }
 
     /// <summary>Gets or sets what the client waits for before it takes the health of the party.</summary>
     public Task PartyHealthAnswer { get; set; } = Task.CompletedTask;
@@ -203,6 +209,46 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     private ValueTask Write(string entry)
     {
         this._log.Enqueue(entry);
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask ShowDuelRequestAsync(Player requester) => this.LogDuel($"with {requester.Name}?");
+
+    /// <inheritdoc />
+    public ValueTask ShowDuelRequestResultAsync(DuelStartResult result, Player opponent) => this.LogDuel($"{result} {opponent.Name}");
+
+    /// <inheritdoc />
+    public ValueTask InitializeDuelAsync(DuelRoom duelRoom) => this.LogDuel($"room {duelRoom.Index}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateScoreAsync(DuelRoom duelRoom) => this.LogDuel($"{duelRoom.Score.Requester}:{duelRoom.Score.Opponent}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateHealthAsync(DuelRoom duelRoom)
+    {
+        this.DuelHealthUpdates++;
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask DuelFinishedAsync(Player winner, Player loser) => this.LogDuel($"{winner.Name} beats {loser.Name}");
+
+    /// <inheritdoc />
+    public ValueTask DuelEndedAsync() => this.LogDuel("ended");
+
+    /// <inheritdoc />
+    public ValueTask SpectatorAddedAsync(Player spectator) => this.LogDuel($"+{spectator.Name}");
+
+    /// <inheritdoc />
+    public ValueTask SpectatorRemovedAsync(Player spectator) => this.LogDuel($"-{spectator.Name}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateSpectatorListAsync(IList<Player> spectators) => this.LogDuel($"spectators {string.Join(' ', spectators.Select(x => x.Name))}");
+
+    private ValueTask LogDuel(string text)
+    {
+        this._log.Enqueue($"duel {text}");
         return default;
     }
 

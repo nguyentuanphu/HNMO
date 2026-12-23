@@ -25,6 +25,7 @@ internal class PlugInPointIdTests
         [typeof(IPartyRequestingPlugIn)] = "5B9E2C81-4A37-4F60-9D12-8C3E7A1B6F24",
         [typeof(IMonsterItemDropPlugIn)] = "2E90D8A9-96BD-41FF-82B9-7A9D97CE817E",
         [typeof(IMonsterMoneyDroppedPlugIn)] = "6F2B8C1D-5E4A-4F9B-A3D7-0C1E2B3A4D5F",
+        [typeof(IPlayerSpawnGateSelectionPlugIn)] = "9E5A0B4C-6D71-4E28-9F2A-1D3B7C8E0A56",
         [typeof(IPeriodicTaskPlugIn)] = "A890CEB1-6EA7-49A1-8099-6FF52D33DC64",
         [typeof(IObjectAddedToMapPlugIn)] = "8EE3E80E-C8FD-4857-B8C6-C7CFFC8DA702",
         [typeof(IObjectRemovedFromMapPlugIn)] = "400CF19E-8EC2-49F0-80A1-F6E89ADD26DC",

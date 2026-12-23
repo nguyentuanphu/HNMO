@@ -47,6 +47,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     private volatile GameMap? _currentMap;
     private volatile Party? _party;
     private Destination? _destination;
+    private volatile DuelRoom? _duelRoom;
+    private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
     private int _isDisconnected;
     private Point _position;
@@ -124,14 +126,20 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <inheritdoc />
     public int TradingMoney { get; private set; }
 
+    /// <summary>Gets the room in which the player fights or watches a duel, also while it's only a question.</summary>
+    public DuelRoom? DuelRoom => this._duelRoom;
+
     /// <summary>Gets the party.</summary>
     public Party? Party => this._party;
 
     /// <summary>Gets or sets who has asked last whether the player joins a party, until there is an answer.</summary>
     public Player? LastPartyRequester { get; set; }
 
-    /// <summary>Gets the name of the character. Without a character it's empty.</summary>
-    public string Name => this.SelectedCharacter?.Name ?? string.Empty;
+    /// <summary>
+    /// Gets the name of the character. After it has left the game it stays, because others may still be told who has left. Before the
+    /// first character it's empty.
+    /// </summary>
+    public string Name => this.SelectedCharacter?.Name ?? this._lastName;
 
     /// <inheritdoc />
     bool IPartyMember.IsConnected => true;
@@ -404,7 +412,12 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         Loaded? loaded;
         TaskCompletionSource left;
         Func<ValueTask> leaving;
-        var returnPlace = this.LastDeath is null ? null : await this.SelectReturnPlaceAsync().ConfigureAwait(false);
+
+        // Unconfirmed: whoever leaves the game in a duel is stored at its exit, because nobody can come back to it.
+        var duel = this._duelRoom is { State: not DuelState.DuelRequested, Exit: { } exit } room && room.Area.FirstPlayerGate?.Map is { } duelMap && this.IsOnTheWayTo(duelMap)
+            ? await this.SelectPlaceAsync(exit).ConfigureAwait(false)
+            : null;
+        var returnPlace = duel ?? (this.LastDeath is null ? null : await this.SelectReturnPlaceAsync().ConfigureAwait(false));
         lock (this._lock)
         {
             loaded = this._loaded is { IsLeaving: false } current ? current : null;
@@ -421,7 +434,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
                 this._destination = null;
 
                 // Whoever leaves while dead is stored where it would have returned.
-                if (loaded.Fight.LastDeath is not null && returnPlace is { } place)
+                if ((duel is not null || loaded.Fight.LastDeath is not null) && returnPlace is { } place)
                 {
                     this._place = place.Map.Definition;
                     this.Position = place.Position;
@@ -442,6 +455,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         {
             await this.RunLoggedAsync(leaving).ConfigureAwait(false);
             await this.CancelTradeAsync().ConfigureAwait(false);
+            this._duelRoom?.Leave(this);
             this.GameContext.PartyManager.OnMemberLeft(this, loaded.Character.Id, Volatile.Read(ref this._isDisconnected) != 0);
             await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.CloseCharacterAsync(loaded))).ConfigureAwait(false);
         }
@@ -529,6 +543,10 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <param name="value">The amount. A negative one is added; unconfirmed: without looking at the maximum.</param>
     /// <returns><c>false</c> if the character doesn't have it.</returns>
     public bool TryRemoveMoney(int value) => this.TryChangeMoney(-(long)value, int.MaxValue);
+
+    /// <summary>Gets the player with whom this one is just fighting a duel.</summary>
+    /// <returns>The other player, or <c>null</c>.</returns>
+    public Player? GetDuelOpponent() => this._duelRoom is { State: DuelState.DuelStarted } room ? room.GetOpponent(this) : null;
 
     /// <inheritdoc />
     public ValueTask WalkToAsync(Point target, ReadOnlyMemory<WalkingStep> steps) => this._movement.WalkToAsync(target, steps);
@@ -631,7 +649,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
         lock (storage)
         {
-            if (this.Inventory?.ItemStorage != storage || new TradeOffer(storage.Money, this.TradingMoney).Change(amount, this.MaximumMoney) is not { } offer)
+            // After the exchange there is no backup any more, and nothing would give the money back.
+            if (this.BackupInventory is null || this.Inventory?.ItemStorage != storage || new TradeOffer(storage.Money, this.TradingMoney).Change(amount, this.MaximumMoney) is not { } offer)
             {
                 return false;
             }
@@ -703,6 +722,51 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
         await this.PlayerState.TryAdvanceFromAsync(TradeStates, GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
     });
+
+    /// <summary>Enters the room of a duel. Only the room calls it.</summary>
+    /// <param name="room">The room.</param>
+    /// <returns><c>false</c> without a character in the world, or if there is a room already.</returns>
+    internal bool TryEnterDuel(DuelRoom room)
+    {
+        lock (this._lock)
+        {
+            if (this._duelRoom is not null || this._loaded is not { IsLeaving: false })
+            {
+                return false;
+            }
+
+            this._duelRoom = room;
+            return true;
+        }
+    }
+
+    /// <summary>Leaves the room of a duel. Only the room calls it.</summary>
+    /// <param name="room">The room.</param>
+    /// <returns><c>false</c> if the player isn't in it.</returns>
+    internal bool LeaveDuel(DuelRoom room)
+    {
+        lock (this._lock)
+        {
+            if (this._duelRoom != room)
+            {
+                return false;
+            }
+
+            this._duelRoom = null;
+            return true;
+        }
+    }
+
+    /// <summary>Determines whether the player is on a map or goes there.</summary>
+    /// <param name="map">The map.</param>
+    /// <returns><c>true</c> if so.</returns>
+    internal bool IsOnTheWayTo(GameMapDefinition map)
+    {
+        lock (this._lock)
+        {
+            return (this._destination?.Map ?? this._currentMap)?.Definition == map;
+        }
+    }
 
     /// <summary>Joins a party. Only the party calls it.</summary>
     /// <param name="party">The party.</param>
@@ -867,7 +931,14 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
     private async ValueTask ReturnAsync(Loaded loaded, DeathInformation death)
     {
-        if (await this.SelectReturnPlaceAsync().ConfigureAwait(false) is not { } selected)
+        var args = new SpawnGateSelectionArgs();
+        if (this.GameContext.PlugInManager.GetPlugInPoint<IPlayerSpawnGateSelectionPlugIn>() is { } selection)
+        {
+            await this.RunLoggedAsync(() => selection.SelectSpawnGateAsync(this, args)).ConfigureAwait(false);
+        }
+
+        var own = args.Gate is { } gate ? await this.SelectPlaceAsync(gate).ConfigureAwait(false) : null;
+        if ((own ?? await this.SelectReturnPlaceAsync().ConfigureAwait(false)) is not { } selected)
         {
             return;
         }
@@ -893,6 +964,18 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         destination.IsAnnounced = true;
         await this.InvokeViewPlugInAsync<IRespawnAfterDeathPlugIn>(x => x.RespawnAsync()).ConfigureAwait(false);
         await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Selects a free place of a gate.</summary>
+    private async ValueTask<(GameMap Map, Point Position)?> SelectPlaceAsync(ExitGate gate)
+    {
+        GameMap? map = null;
+        if (gate.Map is { } definition)
+        {
+            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
+        }
+
+        return map?.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position ? (map, position) : null;
     }
 
     /// <summary>Selects where the dead come back.</summary>
@@ -983,6 +1066,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
                 return;
             }
 
+            this._lastName = this.Name;
             this._loaded = null;
             this._place = null;
             this._destination = null;
@@ -991,6 +1075,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this.LastPartyRequester = null;
             this.TradeSession = null;
             this.TradingMoney = 0;
+            this._duelRoom = null;
         }
 
         lock (loaded.Inventory.ItemStorage)
