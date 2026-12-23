@@ -14,6 +14,8 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.Trades;
+using HNMO.GameLogic.Views.Trade;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -642,11 +644,47 @@ internal class DuelTests
         Assert.That((room.State, bag.Money, this[1].Money), Is.EqualTo((DuelState.DuelCancelled, 500 - Fee, 500 - Fee)));
     }
 
-    /// <summary>In a duel nobody can form a party, neither with each other nor with others.</summary>
+    /// <summary>If the trade of a player is just being saved, the duel doesn't wait for it forever.</summary>
     [Test]
-    public async Task NoPartyAsync()
+    public async Task TradeIsSavedOnTheWayAsync()
     {
-        await this.FightAsync().ConfigureAwait(false);
+        var saver = new WaitingSaver();
+        this._world.TradeSaver = saver;
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var (room, gate) = (this[0].DuelRoom!, new TaskCompletionSource());
+        this._world.BeforeMap = () => new(gate.Task);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await new TradeRequestAction().RequestTradeAsync(this[3], this[0]).ConfigureAwait(false);
+        await new TradeAcceptAction().HandleTradeAcceptAsync(this[0], true).ConfigureAwait(false);
+        await new TradeButtonAction().TradeButtonChangedAsync(this[0], TradeButtonState.Checked).ConfigureAwait(false);
+        var trading = Task.Run(() => new TradeButtonAction().TradeButtonChangedAsync(this[3], TradeButtonState.Checked).AsTask());
+        await saver.Saving.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        this._world.BeforeMap = null;
+        gate.SetResult();
+        await this.AdvanceUntilAsync(() => room.State != DuelState.DuelAccepted).ConfigureAwait(false);
+        Assert.That((room.State, this[0].Money, this[1].Money), Is.EqualTo((DuelState.DuelStartFailed, 500, 500)));
+        saver.Answer.SetResult(TradeSaveResult.Saved);
+        await trading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await this.AssertExitAsync(1).ConfigureAwait(false);
+    }
+
+    /// <summary>In a duel nobody can form a party, neither with each other nor with others.</summary>
+    /// <param name="hasBegun">Whether the fight has begun, or the players are still on the way.</param>
+    [Test]
+    public async Task NoPartyAsync([Values] bool hasBegun)
+    {
+        if (hasBegun)
+        {
+            await this.FightAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+            await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+            await this.ArriveAsync(0).ConfigureAwait(false);
+            await this.ArriveAsync(1).ConfigureAwait(false);
+        }
+
         foreach (var (from, to) in new[] { (0, 1), (0, 3), (3, 0) })
         {
             await new PartyRequestAction().HandlePartyRequestAsync(this[from], this[to]).ConfigureAwait(false);
