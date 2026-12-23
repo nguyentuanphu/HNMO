@@ -238,6 +238,8 @@ private:
     // Deferred theme switch applied in Update() outside RmlUi event dispatch.
     std::string m_pendingThemeName;
     uint64_t m_pendingThemeGeneration = 0;
+    // The realm session for which a start on Season 9 has already tried to load the season's interface.
+    uint64_t m_seasonNineThemeTriedGeneration = UINT64_MAX;
 
     struct LauncherInfoFetchState;
     struct LauncherInfoWorker

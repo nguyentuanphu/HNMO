@@ -176,5 +176,19 @@ body {
 	color: token(accent-gold);
 }
 
+/* Above the box: below it is the place of .trust-warning. */
+.developer-credit {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: -18dp;
+	text-align: center;
+	font-size: 10dp;
+	font-effect: shadow(0dp 1dp #000000);
+	color: token(text-muted);
+	font-family: "token(font-body)";
+	white-space: nowrap;
+}
+
 .btn-ok { click-sound: confirm; }
 .btn-cancel { click-sound: cancel; }

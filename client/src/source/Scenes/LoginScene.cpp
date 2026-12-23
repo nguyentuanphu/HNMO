@@ -507,16 +507,8 @@ void CreateLogInScene()
                     if (discovery.ok)
                     {
                         auto& mutableCache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-                        mutableCache.SetDiscovery(discovery);
-                        if (!GameLogic::SeasonNine::FindRealmOfConnectPort(discovery, static_cast<uint16_t>(g_ServerPort)))
-                        {
-                            if (const auto preferred = GameLogic::SeasonNine::PreferredDesktopRealm(discovery))
-                            {
-                                g_ServerPort = discovery.For(*preferred).port;
-                                mutableCache.SwitchRealm(*preferred, g_ServerPort);
-                                mutableCache.SetDiscovery(discovery);
-                            }
-                        }
+                        g_ServerPort = GameLogic::SeasonNine::ActivateRealmOfConnectPort(
+                            discovery, static_cast<uint16_t>(g_ServerPort));
                         if (GameLogic::SeasonNine::CanDialRealm(discovery, mutableCache.ActiveRealm()))
                         {
                             (void)GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, mutableCache.ActiveRealm());
