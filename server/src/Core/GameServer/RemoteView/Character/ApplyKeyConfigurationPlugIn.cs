@@ -11,7 +11,7 @@ using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Gives the client its keys back which it saved.</summary>
 /// <param name="player">The player.</param>
-/// <remarks>Unconfirmed: a character which has none yet gets no packet.</remarks>
+/// <remarks>A character which has none yet gets no packet.</remarks>
 [PlugIn]
 [Guid("6DFF0BF8-2E35-4C1D-9778-3406FCFB4716")]
 public class ApplyKeyConfigurationPlugIn(RemotePlayer player) : IApplyKeyConfigurationPlugIn

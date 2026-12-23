@@ -130,6 +130,7 @@ internal class WorldViewTests : ViewTestBase
             this.Player.ClientVersion = version;
             var packets = await this.ShowAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(other, MoveType.Teleport)).ConfigureAwait(false);
             Assert.That(packets.Select(RecordingViews.Read), Is.EqualTo((string[])["12", "skill 15 True True"]));
+            Assert.That(packets[0][version == Extended ? 4 : 5] & 0x80, Is.Zero, "It hasn't just come to the map.");
             packets = await this.ShowAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(this.Npc<Monster>(5, 0x0102, new(9, 10)), MoveType.Teleport)).ConfigureAwait(false);
             Assert.That(packets.Select(RecordingViews.Read), Is.EqualTo((string[])["13", "skill 15 True True"]));
             Assert.That(packets[0][5..7], Is.EqualTo(Hex("01 02")), "It hasn't just come to the map.");
@@ -183,10 +184,28 @@ internal class WorldViewTests : ViewTestBase
         }
     }
 
+    /// <summary>Extended clients get the place to which the player walks.</summary>
+    [Test]
+    public async Task MapChangeWhileWalkingAsync()
+    {
+        await this.EnterAsync(Extended).ConfigureAwait(false);
+        Assert.That(((ObjectMovedPlugInBase)this.Player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!).SendWalkDirections, Is.False);
+        await this.Player.WalkToAsync(new(102, 110), new WalkingStep[] { new(new(100, 110), new(101, 110), Direction.SouthEast), new(new(101, 110), new(102, 110), Direction.SouthEast) }).ConfigureAwait(false);
+        Assert.That(this.Player.WalkTarget, Is.EqualTo(new Point(102, 110)));
+        this.Connection.TakePackets();
+        HNMO.Network.Packets.ServerToClient.ObjectWalkedExtendedRef walk = await this.ShowOneAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(this.Player, MoveType.Walk)).ConfigureAwait(false);
+        Assert.That((walk.TargetX, walk.TargetY, walk.StepCount), Is.EqualTo((102, 110, 0)), "The steps are only sent if that is wanted.");
+        var packet = await this.ShowOneAsync<IMapChangePlugIn>(x => x.MapChangeFailedAsync()).ConfigureAwait(false);
+        Assert.That(packet[7..9], Is.EqualTo(new byte[] { 102, 110 }));
+    }
+
     /// <summary>Without a character there is no map.</summary>
     [Test]
     public async Task PlaceWithoutCharacterAsync()
     {
+        this.Player.ClientVersion = Extended;
+        Assert.That(await this.ShowAsync<IMapChangePlugIn>(x => x.MapChangeFailedAsync()).ConfigureAwait(false), Is.Empty);
+        this.Player.ClientVersion = SeasonSix;
         Assert.That((await this.ShowOneAsync<ITeleportPlugIn>(x => x.ShowTeleportedAsync()).ConfigureAwait(false))[5..7], Is.EqualTo(Hex("00 00")));
         Assert.That(await this.ShowAsync<IRespawnAfterDeathPlugIn>(x => x.RespawnAsync()).ConfigureAwait(false), Is.Empty);
     }
@@ -416,6 +435,45 @@ internal class WorldViewTests : ViewTestBase
 
         Assert.That((await this.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync([summon], false)).ConfigureAwait(false)).Single()[5..7], Is.EqualTo(Hex("01 02")));
         Assert.That(await this.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync([])).ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>Old clients know four effects by marks. An effect without a positive number is never shown.</summary>
+    /// <param name="episode">The episode.</param>
+    /// <param name="number">The number of the effect.</param>
+    [Test]
+    public async Task EffectMarksAsync([Values(75, 97)] int episode, [Values(0, 1, 2, 3, 0x37, 0x38)] int number)
+    {
+        var other = await this.ShownOtherAsync("Other").ConfigureAwait(false);
+        var npc = this.Npc<Monster>(150, 0x0101, new(1, 2));
+        var summoned = this.Npc<Monster>(150, 0x0102, new(100, 110), other);
+        foreach (var target in new IAttackable[] { other, npc, summoned })
+        {
+            await AddEffectAsync(target, (short)number).ConfigureAwait(false);
+        }
+
+        this.Player.ClientVersion = new(0, (byte)episode, ClientLanguage.English);
+        var players = await this.ShowOneAsync<INewPlayersInScopePlugIn>(x => x.NewPlayersInScopeAsync([other])).ConfigureAwait(false);
+        var npcs = await this.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync([npc, summoned])).ConfigureAwait(false);
+        (bool, bool, bool, bool)[] marks;
+        if (episode == 75)
+        {
+            var x = ((HNMO.Network.Packets.ServerToClient.AddCharactersToScope075Ref)players)[0];
+            var y = ((HNMO.Network.Packets.ServerToClient.AddNpcsToScope075Ref)npcs[0])[0];
+            var z = ((HNMO.Network.Packets.ServerToClient.AddSummonedMonstersToScope075Ref)npcs[1])[0];
+            marks = [(x.IsDamageBuffed, x.IsDefenseBuffed, x.IsPoisoned, x.IsIced), (y.IsDamageBuffed, y.IsDefenseBuffed, y.IsPoisoned, y.IsIced), (z.IsDamageBuffed, z.IsDefenseBuffed, z.IsPoisoned, z.IsIced)];
+        }
+        else
+        {
+            var x = ((HNMO.Network.Packets.ServerToClient.AddCharactersToScope095Ref)players)[0];
+            var y = ((HNMO.Network.Packets.ServerToClient.AddNpcsToScope095Ref)npcs[0])[0];
+            var z = ((HNMO.Network.Packets.ServerToClient.AddSummonedMonstersToScope095Ref)npcs[1])[0];
+            marks = [(x.IsDamageBuffed, x.IsDefenseBuffed, x.IsPoisoned, x.IsIced), (y.IsDamageBuffed, y.IsDefenseBuffed, y.IsPoisoned, y.IsIced), (z.IsDamageBuffed, z.IsDefenseBuffed, z.IsPoisoned, z.IsIced)];
+        }
+
+        Assert.That(marks, Is.All.EqualTo((number == 1, number == 2, number == 0x37, number == 0x38)));
+        this.Player.ClientVersion = SeasonSix;
+        players = await this.ShowOneAsync<INewPlayersInScopePlugIn>(x => x.NewPlayersInScopeAsync([other])).ConfigureAwait(false);
+        Assert.That(players[^1], Is.EqualTo(number > 0 ? number : 0), "The last number, or that there is none.");
     }
 
     /// <summary>The packet with summoned monsters has place for five effects of each one, and is always as long as that.</summary>

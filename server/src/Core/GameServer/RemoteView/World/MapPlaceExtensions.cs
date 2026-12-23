@@ -29,13 +29,19 @@ internal static class MapPlaceExtensions
     public static ValueTask SendPlaceAsync(this RemotePlayer player, bool isMapChange)
         => player.Connection.SendMapChangedAsync((ushort)player.GetMapNumber(), player.Position.X, player.Position.Y, player.Rotation.ToPacketByte(), isMapChange);
 
-    /// <summary>Sends the place with the variant of the map.</summary>
+    /// <summary>Sends the place with the variant of the map: where a walk ends, if the player walks. Without a map nothing is sent.</summary>
     /// <param name="player">The player.</param>
     /// <param name="isMapChange">Whether the client has to load a map.</param>
     /// <returns>The task.</returns>
     public static ValueTask SendPlaceExtendedAsync(this RemotePlayer player, bool isMapChange)
     {
-        var variant = player.SelectedCharacter?.CurrentMap?.Discriminator is >= 0 and <= byte.MaxValue and var discriminator ? (byte)discriminator : (byte)0;
-        return player.Connection.SendClearedMapChangedExtendedAsync((ushort)player.GetMapNumber(), player.Position.X, player.Position.Y, player.Rotation.ToPacketByte(), variant, isMapChange);
+        if (player.SelectedCharacter?.CurrentMap is not { } map)
+        {
+            return default;
+        }
+
+        var place = player.GetTarget();
+        var variant = map.Discriminator is >= 0 and <= byte.MaxValue ? (byte)map.Discriminator : (byte)0;
+        return player.Connection.SendClearedMapChangedExtendedAsync((ushort)map.Number, place.X, place.Y, player.Rotation.ToPacketByte(), variant, isMapChange);
     }
 }
