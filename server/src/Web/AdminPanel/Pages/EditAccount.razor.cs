@@ -20,6 +20,7 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Form;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The edit page for account data.
@@ -28,8 +29,29 @@ using Microsoft.AspNetCore.Components;
 [Authorize(Policy = AdminPolicies.Operator)]
 public partial class EditAccount : EditBase
 {
+    /// <summary>
+    /// The values which belong to all seasons. Each sign-in to another season than 6.3 copies them from the shared
+    /// account, so its panel changes them only there (<see cref="Components.SharedAccountCard"/>).
+    /// </summary>
+    private static readonly IReadOnlyCollection<string> SharedProperties =
+    [
+        nameof(Account.LoginName),
+        nameof(Account.PasswordHash),
+        nameof(Account.SecurityCode),
+        nameof(Account.EMail),
+        nameof(Account.State),
+        nameof(Account.LanguageIsoCode),
+        nameof(Account.ChatBanUntil),
+        nameof(Account.WCoinC),
+        nameof(Account.WCoinP),
+        nameof(Account.GoblinPoints),
+    ];
+
     private Account? _account;
     private AccountSnapshot? _snapshot;
+    private SharedAccount? _sharedAccount;
+    private bool _sharedAccountFailed;
+    private bool _notInSeason;
 
     /// <summary>
     /// Gets or sets the identifier of the account which should be edited.
@@ -53,6 +75,9 @@ public partial class EditAccount : EditBase
     protected override IDataSource EditDataSource => this.AccountData;
 
     /// <inheritdoc />
+    protected override bool ShowsMissingOwner => this.SeparateSource is not null;
+
+    /// <inheritdoc />
     protected override string SavePolicy => AdminPolicies.Administrator;
 
     /// <inheritdoc />
@@ -74,6 +99,11 @@ public partial class EditAccount : EditBase
             {
                 [nameof(AutoForm<object>.Model)] = this.Model,
             };
+            if (this.Type == typeof(Account) && (this._sharedAccount is not null || this._sharedAccountFailed))
+            {
+                parameters[nameof(AutoForm<object>.HiddenProperties)] = SharedProperties;
+            }
+
             if (this.CanWrite)
             {
                 parameters[nameof(AutoForm<object>.OnValidSubmit)] = EventCallback.Factory.Create(this, this.SaveChangesAsync);
@@ -84,11 +114,48 @@ public partial class EditAccount : EditBase
         }
     }
 
+    private AccountDataSource? SeparateSource => this.AccountData is AccountDataSource { HasSeparateSharedAccounts: true } source ? source : null;
+
+    private string SeasonName => HnmoSeasonInstance.Describe(AdminPanelSeason.Of(this.ServiceProvider)).DisplayName;
+
     /// <inheritdoc />
     protected override async ValueTask LoadOwnerAsync(CancellationToken cancellationToken)
     {
-        this._account = await this.AccountData.GetOwnerAsync(this.AccountId, cancellationToken).ConfigureAwait(true);
+        this._notInSeason = false;
+        try
+        {
+            this._account = await this.AccountData.GetOwnerAsync(this.AccountId, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OwnerNotFoundException)
+        {
+            this._account = null;
+            this._snapshot = null;
+            this._notInSeason = this.SeparateSource is not null;
+            throw;
+        }
+
         this._snapshot = AccountSnapshot.Take(this._account);
+        await this.LoadSharedAccountAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task LoadSharedAccountAsync(CancellationToken cancellationToken = default)
+    {
+        this._sharedAccount = null;
+        this._sharedAccountFailed = false;
+        if (this.SeparateSource is not { } source || this._account is not { } account || this.Type != typeof(Account))
+        {
+            return;
+        }
+
+        try
+        {
+            this._sharedAccount = await source.FindSharedAccountAsync(account.LoginName, cancellationToken).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this._sharedAccountFailed = true;
+            this.Logger?.LogWarning(ex, "Could not read the shared account of the edited account.");
+        }
     }
 
     /// <inheritdoc />

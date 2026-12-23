@@ -6009,4 +6009,64 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="NavShowAdvancedTools" xml:space="preserve">
     <value>Show advanced tools</value>
   </data>
+  <data name="SharedAccountTitle" xml:space="preserve">
+    <value>Shared by all seasons</value>
+  </data>
+  <data name="SharedAccountText" xml:space="preserve">
+    <value>These values are the same in Season 6.3, Season 9, Arena and Classic. They are saved in the shared account, apart from the characters and the vault of {0} below. The player must be offline.</value>
+  </data>
+  <data name="SharedAccountLoginNameHint" xml:space="preserve">
+    <value>The login name can't be changed here: the seasons find their characters by it.</value>
+  </data>
+  <data name="SharedAccountChangeCoins" xml:space="preserve">
+    <value>Change coins</value>
+  </data>
+  <data name="SharedAccountReason" xml:space="preserve">
+    <value>Reason (required, kept in the audit log)</value>
+  </data>
+  <data name="SharedAccountNewPassword" xml:space="preserve">
+    <value>New password (3-20 characters)</value>
+  </data>
+  <data name="SharedAccountSetPassword" xml:space="preserve">
+    <value>Set password</value>
+  </data>
+  <data name="SharedAccountSetState" xml:space="preserve">
+    <value>Save state</value>
+  </data>
+  <data name="SharedAccountSaveDetails" xml:space="preserve">
+    <value>Save details</value>
+  </data>
+  <data name="SharedAccountNewSecurityCode" xml:space="preserve">
+    <value>New security code (empty: keep it)</value>
+  </data>
+  <data name="SharedAccountChatBanUtc" xml:space="preserve">
+    <value>Chat ban until (UTC)</value>
+  </data>
+  <data name="SharedAccountReasonMissing" xml:space="preserve">
+    <value>Enter a reason first.</value>
+  </data>
+  <data name="SharedAccountUnavailable" xml:space="preserve">
+    <value>The shared account can't be read now, so its values can't be shown or changed here. Try again later.</value>
+  </data>
+  <data name="SharedAccountOnlyHere" xml:space="preserve">
+    <value>This account exists only in {0}, not among the shared accounts. All its values are below.</value>
+  </data>
+  <data name="SeasonAccountPageTitle" xml:space="preserve">
+    <value>Account {0} in {1}</value>
+  </data>
+  <data name="SeasonAccountNotEntered" xml:space="preserve">
+    <value>Account {0} has never entered {1}, so it has no characters and no vault here yet. They are made when the player signs in to {1} for the first time.</value>
+  </data>
+  <data name="SeasonAccountNotFound" xml:space="preserve">
+    <value>There is no account {0}.</value>
+  </data>
+  <data name="SeasonAccountIdNotHere" xml:space="preserve">
+    <value>This account isn't in {0}. It may never have entered it, or the link belongs to another season. Open the account from the account list of this panel.</value>
+  </data>
+  <data name="SeasonAccountBackToList" xml:space="preserve">
+    <value>Back to the accounts</value>
+  </data>
+  <data name="PageHelpTextSeasonAccount" xml:space="preserve">
+    <value>This opens the characters, vault, items and stats which the account has in the season of this panel. The login name, password, e-mail, state and coins belong to all seasons and are changed in their own box.</value>
+  </data>
 </root>
