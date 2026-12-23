@@ -48,9 +48,12 @@ public sealed class LoginNameChange
     /// <summary>Gets the places which had the name and kept it, because the new one was there already.</summary>
     public IReadOnlyList<string> Kept => this._kept;
 
+    /// <summary>Gets a value indicating whether a character has the old name too.</summary>
+    public bool IsNameOfCharacter { get; init; }
+
     /// <summary>Gets the change the other way round.</summary>
     /// <returns>The change.</returns>
-    public LoginNameChange Reverse() => new(this.NewName, this.OldName);
+    public LoginNameChange Reverse() => new(this.NewName, this.OldName) { IsNameOfCharacter = this.IsNameOfCharacter };
 
     /// <summary>Puts the new name into a text.</summary>
     /// <param name="text">The text.</param>
@@ -59,7 +62,8 @@ public sealed class LoginNameChange
     public string? Rename(string text, LoginNamePlace place)
         => place.Use switch
         {
-            LoginNameUse.History => null,
+            LoginNameUse.History or LoginNameUse.Reserved => null,
+            LoginNameUse.OwnedOrCharacter when this.IsNameOfCharacter => null,
             LoginNameUse.Reference => this.RenameReference(text),
             _ => Find(text, place.Format, this.OldName) is { } at
                 ? string.Concat(text.AsSpan(0, at), Write(this.NewName, place.Case), text.AsSpan(at + this.OldName.Length))
@@ -120,7 +124,7 @@ public sealed class LoginNameChange
     public IReadOnlyList<string> FindNewName(JsonNode? json, LoginNameState state)
     {
         this._found.Clear();
-        foreach (var place in state.Places.Where(static p => p.Use == LoginNameUse.Owned))
+        foreach (var place in state.Places.Where(static p => IsTaken(p.Use)))
         {
             _ = this.Walk(json, place.Path.Split('.', StringSplitOptions.RemoveEmptyEntries), place, state.Key, isSearch: true);
         }
@@ -134,7 +138,7 @@ public sealed class LoginNameChange
     /// <returns><c>true</c>, if it does.</returns>
     public bool HasNewName(string key, LoginNameState state)
         => state.HasHashedRowKey ? key == Hash(this.NewName)
-            : state.RowKey is { } place && Find(key, place.Format, this.NewName) is not null;
+            : state.RowKey is { } place && IsTaken(place.Use) && Find(key, place.Format, this.NewName) is not null;
 
     /// <summary>Writes a login name as a place has it.</summary>
     /// <param name="loginName">The login name.</param>
@@ -146,6 +150,8 @@ public sealed class LoginNameChange
         LoginNameCase.Upper => loginName.ToUpperInvariant(),
         _ => loginName,
     };
+
+    private static bool IsTaken(LoginNameUse use) => use is LoginNameUse.Owned or LoginNameUse.Reserved;
 
     private static string Hash(string loginName) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(loginName.ToUpperInvariant())));
 

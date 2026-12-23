@@ -16,6 +16,14 @@ public enum LoginNameUse
     /// <summary>A reference which has a login name inside; see <see cref="LoginNameReferences"/>.</summary>
     Reference,
 
+    /// <summary>
+    /// A login name or the name of a character. It changes, except when a character has the old name: then it still fits.
+    /// </summary>
+    OwnedOrCharacter,
+
+    /// <summary>A name nobody can take. It is never changed, but it stops another account from getting this name.</summary>
+    Reserved,
+
     /// <summary>A log: it keeps the name of its time.</summary>
     History,
 }
