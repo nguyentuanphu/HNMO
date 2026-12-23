@@ -87,6 +87,9 @@
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>
   </data>
+  <data name="CharacterClassNeedsLevel" xml:space="preserve">
+    <value>Bạn cần có một nhân vật cấp {0} để tạo nhân vật lớp này.</value>
+  </data>
   <data name="CharacterHasNoStatAttribute" xml:space="preserve">
     <value>Nhân vật này không có chỉ số {0}.</value>
   </data>

@@ -99,6 +99,10 @@
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Your vault has more space now.</value>
   </data>
+  <data name="CharacterClassNeedsLevel" xml:space="preserve">
+    <value>You need a character of level {0} to create one of this class.</value>
+    <comment>{0} = level</comment>
+  </data>
   <data name="CharacterHasNoStatAttribute" xml:space="preserve">
     <value>This character has no stat {0}.</value>
     <comment>{0} = stat</comment>

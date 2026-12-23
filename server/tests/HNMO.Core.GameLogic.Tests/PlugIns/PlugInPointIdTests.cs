@@ -38,6 +38,8 @@ internal class PlugInPointIdTests
         [typeof(IItemSoldToOtherPlayerPlugIn)] = "5899A530-FC78-4A6E-82EB-7267A95107D6",
         [typeof(IItemConsumeHandlerPlugIn)] = "420FB26E-CE78-4942-8589-3A416EF4E31F",
         [typeof(IItemRegistrationStrategy)] = "182FC652-3277-4CDB-8BA8-DE70311E67C0",
+        [typeof(ICharacterCreatedPlugIn)] = "B5588572-A324-4A94-9644-4DC3C8FEA4A4",
+        [typeof(ICharacterDeletedPlugIn)] = "566F8E98-D4A3-40AD-B2EF-1B8359259B7A",
         [typeof(IItemDropPlugIn)] = "EDB62A52-96BA-4ACA-9355-244834D53437",
         [typeof(INpcTalkStartedPlugIn)] = "3F7C2A90-6B1E-4D58-9A24-E81C05B7D3F6",
         [typeof(IPlayerTalkToNpcPlugIn)] = "95E5446D-10D9-4399-BF98-D32808D2BBD1",

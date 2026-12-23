@@ -100,6 +100,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>CashShopVaultExtended</c>.</summary>
     public static string CashShopVaultExtended => GetText(nameof(CashShopVaultExtended));
 
+    /// <summary>Gets the text <c>CharacterClassNeedsLevel</c>.</summary>
+    public static string CharacterClassNeedsLevel => GetText(nameof(CharacterClassNeedsLevel));
+
     /// <summary>Gets the text <c>CharacterHasNoStatAttribute</c>.</summary>
     public static string CharacterHasNoStatAttribute => GetText(nameof(CharacterHasNoStatAttribute));
 

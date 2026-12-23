@@ -934,6 +934,20 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
+    /// <summary>Selects a free place of a gate.</summary>
+    /// <param name="gate">The gate.</param>
+    /// <returns>The place; <c>null</c> if there is none.</returns>
+    internal async ValueTask<(GameMap Map, Point Position)?> SelectPlaceAsync(ExitGate gate)
+    {
+        GameMap? map = null;
+        if (gate.Map is { } definition)
+        {
+            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapForPlaceAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
+        }
+
+        return map?.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position ? (map, position) : null;
+    }
+
     /// <summary>Does something whose failure is only logged.</summary>
     /// <param name="action">What has to be done.</param>
     /// <returns>The task.</returns>
@@ -1204,18 +1218,6 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             // The duel has ended meanwhile, perhaps before the player was on the way to the area.
             await duelRoom.SendAwayAsync(this).ConfigureAwait(false);
         }
-    }
-
-    /// <summary>Selects a free place of a gate.</summary>
-    private async ValueTask<(GameMap Map, Point Position)?> SelectPlaceAsync(ExitGate gate)
-    {
-        GameMap? map = null;
-        if (gate.Map is { } definition)
-        {
-            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapForPlaceAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
-        }
-
-        return map?.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position ? (map, position) : null;
     }
 
     /// <summary>Selects where the dead come back.</summary>

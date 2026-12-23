@@ -12,6 +12,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Map;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using Microsoft.Extensions.Logging;
@@ -19,7 +20,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>A small world with two maps for tests of players.</summary>
-internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFactory, IDropRateSource
+internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILoggerFactory, IDropRateSource
 {
     private readonly Dictionary<short, GameMap> _maps = [];
     private SelfDefenseRegister<Player>? _selfDefense;
@@ -127,6 +128,27 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     /// <inheritdoc />
     public IRateTuning RateTuning { get; set; } = GameLogic.RateTuning.Instance;
 
+    /// <inheritdoc />
+    public ICharacterRules CharacterRules { get; set; } = GameLogic.CharacterRules.Instance;
+
+    /// <inheritdoc />
+    public byte Id => 3;
+
+    /// <summary>Gets the servers which this one knows.</summary>
+    public OtherServers Servers { get; } = OtherServers.Create();
+
+    /// <inheritdoc />
+    public IGuildServer GuildServer => this.Servers.Guilds;
+
+    /// <inheritdoc />
+    public ILoginServer LoginServer => this.Servers.Logins;
+
+    /// <inheritdoc />
+    public IFriendServer FriendServer => this.Servers.Friends;
+
+    /// <inheritdoc />
+    public GameServerConfiguration ServerConfiguration { get; } = new Model.GameServerConfiguration { Id = Guid.NewGuid(), MaximumPlayers = 100 };
+
     /// <summary>Gets or sets the random source of the next players.</summary>
     public IRandomizer Random { get; set; } = new RecordingRandomSource(1);
 
@@ -196,8 +218,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     }
 
     /// <summary>Makes a player whose character isn't in the world yet.</summary>
+    /// <param name="state">Its state; it sees its characters by default.</param>
     /// <returns>The player and what the client is told.</returns>
-    public async Task<(Player Player, PlayerViews Views)> LogInAsync()
+    public async Task<(Player Player, PlayerViews Views)> LogInAsync(State? state = null)
     {
         var views = new PlayerViews();
         var player = new Player(this, views, this.Random);
@@ -205,7 +228,7 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
         await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
         player.Account = new Model.Account { Id = Guid.NewGuid() };
-        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(state ?? PlayerState.CharacterSelection).ConfigureAwait(false);
         return (player, views);
     }
 
@@ -238,6 +261,10 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     public void Dispose()
     {
     }
+
+    /// <summary>Makes a map known by its present number.</summary>
+    /// <param name="map">The map.</param>
+    public void AddMap(GameMap map) => this._maps[map.Definition.Number] = map;
 
     private GameMap AddMap(short number)
     {

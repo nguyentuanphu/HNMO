@@ -190,6 +190,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public IRateTuning RateTuning { get; init; } = GameLogic.RateTuning.Instance;
 
+    /// <inheritdoc />
+    public ICharacterRules CharacterRules { get; init; } = GameLogic.CharacterRules.Instance;
+
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }
 

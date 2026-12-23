@@ -50,5 +50,8 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
     public bool IsSalePending(Player player, byte slot) => false;
 
     /// <inheritdoc />
+    public bool HasPendingSale(Character character) => false;
+
+    /// <inheritdoc />
     public bool IsWindowAllowed(RealmKind realm, NpcWindow window) => true;
 }

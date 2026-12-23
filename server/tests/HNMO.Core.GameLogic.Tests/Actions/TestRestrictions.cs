@@ -28,6 +28,9 @@ internal sealed class TestRestrictions : IPlayerRestrictions
     /// <summary>Gets the numbers of the recipes which don't exist.</summary>
     public HashSet<byte> MissingCraftings { get; } = [];
 
+    /// <summary>Gets the characters who still wait for the coins of a sale.</summary>
+    public HashSet<Character> PendingSales { get; } = [];
+
     /// <summary>Gets the windows which don't exist.</summary>
     public HashSet<NpcWindow> MissingWindows { get; } = [];
 
@@ -36,6 +39,9 @@ internal sealed class TestRestrictions : IPlayerRestrictions
 
     /// <inheritdoc />
     public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null) => RefuseAsync(player, this.Locked.Contains(action), "locked", showFailure);
+
+    /// <inheritdoc />
+    public bool HasPendingSale(Character character) => this.PendingSales.Contains(character);
 
     /// <inheritdoc />
     public bool IsBound(Item item) => this.Bound.Contains(item);

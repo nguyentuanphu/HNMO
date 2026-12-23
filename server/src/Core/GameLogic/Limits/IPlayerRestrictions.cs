@@ -47,6 +47,11 @@ public interface IPlayerRestrictions
     /// <returns><c>true</c> if nothing may change there.</returns>
     bool IsSalePending(Player player, byte slot);
 
+    /// <summary>Checks whether a character still gets something for a sale.</summary>
+    /// <param name="character">The character, which nobody plays now.</param>
+    /// <returns><c>true</c> if it can't be deleted yet.</returns>
+    bool HasPendingSale(Character character);
+
     /// <summary>Checks whether a window of an NPC exists in the realm.</summary>
     /// <param name="realm">The realm.</param>
     /// <param name="window">The window.</param>

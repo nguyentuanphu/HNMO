@@ -30,4 +30,7 @@ public enum RestrictedAction
 
     /// <summary>A jewel or a stone is used on an item.</summary>
     Upgrade,
+
+    /// <summary>A character is deleted.</summary>
+    DeleteCharacter,
 }
