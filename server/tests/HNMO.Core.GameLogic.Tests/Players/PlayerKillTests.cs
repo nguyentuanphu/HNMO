@@ -357,6 +357,18 @@ internal class PlayerKillTests
         await victim.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>Whoever dies by its own doing is no outlaw, and isn't told that somebody killed it.</summary>
+    [Test]
+    public async Task OwnDeathAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        this._views.TakeLog();
+        await this._player.TakeHitAsync(Hit(500), this._player).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That((this._player.IsAlive, this._player.SelectedCharacter!.State, this._player.SelectedCharacter.PlayerKillCount), Is.EqualTo((false, HeroState.New, 0)));
+        Assert.That(this._views.TakeLog(), Has.None.Contains("killed"));
+    }
+
     /// <summary>A kill in self-defense, or of an outlaw, has no penalty.</summary>
     /// <param name="state">The state of the victim.</param>
     /// <param name="attackedFirst">Whether the victim has attacked before.</param>
