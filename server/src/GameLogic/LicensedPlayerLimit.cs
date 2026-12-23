@@ -27,6 +27,7 @@ public static class LicensedPlayerLimit
     private static readonly Lock Sync = new();
     private static readonly Lock ElsewhereSync = new();
     private static int _maximum = DefaultMaximum;
+    private static bool _closed;
     private static byte[]? _licenceBytes;
     private static Func<IntegrityStatus>? _integrityStatusProvider;
     private static Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
@@ -155,6 +156,11 @@ public static class LicensedPlayerLimit
         var elsewhere = Elsewhere();
         lock (Sync)
         {
+            if (_closed)
+            {
+                return false;
+            }
+
             // Every program counts together; an account already in (here or elsewhere) takes no extra place.
             var inGame = Admitted.Keys.Union(elsewhere, StringComparer.OrdinalIgnoreCase).Count();
             var alreadyIn = Admitted.ContainsKey(loginName) || elsewhere.Contains(loginName, StringComparer.OrdinalIgnoreCase);
@@ -177,6 +183,18 @@ public static class LicensedPlayerLimit
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Admits nobody any more in this program, which stops, unless an account is still in.
+    /// </summary>
+    /// <returns><c>true</c>, when no account is in and none gets in from now on.</returns>
+    internal static bool TryClose()
+    {
+        lock (Sync)
+        {
+            return _closed = _closed || Admitted.Count == 0;
+        }
     }
 
     /// <summary>
@@ -415,6 +433,7 @@ public static class LicensedPlayerLimit
         lock (Sync)
         {
             Admitted.Clear();
+            _closed = false;
         }
 
         lock (ElsewhereSync)

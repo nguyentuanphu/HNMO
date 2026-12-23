@@ -806,6 +806,17 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   still-live seat file `<machine>.<old code>.seat` the 1.0.5 run left (keeps its `since`, deletes it) and doesn't count
   it as another folder; before, the upgraded folder would wait up to 2 minutes behind its own old seat when one folder
   is allowed.
+- Seat at a clean stop (1.0.9): nobody released the seat when a server stopped, so another folder of the computer took
+  no player until the 2 minutes were over. `Program.DisposeAsync` now calls `FolderSeat.ReleaseForStop` once the host
+  stopped in time and no account is in; from then on the program admits nobody. The seat file names its programs, and
+  only the folder's last one removes it (`FolderSeats.ReleaseAtStop`); a restart (`RestartExitCode`) keeps the seat for
+  the folder. `<machine>.released` beside the seats holds the time of the last release: a program which asks for the
+  first time shortly after it lines up behind the folders already there. After a crash, a stop which took too long, or
+  without the computer's lock, the seat still ends by itself after 2 minutes.
+- A login refused for the seat gets the notice `kind: "folderSeat"` (`HnmoBanNotice`, EN + VI) and
+  `LoginResult.ConnectionError` instead of "The server is full". The web client shows the notice; the desktop client
+  shows "Server is busy right now. Please try again later." A refused login also looks for a free seat at once
+  (`FolderSeat.RefreshForLogin`, at most every 2 seconds).
 
 **Follow-ups:**
 - Remove the old copy (`server/data-protection-keys`) in a release after 1.0.7, once rollback past 1.0.6 is no longer

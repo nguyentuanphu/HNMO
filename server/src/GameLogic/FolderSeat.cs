@@ -27,6 +27,8 @@ public static class FolderSeat
     private static bool _developerMachineLogged;
     private static bool _subscribedToPolicyChanges;
     private static FileStream? _fallbackSlotLock;
+    private static bool _stopped;
+    private static long _lastLoginCheck = long.MinValue / 2;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
     internal static string? FallbackDirectoryOverrideForTests { get; set; }
@@ -61,6 +63,45 @@ public static class FolderSeat
     {
         Evaluate();
         _timer ??= new Timer(_ => Beat(), null, FolderSeats.Heartbeat, FolderSeats.Heartbeat);
+    }
+
+    /// <summary>
+    /// A login while no seat is free: looks again now (at most every two seconds) instead of at the next heartbeat, so the
+    /// first player after the other folder stopped gets in.
+    /// </summary>
+    public static void RefreshForLogin()
+    {
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastLoginCheck);
+        if (IsBlocked && now - last >= 2000 && Interlocked.CompareExchange(ref _lastLoginCheck, now, last) == last)
+        {
+            Beat();
+        }
+    }
+
+    /// <summary>
+    /// This program stops cleanly and its game servers are stopped: gives the seat up at once, so another folder can take
+    /// players right away. Refused while a player is still in; after it, nobody gets in to this program any more.
+    /// </summary>
+    /// <param name="keepForRestart">Whether the program starts again at once: the folder keeps its seat for that long.</param>
+    /// <returns>Whether this program let go of the seat; otherwise the seat ends by itself after the expiry.</returns>
+    public static bool ReleaseForStop(bool keepForRestart = false)
+    {
+        // Before the lock below: an admission holds its own lock and may lead here.
+        if (!LicensedPlayerLimit.TryClose())
+        {
+            return false;
+        }
+
+        lock (Sync)
+        {
+            _stopped = true;
+            _timer?.Dispose();
+            _timer = null;
+            Volatile.Write(ref _status, _status with { Enforced = true, HasSeat = false });
+            _seats?.ReleaseAtStop(keepForRestart);
+            return true;
+        }
     }
 
     /// <summary>One timer tick or policy-change trigger: never lets an error leave the thread (it would end the server).</summary>
@@ -119,6 +160,11 @@ public static class FolderSeat
         lock (Sync)
         {
             var previous = _status;
+            if (_stopped)
+            {
+                return previous;
+            }
+
             if (_seats is not { } seats)
             {
                 if (previous.Enforced)
@@ -208,10 +254,15 @@ public static class FolderSeat
             _logger = null;
             _directoryFailed = false;
             _developerMachineLogged = false;
+            _stopped = false;
+            ForgetLastLoginCheckForTests();
             ReleaseFallbackLock();
             Volatile.Write(ref _status, FolderSeatStatus.Off);
         }
     }
+
+    /// <summary>Lets the next login look for a seat at once; for tests.</summary>
+    internal static void ForgetLastLoginCheckForTests() => Interlocked.Exchange(ref _lastLoginCheck, long.MinValue / 2);
 
     private static bool TryAcquireOrKeepFallbackSlot(string machineId, int allowed)
     {

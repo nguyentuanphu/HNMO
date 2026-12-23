@@ -344,9 +344,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             this._serverHost = null;
             using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var stopped = false;
             try
             {
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+                stopped = !stopCts.IsCancellationRequested;
             }
             catch (OperationCanceledException)
             {
@@ -354,6 +356,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
 
             serverHost.Dispose();
+            if (stopped)
+            {
+                // The game servers are down and nobody is in: another HNMO folder of this computer may take players at once.
+                // A disconnect which is still being saved gets a moment; after that the seat ends by itself.
+                var restarts = Environment.ExitCode == HostSettingsStore.RestartExitCode;
+                for (var attempt = 0; attempt < 50 && !FolderSeat.ReleaseForStop(restarts); attempt++)
+                {
+                    await Task.Delay(100).ConfigureAwait(false);
+                }
+            }
         }
 
         if (Interlocked.Exchange(ref this._chatLogBatchSink, null) is { } chatLogBatchSink)

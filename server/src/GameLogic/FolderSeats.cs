@@ -17,12 +17,13 @@ using HNMO.Interfaces;
 /// The seats of one computer: at most as many HNMO folders as the licence allows hold one at the same time. A seat is a
 /// small file per folder, <c>&lt;machine id&gt;.&lt;folder code&gt;.seat</c>, in a directory every user of the computer can
 /// write (<see cref="DefaultDirectory"/>), with the time the folder started running (<c>since</c>: the earliest process
-/// start of its live programs) and its last heartbeat (<c>beat</c>). Every program of a folder (Season 6.3, Season 9, the
+/// start of its live programs), its last heartbeat (<c>beat</c>) and the programs which beat (<c>programs</c>). Every program of a folder (Season 6.3, Season 9, the
 /// Arena) writes the same file, so they share one seat; each keeps the earlier of the file's <c>since</c> and its own
 /// start. The folders whose files have a heartbeat of the last <see cref="Expiry"/> are lined up by <c>since</c> (then by
 /// folder code): the first ones, up to the folders allowed, hold a seat, the others wait. So when the hub switches the
 /// limit on, the folder which has been running longest keeps its seat, whichever asked first. A program which dies stops
-/// beating, and its folder's place is free after <see cref="Expiry"/>; a program whose own heartbeat lapsed that long
+/// beating, and its folder's place is free after <see cref="Expiry"/>; the last program of a folder which stops cleanly
+/// frees it at once (<see cref="ReleaseAtStop"/>); a program whose own heartbeat lapsed that long
 /// lines up again from then, as if it had just started.
 /// </summary>
 /// <remarks>
@@ -53,6 +54,8 @@ public sealed class FolderSeats
     private readonly Func<long> _tickMs;
 
     private long? _lastTick;
+
+    private readonly string _program = Guid.NewGuid().ToString("N");
 
     /// <summary>Initializes a new instance of the <see cref="FolderSeats"/> class.</summary>
     /// <param name="directory">The directory of the seats (<see cref="DefaultDirectory"/>; another one in tests).</param>
@@ -141,12 +144,26 @@ public sealed class FolderSeats
             this._started = now;
         }
 
+        var own = ReadSeat(this.OwnFile);
+        if (own is not null && !IsLive(own, now, tick))
+        {
+            own = null;
+        }
+
+        if (this._lastTick is null && this.WasReleasedLately(tick))
+        {
+            // A seat was given up a moment ago, and its next holder may have it already. A program which asks for the first
+            // time lines up behind every folder there is, whenever it started; so does its folder's next program.
+            var youngest = this.Live(now, tick, removeStale: false).Select(s => s.Since).Append(now).Max();
+            this._started = own?.Since ?? youngest.AddTicks(1);
+        }
+
         this._lastTick = tick;
+
         // Not limited to "not after now": with the clock set back every start is after it, and moving the younger folders'
         // starts to now would put them ahead of the older ones.
         var started = this._started;
-        var own = ReadSeat(this.OwnFile);
-        var since = own is { } kept && IsLive(kept, now, tick) && kept.Since < started ? kept.Since : started;
+        var since = own is { } kept && kept.Since < started ? kept.Since : started;
         if (this.LegacyFolderCode is { } legacy && legacy != this.FolderCode)
         {
             // The seat this folder held under its code up to 1.0.5 (before the upgrade): its start counts, the file goes.
@@ -166,7 +183,9 @@ public sealed class FolderSeats
             }
         }
 
-        this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick });
+        var programs = LivePrograms(own, tick);
+        programs[this._program] = tick;
+        this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick, Programs = programs });
 
         var line = this.Live(now, tick, removeStale: true)
             .Where(s => s.Folder != this.FolderCode && s.Folder != this.LegacyFolderCode)
@@ -195,6 +214,45 @@ public sealed class FolderSeats
             // It ends by itself after the expiry.
         }
     }
+
+    /// <summary>
+    /// This program stops cleanly, without players, and doesn't beat any more: gives the folder's seat up at once when no
+    /// other program of the folder runs. When that isn't certain the seat stays and ends by itself after the expiry.
+    /// </summary>
+    /// <param name="keepForRestart">Whether the program starts again at once: the folder keeps its seat for that long.</param>
+    public void ReleaseAtStop(bool keepForRestart = false)
+    {
+        try
+        {
+            using var guard = this.TakeLock();
+            var now = this._utcNow();
+            var tick = this._tickMs();
+            if (guard is null || ReadSeat(this.OwnFile) is not { } own || !IsLive(own, now, tick) || own.Programs?.ContainsKey(this._program) is not true)
+            {
+                return;
+            }
+
+            var others = LivePrograms(own, tick);
+            others.Remove(this._program);
+            if (others.Count > 0 || keepForRestart)
+            {
+                own.Programs = others;
+                this.Write(own);
+                return;
+            }
+
+            // First the note, then the seat: whoever finds the seat free also finds the note (see Refresh).
+            this.Replace(this.ReleasedFile, tick.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Delete(this.OwnFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // It ends by itself after the expiry.
+        }
+    }
+
+    /// <summary>Notes when a seat of this computer was last given up by a clean stop (the steady clock).</summary>
+    private string ReleasedFile => Path.Combine(this.Directory, $"{this.MachineId}.released");
 
     /// <summary>The computer's lock file (beside the seats; its name doesn't end in <c>.seat</c>).</summary>
     internal string LockFile => Path.Combine(this.Directory, $"{this.MachineId}.lock");
@@ -259,6 +317,28 @@ public sealed class FolderSeats
         }
 
         return live;
+    }
+
+    /// <summary>The programs of a live seat which beat within the expiry; one which doesn't name itself has the empty name.</summary>
+    private static Dictionary<string, long> LivePrograms(SeatRecord? seat, long tick)
+        => seat is null
+            ? []
+            : (seat.Programs ?? new() { [string.Empty] = seat.Tick > 0 ? seat.Tick : tick })
+                .Where(p => tick >= p.Value && tick - p.Value < Expiry.TotalMilliseconds)
+                .ToDictionary(p => p.Key, p => p.Value);
+
+    /// <summary>Whether a seat was given up within the expiry; a note which can't be read counts as one.</summary>
+    private bool WasReleasedLately(long tick)
+    {
+        try
+        {
+            return File.Exists(this.ReleasedFile)
+                && (!long.TryParse(File.ReadAllText(this.ReleasedFile), out var released) || (tick >= released && tick - released < Expiry.TotalMilliseconds));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     /// <summary>This process's start time (UTC), read once; where the system doesn't tell it, the time of the first read.</summary>
@@ -379,22 +459,24 @@ public sealed class FolderSeats
         info.SetAccessControl(security);
     }
 
-    private void Write(SeatRecord seat)
+    private void Write(SeatRecord seat) => this.Replace(this.OwnFile, JsonSerializer.Serialize(seat, JsonOptions));
+
+    private void Replace(string file, string text)
     {
         var temporary = Path.Combine(this.Directory, $"{this.MachineId}.{this.FolderCode}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
         try
         {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(seat, JsonOptions));
+            File.WriteAllText(temporary, text);
             for (var attempt = 0; ; attempt++)
             {
                 try
                 {
-                    File.Move(temporary, this.OwnFile, overwrite: true);
+                    File.Move(temporary, file, overwrite: true);
                     break;
                 }
                 catch (Exception ex) when (attempt < 11 && (ex is IOException or UnauthorizedAccessException))
                 {
-                    // On Windows, another process or antivirus scan may briefly hold OwnFile during overwrite.
+                    // On Windows, another process or antivirus scan may briefly hold the file during overwrite.
                     System.Threading.Thread.Sleep(10 * (attempt + 1));
                 }
             }
@@ -435,5 +517,8 @@ public sealed class FolderSeats
 
         /// <summary>Gets or sets the steady clock at the last heartbeat (milliseconds since the system started); 0: not known.</summary>
         public long Tick { get; set; }
+
+        /// <summary>Gets or sets the folder's programs with the steady clock at their last heartbeat; none: an earlier version.</summary>
+        public Dictionary<string, long>? Programs { get; set; }
     }
 }
