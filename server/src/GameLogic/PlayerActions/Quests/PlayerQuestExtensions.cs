@@ -77,7 +77,8 @@ public static class PlayerQuestExtensions
     /// <returns><c>true</c>, if the quest evolves the character of the player into an inactive class; Otherwise, <c>false</c>.</returns>
     public static bool EvolvesIntoInactiveClass(this QuestDefinition quest, Player player)
     {
-        return player.SelectedCharacter?.CharacterClass?.NextGenerationClass is { IsActive: false }
+        return player.SelectedCharacter?.CharacterClass?.NextGenerationClass is { } next
+               && (!next.IsActive || !PlugIns.ClassicRules.IsClassAllowed(next.Number))
                && quest.Rewards.Any(reward => reward.RewardType is QuestRewardType.CharacterEvolutionFirstToSecond or QuestRewardType.CharacterEvolutionSecondToThird);
     }
 }

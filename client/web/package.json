@@ -5,7 +5,7 @@
   "description": "HNMO web client.",
   "type": "module",
   "scripts": {
-    "build": "tsc -p . && tsc -p tsconfig.workers.json && node tools/build-world-editor.mjs",
+    "build": "tsc -p . && tsc -p tsconfig.workers.json && node tools/build-world-editor.mjs && node tools/build-cash-shop-catalog.mjs",
     "watch": "tsc -p . --watch --preserveWatchOutput",
     "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.workers.json --noEmit && tsc -p tsconfig.tests.json && npm run typecheck:server",
     "typecheck:server": "tsc -p ../../server/src/Web/tsconfig.razor.json --noEmit && tsc -p ../../server/src/Web/tsconfig.admin-scripts.json --noEmit && tsc -p ../../server/src/Web/tsconfig.map-launcher.json --noEmit && tsc -p ../../server/src/Web/Map/tsconfig.json --noEmit",

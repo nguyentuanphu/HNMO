@@ -48,6 +48,7 @@ public class ItemSerializerExtended : IItemSerializer
     public int SerializeItem(Span<byte> target, Item item)
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
+        target[..Math.Min(target.Length, this.NeededSpace)].Clear();
         var targetStruct = new ItemStruct(target);
         targetStruct.Group = (byte)item.Definition.Group;
         targetStruct.Number = (ushort)item.Definition.Number;

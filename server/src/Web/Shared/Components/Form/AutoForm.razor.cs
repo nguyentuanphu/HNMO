@@ -24,6 +24,12 @@ public partial class AutoForm<T>
     public T Model { get; set; } = default!;
 
     /// <summary>
+    /// Gets or sets the names of properties which should not be shown, e.g. because they are changed elsewhere.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyCollection<string>? HiddenProperties { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether collection properties should be hidden.
     /// </summary>
     [Parameter]

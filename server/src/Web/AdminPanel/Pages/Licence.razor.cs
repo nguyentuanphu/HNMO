@@ -17,6 +17,8 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using QRCoder;
@@ -24,8 +26,8 @@ using QRCoder;
 /// <summary>
 /// The licence shop (owner, 2026-11-28): the licence in use, the hub's packages, a 14-day trial, and paying by card,
 /// PayOS or a bank transfer (VietQR drawn here); the licence arrives and is used without a restart.
-/// Shown as "Server plan" (owner, 2026-12-06): a host without a licence is on the Free plan and sees its limits and a
-/// small Upgrade button, never "licence", "trial", "renewal" or "expired". The old address /licence opens /server-plan.
+/// Shown as "Server plan" (owner, 2026-12-06): a host without a licence is on the Community plan and sees its limits,
+/// never "licence", "trial", "renewal", "expired", prices, or upgrade wording. The old address /licence opens /server-plan.
 /// </summary>
 public partial class Licence : ComponentBase, IDisposable
 {
@@ -35,18 +37,18 @@ public partial class Licence : ComponentBase, IDisposable
     private DeveloperHubState _hub = new();
     private HubLicenceCatalogue? _catalogue;
     private HubFeaturePolicySnapshot _featurePolicy = new();
-    private string _overridePauseText = string.Empty;
+    private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
     private string _currency = "vnd";
     private string _billing = "year";
     private string? _payUrl;
     private HubBankTransfer? _bank;
     private string? _bankQrSvg;
     private string? _message;
+    private string? _messageDetail;
     private bool _messageIsError;
     private bool _busy;
     private string _upgradeTo = string.Empty;
     private string _toMachine = string.Empty;
-    private bool _showPlans;
     private string _licenseText = string.Empty;
     private string _requestName = string.Empty;
     private string _requestContact = string.Empty;
@@ -73,6 +75,14 @@ public partial class Licence : ComponentBase, IDisposable
     [Inject]
     private NavigationManager Navigation { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    /// <summary>Gets a value indicating whether this request came directly from the host computer (fails closed when unknown).</summary>
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
     /// <summary>Gets or sets the host local pause state file path (tests only).</summary>
     internal static Func<string>? FeatureGateStatePathForTests { get; set; }
 
@@ -83,14 +93,17 @@ public partial class Licence : ComponentBase, IDisposable
 
     private bool Waiting => this._hub.Purchase is not null;
 
-    /// <summary>Gets a value indicating whether the server is on the Free plan (no usable plan file).</summary>
+    /// <summary>Gets a value indicating whether the server is on the Community plan (no usable plan file).</summary>
     private bool IsFree => this._status is not { IsValid: true };
 
-    /// <summary>Gets a value indicating whether the paid plans are shown: on a paid plan, while a payment waits, or after "Upgrade".</summary>
-    private bool ShowPlans => !this.IsFree || this.Waiting || this._showPlans;
+    /// <summary>Gets a value indicating whether the paid plans are shown: on a paid plan or while a payment waits.</summary>
+    private bool ShowPlans => !this.IsFree || this.Waiting;
+
+    /// <summary>Gets a value indicating whether this computer holds a verified developer-machine exemption from the folder limit.</summary>
+    private bool DeveloperMachineExempt => DeveloperHub.IsDeveloperMachineExempt();
 
     /// <summary>Gets a value indicating whether the HNMO developer keeps folders to the plan's count on this computer.</summary>
-    private bool FolderLimitOn => DeveloperHub.FolderLimitEnforced(DateTime.UtcNow);
+    private bool FolderLimitOn => DeveloperHub.FolderLimitEnforced();
 
     /// <inheritdoc />
     public void Dispose()
@@ -152,6 +165,7 @@ public partial class Licence : ComponentBase, IDisposable
     {
         "s9" => "Season 9",
         "arena" => "Arena",
+        "classic" => "Classic 0.97d",
         _ => "Season 6.3",
     };
 
@@ -168,6 +182,11 @@ public partial class Licence : ComponentBase, IDisposable
         this._settings = this.SettingsService.Load();
         this._status = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
         this._hub = DeveloperHub.ReadState();
+        this._hubLinkStatus = this.ServiceProvider.GetService<ISeasonAdmissionService>()?.GetLinkStatus()
+            ?? this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+            ?? (this.SettingsService.IsHubAccountLinked()
+                ? new HostHubLinkStatus(true, null, null, [], null, "Linked")
+                : new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
         this.LoadFeatureGateState();
         if (this._hub.Purchase?.Bank is { } bank && this._bank is null)
         {
@@ -187,22 +206,26 @@ public partial class Licence : ComponentBase, IDisposable
     private void LoadFeatureGateState()
     {
         this._featurePolicy = HubFeaturePolicyAdapter.Read(this._hub.PackagesJson, FeatureGateStatePathForTests?.Invoke());
-        this._overridePauseText = string.Join(", ", this._featurePolicy.HostPausedFeatures);
     }
 
-    private async Task SaveFeaturePausesAsync()
+    private IReadOnlyList<string> GrandfatheredSeasonNames()
     {
-        if (this._busy || !await this.AllowedAsync().ConfigureAwait(true))
+        if (this._settings is not { GrandfatheredMultiSeason: true, VerifiedGrandfatheredSeasons.Count: >= 2 } settings)
         {
-            return;
+            return [];
         }
 
-        var keys = this._overridePauseText
-            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        HubFeaturePolicyAdapter.SaveHostPauses(FeatureGateStatePathForTests?.Invoke(), keys);
-        this.LoadFeatureGateState();
-        this.ToastService.ShowSuccess(L("Saved local feature pause settings.", "Đã lưu cài đặt tạm ngưng tính năng cục bộ."));
-        this.Say(L("Saved local feature pause list (disable-only; hub policy stays authoritative).", "Đã lưu danh sách tạm ngưng cục bộ (chỉ tắt thêm; chính sách hub vẫn giữ quyền cao nhất)."), error: false);
+        var ordered = HnmoSeasonInstance.AllSeasons
+            .Select(s => s.Key)
+            .Where(settings.VerifiedGrandfatheredSeasons.Contains)
+            .Select(SeasonText)
+            .ToArray();
+        return ordered.Length >= 2
+            ? ordered
+            : settings.VerifiedGrandfatheredSeasons
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .Select(SeasonText)
+                .ToArray();
     }
 
     /// <summary>The folders this licence can still add (the limit is 50 including the first).</summary>
@@ -401,7 +424,8 @@ public partial class Licence : ComponentBase, IDisposable
         }
     }
 
-    private void Say(string message, bool error) => (this._message, this._messageIsError) = (message, error);
+    private void Say(string message, bool error, string? detail = null) =>
+        (this._message, this._messageIsError, this._messageDetail) = (message, error, detail);
 
     private async Task OnLicenseUploadAsync(InputFileChangeEventArgs e)
     {
@@ -418,8 +442,31 @@ public partial class Licence : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
-            this.Say(ex.Message, error: true);
+            this.Logger.LogError(ex, "Failed reading uploaded plan file.");
+            this.SayError(ex);
         }
+    }
+
+    private void SayError(Exception ex)
+    {
+        var scrubbed = this.SafeErrorMessage(ex);
+        var detail = this.IsHostComputer && !string.Equals(ex.Message, scrubbed, StringComparison.Ordinal)
+            ? ex.Message
+            : null;
+        this.Say(scrubbed, error: true, detail);
+    }
+
+    private string SafeErrorMessage(Exception ex)
+    {
+        var serverDir = AppContext.BaseDirectory;
+        var installFolder = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        return FolderSeatStatus.ScrubPaths(
+            ex.Message,
+            this._settings?.LicenseFilePath,
+            this._status?.ResolvedPath,
+            this.SettingsService.SettingsFilePath,
+            Path.Combine(serverDir, HNMO.Integrity.PlayerLicense.FileName),
+            Path.Combine(installFolder, HNMO.Integrity.PlayerLicense.FileName));
     }
 
     private async Task SaveLicenseTextAsync()
@@ -455,7 +502,8 @@ public partial class Licence : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
-            this.Say(ex.Message, error: true);
+            this.Logger.LogError(ex, "Failed saving or applying plan file.");
+            this.SayError(ex);
         }
     }
 
@@ -463,6 +511,12 @@ public partial class Licence : ComponentBase, IDisposable
     {
         if (this._settings is null)
         {
+            return;
+        }
+
+        if (!this.IsHostComputer)
+        {
+            this.Say(L("Only the host computer can change the plan file path.", "Chỉ máy chủ mới đổi được đường dẫn tệp gói."), error: true);
             return;
         }
 
@@ -474,7 +528,7 @@ public partial class Licence : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
-            this.Say(ex.Message, error: true);
+            this.SayError(ex);
         }
     }
 

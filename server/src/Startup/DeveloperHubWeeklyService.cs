@@ -71,7 +71,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             await Task.Delay(FirstWait, stoppingToken).ConfigureAwait(false);
             while (!stoppingToken.IsCancellationRequested)
             {
-                await this.RunOnceAsync().ConfigureAwait(false);
+                await this.RunOnceIfPrimaryAsync().ConfigureAwait(false);
                 await Task.Delay(Every, stoppingToken).ConfigureAwait(false);
             }
         }
@@ -79,6 +79,18 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         {
             // stopping
         }
+    }
+
+    /// <summary>Evaluates folder-wide primary ownership for this tick and runs reports only when active primary.</summary>
+    internal async Task<bool> RunOnceIfPrimaryAsync()
+    {
+        if (!this._isPrimaryHub() || DeveloperHub.Url.Length == 0)
+        {
+            return false;
+        }
+
+        await this.RunOnceAsync().ConfigureAwait(false);
+        return true;
     }
 
     private static bool IsPrimaryHubInstance()
@@ -131,8 +143,6 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             {
                 await this.SendWeeklyAsync(state.LastWeeklyUtc).ConfigureAwait(false);
             }
-
-            await this.SyncDirectoryAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -315,55 +325,5 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         {
             this._logger.LogWarning("HNMO developer hub: the developer withdrew this server's licence; up to {Players} players at once now.", LicensedPlayerLimit.DefaultMaximum);
         }
-    }
-
-    internal Task<DeveloperHub.DirectorySyncResult> SyncDirectoryAsync(
-        IHubFeatureGate? featureGate = null,
-        HttpClient? client = null,
-        string? hnmoStatePath = null)
-    {
-        if (DeveloperHub.Url.Length == 0)
-        {
-            return Task.FromResult(new DeveloperHub.DirectorySyncResult(false, false, Status: "off"));
-        }
-
-        var statePath = hnmoStatePath ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
-        var (optIn, tunnelUrl, label) = DeveloperHub.ReadDirectoryOptIn(statePath);
-        if (!optIn && !DeveloperHub.ReadState().DirectoryListed)
-        {
-            return Task.FromResult(new DeveloperHub.DirectorySyncResult(false, false, Status: "not-opted-in"));
-        }
-
-        var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        var connectUrl = !string.IsNullOrWhiteSpace(tunnelUrl)
-            ? tunnelUrl
-            : (!string.IsNullOrWhiteSpace(settings?.PublicAddress) ? $"https://{settings.PublicAddress.Trim()}" : string.Empty);
-
-        var contexts = this._servers.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).ToList();
-        var first = contexts.FirstOrDefault();
-        var seasons = new List<string> { "s6" };
-        if (settings?.SeasonNineEnabled == true)
-        {
-            seasons.Add("s9");
-        }
-
-        if (settings?.ArenaEnabled == true)
-        {
-            seasons.Add("arena");
-        }
-
-        var maxPlayers = LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
-        var online = LicensedPlayerLimit.TotalCount;
-        var name = first is null ? GameNameConfiguration.DefaultName : HostSetupReport.GameName(first);
-        var input = new DeveloperHub.DirectorySyncInput(
-            OptIn: optIn,
-            Name: name,
-            ConnectUrl: connectUrl,
-            Code: string.IsNullOrWhiteSpace(label) ? null : label,
-            Seasons: seasons,
-            OnlinePlayers: online,
-            MaxPlayers: maxPlayers);
-
-        return DeveloperHub.SyncDirectoryAsync(input, featureGate, client);
     }
 }

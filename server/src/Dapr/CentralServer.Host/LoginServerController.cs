@@ -4,6 +4,7 @@
 
 namespace HNMO.CentralServer.Host;
 
+using HNMO.Dapr.Common;
 using HNMO.Interfaces;
 using HNMO.ServerClients;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +15,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route(CentralServer.LoginServerRoute)]
+[ServiceFilter(typeof(DaprInternalTokenAuthorizationFilter))]
 public class LoginServerController : ControllerBase
 {
     private readonly ILoginServer _loginServer;

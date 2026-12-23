@@ -27,6 +27,12 @@ public class PlugInManager
     public const string DisableGeneratedRegistriesSwitch = "HNMO.PlugIns.DisableGeneratedRegistries";
 
     /// <summary>
+    /// The name of the <see cref="AppContext"/> switch which opts in to loading external plugin assemblies
+    /// (<see cref="PlugInConfiguration.ExternalAssemblyName"/>) from disk. Disabled by default.
+    /// </summary>
+    public const string EnableExternalPlugInAssembliesSwitch = "HNMO.PlugIns.EnableExternalAssemblies";
+
+    /// <summary>
     /// The name of the directory below the application directory, from which external plugin assemblies
     /// (<see cref="PlugInConfiguration.ExternalAssemblyName"/>) are loaded.
     /// </summary>
@@ -117,7 +123,7 @@ public class PlugInManager
     public ReferenceHandler? CustomConfigReferenceHandler { get; }
 
     /// <summary>
-    /// Gets a value indicating whether a runtime feature-policy gate delegate is currently attached.
+    /// Gets a value indicating whether a runtime feature-policy gate delegate is attached.
     /// </summary>
     public bool HasRuntimePolicyGate => Volatile.Read(ref this._isPlugInAllowed) is not null;
 
@@ -310,6 +316,37 @@ public class PlugInManager
                 this.ConfigurePlugIn(plugInType, config);
             }
         }
+    }
+
+    /// <summary>
+    /// Re-emits a configuration or activation refresh notification for an already-active plugin so listeners
+    /// (such as policy writers pushing sub-feature or VIP clamps to online clients) recalculate live state
+    /// without mutating persisted plugin configuration.
+    /// </summary>
+    /// <param name="plugInType">The active plugin type to refresh.</param>
+    public void NotifyObservedConfigurationRefresh(Type plugInType)
+    {
+        ArgumentNullException.ThrowIfNull(plugInType);
+        PlugInConfiguration? latestConfig;
+        bool isActive;
+        lock (this._activationLock)
+        {
+            isActive = this._activePlugIns.ContainsKey(plugInType.GUID);
+            latestConfig = isActive ? this.FindObservedConfigurationLocked(plugInType.GUID) : null;
+        }
+
+        if (!isActive)
+        {
+            return;
+        }
+
+        if (latestConfig is not null)
+        {
+            this.ConfigurePlugIn(plugInType, latestConfig);
+            return;
+        }
+
+        this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
     }
 
     /// <summary>
@@ -542,6 +579,13 @@ public class PlugInManager
     }
 
     /// <summary>
+    /// Determines whether loading external plugin assemblies from disk is explicitly enabled.
+    /// </summary>
+    /// <returns><c>true</c> if enabled via <see cref="EnableExternalPlugInAssembliesSwitch"/>; otherwise <c>false</c>.</returns>
+    private static bool IsExternalAssemblyLoadingEnabled()
+        => AppContext.TryGetSwitch(EnableExternalPlugInAssembliesSwitch, out var enabled) && enabled;
+
+    /// <summary>
     /// Gets the absolute path of an external plugin assembly, which has to be located in the
     /// <see cref="ExternalPlugInsDirectoryName"/> directory of the application.
     /// </summary>
@@ -635,9 +679,19 @@ public class PlugInManager
         if (!this._knownPlugIns.ContainsKey(configuration.TypeId))
         {
             if (!string.IsNullOrEmpty(configuration.ExternalAssemblyName)
-                && !loadedAssemblies.Contains(configuration.ExternalAssemblyName.ToLower()))
+                && !loadedAssemblies.Contains(configuration.ExternalAssemblyName.ToLowerInvariant()))
             {
-                loadedAssemblies.Add(configuration.ExternalAssemblyName.ToLower());
+                loadedAssemblies.Add(configuration.ExternalAssemblyName.ToLowerInvariant());
+
+                if (!IsExternalAssemblyLoadingEnabled())
+                {
+                    this._logger.LogWarning(
+                        "External plugin assembly loading is disabled by default (AppContext switch {Switch}); ignoring external assembly {ExternalAssemblyName} for plugin {TypeId}.",
+                        EnableExternalPlugInAssembliesSwitch,
+                        configuration.ExternalAssemblyName,
+                        configuration.TypeId);
+                    return;
+                }
 
                 try
                 {

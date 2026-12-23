@@ -4,27 +4,45 @@
 
 namespace HNMO.Security.Core;
 
+using System.IO;
 using System.Runtime.InteropServices;
 
 /// <summary>
 /// Clean managed wrapper over the optional <c>HNMO.Security.Native</c> NativeAOT C-ABI shared library,
-/// falling back cleanly to the pure managed <see cref="HNMO.Security.Core"/> implementation when the native binary is absent.
+/// falling back cleanly to the pure managed <see cref="HNMO.Security.Core"/> implementation when the native binary is absent
+/// (unless native mode is explicitly required).
 /// </summary>
 public sealed unsafe class NativeSecurityBridge : IDisposable
 {
     /// <summary>Base shared library name imported by P/Invoke.</summary>
     public const string NativeLibraryName = "HNMO.Security.Native";
 
+    private const int SupportedAbiVersion = 1;
+
+    private static readonly string[] RequiredExports =
+    [
+        "hnmo_security_abi_version",
+        "hnmo_verify_ed25519_pem",
+        "hnmo_verify_manifest_v1",
+        "hnmo_validate_build_stamp",
+        "hnmo_validate_license_json",
+    ];
+
+    private readonly bool _requireNative;
     private nint _libraryHandle;
     private bool _disposed;
 
-    private NativeSecurityBridge(nint libraryHandle)
+    private NativeSecurityBridge(nint libraryHandle, bool requireNative)
     {
         this._libraryHandle = libraryHandle;
+        this._requireNative = requireNative;
     }
 
     /// <summary>Gets a value indicating whether the NativeAOT shared library is currently loaded.</summary>
     public bool IsNativeLoaded => !this._disposed && this._libraryHandle != 0;
+
+    /// <summary>Gets a value indicating whether native library loading is strictly required without managed fallback.</summary>
+    public bool IsNativeRequired => this._requireNative;
 
     /// <summary>
     /// Creates a bridge that loads <c>HNMO.Security.Native</c> from <paramref name="nativeLibraryPath"/> if provided and loadable,
@@ -33,19 +51,159 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     /// <param name="nativeLibraryPath">Optional explicit path to the compiled native shared library.</param>
     /// <returns>An initialized <see cref="NativeSecurityBridge"/>.</returns>
     public static NativeSecurityBridge Create(string? nativeLibraryPath = null)
+        => Create(nativeLibraryPath, requireNative: false);
+
+    /// <summary>
+    /// Creates a bridge that loads <c>HNMO.Security.Native</c> from <paramref name="nativeLibraryPath"/> (or standard probe paths when null),
+    /// failing closed with <see cref="DllNotFoundException"/> or <see cref="EntryPointNotFoundException"/> when <paramref name="requireNative"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="nativeLibraryPath">Optional explicit path to the compiled native shared library.</param>
+    /// <param name="requireNative">Whether loading the native shared library and its required C-ABI exports is mandatory.</param>
+    /// <returns>An initialized <see cref="NativeSecurityBridge"/>.</returns>
+    public static NativeSecurityBridge Create(string? nativeLibraryPath, bool requireNative)
     {
         nint handle = 0;
-        if (!string.IsNullOrWhiteSpace(nativeLibraryPath)
-            && NativeLibrary.TryLoad(nativeLibraryPath, out var loaded))
+        var sawInvalidCandidate = false;
+        if (!string.IsNullOrWhiteSpace(nativeLibraryPath))
         {
-            handle = loaded;
+            if (NativeLibrary.TryLoad(nativeLibraryPath, out var loaded))
+            {
+                handle = AcceptOrFree(loaded, ref sawInvalidCandidate);
+            }
         }
-        else if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
+        else
         {
-            handle = adjacent;
+            if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
+            {
+                handle = AcceptOrFree(adjacent, ref sawInvalidCandidate);
+            }
+
+            if (handle == 0)
+            {
+                // The search above doesn't look next to a single-file program on Linux and macOS, so the program's own folder is tried here too.
+                handle = ProbeLibraryWithRequiredExports(
+                    GetDefaultCandidatePaths(),
+                    File.Exists,
+                    static path => NativeLibrary.TryLoad(path, out var loaded) ? loaded : 0,
+                    NativeLibrary.Free,
+                    HasRequiredExports,
+                    out var sawInvalidDefault);
+                sawInvalidCandidate |= sawInvalidDefault;
+            }
         }
 
-        return new NativeSecurityBridge(handle);
+        if (handle != 0 && !StartRuntime(handle))
+        {
+            // Not used, but not released either: its runtime has started (see Dispose).
+            handle = 0;
+            sawInvalidCandidate = true;
+        }
+
+        if (requireNative && handle == 0)
+        {
+            if (sawInvalidCandidate)
+            {
+                throw new EntryPointNotFoundException(
+                    string.IsNullOrWhiteSpace(nativeLibraryPath)
+                        ? $"Native security library '{NativeLibraryName}' was found, but no candidate provided all required C-ABI exports of version {SupportedAbiVersion}."
+                        : $"Native security library '{NativeLibraryName}' loaded from '{nativeLibraryPath}' did not provide all required C-ABI exports of version {SupportedAbiVersion}.");
+            }
+
+            throw new DllNotFoundException(
+                string.IsNullOrWhiteSpace(nativeLibraryPath)
+                    ? $"Required native security library '{NativeLibraryName}' could not be loaded."
+                    : $"Required native security library '{NativeLibraryName}' could not be loaded from '{nativeLibraryPath}'.");
+        }
+
+        return new NativeSecurityBridge(handle, requireNative);
+    }
+
+    /// <summary>
+    /// Probes candidate native library paths in order, releasing and skipping any loaded library
+    /// that does not export every required C-ABI entry point so stale libraries earlier in the probe
+    /// order fall through to newer candidates.
+    /// </summary>
+    /// <param name="candidates">Ordered candidate file paths.</param>
+    /// <param name="exists">Predicate checking whether a candidate exists.</param>
+    /// <param name="tryLoad">Delegate attempting to load a candidate and returning a handle or <c>0</c>.</param>
+    /// <param name="free">Delegate releasing a rejected library handle.</param>
+    /// <param name="hasRequiredExports">Predicate validating all required C-ABI exports.</param>
+    /// <param name="sawInvalidCandidate">Outputs <see langword="true"/> if at least one candidate loaded without required exports.</param>
+    /// <returns>The first valid loaded handle, or <c>0</c> if none satisfied all required exports.</returns>
+    public static nint ProbeLibraryWithRequiredExports(
+        IEnumerable<string> candidates,
+        Func<string, bool> exists,
+        Func<string, nint> tryLoad,
+        Action<nint> free,
+        Func<nint, bool> hasRequiredExports,
+        out bool sawInvalidCandidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(exists);
+        ArgumentNullException.ThrowIfNull(tryLoad);
+        ArgumentNullException.ThrowIfNull(free);
+        ArgumentNullException.ThrowIfNull(hasRequiredExports);
+
+        sawInvalidCandidate = false;
+        foreach (var candidate in candidates)
+        {
+            if (!exists(candidate))
+            {
+                continue;
+            }
+
+            var candidateHandle = tryLoad(candidate);
+            if (candidateHandle == 0)
+            {
+                continue;
+            }
+
+            var accepted = false;
+            try
+            {
+                accepted = hasRequiredExports(candidateHandle);
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    free(candidateHandle);
+                }
+            }
+
+            if (accepted)
+            {
+                return candidateHandle;
+            }
+
+            sawInvalidCandidate = true;
+        }
+
+        return 0;
+    }
+
+    private static nint AcceptOrFree(nint loaded, ref bool sawInvalidCandidate)
+    {
+        var accepted = false;
+        try
+        {
+            accepted = HasRequiredExports(loaded);
+        }
+        finally
+        {
+            if (!accepted)
+            {
+                NativeLibrary.Free(loaded);
+            }
+        }
+
+        if (accepted)
+        {
+            return loaded;
+        }
+
+        sawInvalidCandidate = true;
+        return 0;
     }
 
     /// <summary>Queries the C-ABI version exported by the native library, or <c>1</c> in managed fallback mode.</summary>
@@ -53,8 +211,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     public int GetAbiVersion()
     {
         ObjectDisposedException.ThrowIf(this._disposed, this);
-        if (this._libraryHandle != 0
-            && NativeLibrary.TryGetExport(this._libraryHandle, "hnmo_security_abi_version", out var fnPtr))
+        if (this.TryGetRequiredExport("hnmo_security_abi_version", out var fnPtr))
         {
             var fn = (delegate* unmanaged[Cdecl]<int>)fnPtr;
             return fn();
@@ -76,8 +233,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             return false;
         }
 
-        if (this._libraryHandle != 0
-            && NativeLibrary.TryGetExport(this._libraryHandle, "hnmo_verify_ed25519_pem", out var fnPtr))
+        if (this.TryGetRequiredExport("hnmo_verify_ed25519_pem", out var fnPtr))
         {
             var fn = (delegate* unmanaged[Cdecl]<byte*, int, byte*, int, byte*, int, int>)fnPtr;
             fixed (byte* msgPtr = message)
@@ -115,8 +271,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         ObjectDisposedException.ThrowIf(this._disposed, this);
         entryCount = 0;
 
-        if (this._libraryHandle != 0
-            && NativeLibrary.TryGetExport(this._libraryHandle, "hnmo_verify_manifest_v1", out var fnPtr))
+        if (this.TryGetRequiredExport("hnmo_verify_manifest_v1", out var fnPtr))
         {
             var fn = (delegate* unmanaged[Cdecl]<byte*, int, byte*, int, byte*, int, int, int*, int>)fnPtr;
             int localCount = 0;
@@ -177,8 +332,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             return false;
         }
 
-        if (this._libraryHandle != 0
-            && NativeLibrary.TryGetExport(this._libraryHandle, "hnmo_validate_build_stamp", out var fnPtr))
+        if (this.TryGetRequiredExport("hnmo_validate_build_stamp", out var fnPtr))
         {
             var stampBytes = string.IsNullOrEmpty(buildStamp) ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(buildStamp);
             var projectBytes = string.IsNullOrEmpty(expectedProjectId) ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(expectedProjectId);
@@ -212,8 +366,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         string? season = null)
     {
         ObjectDisposedException.ThrowIf(this._disposed, this);
-        if (this._libraryHandle != 0
-            && NativeLibrary.TryGetExport(this._libraryHandle, "hnmo_validate_license_json", out var fnPtr))
+        if (this.TryGetRequiredExport("hnmo_validate_license_json", out var fnPtr))
         {
             var licSpan = licenseBytes ?? Array.Empty<byte>();
             var machineBytes = string.IsNullOrEmpty(machineId) ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(machineId);
@@ -286,7 +439,10 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         return SecurityLicenseParser.Verify(licenseBytes, publicKeyPem, machineId, today, legacyMachineId, season);
     }
 
-    /// <summary>Releases the native shared library handle, if one was loaded.</summary>
+    /// <summary>
+    /// Stops using the native shared library. The library itself stays loaded: once its runtime has started, its own
+    /// threads run in it, and removing it from memory can end the whole process.
+    /// </summary>
     public void Dispose()
     {
         if (this._disposed)
@@ -295,10 +451,84 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         }
 
         this._disposed = true;
-        if (this._libraryHandle != 0)
+        this._libraryHandle = 0;
+    }
+
+    /// <summary>Returns the default filesystem probe paths searched for <c>HNMO.Security.Native</c>.</summary>
+    /// <param name="includeBaseDirectory">Whether to include the root <see cref="AppContext.BaseDirectory"/> candidate.</param>
+    /// <returns>Ordered candidate file paths relative to <see cref="AppContext.BaseDirectory"/>.</returns>
+    internal static IReadOnlyList<string> GetDefaultCandidatePaths(bool includeBaseDirectory = true)
+    {
+        var baseDir = AppContext.BaseDirectory;
+        var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? "HNMO.Security.Native.dll"
+            : RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? "libHNMO.Security.Native.dylib"
+                : "libHNMO.Security.Native.so";
+
+        var portableRid = RuntimeInformation.OSArchitecture switch
         {
-            NativeLibrary.Free(this._libraryHandle);
-            this._libraryHandle = 0;
+            Architecture.Arm64 when OperatingSystem.IsWindows() => "win-arm64",
+            Architecture.X64 when OperatingSystem.IsWindows() => "win-x64",
+            Architecture.Arm64 when OperatingSystem.IsLinux() => "linux-arm64",
+            Architecture.X64 when OperatingSystem.IsLinux() => "linux-x64",
+            Architecture.Arm64 when OperatingSystem.IsMacOS() => "osx-arm64",
+            Architecture.X64 when OperatingSystem.IsMacOS() => "osx-x64",
+            _ => RuntimeInformation.RuntimeIdentifier,
+        };
+
+        var paths = new List<string>(4);
+        if (includeBaseDirectory)
+        {
+            paths.Add(Path.Combine(baseDir, nativeFileName));
         }
+
+        paths.Add(Path.Combine(baseDir, "Native", nativeFileName));
+        paths.Add(Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName));
+        paths.Add(Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName));
+        return paths;
+    }
+
+    /// <summary>
+    /// Makes the first call into a loaded library and asks for its version. It has to be this function: the native runtime
+    /// sets itself up inside its first call and changes its stack-protection value there. A function with a stack buffer
+    /// (every signature check has one) that is called first would then end the whole process.
+    /// </summary>
+    private static bool StartRuntime(nint handle)
+        => ((delegate* unmanaged[Cdecl]<int>)NativeLibrary.GetExport(handle, "hnmo_security_abi_version"))() == SupportedAbiVersion;
+
+    private static bool HasRequiredExports(nint handle)
+    {
+        if (handle == 0)
+        {
+            return false;
+        }
+
+        foreach (var exportName in RequiredExports)
+        {
+            if (!NativeLibrary.TryGetExport(handle, exportName, out _))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool TryGetRequiredExport(string exportName, out nint fnPtr)
+    {
+        if (this._libraryHandle != 0 && NativeLibrary.TryGetExport(this._libraryHandle, exportName, out fnPtr))
+        {
+            return true;
+        }
+
+        if (this._requireNative)
+        {
+            throw new InvalidOperationException(
+                $"Required native security export '{exportName}' is unavailable because '{NativeLibraryName}' is not loaded.");
+        }
+
+        fnPtr = 0;
+        return false;
     }
 }

@@ -6,20 +6,32 @@ namespace HNMO.Web.Tests.Pages;
 
 using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bunit;
 using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.AdminAuth;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.X509;
 
 /// <summary>
 /// The Server plan page (owner, 2026-11-28; renamed from "Licence" on 2026-12-06): no shop when the hub is off; the
-/// packages with a button per payment way; a pending bank transfer shown with its VietQR. On the Free plan the page shows
-/// "Current plan: Free", the limits and a small Upgrade button, and never says licence, trial, renewal or expired.
+/// packages with a button per payment way when a paid plan is installed; a pending bank transfer shown with its VietQR.
+/// On the Community plan (unlicensed) the page shows "Current plan: Community" and its limits, with no prices, no
+/// upgrade wording, and never says licence, trial, renewal or expired.
 /// The package list comes from the server's 6-hour cache, so no hub call.
 /// </summary>
 [TestFixture]
@@ -46,6 +58,7 @@ public sealed class LicencePageTests
     private Mock<IHostSettingsService> _settingsMock = null!;
     private string? _oldHub;
     private string? _oldState;
+    private string _oldMachineId = string.Empty;
     private DirectoryInfo _dir = null!;
     private CultureInfo _oldCulture = null!;
     private BunitContext _context = null!;
@@ -56,10 +69,12 @@ public sealed class LicencePageTests
     {
         this._oldHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
         this._oldState = DeveloperHub.StateFile;
+        this._oldMachineId = DeveloperHub.MachineId;
         this._oldCulture = CultureInfo.CurrentUICulture;
         this._dir = Directory.CreateTempSubdirectory();
         DeveloperHub.ResetShopCache();
         DeveloperHub.StateFile = Path.Combine(this._dir.FullName, "developer-hub.json");
+        DeveloperHub.MachineId = "mach-licence-page-tests";
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
         var settings = this._settingsMock = new Mock<IHostSettingsService>();
@@ -82,51 +97,50 @@ public sealed class LicencePageTests
         await this._context.DisposeAsync().ConfigureAwait(false);
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._oldHub);
         DeveloperHub.StateFile = this._oldState;
+        DeveloperHub.MachineId = this._oldMachineId;
+        DeveloperHub.ResetMemoryState();
         DeveloperHub.ResetShopCache();
         CultureInfo.CurrentUICulture = this._oldCulture;
         this._dir.Delete(recursive: true);
     }
 
-    /// <summary>With the hub off there is no shop, only how to get a licence file.</summary>
+    /// <summary>With the hub off there is no shop, no upgrade button, and no prices.</summary>
     [Test]
     public void HubOffShowsNoShop()
     {
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
         var page = this._context.Render<Licence>();
-        Assert.That(page.FindAll("#licence-hub-off"), Is.Empty, "the Free plan first shows only its limits");
-        page.Find("#server-plan-upgrade").Click();
-        Assert.That(page.FindAll("#licence-hub-off"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#licence-hub-off"), Is.Empty, "the Community plan shows only its limits");
+        Assert.That(page.FindAll("#server-plan-upgrade"), Is.Empty);
         Assert.That(page.FindAll(".licence-buy-card, .licence-buy-bank, #licence-trial-start"), Is.Empty);
-        Assert.That(page.Find("#licence-current").TextContent, Does.Contain("10 players"));
+        Assert.That(page.Find("#licence-current").TextContent, Does.Contain("Community").And.Contain("10 players"));
     }
 
-    /// <summary>The yearly plans with a card and a bank button (PayOS off), the trial, and add-ons kept for licensed servers.</summary>
+    /// <summary>With a paid plan installed, yearly plans show a button per payment way (PayOS off) and add-ons.</summary>
     [Test]
     public void PackagesShowAButtonPerPaymentWay()
     {
         this.UseHubWithCachedPackages();
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(200, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Friends", new DateOnly(2027, 5, 1), ["s6", "s9"]));
         var page = this._context.Render<Licence>();
-        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-upgrade"), Has.Count.EqualTo(1)));
-        Assert.That(page.FindAll(".licence-package"), Is.Empty, "the paid plans wait behind Upgrade");
-        page.Find("#server-plan-upgrade").Click();
-        page.WaitForAssertion(() => Assert.That(page.FindAll(".licence-package"), Has.Count.EqualTo(1)));
-        var card = page.Find(".licence-package");
+        page.WaitForAssertion(() => Assert.That(page.FindAll(".licence-package"), Has.Count.GreaterThanOrEqualTo(1)));
+        var card = page.Find("#licence-plans .licence-package");
         Assert.That(card.GetAttribute("data-package"), Is.EqualTo("standard-year"));
         Assert.That(card.TextContent, Does.Contain("Suggested").And.Contain("200 players").And.Contain("Season 6.3 + Season 9").And.Contain("₫"));
-        Assert.That(page.FindAll(".licence-buy-card"), Has.Count.EqualTo(1));
-        Assert.That(page.FindAll(".licence-buy-bank"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll(".licence-buy-card"), Has.Count.GreaterThanOrEqualTo(1));
+        Assert.That(page.FindAll(".licence-buy-bank"), Has.Count.GreaterThanOrEqualTo(1));
         Assert.That(page.FindAll(".licence-buy-payos"), Is.Empty);
-        Assert.That(page.FindAll("#licence-trial-start"), Has.Count.EqualTo(1));
-        Assert.That(page.FindAll("#licence-addons-need"), Has.Count.EqualTo(1), "add-ons need a licence");
+        Assert.That(page.FindAll("#licence-trial-start"), Is.Empty, "paid plan already installed");
+        Assert.That(page.FindAll("#licence-addons .licence-package"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("button,select,input").All(b => !string.IsNullOrWhiteSpace(b.GetAttribute("title"))), Is.True);
 
         page.FindAll("#licence-billing button")[0].Click();
-        Assert.That(page.Find(".licence-package").GetAttribute("data-package"), Is.EqualTo("standard-month"));
+        Assert.That(page.Find("#licence-plans .licence-package").GetAttribute("data-package"), Is.EqualTo("standard-month"));
     }
 
     /// <summary>
-    /// The Free plan in English and Vietnamese: the plan's name, the limits in force and a small Upgrade button at the
-    /// end; none of the old words, neither before nor after Upgrade (the hub's own trial name is not shown).
+    /// The Community plan in English and Vietnamese: the plan's name and limits in force, with no prices, no upgrade
+    /// button or wording, and none of the old words.
     /// </summary>
     /// <param name="language">en or vi.</param>
     [TestCase("en")]
@@ -136,19 +150,15 @@ public sealed class LicencePageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         this.UseHubWithCachedPackages();
         var page = this._context.Render<Licence>();
-        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-upgrade"), Has.Count.EqualTo(1)));
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-name"), Has.Count.EqualTo(1)));
         var vi = language == "vi";
         Assert.That(page.Find("h1").TextContent, Is.EqualTo(vi ? "Gói máy chủ" : "Server plan"));
-        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Miễn phí" : "Current plan: Free"));
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
         Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain(vi ? "Tối đa 10 người chơi cùng lúc" : "Up to 10 players at once"));
-        Assert.That(page.Find("#licence-current").LastElementChild!.QuerySelector("#server-plan-upgrade"), Is.Not.Null, "the Upgrade button closes the card");
-        Assert.That(page.Find("#server-plan-upgrade").TextContent, Is.EqualTo(vi ? "Nâng cấp" : "Upgrade"));
-        AssertNoOldWords(page.Markup, language, "before Upgrade");
-
-        page.Find("#server-plan-upgrade").Click();
-        page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-trial-start"), Has.Count.EqualTo(1)));
-        Assert.That(page.Find("#licence-trial-start").TextContent, Is.EqualTo(vi ? "Trải nghiệm miễn phí 14 ngày" : "Try it free for 14 days"));
-        AssertNoOldWords(page.Markup, language, "after Upgrade");
+        Assert.That(page.FindAll("#server-plan-upgrade"), Is.Empty);
+        Assert.That(page.FindAll(".licence-package, #licence-plans, #licence-trial-start"), Is.Empty);
+        AssertNoOldWords(page.Markup, language, "unlicensed Community plan");
+        AssertNoPricesOrUpgradeWording(page.Markup, language, "unlicensed Community plan");
     }
 
     /// <summary>A paid plan shows its limits and end date in plan words, and the plans to renew or change at once.</summary>
@@ -173,8 +183,8 @@ public sealed class LicencePageTests
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
         this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(10, "The license of Friends expired on 2026-11-30: up to 10 players at once.", "1234567890abcdef", "license.hnmo", true));
         var page = this._context.Render<Licence>();
-        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo("Current plan: Free"));
-        Assert.That(page.Find("#server-plan-problem").TextContent, Does.Contain("Your paid plan ended on 30/11/2026").And.Contain("Free plan"));
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo("Current plan: Community"));
+        Assert.That(page.Find("#server-plan-problem").TextContent, Does.Contain("Your paid plan ended on 30/11/2026").And.Contain("Community plan"));
         Assert.That(string.Concat(page.Nodes.Select(n => n.TextContent)), Does.Not.Contain("license").And.Not.Contain("expired"));
     }
 
@@ -193,10 +203,10 @@ public sealed class LicencePageTests
     public void PlanProblemsUsePlanWords(string logMessage, string expectedEn)
     {
         var (en, vi) = ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true));
-        Assert.That(en, Does.Contain(expectedEn).And.Contain("Free plan"));
-        Assert.That(vi, Does.Contain("gói").And.Not.Contain("giấy phép"));
+        Assert.That(en, Does.Contain(expectedEn).And.Contain("Community plan"));
+        Assert.That(vi, Does.Contain("gói Cộng đồng").And.Not.Contain("giấy phép"));
         Assert.That(en + vi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("expired"));
-        Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Free plan"));
+        Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Community plan"));
     }
 
     /// <summary>The menu says "Server plan" / "Gói máy chủ"; searching for the old name still finds the page.</summary>
@@ -309,6 +319,24 @@ public sealed class LicencePageTests
         }
     }
 
+    private static void AssertNoPricesOrUpgradeWording(string markup, string language, string when)
+    {
+        var parser = new AngleSharp.Html.Parser.HtmlParser();
+        var document = parser.ParseDocument("<body>" + markup + "</body>");
+        var texts = new List<string> { document.Body!.TextContent };
+        texts.AddRange(document.All.SelectMany(e => new[] { e.GetAttribute("title"), e.GetAttribute("placeholder") }).OfType<string>());
+        var forbidden = language == "vi"
+            ? new[] { "Nâng cấp", "Các gói trả phí", "Gói miễn phí", "Gói hiện tại: Miễn phí", "₫", "VND", "A$", "US$" }
+            : new[] { "Upgrade", "Paid plans", "Free plan", "Current plan: Free", "₫", "VND", "A$", "US$" };
+        foreach (var text in texts)
+        {
+            foreach (var token in forbidden)
+            {
+                Assert.That(text, Does.Not.Contain(token).IgnoreCase, $"{language} {when}: \"{token}\" in \"{text.Trim()}\"");
+            }
+        }
+    }
+
     private void UseHubWithCachedPackages(string catalogue = Catalogue)
     {
         // A loopback hub nobody answers: the fresh cache keeps the page from calling it.
@@ -320,9 +348,100 @@ public sealed class LicencePageTests
         });
     }
 
-    /// <summary>When <c>enforceFeatureGates</c> is off (default), all features stay unlocked, linked add-ons stay hidden, Hub kill-switches hide add-ons, and host-side overrides are pause-only.</summary>
+    private static void ApplySignedFeaturePolicy(
+        bool enforceFeatureGates,
+        IReadOnlyList<string>? globalDisable = null,
+        IReadOnlyList<string>? disabledFeatures = null,
+        IReadOnlyList<string>? enabledFeatures = null,
+        long revision = 1)
+    {
+        var gen = new Ed25519KeyPairGenerator();
+        gen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        var kp = gen.GenerateKeyPair();
+        using var sw = new StringWriter();
+        var pw = new PemWriter(sw);
+        pw.WriteObject(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(kp.Public));
+        pw.Writer.Flush();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(Encoding.UTF8.GetBytes(sw.ToString()));
+
+        var now = DateTimeOffset.UtcNow;
+        var globalList = globalDisable ?? [];
+        var disabledList = disabledFeatures ?? [];
+        var enabledList = enabledFeatures ?? [];
+        var payloadObj = new
+        {
+            version = 1,
+            machine = DeveloperHub.MachineId,
+            enforceFeatureGates,
+            globalDisable = globalList,
+            enabledFeatures = enabledList,
+            disabledFeatures = disabledList,
+            revision,
+            issuedAt = now.AddMinutes(-1).ToString("O"),
+            expiresAt = now.AddDays(13).ToString("O"),
+        };
+
+        var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payloadObj));
+        var domainPrefix = FeaturePolicyVerifier.FeaturePolicyDomainPrefix;
+        var signingInput = new byte[domainPrefix.Length + payloadBytes.Length];
+        domainPrefix.CopyTo(signingInput);
+        payloadBytes.CopyTo(signingInput.AsSpan(domainPrefix.Length));
+
+        var signer = new Ed25519Signer();
+        signer.Init(true, (Ed25519PrivateKeyParameters)kp.Private);
+        signer.BlockUpdate(signingInput, 0, signingInput.Length);
+        var envelopeJson = JsonSerializer.Serialize(new
+        {
+            version = 1,
+            machine = DeveloperHub.MachineId,
+            enforceFeatureGates,
+            globalDisable = globalList,
+            enabledFeatures = enabledList,
+            disabledFeatures = disabledList,
+            revision,
+            issuedAt = now.AddMinutes(-1).ToString("O"),
+            expiresAt = now.AddDays(13).ToString("O"),
+            payload = Convert.ToBase64String(payloadBytes),
+            signature = Convert.ToBase64String(signer.GenerateSignature()),
+        });
+
+        var policyNode = JsonNode.Parse(envelopeJson)!.AsObject();
+        DeveloperHub.ChangeState(s =>
+        {
+            s.FeaturePolicy = policyNode;
+            s.FeaturePolicyRevision = revision;
+            s.FeaturePolicyIssuedAtUtc = now.AddMinutes(-1).ToString("O");
+            s.LastVerifiedGlobalDisable = [.. globalList];
+            s.LastVerifiedDisabledFeatures = [.. disabledList];
+        });
+    }
+
+    private static EffectiveFeaturePolicyState MakeVerifiedPolicyState(
+        bool enforceFeatureGates,
+        IReadOnlyList<string>? globalDisable = null,
+        IReadOnlyList<string>? disabledFeatures = null,
+        IReadOnlyList<string>? enabledFeatures = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return SignedFeaturePolicyEvaluator.ToEffectiveState(new FeaturePolicyValidationResult(
+            FeaturePolicyStatus.Valid,
+            true,
+            "ok",
+            new FeaturePolicyClaims(
+                1,
+                DeveloperHub.MachineId,
+                enforceFeatureGates,
+                globalDisable ?? [],
+                enabledFeatures ?? [],
+                disabledFeatures ?? [],
+                1,
+                now.AddMinutes(-1),
+                now.AddDays(14))));
+    }
+
+    /// <summary>When <c>enforceFeatureGates</c> is off (default), Hub internals stay hidden, the plan card states all features are included, linked add-ons stay hidden, and Hub kill-switches still hide killed add-ons.</summary>
     [Test]
-    public async Task FeatureGatesDefaultOffHidesFeatureAddOnsAndRespectsHubPolicyAsync()
+    public void FeatureGatesDefaultOffHidesFeatureAddOnsAndRespectsHubPolicy()
     {
         var stateFile = Path.Combine(this._dir.FullName, "feature-gate-state.json");
         Licence.FeatureGateStatePathForTests = () => stateFile;
@@ -340,14 +459,17 @@ public sealed class LicencePageTests
 
             var page = this._context.Render<Licence>();
             page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-addons .licence-package"), Has.Count.EqualTo(1)));
-            Assert.That(page.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("gates OFF"));
+            Assert.That(page.FindAll("#server-plan-feature-switches"), Is.Empty);
+            Assert.That(page.FindAll("#server-plan-override-pause"), Is.Empty);
+            Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain("All features included"));
+            Assert.That(page.Markup, Does.Not.Contain("enforceFeatureGates").IgnoreCase
+                .And.Not.Contain("globalDisable").IgnoreCase
+                .And.Not.Contain("Feature Switches & Host Policy").IgnoreCase
+                .And.Not.Contain("Local Pause Only").IgnoreCase);
             Assert.That(page.FindAll("#licence-addons [data-package='addon-payments-vip']"), Is.Empty);
-            Assert.That(page.FindAll("#server-plan-killswitch-all"), Is.Empty, "host must not bypass hub gates");
-            Assert.That(page.FindAll("#server-plan-override-allow"), Is.Empty, "host must not force-allow hub-gated features");
-            AssertNoOldWords(page.Find("#server-plan-feature-switches").OuterHtml, "en", "feature gates default off");
 
             const string gatedOnWithKillCatalogue = """
-                {"enforceFeatureGates":true,"globalDisable":["directory"],"packages":[
+                {"packages":[
                   {"id":"standard-year","kind":"plan","name":{"en":"Standard"},"description":{"en":"Plan"},"maxPlayers":200,"seasons":["s6"],"billing":"year","durationDays":365,"prices":{"vnd":4990000},"order":1},
                   {"id":"players-100","kind":"addon","addon":"players","name":{"en":"+100 players"},"description":{"en":"More players"},"addPlayers":100,"billing":"once","prices":{"vnd":990000},"order":2},
                   {"id":"addon-payments-vip","kind":"addon","addon":"feature","featureKey":"payments-vip","name":{"en":"VIP Unlock"},"description":{"en":"VIP gate"},"billing":"once","prices":{"vnd":500000},"order":3},
@@ -356,19 +478,228 @@ public sealed class LicencePageTests
                 """;
             DeveloperHub.ResetShopCache();
             this.UseHubWithCachedPackages(gatedOnWithKillCatalogue);
+            ApplySignedFeaturePolicy(enforceFeatureGates: true, globalDisable: ["directory"]);
             var gatedPage = this._context.Render<Licence>();
             gatedPage.WaitForAssertion(() => Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-payments-vip']"), Has.Count.EqualTo(1)));
             Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-directory']"), Is.Empty, "globally killed feature add-on must stay hidden");
-            Assert.That(gatedPage.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("Enforced by Hub"));
-            Assert.That(gatedPage.Find("#server-plan-hub-global-disable").TextContent, Does.Contain("directory"));
+            Assert.That(gatedPage.FindAll("#server-plan-feature-switches"), Is.Empty);
+            Assert.That(gatedPage.Markup, Does.Not.Contain("enforceFeatureGates").IgnoreCase
+                .And.Not.Contain("globalDisable").IgnoreCase
+                .And.Not.Contain("Feature Switches & Host Policy").IgnoreCase
+                .And.Not.Contain("Local Pause Only").IgnoreCase);
+        }
+        finally
+        {
+            Licence.FeatureGateStatePathForTests = null;
+        }
+    }
 
-            gatedPage.Find("#server-plan-override-pause").Change("payments-vip, scale-bots");
-            await gatedPage.Find("#server-plan-override-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+    /// <summary>Fresh offline hosts see "Seasons: 1 at a time" with a link to Google sign-in across all 4 realms, on both Community and empty-season Paid cards.</summary>
+    /// <param name="language">en or vi.</param>
+    /// <param name="paidWithEmptySeasons">Whether to render a valid Paid plan with no season restriction list.</param>
+    /// <param name="realm">Configured realm to test.</param>
+    [TestCase("en", false, "s6")]
+    [TestCase("vi", false, "s6")]
+    [TestCase("en", false, "s9")]
+    [TestCase("vi", false, "s9")]
+    [TestCase("en", false, "arena")]
+    [TestCase("vi", false, "arena")]
+    [TestCase("en", false, "classic")]
+    [TestCase("vi", false, "classic")]
+    [TestCase("en", true, "s6")]
+    [TestCase("vi", true, "s6")]
+    public void FreshOfflineInstallShowsOneSeasonAtATimeAndGoogleLink(string language, bool paidWithEmptySeasons, string realm)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var vi = language == "vi";
+        this._settingsMock.Setup(s => s.Load()).Returns(new HostSettings
+        {
+            SeasonSixEnabled = realm == "s6" || realm == "arena",
+            SeasonNineEnabled = realm == "s9" || realm == "arena",
+            ArenaEnabled = realm == "arena",
+            ClassicEnabled = realm == "classic",
+        });
+        if (paidWithEmptySeasons)
+        {
+            this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+                .Returns(new LicenseStatusInfo(200, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Friends", null, []));
+        }
 
-            gatedPage.WaitForAssertion(() => Assert.That(gatedPage.Find("#server-plan-feature-gate-state").TextContent, Does.Contain("Enforced by Hub")));
-            var saved = await File.ReadAllTextAsync(stateFile).ConfigureAwait(false);
-            Assert.That(saved, Does.Contain("payments-vip").And.Contain("scale-bots"));
-            Assert.That(saved, Does.Not.Contain("EmergencyKillSwitchAll").And.Not.Contain("AllowFeatures"));
+        var page = this._context.Render<Licence>();
+        var seasonsLine = page.Find("#server-plan-seasons").TextContent;
+        Assert.That(seasonsLine, Does.Contain(vi ? "Season: mỗi lần 1 season" : "Seasons: 1 at a time"));
+        Assert.That(seasonsLine, Does.Not.Contain(vi ? "Season: tất cả" : "Seasons: all"));
+        Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain(vi ? "Bao gồm mọi tính năng" : "All features included"));
+        var link = page.Find("#server-plan-google-link");
+        Assert.That(link.GetAttribute("href"), Is.EqualTo("login"));
+        Assert.That(link.TextContent, Is.EqualTo(vi ? "đăng nhập Google để mở tất cả" : "sign in with Google for all seasons"));
+        if (!paidWithEmptySeasons)
+        {
+            Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
+            Assert.That(page.Markup, Does.Not.Contain(vi ? "mọi season" : "in every season"));
+            Assert.That(page.Markup, Does.Contain(vi ? "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic." : "Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+            AssertNoOldWords(page.Markup, language, $"fresh offline community ({realm})");
+            AssertNoPricesOrUpgradeWording(page.Markup, language, $"fresh offline community ({realm})");
+        }
+    }
+
+    /// <summary>Google-linked hosts see "Seasons: all" on both Free and empty-season Paid cards.</summary>
+    /// <param name="language">en or vi.</param>
+    /// <param name="paidWithEmptySeasons">Whether to render a valid Paid plan with no season restriction list.</param>
+    [TestCase("en", false)]
+    [TestCase("vi", false)]
+    [TestCase("en", true)]
+    [TestCase("vi", true)]
+    public void GoogleLinkedInstallShowsAllSeasons(string language, bool paidWithEmptySeasons)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var vi = language == "vi";
+        var linkService = new Mock<IHostHubLinkService>();
+        linkService.Setup(s => s.GetOfflineStatus())
+            .Returns(new HostHubLinkStatus(true, "acct-1", "h***@example.com", ["s6", "s9", "arena", "classic"], null, "Linked"));
+        this._context.Services.AddSingleton(linkService.Object);
+        if (paidWithEmptySeasons)
+        {
+            this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+                .Returns(new LicenseStatusInfo(200, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Friends", null, []));
+        }
+
+        var page = this._context.Render<Licence>();
+        Assert.That(page.Find("#server-plan-seasons").TextContent.Trim(), Is.EqualTo(vi ? "Season: tất cả" : "Seasons: all"));
+        Assert.That(page.FindAll("#server-plan-google-link"), Is.Empty);
+    }
+
+    /// <summary>Grandfathered pre-1.0.8 hosts see their verified grandfathered seasons cleanly without claiming "Seasons: all".</summary>
+    /// <param name="language">en or vi.</param>
+    /// <returns>The task.</returns>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task GrandfatheredInstallShowsVerifiedSeasonsCleanlyAsync(string language)
+    {
+        var previousSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        var previousSettingsEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        var sealDir = Directory.CreateTempSubdirectory("hnmo-licence-gf-seal-");
+        var appRoot = Directory.CreateTempSubdirectory("hnmo-licence-gf-root-");
+        var appDir = Directory.CreateDirectory(Path.Combine(appRoot.FullName, "app"));
+        var saveDir = Path.Combine(appDir.FullName, "save");
+        Directory.CreateDirectory(saveDir);
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir.FullName;
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, null);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        try
+        {
+            var seeded = GrandfatherSealStore.EvaluateOrRecordFirstStart(saveDir, static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
+            Assert.That(seeded, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }));
+            HostSettingsStore.Save(Path.Combine(saveDir, HostSettingsStore.FileName), new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+            });
+
+            await using var ctx = new BunitContext();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            ctx.Services.AddLogging();
+            ctx.Services.AddToasts();
+            ctx.Services.AddSingleton<IHostSettingsService>(new HostSettingsService(appDir.FullName));
+            ctx.AddAdministratorAuthorization();
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var page = ctx.Render<Licence>();
+            var seasonsLine = page.Find("#server-plan-seasons").TextContent;
+            var vi = language == "vi";
+            Assert.That(seasonsLine, Does.Contain("Season 6.3, Season 9"));
+            Assert.That(seasonsLine, Does.Contain(vi ? "giữ nguyên từ cấu hình trước" : "kept from earlier setup"));
+            Assert.That(seasonsLine, Does.Not.Contain(vi ? "Season: tất cả" : "Seasons: all"));
+            Assert.That(seasonsLine, Does.Not.Contain(vi ? "mỗi lần 1 season" : "1 at a time"));
+            Assert.That(page.FindAll("#server-plan-google-link"), Is.Empty);
+        }
+        finally
+        {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = previousSealDir;
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, previousSettingsEnv);
+            try
+            {
+                sealDir.Delete(recursive: true);
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                appRoot.Delete(recursive: true);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    /// <summary>Plugins page shows no policy banner normally and plain safety text when a kill-switch is active.</summary>
+    /// <param name="language">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void PluginsBannerShowsOnlyWhenKillSwitchActiveWithoutInternals(string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var stateFile = Path.Combine(this._dir.FullName, "plugins-fg-state.json");
+        Licence.FeatureGateStatePathForTests = () => stateFile;
+        try
+        {
+            var provider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+            var gameConfig = new HNMO.DataModel.Configuration.GameConfiguration();
+            var source = new Mock<HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync(gameConfig);
+            var manager = new HNMO.PlugIns.PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
+            var ops = new HNMO.Web.AdminPanel.Operations.PluginWriteOperations(
+                provider,
+                source.Object,
+                manager,
+                HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor(),
+                new HNMO.Web.AdminPanel.Operations.AdminChangeConfirmation(TimeProvider.System),
+                new HNMO.Web.AdminPanel.Operations.AdminWriteSettings { ReadOnly = false });
+            this._context.Services.AddSingleton(new PlugInController(
+                source.Object,
+                Mock.Of<HNMO.Web.Shared.Components.Modal.IModalService>(),
+                provider,
+                ops,
+                Mock.Of<HNMO.Web.Shared.Components.Toast.IToastService>()));
+            this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Form.DataTable<HNMO.Web.Shared.Models.PlugInConfigurationViewItem>>();
+
+            var cleanPage = this._context.Render<Plugins>();
+            Assert.That(cleanPage.FindAll("#plugins-feature-gate-banner"), Is.Empty);
+
+            var vi = language == "vi";
+            var safetyText = vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety.";
+            var pausedText = vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings).";
+
+            // Local pause only -> shows "Paused by you (Server settings)." and links to host-settings#settings-paused-features.
+            HubFeaturePolicyAdapter.SaveHostPauses(stateFile, ["directory"]);
+            var pausedPage = this._context.Render<Plugins>();
+            var pausedBanner = pausedPage.Find("#plugins-feature-gate-banner");
+            Assert.That(pausedBanner.TextContent, Does.Contain(pausedText).And.Not.Contain(safetyText));
+            Assert.That(pausedBanner.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
+
+            // Hub kill-switch only -> shows "Turned off by HNMO for safety." and NOT "Paused by you".
+            HubFeaturePolicyAdapter.SaveHostPauses(stateFile, []);
+            ApplySignedFeaturePolicy(enforceFeatureGates: false, globalDisable: ["directory"]);
+            var killedPage = this._context.Render<Plugins>();
+            var banner = killedPage.Find("#plugins-feature-gate-banner").TextContent;
+            Assert.That(banner, Does.Contain(safetyText).And.Not.Contain(pausedText));
+            Assert.That(banner, Does.Not.Contain("globalDisable").IgnoreCase
+                .And.Not.Contain("Hub kill-switch").IgnoreCase
+                .And.Not.Contain("Hub feature gates").IgnoreCase
+                .And.Not.Contain("View hub policy").IgnoreCase
+                .And.Not.Contain("directory").IgnoreCase);
+
+            // Both active -> shows both distinct messages.
+            HubFeaturePolicyAdapter.SaveHostPauses(stateFile, ["directory"]);
+            var bothPage = this._context.Render<Plugins>();
+            var bothBanner = bothPage.Find("#plugins-feature-gate-banner").TextContent;
+            Assert.That(bothBanner, Does.Contain(safetyText).And.Contain(pausedText));
         }
         finally
         {
@@ -415,33 +746,44 @@ public sealed class LicencePageTests
             """;
 
         var offSnap = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":false,"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: false));
         Assert.That(offSnap.ShouldShowAddon(packPkg), Is.False, "gates OFF must hide features[] add-on");
         Assert.That(offSnap.ShouldShowAddon(emptyPkg), Is.False);
 
-        var onSnap = HubFeaturePolicyAdapter.Read(
+        var unsignedOnSnap = HubFeaturePolicyAdapter.Read(
             $$"""{"enforceFeatureGates":true,"packages":{{basePackages}}}""");
+        Assert.That(unsignedOnSnap.EnforceFeatureGates, Is.False, "unsigned packagesJson must not enable gates");
+        Assert.That(unsignedOnSnap.ShouldShowAddon(packPkg), Is.False);
+
+        var onSnap = HubFeaturePolicyAdapter.Read(
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true));
         Assert.That(onSnap.ShouldShowAddon(packPkg), Is.True, "gates ON with no killed features should show features[] add-on");
-        Assert.That(onSnap.AddOnFeatureKeyLists["addon-pack"], Is.EqualTo(new[] { "scale-bots", "ultimate-autoplay:boss-alerts" }));
+        Assert.That(onSnap.AddOnFeatureKeyLists["addon-pack"], Is.EqualTo(new[] { "scale-bots", "ultimate-autoplay:boss-focus" }));
         Assert.That(onSnap.ShouldShowAddon(emptyPkg), Is.False, "addon:'feature' with empty features[] must stay hidden");
         Assert.That(onSnap.ShouldShowAddon(legacyKeyPkg), Is.True);
         Assert.That(onSnap.ShouldShowAddon(legacyGatePkg), Is.True);
         Assert.That(onSnap.ShouldShowAddon(legacySuffixPkg), Is.True);
 
         var globalParentKilled = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"globalDisable":["ultimate-autoplay"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, globalDisable: ["ultimate-autoplay"]));
         Assert.That(globalParentKilled.ShouldShowAddon(packPkg), Is.False, "parent in globalDisable must hide sub-feature");
 
         var globalSubKilled = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"globalDisable":["ultimate-autoplay:boss-alerts"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, globalDisable: ["ultimate-autoplay:boss-alerts"]));
         Assert.That(globalSubKilled.ShouldShowAddon(packPkg), Is.False, "exact sub-feature in globalDisable must hide add-on");
 
         var hostDisabledFirst = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"disabledFeatures":["scale-bots"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, disabledFeatures: ["scale-bots"]));
         Assert.That(hostDisabledFirst.ShouldShowAddon(packPkg), Is.False, "host disabledFeatures on first entry must hide add-on");
 
         var hostDisabledSub = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"disabledFeatures":["ultimate-autoplay:boss-alerts"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, disabledFeatures: ["ultimate-autoplay:boss-alerts"]));
         Assert.That(hostDisabledSub.ShouldShowAddon(packPkg), Is.False, "host disabledFeatures on sub-feature must hide add-on");
     }
 
@@ -463,6 +805,7 @@ public sealed class LicencePageTests
             """;
 
         this.UseHubWithCachedPackages(catalogueJson);
+        ApplySignedFeaturePolicy(enforceFeatureGates: true, disabledFeatures: ["ultimate-autoplay:boss-alerts"]);
         this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(100, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Host"));
 
         var page = this._context.Render<Licence>();
@@ -509,5 +852,155 @@ public sealed class LicencePageTests
             """{"enforceFeatureGates":true,"featurePolicy":"legacy-invalid","packages":[{"id":"addon-with-features","kind":"addon","addon":"feature","features":["scale-bots"]}]}""");
         Assert.That(nonObjectPolicySnap.EnforceFeatureGates, Is.False, "non-object featurePolicy must not fall back to top-level enforceFeatureGates");
         Assert.That(nonObjectPolicySnap.ShouldShowAddon(withFeaturesPkg), Is.False);
+    }
+
+    /// <summary>i326: remote requests and null <see cref="Microsoft.AspNetCore.Http.HttpContext"/> see only the plan file name; host computer sees the full path only in <c>&lt;details&gt;</c>.</summary>
+    /// <param name="requestKind">Request origin (<c>forwarded</c>, <c>null</c>, or <c>host</c>).</param>
+    [TestCase("forwarded")]
+    [TestCase("null")]
+    [TestCase("host")]
+    public void LicensePathIsGatedToHostComputerDetails(string requestKind)
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var fullPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = fullPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", fullPath, false));
+
+        var http = requestKind == "null" ? null : new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        if (http is not null)
+        {
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            if (requestKind == "forwarded")
+            {
+                http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+            }
+        }
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        if (requestKind == "host")
+        {
+            var details = page.Find("#license-path-details");
+            Assert.Multiple(() =>
+            {
+                Assert.That(details.QuerySelector("summary")!.TextContent, Is.EqualTo("Show details"));
+                Assert.That(details.QuerySelector("#license-path")!.GetAttribute("value"), Is.EqualTo(fullPath));
+                Assert.That(page.FindAll("#license-path-remote"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-save"), Has.Count.EqualTo(1));
+            });
+        }
+        else
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(page.Find("#license-file-name").GetAttribute("value"), Is.EqualTo("custom-plan.hnmo"));
+                Assert.That(page.Markup, Does.Not.Contain("SecretPlans"));
+                Assert.That(page.Markup, Does.Not.Contain(fullPath));
+                Assert.That(page.FindAll("#license-path"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-save"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-details"), Is.Empty);
+            });
+        }
+    }
+
+    /// <summary>i326: remote plan save <c>IOException</c> scrubs the parent directory from <c>#licence-message</c> for both custom and default resolved paths.</summary>
+    /// <param name="useDefaultPath">When <see langword="true"/>, leaves <c>LicenseFilePath</c> empty and resolves to <c>&lt;install&gt;/license.hnmo</c>.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RemoteLicenseSaveIoErrorScrubsFullPath(bool useDefaultPath)
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var parentSegment = useDefaultPath ? "SecretInstall" : "SecretPlans";
+        var fileName = useDefaultPath ? "license.hnmo" : "custom-plan.hnmo";
+        var resolvedPath = string.Join('\\', ["D" + ":", parentSegment, fileName]);
+        var configuredPath = useDefaultPath ? string.Empty : resolvedPath;
+
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = configuredPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
+        settings.Setup(s => s.CheckLicense(It.IsAny<byte[]>()))
+            .Returns(new LicenseStatusInfo(50, "Valid", "1234567890abcdef", resolvedPath, true, true, "Host"));
+        settings.Setup(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException($"Access to the path '{resolvedPath}' is denied."));
+
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+        http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        page.Find("#license-text").Change("""{"payload":"abc","signature":"def"}""");
+        page.Find("#license-paste-save").Click();
+        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.Find("#licence-message").TextContent, Does.Contain(fileName));
+            Assert.That(page.Markup, Does.Not.Contain(parentSegment));
+            Assert.That(page.Markup, Does.Not.Contain(resolvedPath));
+            Assert.That(page.FindAll("#licence-message-details"), Is.Empty);
+        });
+    }
+
+    /// <summary>i326: on the host computer, <c>SaveLicensePathAsync</c> errors show scrubbed text by default and place the raw message inside <c>&lt;details&gt;</c>.</summary>
+    [Test]
+    public void HostSaveLicensePathErrorShowsRawDetailBehindDetails()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var resolvedPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
+        var rawError = $"Access to '{resolvedPath}' denied.";
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = resolvedPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
+        settings.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException(rawError));
+
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        page.Find("#license-path-save").Click();
+        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
+        var msg = page.Find("#licence-message");
+        var details = page.Find("#licence-message-details");
+        var withoutDetails = msg.TextContent.Replace(details.TextContent, string.Empty, StringComparison.Ordinal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutDetails, Does.Contain("custom-plan.hnmo").And.Not.Contain("SecretPlans"));
+            Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(rawError));
+        });
     }
 }

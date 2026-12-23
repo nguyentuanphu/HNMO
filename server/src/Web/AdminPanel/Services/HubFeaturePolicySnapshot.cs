@@ -13,11 +13,54 @@ internal sealed class HubFeaturePolicySnapshot
     /// <summary>Gets a value indicating whether Hub feature gates are enforced.</summary>
     public bool EnforceFeatureGates { get; init; }
 
+    /// <summary>Gets a value indicating whether the snapshot reflects a currently verified Hub-signed policy.</summary>
+    public bool IsVerifiedPolicy { get; init; }
+
     /// <summary>Gets features globally killed by the Hub.</summary>
     public IReadOnlyList<string> HubGlobalDisable { get; init; } = [];
 
     /// <summary>Gets features disabled for this host by Hub policy.</summary>
     public IReadOnlyList<string> HubHostDisabledFeatures { get; init; } = [];
+
+    /// <summary>Gets a value indicating whether any feature is disabled by the Hub (globally or for this host).</summary>
+    public bool HasHubDisabledFeatures => this.HubGlobalDisable.Count > 0 || this.HubHostDisabledFeatures.Count > 0;
+
+    /// <summary>Gets a value indicating whether any feature is paused locally by the host.</summary>
+    public bool HasHostPausedFeatures => this.HostPausedFeatures.Count > 0;
+
+    /// <summary>Creates a classification snapshot from a runtime <see cref="IHubFeatureGate"/>.</summary>
+    /// <param name="gate">The runtime feature gate.</param>
+    /// <returns>A snapshot reflecting effective Hub disables and host-side pauses.</returns>
+    public static HubFeaturePolicySnapshot FromGate(IHubFeatureGate gate)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+        var policy = gate.CurrentPolicy;
+        return new HubFeaturePolicySnapshot
+        {
+            EnforceFeatureGates = policy.EnforceFeatureGates,
+            IsVerifiedPolicy = policy.IsVerified,
+            HubGlobalDisable = policy.GlobalDisable,
+            HubHostDisabledFeatures = policy.DisabledFeatures,
+            HubEnabledFeatures = policy.EnabledFeatures,
+            HostPausedFeatures = gate.GetHostPausedFeatures(),
+        };
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="featureId"/> (or its parent group) is disabled by the Hub.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier.</param>
+    /// <returns><see langword="true"/> if disabled by the Hub.</returns>
+    internal bool IsHubDisabled(string? featureId) =>
+        !string.IsNullOrWhiteSpace(featureId)
+        && (IsDisabledInSet(featureId, this.HubGlobalDisable)
+            || IsDisabledInSet(featureId, this.HubHostDisabledFeatures));
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="featureId"/> (or its parent group) is paused locally by the host and not disabled by the Hub.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier.</param>
+    /// <returns><see langword="true"/> if paused locally only.</returns>
+    internal bool IsHostPaused(string? featureId) =>
+        !string.IsNullOrWhiteSpace(featureId)
+        && !this.IsHubDisabled(featureId)
+        && IsDisabledInSet(featureId, this.HostPausedFeatures);
 
     /// <summary>Gets features enabled by Hub policy.</summary>
     public IReadOnlyList<string> HubEnabledFeatures { get; init; } = [];
@@ -46,24 +89,18 @@ internal sealed class HubFeaturePolicySnapshot
             return false;
         }
 
-        var canonical = SecurityLicenseParser.NormalizeFeatureId(featureId);
-        if (canonical is null)
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId) ?? featureId.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(canonical))
         {
             return false;
         }
 
-        var sep = canonical.IndexOf(':');
-        var parent = sep > 0 ? canonical[..sep] : null;
+        FeatureGateCatalog.TryGetGroupId(canonical, out var groupId);
         for (int i = 0; i < disabled.Count; i++)
         {
-            var entry = SecurityLicenseParser.NormalizeFeatureId(disabled[i]);
-            if (entry is null)
-            {
-                continue;
-            }
-
+            var entry = FeatureGateCatalog.NormalizeFeatureId(disabled[i]) ?? disabled[i].Trim().ToLowerInvariant();
             if (string.Equals(entry, canonical, StringComparison.Ordinal)
-                || (parent is not null && string.Equals(entry, parent, StringComparison.Ordinal)))
+                || (groupId.Length > 0 && string.Equals(entry, groupId, StringComparison.Ordinal)))
             {
                 return true;
             }
@@ -77,7 +114,7 @@ internal sealed class HubFeaturePolicySnapshot
     /// <returns><see langword="true"/> if allowed; otherwise <see langword="false"/>.</returns>
     internal bool IsFeatureAllowed(string? featureId)
     {
-        var canonical = SecurityLicenseParser.NormalizeFeatureId(featureId);
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId);
         if (canonical is null)
         {
             return false;
@@ -88,6 +125,16 @@ internal sealed class HubFeaturePolicySnapshot
             || IsDisabledInSet(canonical, this.HostPausedFeatures))
         {
             return false;
+        }
+
+        if (FeatureGateCatalog.IsPaidAddOnFeature(canonical))
+        {
+            return this.IsVerifiedPolicy && IsDisabledInSet(canonical, this.HubEnabledFeatures);
+        }
+
+        if (FeatureGateCatalog.IsAlwaysOnPlayerProtectionFeature(canonical))
+        {
+            return true;
         }
 
         return !this.EnforceFeatureGates || IsDisabledInSet(canonical, this.HubEnabledFeatures);
@@ -112,7 +159,12 @@ internal sealed class HubFeaturePolicySnapshot
     /// <returns><see langword="true"/> if allowed by policy; otherwise <see langword="false"/>.</returns>
     internal bool ShouldShowAddon(HubLicencePackage package)
     {
-        if (!this.IsFeatureLinkedAddon(package) || package.IsFeatureDisabled)
+        if (package.IsFeatureDisabled)
+        {
+            return false;
+        }
+
+        if (!this.IsFeatureLinkedAddon(package))
         {
             return !package.IsFeatureDisabled;
         }
@@ -143,14 +195,27 @@ internal sealed class HubFeaturePolicySnapshot
     private IReadOnlyList<string> GetFeatureKeys(HubLicencePackage package)
     {
         var keys = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         void AddKey(string? raw)
         {
-            var trimmed = raw?.Trim();
-            if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+            if (string.IsNullOrWhiteSpace(raw))
             {
-                keys.Add(trimmed);
+                return;
+            }
+
+            var canonical = FeatureGateCatalog.NormalizeFeatureId(raw) ?? raw.Trim().ToLowerInvariant();
+            if (canonical.Length > 0 && seen.Add(canonical))
+            {
+                keys.Add(canonical);
+            }
+        }
+
+        if (package.Features is not null)
+        {
+            foreach (var entry in package.Features)
+            {
+                AddKey(entry);
             }
         }
 

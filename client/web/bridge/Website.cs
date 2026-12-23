@@ -11,8 +11,10 @@ internal static class Website
         string? seasonNineApiBaseUrl = null,
         string? arenaApiBaseUrl = null,
         string? classicApiBaseUrl = null,
-        string readPolicy = "per-visitor")
-        => Map(app, options, clients, () => seasonNineApiBaseUrl, () => arenaApiBaseUrl, () => classicApiBaseUrl, readPolicy: readPolicy);
+        string readPolicy = "per-visitor",
+        Func<string, string?>? resolveSecondaryApiBaseUrl = null,
+        Func<string?>? resolveSeasonSixApiBaseUrl = null)
+        => Map(app, options, clients, () => seasonNineApiBaseUrl, () => arenaApiBaseUrl, () => classicApiBaseUrl, resolveSeasonSixApiBaseUrl, readPolicy, resolveSecondaryApiBaseUrl);
 
     public static void Map(
         WebApplication app,
@@ -22,12 +24,45 @@ internal static class Website
         Func<string?> resolveArenaApiBaseUrl,
         Func<string?>? resolveClassicApiBaseUrl = null,
         Func<string?>? resolveSeasonSixApiBaseUrl = null,
-        string readPolicy = "per-visitor")
+        string readPolicy = "per-visitor",
+        Func<string, string?>? resolveSecondaryApiBaseUrl = null)
     {
+        string? SecondaryUrl(string season) => options.ResolveSecondaryApiBaseUrl?.Invoke(season)
+            ?? resolveSecondaryApiBaseUrl?.Invoke(season)
+            ?? season switch
+        {
+            HnmoSeasonInstance.SeasonSix => resolveSeasonSixApiBaseUrl is not null ? resolveSeasonSixApiBaseUrl() : options.ApiBaseUrl,
+            HnmoSeasonInstance.SeasonNine => resolveSeasonNineApiBaseUrl?.Invoke(),
+            HnmoSeasonInstance.Arena => resolveArenaApiBaseUrl?.Invoke(),
+            HnmoSeasonInstance.Classic => resolveClassicApiBaseUrl?.Invoke(),
+            _ => null,
+        };
+
+        Func<HttpContext, (string? Url, IResult? Error)> RequireSecondary(string season) => _ =>
+        {
+            var url = SecondaryUrl(season);
+            return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);
+        };
+
+        (string? Url, IResult? Error) ResolveTargetForSeason(HttpContext context, bool treatDisabledAsNotFound = false)
+        {
+            var (url, error) = ResolveSeasonApiBaseUrl(context, options, SecondaryUrl);
+            if (error is not null)
+            {
+                return treatDisabledAsNotFound
+                    ? (null, error)
+                    : (null, Results.Json(new { error = "season_disabled" }, statusCode: 503));
+            }
+
+            return (url, null);
+        }
+
+        string? ResolvePostTargetForSeason(HttpContext context) => ResolveTargetForSeason(context, treatDisabledAsNotFound: false).Url;
+
         // The HNMO Arena's leaderboards and worlds snapshot come from the Arena's own admin panel.
         app.MapGet("/website/arena", async (HttpContext context) =>
         {
-            var arenaUrl = resolveArenaApiBaseUrl();
+            var arenaUrl = SecondaryUrl(HnmoSeasonInstance.Arena);
             if (string.IsNullOrWhiteSpace(arenaUrl))
             {
                 return Results.Json(new { enabled = false });
@@ -36,121 +71,47 @@ internal static class Website
             return await ForwardGetAsync(context, "api/website/arena", options, clients, arenaUrl, null, null).ConfigureAwait(false);
         }).RequireRateLimiting(readPolicy);
 
-        app.MapGet("/website/data/arena", async (HttpContext context) =>
-        {
-            var arenaUrl = resolveArenaApiBaseUrl();
-            return string.IsNullOrWhiteSpace(arenaUrl)
-                ? Results.NotFound()
-                : await ForwardGetAsync(context, "api/website", options, clients, arenaUrl, null, null).ConfigureAwait(false);
-        }).RequireRateLimiting(readPolicy);
-
-        // Classic 0.97d's market and worlds list come from Classic's admin panel when running.
-        app.MapGet("/website/market/classic", async (HttpContext context) =>
-        {
-            var classicUrl = resolveClassicApiBaseUrl?.Invoke();
-            return string.IsNullOrWhiteSpace(classicUrl)
-                ? Results.NotFound()
-                : await ForwardGetAsync(context, "api/website/market", options, clients, classicUrl, null, null).ConfigureAwait(false);
-        }).RequireRateLimiting(readPolicy);
-
-        app.MapGet("/website/data/classic", async (HttpContext context) =>
-        {
-            var classicUrl = resolveClassicApiBaseUrl?.Invoke();
-            return string.IsNullOrWhiteSpace(classicUrl)
-                ? Results.NotFound()
-                : await ForwardGetAsync(context, "api/website", options, clients, classicUrl, null, null).ConfigureAwait(false);
-        }).RequireRateLimiting(readPolicy);
-
         // Each season's server program has its own market and its own worlds list (the start screen's server names).
-        app.MapGet("/website/data/s6", async (HttpContext context) =>
-        {
-            var s6Url = resolveSeasonSixApiBaseUrl is not null ? resolveSeasonSixApiBaseUrl() : options.ApiBaseUrl;
-            return string.IsNullOrWhiteSpace(s6Url)
-                ? Results.NotFound()
-                : await ForwardGetAsync(context, "api/website", options, clients, s6Url, null, null).ConfigureAwait(false);
-        }).RequireRateLimiting(readPolicy);
+        Forward(app, "/website/data/s6", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonSix), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/market/s9", "api/website/market", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonNine), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/data/s9", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.SeasonNine), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/data/arena", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.Arena), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/market/classic", "api/website/market", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.Classic), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/data/classic", "api/website", options, clients, resolveApiBaseUrl: RequireSecondary(HnmoSeasonInstance.Classic), rateLimitPolicy: readPolicy);
 
-        app.MapGet("/website/market/s9", async (HttpContext context) =>
-        {
-            var s9Url = resolveSeasonNineApiBaseUrl();
-            return string.IsNullOrWhiteSpace(s9Url)
-                ? Results.NotFound()
-                : await ForwardGetAsync(context, "api/website/market", options, clients, s9Url, null, null).ConfigureAwait(false);
-        }).RequireRateLimiting(readPolicy);
+        Func<HttpContext, (string? Url, IResult? Error)> resolveBySeason = context =>
+            ResolveSeasonApiBaseUrl(context, options, SecondaryUrl);
 
-        app.MapGet("/website/data/s9", async (HttpContext context) =>
-        {
-            var s9Url = resolveSeasonNineApiBaseUrl();
-            return string.IsNullOrWhiteSpace(s9Url)
-                ? Results.NotFound()
-                : await ForwardGetAsync(context, "api/website", options, clients, s9Url, null, null).ConfigureAwait(false);
-        }).RequireRateLimiting(readPolicy);
-
-        (string? Url, IResult? Error) ResolveTargetForSeason(HttpContext context, bool treatDisabledAsNotFound = false)
-        {
-            if (!context.Request.Query.TryGetValue("season", out var raw) || raw.Count == 0 || string.IsNullOrWhiteSpace(raw[0]))
-            {
-                return (options.EffectiveApiBaseUrl, null);
-            }
-
-            if (raw.Count != 1 || !HnmoSeasonInstance.TryParse(raw[0], out var key))
-            {
-                return (null, Results.BadRequest());
-            }
-
-            var url = key switch
-            {
-                HnmoSeasonInstance.SeasonSix => resolveSeasonSixApiBaseUrl is not null ? resolveSeasonSixApiBaseUrl() : options.ApiBaseUrl,
-                HnmoSeasonInstance.SeasonNine => resolveSeasonNineApiBaseUrl(),
-                HnmoSeasonInstance.Arena => resolveArenaApiBaseUrl(),
-                HnmoSeasonInstance.Classic => resolveClassicApiBaseUrl?.Invoke(),
-                _ => null,
-            };
-
-            if (string.IsNullOrWhiteSpace(url))
-            {
-                return (
-                    null,
-                    treatDisabledAsNotFound
-                        ? Results.NotFound()
-                        : Results.Json(new { error = "season_disabled" }, statusCode: 503));
-            }
-
-            return (url, null);
-        }
-
-        string? ResolvePostTargetForSeason(HttpContext context) => ResolveTargetForSeason(context, treatDisabledAsNotFound: false).Url;
-
-        Forward(app, "/website/server-guide", "api/website/server-guide", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/tracker", "api/website/tracker", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/tracker/jewels", "api/website/tracker/jewels", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/tracker/pvp", "api/website/tracker/pvp", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/tracker/status", "api/website/tracker/status", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/tracker/item", "api/website/tracker/item", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy, guidQueryKey: "serial");
-        Forward(app, "/website/class-guide", "api/website/class-guide", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy, integerQueryKeys: ["serverId", "classId"]);
-        Forward(app, "/website/data", "api/website", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/details", "api/website/details", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/missions", "api/website/missions", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/timetable", "api/website/timetable", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/event-guide", "api/website/event-guide", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy, integerQueryKeys: ["serverId"]);
-        Forward(app, "/website/world-bosses", "api/website/world-bosses", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/onboarding", "api/website/onboarding", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/item-guide", "api/website/item-guide", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy, integerQueryKeys: ["serverId", "group", "page", "number", "mixPage", "mixIndex"]);
-        Forward(app, "/website/guilds", "api/website/guilds", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/community", "api/website/community", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/top-races", "api/website/top-races", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/gift-codes", "api/website/gift-codes", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/lucky-number", "api/website/lucky-number", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/marriage", "api/website/marriage", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/resets", "api/website/resets", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/server-guide", "api/website/server-guide", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/tracker", "api/website/tracker", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/tracker/jewels", "api/website/tracker/jewels", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/tracker/pvp", "api/website/tracker/pvp", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/tracker/status", "api/website/tracker/status", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/tracker/item", "api/website/tracker/item", options, clients, guidQueryKey: "serial", resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/class-guide", "api/website/class-guide", options, clients, integerQueryKeys: ["serverId", "classId"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/data", "api/website", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/details", "api/website/details", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/missions", "api/website/missions", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/timetable", "api/website/timetable", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/event-guide", "api/website/event-guide", options, clients, integerQueryKeys: ["serverId"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/world-bosses", "api/website/world-bosses", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/onboarding", "api/website/onboarding", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/item-guide", "api/website/item-guide", options, clients, integerQueryKeys: ["serverId", "group", "page", "number", "mixPage", "mixIndex"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/guilds", "api/website/guilds", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/community", "api/website/community", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/top-races", "api/website/top-races", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/gift-codes", "api/website/gift-codes", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/lucky-number", "api/website/lucky-number", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/marriage", "api/website/marriage", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/resets", "api/website/resets", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         MapStripeTestWebhook(app, options, clients, ResolvePostTargetForSeason);
-        Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/market", "api/website/market", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/escrow", "api/website/escrow", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/combat-guide", "api/website/combat-guide", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        ForwardPost(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveBaseUrl: ResolvePostTargetForSeason);
+        Forward(app, "/website/test-topup", "api/website/test-topup/catalogue", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/topup-milestones", "api/website/topup-milestones", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/market", "api/website/market", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/escrow", "api/website/escrow", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/combat-guide", "api/website/combat-guide", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        ForwardPost(app, "/website/build-calculator", "api/website/build-calculator", options, clients, resolveApiBaseUrl: resolveBySeason);
         app.MapPost("/website/escrow/direct/webhook/{contractId}", async (string contractId, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -197,18 +158,104 @@ internal static class Website
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }).RequireRateLimiting("per-visitor");
-        Forward(app, "/website/jewel-bank", "api/website/jewel-bank", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/catchup", "api/website/catchup", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/season-plan", "api/website/season-plan", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/leftovers", "api/website/leftovers", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/mounts", "api/website/mounts", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy, stringQueryKeys: ["login"]);
-        Forward(app, "/website/party-spots", "api/website/party-spots", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients, resolveBaseUrl: ResolvePostTargetForSeason);
-        ForwardPost(app, "/website/event-alerts/unsubscribe", "api/website/event-alerts/unsubscribe", options, clients, resolveBaseUrl: ResolvePostTargetForSeason);
-        Forward(app, "/website/content", "api/website/content", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/news", "api/website/news", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
-        Forward(app, "/website/items", "api/website/items", options, clients, resolveSeason: ctx => ResolveTargetForSeason(ctx, treatDisabledAsNotFound: true), rateLimitPolicy: readPolicy);
+        Forward(app, "/website/jewel-bank", "api/website/jewel-bank", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/catchup", "api/website/catchup", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/season-plan", "api/website/season-plan", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/leftovers", "api/website/leftovers", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/mounts", "api/website/mounts", options, clients, stringQueryKeys: ["login"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/party-spots", "api/website/party-spots", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients, resolveApiBaseUrl: resolveBySeason);
+        ForwardPost(app, "/website/event-alerts/unsubscribe", "api/website/event-alerts/unsubscribe", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/content", "api/website/content", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/news", "api/website/news", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        MapBrandLogo(app, options, clients);
+    }
+
+    private static void MapBrandLogo(WebApplication app, PortalOptions options, IHttpClientFactory clients)
+    {
+        app.MapGet("/website/brand-logo", async (HttpContext context) =>
+        {
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            if (!HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath)))
+            {
+                return Results.NotFound();
+            }
+
+            var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+            var localLogo = HNMO.Interfaces.HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
+            if (localLogo is { } stored)
+            {
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers.CacheControl = "public, max-age=300";
+                return Results.File(stored.Bytes, stored.ContentType);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), "api/website/brand-logo");
+                using var response = await clients.CreateClient().GetAsync(target, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Results.NotFound();
+                }
+
+                var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
+                var safeType = HNMO.Interfaces.HostBrandLogoProcessor.DetectRasterContentType(bytes);
+                if (safeType is null)
+                {
+                    return Results.NotFound();
+                }
+
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers.CacheControl = "public, max-age=300";
+                return Results.File(bytes, safeType);
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                return Results.NotFound();
+            }
+        });
+    }
+
+    internal static (string? Url, IResult? Error) ResolveSeasonApiBaseUrl(
+        HttpContext context,
+        PortalOptions options,
+        Func<string, string?> secondaryUrl)
+    {
+        if (!context.Request.Query.TryGetValue("season", out var raw) || raw.Count == 0 || string.IsNullOrWhiteSpace(raw[0]))
+        {
+            return (options.EffectiveApiBaseUrl, null);
+        }
+
+        if (raw.Count != 1)
+        {
+            return (null, Results.BadRequest());
+        }
+
+        var key = raw[0]!.Trim().ToLowerInvariant();
+        if (key is "season6" or "season6.3")
+        {
+            key = HnmoSeasonInstance.SeasonSix;
+        }
+
+        if (key is HnmoSeasonInstance.SeasonSix
+            or HnmoSeasonInstance.SeasonNine
+            or HnmoSeasonInstance.Arena
+            or HnmoSeasonInstance.Classic)
+        {
+            var url = secondaryUrl(key);
+            return string.IsNullOrWhiteSpace(url)
+                ? (null, Results.Json(new { error = "season-not-connected", season = key }, statusCode: StatusCodes.Status404NotFound))
+                : (url, null);
+        }
+
+        return (null, Results.BadRequest());
     }
 
     internal static async Task<string?> ReadBoundedTextAsync(HttpRequest request, int maxBytes, CancellationToken cancellationToken)
@@ -240,15 +287,21 @@ internal static class Website
         string apiPath,
         PortalOptions options,
         IHttpClientFactory clients,
-        Func<HttpContext, string?>? resolveBaseUrl = null)
+        Func<HttpContext, (string? Url, IResult? Error)>? resolveApiBaseUrl = null)
     {
         app.MapPost(route, async (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            var baseUrl = resolveBaseUrl is null ? options.EffectiveApiBaseUrl : resolveBaseUrl(context);
-            if (string.IsNullOrWhiteSpace(baseUrl))
+            var resolvedUrl = options.EffectiveApiBaseUrl;
+            if (resolveApiBaseUrl is not null)
             {
-                return Results.Json(new { error = "season_disabled" }, statusCode: 503);
+                var (url, error) = resolveApiBaseUrl(context);
+                if (error is not null)
+                {
+                    return error;
+                }
+
+                resolvedUrl = url ?? options.EffectiveApiBaseUrl;
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -261,7 +314,7 @@ internal static class Website
                     return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
                 }
 
-                var target = new Uri(new Uri(baseUrl), apiPath);
+                var target = new Uri(new Uri(resolvedUrl), apiPath);
                 using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
                 using var response = await clients.CreateClient().PostAsync(target, content, timeout.Token).ConfigureAwait(false);
                 var reply = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
@@ -334,37 +387,28 @@ internal static class Website
         PortalOptions options,
         IHttpClientFactory clients,
         string? apiBaseUrl = null,
-        Func<HttpContext, (string? Url, IResult? Error)>? resolveSeason = null,
         string? rateLimitPolicy = null,
         string? guidQueryKey = null,
         string[]? integerQueryKeys = null,
-        string[]? stringQueryKeys = null)
+        string[]? stringQueryKeys = null,
+        Func<HttpContext, (string? Url, IResult? Error)>? resolveApiBaseUrl = null)
     {
         var endpoint = app.MapGet(route, async (HttpContext context) =>
         {
-            string? resolved;
-            if (resolveSeason is not null)
+            var resolved = apiBaseUrl ?? options.EffectiveApiBaseUrl;
+            if (resolveApiBaseUrl is not null)
             {
-                var (url, err) = resolveSeason(context);
-                if (err is not null)
+                var (url, error) = resolveApiBaseUrl(context);
+                if (error is not null)
                 {
-                    return err;
+                    return error;
                 }
 
-                resolved = url;
+                resolved = url ?? resolved;
             }
-            else
-            {
-                resolved = apiBaseUrl ?? options.EffectiveApiBaseUrl;
-            }
+
             if (string.IsNullOrWhiteSpace(resolved))
             {
-                var requestedSeason = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
-                if (requestedSeason is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena or HnmoSeasonInstance.Classic)
-                {
-                    return Results.NotFound();
-                }
-
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 

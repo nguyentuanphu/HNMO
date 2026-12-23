@@ -144,16 +144,22 @@
                     <label class="form-check-label" for="season-six-enabled">@Resources.SeasonSixButton</label>
                 </div>
                 <div class="form-check">
-                    <input id="season-nine-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" @bind="this._settings.SeasonNineEnabled" />
+                    <input id="season-nine-enabled" type="checkbox" class="form-check-input" disabled="@((!this.SeasonNineDataAvailable && !this._settings.SeasonNineEnabled) || this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine))" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" @bind="this._settings.SeasonNineEnabled" />
                     <label class="form-check-label" for="season-nine-enabled" title="@Resources.HostSettingsSeasonNineHint">@Resources.SeasonNineButton</label>
                 </div>
+                @if (!this.SeasonNineDataAvailable)
+                {
+                    <div id="host-settings-s9-missing-data" class="small text-warning-emphasis">
+                        @L("Season 9 data pack (Data/packs/s9) is not included in this build.", "Chưa có gói dữ liệu Season 9 (Data/packs/s9) trong thư mục cài đặt.")
+                    </div>
+                }
                 <div class="form-check">
                     <input id="arena-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.Arena)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.Arena)" @bind="this._settings.ArenaEnabled" />
                     <label class="form-check-label" for="arena-enabled" title="@Resources.ArenaEnabledHint">@Resources.ArenaButton</label>
                 </div>
                 <div class="form-check">
                     <input id="classic-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.Classic)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.Classic)" @bind="this._settings.ClassicEnabled" />
-                    <label class="form-check-label" for="classic-enabled" title="@Resources.ClassicButtonHint">@Resources.ClassicButton</label>
+                    <label class="form-check-label" for="classic-enabled" title="@Resources.ClassicEnabledHint">@Resources.ClassicButton</label>
                 </div>
                 @if (!this._isHubLinked)
                 {
@@ -306,6 +312,38 @@ else
             <a class="btn btn-sm btn-outline-primary" id="host-settings-open-server-plan" href="server-plan">@L("Open Server plan", "Mở Gói máy chủ")</a>
         </div>
     </div>
+
+@if (this.IsHostComputer)
+{
+    <section class="card mb-3" id="settings-paused-features" aria-labelledby="settings-paused-features-title">
+        <div class="card-header fw-bold" id="settings-paused-features-title">@L("Paused features", "Tính năng đang tạm dừng")</div>
+        <div class="card-body">
+            <p class="small text-muted mb-2">@L("Features you pause here stay turned off on this server until you remove them. Leave blank to keep every feature enabled.", "Các tính năng bạn tạm dừng ở đây sẽ tạm tắt trên máy chủ này cho đến khi bạn gỡ bỏ. Để trống để bật mọi tính năng.")</p>
+            <p class="small mb-2" id="settings-paused-features-current">
+                @if (this._pausedFeatures.Count > 0)
+                {
+                    <strong>@L("Currently paused:", "Đang tạm dừng:")</strong> @string.Join(", ", this._pausedFeatures)
+                }
+                else
+                {
+                    @L("None — every feature is enabled.", "Không có — mọi tính năng đều đang bật.")
+                }
+            </p>
+            @if (!string.IsNullOrEmpty(this._pausedFeaturesMessage))
+            {
+                <div class="alert @(this._pausedFeaturesIsWarning ? "alert-warning" : "alert-success") py-2 small mb-2" id="settings-paused-features-status" role="status">@this._pausedFeaturesMessage</div>
+            }
+            <div class="mb-2">
+                <label class="form-label small" for="settings-paused-features-input">@L("Features to pause (comma-separated)", "Tính năng cần tạm dừng (cách nhau dấu phẩy)")</label>
+                <input id="settings-paused-features-input" type="text" class="form-control form-control-sm" maxlength="300" title="@L("Enter feature names to pause, separated by commas", "Nhập tên tính năng cần tạm dừng, cách nhau bởi dấu phẩy")" placeholder="@L("Comma-separated names", "Cách nhau bởi dấu phẩy")" @bind="this._pausedFeaturesText" />
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-primary" id="settings-paused-features-save" title="@L("Save paused features", "Lưu danh sách tính năng tạm dừng")" @onclick="this.SavePausedFeatures">@L("Save paused features", "Lưu danh sách tạm dừng")</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-paused-features-clear" disabled="@(this._pausedFeatures.Count == 0 && string.IsNullOrWhiteSpace(this._pausedFeaturesText))" title="@L("Remove all pauses and enable every feature", "Gỡ bỏ mọi tạm dừng và bật lại tất cả tính năng")" @onclick="this.ClearPausedFeatures">@L("Clear all pauses", "Bỏ tạm dừng tất cả")</button>
+            </div>
+        </div>
+    </section>
+}
 
 @if (this.IsHostComputer)
 {

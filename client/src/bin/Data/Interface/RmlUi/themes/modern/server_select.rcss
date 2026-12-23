@@ -18,7 +18,7 @@
 /* No explicit position here -- .center-both (base.rcss) supplies position:absolute plus the
    centering math, same as sys_menu.rcss/msg_win.rcss's #panel. */
 #panel {
-	width: 428px;
+	width: 470px;
 	font-family: "token(font-body)";
 	font-size: 12px;
 	color: token(text-primary);
@@ -44,7 +44,9 @@
 	justify-content: center;
 	flex-shrink: 0;
 	gap: 6px; /* matches the reference's own list row gap */
-	width: 140px;
+	min-width: 140px;
+	max-width: 220px;
+	width: auto;
 	height: 300px;
 	overflow: hidden auto;
 }
@@ -87,10 +89,14 @@
 /* Shared base styles supply selectable-button chrome and states. Geometry stays
    local so this theme can keep its wider rows and population bars. */
 .group-btn {
-	width: 140px;
-	height: 30px;
+	min-width: 140px;
+	width: 100%;
+	min-height: 30px;
+	height: auto;
+	padding: 6px 10px;
 	text-align: center;
-	line-height: 30px;
+	line-height: 16px;
+	box-sizing: border-box;
 }
 /* Every row is as wide as the longest name any button can have, or a load text with its bar
    segments (the sizer row, server_select.rml), plus its padding (#server_rows stretches them), at
@@ -233,6 +239,7 @@
 	display: flex;
 	flex-direction: row;
 	flex-wrap: wrap;
+	justify-content: center;
 	gap: 6px;
 	margin-bottom: 8px;
 }

@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HNMO.ClientLauncher.MacOs.NewsModalWindow"
+        Width="520" Height="440"
+        MinWidth="440" MinHeight="340"
+        WindowStartupLocation="CenterOwner"
+        Background="#111613"
+        Foreground="#ECEFEA">
+  <DockPanel Margin="20">
+    <Button x:Name="CloseButton" DockPanel.Dock="Bottom" Classes="secondary" HorizontalAlignment="Right" MinWidth="96" Margin="0,12,0,0" HorizontalContentAlignment="Center" />
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="NewsContainer" Spacing="10" />
+    </ScrollViewer>
+  </DockPanel>
+</Window>

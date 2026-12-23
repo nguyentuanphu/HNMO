@@ -62,6 +62,16 @@
     .safety-table button { padding: 3px 8px; font-size: 12px; }
     .safety-scroll { overflow-x: auto; }
     .safety-facts { font-size: 13px; color: var(--muted); margin: 0; padding-left: 18px; }
+    .play-realms { display: grid; gap: 8px; }
+    .play-realm-label { font-size: 13px; color: var(--muted); }
+    .play-realm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+    .play-realm-card { display: grid; gap: 4px; text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-weight: 400; }
+    .play-realm-card[aria-pressed="true"] { border-color: var(--gold); background: rgba(201, 162, 74, .12); }
+    .play-realm-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-weight: 700; color: var(--gold); }
+    .play-realm-badge { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid #6b5a36; background: #3a3324; color: #e3c07a; }
+    .play-realm-badge.badge-classic { border-color: #8c5a2b; background: #3b281c; color: #f0b878; }
+    .play-realm-badge.badge-s9 { border-color: #3b6d85; background: #1f3340; color: #8fd3f0; }
+    .play-realm-desc { font-size: 12px; color: var(--muted); line-height: 1.35; }
   </style>
   <link rel="stylesheet" href="/website-themes.css">
   <script type="module" src="/js/websiteThemeEntry.js"></script>
@@ -138,6 +148,10 @@
         <button type="button" id="backToLauncherButton" data-pt="backToLauncher" hidden style="background:var(--gold);color:#14100a">Back to the launcher</button>
         <button type="button" id="playSignOutButton" data-pt="signOut" style="background:transparent;color:var(--gold)">Sign out</button>
       </div>
+      <div id="playRealmBox" class="play-realms" hidden>
+        <span class="play-realm-label" data-pt="realmLabel">Realm</span>
+        <div id="playRealmCards" class="play-realm-grid" role="group" aria-label="Realm"></div>
+      </div>
       <div class="safety-row" style="margin-top:.65rem;align-items:center">
         <select id="desktopSeasonSelect" hidden aria-label="Season" title="Season"></select>
         <button type="button" id="playDesktopButton" data-pt="playDesktop" style="background:transparent;color:var(--gold);border:1px solid var(--gold)">Play on desktop</button>
@@ -156,7 +170,7 @@
       <header><h2 id="accountRegisterTitle" data-auth-text="register">Create an account</h2><button type="button" id="accountReturnSignIn" data-auth-text="backSignIn">Back to sign in</button></header>
       <div class="grid">
       <form class="panel" id="registerForm" aria-labelledby="accountRegisterTitle">
-        <p id="welcomeCoins">New accounts get free cash shop coins.</p>
+        <p id="welcomeCoins" hidden></p>
         <label>Account name <input id="loginName" name="loginName" required minlength="3" maxlength="10" pattern="[!-~]{3,10}" autocomplete="username"></label>
         <label>Password <input id="password" name="password" type="password" required minlength="3" maxlength="20" autocomplete="new-password"></label>
         <p data-auth-text="emailLater">Add a verified email in your profile after registration.</p>
@@ -245,6 +259,9 @@
       </div>
     </section>
   </main>
+  <footer style="margin:24px auto 0;padding:12px 16px;text-align:center;">
+    <small id="hnmo-dev-credit" class="hnmo-dev-credit website-powered-by" style="display:block;visibility:visible;opacity:1;margin:10px auto 0;padding:4px 10px;font:500 12px/1.5 system-ui,-apple-system,&quot;Segoe UI&quot;,sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;box-sizing:border-box;max-width:100%;">Powered by HNMO, developed by HenryN</small>
+  </footer>
   <script type="module" src="/js/accountRegistration.js"></script>
   <script type="module">
     import { deviceId } from '/js/deviceId.js';
@@ -258,7 +275,7 @@
         intro: 'A code may allow one claim per network or browser device. People sharing Wi-Fi may share this limit. Enter a gift code for one of your characters: coins go to the account, zen and items to the character (they arrive in its bag when it\'s in the game). In the game you can also type /code CODE.',
         off: 'Gift codes can\'t be entered on the website on this server: use /code CODE in the game.',
         loginWrong: 'Wrong account name or password.', noCharacters: 'This account has no character yet: create one in the game first.',
-        server: 'The game server didn\'t answer. Try again later.', busy: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control.',
+        server: 'The game server didn\'t answer. Try again later.', busy: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key.',
         chooseCharacter: 'Choose the character.', level: 'level', resets: 'resets',
         Ok: 'Gift code %code accepted for %character: %reward.', Invalid: 'That gift code doesn\'t exist (%tries tries left).',
         TooManyTries: 'Too many wrong codes. Try again after %retry (Sydney time).', Disabled: 'This gift code is switched off.',
@@ -273,7 +290,7 @@
         intro: 'Gift code có thể giới hạn một lần nhận cho mỗi mạng hoặc thiết bị trình duyệt. Người dùng chung Wi-Fi có thể dùng chung hạn mức này. Nhập gift code cho một nhân vật của bạn: coin vào tài khoản, zen và vật phẩm vào nhân vật (vào túi đồ khi nhân vật ở trong game). Trong game bạn cũng có thể gõ /code MÃ.',
         off: 'Máy chủ này không cho nhập gift code trên website: hãy dùng /code MÃ trong game.',
         loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', noCharacters: 'Tài khoản này chưa có nhân vật: hãy tạo nhân vật trong game trước.',
-        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: mở /control, mở trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại thẻ Kết nối trang web trên /control.',
+        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.',
         chooseCharacter: 'Hãy chọn nhân vật.', level: 'cấp', resets: 'reset',
         Ok: 'Đã nhận gift code %code cho %character: %reward.', Invalid: 'Gift code không đúng (còn %tries lần thử).',
         TooManyTries: 'Bạn đã nhập sai quá nhiều lần. Hãy thử lại sau %retry (giờ Sydney).', Disabled: 'Gift code này đang tạm khóa.',
@@ -377,7 +394,7 @@
         title: 'Resets and stats', account: 'Account name', password: 'Password', login: 'Show my characters',
         intro: 'Reset or relife your characters, add or clear stat points and switch the delegated reset (the server resets your character while it\'s offline leveling). Changes need the account out of the game (and not offline leveling). Days are Sydney days.',
         off: 'The reset system is switched off on this server.', loginWrong: 'Wrong account name or password.', noCharacters: 'This account has no character yet: create one in the game first.',
-        server: 'The game server didn\'t answer. Try again later.', busyRequests: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control.',
+        server: 'The game server didn\'t answer. Try again later.', busyRequests: 'Too many requests from your address. Wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key.',
         level: 'Level', resets: 'Resets', relifes: 'Relifes', today: 'Today', month: 'This month', freePoints: 'Free points', zen: 'Zen', vip: 'VIP',
         noLimit: 'no limit', nextReset: 'Next reset: level %level, %cost.', nextRelife: 'Relife: %needed resets, level %level, %cost.', free: 'free',
         reset: 'Reset', relife: 'Relife', addPoints: 'Add points', clearStats: 'Clear stats', clearCost: 'Clear stats (%cost)',
@@ -398,7 +415,7 @@
         title: 'Reset và điểm', account: 'Tên tài khoản', password: 'Mật khẩu', login: 'Xem nhân vật của tôi',
         intro: 'Reset hoặc relife nhân vật, cộng hoặc tẩy điểm và bật/tắt ủy thác reset (máy chủ tự reset khi nhân vật treo máy offline). Thay đổi cần tài khoản đã thoát game (và không treo máy). Ngày tính theo giờ Sydney.',
         off: 'Hệ thống reset đang tắt trên máy chủ này.', loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', noCharacters: 'Tài khoản này chưa có nhân vật: hãy tạo nhân vật trong game trước.',
-        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busyRequests: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: mở /control, mở trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại thẻ Kết nối trang web trên /control.',
+        server: 'Máy chủ game không trả lời. Hãy thử lại sau.', busyRequests: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.',
         level: 'Cấp', resets: 'Reset', relifes: 'Relife', today: 'Hôm nay', month: 'Tháng này', freePoints: 'Điểm tự do', zen: 'Zen', vip: 'VIP',
         noLimit: 'không giới hạn', nextReset: 'Reset tiếp theo: cấp %level, %cost.', nextRelife: 'Relife: %needed lần reset, cấp %level, %cost.', free: 'miễn phí',
         reset: 'Reset', relife: 'Relife', addPoints: 'Cộng điểm', clearStats: 'Tẩy điểm', clearCost: 'Tẩy điểm (%cost)',
@@ -617,7 +634,7 @@
         missing: 'The account wasn\'t found.', Locked: '%name is locked.', AlreadyLocked: '%name is locked already.', UnlockCancelled: 'The unlock of %name was cancelled.',
         UnlockStarted: '%name unlocks at %at.', UnlockWaiting: '%name already waits for its unlock.', Unlocked: '%name is unlocked.', NotLocked: '%name isn\'t locked.',
         TooMany: 'You locked the most items you may.', Off: 'The item lock is switched off.', noItem: 'That item isn\'t on your account any more.', needPin: 'Enter your second password for the unlock.',
-        loginWrong: 'The account name or password is wrong.', busyRequests: 'Too many requests: wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control.', server: 'The server didn\'t answer. Try again later.',
+        loginWrong: 'The account name or password is wrong.', busyRequests: 'Too many requests: wait a minute.', setup: 'The website isn\'t connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key.', server: 'The server didn\'t answer. Try again later.',
       },
       vi: {
         title: 'Bảo vệ tài khoản', account: 'Tên tài khoản', password: 'Mật khẩu', login: 'Xem bảo vệ tài khoản',
@@ -641,7 +658,7 @@
         missing: 'Không tìm thấy tài khoản.', Locked: 'Đã khóa %name.', AlreadyLocked: '%name đã bị khóa rồi.', UnlockCancelled: 'Đã hủy mở khóa %name.',
         UnlockStarted: '%name sẽ mở khóa lúc %at.', UnlockWaiting: '%name đang chờ mở khóa.', Unlocked: 'Đã mở khóa %name.', NotLocked: '%name không bị khóa.',
         TooMany: 'Bạn đã khóa tối đa số vật phẩm.', Off: 'Khóa vật phẩm đang tắt.', noItem: 'Vật phẩm này không còn trong tài khoản.', needPin: 'Hãy nhập mật khẩu cấp 2 để mở khóa.',
-        loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', busyRequests: 'Quá nhiều yêu cầu: hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: mở /control, mở trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại thẻ Kết nối trang web trên /control.', server: 'Máy chủ không trả lời. Hãy thử lại sau.',
+        loginWrong: 'Sai tên tài khoản hoặc mật khẩu.', busyRequests: 'Quá nhiều yêu cầu: hãy chờ một phút.', setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.', server: 'Máy chủ không trả lời. Hãy thử lại sau.',
       },
     };
     const $ = (id) => document.getElementById(id);

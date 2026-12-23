@@ -13,6 +13,9 @@
 #   POSTGRES_DIR: a portable PostgreSQL (with bin/, lib/, share/) to put into the folder,
 #     e.g. the extracted Windows binaries zip of EnterpriseDB. Without it, the folder
 #     uses POSTGRES_BIN (default /usr/lib/postgresql/16/bin), a PostgreSQL installed on the computer.
+#   POSTGRES_WIN_CRT_DIR: folder containing Windows VC++ runtime DLLs (vcruntime140.dll,
+#     vcruntime140_1.dll, msvcp140.dll) to bundle into postgres/bin/ when POSTGRES_DIR is used.
+#   HNMO_ALLOW_MISSING_PG_CRT=1: warn instead of failing if any of the 3 VC++ runtime DLLs is missing.
 #   HNMO_ALLOW_DIRTY_BUILD=1: build a local package from a checkout with changes (it is marked dirty).
 #   HNMO_RELEASE_BUILD=1: a release build outside CI (a changed checkout or no git stops it, as in CI).
 #   HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE: the Ed25519 package signing key (tools/package-signing.py); none: unsigned.
@@ -48,7 +51,11 @@ REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
 
 # Which source this is, before anything is built: a CI build of a changed checkout stops here (build-metadata.py).
 BUILD_META_DIR="$(mktemp -d)"
-trap 'rm -rf "$BUILD_META_DIR"' EXIT
+S9_STAGE=""
+S9_WORK=""
+ALLOWLIST_FILE=""
+S9_ALLOWLIST_FILE=""
+trap 'rm -rf "$BUILD_META_DIR" ${S9_STAGE:+"$S9_STAGE"} ${S9_WORK:+"$S9_WORK"} ${ALLOWLIST_FILE:+"$ALLOWLIST_FILE"} ${S9_ALLOWLIST_FILE:+"$S9_ALLOWLIST_FILE"}' EXIT
 python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$RUNTIME" \
   --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
 # An official release must be signed: stop before the build when no signing key is given (package-signing.py checks it
@@ -112,7 +119,16 @@ mkdir -p "$OUT"
 NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
 NET_MAJOR="${NET_MAJOR:-10}"
 OBF_TARGETS="$WEB/tools/hnmo/HnmoObfuscar.targets"
+STARTUP_OBF_TARGETS="$WEB/tools/hnmo/HnmoStartupBundleObfuscar.targets"
 OBF_RUNNER="$WEB/tools/hnmo/run-obfuscar.mjs"
+HNMO_PACKAGED_PROPS=(-p:HnmoPackagedBuild=true)
+if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
+  HNMO_PACKAGED_PROPS+=(-p:HnmoOfficialRelease=true)
+fi
+_HNMO_TEST_KEY="${HNMO_TEST_INTEGRITY_PUBLIC_KEY_PATH:-${HNMO_TEST_KEY:-}}"
+if [ -n "$_HNMO_TEST_KEY" ]; then
+  HNMO_PACKAGED_PROPS+=("-p:HnmoTestIntegrityPublicKeyPath=$_HNMO_TEST_KEY")
+fi
 
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   # The newest installed runtime of the version HNMO is built for (net10.0 -> 10.x), not simply the
@@ -128,10 +144,12 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release --no-self-contained \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release --no-self-contained -o "$OUT/web" -v quiet \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -p:SatelliteResourceLanguages=en%3Bvi
   rm -f "$OUT/server/HNMO.Startup" "$OUT/server/HNMO.Startup.exe" "$OUT/web/HNMO" "$OUT/web/HNMO.exe"
@@ -152,14 +170,55 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
   done
 else
-  # Per-OS archive: publish server/ and web/ self-contained with native apphosts so 1.0.7 -> 1.0.8
+  # Per-OS archive: publish server/ and web/ self-contained single-file with native apphosts so 1.0.7 -> 1.0.8
   # upgrades, Run keys, services, shortcuts and the stripped-env updater runner all keep working without DOTNET_ROOT.
+  STARTUP_OBF_ARGS=()
+  STARTUP_OBF_STAMP=""
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    STARTUP_OBF_CONFIG="$WEB/tools/hnmo/obfuscar.xml.in"
+    if [ ! -f "$STARTUP_OBF_TARGETS" ]; then
+      echo "ERROR: missing pre-bundle Obfuscar targets file: $STARTUP_OBF_TARGETS" >&2
+      exit 1
+    fi
+    if [ ! -f "$STARTUP_OBF_CONFIG" ]; then
+      echo "ERROR: missing Obfuscar config template: $STARTUP_OBF_CONFIG" >&2
+      exit 1
+    fi
+    if [ ! -f "$OBF_RUNNER" ]; then
+      echo "ERROR: missing Obfuscar runner: $OBF_RUNNER" >&2
+      exit 1
+    fi
+    STARTUP_OBF_STAMP="$BUILD_META_DIR/hnmo-startup-obf.stamp"
+    rm -f "$STARTUP_OBF_STAMP"
+    STARTUP_OBF_TARGETS_MSBUILD="$STARTUP_OBF_TARGETS"
+    STARTUP_OBF_CONFIG_MSBUILD="$STARTUP_OBF_CONFIG"
+    STARTUP_OBF_STAMP_MSBUILD="$STARTUP_OBF_STAMP"
+    if command -v cygpath >/dev/null 2>&1; then
+      STARTUP_OBF_TARGETS_MSBUILD="$(cygpath -m "$STARTUP_OBF_TARGETS")"
+      STARTUP_OBF_CONFIG_MSBUILD="$(cygpath -m "$STARTUP_OBF_CONFIG")"
+      STARTUP_OBF_STAMP_MSBUILD="$(cygpath -m "$STARTUP_OBF_STAMP")"
+    fi
+    STARTUP_OBF_ARGS=(
+      "-p:CustomAfterMicrosoftCommonTargets=$STARTUP_OBF_TARGETS_MSBUILD"
+      "-p:HnmoObfuscateStartupBundle=true"
+      "-p:HnmoObfuscarConfig=$STARTUP_OBF_CONFIG_MSBUILD"
+      "-p:HnmoObfuscarStampFile=$STARTUP_OBF_STAMP_MSBUILD"
+    )
+  fi
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --self-contained \
-    -p:PublishSingleFile=false \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    "${STARTUP_OBF_ARGS[@]}" \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    if [ ! -s "$STARTUP_OBF_STAMP" ] || ! tr -d '\r' < "$STARTUP_OBF_STAMP" | grep -qxF 'HNMO.Startup.dll'; then
+      echo "ERROR: pre-bundle Obfuscar did not run for HNMO.Startup (missing or invalid stamp: $STARTUP_OBF_STAMP)." >&2
+      exit 1
+    fi
+  fi
   BRIDGE_OBF_ARGS=()
   if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
     BRIDGE_OBF_ARGS=(
@@ -172,6 +231,7 @@ else
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained \
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
     "${BRIDGE_OBF_ARGS[@]}" \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
@@ -188,15 +248,31 @@ strip_debug_artifacts() {
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 
 # Optionally bundle prebuilt/native AOT security core library for the target runtime.
-native_lib_name="HNMO.Security.Native.dll"
-case "$RUNTIME" in
-  linux-*) native_lib_name="libHNMO.Security.Native.so" ;;
-  osx-*) native_lib_name="libHNMO.Security.Native.dylib" ;;
-esac
+native_lib_name_for_rid() {
+  case "$1" in
+    win-*) echo "HNMO.Security.Native.dll" ;;
+    osx-*) echo "libHNMO.Security.Native.dylib" ;;
+    *) echo "libHNMO.Security.Native.so" ;;
+  esac
+}
+native_lib_name="$(native_lib_name_for_rid "$RUNTIME")"
 NATIVE_PREBUILT="$SERVER_SOURCE/bin/Release/Native/$RUNTIME/publish/$native_lib_name"
-if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [ "$RUNTIME" != macos ] && [ -f "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" ]; then
-  echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
-  dotnet publish "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" -c Release -r "$RUNTIME" -v quiet
+if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [ "$RUNTIME" != macos ]; then
+  if [ ! -f "$NATIVE_PREBUILT" ] || [ "${HNMO_REBUILD_NATIVE_SECURITY:-0}" = 1 ]; then
+    if [ -f "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" ]; then
+      echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
+      dotnet publish "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" -c Release -r "$RUNTIME" \
+        -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+        -p:AllowedReferenceRelatedFileExtensions=.no-related-files -v quiet
+    else
+      echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 cannot build HNMO.Security.Native (missing $SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj) and prebuilt $NATIVE_PREBUILT is absent." >&2
+      exit 1
+    fi
+  fi
+  if [ ! -f "$NATIVE_PREBUILT" ]; then
+    echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires native security library $NATIVE_PREBUILT for $RUNTIME, but it is missing." >&2
+    exit 1
+  fi
 fi
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   if [ "$RUNTIME" = macos ]; then
@@ -204,28 +280,54 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   else
     native_rids=(win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64)
   fi
+  missing_native=()
   for nrid in "${native_rids[@]}"; do
-    nfile_name="libHNMO.Security.Native.so"
-    [ "$nrid" = win-x64 ] && nfile_name="HNMO.Security.Native.dll"
-    case "$nrid" in osx-*) nfile_name="libHNMO.Security.Native.dylib" ;; esac
+    nfile_name="$(native_lib_name_for_rid "$nrid")"
     nsrc="$SERVER_SOURCE/bin/Release/Native/$nrid/publish/$nfile_name"
     if [ -f "$nsrc" ]; then
       mkdir -p "$OUT/server/runtimes/$nrid/native"
       cp -f "$nsrc" "$OUT/server/runtimes/$nrid/native/$nfile_name"
+    elif [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ]; then
+      missing_native+=("$nrid/$nfile_name ($nsrc)")
     fi
   done
+  if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "${#missing_native[@]}" -gt 0 ]; then
+    echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires prebuilt native security libraries for $RUNTIME, missing:" >&2
+    printf '  - %s\n' "${missing_native[@]}" >&2
+    exit 1
+  fi
 elif [ -f "$NATIVE_PREBUILT" ]; then
   cp -f "$NATIVE_PREBUILT" "$OUT/server/$native_lib_name"
 fi
 
-# Layer 3 hardening: obfuscate server assemblies (and bridge/tray) cleanly via modular Obfuscar templates.
-if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+# Layer 3 hardening: obfuscate loose server and bridge assemblies for portable/macos via modular Obfuscar templates.
+# Per-OS builds obfuscate HNMO.Startup and HNMO.Web assemblies pre-bundle via MSBuild targets above.
+assert_no_loose_server_artifacts() {
+  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
+    return 0
+  fi
+  local out_server="${OUT%/}/server"
+  local leaked=""
+  if [ -d "$out_server" ]; then
+    if [[ "$RUNTIME" == win-* ]]; then
+      leaked="$(find "$out_server" \( -type f -o -type l \) \( -iname '*.dll' -o -iname 'HNMO.Startup.deps.json' -o -iname 'HNMO.Startup.runtimeconfig.json' \) ! -path "$out_server/HNMO.Security.Native.dll" -print)"
+    else
+      leaked="$(find "$out_server" \( -type f -o -type l \) \( -iname '*.dll' -o -iname 'HNMO.Startup.deps.json' -o -iname 'HNMO.Startup.runtimeconfig.json' \) -print)"
+    fi
+  fi
+  if [ -n "$leaked" ]; then
+    echo "ERROR: loose server assembly or startup config leaked into single-file package ($RUNTIME) — refusing to ship:" >&2
+    echo "$leaked" >&2
+    exit 1
+  fi
+}
+if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; }; then
   echo "Obfuscating server assemblies (Obfuscar)"
   node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar.xml.in" --in-dir "$OUT/server" --net-major "$NET_MAJOR"
-  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-    echo "Obfuscating web bridge assembly (Obfuscar)"
-    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
-  fi
+  echo "Obfuscating web bridge assembly (Obfuscar)"
+  node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
+else
+  assert_no_loose_server_artifacts
 fi
 
 # Strip any precompressed .br/.gz copies from server/wwwroot and pack ItemEditor icons into items.zip.
@@ -273,11 +375,95 @@ for page in "$OUT/web/wwwroot"/*.html; do
 done
 [ "$missing" = 0 ] || { echo "The packaged pages need scripts that aren't in the folder." >&2; exit 1; }
 
+# Drop PostgreSQL dev/translation assets not needed at runtime while keeping
+# timezone, timezonesets, tsearch_data, extension, and runtime libraries.
+trim_postgres_dir() {
+  local pg="$1"
+  [ -d "$pg" ] || return 0
+  rm -rf "$pg/share/locale" "$pg/lib/pkgconfig" "$pg/include"
+  if [ -d "$pg/lib" ]; then
+    find "$pg/lib" -type f -name '*.lib' -delete
+  fi
+}
+
+to_posix_path() {
+  local p="$1"
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "$p"
+  else
+    printf '%s' "$p"
+  fi
+}
+
+find_dll_in_dir() {
+  local dir="$1" dll="$2"
+  [ -d "$dir" ] || return 0
+  find "$dir" -maxdepth 1 -type f -iname "$dll" 2>/dev/null | head -1
+}
+
+bundle_postgres_win_crt() {
+  local pg_bin="$1"
+  [ -f "$pg_bin/postgres.exe" ] || return 0
+  local required_dlls=(vcruntime140.dll vcruntime140_1.dll msvcp140.dll)
+  local search_dirs=()
+  if [ -n "${POSTGRES_WIN_CRT_DIR:-}" ]; then
+    search_dirs+=("$(to_posix_path "$POSTGRES_WIN_CRT_DIR")")
+  fi
+  local vc_redist="${VCToolsRedistDir:-${VCTOOLSREDISTDIR:-}}"
+  if [ -n "$vc_redist" ]; then
+    local vc_posix crt_dir
+    vc_posix="$(to_posix_path "$vc_redist")"
+    vc_posix="${vc_posix%/}"
+    for crt_dir in "$vc_posix"/x64/Microsoft.VC*.CRT; do
+      [ -d "$crt_dir" ] && search_dirs+=("$crt_dir")
+    done
+  fi
+  local sysroot="${SYSTEMROOT:-${SystemRoot:-}}"
+  if [ -n "$sysroot" ]; then
+    local sys_posix
+    sys_posix="$(to_posix_path "$sysroot")"
+    sys_posix="${sys_posix%/}"
+    [ -d "$sys_posix/System32" ] && search_dirs+=("$sys_posix/System32")
+  elif [ -d "/c/Windows/System32" ]; then
+    search_dirs+=("/c/Windows/System32")
+  fi
+
+  local missing_dlls=()
+  local dll match dir
+  for dll in "${required_dlls[@]}"; do
+    if [ -n "$(find_dll_in_dir "$pg_bin" "$dll")" ]; then
+      continue
+    fi
+    match=""
+    for dir in "${search_dirs[@]}"; do
+      match="$(find_dll_in_dir "$dir" "$dll")"
+      if [ -n "$match" ]; then
+        cp -f "$match" "$pg_bin/$dll"
+        break
+      fi
+    done
+    if [ -z "$(find_dll_in_dir "$pg_bin" "$dll")" ]; then
+      missing_dlls+=("$dll")
+    fi
+  done
+
+  if [ "${#missing_dlls[@]}" -gt 0 ]; then
+    if [ "${HNMO_ALLOW_MISSING_PG_CRT:-0}" = 1 ]; then
+      echo "WARNING: missing Windows VC++ runtime DLL(s) in $pg_bin: ${missing_dlls[*]} (allowed by HNMO_ALLOW_MISSING_PG_CRT=1)" >&2
+    else
+      echo "ERROR: missing required Windows VC++ runtime DLL(s) in $pg_bin: ${missing_dlls[*]} (set POSTGRES_WIN_CRT_DIR or HNMO_ALLOW_MISSING_PG_CRT=1)" >&2
+      exit 1
+    fi
+  fi
+}
+
 # The save game database: bundled, or one installed on the computer
 POSTGRES_BIN_IN_FOLDER="../postgres/bin"
 if [ -n "${POSTGRES_DIR:-}" ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = win-x64 ]; }; then
   mkdir -p "$OUT/postgres"
   for part in bin lib share; do cp -r "$POSTGRES_DIR/$part" "$OUT/postgres/$part"; done
+  trim_postgres_dir "$OUT/postgres"
+  bundle_postgres_win_crt "$OUT/postgres/bin"
 else
   POSTGRES_BIN_IN_FOLDER="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 fi
@@ -294,6 +480,7 @@ if [ -n "${POSTGRES_UNIX_DIR:-}" ] && [ "$RUNTIME" != win-x64 ]; then
     if [ -d "$POSTGRES_UNIX_DIR/$rid" ]; then
       test -x "$POSTGRES_UNIX_DIR/$rid/bin/pg_ctl"
       cp -R "$POSTGRES_UNIX_DIR/$rid" "$OUT/postgres/"
+      trim_postgres_dir "$OUT/postgres/$rid"
     fi
   done
 fi
@@ -339,7 +526,10 @@ if [ "$WITH_DATA" = 1 ] && [ -n "${HNMO_DATA_FROM:-}" ]; then
   fi
   echo "Copying the finished game data from $HNMO_DATA_FROM"
   cp -r "$HNMO_DATA_FROM/Data" "$OUT/Data"
-  if [ -d "$HNMO_DATA_FROM/Data_S9" ]; then cp -r "$HNMO_DATA_FROM/Data_S9" "$OUT/Data_S9"; fi
+  if [ -d "$HNMO_DATA_FROM/Data_S9" ]; then
+    echo "ERROR: HNMO_DATA_FROM=$HNMO_DATA_FROM uses legacy Data_S9; expected Data/packs/s9." >&2
+    exit 1
+  fi
   if [ -d "$HNMO_DATA_FROM/web/wwwroot/data/Sound" ]; then
     rm -rf "$OUT/web/wwwroot/data/Sound"
     cp -r "$HNMO_DATA_FROM/web/wwwroot/data/Sound" "$OUT/web/wwwroot/data/Sound"
@@ -347,12 +537,12 @@ if [ "$WITH_DATA" = 1 ] && [ -n "${HNMO_DATA_FROM:-}" ]; then
 elif [ "$WITH_DATA" = 1 ]; then
   echo "Copying the game data"
   cp -r "$CLIENT_REPO/src/bin/Data" "$OUT/Data"
-  # The Season 9 pack gets its own folder, Data_S9, served under /data/s9/ (the pack first, Data for the rest) to
+  # The Season 9 pack lives at Data/packs/s9, served under /data/s9/ (the pack first, Data/packs for the rest) to
   # players of Season 9 worlds only. It is made from the repository's Season 9 data (client/src/bin/Data_S9: the
   # files Season 9 adds or changes over Data, and Data_S9.same-as-Data.txt) by build-s9-pack.mjs, with the
   # allowlist of the base game, so it also holds the base files a Season 9 model needs and this folder's Data
-  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. It must never be copied into Data: files of
-  # the same name would replace what Season 6 worlds show.
+  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. Stage outside $OUT so $OUT/Data_S9 is never created.
+  S9_STAGE=""
   S9_SOUND_DIRS=()
   S9_REPO_DATA="$CLIENT_REPO/src/bin/Data_S9"
   if [ -z "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$S9_REPO_DATA" ]; then
@@ -363,15 +553,19 @@ elif [ "$WITH_DATA" = 1 ]; then
       "$CLIENT_REPO/src/bin/Data_S9.same-as-Data.txt" "$S9_WORK/pack" --base-allowlist "$S9_WORK/base-allowlist.txt"
     HNMO_S9_DATA_DIR="$S9_WORK/pack"
   fi
-  if [ -n "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$HNMO_S9_DATA_DIR" ]; then
-    echo "Copying the Season 9 data pack from $HNMO_S9_DATA_DIR to Data_S9"
-    mkdir -p "$OUT/Data_S9"
-    cp -rf "$HNMO_S9_DATA_DIR/." "$OUT/Data_S9/"
-    for dir in Sound Music; do [ -d "$OUT/Data_S9/$dir" ] && S9_SOUND_DIRS+=("$OUT/Data_S9/$dir"); done
+  if [ -n "${HNMO_S9_DATA_DIR:-}" ]; then
+    if [ ! -d "$HNMO_S9_DATA_DIR" ]; then
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR does not exist or is not a directory." >&2
+      exit 1
+    fi
+    echo "Staging the Season 9 data pack from $HNMO_S9_DATA_DIR outside package output"
+    S9_STAGE="$(mktemp -d)"
+    cp -rf "$HNMO_S9_DATA_DIR/." "$S9_STAGE/"
+    for dir in Sound Music; do [ -d "$S9_STAGE/$dir" ] && S9_SOUND_DIRS+=("$S9_STAGE/$dir"); done
   fi
   [ -n "${S9_WORK:-}" ] && rm -rf "$S9_WORK"
-  # Strip unneeded editor/source leftovers (.psd, .attbak, .bak, .tmp, .xcf, .pdn, .orig) and OS folder caches from staged Data and Data_S9 before packing.
-  for staged_dir in "$OUT/Data" "$OUT/Data_S9"; do
+  # Strip unneeded editor/source leftovers (.psd, .attbak, .bak, .tmp, .xcf, .pdn, .orig) and OS folder caches from staged Data and S9 delta before packing.
+  for staged_dir in "$OUT/Data" ${S9_STAGE:+"$S9_STAGE"}; do
     if [ -d "$staged_dir" ]; then
       find "$staged_dir" -type f \( \
         -iname '*.psd' -o -iname '*.attbak' -o -iname '*.bak' -o -iname '*.tmp' \
@@ -418,7 +612,7 @@ elif [ "$WITH_DATA" = 1 ]; then
   fi
 
   # S9 leak guard on the loose Data tree, before it is packed into .hpk (the final check below also reads the
-  # pack indexes, this one names the loose file). Data_S9 is a separate folder: Season 9 files belong there.
+  # pack indexes, this one names the loose file). Season 9 files are packed separately into Data/packs/s9.
   python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT/Data"
   PACK_ARGS=()
   if [ "$STRIP_KTX2_SOURCES" = 1 ]; then
@@ -440,26 +634,60 @@ elif [ "$WITH_DATA" = 1 ]; then
   DATA_AFTER_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_AFTER_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
 
-  if [ -d "$OUT/Data_S9" ]; then
-    S9_BEFORE_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
-    S9_BEFORE_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+  if [ -n "$S9_STAGE" ] && [ -d "$S9_STAGE" ]; then
+    S9_BEFORE_FILES="$(find "$S9_STAGE" -type f | wc -l | tr -d ' ')"
+    S9_BEFORE_MB="$(du -sm "$S9_STAGE" | awk '{print $1}')"
     S9_ALLOWLIST_FILE="$(mktemp)"
-    echo "Building web Data_S9 allowlist and packing Data_S9/packs"
-    (cd "$OUT/Data_S9" && find . -type f ! -path './packs/*' \
+    (cd "$S9_STAGE" && find . -type f ! -path './packs/*' ! -regex '^\./[^/]*\.[hH][pP][kK]$' \
       ! -iname '*.psd' ! -iname '*.attbak' ! -iname '*.bak' ! -iname '*.tmp' \
       ! -iname '*.xcf' ! -iname '*.pdn' ! -iname '*.orig' \
       ! -iname 'thumbs.db' ! -iname 'desktop.ini' ! -iname 'descript.ion' ! -iname '.ds_store' \
       | sed 's|^\./||') > "$S9_ALLOWLIST_FILE"
-    if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
-      echo "Converting Data_S9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
-      node "$WEB/tools/convert-textures-ktx2.mjs" "$OUT/Data_S9" "$S9_ALLOWLIST_FILE"
+    S9_LOOSE_COUNT="$(wc -l < "$S9_ALLOWLIST_FILE" | tr -d ' ')"
+    S9_PREPACKED_TOP="$(find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
+    S9_PREPACKED_SUB=0
+    if [ -d "$S9_STAGE/packs" ]; then
+      S9_PREPACKED_SUB="$(find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
     fi
-    dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
-      --pack "$OUT/Data_S9" "$OUT/Data_S9/packs" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    if [ "$S9_PREPACKED_TOP" -gt 0 ] && [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains .hpk packs at both the root and packs/; layout is ambiguous." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -gt 0 ] && { [ "$S9_PREPACKED_TOP" -gt 0 ] || [ "$S9_PREPACKED_SUB" -gt 0 ]; }; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR mixes loose Season 9 files and pre-packed .hpk files; provide either loose source files or a pre-packed directory." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -eq 0 ]; then
+      if [ "$S9_PREPACKED_TOP" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      elif [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files from packs/ into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      else
+        rm -f "$S9_ALLOWLIST_FILE"
+        echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains no loose Season 9 files or .hpk packs." >&2
+        exit 1
+      fi
+    else
+      echo "Building web Season 9 allowlist and packing Data/packs/s9"
+      if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
+        echo "Converting Season 9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
+        node "$WEB/tools/convert-textures-ktx2.mjs" "$S9_STAGE" "$S9_ALLOWLIST_FILE"
+      fi
+      mkdir -p "$OUT/Data/packs/s9"
+      dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+        --pack "$S9_STAGE" "$OUT/Data/packs/s9" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    fi
     rm -f "$S9_ALLOWLIST_FILE"
-    find "$OUT/Data_S9" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
-    S9_AFTER_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
-    S9_AFTER_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+    rm -rf "$S9_STAGE"
+    S9_STAGE=""
+    S9_AFTER_FILES="$(find "$OUT/Data/packs/s9" -type f | wc -l | tr -d ' ')"
+    S9_AFTER_MB="$(du -sm "$OUT/Data/packs/s9" | awk '{print $1}')"
   fi
 else
   mkdir -p "$OUT/Data"
@@ -489,29 +717,66 @@ notice() { printf '=============================================================
   fi
 } > "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
 cp "$WEB/tools/hnmo/README.txt" "$OUT/README.txt"
-cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
-# Windows: HNMO without a console window, its icon next to the clock (launcher/hnmo-tray.ps1, started hidden by
-# launcher/start-hidden.vbs from "Start HNMO.bat"). Passing /window or setting ConsoleWindow=true shows the console.
-mkdir -p "$OUT/launcher"
-cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
-if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -p:SatelliteResourceLanguages=en%3Bvi
-  rm -f "$OUT/launcher/"*.pdb
-  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
-    echo "Obfuscating tray launcher (Obfuscar)"
-    TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
-    (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
-      | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
-      > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
-    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
-    rm -f "$TRAY_SEARCH_FILE"
-  fi
-fi
+# Only ship launcher scripts that belong to the target OS (portable keeps all of them).
+case "$RUNTIME" in
+  portable)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
+    ;;
+  win-*)
+    cp "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
+    ;;
+  macos|osx-*)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$OUT/"
+    ;;
+  linux-*)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$OUT/"
+    ;;
+  *)
+    echo "ERROR: unsupported runtime '$RUNTIME' for launcher scripts" >&2
+    exit 1
+    ;;
+esac
+case "$RUNTIME" in
+  portable|win-*)
+    # Windows: HNMO without a console window, its icon next to the clock (launcher/hnmo-tray.ps1, started hidden by
+    # launcher/start-hidden.vbs from "Start HNMO.bat"). Passing /window or setting ConsoleWindow=true shows the console.
+    mkdir -p "$OUT/launcher"
+    cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
+    if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
+      dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
+      rm -f "$OUT/launcher/"*.pdb
+      if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
+        echo "Obfuscating tray launcher (Obfuscar)"
+        TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
+        (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
+          | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
+          > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
+        node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
+        rm -f "$TRAY_SEARCH_FILE"
+      fi
+    fi
+    ;;
+esac
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
-sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
-sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
-chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+case "$RUNTIME" in
+  portable)
+    sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    ;;
+  win-*)
+    sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
+    ;;
+  macos|osx-*)
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    ;;
+  linux-*)
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh"
+    ;;
+esac
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
 # note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
@@ -539,11 +804,20 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
-LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do [ -d "$d" ] && find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; done)"
+LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do if [ -d "$d" ]; then find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; fi; done)"
 if [ -n "$LEAKED_ARTIFACTS" ]; then
   echo "ERROR: debug symbols or source maps leaked into the package — refusing to ship:" >&2
   echo "$LEAKED_ARTIFACTS" >&2
   exit 1
+fi
+assert_no_loose_server_artifacts
+if [ -d "$OUT/server" ]; then
+  LEAKED_DEV_STATE="$(find "$OUT/server" -type f \( -name 'hnmo-state.json*' -o -name 'hnmo-worlds.json' \) -print)"
+  if [ -n "$LEAKED_DEV_STATE" ]; then
+    echo "ERROR: developer-machine state files leaked into the package — refusing to ship:" >&2
+    echo "$LEAKED_DEV_STATE" >&2
+    exit 1
+  fi
 fi
 # S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
@@ -574,7 +848,7 @@ python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["bu
 echo ""
 echo "Package summary ($OUT):"
 printf '  %-16s %10s %10s\n' "Folder" "Files" "MB"
-for dir in Data Data_S9 server web runtime postgres licenses; do
+for dir in Data Data/packs/s9 server web runtime postgres licenses; do
   if [ -d "$OUT/$dir" ]; then
     fcount="$(find "$OUT/$dir" -type f | wc -l | tr -d ' ')"
     mb="$(du -sm "$OUT/$dir" | awk '{print $1}')"
@@ -586,7 +860,7 @@ if [ -n "${DATA_BEFORE_FILES:-}" ]; then
     "$DATA_BEFORE_FILES" "$DATA_BEFORE_MB" "$DATA_AFTER_FILES" "$DATA_AFTER_MB"
 fi
 if [ -n "${S9_BEFORE_FILES:-}" ]; then
-  printf '  Data_S9 before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
+  printf '  Data/packs/s9 before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
     "$S9_BEFORE_FILES" "$S9_BEFORE_MB" "$S9_AFTER_FILES" "$S9_AFTER_MB"
 fi
 if [ -n "${SERVER_WWWROOT_BEFORE_FILES:-}" ]; then

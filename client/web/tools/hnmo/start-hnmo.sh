@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Starts HNMO: the save game database, the game server with its admin panel, and the
-# game, which opens in your browser.
+# Starts HNMO: the save game database, the game server with its admin panel, and the web game.
+# No browser is opened automatically (console-only progress and sign-up / control addresses).
 # Silent background mode by default (owner's choice: no Terminal window stays open); stop with
-# ./stop-hnmo.sh or "Stop HNMO" in the admin panel / control page.
+# ./stop-hnmo.sh or "Stop HNMO" in the admin panel.
 # Visible console mode: pass --foreground (or --window / --console) or set "ConsoleWindow": true
 # in save/hnmo-settings.json (or HNMO_FOREGROUND=1 / HNMO_WINDOW=1).
 set -euo pipefail
@@ -15,39 +15,193 @@ fi
 # Host account commands for a computer without a browser (HNMO must be running; see README.txt):
 #   ./start-hnmo.sh --create-admin --email you@example.com [--name admin]
 #   ./start-hnmo.sh --reset-admin-password [--name admin]
+# Gets the game data back after a restore or an update that stopped halfway (HNMO must be running):
+#   ./start-hnmo.sh --rescue
 cli=""
 case "${1:-}" in
-  --create-admin|--reset-admin-password) cli=1 ;;
+  --create-admin|--reset-admin-password|--rescue) cli=1 ;;
 esac
 
 foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"
+gui_mode="${HNMO_GUI:-}"
 if [ -n "$cli" ]; then foreground=1; fi
 for arg in "$@"; do
   case "$arg" in
     --foreground|--window|--console) foreground=1 ;;
+    --gui) gui_mode=1 ;;
   esac
 done
+unset HNMO_GUI
 if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"ConsoleWindow"[[:space:]]*:[[:space:]]*true' save/hnmo-settings.json 2>/dev/null; then
   foreground=1
 fi
+
+# The admin panel's port: of the season which runs (HNMO writes "s9 8096" there), otherwise from the settings.
+read_admin_port() {
+  local port
+  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1 || true)"
+  if [ -z "$port" ]; then
+    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+  fi
+  echo "${port:-8095}"
+}
+
+print_host_signup_urls() {
+  local admin_port token frag admin_url
+  admin_port="$(read_admin_port)"
+  admin_url="http://127.0.0.1:$admin_port/create-host-account"
+  token=""
+  if [ -r save/host-setup.token ]; then
+    token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+  fi
+  frag=""
+  if [ -n "$token" ]; then
+    frag="#host=$token"
+  fi
+  echo "Sign up as host (Google-first, or offline host link on the page): ${admin_url}${frag}"
+  echo "Offline host sign-up: ${admin_url}?offline=1${frag}"
+}
+
+show_gui_ready_dialog() {
+  local admin_port token frag target_url primary_btn later_btn title msg fallback_notice is_vi
+  admin_port="$(read_admin_port)"
+  is_vi=""
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    vi*) is_vi=1 ;;
+  esac
+  title="HNMO"
+  if [ -n "$is_vi" ]; then
+    later_btn="Để sau"
+  else
+    later_btn="Later"
+  fi
+  if [ -f save/host-account-ready.json ]; then
+    target_url="http://127.0.0.1:$admin_port/server-control"
+    if [ -n "$is_vi" ]; then
+      primary_btn="Mở trang quản trị"
+    else
+      primary_btn="Open admin panel"
+    fi
+    msg="HNMO is ready. Open the admin panel to manage your server? / HNMO đã sẵn sàng. Mở trang quản trị để quản lý máy chủ?"
+    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
+  else
+    token=""
+    if [ -r save/host-setup.token ]; then
+      token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+    fi
+    frag=""
+    if [ -n "$token" ]; then
+      frag="#host=$token"
+    fi
+    target_url="http://127.0.0.1:$admin_port/create-host-account${frag}"
+    if [ -n "$is_vi" ]; then
+      primary_btn="Đăng ký làm host"
+    else
+      primary_btn="Sign up as host"
+    fi
+    msg="HNMO is ready. Sign up as host to finish setup (Google or offline account). / HNMO đã sẵn sàng. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
+    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
+  fi
+
+  local osascript_bin="${HNMO_OSASCRIPT:-}"
+  if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
+    osascript_bin="${osascript_bin:-osascript}"
+    local choice
+    choice="$("$osascript_bin" -e "button returned of (display dialog \"$msg\" with title \"$title\" buttons {\"$later_btn\", \"$primary_btn\"} default button \"$primary_btn\" cancel button \"$later_btn\")" 2>/dev/null || true)"
+    if [ "$choice" = "$primary_btn" ]; then
+      "${HNMO_OPEN_BIN:-open}" "$target_url" >/dev/null 2>&1 || true
+    fi
+    return 0
+  fi
+
+  local zenity_bin="${HNMO_ZENITY:-zenity}"
+  local kdialog_bin="${HNMO_KDIALOG:-kdialog}"
+  local notify_bin="${HNMO_NOTIFY_SEND:-notify-send}"
+  local xdg_open_bin="${HNMO_XDG_OPEN:-xdg-open}"
+  if command -v "$zenity_bin" >/dev/null 2>&1; then
+    if "$zenity_bin" --question --title="$title" --text="$msg" --ok-label="$primary_btn" --cancel-label="$later_btn" >/dev/null 2>&1; then
+      "$xdg_open_bin" "$target_url" >/dev/null 2>&1 || true
+    fi
+  elif command -v "$kdialog_bin" >/dev/null 2>&1; then
+    if "$kdialog_bin" --title "$title" --yesno "$msg" --yes-label "$primary_btn" --no-label "$later_btn" >/dev/null 2>&1; then
+      "$xdg_open_bin" "$target_url" >/dev/null 2>&1 || true
+    fi
+  elif command -v "$notify_bin" >/dev/null 2>&1; then
+    "$notify_bin" "$title" "$fallback_notice" >/dev/null 2>&1 || true
+  fi
+}
+
+is_admin_ready() {
+  local port="$1"
+  local curl_bin="${HNMO_CURL:-curl}"
+  local wget_bin="${HNMO_WGET:-wget}"
+  local nc_bin="${HNMO_NC:-nc}"
+  if command -v "$curl_bin" >/dev/null 2>&1; then
+    "$curl_bin" -sf "http://127.0.0.1:$port/" >/dev/null 2>&1
+    return $?
+  elif command -v "$wget_bin" >/dev/null 2>&1; then
+    "$wget_bin" -qO- "http://127.0.0.1:$port/" >/dev/null 2>&1
+    return $?
+  elif command -v "$nc_bin" >/dev/null 2>&1; then
+    "$nc_bin" -z 127.0.0.1 "$port" >/dev/null 2>&1
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c "import socket,sys; s=socket.socket(); s.settimeout(1); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1])))==0 else 1)" "$port" 2>/dev/null
+    return $?
+  else
+    (exec 3<>"/dev/tcp/127.0.0.1/$port") >/dev/null 2>&1
+    return $?
+  fi
+}
+
+show_gui_error_dialog() {
+  local title msg osascript_bin zenity_bin kdialog_bin notify_bin
+  title="HNMO"
+  msg="${1:-}"
+  [ -n "$msg" ] || msg="HNMO did not become ready in time or stopped during start. Check save/logs/console.log for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem save/logs/console.log để biết chi tiết."
+  osascript_bin="${HNMO_OSASCRIPT:-}"
+  if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
+    osascript_bin="${osascript_bin:-osascript}"
+    "$osascript_bin" -e "display alert \"$title\" message \"$msg\" giving up after 60" >/dev/null 2>&1 || true
+    return 0
+  fi
+
+  zenity_bin="${HNMO_ZENITY:-zenity}"
+  kdialog_bin="${HNMO_KDIALOG:-kdialog}"
+  notify_bin="${HNMO_NOTIFY_SEND:-notify-send}"
+  if command -v "$zenity_bin" >/dev/null 2>&1; then
+    "$zenity_bin" --error --title="$title" --text="$msg" >/dev/null 2>&1 || true
+  elif command -v "$kdialog_bin" >/dev/null 2>&1; then
+    "$kdialog_bin" --title "$title" --error "$msg" >/dev/null 2>&1 || true
+  elif command -v "$notify_bin" >/dev/null 2>&1; then
+    "$notify_bin" "$title" "$msg" >/dev/null 2>&1 || true
+  fi
+}
 
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
     existing_pid="$(tr -d '[:space:]' < save/hnmo.pid 2>/dev/null || true)"
     if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
-      echo "HNMO is already running (PID $existing_pid). Opening browser or run ./stop-hnmo.sh to stop it."
+      echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
-      port="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-      port="${port:-8080}"
-      # The control page signs this browser in with the host secret after the # (never sent to a server or a log).
-      control="http://localhost:$port/control"
-      if [ -r save/host-setup.token ]; then control="$control#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
-      if command -v open >/dev/null 2>&1; then open "$control" >/dev/null 2>&1 || true
-      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$control" >/dev/null 2>&1 || true; fi
+      if [ -f save/host-account-ready.json ]; then
+        admin_port="$(read_admin_port)"
+        echo "Admin panel: http://127.0.0.1:$admin_port/server-control"
+      else
+        print_host_signup_urls
+      fi
+      if [ "$gui_mode" = "1" ]; then
+        show_gui_ready_dialog
+      fi
       exit 0
     fi
   fi
+  prev_token=""
+  if [ -r save/host-setup.token ]; then
+    prev_token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+  fi
+  : > save/logs/console.log # what the start before said doesn't count for this one
   HNMO_FOREGROUND=1 nohup "$0" --foreground > save/logs/console.log 2>&1 &
   child=$!
   echo "$child" > save/hnmo.pid
@@ -72,9 +226,75 @@ if [ -z "$foreground" ]; then
       fi
     fi
   fi
-  echo "HNMO is starting in the background; the game opens in your browser."
+  # A start that can't read the host's settings file stops at once with exit code 77 and names the file: wait until HNMO
+  # says that it has read the file (at most 25 s: it waits up to 15 s for a file another program holds), or tell why here.
+  if [ -f save/hnmo-settings.json ]; then
+    ticks=125
+    while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null && ! grep -q 'HNMO: settings read' save/logs/console.log 2>/dev/null; do sleep 0.2; ticks=$((ticks - 1)); done
+    if ! kill -0 "$child" 2>/dev/null; then
+      status=0
+      wait "$child" || status=$?
+      if [ "$status" -eq 77 ]; then
+        rm -f save/hnmo.pid
+        grep 'hnmo-settings\.json' save/logs/console.log 2>/dev/null | tail -n 1 >&2 || true
+        if [ "$gui_mode" = "1" ]; then
+          show_gui_error_dialog "HNMO did not start: it can't read its settings file save/hnmo-settings.json. The file was not changed. What to do: save/logs/launcher.log. / HNMO chưa khởi động: không đọc được tệp cài đặt save/hnmo-settings.json. Tệp không bị thay đổi. Cách xử lý: xem save/logs/launcher.log."
+        fi
+        exit 77
+      fi
+    fi
+  fi
+  if [ ! -f save/host-account-ready.json ]; then
+    wait_secs="${HNMO_TOKEN_WAIT_SECONDS:-15}"
+    case "$wait_secs" in ''|*[!0-9]*) wait_secs=15 ;; esac
+    wait_ticks=$(( wait_secs * 2 ))
+    token_ready=""
+    while [ "$wait_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+      if [ -r save/host-setup.token ]; then
+        cur_token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+        if [ -n "$cur_token" ] && { [ -z "$prev_token" ] || [ "$cur_token" != "$prev_token" ] || [ save/host-setup.token -nt save/hnmo.pid ]; }; then
+          token_ready=1
+          break
+        fi
+      fi
+      sleep 0.5
+      wait_ticks=$((wait_ticks - 1))
+    done
+    if [ -n "$token_ready" ]; then
+      print_host_signup_urls
+    else
+      echo "Sign-up link is not ready yet; run ./start-hnmo.sh again in a few seconds to print it."
+      echo "Liên kết đăng ký chưa sẵn sàng; hãy chạy lại ./start-hnmo.sh sau vài giây để hiển thị."
+    fi
+  fi
+  if [ "$gui_mode" = "1" ]; then
+    gui_ready=""
+    if [ -n "${HNMO_SKIP_READY_WAIT:-}" ]; then
+      if kill -0 "$child" 2>/dev/null; then gui_ready=1; fi
+    else
+      admin_port="$(read_admin_port)"
+      gui_wait="${HNMO_GUI_WAIT_SECONDS:-300}"
+      case "$gui_wait" in ''|*[!0-9]*) gui_wait=300 ;; esac
+      gui_ticks=$(( gui_wait * 2 ))
+      while [ "$gui_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+        admin_port="$(read_admin_port)"
+        if is_admin_ready "$admin_port"; then
+          gui_ready=1
+          break
+        fi
+        sleep 0.5
+        gui_ticks=$((gui_ticks - 1))
+      done
+    fi
+    if [ -n "$gui_ready" ] && kill -0 "$child" 2>/dev/null; then
+      show_gui_ready_dialog
+    else
+      show_gui_error_dialog
+    fi
+  fi
+  echo "HNMO is starting in the background (no browser opens automatically). Check save/logs/console.log for progress and the sign-up / admin address."
   echo "Log: the admin panel's \"Server log\" (or save/logs). Stop: \"Stop HNMO\" there, or ./stop-hnmo.sh."
-  echo "HNMO đang khởi động chạy nền; game sẽ mở trong trình duyệt. Tắt: \"Tắt HNMO\" trong admin panel, hoặc ./stop-hnmo.sh."
+  echo "HNMO đang khởi động chạy nền (không tự mở trình duyệt). Xem tiến trình và địa chỉ đăng ký trong save/logs/console.log. Tắt: \"Tắt HNMO\" trong admin panel, hoặc ./stop-hnmo.sh."
   exit 0
 fi
 
@@ -82,7 +302,10 @@ if [ -z "$cli" ]; then
 echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
 echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
-echo "name the address to open (the game opens in your browser by itself; if not, type that address there)."
+echo "name the address to open (no browser opens automatically; copy that address into your browser)."
+if [ ! -f save/host-account-ready.json ]; then
+  echo "Run ./start-hnmo.sh in another terminal once started to print the sign-up URL with the host token."
+fi
 echo
 fi
 cd web
@@ -103,6 +326,10 @@ case "$platform-$machine" in
 esac
 web_dir="$(pwd -P)"
 root_dir="$(cd .. && pwd -P)"
+if [ -z "${DOTNET_BUNDLE_EXTRACT_BASE_DIR:-}" ]; then
+  mkdir -p "$root_dir/save/bundle-extract"
+  export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$root_dir/save/bundle-extract"
+fi
 if [ -f HNMO.dll ]; then
   if [ -n "$rid" ] && [ -x "$root_dir/runtime/$rid/dotnet" ]; then
     export DOTNET_ROOT="$root_dir/runtime/$rid"

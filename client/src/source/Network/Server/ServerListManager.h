@@ -39,6 +39,10 @@ public:
     // order, the VIP types and the texts. The selected channel follows it
     // (SetSelectServerInfo).
     void SetServerList(const Data::ServerList::ServerListData& list);
+    // Applies host-supplied world names keyed by ConnectServer group ID (`serverId / MAX_SERVER_PER_GROUP`),
+    // overriding local ServerList.json group names (and using DefaultServerGroupName when empty).
+    void SetHostWorldNames(std::map<int, std::string> groupNamesByGroupId);
+    void ClearHostWorldNames();
     void SetFirst();
     bool GetNext(OUT CServerGroup*& pServerGroup);
     CServerGroup* GetServerGroupByBtnPos(int iBtnPos);
@@ -143,6 +147,10 @@ public:
 protected:
     // The selected channel's group name and settings as the list has them now; kept when the list has no such group.
     void FollowSelectedChannel();
+    // Resolves the UTF-8 display name of `groupId`: host-set world name if present (or DefaultServerGroupName if empty),
+    // otherwise the server list group's name (or DefaultServerGroupName if empty).
+    std::string ResolveGroupNameUtf8(int groupId, const Data::ServerList::ServerGroup* group) const;
+    void ApplyHostGroupNamesToGroups();
     // The list's group with the ID, and its place in the list from 1 (`sequence`); nullptr when the list has none.
     const Data::ServerList::ServerGroup* FindListGroup(int groupId, int& sequence) const;
     bool MakeServerGroup(IN int iServerGroupIndex, OUT CServerGroup* pServerGroup);
@@ -174,6 +182,8 @@ public:
 protected:
     // The groups, VIP types, colors and texts the channels are named with.
     Data::ServerList::ServerListData m_serverList;
+    // Host-set world names by ConnectServer group ID (overrides m_serverList group names when present).
+    std::map<int, std::string> m_hostGroupNames;
     // The index of each group of m_serverList by its ID.
     std::map<int, size_t> m_groupIndexById;
     // A title of GetSelectServerTitleUtf8, as it was built.

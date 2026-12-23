@@ -79,7 +79,8 @@ internal sealed record UpdateStatus(
     string? OfferProblem = null,
     bool OfferSigned = false,
     bool Planned = false,
-    long DownloadedBytes = 0);
+    long DownloadedBytes = 0,
+    bool CheckFailed = false);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -204,6 +205,9 @@ internal sealed class HnmoUpdater
         }
     }
 
+    /// <summary>Gets or sets a callback invoked after a newly verified Hub feature policy is persisted to disk.</summary>
+    internal Action? OnFeaturePolicyUpdated { get; set; }
+
     /// <summary>Gets a value indicating whether the hub's offer of a newer version is held (checked, ready to download).</summary>
     public bool HasOffer
     {
@@ -217,6 +221,8 @@ internal sealed class HnmoUpdater
     }
 
     private const string NotNewerProblem = "is not newer than the installed";
+
+    private string SettingsFile => Path.Combine(this._saveDir, HostSettingsStore.FileName);
 
     /// <summary>Gets the version of this HNMO folder (version.json), or the program's own.</summary>
     public string CurrentVersion => ReadVersion(this._root) ?? typeof(HnmoUpdater).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
@@ -335,7 +341,7 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused");
         }
     }
 
@@ -359,6 +365,12 @@ internal sealed class HnmoUpdater
             if (this.IsBackupRestoreActive())
             {
                 return (false, "Cannot start an update while a backup restore is in progress. Try again once the restore completes. / Không thể cập nhật trong khi đang khôi phục bản sao lưu.");
+            }
+
+            // Asked before HNMO stops: it goes on with the settings it last read, but no version starts with a damaged file.
+            if (HostSettingsStore.IsUnreadable(this.SettingsFile))
+            {
+                return (false, HostSettingsUnreadableException.Both);
             }
 
             if (!IsNewer(this._latest, this.CurrentVersion)
@@ -609,11 +621,13 @@ internal sealed class HnmoUpdater
     private void RememberFolderLimits(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         bool? enforce = null;
+        var parsedObject = false;
         try
         {
             using var document = JsonDocument.Parse(answer);
             if (document.RootElement.ValueKind == JsonValueKind.Object)
             {
+                parsedObject = true;
                 enforce = HubFolderLimits.EnforceOf(document.RootElement);
             }
         }
@@ -622,7 +636,7 @@ internal sealed class HnmoUpdater
             // not the hub's JSON
         }
 
-        if ((int)status is >= 200 and < 300 || (enforce is not null && status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
+        if (parsedObject && ((int)status is >= 200 and < 300 || (enforce is not null && status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)))
         {
             HubFolderLimits.Remember(Path.Combine(this._saveDir, HubFolderLimits.StateFileName), enforce == true, DateTime.UtcNow);
         }
@@ -630,7 +644,7 @@ internal sealed class HnmoUpdater
         this.RememberFeaturePolicy(status, answer, trustedServerUtc);
     }
 
-    private void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
+    internal void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         if (string.IsNullOrWhiteSpace(answer)
             || !((int)status is >= 200 and < 300 || status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
@@ -658,64 +672,94 @@ internal sealed class HnmoUpdater
         var stateFile = Path.Combine(this._saveDir, HubFolderLimits.StateFileName);
         var nowUtc = DateTimeOffset.UtcNow;
 
-        using var fileLock = SharedStateFile.Lock(stateFile);
-        JsonObject stateObj;
-        try
+        var policyAccepted = false;
+        var replaced = false;
+        using (SharedStateFile.Lock(stateFile))
         {
-            stateObj = File.Exists(stateFile)
-                ? (JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? new JsonObject())
-                : new JsonObject();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            stateObj = new JsonObject();
+            JsonObject stateObj;
+            try
+            {
+                stateObj = File.Exists(stateFile)
+                    ? (JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? new JsonObject())
+                    : new JsonObject();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Transient read/lock error: never overwrite existing host/account/policy state.
+                this._logger.LogWarning(ex, "Skipping feature policy persistence because {File} could not be read.", stateFile);
+                return;
+            }
+            catch (JsonException ex)
+            {
+                this._logger.LogWarning(ex, "Feature policy state file {File} is corrupted; only updating if a verified policy is accepted.", stateFile);
+                stateObj = new JsonObject();
+            }
+
+            // Keep PascalCase JSON property names aligned with HNMO.GameLogic.DeveloperHubState.
+            var revNode = stateObj["FeaturePolicyRevision"] ?? stateObj["featurePolicyRevision"];
+            var persistedRevision = revNode is JsonValue revVal && revVal.TryGetValue<long>(out var rev) ? rev : 0L;
+            var persistedIssuedAt = (stateObj["FeaturePolicyIssuedAtUtc"] ?? stateObj["featurePolicyIssuedAtUtc"])?.GetValue<string?>();
+            var persistedHw = (stateObj["FeaturePolicyClockHighWaterUtc"] ?? stateObj["featurePolicyClockHighWaterUtc"])?.GetValue<string?>();
+
+            policyAccepted = HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+                    parsed,
+                    machineId,
+                    legacyMachineId,
+                    nowUtc,
+                    persistedRevision,
+                    persistedIssuedAt,
+                    persistedHw,
+                    out var acceptedPolicy,
+                    out var acceptedClaims,
+                    out var acceptedRevision,
+                    out var acceptedIssuedAtIso,
+                    out var nextClockHighWaterIso,
+                    out var acceptedReceivedIso,
+                    overridePublicKeyPem: null,
+                    trustedServerUtc: trustedServerUtc);
+            if (policyAccepted)
+            {
+                stateObj["FeaturePolicy"] = acceptedPolicy;
+                stateObj["FeaturePolicyRevision"] = acceptedRevision;
+                stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;
+                stateObj["FeaturePolicyReceivedUtc"] = acceptedReceivedIso;
+                stateObj["LastVerifiedGlobalDisable"] = JsonSerializer.SerializeToNode(acceptedClaims?.GlobalDisable ?? []);
+                stateObj["LastVerifiedDisabledFeatures"] = JsonSerializer.SerializeToNode(acceptedClaims?.DisabledFeatures ?? []);
+                stateObj["LastVerifiedSeasonSwitches"] = JsonSerializer.SerializeToNode(acceptedClaims?.SeasonSwitches ?? []);
+                stateObj.Remove("featurePolicy");
+                stateObj.Remove("featurePolicyRevision");
+                stateObj.Remove("featurePolicyIssuedAtUtc");
+                stateObj.Remove("featurePolicyReceivedUtc");
+                stateObj.Remove("lastVerifiedGlobalDisable");
+                stateObj.Remove("lastVerifiedDisabledFeatures");
+                stateObj.Remove("lastVerifiedSeasonSwitches");
+            }
+
+            if (nextClockHighWaterIso is not null)
+            {
+                stateObj["FeaturePolicyClockHighWaterUtc"] = nextClockHighWaterIso;
+                stateObj.Remove("featurePolicyClockHighWaterUtc");
+            }
+
+            if (!policyAccepted && nextClockHighWaterIso is null)
+            {
+                return;
+            }
+
+            try
+            {
+                SharedStateFile.Replace(stateFile, stateObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                replaced = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Non-fatal: next Hub check retries.
+            }
         }
 
-        // Keep PascalCase JSON property names aligned with HNMO.GameLogic.DeveloperHubState.
-        var revNode = stateObj["FeaturePolicyRevision"] ?? stateObj["featurePolicyRevision"];
-        var persistedRevision = revNode is JsonValue revVal && revVal.TryGetValue<long>(out var rev) ? rev : 0L;
-        var persistedIssuedAt = (stateObj["FeaturePolicyIssuedAtUtc"] ?? stateObj["featurePolicyIssuedAtUtc"])?.GetValue<string?>();
-        var persistedHw = (stateObj["FeaturePolicyClockHighWaterUtc"] ?? stateObj["featurePolicyClockHighWaterUtc"])?.GetValue<string?>();
-
-        if (HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
-                parsed,
-                machineId,
-                legacyMachineId,
-                nowUtc,
-                persistedRevision,
-                persistedIssuedAt,
-                persistedHw,
-                out var acceptedPolicy,
-                out var acceptedRevision,
-                out var acceptedIssuedAtIso,
-                out var nextClockHighWaterIso,
-                out var acceptedReceivedIso,
-                overridePublicKeyPem: null,
-                trustedServerUtc: trustedServerUtc))
+        if (policyAccepted && replaced)
         {
-            stateObj["FeaturePolicy"] = acceptedPolicy;
-            stateObj["FeaturePolicyRevision"] = acceptedRevision;
-            stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;
-            stateObj["FeaturePolicyReceivedUtc"] = acceptedReceivedIso;
-            stateObj.Remove("featurePolicy");
-            stateObj.Remove("featurePolicyRevision");
-            stateObj.Remove("featurePolicyIssuedAtUtc");
-            stateObj.Remove("featurePolicyReceivedUtc");
-        }
-
-        if (nextClockHighWaterIso is not null)
-        {
-            stateObj["FeaturePolicyClockHighWaterUtc"] = nextClockHighWaterIso;
-            stateObj.Remove("featurePolicyClockHighWaterUtc");
-        }
-
-        try
-        {
-            SharedStateFile.Replace(stateFile, stateObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Non-fatal: next Hub check retries.
+            this.OnFeaturePolicyUpdated?.Invoke();
         }
     }
 
@@ -862,14 +906,16 @@ internal sealed class HnmoUpdater
                 signed = this.CheckSignedOffer(manifestBytes, signature, manifestVersion, files, root, out var problem);
                 if (signed is null)
                 {
-                    this.RefuseOffer(problem ?? "the signed manifest is invalid");
                     if (problem is not null && problem.Contains(NotNewerProblem, StringComparison.Ordinal))
                     {
-                        // Refused here (never installed), but for the host update flow it is "no newer offer yet", not a
-                        // refusal of the release: it asks again later.
+                        // A good release, only not a newer one: never installed, and no problem to show. This HNMO is the newest.
+                        this.ClearAuthorizedOffer();
                         this.LastCheck = ("none", problem);
+                        this._logger.LogInformation("HNMO update check: {Message}; nothing to install.", problem);
+                        return;
                     }
 
+                    this.RefuseOffer(problem ?? "the signed manifest is invalid");
                     return;
                 }
 
@@ -1217,6 +1263,7 @@ internal sealed class HnmoUpdater
                 throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
             }
 
+            HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
             CopyFolder(AppContext.BaseDirectory, runner);
             lock (this._gate)
             {
@@ -1225,7 +1272,7 @@ internal sealed class HnmoUpdater
                 this._message = "Installing: HNMO restarts in a moment";
             }
 
-            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId)?.Dispose();
+            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -1427,13 +1474,14 @@ internal sealed class HnmoUpdater
         return Path.Combine(copy, Path.GetFileName(host));
     }
 
-    internal static Process? StartRunner(string host, string runner, IReadOnlyList<string> arguments, int processId)
+    internal static Process? StartRunner(string host, string runner, IReadOnlyList<string> arguments, int processId, string? saveDirectory = null)
     {
         var isDotnetHost = Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         var start = isDotnetHost
             ? new ProcessStartInfo(host) { ArgumentList = { Path.Combine(runner, "HNMO.dll") } }
             : new ProcessStartInfo(Path.Combine(runner, Path.GetFileName(host)));
         RemoveRuntimeOverrides(start.Environment); // the installer's own runtime copy, not one named for HNMO
+        GameLauncher.ApplyBundleExtractDirectory(start.Environment, saveDirectory, onlyIfUnset: true);
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -1530,6 +1578,20 @@ internal static class UpdateApplier
         // power cut) before it confirms the new version, the next start puts the old version back (SF1). That this
         // installer runs is told by the lock it holds on save/updates/runner/.in-use (Program.cs), not by the marker.
         var updateFolder = Path.GetDirectoryName(plan.BackupFolder)!;
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        try
+        {
+            HostSettingsStore.ThrowIfUnreadable(settingsPath, HostSettingsStore.StartBusyWait);
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            Log($"Not installed: {ex.Message}");
+            WriteResult(saveDir, "failed", $"The update to {plan.ToVersion} wasn't installed. {HostSettingsUnreadableException.En}");
+            await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
+            StartHnmo(plan.Root);
+            return 1;
+        }
+
         var marker = VerifyMarker.For(plan, started: false);
         WriteVerifyMarker(updateFolder, marker);
         List<(string Target, string? Backup)> moved;
@@ -1560,6 +1622,17 @@ internal static class UpdateApplier
             return 0;
         }
 
+        // A file which another program only holds for a moment is no reason to keep a version which doesn't start.
+        if (HostSettingsStore.IsUnreadable(settingsPath, HostSettingsStore.StartBusyWait))
+        {
+            // The old version couldn't read the file either, and one before 1.0.8 would write default settings over it. The
+            // new version stays, and starts once the file is good again.
+            Confirm(plan);
+            Log($"HNMO {plan.ToVersion} is installed but doesn't start: {HostSettingsUnreadableException.Both}");
+            WriteResult(saveDir, "failed", $"HNMO {plan.ToVersion} is installed. {HostSettingsUnreadableException.En}");
+            return 2;
+        }
+
         // The new version didn't start: the old files, the old version, then the save game from before. The marker and
         // the journal go last (M1): stopped on the way, the next start finishes the way back.
         Log($"HNMO {plan.ToVersion} didn't start within {StartTimeout.TotalMinutes} minutes: going back to {plan.FromVersion}.");
@@ -1572,7 +1645,7 @@ internal static class UpdateApplier
         if (!await RestoreSaveBeforeGameAsync(plan, updateFolder, marker, saveDir, Log).ConfigureAwait(false))
         {
             // The marker stays (files back, save not): the game server stays held and the next start tries again.
-            WriteResult(saveDir, "failed", $"HNMO {plan.ToVersion} didn't start and HNMO {plan.FromVersion} is back, but the save game from before the update couldn't be restored by itself: restore it on the control page. See save/logs/update.log.");
+            WriteResult(saveDir, "failed", $"HNMO {plan.ToVersion} didn't start and HNMO {plan.FromVersion} is back, but the save game from before the update couldn't be restored by itself: restore it {RescueText.RestoreEn()}. See save/logs/update.log.");
             return 2;
         }
 
@@ -1836,7 +1909,7 @@ internal static class UpdateApplier
 
             HnmoUpdater.CopyFolder(AppContext.BaseDirectory, runner);
             var host = HnmoUpdater.PrepareRunnerHost(runner, root, Environment.ProcessPath);
-            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId);
+            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId, Path.Combine(root, "save"));
 
             // Until it holds its lock, another start would not see it: this start holds the start lock that long. A slow
             // start (a cold disk, a virus scan) is waited for while the installer lives (N2); only one that ended failed.
@@ -1963,8 +2036,24 @@ internal static class UpdateApplier
     /// <param name="adminPort">The admin panel's port.</param>
     /// <param name="cancellationToken">Ends with the launcher.</param>
     /// <returns>The folder confirmed, or <c>null</c>.</returns>
-    internal static async Task<string?> ConfirmWhenHealthyAsync(string root, int webPort, int adminPort, CancellationToken cancellationToken)
+    internal static Task<string?> ConfirmWhenHealthyAsync(string root, int webPort, int adminPort, CancellationToken cancellationToken)
+        => ConfirmWhenHealthyAsync(root, webPort, () => adminPort, cancellationToken);
+
+    /// <inheritdoc cref="ConfirmWhenHealthyAsync(string, int, int, CancellationToken)"/>
+    /// <remarks>
+    /// The admin port is asked each time: only during the first start after an update from 1.0.7 HNMO learns which seasons
+    /// have old characters, and so which one runs. The installer (the one of the old version) still waits for the port in
+    /// its plan; see <see cref="InstallerAdminPort"/>.
+    /// </remarks>
+    internal static async Task<string?> ConfirmWhenHealthyAsync(
+        string root,
+        int webPort,
+        Func<int> resolveAdminPort,
+        CancellationToken cancellationToken,
+        Func<IReadOnlyList<int>>? resolveAllAdminPorts = null)
     {
+        await using var installerPort = new InstallerAdminPort();
+        string? lastProblem = null;
         var delay = TimeSpan.FromSeconds(5);
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -1975,8 +2064,28 @@ internal static class UpdateApplier
             }
 
             var saveDir = Path.Combine(root, "save");
+            var adminPort = resolveAdminPort();
             var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, adminPort);
             var (healthy, warnings) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false);
+            string? portProblem;
+            try
+            {
+                // Its answer there means "the update is good": only when every season which should run answers.
+                var answer = healthy && IsRunnerInUse(root) && await DoAllAnswerAsync(resolveAllAdminPorts?.Invoke() ?? []).ConfigureAwait(false);
+                portProblem = await installerPort.UpdateAsync(answer ? ReadPlannedAdminPort(folder) : 0, adminPort).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Never ends this loop: without it nothing confirms the update.
+                portProblem = $"Answering the installer failed ({ex.GetType().Name}: {ex.Message}); tried again.";
+            }
+
+            if (portProblem is not null && portProblem != lastProblem)
+            {
+                AppendUpdateLog(saveDir, portProblem);
+                lastProblem = portProblem;
+            }
+
             if (healthy)
             {
                 using var startLock = HoldStartLock(root, TimeSpan.FromSeconds(2)); // N-a: not while a start looks
@@ -2007,7 +2116,7 @@ internal static class UpdateApplier
                 return null;
             }
 
-            delay = TimeSpan.FromSeconds(15);
+            delay = TimeSpan.FromSeconds(installerPort.IsOpen ? 2 : 15);
         }
 
         return null;
@@ -2047,6 +2156,30 @@ internal static class UpdateApplier
             ReadVerifyMarker(folder) is { Confirmed: false, Started: true, FilesBack: false, RollBackAttempts: 0 } marker
             && marker.ToVersion == installed
             && File.Exists(Path.Combine(folder, JournalFileName)));
+    }
+
+    private static int ReadPlannedAdminPort(string updateFolder) => ReadPlan(updateFolder)?.AdminPort ?? 0;
+
+    private static async Task<bool> DoAllAnswerAsync(IReadOnlyList<int> adminPorts)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        foreach (var port in adminPorts)
+        {
+            try
+            {
+                using var answer = await http.GetAsync($"http://127.0.0.1:{port}/").ConfigureAwait(false);
+                if ((int)answer.StatusCode >= 500)
+                {
+                    return false;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static void ConfirmFolder(string updateFolder)
@@ -2094,6 +2227,11 @@ internal static class UpdateApplier
             {
                 tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ArenaPortOffset);
             }
+
+            if (settings.ClassicEnabled)
+            {
+                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset);
+            }
         }
 
         var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : baseAdminPort;
@@ -2101,12 +2239,17 @@ internal static class UpdateApplier
         {
             if (settings.SeasonNineEnabled)
             {
-                adminPorts.Add(effectiveAdmin + 1);
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine));
             }
 
             if (settings.ArenaEnabled)
             {
-                adminPorts.Add(effectiveAdmin + 2);
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena));
+            }
+
+            if (settings.ClassicEnabled)
+            {
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic));
             }
         }
 
@@ -2429,7 +2572,7 @@ internal static class UpdateApplier
         else if (marker is { FilesBack: true })
         {
             var zip = plan?.BackupZip ?? "the backup from before the update";
-            message = $"HNMO {marker.FromVersion} is already running in this folder; its game server waits until {zip} (the save game from before the update to {marker.ToVersion}) is restored on the control page.";
+            message = $"HNMO {marker.FromVersion} is already running in this folder; its game server waits until {zip} (the save game from before the update to {marker.ToVersion}) is restored {RescueText.RestoreEn()}.";
         }
         else
         {
@@ -2493,7 +2636,7 @@ internal static class UpdateApplier
 
         if (!await RestoreAsync(plan.WebPort, zip, saveDir).ConfigureAwait(false))
         {
-            log($"The save game from before ({zip}) couldn't be restored by itself: the game server waits; restore it on the control page.");
+            log($"The save game from before ({zip}) couldn't be restored by itself: the game server waits; restore it {RescueText.RestoreEn()}.");
             return false;
         }
 
@@ -2898,7 +3041,44 @@ internal static class UpdateApplier
     /// <param name="root">The HNMO folder.</param>
     /// <param name="wait">How long to wait for it.</param>
     /// <returns>The lock, or <c>null</c> when another start kept it.</returns>
-    internal static FileStream? HoldStartLock(string root, TimeSpan wait) => HoldLock(Path.Combine(root, "save", "updates", StartLockFileName), wait);
+    internal static FileStream? HoldStartLock(string root, TimeSpan wait) =>
+        HoldStartLock(root, wait, out _);
+
+    internal static FileStream? HoldStartLock(string root, TimeSpan wait, out Exception? failure) =>
+        HoldLock(Path.Combine(root, "save", "updates", StartLockFileName), wait, out failure);
+
+    internal static bool IsLockContention(Exception ex)
+    {
+        if (ex is UnauthorizedAccessException or DirectoryNotFoundException or PathTooLongException or DriveNotFoundException)
+        {
+            return false;
+        }
+
+        if (ex is IOException io)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                const int errorSharingViolation = unchecked((int)0x80070020);
+                const int errorLockViolation = unchecked((int)0x80070021);
+                return io.HResult is errorSharingViolation or errorLockViolation;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    internal static string FormatStartLockFailureMessage(string root, Exception? failure)
+    {
+        if (failure is not null && !IsLockContention(failure))
+        {
+            var lockPath = Path.Combine(root, "save", "updates", StartLockFileName);
+            return $"Cannot write the HNMO start lock file '{lockPath}': {failure.Message} (check folder permissions or free disk space). / Không thể ghi tệp khóa khởi động HNMO '{lockPath}': {failure.Message} (hãy kiểm tra quyền thư mục hoặc dung lượng đĩa).";
+        }
+
+        return "Another start of HNMO is checking an update right now; this start ends. / Một lần mở HNMO khác đang kiểm tra bản cập nhật; lần mở này dừng.";
+    }
 
     /// <summary>The installer's lock: letting go of it also ends the progress marks.</summary>
     private sealed class RunnerLockStream(string path) : FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
@@ -2910,8 +3090,12 @@ internal static class UpdateApplier
         }
     }
 
-    private static FileStream? HoldLock(string path, TimeSpan wait, bool runner = false)
+    private static FileStream? HoldLock(string path, TimeSpan wait, bool runner = false) =>
+        HoldLock(path, wait, out _, runner);
+
+    private static FileStream? HoldLock(string path, TimeSpan wait, out Exception? failure, bool runner = false)
     {
+        failure = null;
         var until = DateTime.UtcNow + wait;
         while (true)
         {
@@ -2922,6 +3106,7 @@ internal static class UpdateApplier
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                failure = ex;
                 if (DateTime.UtcNow >= until)
                 {
                     return null;
@@ -3353,11 +3538,43 @@ internal static class UpdateApplier
 
     private sealed record JournalEntry(string Target, string? Backup);
 
+    /// <summary>
+    /// True only for non-packaged (developer / unit-test) builds when <c>HNMO_TEST_SKIP_START_HNMO=1</c> is set.
+    /// Packaged and official release builds (<c>HNMO.PackagedBuild=true</c>) always ignore this variable.
+    /// </summary>
+    internal static bool ShouldSkipStartHnmoForTests(bool? isPackagedBuildOverride = null)
+    {
+        if (isPackagedBuildOverride ?? IsPackagedBuild())
+        {
+            return false;
+        }
+
+        return Environment.GetEnvironmentVariable("HNMO_TEST_SKIP_START_HNMO") == "1";
+    }
+
+    private static bool IsPackagedBuild()
+    {
+        foreach (var attr in System.Reflection.CustomAttributeExtensions.GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(UpdateApplier).Assembly))
+        {
+            if (string.Equals(attr.Key, "HNMO.PackagedBuild", StringComparison.Ordinal))
+            {
+                return string.Equals(attr.Value, "true", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return false;
+    }
+
     private static void StartHnmo(string root)
     {
         if (StartHnmoForTests is { } startForTests)
         {
             startForTests(root);
+            return;
+        }
+
+        if (ShouldSkipStartHnmoForTests())
+        {
             return;
         }
 
@@ -3534,7 +3751,7 @@ internal static class UpdateApplier
     {
         // i273: the way back restores the backup from before the update even when the new version made a realm database
         // that backup lacks (the old version never uses it), so it never stops on the missing-realm question.
-        using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup", AllowMissingRealms = true }).ConfigureAwait(false);
+        using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup", AllowMissingRealms = true, AllowLegacyUnverified = true }).ConfigureAwait(false);
         if (!restore.IsSuccessStatusCode)
         {
             return false;

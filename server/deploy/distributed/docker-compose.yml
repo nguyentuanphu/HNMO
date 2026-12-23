@@ -146,6 +146,7 @@ services:
       - "44406:44406" # connect server of the second client version, e.g. of season 6
       - "45980:45980" # chat server
     environment:
+      APP_API_TOKEN: ${HNMO_CENTRAL_SERVER_APP_TOKEN:-${HNMO_GAME_SERVER_APP_TOKEN:?Set HNMO_GAME_SERVER_APP_TOKEN to a strong random token}}
       DAPR_HTTP_ENDPOINT: http://centralServer-dapr:3500
       DAPR_GRPC_ENDPOINT: http://centralServer-dapr:50001
       ASPNETCORE_URLS: http://+:8080
@@ -166,6 +167,7 @@ services:
     <<: *dapr-sidecar
     container_name: centralServer_dapr
     environment:
+      APP_API_TOKEN: ${HNMO_CENTRAL_SERVER_APP_TOKEN:-${HNMO_GAME_SERVER_APP_TOKEN:?Set HNMO_GAME_SERVER_APP_TOKEN to a strong random token}}
       POD_NAME: centralServer
     command: [ "./daprd", "-app-id", "central-server", "-app-port", "8080",
                 "-app-channel-address", "centralServer",
@@ -190,6 +192,7 @@ services:
     ports:
       - "127.0.0.1::8080"
     environment:
+      APP_API_TOKEN: ${HNMO_ADMIN_PANEL_APP_TOKEN:-${HNMO_GAME_SERVER_APP_TOKEN:?Set HNMO_GAME_SERVER_APP_TOKEN to a strong random token}}
       DAPR_HTTP_ENDPOINT: http://adminPanel-dapr:3500
       DAPR_GRPC_ENDPOINT: http://adminPanel-dapr:50001
       ASPNETCORE_URLS: http://+:8080
@@ -215,6 +218,7 @@ services:
     <<: *dapr-sidecar
     container_name: adminPanel_dapr
     environment:
+      APP_API_TOKEN: ${HNMO_ADMIN_PANEL_APP_TOKEN:-${HNMO_GAME_SERVER_APP_TOKEN:?Set HNMO_GAME_SERVER_APP_TOKEN to a strong random token}}
       POD_NAME: adminPanel
     command: [ "./daprd", "-app-id", "admin-panel", "-app-port", "8080",
                 "-app-channel-address", "adminPanel",
@@ -245,6 +249,7 @@ services:
     ports:
       - "8080"
     environment:
+      APP_API_TOKEN: ${HNMO_DISCORD_APP_TOKEN:-${HNMO_GAME_SERVER_APP_TOKEN:?Set HNMO_GAME_SERVER_APP_TOKEN to a strong random token}}
       DAPR_HTTP_ENDPOINT: http://discord-dapr:3500
       DAPR_GRPC_ENDPOINT: http://discord-dapr:50001
       ASPNETCORE_URLS: http://+:8080
@@ -261,6 +266,7 @@ services:
     container_name: discord_dapr
     profiles: [ "discord" ]
     environment:
+      APP_API_TOKEN: ${HNMO_DISCORD_APP_TOKEN:-${HNMO_GAME_SERVER_APP_TOKEN:?Set HNMO_GAME_SERVER_APP_TOKEN to a strong random token}}
       POD_NAME: discord
     command: [ "./daprd", "-app-id", "discord", "-app-port", "8080",
                 "-app-channel-address", "discord",

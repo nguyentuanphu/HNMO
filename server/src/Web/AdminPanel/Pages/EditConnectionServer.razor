@@ -5,6 +5,6 @@
 @using HNMO.Web.AdminPanel.Components.ConnectServer
 @using HNMO.Web.AdminPanel.Components.Layout
 
-<EditShell HelpText="@HelpResources.PageHelpTextEditConnectionServer" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
+<EditShell HelpText="@HelpResources.PageHelpTextEditConnectionServer" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
     <ConnectServerConfiguration Model="@((ConnectServerDefinition)this.Model!)" OnValidSubmit="this.SaveChangesAsync" />
 </EditShell>

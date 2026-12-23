@@ -1,0 +1,378 @@
+// <copyright file="GameLauncher.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.ClientLauncher.Core;
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+
+/// <summary>
+/// Locates the macOS/desktop native game client binary and constructs safe <see cref="ProcessStartInfo"/>
+/// parameters matching C++ <c>Main</c> (<c>connect /u&lt;host&gt; /p&lt;port&gt;</c> and
+/// <c>HNMO_LOGIN_USER</c> / <c>HNMO_LOGIN_TICKET</c> environment variables).
+/// </summary>
+public static class GameLauncher
+{
+    /// <summary>
+    /// Maximum host length supported by the C++ command-line URL buffer.
+    /// </summary>
+    public const int MaxClientHostLength = 255;
+
+    /// <summary>
+    /// Normalizes and validates a server host string for the C++ game client.
+    /// Rejects whitespace, slashes (which can confuse option scanning), and lengths above <see cref="MaxClientHostLength"/>.
+    /// </summary>
+    /// <param name="rawHost">Input host name or IP literal.</param>
+    /// <returns>Trimmed host string if valid; otherwise <c>null</c>.</returns>
+    public static string? ValidateClientHost(string? rawHost)
+    {
+        if (string.IsNullOrWhiteSpace(rawHost))
+        {
+            return null;
+        }
+
+        var trimmed = rawHost.Trim();
+        if (trimmed.Length > MaxClientHostLength)
+        {
+            return null;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsWhiteSpace(ch) || ch is '/' or '\\')
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>
+    /// Builds the argument list passed to the C++ client binary (<c>connect /u&lt;host&gt; /p&lt;port&gt;</c>).
+    /// </summary>
+    /// <param name="host">Validated server host name or IP.</param>
+    /// <param name="port">Target ConnectServer TCP port (<c>1..65535</c>).</param>
+    /// <returns>Ordered argument array.</returns>
+    public static string[] BuildArguments(string host, int port)
+    {
+        var validatedHost = ValidateClientHost(host)
+            ?? throw new ArgumentException("Host is empty, too long, or contains spaces/slashes.", nameof(host));
+
+        if (port < 1 || port > 65535)
+        {
+            throw new ArgumentOutOfRangeException(nameof(port), port, "Port must be between 1 and 65535.");
+        }
+
+        return new[]
+        {
+            "connect",
+            $"/u{validatedHost}",
+            $"/p{port}",
+        };
+    }
+
+    /// <summary>
+    /// Searches <paramref name="clientRoot"/> (or an explicit game executable override) for the native client binary.
+    /// Supports nested <c>HNMO-game.app/Contents/MacOS/Main</c>, <c>Main.app/Contents/MacOS/Main</c>,
+    /// flat <c>game/HNMO-game</c>, and Windows fallback executables when testing on Windows.
+    /// </summary>
+    /// <param name="clientRoot">Resolved client root folder.</param>
+    /// <param name="explicitGamePath">Optional explicit path configured by the user or host.</param>
+    /// <returns>Full path to the game executable if found; otherwise <c>null</c>.</returns>
+    public static string? LocateGameExecutable(string clientRoot, string? explicitGamePath = null)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitGamePath))
+        {
+            var expanded = Path.IsPathRooted(explicitGamePath)
+                ? Path.GetFullPath(explicitGamePath)
+                : Path.GetFullPath(Path.Combine(clientRoot, explicitGamePath));
+
+            // Allow passing either the .app directory or the binary inside Contents/MacOS/.
+            if (Directory.Exists(expanded) && expanded.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+            {
+                var insideApp = Path.Combine(expanded, "Contents", "MacOS", "Main");
+                if (File.Exists(insideApp))
+                {
+                    return insideApp;
+                }
+            }
+
+            if (File.Exists(expanded))
+            {
+                return expanded;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(clientRoot))
+        {
+            return null;
+        }
+
+        var fullRoot = Path.GetFullPath(clientRoot);
+        var candidates = new List<string>
+        {
+            Path.Combine(fullRoot, "HNMO-game.app", "Contents", "MacOS", "Main"),
+            Path.Combine(fullRoot, "HNMO-game.app", "Contents", "MacOS", "HNMO-game"),
+            Path.Combine(fullRoot, "Main.app", "Contents", "MacOS", "Main"),
+            Path.Combine(fullRoot, "game", "HNMO-game.app", "Contents", "MacOS", "Main"),
+            Path.Combine(fullRoot, "game", "Main.app", "Contents", "MacOS", "Main"),
+            Path.Combine(fullRoot, "game", "Main"),
+            Path.Combine(fullRoot, "Main"),
+        };
+
+        if (OperatingSystem.IsWindows())
+        {
+            candidates.Add(Path.Combine(fullRoot, "game", "HNMO-game.exe"));
+            candidates.Add(Path.Combine(fullRoot, "HNMO-game.exe"));
+            candidates.Add(Path.Combine(fullRoot, "game", "Main.exe"));
+            candidates.Add(Path.Combine(fullRoot, "Main.exe"));
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves the working directory expected by C++ <c>SeasonData::ResolveWorkingDirectory</c>,
+    /// preferring <paramref name="clientRoot"/> when <c>Data/hnmo.pak</c> exists there.
+    /// </summary>
+    /// <param name="gameExecutablePath">Full path to the game executable.</param>
+    /// <param name="clientRoot">Resolved client root folder.</param>
+    /// <returns>The working directory path for <see cref="ProcessStartInfo.WorkingDirectory"/>.</returns>
+    public static string ResolveGameWorkingDirectory(string gameExecutablePath, string? clientRoot = null)
+    {
+        if (!string.IsNullOrWhiteSpace(clientRoot))
+        {
+            var fullRoot = Path.GetFullPath(clientRoot);
+            if (File.Exists(Path.Combine(fullRoot, "Data", "hnmo.pak")) ||
+                Directory.Exists(Path.Combine(fullRoot, "Data")))
+            {
+                return fullRoot;
+            }
+        }
+
+        var exeDir = Path.GetDirectoryName(Path.GetFullPath(gameExecutablePath)) ?? AppContext.BaseDirectory;
+        if (HostProfileLoader.TryGetAppBundleDirectories(exeDir, out var resourcesDir, out var bundleParent))
+        {
+            if (File.Exists(Path.Combine(resourcesDir, "Data", "hnmo.pak")))
+            {
+                return resourcesDir;
+            }
+
+            if (File.Exists(Path.Combine(bundleParent, "Data", "hnmo.pak")))
+            {
+                return bundleParent;
+            }
+        }
+
+        if (string.Equals(Path.GetFileName(exeDir), "game", StringComparison.OrdinalIgnoreCase))
+        {
+            var parent = Path.GetDirectoryName(exeDir);
+            if (!string.IsNullOrWhiteSpace(parent) && File.Exists(Path.Combine(parent, "Data", "hnmo.pak")))
+            {
+                return parent;
+            }
+        }
+
+        return exeDir;
+    }
+
+    /// <summary>
+    /// Constructs a hardened <see cref="ProcessStartInfo"/> launching the C++ game client directly.
+    /// Passes one-time website login tickets and optional host display name strictly via environment variables rather than CLI arguments.
+    /// </summary>
+    /// <param name="gameExecutablePath">Full path to the game executable.</param>
+    /// <param name="host">Server host.</param>
+    /// <param name="port">Server port.</param>
+    /// <param name="workingDirectory">Working directory containing <c>Data/hnmo.pak</c>, or <c>null</c> to resolve automatically.</param>
+    /// <param name="loginUsername">Optional account name for website ticket redeem.</param>
+    /// <param name="loginTicket">Optional one-time login ticket (<c>HNMO_LOGIN_TICKET</c>).</param>
+    /// <param name="hostName">Optional configured host display name (<c>HNMO_HOST_NAME</c>).</param>
+    /// <returns>Configured <see cref="ProcessStartInfo"/>.</returns>
+    public static ProcessStartInfo CreateStartInfo(
+        string gameExecutablePath,
+        string host,
+        int port,
+        string? workingDirectory = null,
+        string? loginUsername = null,
+        string? loginTicket = null,
+        string? hostName = null)
+    {
+        if (string.IsNullOrWhiteSpace(gameExecutablePath))
+        {
+            throw new ArgumentException("Game executable path is required.", nameof(gameExecutablePath));
+        }
+
+        var fullExe = Path.GetFullPath(gameExecutablePath);
+        var resolvedWorkingDir = string.IsNullOrWhiteSpace(workingDirectory)
+            ? ResolveGameWorkingDirectory(fullExe)
+            : Path.GetFullPath(workingDirectory);
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = fullExe,
+            WorkingDirectory = resolvedWorkingDir,
+            UseShellExecute = false,
+        };
+
+        foreach (var arg in BuildArguments(host, port))
+        {
+            startInfo.ArgumentList.Add(arg);
+        }
+
+        if (!string.IsNullOrWhiteSpace(loginUsername) && !string.IsNullOrWhiteSpace(loginTicket))
+        {
+            startInfo.Environment["HNMO_LOGIN_USER"] = loginUsername.Trim();
+            startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket.Trim();
+        }
+
+        var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
+        if (sanitizedHostName is not null)
+        {
+            startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName;
+        }
+        else
+        {
+            startInfo.Environment.Remove("HNMO_HOST_NAME");
+        }
+
+        return startInfo;
+    }
+
+    private static bool IsBidiFormatCodePoint(int codePoint) =>
+        codePoint == 0x061C
+        || (codePoint >= 0x200B && codePoint <= 0x200F)
+        || (codePoint >= 0x2028 && codePoint <= 0x2029)
+        || (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069)
+        || codePoint == 0xFEFF;
+
+    private static string? NormalizeHostNameForEnvironment(string? rawHostName)
+    {
+        if (string.IsNullOrWhiteSpace(rawHostName))
+        {
+            return null;
+        }
+
+        const int maxHostNameChars = 128;
+        var cleaned = new System.Text.StringBuilder(Math.Min(rawHostName.Length, maxHostNameChars));
+        var pendingSpace = false;
+        for (var i = 0; i < rawHostName.Length;)
+        {
+            int codePoint;
+            int unitLength;
+            if (char.IsSurrogatePair(rawHostName, i))
+            {
+                codePoint = char.ConvertToUtf32(rawHostName, i);
+                unitLength = 2;
+            }
+            else
+            {
+                var ch = rawHostName[i];
+                if (char.IsSurrogate(ch))
+                {
+                    i++;
+                    continue;
+                }
+
+                codePoint = ch;
+                unitLength = 1;
+            }
+
+            i += unitLength;
+
+            if (IsBidiFormatCodePoint(codePoint))
+            {
+                continue;
+            }
+
+            if (System.Text.Rune.IsControl(new System.Text.Rune(codePoint)) || codePoint == ' ')
+            {
+                if (cleaned.Length > 0)
+                {
+                    pendingSpace = true;
+                }
+
+                continue;
+            }
+
+            var spaceUnits = pendingSpace ? 1 : 0;
+            if (cleaned.Length + spaceUnits + unitLength > maxHostNameChars)
+            {
+                break;
+            }
+
+            if (pendingSpace)
+            {
+                cleaned.Append(' ');
+                pendingSpace = false;
+            }
+
+            if (unitLength == 2)
+            {
+                cleaned.Append(rawHostName[i - 2]);
+                cleaned.Append(rawHostName[i - 1]);
+            }
+            else
+            {
+                cleaned.Append((char)codePoint);
+            }
+        }
+
+        var result = cleaned.ToString().TrimEnd();
+        return result.Length > 0 ? result : null;
+    }
+
+    /// <summary>
+    /// Starts the game client process cleanly without relying on any Windows registry state.
+    /// </summary>
+    /// <param name="startInfo">Prepared <see cref="ProcessStartInfo"/>.</param>
+    /// <returns>Started process instance, or <c>null</c> if the OS failed to start it.</returns>
+    public static Process? StartGameClient(ProcessStartInfo startInfo)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+        if (!File.Exists(startInfo.FileName))
+        {
+            return null;
+        }
+
+        EnsureUnixExecutableBit(startInfo.FileName);
+        return Process.Start(startInfo);
+    }
+
+    /// <summary>
+    /// Ensures Unix executable permissions (<c>0755</c>) on macOS/Linux binaries when extracted or updated.
+    /// </summary>
+    /// <param name="filePath">Executable path.</param>
+    public static void EnsureUnixExecutableBit(string filePath)
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists(filePath))
+        {
+            return;
+        }
+
+        try
+        {
+            var mode = File.GetUnixFileMode(filePath);
+            var required = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            if ((mode & UnixFileMode.UserExecute) == 0)
+            {
+                File.SetUnixFileMode(filePath, mode | required | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+        }
+    }
+}

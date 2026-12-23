@@ -27,7 +27,7 @@ globalThis.fetch = async (url) => {
   }
   if (url.endsWith('SharedModels.json')) return json({ models: [] });
   if (url.endsWith('PartModels.json')) return json({ partModels: [] });
-  if (url === '/website/items') return json({ items: [] });
+  if (url === '/website/items' || url.startsWith('/website/items?')) return json({ items: [] });
   return { ok: false, status: 404, json: async () => null };
 };
 
@@ -93,18 +93,18 @@ test('S9 -> S6 -> S9: the last Season 9 load is the one published', async () => 
 
 test('precedence base -> Season 9 -> admin panel, with a slow admin answer', async () => {
   reset('s9');
-  held['/website/items'] = deferred();
+  held['/website/items?season=s9'] = deferred();
   const loading = items.loadItemCatalog();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(activeName(), undefined, 'published before the admin answer came');
-  held['/website/items'].resolve(admin('Admin'));
+  held['/website/items?season=s9'].resolve(admin('Admin'));
   assert.equal(nameOf(await loading), 'Admin');
 });
 
 test('a failed or broken override answer still gives the base catalog, and a retry after a season change loads again', async () => {
   reset('s9');
   fail.add('/data/Items/Season9Overrides.json');
-  held['/website/items'] = { promise: Promise.resolve({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } }) };
+  held['/website/items?season=s9'] = { promise: Promise.resolve({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } }) };
   const catalog = await items.loadItemCatalog();
   assert.equal(nameOf(catalog), 'Base');
   reset('s9');

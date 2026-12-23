@@ -25,6 +25,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class ConfigurationSearch : IDisposable
 {
+    private readonly PageLanguage _language = new();
+
     private const int MinimumSearchLength = 2;
     private const int MaximumResults = 15;
 
@@ -35,8 +37,12 @@ public partial class ConfigurationSearch : IDisposable
     private string _searchText = string.Empty;
     private IReadOnlyList<ConfigurationSearchEntry> _searchEntries = Array.Empty<ConfigurationSearchEntry>();
     private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
-    private IHubFeatureGate _featureGate = HubFeatureGate.Default;
     private bool _networkAnalyzerAvailable;
+    private IHubFeatureGate? _featureGate;
+    private AdminUserUiPreferencesService? _uiPrefs;
+    private string? _currentUserKey;
+    private bool _showAdvancedTools;
+    private bool _disposed;
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
@@ -65,7 +71,18 @@ public partial class ConfigurationSearch : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        this._disposed = true;
         this.SetupService.DatabaseInitialized -= this.OnDatabaseInitializedAsync;
+        if (this._featureGate is not null)
+        {
+            this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+        }
+
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
+
         this._searchDebouncer.Dispose();
     }
 
@@ -73,12 +90,21 @@ public partial class ConfigurationSearch : IDisposable
     protected override async Task OnInitializedAsync()
     {
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
-        this._networkAnalyzerAvailable = this.ServiceProvider.GetService<IPacketCaptureService>() is not null;
         this._featureGate = this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        this._featureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+
+        this._networkAnalyzerAvailable = this.ServiceProvider.GetService<IPacketCaptureService>() is not null;
         if (this.AuthenticationStateTask is { } stateTask
             && this.ServiceProvider.GetService<IAuthorizationService>() is { } authorization)
         {
             var state = await stateTask.ConfigureAwait(true);
+            this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
+            this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false;
             this._allowedPolicies = await AdminNavAccess.AllowedPoliciesAsync(authorization, state.User).ConfigureAwait(true);
         }
 
@@ -208,7 +234,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         this._searchEntries = Array.Empty<ConfigurationSearchEntry>();
         this._searchResults.Clear();
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+        await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
     }
 
     private async Task UpdateSearchResultsAsync()
@@ -283,7 +309,9 @@ public partial class ConfigurationSearch : IDisposable
                     var localizedName = item.Name.ToString();
                     var label = !string.IsNullOrWhiteSpace(localizedName)
                         ? localizedName
-                        : (!string.IsNullOrWhiteSpace(item.Name.ValueInNeutralLanguage) ? item.Name.ValueInNeutralLanguage : $"{item.Group}:{item.Number}");
+                        : !string.IsNullOrWhiteSpace(item.Name.ValueInNeutralLanguage)
+                            ? item.Name.ValueInNeutralLanguage
+                            : $"{item.Group}:{item.Number}";
                     this._searchResults.Add(new ConfigurationSearchEntry(
                         $"[{itemTag}] {label}",
                         string.Format(CultureInfo.CurrentCulture, Properties.Resources.ConfigurationSearchItemGroup, item.Group, item.Number) + " · /item-definitions",
@@ -318,7 +346,53 @@ public partial class ConfigurationSearch : IDisposable
         }
     }
 
-    private bool CanOpen(string url) => AdminNavAccess.CanOpenUrl(url, this._allowedPolicies, this._featureGate);
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            await this.UpdateSearchResultsAsync().ConfigureAwait(true);
+            this.StateHasChanged();
+        });
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._disposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false;
+        try
+        {
+            _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
+            {
+                if (!this._disposed)
+                {
+                    await this.UpdateSearchResultsAsync().ConfigureAwait(true);
+                    this.StateHasChanged();
+                }
+            });
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
+    }
+
+    private bool CanOpen(string url)
+        => (!AdminUserUiPreferencesService.IsRawEditorUrl(url) || this._showAdvancedTools)
+           && AdminNavAccess.CanOpenUrl(url, this._allowedPolicies, this._featureGate);
 
     private void NavigateToResult(ConfigurationSearchEntry entry)
     {

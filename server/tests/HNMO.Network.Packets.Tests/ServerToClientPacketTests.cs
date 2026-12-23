@@ -10465,6 +10465,22 @@ public class PacketStructureTests
     }
 
     /// <summary>
+    /// Tests the packet size calculation for HnmoKickNotice.
+    /// </summary>
+    [Test]
+    public void HnmoKickNotice_PacketSizeValidation()
+    {
+        // Variable-length packet validation
+        // Test GetRequiredSize method with sample data
+        const string testString = "TestData";
+        var calculatedSize = HnmoKickNoticeRef.GetRequiredSize(testString);
+        var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 5;
+
+        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize),
+            "GetRequiredSize calculation incorrect for string field");
+    }
+
+    /// <summary>
     /// Tests the packet size calculation for HnmoGremoryCaseList.
     /// </summary>
     [Test]
@@ -10557,6 +10573,22 @@ public class PacketStructureTests
         var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 5;
         
         Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize), 
+            "GetRequiredSize calculation incorrect for string field");
+    }
+
+    /// <summary>
+    /// Tests the packet size calculation for HnmoMuRummyState.
+    /// </summary>
+    [Test]
+    public void HnmoMuRummyState_PacketSizeValidation()
+    {
+        // Variable-length packet validation
+        // Test GetRequiredSize method with sample data
+        const string testString = "TestData";
+        var calculatedSize = HnmoMuRummyStateRef.GetRequiredSize(testString);
+        var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 5;
+
+        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize),
             "GetRequiredSize calculation incorrect for string field");
     }
 }

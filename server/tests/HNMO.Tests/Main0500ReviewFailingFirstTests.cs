@@ -268,7 +268,14 @@ public class Main0500ReviewFailingFirstTests
         }
         finally
         {
-            tempDir.Delete(true);
+            try
+            {
+                tempDir.Delete(true);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // A loaded library stays loaded until the process ends, and Windows keeps its file as long.
+            }
         }
     }
 
@@ -380,9 +387,11 @@ public class Main0500ReviewFailingFirstTests
 
         var expiredState = SignedFeaturePolicyEvaluator.EvaluateEffective(gatingNode, machineId, now.AddHours(2), overridePublicKeyPem: policyPubPem);
         Assert.That(expiredState.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
-        Assert.That(expiredState.EnforceFeatureGates, Is.True, "Signature-and-machine-verified expired policy preserves enforceFeatureGates.");
-        Assert.That(expiredState.IsFeatureAllowed("bots"), Is.False, "Expired policy must preserve Hub kill-switches.");
-        Assert.That(expiredState.EnabledFeatures, Is.Empty, "Expired policy must not keep commercial feature grants unlocked.");
+        Assert.That(expiredState.EnforceFeatureGates, Is.False, "Expired policy must never switch features or realms off.");
+        Assert.That(expiredState.IsFeatureAllowed("bots"), Is.False, "Expired policy must preserve verified Hub kill-switches.");
+        Assert.That(expiredState.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(expiredState.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
+        Assert.That(expiredState.EnabledFeatures, Is.Empty, "Expired policy clears unlocked commercial grants.");
 
         var freeWithKillBytes = SignFeaturePolicy(priv, machineId, revision: 4, issuedAt: now.AddMinutes(-10), expiresAt: now.AddHours(1), enforceFeatureGates: false, globalDisable: ["bots"]);
         var expiredFreeState = SignedFeaturePolicyEvaluator.EvaluateEffective(JsonNode.Parse(freeWithKillBytes), machineId, now.AddHours(2), overridePublicKeyPem: policyPubPem);
@@ -482,8 +491,10 @@ public class Main0500ReviewFailingFirstTests
 
         var evalAtRollback = SignedFeaturePolicyEvaluator.EvaluateEffective(p1, machineId, t0.AddMinutes(5), DateTimeOffset.Parse(hw3!), overridePublicKeyPem: pubPem);
         Assert.That(evalAtRollback.Status, Is.EqualTo(FeaturePolicyStatus.ClockRollback));
-        Assert.That(evalAtRollback.EnforceFeatureGates, Is.True, "Clock rollback must fail closed on commercial gates.");
+        Assert.That(evalAtRollback.EnforceFeatureGates, Is.False, "Clock rollback must never turn feature gates on.");
         Assert.That(evalAtRollback.EnabledFeatures, Is.Empty);
+        Assert.That(evalAtRollback.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(evalAtRollback.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
     }
 
     /// <summary>Verifies a temporary forward OS clock jump never locks out future Hub kill-switches once real time resumes.</summary>
@@ -733,7 +744,7 @@ public class Main0500ReviewFailingFirstTests
         BinaryPrimitives.WriteUInt64LittleEndian(span[0xF8..], 0x1000);
         BinaryPrimitives.WriteUInt32LittleEndian(span[0x104..], 16);
         BinaryPrimitives.WriteUInt32LittleEndian(span[0x108..], 0x2000); // Export RVA
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x10C..], 0x00C0); // Export Size
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x10C..], 0x0120); // Export Size
 
         // Section 0: .text (0x188)
         Encoding.ASCII.GetBytes(".text", span[0x188..]);
@@ -745,7 +756,7 @@ public class Main0500ReviewFailingFirstTests
 
         // Section 1: .edata (0x1B0)
         Encoding.ASCII.GetBytes(".edata", span[0x1B0..]);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1B8..], 0xC0);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x1B8..], 0x120);
         BinaryPrimitives.WriteUInt32LittleEndian(span[0x1BC..], 0x2000);
         BinaryPrimitives.WriteUInt32LittleEndian(span[0x1C0..], 0x200);
         BinaryPrimitives.WriteUInt32LittleEndian(span[0x1C4..], 0x400);
@@ -767,27 +778,39 @@ public class Main0500ReviewFailingFirstTests
         span[0x211] = 0xC0;
         span[0x212] = 0xC3;
 
-        // .edata at 0x400 (RVA 0x2000)
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x40C..], 0x2040);
+        // .edata at 0x400 (RVA 0x2000); export names must stay sorted in ascending ASCII order.
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x40C..], 0x2060);
         BinaryPrimitives.WriteUInt32LittleEndian(span[0x410..], 1);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x414..], 2);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x418..], 2);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x41C..], 0x2028);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x420..], 0x2030);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x424..], 0x2038);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x414..], 5);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x418..], 5);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x41C..], 0x2028); // AddressOfFunctions
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x420..], 0x203C); // AddressOfNames
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x424..], 0x2050); // AddressOfNameOrdinals
 
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x428..], 0x1008);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x42C..], 0x1010);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x428..], 0x1008); // hnmo_security_abi_version
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x42C..], 0x1010); // hnmo_validate_build_stamp
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x430..], 0x1010); // hnmo_validate_license_json
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x434..], 0x1010); // hnmo_verify_ed25519_pem
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x438..], 0x1010); // hnmo_verify_manifest_v1
 
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x430..], 0x2060);
-        BinaryPrimitives.WriteUInt32LittleEndian(span[0x434..], 0x2080);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x43C..], 0x2080);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x440..], 0x20A0);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x444..], 0x20C0);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x448..], 0x20E0);
+        BinaryPrimitives.WriteUInt32LittleEndian(span[0x44C..], 0x2100);
 
-        BinaryPrimitives.WriteUInt16LittleEndian(span[0x438..], 0);
-        BinaryPrimitives.WriteUInt16LittleEndian(span[0x43A..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x450..], 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x452..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x454..], 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x456..], 3);
+        BinaryPrimitives.WriteUInt16LittleEndian(span[0x458..], 4);
 
-        Encoding.ASCII.GetBytes("HNMO.Security.Native.dll\0", span[0x440..]);
-        Encoding.ASCII.GetBytes("hnmo_security_abi_version\0", span[0x460..]);
-        Encoding.ASCII.GetBytes("hnmo_verify_ed25519_pem\0", span[0x480..]);
+        Encoding.ASCII.GetBytes("HNMO.Security.Native.dll\0", span[0x460..]);
+        Encoding.ASCII.GetBytes("hnmo_security_abi_version\0", span[0x480..]);
+        Encoding.ASCII.GetBytes("hnmo_validate_build_stamp\0", span[0x4A0..]);
+        Encoding.ASCII.GetBytes("hnmo_validate_license_json\0", span[0x4C0..]);
+        Encoding.ASCII.GetBytes("hnmo_verify_ed25519_pem\0", span[0x4E0..]);
+        Encoding.ASCII.GetBytes("hnmo_verify_manifest_v1\0", span[0x500..]);
 
         return bytes;
     }

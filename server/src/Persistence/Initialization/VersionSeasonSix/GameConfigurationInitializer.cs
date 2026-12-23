@@ -54,6 +54,9 @@ public class GameConfigurationInitializer : GameConfigurationInitializerBase
     /// <inheritdoc />
     protected override int MaximumOptionLevel => MaximumAdditionalOptionLevel;
 
+    /// <summary>Gets whether character classes should be configured with classic PvP (no SD shield).</summary>
+    protected virtual bool UseClassicPvp => false;
+
     /// <inheritdoc />
     public override void Initialize()
     {
@@ -66,7 +69,7 @@ public class GameConfigurationInitializer : GameConfigurationInitializerBase
         var maximumAllianceSizeValue = this.Context.CreateNew<ConstValueAttribute>(5f, maximumAllianceSizeDef, AggregateType.AddRaw);
         this.GameConfiguration.GlobalBaseAttributeValues.Add(maximumAllianceSizeValue);
 
-        new CharacterClassInitialization(this.Context, this.GameConfiguration).Initialize();
+        new CharacterClassInitialization(this.Context, this.GameConfiguration, this.UseClassicPvp).Initialize();
         new SkillsInitializer(this.Context, this.GameConfiguration).Initialize();
         new Orbs(this.Context, this.GameConfiguration).Initialize();
         new Scrolls(this.Context, this.GameConfiguration).Initialize();

@@ -6,6 +6,7 @@ namespace HNMO.Integrity;
 
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
@@ -36,6 +37,11 @@ public static class IntegrityVerifier
     private static NativeSecurityBridge _securityBridge = CreateDefaultBridge();
 
     /// <summary>
+    /// Gets a value indicating whether the assembly was compiled as a packaged distribution (<c>HnmoPackagedBuild=true</c>).
+    /// </summary>
+    public static bool IsPackagedBuild { get; } = ResolvePackagedBuildFlag();
+
+    /// <summary>
     /// Gets a value indicating whether the NativeAOT <c>HNMO.Security.Native</c> binary is currently loaded
     /// instead of the pure managed <see cref="HNMO.Security.Core"/> fallback.
     /// </summary>
@@ -57,8 +63,18 @@ public static class IntegrityVerifier
     /// <param name="nativeLibraryPath">Explicit path to native library, or <c>null</c> to reset to default probe.</param>
     /// <returns><c>true</c> if the native library loaded cleanly; otherwise <c>false</c>.</returns>
     public static bool TryUseNativeLibrary(string? nativeLibraryPath = null)
+        => TryUseNativeLibrary(nativeLibraryPath, requireNative: false);
+
+    /// <summary>
+    /// Attempts to load the <c>HNMO.Security.Native</c> shared library from <paramref name="nativeLibraryPath"/>,
+    /// throwing <see cref="DllNotFoundException"/> or <see cref="EntryPointNotFoundException"/> when <paramref name="requireNative"/> is <c>true</c> and loading fails.
+    /// </summary>
+    /// <param name="nativeLibraryPath">Explicit path to native library, or <c>null</c> to reset to default probe.</param>
+    /// <param name="requireNative">Whether loading the native library is required.</param>
+    /// <returns><c>true</c> if the native library loaded cleanly; otherwise <c>false</c>.</returns>
+    public static bool TryUseNativeLibrary(string? nativeLibraryPath, bool requireNative)
     {
-        var next = nativeLibraryPath is null ? CreateDefaultBridge() : NativeSecurityBridge.Create(nativeLibraryPath);
+        var next = NativeSecurityBridge.Create(nativeLibraryPath, requireNative);
         NativeSecurityBridge? previous;
         lock (BridgeSync)
         {
@@ -281,7 +297,8 @@ public static class IntegrityVerifier
         return new IntegrityResult(
             MapStatus(coreResult.Status),
             coreResult.Message,
-            coreResult.MismatchedFiles);
+            coreResult.MismatchedFiles,
+            coreResult.MismatchedCreditFiles);
     }
 
     /// <summary>Verifies an Ed25519 signature over a message with a public key (PEM).</summary>
@@ -304,47 +321,20 @@ public static class IntegrityVerifier
     }
 
     private static NativeSecurityBridge CreateDefaultBridge()
+        => NativeSecurityBridge.Create(null, requireNative: false);
+
+    private static bool ResolvePackagedBuildFlag()
     {
-        var baseDir = AppContext.BaseDirectory;
-        var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-            ? "HNMO.Security.Native.dll"
-            : RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
-                ? "libHNMO.Security.Native.dylib"
-                : "libHNMO.Security.Native.so";
-
-        var portableRid = RuntimeInformation.OSArchitecture switch
+        foreach (var attr in typeof(IntegrityVerifier).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
         {
-            Architecture.Arm64 when OperatingSystem.IsWindows() => "win-arm64",
-            Architecture.X64 when OperatingSystem.IsWindows() => "win-x64",
-            Architecture.Arm64 when OperatingSystem.IsLinux() => "linux-arm64",
-            Architecture.X64 when OperatingSystem.IsLinux() => "linux-x64",
-            Architecture.Arm64 when OperatingSystem.IsMacOS() => "osx-arm64",
-            Architecture.X64 when OperatingSystem.IsMacOS() => "osx-x64",
-            _ => RuntimeInformation.RuntimeIdentifier,
-        };
-        string[] candidates =
-        [
-            Path.Combine(baseDir, nativeFileName),
-            Path.Combine(baseDir, "Native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName),
-        ];
-
-        foreach (var candidate in candidates)
-        {
-            if (File.Exists(candidate))
+            if (string.Equals(attr.Key, "HNMO.PackagedBuild", StringComparison.Ordinal))
             {
-                var bridge = NativeSecurityBridge.Create(candidate);
-                if (bridge.IsNativeLoaded)
-                {
-                    return bridge;
-                }
-
-                bridge.Dispose();
+                return string.Equals(attr.Value, "true", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(attr.Value, "1", StringComparison.Ordinal);
             }
         }
 
-        return NativeSecurityBridge.Create();
+        return false;
     }
 
     private static IntegrityStatus MapStatus(SecurityIntegrityStatus status) => status switch

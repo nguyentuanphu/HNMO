@@ -360,7 +360,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <inheritdoc/>
     public StateMachine PlayerState { get; } = new(GameLogic.PlayerState.Initial);
 
-    // TODO: TradeContext-object?
+    /// <summary>
+    /// Gets or sets the current trade session.
+    /// </summary>
+    public TradeSession? TradeSession { get; set; }
 
     /// <inheritdoc/>
     public ITrader? TradingPartner { get; set; }
@@ -1507,6 +1510,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     public async ValueTask RemoveFromGameAsync()
     {
+        try
+        {
+            await this.CloseTradeIfNeededAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error while closing trade during removal of player {Player} from game; continuing.", this);
+        }
+
         if (this.Party is { } party)
         {
             await party.LeaveTemporarilyAsync(this).ConfigureAwait(false);
@@ -1581,6 +1593,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
     internal bool SavesDisabled => this._persistence.SavesDisabled;
 
+    /// <summary>Turns this player's saves off without disconnecting (for deterministic save-failure tests).</summary>
+    /// <returns><c>true</c> if saves were enabled before.</returns>
+    internal bool DisableSaves() => this._persistence.DisableSaves();
+
     /// <summary>
     /// Gets a value indicating whether the packets of this player are dropped (K3 round 10, SF-1): set at once, before any
     /// await, when a commit lost its answer (<see cref="DisconnectWithoutSave"/>), so no packet queued behind the running
@@ -1604,6 +1620,27 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         return await this.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Saves this player's own <see cref="PersistenceContext"/> together with feature-state row mutations in one transaction when supported.
+    /// </summary>
+    /// <param name="upserts">Feature rows to upsert.</param>
+    /// <param name="deletes">Feature row keys to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if saved; <c>false</c> if refused or failed.</returns>
+    internal async ValueTask<bool> SaveOwnContextAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            this.Logger.LogWarning("A direct save of {Player} is refused: an asset operation's outcome was lost, and the player is disconnected without a save.", this.Name);
+            return false;
+        }
+
+        return await this.PersistenceContext.SaveChangesWithFeatureStatesAsync(upserts, deletes, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -2555,6 +2592,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.LogInvalidInventoryItems();
 
         this._storages.CreateForCharacter(selectedCharacter);
+        await StorageOverflowHandler.HandleCharacterStorageOverflowAsync(this, this.Inventory!, this.ShopStorage!).ConfigureAwait(false);
         this.ReleaseSkillList();
         var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
         if (refundedPoints > 0 || unlearnableSkills.Count > 0)
@@ -2620,6 +2658,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             await TimedEffectPersistence.RestoreAsync(this, selectedCharacter, DateTime.UtcNow).ConfigureAwait(false);
             this._timedEffectsLoadedFor = selectedCharacter;
         }).ConfigureAwait(false);
+
+        // Settle any pending/uncertain coin personal-store sales before restoring the store.
+        await PlayerShopCurrencies.PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(this).ConfigureAwait(false);
 
         // Restore previously opened Store.
         var openStoreAction = new PlayerActions.PlayerStore.OpenStoreAction();
@@ -3034,10 +3075,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     private async ValueTask CloseTradeIfNeededAsync()
     {
         if (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
-            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened)
+            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened
+            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeRequested)
         {
             var cancelAction = new TradeCancelAction();
             await cancelAction.CancelTradeAsync(this).ConfigureAwait(false);
+        }
+        else if (this.TradeSession is { } session)
+        {
+            session.TryClose();
+            if (ReferenceEquals(this.TradeSession, session))
+            {
+                this.TradeSession = null;
+                this.TradingPartner = null;
+            }
         }
     }
 

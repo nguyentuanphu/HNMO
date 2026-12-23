@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Threading;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 
@@ -22,6 +23,11 @@ public interface ITrader : IWorldObserver
     /// Gets the traders level.
     /// </summary>
     int Level { get; }
+
+    /// <summary>
+    /// Gets or sets the current trade session.
+    /// </summary>
+    TradeSession? TradeSession { get; set; }
 
     /// <summary>
     /// Gets or sets the current trading partner.

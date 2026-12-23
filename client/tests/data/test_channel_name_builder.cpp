@@ -2,6 +2,7 @@
 
 #include "doctest.h"
 
+#include "Core/Text/Utf8.h"
 #include "Data/GameData/ServerListData/ButtonColors.h"
 #include "Data/GameData/ServerListData/ChannelNameBuilder.h"
 #include "Data/GameData/ServerListData/ServerListIds.h"
@@ -304,10 +305,13 @@ TEST_CASE("ChannelNameBuilder: shared server/channel formatting matches web fixt
     REQUIRE(cases.is_array());
     REQUIRE(cases.size() >= 14);
 
+    CHECK(Data::ServerList::MaxServerGroupNameLength >= 64);
+
     std::set<std::string> realms;
     std::set<std::string> langs;
     bool hasHostOverride = false;
     bool hasUnsetFallback = false;
+    bool hasLongVietnamese = false;
 
     for (const auto& entry : cases)
     {
@@ -341,10 +345,25 @@ TEST_CASE("ChannelNameBuilder: shared server/channel formatting matches web fixt
             hasHostOverride = true;
         else if (expected.rfind("World 1", 0) == 0)
             hasUnsetFallback = true;
+        if (entry.value("lang", std::string{}) == "vi" && groupName.size() > 32)
+        {
+            std::string trimmed = groupName;
+            CHECK_FALSE(Core::Text::CutToUtf16Length(trimmed, Data::ServerList::MaxServerGroupNameLength));
+            hasLongVietnamese = true;
+        }
     }
 
     CHECK(realms == std::set<std::string>{"s6", "s9", "arena", "classic"});
     CHECK(langs == std::set<std::string>{"en", "vi"});
     CHECK(hasHostOverride);
     CHECK(hasUnsetFallback);
+    CHECK(hasLongVietnamese);
+
+    // Uncustomized "Server <N>" descriptions fall back to "<group>-<channel>" (aligned with web client).
+    CHECK(Data::ServerList::FormatSharedChannelLabel({"Titan MU", 1, "Server 0", false, true, 20}) ==
+          "Titan MU-1 (PvP) 20%");
+    CHECK(Data::ServerList::FormatSharedChannelLabel({"Titan MU", 2, "server  12", true, false, 10}) ==
+          "Titan MU-2 (VIP Non-PvP) 10%");
+    CHECK(Data::ServerList::FormatSharedChannelLabel({"Titan MU", 1, "Server 0 PvP", false, true, 10}) ==
+          "Server 0 PvP (PvP) 10%");
 }

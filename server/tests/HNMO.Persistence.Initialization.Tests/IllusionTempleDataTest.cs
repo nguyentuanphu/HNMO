@@ -495,6 +495,9 @@ internal class IllusionTempleDataTest
 
         // Each temple covers its own level range, and the sixth one is the master class temple.
         Assert.That(definitions.Where(d => d.GameLevel < 6), Has.All.Matches<MiniGameDefinition>(d => d.MaximumCharacterLevel > d.MinimumCharacterLevel));
+        var it5 = definitions.Single(d => d.GameLevel == 5);
+        Assert.That(it5.MaximumCharacterLevel, Is.EqualTo(400));
+        Assert.That(it5.MaximumSpecialCharacterLevel, Is.EqualTo(400));
         Assert.That(definitions.Single(d => d.GameLevel == 6).RequiresMasterClass, Is.True);
 
         // Every temple rewards the winning team with experience.

@@ -68,7 +68,8 @@ internal static class HostAccountCli
         var state = await WaitForDatabaseAsync(http, baseUrl, hostToken, output).ConfigureAwait(false);
         if (state is null)
         {
-            await output.WriteLineAsync($"HNMO isn't answering on {baseUrl}. Start it first (start-hnmo.sh), wait until it is ready, then run this command again.").ConfigureAwait(false);
+            var startCmd = OperatingSystem.IsWindows() ? "Start HNMO.bat or the HNMO tray app" : "./start-hnmo.sh";
+            await output.WriteLineAsync($"HNMO isn't answering on {baseUrl}. Start it first ({startCmd}), wait until it is ready, then run this command again.").ConfigureAwait(false);
             return 1;
         }
 
@@ -162,7 +163,7 @@ internal static class HostAccountCli
             {
                 "created" => " The website connection was made too: players can register and sign in at once. / Đã tự tạo kết nối cho trang web: người chơi đăng ký và đăng nhập được ngay.",
                 "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
-                _ => " The website still needs a key: in the admin panel, API keys, create an Operator + CashShop key and paste it in the Website connection card on /control on this computer. / Trang web còn cần một khóa: trong trang quản trị, mục API keys, tạo khóa Administrator rồi dán tại thẻ Kết nối trang web trên /control.",
+                _ => " The website still needs a key: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.",
             },
         "DisclaimerRequired" => "You must accept the host responsibility disclaimer before creating the host account.",
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",

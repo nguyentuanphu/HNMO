@@ -58,9 +58,6 @@ internal static class HubLinkEndpoints
         app.MapPost("/api/control/hub-link/poll", (HttpContext context) =>
             HandlePollAsync(context, options, hubLinkService));
 
-        app.MapPost("/api/control/hub-link/complete", (HttpContext context) =>
-            HandlePollAsync(context, options, hubLinkService));
-
         app.MapPost("/api/control/hub-link/refresh", async (HttpContext context) =>
         {
             if (!HostOnly.HasHostToken(context, options.HostSetupToken))

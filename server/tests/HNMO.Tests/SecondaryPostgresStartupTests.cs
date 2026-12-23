@@ -10,6 +10,8 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using HNMO.Interfaces;
@@ -83,7 +85,7 @@ internal sealed class SecondaryPostgresStartupTests
         var pwFile = Path.Combine(this._pgTempDir, "pw.txt");
         File.WriteAllText(pwFile, TestPassword);
 
-        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C", "--no-sync");
         var socketOpt = OperatingSystem.IsWindows() ? string.Empty : $" -k {dataDir}";
         var startOpts = $"-p {this._pgPort} -c listen_addresses=127.0.0.1 -c max_connections=200 -c max_prepared_transactions=64 -c fsync=off -c synchronous_commit=off -c full_page_writes=off{socketOpt}";
         RunTool(bin, "pg_ctl", "start", "-D", dataDir, "-l", Path.Combine(this._pgTempDir, "pg.log"), "-o", startOpts, "-w", "-t", "60");
@@ -161,7 +163,7 @@ internal sealed class SecondaryPostgresStartupTests
         }
     }
 
-    private static void ResetStaticPersistenceRegistries()
+    internal static void ResetStaticPersistenceRegistries()
     {
         HnmoPlayerStateRowStoreRegistry.ResetForTests();
         ItemSerials.Configure(null);
@@ -172,13 +174,14 @@ internal sealed class SecondaryPostgresStartupTests
         DbLogRetentionRegistry.Current = null;
         ItemTraceScan.Configure(null);
         HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = null;
+        HNMO.GameLogic.PlugIns.GiftCodes.GiftCodesPlugIn.ClearKnownContexts();
         PostgresBootstrap.ResetCacheForTests();
     }
 
     /// <summary>
     /// N1: <see cref="PostgresSharedAccountStore.EnsureSharedSchemaMigratedAsync"/> must never deadlock on
-    /// <c>PostgresBootstrap.ProcessGate</c>, and a real secondary <c>HNMO.Startup</c> (<c>HNMO_SEASON=s9</c>)
-    /// process must initialize and open its ports with both Season 6.3 off and Season 6.3 on.
+    /// <c>PostgresBootstrap.ProcessGate</c>, and real secondary <c>HNMO.Startup</c> (<c>HNMO_SEASON=s9</c> / <c>classic</c>)
+    /// processes must initialize and open ports with both Season 6.3 off and Season 6.3 on.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -207,9 +210,33 @@ internal sealed class SecondaryPostgresStartupTests
         }
 
         // 2. Boot a real secondary HNMO.Startup process (S9) against real PostgreSQL with S6 off, then again with S6 on.
-        // Assign non-conflicting ephemeral listener ports in case another HNMO host is active on default 44405-46080.
-        await this.RunSecondaryProcessSmokeAsync(dbBase, s9Db, seasonSixEnabled: false).ConfigureAwait(false);
-        await this.RunSecondaryProcessSmokeAsync(dbBase, s9Db, seasonSixEnabled: true).ConfigureAwait(false);
+        await this.RunSecondaryProcessSmokeAsync(dbBase, s9Db, HnmoSeasonInstance.SeasonNine, seasonSixEnabled: false).ConfigureAwait(false);
+        await this.RunSecondaryProcessSmokeAsync(dbBase, s9Db, HnmoSeasonInstance.SeasonNine, seasonSixEnabled: true).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// N1 (Classic): A real Classic 0.97d <c>HNMO.Startup</c> (<c>HNMO_SEASON=classic</c>) process boots cleanly
+    /// against real PostgreSQL both standalone (<c>S6=off, S9=off, Classic=on</c>) and co-hosted (<c>S6=on</c>).
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryClassic_RealPostgres_StartsAndOpensPortsWithoutDeadlockAsync()
+    {
+        var dbBase = "hnmo_classic_n1_" + Guid.NewGuid().ToString("N")[..10];
+        var classicDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, dbBase);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(classicDb);
+
+        var sharedConn = this.BuildDatabaseConnectionString(dbBase);
+        PostgresBootstrap.ResetCacheForTests();
+        var sharedStore = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        using var deadlockCts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await sharedStore.EnsureSharedSchemaMigratedAsync(deadlockCts.Token).ConfigureAwait(false);
+
+        await this.RunSecondaryProcessSmokeAsync(dbBase, classicDb, HnmoSeasonInstance.Classic, seasonSixEnabled: false).ConfigureAwait(false);
+        var coHostedSettings = new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true };
+        Assert.That(HNMO.Startup.Program.ShouldStartGameServersForCurrentSeason(coHostedSettings, HnmoSeasonInstance.Classic, isHubLinked: false), Is.False);
+        Assert.That(HNMO.Startup.Program.ShouldStartGameServersForCurrentSeason(coHostedSettings, HnmoSeasonInstance.Classic, isHubLinked: true), Is.True);
     }
 
     /// <summary>
@@ -308,74 +335,73 @@ internal sealed class SecondaryPostgresStartupTests
         }
     }
 
-    private async Task RunSecondaryProcessSmokeAsync(string dbBase, string s9Db, bool seasonSixEnabled)
+    private async Task RunSecondaryProcessSmokeAsync(string dbBase, string realmDb, string seasonKey, bool seasonSixEnabled)
     {
         var tempDir = Directory.CreateTempSubdirectory("hnmo-sec-proc-");
         var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
         var adminBasePort = FindFreeTcpPort();
-        var s9AdminPort = adminBasePort + 1;
+        var realmAdminPort = adminBasePort + HnmoSeasonInstance.AdminPortOffsetFor(seasonKey);
         var connectPortClassic = FindFreeTcpPort();
         var connectPortWeb = FindFreeTcpPort();
         var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
-        if (seasonSixEnabled)
+        string? seededSealPath = null;
+        if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
-            // Genuine pre-1.0.8 settings JSON (omits SeasonSixEnabled & GrandfatheredVersion) so HostSettingsStore
-            // in Release builds cryptographically migrates and seals S6+S9 grandfathering without test-only hooks.
-            var legacyPayload = new
+            // Under i312 H2, settings JSON shape alone never grants grandfathering. Seed the OS-protected
+            // once-only grandfather record for this isolated temp save directory so the child process admits S6+S9,
+            // and remove it in finally so tests never permanently leak seal files into ProgramData/var.
+            // (An in-process StoreDirectoryOverrideForTests cannot be used here because dotnet HNMO.Startup.dll
+            // runs as a separate child process that reads the OS default grandfather-seal directory.)
+            var candidateSealPath = ResolveDefaultGrandfatherSealPath(tempDir.FullName);
+            var sealExisted = File.Exists(candidateSealPath);
+            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(
+                tempDir.FullName,
+                static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
+            if (!sealExisted && File.Exists(candidateSealPath))
             {
-                LauncherEnabled = true,
-                DatabaseHost = builder.Host ?? "127.0.0.1",
-                DatabasePort = builder.Port,
-                DatabaseName = dbBase,
-                DatabaseUser = builder.Username ?? "postgres",
-                DatabasePassword = builder.Password ?? TestPassword,
-                AdminPort = adminBasePort,
-                ConnectServerPort = 44406,
-                SeasonNineEnabled = true,
-                ArenaEnabled = false,
-            };
-            File.WriteAllText(settingsPath, JsonSerializer.Serialize(legacyPayload));
-        }
-        else
-        {
-            HostSettingsStore.Save(settingsPath, new HostSettings
-            {
-                LauncherEnabled = true,
-                DatabaseHost = builder.Host ?? "127.0.0.1",
-                DatabasePort = builder.Port,
-                DatabaseName = dbBase,
-                DatabaseUser = builder.Username ?? "postgres",
-                DatabasePassword = builder.Password ?? TestPassword,
-                AdminPort = adminBasePort,
-                ConnectServerPort = 44406,
-                SeasonSixEnabled = false,
-                SeasonNineEnabled = true,
-                ArenaEnabled = false,
-            });
+                seededSealPath = candidateSealPath;
+            }
         }
 
-        // Pre-initialize s9Db using full VersionSeasonSix DataInitialization + shift ports to unused ephemeral ports
-        // so default 44405-46080 listeners cannot collide with another running HNMO host on the test machine.
-        var s9Conn = this.BuildDatabaseConnectionString(s9Db);
-        using (ConnectionConfigurator.UseTemporarily(new RoleAwareDatabaseSettingProvider(s9Conn, TestPassword)))
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            LauncherEnabled = true,
+            DatabaseHost = builder.Host ?? "127.0.0.1",
+            DatabasePort = builder.Port,
+            DatabaseName = dbBase,
+            DatabaseUser = builder.Username ?? "postgres",
+            DatabasePassword = builder.Password ?? TestPassword,
+            AdminPort = adminBasePort,
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = seasonSixEnabled,
+            SeasonNineEnabled = seasonKey == HnmoSeasonInstance.SeasonNine,
+            ArenaEnabled = false,
+            ClassicEnabled = seasonKey == HnmoSeasonInstance.Classic,
+        });
+
+        var initVersionId = seasonKey == HnmoSeasonInstance.Classic
+            ? HNMO.Persistence.Initialization.Version097d.DataInitialization.Id
+            : HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id;
+        var realmConn = this.BuildDatabaseConnectionString(realmDb);
+        using (ConnectionConfigurator.UseTemporarily(new RoleAwareDatabaseSettingProvider(realmConn, TestPassword)))
         {
             try
             {
-                var s9Check = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
-                if (!await s9Check.ConfigurationExistsAsync().ConfigureAwait(false))
+                var realmCheck = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+                if (!await realmCheck.ConfigurationExistsAsync().ConfigureAwait(false))
                 {
-                    await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{s9Db}\"; SELECT 1;").ConfigureAwait(false);
+                    await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{realmDb}\"; SELECT 1;").ConfigureAwait(false);
                     using var startup = new HNMO.Startup.Program();
                     var prepareMethod = typeof(HNMO.Startup.Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
                         ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
                     var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
                         startup,
-                        [false, HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id, NullLoggerFactory.Instance, new NullChangeListener()])!;
+                        [false, initVersionId, NullLoggerFactory.Instance, new NullChangeListener()])!;
                     _ = await prepareTask.ConfigureAwait(false);
                 }
 
-                await using var remapConn = new NpgsqlConnection(s9Conn);
+                await using var remapConn = new NpgsqlConnection(realmConn);
                 await remapConn.OpenAsync().ConfigureAwait(false);
                 await using (var updateCs = remapConn.CreateCommand())
                 {
@@ -429,12 +455,13 @@ internal sealed class SecondaryPostgresStartupTests
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
-        psi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = HnmoSeasonInstance.SeasonNine;
+        psi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = seasonKey;
         psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
-        psi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{s9AdminPort}";
+        psi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{realmAdminPort}";
         psi.Environment["HNMO_SHUTDOWN_TOKEN"] = shutdownToken;
         psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
         psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
+        psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll");
         var stdout = proc.StandardOutput.ReadToEndAsync();
@@ -450,13 +477,13 @@ internal sealed class SecondaryPostgresStartupTests
                 {
                     try
                     {
-                        using var resp = await http.GetAsync($"http://127.0.0.1:{s9AdminPort}/api/internal/endpoints").ConfigureAwait(false);
+                        using var resp = await http.GetAsync($"http://127.0.0.1:{realmAdminPort}/api/internal/endpoints").ConfigureAwait(false);
                         if (resp.IsSuccessStatusCode)
                         {
                             var json = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
                             using var doc = JsonDocument.Parse(json);
                             if (doc.RootElement.TryGetProperty("realm", out var r)
-                                && r.GetString() == HnmoSeasonInstance.SeasonNine)
+                                && r.GetString() == seasonKey)
                             {
                                 opened = true;
                                 break;
@@ -474,7 +501,7 @@ internal sealed class SecondaryPostgresStartupTests
             if (!opened)
             {
                 Assert.Fail(
-                    $"Secondary S9 process (S6Enabled={seasonSixEnabled}) failed to open connect port {connectPortWeb} / admin {s9AdminPort} within 90s. "
+                    $"Secondary {seasonKey} process (S6Enabled={seasonSixEnabled}) failed to open connect port {connectPortWeb} / admin {realmAdminPort} within 90s. "
                     + $"HasExited={proc.HasExited}. Out tail: {Tail(stdout)}\nErr tail: {Tail(stderr)}");
             }
         }
@@ -485,7 +512,7 @@ internal sealed class SecondaryPostgresStartupTests
                 try
                 {
                     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-                    using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{s9AdminPort}/api/internal/shutdown");
+                    using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{realmAdminPort}/api/internal/shutdown");
                     req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
                     using var _ = await http.SendAsync(req).ConfigureAwait(false);
                 }
@@ -506,6 +533,20 @@ internal sealed class SecondaryPostgresStartupTests
                 }
             }
 
+            if (seededSealPath is not null)
+            {
+                try
+                {
+                    if (File.Exists(seededSealPath))
+                    {
+                        File.Delete(seededSealPath);
+                    }
+                }
+                catch
+                {
+                }
+            }
+
             try
             {
                 tempDir.Delete(recursive: true);
@@ -514,6 +555,37 @@ internal sealed class SecondaryPostgresStartupTests
             {
             }
         }
+    }
+
+    private static string ResolveDefaultGrandfatherSealPath(string saveDirectory)
+    {
+        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string storeDir;
+        if (OperatingSystem.IsWindows())
+        {
+            storeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "grandfather-seal");
+        }
+        else
+        {
+            const string systemDir = "/var/lib/hnmo/grandfather-seal";
+            if (Directory.Exists(systemDir))
+            {
+                storeDir = systemDir;
+            }
+            else
+            {
+                var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+                var baseDir = !string.IsNullOrWhiteSpace(xdg)
+                    ? xdg
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
+                storeDir = Path.Combine(baseDir, "hnmo", "grandfather-seal");
+            }
+        }
+
+        var pathBytes = Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(pathBytes))[..24];
+        var ext = OperatingSystem.IsWindows() ? ".bin" : ".json";
+        return Path.Combine(storeDir, $"{hash}{ext}");
     }
 
     private string BuildDatabaseConnectionString(string databaseName)
@@ -580,10 +652,10 @@ internal sealed class SecondaryPostgresStartupTests
             RedirectStandardError = false,
             CreateNoWindow = true,
         }) ?? throw new InvalidOperationException($"Failed to start {exe}");
-        if (!process.WaitForExit(180_000))
+        if (!process.WaitForExit(300_000))
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException($"{tool} timed out after 180s.");
+            throw new TimeoutException($"{tool} timed out after 300s.");
         }
 
         if (process.ExitCode != 0)

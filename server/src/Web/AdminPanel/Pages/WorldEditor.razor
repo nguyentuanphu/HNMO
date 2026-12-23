@@ -114,7 +114,17 @@ else
     @if (!string.IsNullOrWhiteSpace(this._statusMessage))
     {
         <div class="alert @(this._statusError ? "alert-danger" : "alert-success") py-2 mb-3" id="world-editor-status">
-            @this._statusMessage
+            <div>@this._statusMessage</div>
+            @if (this.IsHostComputer && this._statusDetails.Count > 0)
+            {
+                <details id="world-editor-status-details" class="mt-1 small">
+                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                    @foreach (var detail in this._statusDetails)
+                    {
+                        <div><code>@detail</code></div>
+                    }
+                </details>
+            }
         </div>
     }
 

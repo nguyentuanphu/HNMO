@@ -250,6 +250,23 @@ public sealed class AdminGoogleAuthService
             return Results.Redirect(BuildPageErrorRedirect(pathBase, failurePage, "google-unavailable"));
         }
 
+        // Canonicalize local loopback sign-in starts to 127.0.0.1 (RFC 8252) before creating the transaction
+        // or setting the host-only hnmo_admin_oauth cookie, so tray (localhost) and launcher (127.0.0.1) share one origin.
+        // Skip for flow=link so an already-authenticated session cookie on localhost stays valid through the link flow.
+        var rawLoopbackHost = httpContext.Request.Host.Host.Trim('[', ']');
+        if (!isLinkFlow
+            && HostComputerRequest.IsFromHostComputer(httpContext)
+            && !string.Equals(rawLoopbackHost, "127.0.0.1", StringComparison.Ordinal))
+        {
+            var canonicalScheme = AdminRequestOrigin.IsEffectiveHttps(httpContext) ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
+            var canonicalOrigin = FormatCanonicalLoopbackOrigin(canonicalScheme, httpContext.Request.Host.Port);
+            var canonicalTarget = $"{canonicalOrigin}{pathBase}{AdminAuthenticationDefaults.GoogleStartEndpointPath}{httpContext.Request.QueryString.Value}";
+            this._logger.LogInformation(
+                "Redirecting AdminPanel Google OAuth start from loopback host {SourceHost} to canonical 127.0.0.1 origin.",
+                SanitizeLogToken(rawLoopbackHost, 64));
+            return Results.Redirect(canonicalTarget);
+        }
+
         Guid? linkUserId = null;
         var flowKind = AdminGoogleFlowKind.SignIn;
         if (isLinkFlow)
@@ -330,6 +347,246 @@ public sealed class AdminGoogleAuthService
     }
 
     /// <summary>
+    /// Handles <c>POST /auth/google/first-host/start</c> on the host loopback origin to start Hub-relay Google
+    /// sign-up for the initial Administrator account, preserving host-token/cookie/CSRF and ready-marker guards.
+    /// </summary>
+    /// <param name="httpContext">Current HTTP request context.</param>
+    /// <param name="cancellationToken">Request cancellation token.</param>
+    /// <returns>JSON redirect instruction (<c>200</c>) or fail-closed error status.</returns>
+    public async Task<IResult> StartFirstHostAsync(HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+        httpContext.Response.Headers.CacheControl = "no-store";
+
+        if (!HostSetupBrowserGuard.HasValidHostToken(httpContext, allowCookie: true))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!string.Equals(httpContext.Request.Headers[HostSetupBrowserGuard.BrowserRequestHeaderName].ToString(), "1", StringComparison.Ordinal))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var settingsPath = HostAccountReadyMarker.ResolveSettingsPath(httpContext.RequestServices);
+        var saveDir = HostAccountReadyMarker.ResolveSaveDir(httpContext.RequestServices) ?? Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory;
+        if (HostAccountReadyMarker.IsReady(saveDir))
+        {
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var headerIsVi = httpContext.Request.Headers.AcceptLanguage.ToString().StartsWith("vi", StringComparison.OrdinalIgnoreCase);
+        if (httpContext.RequestServices.GetService(typeof(FirstHostAccountService)) is not FirstHostAccountService firstHostService)
+        {
+            return Results.Json(
+                new { status = "GoogleUnavailable", error = "google-unavailable", message = GetLocalizedHubErrorMessage("google-unavailable", headerIsVi) },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var state = await firstHostService.GetStateAsync(cancellationToken).ConfigureAwait(false);
+        if (!state.DatabaseReady)
+        {
+            return Results.Json(new { status = "DatabaseNotReady" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        if (!state.NeedsFirstAccount)
+        {
+            HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, this._logger);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        FirstHostGoogleStartRequest? request = null;
+        if (httpContext.Request.ContentLength is null or > 0)
+        {
+            if (httpContext.Request.ContentLength > 0 && !httpContext.Request.HasJsonContentType())
+            {
+                return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+            }
+
+            using var buffer = new MemoryStream();
+            var chunk = new byte[1024];
+            int read;
+            while ((read = await httpContext.Request.Body.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                if (buffer.Length > 8 * 1024)
+                {
+                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                }
+            }
+
+            if (buffer.Length > 0)
+            {
+                if (!httpContext.Request.HasJsonContentType())
+                {
+                    return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                }
+
+                try
+                {
+                    request = JsonSerializer.Deserialize<FirstHostGoogleStartRequest>(
+                        buffer.ToArray(),
+                        new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                }
+                catch (JsonException)
+                {
+                    return Results.Json(new { status = "InvalidRequest" }, statusCode: StatusCodes.Status400BadRequest);
+                }
+            }
+        }
+
+        var isVi = request?.Language?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true
+            || (string.IsNullOrWhiteSpace(request?.Language)
+                && httpContext.Request.Headers.AcceptLanguage.ToString().StartsWith("vi", StringComparison.OrdinalIgnoreCase));
+
+        if (!HostSetupEndpoints.ValidateOptionalSetupFields(
+                request?.DisclaimerAccepted == true,
+                request?.GameAddress,
+                request?.GameAddressRefreshSeconds,
+                request?.BrandName,
+                request?.BrandDescription,
+                request?.BrandAccent,
+                isVi,
+                out var errorStatus,
+                out var errorCode,
+                out var errorMessage,
+                out var errorList,
+                out _))
+        {
+            if (errorList is not null)
+            {
+                return Results.Json(
+                    new { status = errorStatus, error = errorCode, message = errorMessage, errors = errorList },
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            return Results.Json(new { status = errorStatus }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var effective = this.ResolveEffectiveSettings();
+        var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
+        if (!AdminRequestOrigin.TryResolveCallbackOrigin(
+                httpContext,
+                effective.AllowedOrigins,
+                effective.PublicAddress,
+                effective.OpenBrowserUrl,
+                effective.WebPort,
+                out var origin,
+                out _))
+        {
+            this._logger.LogWarning("AdminPanel first-host Google sign-up start rejected due to untrusted origin or Host header mismatch.");
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (effective.ActiveMode != AdminGoogleSignInMode.HubRelay
+            || this._externalLogins is UnavailableAdminUserExternalLoginRepository)
+        {
+            return Results.Json(
+                new
+                {
+                    status = "GoogleUnavailable",
+                    error = "google-unavailable",
+                    message = GetLocalizedHubErrorMessage("google-unavailable", isVi),
+                },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var disclaimerVersion = string.IsNullOrWhiteSpace(request!.DisclaimerVersion)
+            ? HostSettings.CurrentHostDisclaimerVersion
+            : request.DisclaimerVersion.Trim();
+        var hostName = request.HostName?.Trim() ?? string.Empty;
+        var hostContact = request.HostContact?.Trim() ?? string.Empty;
+        if (disclaimerVersion.Length > 64 || disclaimerVersion.Any(char.IsControl)
+            || hostName.Length > 100 || hostName.Any(char.IsControl)
+            || hostContact.Length > 200 || hostContact.Any(char.IsControl))
+        {
+            return Results.Json(new { status = "InvalidRequest" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var callbackUrl = $"{origin}{pathBase}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}";
+        var pendingSetup = new AdminGoogleAuthStateStore.PendingFirstHostSetup(
+            disclaimerVersion,
+            hostName,
+            hostContact,
+            DeveloperHub.NormalizeHeardFrom(request.HeardFrom),
+            request.GameAddress?.Trim() ?? string.Empty,
+            request.GameAddressRefreshSeconds,
+            request.BrandName?.Trim() ?? string.Empty,
+            request.BrandDescription?.Trim() ?? string.Empty,
+            request.BrandAccent?.Trim() ?? string.Empty,
+            isVi);
+
+        var (tx, protectedCookie) = this._stateStore.CreateOAuthTransaction(
+            AdminGoogleSignInMode.HubRelay,
+            callbackUrl,
+            "/finish-setup",
+            AdminGoogleFlowKind.FirstHostSetup,
+            linkUserId: null,
+            pendingFirstHostSetup: pendingSetup);
+
+        var startResult = await this.TryStartHubRelayCoreAsync(effective, tx, cancellationToken).ConfigureAwait(false);
+        if (startResult.RefusalErrorCode is { } refusalCode)
+        {
+            this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
+            await this.WriteAuditAsync(
+                "anonymous",
+                "first-host",
+                "admin_auth_google_failed",
+                new { mode = nameof(AdminGoogleSignInMode.HubRelay), flow = nameof(AdminGoogleFlowKind.FirstHostSetup) },
+                "Refused",
+                new { reason = refusalCode },
+                cancellationToken).ConfigureAwait(false);
+            var statusCode = string.Equals(refusalCode, "google-machine-owned", StringComparison.Ordinal)
+                ? StatusCodes.Status409Conflict
+                : StatusCodes.Status403Forbidden;
+            return Results.Json(
+                new
+                {
+                    status = "Refused",
+                    error = refusalCode,
+                    message = GetLocalizedHubErrorMessage(refusalCode, isVi),
+                },
+                statusCode: statusCode);
+        }
+
+        if (string.IsNullOrEmpty(startResult.RedirectUrl))
+        {
+            this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
+            await this.WriteAuditAsync(
+                "anonymous",
+                "first-host",
+                "admin_auth_google_failed",
+                new { mode = nameof(AdminGoogleSignInMode.HubRelay), flow = nameof(AdminGoogleFlowKind.FirstHostSetup) },
+                "Failed",
+                new { reason = "hub_start_unavailable" },
+                cancellationToken).ConfigureAwait(false);
+            return Results.Json(
+                new
+                {
+                    status = "GoogleUnavailable",
+                    error = "google-unavailable",
+                    message = GetLocalizedHubErrorMessage("google-unavailable", isVi),
+                },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        httpContext.Response.Cookies.Append(
+            AdminAuthenticationDefaults.OAuthStateCookieName,
+            protectedCookie,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext),
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
+                Expires = DateTimeOffset.UtcNow + AdminGoogleAuthStateStore.OAuthTransactionLifetime,
+            });
+
+        return Results.Json(new { status = "Redirect", redirectUrl = startResult.RedirectUrl });
+    }
+
+    /// <summary>
     /// Handles <c>GET /auth/google/callback</c>, verifying state/CSRF correlation, PKCE exchange,
     /// JWKS ID token signatures, identity resolution, K3/2FA enforcement, and cookie issuance.
     /// </summary>
@@ -342,32 +599,7 @@ public sealed class AdminGoogleAuthService
 
         var effective = this.ResolveEffectiveSettings();
         var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
-        var oauthCookieRaw = httpContext.Request.Cookies[AdminAuthenticationDefaults.OAuthStateCookieName];
-        ExpireCookie(httpContext, AdminAuthenticationDefaults.OAuthStateCookieName, pathBase);
-
-        var queryState = httpContext.Request.Query["state"].FirstOrDefault();
-        var queryCode = httpContext.Request.Query["code"].FirstOrDefault();
-        var queryError = httpContext.Request.Query["error"].FirstOrDefault();
-
-        if (!this._stateStore.TryUnprotectOAuthCookie(oauthCookieRaw, out var cookiePayload) || cookiePayload is null)
-        {
-            if (!string.IsNullOrEmpty(queryState))
-            {
-                this._stateStore.TryConsumeOAuthTransaction(queryState, out _);
-            }
-
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
-        }
-
-        if (!FixedTimeEqualsUtf8(cookiePayload.State, queryState)
-            || !this._stateStore.TryConsumeOAuthTransaction(queryState, out var tx)
-            || tx is null
-            || !FixedTimeEqualsUtf8(cookiePayload.BrowserNonce, tx.BrowserNonce)
-            || !string.Equals(cookiePayload.CallbackUrl, tx.CallbackUrl, StringComparison.Ordinal))
-        {
-            this._stateStore.TryConsumeOAuthTransaction(cookiePayload.State, out _);
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
-        }
+        var callbackPath = SanitizeLogToken(httpContext.Request.Path.Value, 128);
 
         if (!AdminRequestOrigin.TryResolveCallbackOrigin(
                 httpContext,
@@ -376,47 +608,391 @@ public sealed class AdminGoogleAuthService
                 effective.OpenBrowserUrl,
                 effective.WebPort,
                 out var currentOrigin,
-                out _)
-            || !string.Equals($"{currentOrigin}{pathBase}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}", tx.CallbackUrl, StringComparison.Ordinal))
+                out var originFailure))
         {
+            var untrustedOrigin = SanitizeLogToken($"{httpContext.Request.Scheme}://{httpContext.Request.Host.Value}", 128);
+            if (originFailure == AdminGoogleStartFailureKind.RequiresHttps)
+            {
+                this.LogCallbackRejection("google-requires-https", "requires_https", "unknown", untrustedOrigin, callbackPath);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-requires-https"));
+            }
+
+            this.LogCallbackRejection("google-origin-mismatch", originFailure.ToString(), "unknown", untrustedOrigin, callbackPath);
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        var flowFailurePage = tx.FlowKind == AdminGoogleFlowKind.Link
-            ? AdminAuthenticationDefaults.SecurityPath
-            : AdminAuthenticationDefaults.LoginPath;
+        var oauthCookieRaw = httpContext.Request.Cookies[AdminAuthenticationDefaults.OAuthStateCookieName];
+        ExpireCookie(httpContext, AdminAuthenticationDefaults.OAuthStateCookieName, pathBase);
+
+        var queryState = httpContext.Request.Query["state"].FirstOrDefault();
+        var queryCode = httpContext.Request.Query["code"].FirstOrDefault();
+        var queryError = httpContext.Request.Query["error"].FirstOrDefault();
+
+        if (string.IsNullOrWhiteSpace(oauthCookieRaw))
+        {
+            if (!string.IsNullOrEmpty(queryState))
+            {
+                this._stateStore.TryConsumeOAuthTransaction(queryState, out _);
+            }
+
+            this.LogCallbackRejection("google-cookie-missing", "cookie_missing", "unknown", currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-cookie-missing"));
+        }
+
+        if (!this._stateStore.TryUnprotectOAuthCookie(oauthCookieRaw, out var cookiePayload) || cookiePayload is null)
+        {
+            if (!string.IsNullOrEmpty(queryState))
+            {
+                this._stateStore.TryConsumeOAuthTransaction(queryState, out _);
+            }
+
+            this.LogCallbackRejection("google-session-expired", "cookie_unprotect_failed", "unknown", currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-session-expired"));
+        }
+
+        if (!FixedTimeEqualsUtf8(cookiePayload.State, queryState))
+        {
+            this._stateStore.TryConsumeOAuthTransaction(cookiePayload.State, out _);
+            this.LogCallbackRejection("google-state-mismatch", "state_mismatch", "unknown", currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-state-mismatch"));
+        }
+
+        if (!this._stateStore.TryConsumeOAuthTransactionWithReason(queryState, out var tx, out var txFailureDetail) || tx is null)
+        {
+            this.LogCallbackRejection("google-session-expired", txFailureDetail, "unknown", currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-session-expired"));
+        }
+
+        if (!FixedTimeEqualsUtf8(cookiePayload.BrowserNonce, tx.BrowserNonce))
+        {
+            this.LogCallbackRejection("google-state-mismatch", "browser_nonce_mismatch", "unknown", currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.LoginPath, "google-state-mismatch"));
+        }
+
+        var flowFailurePage = tx.FlowKind switch
+        {
+            AdminGoogleFlowKind.Link => AdminAuthenticationDefaults.SecurityPath,
+            AdminGoogleFlowKind.FirstHostSetup => "/create-host-account",
+            _ => AdminAuthenticationDefaults.LoginPath,
+        };
+        var flowLabel = tx.FlowKind switch
+        {
+            AdminGoogleFlowKind.Link => "link",
+            AdminGoogleFlowKind.FirstHostSetup => "first-host",
+            _ => "signin",
+        };
+
+        if (!string.Equals(cookiePayload.CallbackUrl, tx.CallbackUrl, StringComparison.Ordinal))
+        {
+            this.LogCallbackRejection("google-origin-mismatch", "cookie_tx_callback_mismatch", flowLabel, currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-origin-mismatch"));
+        }
+
+        if (!string.Equals($"{currentOrigin}{pathBase}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}", tx.CallbackUrl, StringComparison.Ordinal))
+        {
+            this.LogCallbackRejection("google-origin-mismatch", "callback_origin_mismatch", flowLabel, currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-origin-mismatch"));
+        }
+
+        if (tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup)
+        {
+            if (!HostComputerRequest.IsFromHostComputer(httpContext)
+                || WebsitePrefixMiddleware.IsThroughWebsite(httpContext.Request)
+                || tx.Mode != AdminGoogleSignInMode.HubRelay)
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var preCheckSettingsPath = HostAccountReadyMarker.ResolveSettingsPath(httpContext.RequestServices);
+            var preCheckSaveDir = HostAccountReadyMarker.ResolveSaveDir(httpContext.RequestServices) ?? Path.GetDirectoryName(preCheckSettingsPath) ?? AppContext.BaseDirectory;
+            if (HostAccountReadyMarker.IsReady(preCheckSaveDir))
+            {
+                // Fail closed before calling Hub exchange or consuming jti when a host account is already initialized.
+                return Results.Redirect($"{pathBase}{AdminAuthenticationDefaults.LoginPath}");
+            }
+        }
 
         if (!string.IsNullOrWhiteSpace(queryError))
         {
-            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-cancelled"));
+            var mappedError = MapUpstreamQueryError(queryError);
+            this.LogCallbackRejection(mappedError, "provider_error", flowLabel, currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, mappedError));
         }
 
-        if (string.IsNullOrWhiteSpace(queryCode)
-            || effective.ActiveMode != tx.Mode
-            || (tx.Mode != AdminGoogleSignInMode.Direct && tx.Mode != AdminGoogleSignInMode.HubRelay))
+        if (string.IsNullOrWhiteSpace(queryCode))
         {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
+            this.LogCallbackRejection("google-missing-code", "missing_code", flowLabel, currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-missing-code"));
         }
 
-        var exchangeOutcome = tx.Mode == AdminGoogleSignInMode.HubRelay
-            ? await this.ExchangeAndVerifyHubRelayAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false)
-            : await this.ExchangeAndVerifyDirectResultAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false);
-
-        if (exchangeOutcome is null)
+        if (effective.ActiveMode != tx.Mode)
         {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
+            this.LogCallbackRejection("google-unavailable", "mode_mismatch", flowLabel, currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-unavailable"));
+        }
+
+        if (tx.Mode != AdminGoogleSignInMode.Direct && tx.Mode != AdminGoogleSignInMode.HubRelay)
+        {
+            this.LogCallbackRejection("google-unavailable", "invalid_mode", flowLabel, currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-unavailable"));
+        }
+
+        ExchangeAttemptResult exchangeResult;
+        if (tx.Mode == AdminGoogleSignInMode.HubRelay)
+        {
+            var hubResult = await this.ExchangeAndVerifyHubRelayCoreAsync(
+                effective,
+                tx,
+                queryCode,
+                cancellationToken,
+                omitAccountToken: tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup).ConfigureAwait(false);
+            if (hubResult.RefusalErrorCode is { } refusalCode)
+            {
+                var flowActor = tx.FlowKind switch
+                {
+                    AdminGoogleFlowKind.FirstHostSetup => "first-host",
+                    AdminGoogleFlowKind.Link => "link",
+                    _ => "login",
+                };
+                await this.WriteAuditAsync(
+                    "anonymous",
+                    flowActor,
+                    "admin_auth_google_failed",
+                    new { mode = nameof(AdminGoogleSignInMode.HubRelay), flow = tx.FlowKind.ToString() },
+                    "Refused",
+                    new { reason = refusalCode },
+                    cancellationToken).ConfigureAwait(false);
+                this.LogCallbackRejection(refusalCode, hubResult.FailureReason ?? refusalCode, flowLabel, currentOrigin, callbackPath);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, refusalCode));
+            }
+
+            if (hubResult.Outcome is null && hubResult.UpstreamUnavailable && tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup)
+            {
+                this.LogCallbackRejection("google-unavailable", hubResult.FailureReason ?? "hub_unavailable", flowLabel, currentOrigin, callbackPath);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-unavailable"));
+            }
+
+            exchangeResult = new ExchangeAttemptResult(hubResult.Outcome, hubResult.FailureReason);
+        }
+        else
+        {
+            exchangeResult = await this.ExchangeAndVerifyDirectResultAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (exchangeResult.Outcome is not { } exchangeOutcome)
+        {
+            if (tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup)
+            {
+                var verifyReason = MapVerificationFailureReasonCode(exchangeResult.FailureReason);
+                this.LogCallbackRejection(
+                    "google-verify-failed",
+                    exchangeResult.FailureReason ?? "exchange_failed",
+                    flowLabel,
+                    currentOrigin,
+                    callbackPath);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-verify-failed", verifyReason));
+            }
+
+            this.LogCallbackRejection(
+                "google-exchange-failed",
+                exchangeResult.FailureReason ?? "exchange_failed",
+                flowLabel,
+                currentOrigin,
+                callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-exchange-failed"));
         }
 
         if (tx.FlowKind == AdminGoogleFlowKind.Link)
         {
-            return await this.CompleteLinkCallbackAsync(httpContext, tx, exchangeOutcome, pathBase, cancellationToken).ConfigureAwait(false);
+            return await this.CompleteLinkCallbackAsync(httpContext, tx, exchangeOutcome, pathBase, currentOrigin, callbackPath, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup)
+        {
+            return await this.CompleteFirstHostSetupCallbackAsync(httpContext, tx, exchangeOutcome, pathBase, cancellationToken).ConfigureAwait(false);
         }
 
         return await this.CompleteSignInCallbackAsync(httpContext, effective, tx, exchangeOutcome, pathBase, cancellationToken).ConfigureAwait(false);
     }
 
-    private static string BuildPageErrorRedirect(string pathBase, string pagePath, string errorCode)
-        => $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}";
+    internal static string MapVerificationFailureReasonCode(string? failureReason)
+        => failureReason?.Trim().ToLowerInvariant() switch
+        {
+            "hub_claim_nonce_mismatch" or "direct_claim_nonce_mismatch" => "nonce",
+            "hub_signature_invalid" or "hub_signature_length_invalid" or "direct_jwt_signature_invalid" => "signature",
+            "hub_key_id_mismatch" or "hub_admin_key_unavailable" or "direct_jwks_key_unavailable" => "key",
+            "hub_claim_iss_mismatch" or "direct_claim_iss_invalid" => "issuer",
+            "hub_claim_aud_mismatch" or "direct_claim_aud_mismatch" => "audience",
+            "hub_claim_expired" or "hub_claim_exp_missing" or "hub_claim_iat_future" or "hub_claim_nbf_future"
+                or "direct_claim_expired" or "direct_claim_exp_missing" => "expired",
+            "hub_jti_missing_or_replayed" or "direct_jti_missing_or_replayed" => "replay",
+            "hub_claim_machine_mismatch" or "hub_claim_folder_mismatch" => "machine",
+            _ => "claims",
+        };
+
+    internal static string NormalizeVerifyReasonCode(string? rawReason)
+        => rawReason?.Trim().ToLowerInvariant() switch
+        {
+            "nonce" => "nonce",
+            "signature" => "signature",
+            "key" => "key",
+            "issuer" => "issuer",
+            "audience" => "audience",
+            "expired" => "expired",
+            "replay" => "replay",
+            "machine" => "machine",
+            "claims" => "claims",
+            _ => "claims",
+        };
+
+    internal static string GetLocalizedHubErrorMessage(string errorCode, bool isVi, string? reasonCode = null)
+    {
+        if (errorCode is "google-verify-failed" or "google-exchange-failed")
+        {
+            var code = NormalizeVerifyReasonCode(reasonCode);
+            return isVi
+                ? $"Không thể xác minh đăng nhập Google (mã: {code}). Hãy thử lại; nếu vẫn lỗi, hãy dùng đăng ký ngoại tuyến bên dưới."
+                : $"Google sign-in could not be verified (code: {code}). Try again; if it keeps failing, use the offline sign-up below.";
+        }
+
+        return errorCode switch
+        {
+            "google-hub-account-disabled" or "google-account-disabled" or "account-disabled" or "account_disabled" => isVi
+                ? "Tài khoản HNMO Hub / Google này đã bị vô hiệu hóa. Hãy liên hệ hỗ trợ HNMO hoặc dùng tài khoản khác."
+                : "This HNMO Hub / Google account is disabled. Contact HNMO support or use another account.",
+            "google-machine-owned" or "machine-owned" or "machine_owned" => isVi
+                ? "Máy này đã được liên kết với một tài khoản HNMO Hub khác. Hãy đăng nhập bằng đúng tài khoản Google đó hoặc liên hệ hỗ trợ HNMO."
+                : "This machine is already linked to a different HNMO Hub account. Sign in with that Google account or contact HNMO support.",
+            "google-cancelled" => isVi
+                ? "Đã hủy đăng nhập Google."
+                : "Google sign-in was cancelled.",
+            "google-requires-https" => isVi
+                ? "Đăng nhập Google từ xa yêu cầu kết nối HTTPS. Hãy mở bằng HTTPS hoặc dùng đăng ký ngoại tuyến bên dưới."
+                : "Remote Google Sign-In requires HTTPS. Open over HTTPS or use the offline sign-up below.",
+            _ => isVi
+                ? "Không thể kết nối Google / HNMO Hub lúc này. Bạn có thể thử lại hoặc dùng mục đăng ký ngoại tuyến ngay bên dưới."
+                : "Could not reach Google / HNMO Hub right now. Try again or use the offline sign-up option right below.",
+        };
+    }
+
+    private static string MapUpstreamQueryError(string rawError)
+        => rawError.Trim().ToLowerInvariant() switch
+        {
+            "account-disabled" or "account_disabled" or "google-hub-account-disabled" => "google-hub-account-disabled",
+            "machine-owned" or "machine_owned" or "google-machine-owned" => "google-machine-owned",
+            "google-unavailable" => "google-unavailable",
+            _ => "google-cancelled",
+        };
+
+    private static string? TryMapHubRefusalErrorCode(string? rawBody)
+    {
+        if (string.IsNullOrWhiteSpace(rawBody))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            foreach (var propName in new[] { "error", "code", "reason" })
+            {
+                if (TryGetJsonString(doc.RootElement, propName, out var value))
+                {
+                    switch (value.Trim().ToLowerInvariant())
+                    {
+                        case "account-disabled":
+                        case "account_disabled":
+                            return "google-hub-account-disabled";
+                        case "machine-owned":
+                        case "machine_owned":
+                            return "google-machine-owned";
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    private static async Task<string> ReadBoundedResponseBodyAsync(HttpResponseMessage response, int maxBytes, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[512];
+            int read;
+            while (buffer.Length < maxBytes && (read = await stream.ReadAsync(chunk.AsMemory(0, Math.Min(chunk.Length, maxBytes - (int)buffer.Length)), cancellationToken).ConfigureAwait(false)) > 0)
+            {
+                await buffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+
+            return Encoding.UTF8.GetString(buffer.ToArray());
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private static string FormatCanonicalLoopbackOrigin(string scheme, int? port)
+    {
+        if (port is not { } p)
+        {
+            return $"{scheme}://127.0.0.1";
+        }
+
+        var isDefault = (scheme == Uri.UriSchemeHttps && p == 443) || (scheme == Uri.UriSchemeHttp && p == 80);
+        return isDefault
+            ? $"{scheme}://127.0.0.1"
+            : $"{scheme}://127.0.0.1:{p.ToString(CultureInfo.InvariantCulture)}";
+    }
+
+    private static string SanitizeLogToken(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "unknown";
+        }
+
+        var builder = new StringBuilder(Math.Min(value.Length, maxLength));
+        foreach (var ch in value)
+        {
+            if (builder.Length >= maxLength)
+            {
+                break;
+            }
+
+            builder.Append(char.IsControl(ch) ? '_' : ch);
+        }
+
+        return builder.Length == 0 ? "unknown" : builder.ToString();
+    }
+
+    private void LogCallbackRejection(string reason, string subReason, string flow, string origin, string path)
+    {
+        this._logger.LogWarning(
+            "AdminPanel Google OAuth callback rejected. Reason={Reason}, SubReason={SubReason}, Flow={Flow}, Origin={Origin}, Path={Path}.",
+            reason,
+            subReason,
+            flow,
+            origin,
+            path);
+    }
+
+    private static string BuildPageErrorRedirect(string pathBase, string pagePath, string errorCode, string? reasonCode = null)
+        => string.IsNullOrEmpty(reasonCode)
+            ? $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}"
+            : $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}&reason={Uri.EscapeDataString(reasonCode)}";
 
     private static string BuildSuccessRedirect(string pathBase, string safeReturnUrl)
     {
@@ -617,6 +1193,8 @@ public sealed class AdminGoogleAuthService
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         VerifiedExchangeOutcome exchangeOutcome,
         string pathBase,
+        string currentOrigin,
+        string callbackPath,
         CancellationToken cancellationToken)
     {
         var identity = exchangeOutcome.Identity;
@@ -625,13 +1203,15 @@ public sealed class AdminGoogleAuthService
             || !Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var sessionUserId)
             || sessionUserId != targetUserId)
         {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
+            this.LogCallbackRejection("google-session-expired", "link_session_mismatch", "link", currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.SecurityPath, "google-session-expired"));
         }
 
         var targetUser = await this._users.GetByIdAsync(targetUserId).ConfigureAwait(false);
         if (targetUser is null || targetUser.IsDisabled || BootstrapAdminUserProvider.IsBootstrapUser(targetUser))
         {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
+            this.LogCallbackRejection("google-account-disabled", "link_target_ineligible", "link", currentOrigin, callbackPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.SecurityPath, "google-account-disabled"));
         }
 
         var bind = await this._externalLogins.BindDirectAsync(
@@ -670,6 +1250,122 @@ public sealed class AdminGoogleAuthService
             new { reason = bind.Status.ToString() },
             cancellationToken).ConfigureAwait(false);
         return Results.Redirect(BuildPageErrorRedirect(pathBase, AdminAuthenticationDefaults.SecurityPath, "google-conflict"));
+    }
+
+    private async Task<IResult> CompleteFirstHostSetupCallbackAsync(
+        HttpContext httpContext,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        VerifiedExchangeOutcome exchangeOutcome,
+        string pathBase,
+        CancellationToken cancellationToken)
+    {
+        var settingsPath = HostAccountReadyMarker.ResolveSettingsPath(httpContext.RequestServices);
+        var saveDir = HostAccountReadyMarker.ResolveSaveDir(httpContext.RequestServices) ?? Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory;
+        if (HostAccountReadyMarker.IsReady(saveDir))
+        {
+            return Results.Redirect($"{pathBase}{AdminAuthenticationDefaults.LoginPath}");
+        }
+
+        if (httpContext.RequestServices.GetService(typeof(FirstHostAccountService)) is not FirstHostAccountService firstHostService)
+        {
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "google-unavailable"));
+        }
+
+        try
+        {
+            _ = HostSettingsStore.LoadOrCreateStrict(settingsPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException)
+        {
+            this._logger.LogError(ex, "Host settings file '{SettingsPath}' could not be read strictly before first-host Google account creation.", settingsPath);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "google-unavailable"));
+        }
+
+        var identity = exchangeOutcome.Identity;
+        var created = await firstHostService.CreateFirstGoogleWithWebsiteKeyAsync(
+            identity.Email,
+            identity.Subject,
+            this._externalLogins,
+            saveDir,
+            cancellationToken).ConfigureAwait(false);
+        if (created.Status == HostAccountStatus.NotAllowed)
+        {
+            HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, this._logger);
+            return Results.Redirect($"{pathBase}{AdminAuthenticationDefaults.LoginPath}");
+        }
+
+        if (created.Status != HostAccountStatus.Done || created.User is not { } user)
+        {
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "google-unavailable"));
+        }
+
+        var setup = tx.FirstHostSetup;
+        var hasBrand = setup is not null
+            && (!string.IsNullOrWhiteSpace(setup.BrandName)
+                || !string.IsNullOrWhiteSpace(setup.BrandDescription)
+                || !string.IsNullOrWhiteSpace(setup.BrandAccent));
+        try
+        {
+            HostSetupEndpoints.PersistFirstHostSetupMetadata(
+                httpContext.RequestServices,
+                settingsPath,
+                saveDir,
+                user.LoginName,
+                user.Id,
+                setup?.DisclaimerVersion,
+                setup?.HostName,
+                setup?.HostContact,
+                setup?.HeardFrom,
+                setup?.GameAddress ?? string.Empty,
+                setup?.GameAddressRefreshSeconds,
+                hasBrand,
+                setup?.BrandName ?? string.Empty,
+                setup?.BrandDescription ?? string.Empty,
+                setup?.BrandAccent ?? string.Empty,
+                setup?.IsVietnamese == true,
+                created.WebsiteKey,
+                this._logger);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or InvalidOperationException or NotSupportedException)
+        {
+            this._logger.LogError(ex, "Failed to persist host setup metadata after creating Google host user '{UserId}'.", user.Id);
+            HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, this._logger);
+            return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "google-unavailable"));
+        }
+
+        var rbacState = this._rbacService is not null
+            ? await this._rbacService.GetUserEffectiveStateAsync(user.Id, user.Roles, cancellationToken).ConfigureAwait(false)
+            : null;
+        var claims = AdminLoginService.CreateClaims(user, usedSecondFactor: false, rbacState, usedGoogle: true);
+        var identityClaims = new ClaimsIdentity(
+            claims,
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            ClaimTypes.Name,
+            ClaimTypes.Role);
+        await httpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                new ClaimsPrincipal(identityClaims),
+                new AuthenticationProperties { IsPersistent = true, AllowRefresh = true })
+            .ConfigureAwait(false);
+
+        var hostSettings = this.LoadHostSettingsSafely();
+        if (exchangeOutcome.PendingHostLink is { } hostLink && IsEligibleHostLinkAdmin(user, hostSettings))
+        {
+            TryPersistPendingHostLink(hostLink with { AccountToken = null }, this._logger);
+        }
+
+        await this.WriteAuditAsync(
+            user.Id.ToString(),
+            user.LoginName,
+            "admin_auth_google_first_host_created",
+            new { mode = nameof(AdminGoogleSignInMode.HubRelay), email = MaskEmail(identity.Email) },
+            "Succeeded",
+            new { userId = user.Id, passwordless = true, accountTokenEmitted = false },
+            cancellationToken).ConfigureAwait(false);
+
+        var wizardService = httpContext.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+        wizardService?.MarkFirstRunAutoOpenPending();
+        return Results.Redirect($"{pathBase}{HostSetupEndpoints.GetRedirectAfterAutoSignIn(wizardService)}");
     }
 
     private async Task<IResult> CompleteSignInCallbackAsync(
@@ -865,24 +1561,32 @@ public sealed class AdminGoogleAuthService
         return Results.Redirect(BuildSuccessRedirect(pathBase, tx.ReturnUrl));
     }
 
-    private async Task<VerifiedExchangeOutcome?> ExchangeAndVerifyDirectResultAsync(
+    private async Task<ExchangeAttemptResult> ExchangeAndVerifyDirectResultAsync(
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         string code,
         CancellationToken cancellationToken)
     {
-        var identity = await this.ExchangeAndVerifyDirectOidcAsync(settings, tx, code, cancellationToken).ConfigureAwait(false);
-        return identity is null ? null : new VerifiedExchangeOutcome(identity, null);
+        var (identity, failureReason) = await this.ExchangeAndVerifyDirectOidcAsync(settings, tx, code, cancellationToken).ConfigureAwait(false);
+        return identity is null
+            ? new ExchangeAttemptResult(null, failureReason ?? "direct_exchange_failed")
+            : new ExchangeAttemptResult(new VerifiedExchangeOutcome(identity, null), null);
     }
 
     private async Task<string?> TryStartHubRelayAsync(
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         CancellationToken cancellationToken)
+        => (await this.TryStartHubRelayCoreAsync(settings, tx, cancellationToken).ConfigureAwait(false)).RedirectUrl;
+
+    private async Task<HubStartResult> TryStartHubRelayCoreAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        CancellationToken cancellationToken)
     {
         if (settings.HubOrigin is null)
         {
-            return null;
+            return new HubStartResult(null, null);
         }
 
         try
@@ -908,36 +1612,39 @@ public sealed class AdminGoogleAuthService
             using var resp = await client.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
+                var errorBody = await ReadBoundedResponseBodyAsync(resp, 2048, timeoutCts.Token).ConfigureAwait(false);
+                var refusalCode = TryMapHubRefusalErrorCode(errorBody);
                 this._logger.LogWarning("Hub admin-auth start returned HTTP {StatusCode}.", (int)resp.StatusCode);
-                return null;
+                return new HubStartResult(null, refusalCode);
             }
 
             using var doc = await resp.Content.ReadFromJsonAsync<JsonDocument>(timeoutCts.Token).ConfigureAwait(false);
             if (doc is null || !TryGetJsonString(doc.RootElement, "relayStartUrl", out var rawStartUrl))
             {
-                return null;
+                return new HubStartResult(null, null);
             }
 
             return TryValidateSameOriginHubUrl(settings.HubOrigin, rawStartUrl, settings.AllowTestOverrides, out var safeStartUrl)
-                ? safeStartUrl
-                : null;
+                ? new HubStartResult(safeStartUrl, null)
+                : new HubStartResult(null, null);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or OperationCanceledException or InvalidOperationException)
         {
             this._logger.LogWarning(ex, "Hub admin-auth relay start failed.");
-            return null;
+            return new HubStartResult(null, null);
         }
     }
 
-    private async Task<VerifiedExchangeOutcome?> ExchangeAndVerifyHubRelayAsync(
+    private async Task<HubExchangeResult> ExchangeAndVerifyHubRelayCoreAsync(
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         string code,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool omitAccountToken)
     {
         if (settings.HubOrigin is null)
         {
-            return null;
+            return new HubExchangeResult(null, "hub_origin_missing", null, UpstreamUnavailable: true);
         }
 
         try
@@ -962,8 +1669,11 @@ public sealed class AdminGoogleAuthService
             using var resp = await client.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode)
             {
+                var errorBody = await ReadBoundedResponseBodyAsync(resp, 2048, timeoutCts.Token).ConfigureAwait(false);
+                var refusalCode = TryMapHubRefusalErrorCode(errorBody);
+                var isUnavailable = (int)resp.StatusCode is 502 or 503 or 504;
                 this._logger.LogWarning("Hub admin-auth exchange returned HTTP {StatusCode}.", (int)resp.StatusCode);
-                return null;
+                return new HubExchangeResult(null, $"hub_http_error_{(int)resp.StatusCode}", refusalCode, UpstreamUnavailable: isUnavailable);
             }
 
             var rawBody = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -976,7 +1686,7 @@ public sealed class AdminGoogleAuthService
             if (!TryGetJsonString(assertionElem, "payload", out var payloadB64)
                 || !TryGetJsonString(assertionElem, "signature", out var signatureB64))
             {
-                return null;
+                return new HubExchangeResult(null, "hub_assertion_fields_missing", null, UpstreamUnavailable: false);
             }
 
             var envelopeKeyId = TryGetJsonString(assertionElem, "keyId", out var kId) ? kId : null;
@@ -984,7 +1694,7 @@ public sealed class AdminGoogleAuthService
             var signatureBytes = DecodeFlexibleBase64(signatureB64);
             if (signatureBytes.Length != Ed25519Verifier.SignatureSize)
             {
-                return null;
+                return new HubExchangeResult(null, "hub_signature_length_invalid", null, UpstreamUnavailable: false);
             }
 
             using var claimsDoc = JsonDocument.Parse(payloadBytes);
@@ -993,41 +1703,43 @@ public sealed class AdminGoogleAuthService
             if (envelopeKeyId is not null && claimsKeyId is not null
                 && !string.Equals(envelopeKeyId, claimsKeyId, StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                return new HubExchangeResult(null, "hub_key_id_mismatch", null, UpstreamUnavailable: false);
             }
 
             var requiredKeyId = claimsKeyId ?? envelopeKeyId;
             var adminAuthKey = await this.ResolveHubAdminAuthKeyAsync(settings, requiredKeyId, timeoutCts.Token).ConfigureAwait(false);
             if (adminAuthKey is null)
             {
-                return null;
+                return new HubExchangeResult(null, "hub_admin_key_unavailable", null, UpstreamUnavailable: false);
             }
 
             if (requiredKeyId is not null
                 && !string.Equals(requiredKeyId, adminAuthKey.KeyId, StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                return new HubExchangeResult(null, "hub_key_id_mismatch", null, UpstreamUnavailable: false);
             }
 
             // Hub admin-auth OIDC relay assertions require exact HNMO-ADMIN-AUTH-V1 domain-separated Ed25519 signatures.
             if (!Ed25519Verifier.VerifyDomainSeparatedPem(AdminAuthDomainPrefixBytes, payloadBytes, signatureBytes, adminAuthKey.PublicKeyPem))
             {
-                return null;
+                return new HubExchangeResult(null, "hub_signature_invalid", null, UpstreamUnavailable: false);
             }
 
-            if (!TryVerifyHubRelayClaims(claims, settings.HubOrigin, tx, hostIdentity, out var identity))
+            if (!TryVerifyHubRelayClaims(claims, settings.HubOrigin, tx, hostIdentity, out var identity, out var claimFailureReason))
             {
-                return null;
+                return new HubExchangeResult(null, claimFailureReason, null, UpstreamUnavailable: false);
             }
 
             if (!TryGetJsonString(claims, "jti", out var jti)
                 || !TryGetUnixTimestamp(claims, "exp", out var expSec)
                 || !this._stateStore.TryRecordJti(jti, DateTimeOffset.FromUnixTimeSeconds(expSec)))
             {
-                return null;
+                return new HubExchangeResult(null, "hub_jti_missing_or_replayed", null, UpstreamUnavailable: false);
             }
 
-            var accountToken = TryGetJsonString(root, "accountToken", out var tok) ? tok : null;
+            var accountToken = omitAccountToken
+                ? null
+                : (TryGetJsonString(root, "accountToken", out var tok) ? tok : null);
             var pendingHostLink = await this.TryVerifyReturnedHostLinkAsync(
                 settings,
                 root,
@@ -1035,12 +1747,17 @@ public sealed class AdminGoogleAuthService
                 hostIdentity,
                 timeoutCts.Token).ConfigureAwait(false);
 
-            return new VerifiedExchangeOutcome(identity!, pendingHostLink);
+            return new HubExchangeResult(new VerifiedExchangeOutcome(identity!, pendingHostLink), null, null, UpstreamUnavailable: false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException or CryptographicException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            this._logger.LogWarning(ex, "Hub admin-auth relay exchange unavailable.");
+            return new HubExchangeResult(null, $"hub_exchange_exception_{ex.GetType().Name}", null, UpstreamUnavailable: true);
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException)
         {
             this._logger.LogWarning(ex, "Hub admin-auth relay exchange failed.");
-            return null;
+            return new HubExchangeResult(null, $"hub_exchange_exception_{ex.GetType().Name}", null, UpstreamUnavailable: false);
         }
     }
 
@@ -1321,73 +2038,96 @@ public sealed class AdminGoogleAuthService
         Uri canonicalHubOrigin,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         HostMachineFolderContext hostIdentity,
-        out VerifiedExternalIdentity? identity)
+        out VerifiedExternalIdentity? identity,
+        out string failureReason)
     {
         identity = null;
+        failureReason = string.Empty;
 
         if (!TryGetJsonString(claims, "typ", out var typ) || !string.Equals(typ, "hnmo-admin-oidc-v1", StringComparison.Ordinal))
         {
+            failureReason = "hub_claim_typ_invalid";
             return false;
         }
 
         if (!TryGetJsonString(claims, "purpose", out var purpose) || !string.Equals(purpose, "admin", StringComparison.Ordinal))
         {
+            failureReason = "hub_claim_purpose_invalid";
             return false;
         }
 
         if (!TryGetJsonString(claims, "provider", out var provider) || !string.Equals(provider, ExternalLoginProviders.Google, StringComparison.OrdinalIgnoreCase))
         {
+            failureReason = "hub_claim_provider_invalid";
             return false;
         }
 
         if (!TryGetJsonString(claims, "iss", out var issuer) || !MatchesCanonicalHubIssuer(issuer, canonicalHubOrigin))
         {
+            failureReason = "hub_claim_iss_mismatch";
             return false;
         }
 
         if (!TryGetJsonString(claims, "aud", out var aud) || !FixedTimeEqualsUtf8(aud, tx.CallbackUrl))
         {
+            failureReason = "hub_claim_aud_mismatch";
             return false;
         }
 
-        var hasValidNonceHash = TryGetJsonString(claims, "nonceHash", out var nonceHash) && FixedTimeEqualsUtf8(nonceHash, tx.NonceHash);
-        var hasValidRawNonce = TryGetJsonString(claims, "nonce", out var rawNonce) && FixedTimeEqualsUtf8(rawNonce, tx.Nonce);
-        if (!hasValidNonceHash && !hasValidRawNonce)
+        var hasNonceHash = TryGetJsonString(claims, "nonceHash", out var nonceHash);
+        var hasNonce = TryGetJsonString(claims, "nonce", out var claimNonce);
+        var hasValidNonceHash = hasNonceHash && FixedTimeEqualsUtf8(nonceHash, tx.NonceHash);
+        var hasValidNonceAsHash = hasNonce && FixedTimeEqualsUtf8(claimNonce, tx.NonceHash);
+        var hasValidRawNonce = hasNonce && FixedTimeEqualsUtf8(claimNonce, tx.Nonce);
+        if (!hasValidNonceHash && !hasValidNonceAsHash && !hasValidRawNonce)
         {
+            failureReason = "hub_claim_nonce_mismatch";
             return false;
         }
 
-        if (TryGetJsonString(claims, "nonce", out var explicitNonce) && !FixedTimeEqualsUtf8(explicitNonce, tx.Nonce))
+        if (hasNonceHash && !hasValidNonceHash)
         {
+            failureReason = "hub_claim_nonce_mismatch";
+            return false;
+        }
+
+        if (hasNonce && !hasValidNonceAsHash && !hasValidRawNonce)
+        {
+            failureReason = "hub_claim_nonce_mismatch";
             return false;
         }
 
         if (!TryGetUnixTimestamp(claims, "exp", out var expSec))
         {
+            failureReason = "hub_claim_exp_missing";
             return false;
         }
 
         var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (nowSec > expSec + (long)ClockSkewTolerance.TotalSeconds)
         {
+            failureReason = "hub_claim_expired";
             return false;
         }
 
         if (TryGetUnixTimestamp(claims, "iat", out var iatSec)
             && iatSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
         {
+            failureReason = "hub_claim_iat_future";
             return false;
         }
 
         if (TryGetUnixTimestamp(claims, "nbf", out var nbfSec)
             && nbfSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
         {
+            failureReason = "hub_claim_nbf_future";
             return false;
         }
 
         if (!claims.TryGetProperty("emailVerified", out var verifiedProp)
             || verifiedProp.ValueKind != JsonValueKind.True)
         {
+            failureReason = "hub_claim_email_unverified";
             return false;
         }
 
@@ -1396,6 +2136,7 @@ public sealed class AdminGoogleAuthService
             && (string.IsNullOrEmpty(hostIdentity.LegacyMachineId)
                 || !string.Equals(claimMachine, hostIdentity.LegacyMachineId, StringComparison.OrdinalIgnoreCase)))
         {
+            failureReason = "hub_claim_machine_mismatch";
             return false;
         }
 
@@ -1405,11 +2146,13 @@ public sealed class AdminGoogleAuthService
             && (string.IsNullOrEmpty(hostIdentity.LegacyFolderCode)
                 || !string.Equals(claimFolder, hostIdentity.LegacyFolderCode, StringComparison.OrdinalIgnoreCase)))
         {
+            failureReason = "hub_claim_folder_mismatch";
             return false;
         }
 
         if (!TryGetJsonString(claims, "sub", out var subject) || !TryGetJsonString(claims, "email", out var email))
         {
+            failureReason = "hub_claim_identity_missing";
             return false;
         }
 
@@ -1419,6 +2162,12 @@ public sealed class AdminGoogleAuthService
 
     internal static void TryPersistPendingHostLink(AdminGoogleAuthStateStore.PendingHostLinkReceipt receipt, ILogger? logger = null)
     {
+        if (GrandfatherSealStore.DisableForDemo)
+        {
+            logger?.LogDebug("Host-link receipt persistence skipped in demo mode.");
+            return;
+        }
+
         try
         {
             HostLinkValidationResult result;
@@ -1478,7 +2227,8 @@ public sealed class AdminGoogleAuthService
         {
             saveDir = Path.GetDirectoryName(DeveloperHub.StateFile);
         }
-        else if (this._hostSettingsService is { SettingsFilePath: { Length: > 0 } settingsPath }
+        else if (!GrandfatherSealStore.DisableForDemo
+                 && this._hostSettingsService is { SettingsFilePath: { Length: > 0 } settingsPath }
                  && Path.IsPathRooted(settingsPath))
         {
             saveDir = Path.GetDirectoryName(settingsPath);
@@ -1487,7 +2237,7 @@ public sealed class AdminGoogleAuthService
                 explicitStateFilePath = Path.Combine(saveDir, HubFolderLimits.StateFileName);
             }
         }
-        else
+        else if (!GrandfatherSealStore.DisableForDemo)
         {
             saveDir = HnmoSaveFolder.Default.Directory;
         }
@@ -1496,9 +2246,11 @@ public sealed class AdminGoogleAuthService
         var legacyFolderCode = FirstNonEmpty(DeveloperHub.LegacyFolderCode);
         if (string.IsNullOrEmpty(folderCode) && !string.IsNullOrEmpty(saveDir))
         {
-            var codes = FolderIdentity.CodesForSaveDirectory(saveDir);
-            folderCode = codes.Code;
-            legacyFolderCode ??= codes.LegacyCode;
+            if (FolderIdentity.TryReadCodesForSaveDirectory(saveDir) is { } codes)
+            {
+                folderCode = codes.Code;
+                legacyFolderCode ??= codes.LegacyCode;
+            }
         }
 
         return new HostMachineFolderContext(machineId, legacyMachineId, folderCode, legacyFolderCode, explicitStateFilePath);
@@ -1634,7 +2386,7 @@ public sealed class AdminGoogleAuthService
         return Convert.FromBase64String(trimmed);
     }
 
-    private async Task<VerifiedExternalIdentity?> ExchangeAndVerifyDirectOidcAsync(
+    private async Task<(VerifiedExternalIdentity? Identity, string? FailureReason)> ExchangeAndVerifyDirectOidcAsync(
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         string code,
@@ -1642,7 +2394,7 @@ public sealed class AdminGoogleAuthService
     {
         if (string.IsNullOrEmpty(settings.DirectClientId) || string.IsNullOrEmpty(settings.DirectClientSecret))
         {
-            return null;
+            return (null, "direct_credentials_missing");
         }
 
         try
@@ -1662,13 +2414,13 @@ public sealed class AdminGoogleAuthService
             using var tokenResponse = await client.PostAsync(settings.DirectTokenEndpoint, formContent, timeoutCts.Token).ConfigureAwait(false);
             if (!tokenResponse.IsSuccessStatusCode)
             {
-                return null;
+                return (null, $"direct_token_http_error_{(int)tokenResponse.StatusCode}");
             }
 
             using var tokenDoc = await tokenResponse.Content.ReadFromJsonAsync<JsonDocument>(timeoutCts.Token).ConfigureAwait(false);
             if (tokenDoc is null || !TryGetJsonString(tokenDoc.RootElement, "id_token", out var idToken))
             {
-                return null;
+                return (null, "direct_id_token_missing");
             }
 
             return await this.VerifyDirectIdTokenAsync(settings, tx, idToken, timeoutCts.Token).ConfigureAwait(false);
@@ -1676,11 +2428,11 @@ public sealed class AdminGoogleAuthService
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException or CryptographicException or OperationCanceledException)
         {
             this._logger.LogWarning(ex, "Direct Google OIDC token exchange failed.");
-            return null;
+            return (null, $"direct_exchange_exception_{ex.GetType().Name}");
         }
     }
 
-    private async Task<VerifiedExternalIdentity?> VerifyDirectIdTokenAsync(
+    private async Task<(VerifiedExternalIdentity? Identity, string? FailureReason)> VerifyDirectIdTokenAsync(
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         string idToken,
@@ -1689,7 +2441,7 @@ public sealed class AdminGoogleAuthService
         var parts = idToken.Split('.');
         if (parts.Length != 3 || string.IsNullOrEmpty(parts[0]) || string.IsNullOrEmpty(parts[1]) || string.IsNullOrEmpty(parts[2]))
         {
-            return null;
+            return (null, "direct_jwt_format_invalid");
         }
 
         using var headerDoc = JsonDocument.Parse(DecodeBase64Url(parts[0]));
@@ -1697,18 +2449,18 @@ public sealed class AdminGoogleAuthService
             || (alg != "RS256" && alg != "ES256")
             || !TryGetJsonString(headerDoc.RootElement, "kid", out var kid))
         {
-            return null;
+            return (null, "direct_jwt_header_invalid");
         }
 
         var key = await this.ResolveJwksKeyAsync(settings.DirectJwksEndpoint, kid, cancellationToken).ConfigureAwait(false);
         if (key is null)
         {
-            return null;
+            return (null, "direct_jwks_key_unavailable");
         }
 
         if (!VerifyJwtSignature($"{parts[0]}.{parts[1]}", parts[2], alg, key))
         {
-            return null;
+            return (null, "direct_jwt_signature_invalid");
         }
 
         using var claimsDoc = JsonDocument.Parse(DecodeBase64Url(parts[1]));
@@ -1716,62 +2468,62 @@ public sealed class AdminGoogleAuthService
 
         if (!TryGetJsonString(root, "iss", out var iss) || !IsGoogleIssuer(iss))
         {
-            return null;
+            return (null, "direct_claim_iss_invalid");
         }
 
         if (!TryGetJsonString(root, "aud", out var aud)
             || !FixedTimeEqualsUtf8(aud, settings.DirectClientId))
         {
-            return null;
+            return (null, "direct_claim_aud_mismatch");
         }
 
         if (!TryGetUnixTimestamp(root, "exp", out var expSec))
         {
-            return null;
+            return (null, "direct_claim_exp_missing");
         }
 
         var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (nowSec > expSec + (long)ClockSkewTolerance.TotalSeconds)
         {
-            return null;
+            return (null, "direct_claim_expired");
         }
 
         if (TryGetUnixTimestamp(root, "iat", out var iatSec)
             && iatSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
         {
-            return null;
+            return (null, "direct_claim_iat_future");
         }
 
         if (TryGetUnixTimestamp(root, "nbf", out var nbfSec)
             && nbfSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
         {
-            return null;
+            return (null, "direct_claim_nbf_future");
         }
 
         if (!TryGetJsonString(root, "nonce", out var nonce) || !FixedTimeEqualsUtf8(nonce, tx.Nonce))
         {
-            return null;
+            return (null, "direct_claim_nonce_mismatch");
         }
 
         if (!root.TryGetProperty("email_verified", out var verifiedProp)
             || verifiedProp.ValueKind != JsonValueKind.True)
         {
-            return null;
+            return (null, "direct_claim_email_unverified");
         }
 
         if (TryGetJsonString(root, "jti", out var jti)
             && !this._stateStore.TryRecordJti(jti, DateTimeOffset.FromUnixTimeSeconds(expSec)))
         {
-            return null;
+            return (null, "direct_jti_replayed");
         }
 
         if (!TryGetJsonString(root, "sub", out var subject)
             || !TryGetJsonString(root, "email", out var email))
         {
-            return null;
+            return (null, "direct_claim_identity_missing");
         }
 
-        return new VerifiedExternalIdentity(subject, email);
+        return (new VerifiedExternalIdentity(subject, email), null);
     }
 
     private async Task<AsymmetricAlgorithm?> ResolveJwksKeyAsync(string jwksEndpoint, string kid, CancellationToken cancellationToken)
@@ -1953,6 +2705,31 @@ public sealed class AdminGoogleAuthService
     private sealed record VerifiedExchangeOutcome(
         VerifiedExternalIdentity Identity,
         AdminGoogleAuthStateStore.PendingHostLinkReceipt? PendingHostLink);
+
+    private sealed record HubStartResult(string? RedirectUrl, string? RefusalErrorCode);
+
+    private sealed record HubExchangeResult(
+        VerifiedExchangeOutcome? Outcome,
+        string? FailureReason,
+        string? RefusalErrorCode,
+        bool UpstreamUnavailable);
+
+    private sealed record ExchangeAttemptResult(
+        VerifiedExchangeOutcome? Outcome,
+        string? FailureReason);
+
+    private sealed record FirstHostGoogleStartRequest(
+        bool DisclaimerAccepted = false,
+        string? DisclaimerVersion = null,
+        string? HostName = null,
+        string? HostContact = null,
+        string? HeardFrom = null,
+        string? GameAddress = null,
+        int? GameAddressRefreshSeconds = null,
+        string? BrandName = null,
+        string? BrandDescription = null,
+        string? BrandAccent = null,
+        string? Language = null);
 
     private sealed record HostMachineFolderContext(
         string MachineId,

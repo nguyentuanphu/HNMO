@@ -55,8 +55,8 @@ internal sealed class LauncherConsoleLoggerProvider(Func<LaunchProgressReporter?
 
             var prefix = logLevel >= LogLevel.Warning ? $"[{logLevel}] " : string.Empty;
             var origin = category == "GameLauncher" ? string.Empty : $"{category}: ";
-            var text = $"{prefix}{origin}{formatter(state, exception)}";
-            provider.Write(logLevel, exception is null ? text : $"{text}{Environment.NewLine}{exception.Message}");
+            var text = LauncherFileLoggerProvider.StripHostToken($"{prefix}{origin}{formatter(state, exception)}");
+            provider.Write(logLevel, exception is null ? text : $"{text}{Environment.NewLine}{LauncherFileLoggerProvider.StripHostToken(exception.Message)}");
         }
     }
 

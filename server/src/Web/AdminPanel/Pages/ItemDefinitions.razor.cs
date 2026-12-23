@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
 using HNMO.GameLogic.ItemDefinitions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -14,6 +15,8 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -31,7 +34,6 @@ public partial class ItemDefinitions : ComponentBase
     private bool _isNewItem;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private bool _onlyCustomized;
     private bool _autoSyncDataOnSave;
     private int _selectedGroupFilter = -1;
@@ -39,6 +41,7 @@ public partial class ItemDefinitions : ComponentBase
     private int _pageIndex;
     private string? _resolvedDataRoot;
     private string? _statusMessage;
+    private string? _statusErrorDetail;
     private bool _statusIsError;
 
     [Inject]
@@ -52,6 +55,19 @@ public partial class ItemDefinitions : ComponentBase
 
     [Inject]
     private ILogger<ItemDefinitions> Logger { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
+    private string DisplayDataRootName =>
+        this._resolvedDataRoot is null ? string.Empty : FolderSeatStatus.DisplayNameOf(this._resolvedDataRoot);
+
+    private bool HasFullDataRootPath =>
+        this._resolvedDataRoot is not null && FolderSeatStatus.LooksLikeFullPath(this._resolvedDataRoot);
 
     private List<ItemDefinition> FilteredItems => this._items
         .Where(item => this._selectedGroupFilter < 0 || item.Group == this._selectedGroupFilter)
@@ -71,16 +87,22 @@ public partial class ItemDefinitions : ComponentBase
         }
     }
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => this.LoadAsync();
+
+    private string L(string en, string vi) => IsVi ? vi : en;
+
+    private string SafeErrorMessage(Exception ex)
     {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
+        var scrubbed = FolderSeatStatus.ScrubPaths(ex.Message, this._resolvedDataRoot, this.HostSettingsService.SettingsFilePath, ItemDefinitionStateStore.FilePath);
+        this._statusErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, scrubbed, StringComparison.Ordinal)
+            ? ex.Message
+            : null;
+        return scrubbed;
     }
-
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
 
     private bool HasOverride(byte group, short number) =>
         this._overrides.ContainsKey(ItemClientMetadata.FormatKey(group, number));
@@ -166,7 +188,7 @@ public partial class ItemDefinitions : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed loading Item Definitions.");
-            this._statusMessage = ex.Message;
+            this._statusMessage = this.SafeErrorMessage(ex);
             this._statusIsError = true;
         }
         finally
@@ -227,6 +249,7 @@ public partial class ItemDefinitions : ComponentBase
         }
 
         this._statusMessage = null;
+        this._statusErrorDetail = null;
         this._statusIsError = false;
 
         if (string.IsNullOrWhiteSpace(model.NameEn))
@@ -302,8 +325,9 @@ public partial class ItemDefinitions : ComponentBase
         {
             this.Logger.LogError(ex, "Error saving item definition {Group}:{Number}.", model.Group, model.Number);
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var safeMessage = this.SafeErrorMessage(ex);
+            this._statusMessage = safeMessage;
+            this.ToastService.ShowError(safeMessage);
         }
         finally
         {
@@ -325,6 +349,7 @@ public partial class ItemDefinitions : ComponentBase
             this._overrides.Remove(ItemClientMetadata.FormatKey(model.Group, model.Number));
             this._editing = null;
             this._statusIsError = false;
+            this._statusErrorDetail = null;
             this._statusMessage = this.L("Client override removed.", "Đã xóa tùy biến phía client.");
         }
         finally
@@ -344,16 +369,18 @@ public partial class ItemDefinitions : ComponentBase
         {
             var written = ItemClientDataSync.ApplyOverridesToDataDirectory(this._resolvedDataRoot, ItemDefinitionStateStore.GetAll());
             this._statusIsError = false;
+            this._statusErrorDetail = null;
+            var targetName = this.DisplayDataRootName;
             this._statusMessage = this.L(
-                $"Synchronized {written.Count} file(s) in {this._resolvedDataRoot}.",
-                $"Đã đồng bộ {written.Count} tệp trong {this._resolvedDataRoot}.");
+                $"Synchronized {written.Count} file(s) in {targetName}.",
+                $"Đã đồng bộ {written.Count} tệp trong {targetName}.");
             this.ToastService.ShowSuccess(this._statusMessage);
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed syncing item data files.");
             this._statusIsError = true;
-            this._statusMessage = ex.Message;
+            this._statusMessage = this.SafeErrorMessage(ex);
         }
     }
 }

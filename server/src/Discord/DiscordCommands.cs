@@ -90,7 +90,7 @@ public sealed class DiscordCommands
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when executing the Discord command {command}.", commandName);
+            this._logger.LogError("Error when executing the Discord command {command}: {error}", commandName, DiscordSecretRedactor.FormatException(ex));
             return this.Answer(commandName, this.Text(nameof(Resources.Command_Failed)));
         }
     }

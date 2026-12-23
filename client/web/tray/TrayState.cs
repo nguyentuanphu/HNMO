@@ -82,6 +82,8 @@ public static class TrayState
     public static string DeveloperCreditText(string? language) =>
         L("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN", language);
 
+    public static string DeveloperCreditText(CultureInfo culture) =>
+        L("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN", culture);
     public static string FormatOrDash(object? value) =>
         value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
 
@@ -138,9 +140,28 @@ public static class TrayState
 
             var s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
             var s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
-            if (!s6On && s9On && adminPort + 1 <= 65535)
+            var classicOn = root.TryGetProperty("ClassicEnabled", out var classicEl) && classicEl.ValueKind == JsonValueKind.True;
+            var adminOffset = 0;
+            if (!s6On && s9On)
             {
-                adminPort++;
+                adminOffset = 1;
+            }
+            else if (!s6On && !s9On && classicOn)
+            {
+                adminOffset = 3;
+            }
+
+            // The launcher knows which season runs ("s9 8096"); a season can be on and stay off.
+            var primaryFile = Path.Combine(rootDir, "save", "primary-season");
+            if (File.Exists(primaryFile)
+                && File.ReadAllText(primaryFile).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [_, var livePort]
+                && int.TryParse(livePort, NumberStyles.None, CultureInfo.InvariantCulture, out var live) && live is >= 1 and <= 65535)
+            {
+                adminPort = live;
+            }
+            else if (adminPort + adminOffset <= 65535)
+            {
+                adminPort += adminOffset;
             }
         }
         catch
@@ -172,24 +193,68 @@ public static class TrayState
 
     public static string GameUrl(int webPort) => $"http://localhost:{webPort}/";
 
-    public static string ControlUrl(int webPort, string? hostToken)
+    /// <summary>
+    /// Direct AdminPanel URL for host sign-up (Google-first by default, or <c>?offline=1</c> for the local offline fallback),
+    /// carrying the host setup key in the fragment (<c>#host=...</c>) when present so AdminPanel can claim the host cookie.
+    /// Opened only when the host explicitly clicks Sign up / Đăng ký or the offline host link.
+    /// </summary>
+    public static string CreateHostAccountAdminUrl(int adminPort, bool offline = false, string? language = null, string? hostToken = null)
     {
-        var baseUrl = $"http://localhost:{webPort}/control";
-        return string.IsNullOrWhiteSpace(hostToken) ? baseUrl : $"{baseUrl}#host={hostToken.Trim()}";
+        var baseUrl = $"http://127.0.0.1:{adminPort}/create-host-account";
+        var query = new List<string>(2);
+        if (offline)
+        {
+            query.Add("offline=1");
+        }
+
+        if (string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase))
+        {
+            query.Add("lang=vi");
+        }
+        else if (string.Equals(language, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            query.Add("lang=en");
+        }
+
+        var url = query.Count == 0 ? baseUrl : $"{baseUrl}?{string.Join("&", query)}";
+        return string.IsNullOrWhiteSpace(hostToken) ? url : $"{url}#host={hostToken.Trim()}";
     }
 
-    public static string AdminUrl(int adminPort) => $"http://localhost:{adminPort}/";
+    public static string FirstStartNoticeText(string? language) =>
+        L(
+            "First start creates the save game database and takes about 5 minutes (later starts take about a minute).",
+            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).",
+            language);
 
-    public static string LogUrl(int adminPort) => $"http://localhost:{adminPort}/server-log";
+    public static string StartupPhaseText(string? phase, string? fallbackText, string? language) => phase switch
+    {
+        "preparing" => L("Preparing HNMO...", "Đang chuẩn bị HNMO...", language),
+        "creatingDatabase" => L("Creating the save game database...", "Đang tạo cơ sở dữ liệu game...", language),
+        "startingDatabase" => L("Starting the save game database...", "Đang khởi động cơ sở dữ liệu game...", language),
+        "startingServer" => L("Starting the game server...", "Đang khởi động máy chủ game...", language),
+        "waitingPorts" => L("Checking that the web game can connect...", "Đang kiểm tra kết nối game web...", language),
+        "ready" => L("HNMO is ready", "HNMO đã sẵn sàng", language),
+        "failed" => L("HNMO could not start", "HNMO không khởi động được", language),
+        _ => string.IsNullOrWhiteSpace(fallbackText) ? L("Starting HNMO...", "Đang khởi động HNMO...", language) : fallbackText!,
+    };
+
+    public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
+
+    public static string LogUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/server-log";
 
     /// <summary>The launcher's exit code when it stops because it couldn't go back from an update by itself (UpdateApplier.RollBackStoppedExitCode).</summary>
     public const int UpdateRollBackStoppedExitCode = 75;
+
+    /// <summary>The launcher's exit code when it can't read the host's settings file (HostSettingsStore.UnreadableSettingsExitCode).</summary>
+    public const int SettingsUnreadableExitCode = 77;
 
     /// <summary>The question the tray asks when HNMO stopped by itself, and the log it offers to open.</summary>
     /// <param name="exitCode">The launcher's exit code.</param>
     /// <param name="culture">The language (the current one by default).</param>
     /// <returns>The text and the log file's name in save/logs.</returns>
-    public static (string Text, string LogFile) StoppedMessage(int exitCode, CultureInfo? culture = null) => exitCode == UpdateRollBackStoppedExitCode
+    public static (string Text, string LogFile) StoppedMessage(int exitCode, CultureInfo? culture = null) => exitCode == SettingsUnreadableExitCode
+        ? (L("HNMO can't read its settings file hnmo-settings.json in the save folder, so it doesn't start. The file was not changed. Open the log to see what to do?", "HNMO không đọc được tệp cài đặt hnmo-settings.json trong thư mục save nên không khởi động. Tệp không bị thay đổi. Mở nhật ký để xem cách xử lý?", culture), "launcher.log")
+        : exitCode == UpdateRollBackStoppedExitCode
         ? (L("HNMO couldn't go back from an update by itself, so it doesn't start. Open the update log to see what to do?", "HNMO không tự quay lại được phiên bản trước bản cập nhật nên không khởi động. Mở nhật ký cập nhật để xem cách xử lý?", culture), "update.log")
         : (L($"HNMO stopped by itself (code {exitCode}). Open the log to see why?", $"HNMO tự dừng (mã {exitCode}). Mở nhật ký để xem lý do?", culture), "launcher.log");
 
@@ -320,6 +385,234 @@ public static class TrayState
         return trimmed.Length >= 16 && trimmed[10] == ' ' ? trimmed.Substring(11, 5) : trimmed;
     }
 
+    /// <summary>Host window status line shown while the summary can't be read (H2): never an endless "Waiting...".</summary>
+    /// <param name="reason">Why the read failed.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The status line.</returns>
+    public static string SummaryErrorText(string? reason, string? language = null)
+    {
+        var why = string.IsNullOrWhiteSpace(reason) ? L("no answer", "không có phản hồi", language) : TruncateNotice(reason, 160);
+        return L($"Could not read status: {why} — retrying", $"Không đọc được trạng thái: {why} — đang thử lại", language);
+    }
+
+    /// <summary>Short, host-readable reason for a failed control request.</summary>
+    /// <param name="statusCode">HTTP status (0 when no answer).</param>
+    /// <param name="error">The exception, when the request threw.</param>
+    /// <param name="timeoutSeconds">The request's time limit.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The reason text.</returns>
+    public static string DescribeRequestFailure(int statusCode, Exception? error, int timeoutSeconds, string? language = null) => error switch
+    {
+        TaskCanceledException or OperationCanceledException or TimeoutException =>
+            L($"no answer within {timeoutSeconds} s", $"không phản hồi sau {timeoutSeconds} giây", language),
+        System.Net.Http.HttpRequestException =>
+            L("HNMO is not answering on this computer", "HNMO không phản hồi trên máy này", language),
+        System.Text.Json.JsonException =>
+            L("the answer could not be read", "không đọc được dữ liệu trả về", language),
+        not null => TruncateNotice(error.Message, 120),
+        _ => statusCode switch
+        {
+            401 or 403 => L($"the host key was refused (HTTP {statusCode})", $"khóa máy chủ bị từ chối (HTTP {statusCode})", language),
+            404 => L("this HNMO version has no host window status (HTTP 404)", "phiên bản HNMO này chưa có trạng thái cửa sổ máy chủ (HTTP 404)", language),
+            _ => L($"HTTP {statusCode}", $"HTTP {statusCode}", language),
+        },
+    };
+
+    /// <summary>Confirmation text for restarting or stopping one realm, naming how many players it disconnects (H6).</summary>
+    /// <param name="action"><c>restart</c> or <c>stop</c>.</param>
+    /// <param name="realmName">Realm display name.</param>
+    /// <param name="playersOnline">Players online in that realm.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The question.</returns>
+    public static string RealmActionConfirmText(string action, string realmName, int playersOnline, string? language = null)
+    {
+        var players = RealmPlayersImpactText(playersOnline, language);
+        return string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase)
+            ? L($"Stop {realmName}? {players}", $"Dừng {realmName}? {players}", language)
+            : L($"Restart {realmName}? {players}", $"Khởi động lại {realmName}? {players}", language);
+    }
+
+    /// <summary>
+    /// What stopping one realm does to its players, worded for 0 players too (shared by the realm buttons and the
+    /// "Starts with HNMO" switch, #753 review).
+    /// </summary>
+    /// <param name="playersOnline">Players online in that realm.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>One sentence.</returns>
+    public static string RealmPlayersImpactText(int playersOnline, string? language = null) => playersOnline <= 0
+        ? L("No players are online there.", "Không có người chơi online ở đó.", language)
+        : L($"{playersOnline} player(s) online there will be saved and disconnected.", $"{playersOnline} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.", language);
+
+    /// <summary>A control operation as <c>/api/control/operations/{id}</c> and HTTP 202 answers report it.</summary>
+    /// <param name="OperationId">Operation id (to poll).</param>
+    /// <param name="State"><c>accepted</c>, <c>done</c> or <c>failed</c>.</param>
+    /// <param name="Ok">Whether it finished well.</param>
+    /// <param name="MessageEn">English message, if any.</param>
+    /// <param name="MessageVi">Vietnamese message, if any.</param>
+    /// <param name="Error">Raw error, if any.</param>
+    public sealed record TrayControlOperation(string? OperationId, string State, bool Ok, string? MessageEn, string? MessageVi, string? Error)
+    {
+        /// <summary>Gets a value indicating whether the operation has finished (done or failed).</summary>
+        public bool IsFinished => this.State is "done" or "failed";
+    }
+
+    /// <summary>Reads a control operation answer; <c>null</c> when it is not one.</summary>
+    /// <param name="body">The JSON answer.</param>
+    /// <returns>The operation, or <c>null</c>.</returns>
+    public static TrayControlOperation? ParseControlOperation(JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } root)
+        {
+            return null;
+        }
+
+        static string? Str(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        var state = Str(root, "state") ?? Str(root, "status");
+        if (string.IsNullOrWhiteSpace(state))
+        {
+            return null;
+        }
+
+        var ok = root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+        return new TrayControlOperation(Str(root, "operationId"), state, ok, Str(root, "messageEn"), Str(root, "messageVi"), Str(root, "error") ?? Str(root, "message"));
+    }
+
+    /// <summary>The message of a failed control operation in the UI language.</summary>
+    /// <param name="operation">The operation.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The message, or <c>null</c>.</returns>
+    public static string? ControlOperationMessage(TrayControlOperation operation, string? language = null)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var vi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
+        return vi
+            ? operation.MessageVi ?? operation.MessageEn ?? operation.Error
+            : operation.MessageEn ?? operation.MessageVi ?? operation.Error;
+    }
+
+    /// <summary>
+    /// Whether a graceful shutdown really stopped HNMO (#753 review): the tray's own HNMO process has exited, or (when
+    /// the tray follows an HNMO it did not start) the shutdown call did not refuse. A refused shutdown with HNMO still
+    /// running is not "stopped".
+    /// </summary>
+    /// <param name="outcome">What <c>/api/control/shutdown</c> answered (or the last-shutdown file), if anything.</param>
+    /// <param name="ownProcessExited"><c>true</c>/<c>false</c> for the tray's own process; <c>null</c> when it has none.</param>
+    /// <returns><c>true</c> when HNMO is stopped.</returns>
+    public static bool ShutdownStoppedHnmo(TrayLastShutdown? outcome, bool? ownProcessExited) => ownProcessExited switch
+    {
+        true => true,
+        false => false,
+        null => outcome is not { Ok: false },
+    };
+
+    /// <summary>The error shown when Stop/Restart HNMO did not stop HNMO and no shutdown notice explains why.</summary>
+    /// <param name="language">UI language.</param>
+    /// <returns>The message.</returns>
+    public static string ShutdownNotStoppedText(string? language = null) => L(
+        "HNMO did not stop, so it keeps running. Try again, or check the admin panel.",
+        "HNMO chưa tắt nên vẫn đang chạy. Hãy thử lại hoặc xem trang quản trị.",
+        language);
+
+    /// <summary>Confirmation text for restarting or stopping all of HNMO, naming how many players it disconnects (H5).</summary>
+    /// <param name="action"><c>restart</c> or <c>stop</c>.</param>
+    /// <param name="playersOnline">Players online in every realm, or <c>null</c> when unknown.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The question.</returns>
+    public static string HnmoActionConfirmText(string action, int? playersOnline, string? language = null)
+    {
+        var players = PlayersText(playersOnline, language);
+        return string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase)
+            ? L($"Stop HNMO for everyone? {players}", $"Tắt HNMO cho mọi người? {players}", language)
+            : L($"Restart HNMO? {players}", $"Khởi động lại HNMO? {players}", language);
+    }
+
+    private static string PlayersText(int? playersOnline, string? language) => playersOnline switch
+    {
+        null => L("Players online will be saved and disconnected.", "Người chơi đang online sẽ được lưu và ngắt kết nối.", language),
+        <= 0 => L("No players are online.", "Không có người chơi online.", language),
+        var n => L($"{n} player(s) online will be saved and disconnected.", $"{n} người chơi đang online sẽ được lưu và ngắt kết nối.", language),
+    };
+
+    /// <summary>The launcher's update status (GET /api/control/update), as far as the window shows it.</summary>
+    /// <param name="Current">The installed version.</param>
+    /// <param name="Latest">The offered version.</param>
+    /// <param name="Available">Whether the offered version is newer.</param>
+    /// <param name="State">idle, downloading, installing, done, failed or rolled-back.</param>
+    /// <param name="Message">The last result.</param>
+    /// <param name="OfferProblem">Why an offered version was refused.</param>
+    /// <param name="Planned">Whether the files to download are known.</param>
+    /// <param name="DownloadedBytes">What is downloaded.</param>
+    /// <param name="DownloadBytes">What the update downloads.</param>
+    /// <param name="CheckFailed">Whether the check got no useful answer, so nobody knows whether there is a newer version.</param>
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false)
+    {
+        /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
+        public bool IsRunning => this.State is "downloading" or "installing";
+    }
+
+    /// <summary>Reads the launcher's update status; <c>null</c> when it is not one.</summary>
+    /// <param name="body">The JSON answer.</param>
+    /// <returns>The status, or <c>null</c>.</returns>
+    public static TrayUpdateStatus? ParseUpdateStatus(JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } root)
+        {
+            return null;
+        }
+
+        string? Str(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool Flag(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        long Number(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : 0;
+
+        if (Str("current") is not { } current || Str("state") is not { } state)
+        {
+            return null;
+        }
+
+        var latest = Str("latest");
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"));
+    }
+
+    /// <summary>The question before an update.</summary>
+    /// <param name="version">The new version.</param>
+    /// <param name="playersOnline">Players online in every realm.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The question.</returns>
+    public static string UpdateConfirmText(string version, int? playersOnline, string? language = null) => L(
+        $"Update HNMO to {version} now? HNMO makes a backup first, then every realm stops for a few minutes. ",
+        $"Cập nhật HNMO lên {version} ngay? HNMO sao lưu trước, sau đó mọi realm dừng vài phút. ",
+        language) + PlayersText(playersOnline, language);
+
+    /// <summary>The progress line of a running update.</summary>
+    /// <param name="status">The status.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The line.</returns>
+    public static string UpdateProgressText(TrayUpdateStatus status, string? language = null)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        if (status.State == "installing")
+        {
+            return L("Installing: HNMO and this window close and open again by themselves.", "Đang cài: HNMO và cửa sổ này sẽ tự đóng rồi tự mở lại.", language);
+        }
+
+        if (!status.Planned)
+        {
+            return L("Preparing the update: checking which files changed…", "Đang chuẩn bị: kiểm tra những file đã đổi…", language);
+        }
+
+        static string Mb(long bytes) => (bytes / 1048576.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        return L($"Downloading {Mb(status.DownloadedBytes)} of {Mb(status.DownloadBytes)} MB…", $"Đang tải {Mb(status.DownloadedBytes)} / {Mb(status.DownloadBytes)} MB…", language);
+    }
+
+    /// <summary>Progress line while HNMO stops gracefully (the shutdown call reports no steps, so time is shown).</summary>
+    /// <param name="elapsedSeconds">Seconds since the stop began.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The progress line.</returns>
+    public static string StoppingProgressText(int elapsedSeconds, string? language = null) =>
+        L($"Stopping… saving players ({Math.Max(0, elapsedSeconds)} s)", $"Đang tắt… đang lưu người chơi ({Math.Max(0, elapsedSeconds)} giây)", language);
+
     public static string FormatBackupDumpBadge(bool hasDatabaseDump, string? language = null) => hasDatabaseDump
         ? L("DB dump included", "Có sao lưu CSDL", language)
         : L("Config only (no DB)", "Chỉ cấu hình (không CSDL)", language);
@@ -333,8 +626,8 @@ public static class TrayState
     {
         var sizeText = FormatBackupSize(sizeBytes);
         var scope = hasDatabaseDump
-            ? L("Target: Save configuration + PostgreSQL database (database.sql).", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql).", language)
-            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged).", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên).", language);
+            ? L("Target: Save configuration + PostgreSQL database (database.sql). Connected players will be disconnected, current data will be replaced, and realms will restart automatically.", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql). Người chơi đang trực tuyến sẽ bị ngắt kết nối, dữ liệu hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language)
+            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged). Connected players will be disconnected, current configuration files will be replaced, and realms will restart automatically.", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên). Người chơi đang trực tuyến sẽ bị ngắt kết nối, tệp cấu hình hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language);
         return $"{fileName}\n{L("Created", "Thời gian", language)}: {FormatOrDash(createdSydney)}  ·  {L("Size", "Dung lượng", language)}: {sizeText}\n\n{scope}";
     }
 
@@ -378,6 +671,114 @@ public static class TrayState
         return (L("Host running", "Host đang hoạt động", language), "healthy");
     }
 
+    public static bool TryParseServerPidFile(string? content, out int pid, out long? startedUtcTicks)
+    {
+        pid = 0;
+        startedUtcTicks = null;
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return false;
+        }
+
+        var parts = content.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out pid) || pid <= 0)
+        {
+            pid = 0;
+            return false;
+        }
+
+        if (parts.Length >= 2 && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedTicks) && parsedTicks > 0)
+        {
+            startedUtcTicks = parsedTicks;
+        }
+
+        return true;
+    }
+
+    public static bool IsOwnedServerProcess(
+        string? processName,
+        string? mainModuleFileName,
+        string rootDir,
+        long? expectedStartUtcTicks = null,
+        long? actualStartUtcTicks = null)
+    {
+        if (expectedStartUtcTicks.HasValue
+            && (!actualStartUtcTicks.HasValue
+                || Math.Abs(actualStartUtcTicks.Value - expectedStartUtcTicks.Value) > TimeSpan.TicksPerSecond * 5))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(mainModuleFileName) && !string.IsNullOrWhiteSpace(rootDir))
+        {
+            try
+            {
+                var normalizedRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var normalizedModule = Path.GetFullPath(mainModuleFileName);
+                if (normalizedModule.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // Ignore malformed paths and fall back to process name checks below.
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            return false;
+        }
+
+        if (processName.StartsWith("HNMO", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return expectedStartUtcTicks.HasValue
+            && string.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string? ExtractControlErrorMessage(JsonElement? body, string? language = null)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            return null;
+        }
+
+        if (string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
+            && obj.TryGetProperty("vi", out var viEl)
+            && viEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(viEl.GetString()))
+        {
+            return viEl.GetString();
+        }
+
+        if (obj.TryGetProperty("en", out var enEl)
+            && enEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(enEl.GetString()))
+        {
+            return enEl.GetString();
+        }
+
+        if (obj.TryGetProperty("message", out var msgEl)
+            && msgEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(msgEl.GetString()))
+        {
+            return msgEl.GetString();
+        }
+
+        if (obj.TryGetProperty("error", out var errEl)
+            && errEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(errEl.GetString()))
+        {
+            return errEl.GetString();
+        }
+
+        return null;
+    }
+
     public static string FormatControlError(int statusCode, string? responseBody, string? language = null)
     {
         if (!string.IsNullOrWhiteSpace(responseBody))
@@ -388,6 +789,12 @@ public static class TrayState
                 var root = doc.RootElement;
                 if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
                 {
+                    var wantVi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
+                    if (TryReadString(root, wantVi ? "messageVi" : "messageEn", out var localized))
+                    {
+                        return TruncateNotice(localized, 240);
+                    }
+
                     if (TryReadString(root, "message", out var msg))
                     {
                         return TruncateNotice(msg, 240);
@@ -637,4 +1044,118 @@ public static class TrayState
 
     public static string? FormatLastShutdownNotice(TrayLastShutdown? outcome, CultureInfo? culture) =>
         FormatLastShutdownNotice(outcome, culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true ? "vi" : "en");
+
+    /// <summary>Result of a tray restore request, distinguishing user cancellation from server errors.</summary>
+    public readonly record struct TrayRestoreResponse(
+        bool IsSuccess,
+        int StatusCode,
+        JsonElement? Body,
+        string? ErrorMessage,
+        bool Cancelled = false);
+
+    public static string? ExtractControlMessageKey(JsonElement? body) =>
+        body is { ValueKind: JsonValueKind.Object } obj
+        && obj.TryGetProperty("messageKey", out var keyEl)
+        && keyEl.ValueKind == JsonValueKind.String
+            ? keyEl.GetString()
+            : null;
+
+    public static Dictionary<string, object> BuildRestoreRequestBody(
+        string fileName,
+        string? installId,
+        bool allowLegacyUnverified = false,
+        bool allowMissingRealms = false)
+    {
+        var body = new Dictionary<string, object>(4) { ["fileName"] = fileName };
+        if (!string.IsNullOrWhiteSpace(installId))
+        {
+            body["installId"] = installId;
+        }
+
+        if (allowLegacyUnverified)
+        {
+            body["allowLegacyUnverified"] = true;
+        }
+
+        if (allowMissingRealms)
+        {
+            body["allowMissingRealms"] = true;
+        }
+
+        return body;
+    }
+
+    public static string BuildLegacyUnverifiedRestorePrompt(string fileName, string? serverMessage, string? language = null)
+    {
+        var headline = L(
+            $"'{fileName}' is an older backup, not checksum-verified.\n\nRestore it anyway?",
+            $"'{fileName}' là bản sao lưu cũ, chưa được xác minh mã kiểm tra.\n\nVẫn khôi phục?",
+            language);
+        return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
+    }
+
+    public static string BuildMissingRealmsRestorePrompt(string fileName, string? serverMessage, string? language = null)
+    {
+        var headline = L(
+            $"'{fileName}' lacks a realm database that this server has. The realms it lacks keep today's data.\n\nRestore it anyway?",
+            $"'{fileName}' thiếu một cơ sở dữ liệu cụm mà máy chủ này đang có. Các cụm thiếu sẽ giữ dữ liệu hiện tại.\n\nVẫn khôi phục?",
+            language);
+        return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
+    }
+
+    /// <summary>
+    /// Posts <c>/api/control/restore</c>, prompting at most once for <c>legacyBackupUnverified</c> and at most once
+    /// for <c>restoreMissingRealms</c> (in either order) and chaining both flags when required.
+    /// </summary>
+    public static async Task<TrayRestoreResponse> PostRestoreWithConfirmationsAsync(
+        string fileName,
+        string? installId,
+        Func<Dictionary<string, object>, Task<TrayRestoreResponse>> postAsync,
+        Func<string?, bool> confirmLegacyUnverified,
+        Func<string?, bool> confirmMissingRealms,
+        string? language = null)
+    {
+        var allowLegacyUnverified = false;
+        var allowMissingRealms = false;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var body = BuildRestoreRequestBody(fileName, installId, allowLegacyUnverified, allowMissingRealms);
+            var res = await postAsync(body).ConfigureAwait(true);
+            if (res.IsSuccess || res.StatusCode != 409)
+            {
+                return res;
+            }
+
+            var messageKey = ExtractControlMessageKey(res.Body);
+            if (string.Equals(messageKey, "legacyBackupUnverified", StringComparison.Ordinal) && !allowLegacyUnverified)
+            {
+                if (!confirmLegacyUnverified(res.ErrorMessage))
+                {
+                    return new TrayRestoreResponse(false, res.StatusCode, res.Body, null, Cancelled: true);
+                }
+
+                allowLegacyUnverified = true;
+                continue;
+            }
+
+            if (string.Equals(messageKey, "restoreMissingRealms", StringComparison.Ordinal) && !allowMissingRealms)
+            {
+                if (!confirmMissingRealms(res.ErrorMessage))
+                {
+                    return new TrayRestoreResponse(false, res.StatusCode, res.Body, null, Cancelled: true);
+                }
+
+                allowMissingRealms = true;
+                continue;
+            }
+
+            return res;
+        }
+
+        return new TrayRestoreResponse(
+            false,
+            409,
+            null,
+            L("Restore confirmation limit reached.", "Đã đạt giới hạn xác nhận khôi phục.", language));
+    }
 }

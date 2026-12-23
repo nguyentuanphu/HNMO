@@ -1,5 +1,6 @@
 import { installSessionTransport } from './websiteSession.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from './vietqr.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 interface Package {
   id: string;
@@ -156,7 +157,7 @@ const storeModeActive = document.documentElement.classList.contains('hnmo-store-
 if (panel && !storeModeActive) {
   installSessionTransport();
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-  fetch('/website/test-topup', { cache: 'no-store' })
+  fetch(appendRequestedSeason('/website/test-topup'), { cache: 'no-store' })
     .then(async response => {
       if (!response.ok) return;
       const result = await response.json() as { enabled: boolean; bank: boolean; stripe: boolean; packages: Package[] };

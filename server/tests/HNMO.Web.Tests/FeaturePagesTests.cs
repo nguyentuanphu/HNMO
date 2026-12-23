@@ -239,6 +239,38 @@ public sealed class FeaturePagesTests
         }
     }
 
+    /// <summary>The Payments overview explains host plans vs player packages in EN and VI without duplicating the shared Beta notice.</summary>
+    /// <param name="culture">The UI language.</param>
+    /// <param name="expectedHostPlanWord">Expected host plan link text.</param>
+    [TestCase("en", "Server plan")]
+    [TestCase("vi", "Gói máy chủ")]
+    public void PaymentsOverviewExplainsHostVsPlayerPlansWithoutDuplicateBetaCopy(string culture, string expectedHostPlanWord)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-payments-scope-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = BankTopUpPendingStore.Open(file);
+            using var context = new BunitContext();
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            var page = context.Render<PaymentsOverview>(p => p.Add(c => c.Store, store));
+
+            var scopeNote = page.Find("#payments-scope-note");
+            Assert.That(scopeNote.TextContent, Does.Contain(expectedHostPlanWord));
+            Assert.That(scopeNote.QuerySelector("a[href='server-plan']"), Is.Not.Null);
+            Assert.That(scopeNote.QuerySelector("a[href='bank-topups']"), Is.Not.Null);
+            Assert.That(page.Markup, Does.Not.Contain("Beta: host checks and is responsible"));
+            var footer = page.Find("#payments-other-methods").TextContent;
+            Assert.That(footer, Does.Contain($" {expectedHostPlanWord}."));
+            Assert.That(footer, Does.Not.Contain($"on{expectedHostPlanWord}"));
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(file + ".bak");
+        }
+    }
+
     private static BankTopUpPending TopUp(BankTopUpPendingStatus status, long vnd, int coins, DateTime? done, DateTime? expires = null) => new()
     {
         Id = Guid.NewGuid().ToString("N"),

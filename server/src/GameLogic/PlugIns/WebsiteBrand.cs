@@ -34,9 +34,8 @@ public sealed record WebsiteBrand(string? LogoUrl, string? AccentColor, string? 
 
     private static string? SafeText(string? value)
     {
-        const int MaximumLength = 200;
-        var text = new string((value ?? string.Empty).Where(c => !char.IsControl(c)).ToArray()).Trim();
-        return text.Length == 0 ? null : text.Length > MaximumLength ? text[..MaximumLength] : text;
+        var text = HNMO.Interfaces.HostBrandSettings.SanitizeDescription(value);
+        return text.Length == 0 ? null : text;
     }
 
     private static string? SafeHttps(string? value)

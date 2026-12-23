@@ -93,6 +93,9 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the host-disabled feature identifiers from the most recent cryptographically verified policy.</summary>
     public List<string> LastVerifiedDisabledFeatures { get; set; } = [];
 
+    /// <summary>Gets or sets the remote season switches from the most recent cryptographically verified policy.</summary>
+    public List<HNMO.Security.Core.SeasonSwitchEntry> LastVerifiedSeasonSwitches { get; set; } = [];
+
     /// <summary>Gets or sets when the last bug-report batch was taken by the hub (UTC).</summary>
     public DateTime? LastBugsUtc { get; set; }
 
@@ -120,7 +123,28 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets a value indicating whether this host is currently published in the Hub directory (<c>POST /api/directory</c>).</summary>
     public bool DirectoryListed { get; set; }
 
-    /// <summary>Gets or sets when the last Hub directory sync completed (UTC).</summary>
+    /// <summary>
+    /// Gets or sets a value indicating whether the Hub directory has an entry of this host which isn't shown, because no
+    /// season runs: it keeps the host's short code.
+    /// </summary>
+    public bool DirectoryHidden { get; set; }
+
+    /// <summary>
+    /// Gets or sets the short code which the hub gave this host. It's sent again as long as the entry exists: without a
+    /// code chosen by the host it is made of the game's name, and that can differ between the seasons.
+    /// </summary>
+    public string? DirectoryCode { get; set; }
+
+    /// <summary>Gets or sets the seasons of the Hub directory's entry; a program which stops takes its own out.</summary>
+    public List<string> DirectorySeasons { get; set; } = [];
+
+    /// <summary>Gets or sets when reports were sent to the Hub directory in the last hour (UTC), by any program of the folder.</summary>
+    public List<DateTime> DirectoryCallsUtc { get; set; } = [];
+
+    /// <summary>Gets or sets the earliest time (UTC) the hub asked us to retry <c>/api/directory</c> after a 429.</summary>
+    public DateTime? DirectoryNextUtc { get; set; }
+
+    /// <summary>Gets or sets when the last Hub directory sync completed (UTC); none, when the entry has to be sent again.</summary>
     public DateTime? DirectorySyncedUtc { get; set; }
 }
 

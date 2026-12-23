@@ -3,12 +3,15 @@
 
 #ifdef _WIN32
 #include <imagehlp.h>
+#include <wincrypt.h>
 #endif
 
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <limits>
 
+#include "ClientConfigPath.h"
 #include "GameConfigConstants.h"
 #include "GameConfigValidation.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
@@ -54,9 +57,16 @@ GameConfig::GameConfig()
 #else
     const char* overridePath = nullptr;
 #endif
+    const std::filesystem::path exeDirectory = std::filesystem::path(exePath);
     const std::filesystem::path resolvedDirectory =
-        Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(exePath));
-    m_configPath = GameConfigValidation::ResolveConfigPath(resolvedDirectory, overridePath);
+        Data::SeasonData::ResolveWorkingDirectory(exeDirectory);
+    const Data::Config::ClientConfigResolution configResolution =
+        Data::Config::ResolveAndMigrateClientConfigPath(resolvedDirectory, exeDirectory, overridePath);
+    m_configPath = configResolution.path;
+    if (!configResolution.warning.empty())
+    {
+        g_ErrorReport.Write(L"> Config path warning: %hs\r\n", configResolution.warning.c_str());
+    }
 
     Load();
 }
@@ -79,6 +89,12 @@ void GameConfig::Load()
     m_languageSelection = ReadString(CfgSectionLogin, CfgKeyLanguage, CfgDefaultLanguage);
     m_encryptedUsername = ReadString(CfgSectionLogin, CfgKeyEncryptedUsername, CfgDefaultEncryptedUsername);
     m_encryptedPassword = ReadString(CfgSectionLogin, CfgKeyEncryptedPassword, CfgDefaultEncryptedPassword);
+#ifndef _WIN32
+    // Do not load or retain saved credentials on macOS/Linux without Keychain/libsecret.
+    m_savePassword = false;
+    m_encryptedUsername.clear();
+    m_encryptedPassword.clear();
+#endif
 
     m_serverIP = GameConfigValidation::ValidateServerIP(
         ReadString(CfgSectionConnectionSettings, CfgKeyServerIP, CfgDefaultServerIP), CfgDefaultServerIP);
@@ -87,7 +103,12 @@ void GameConfig::Load()
     m_webPort = GameConfigValidation::ParseWebPort(ReadString(CfgSectionConnectionSettings, CfgKeyWebPort, L""));
     m_webScheme = ReadString(CfgSectionConnectionSettings, CfgKeyWebScheme, L"");
     m_webCaFile = ReadString(CfgSectionConnectionSettings, CfgKeyWebCaFile, L"");
-    m_localWebHttp = ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, false);
+    const std::wstring rawLocalWebHttp =
+        ReadString(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, L"");
+    m_localWebHttpExplicit = !rawLocalWebHttp.empty();
+    m_localWebHttp = m_localWebHttpExplicit
+        ? ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, true)
+        : true;
     m_serverRole = ReadString(CfgSectionConnectionSettings, CfgKeyServerRole, CfgDefaultServerRole);
     m_lastRealm = ReadString(CfgSectionConnectionSettings, CfgKeyLastRealm, L"");
 
@@ -145,6 +166,13 @@ void GameConfig::Load()
     RemoveObsoleteKey(CfgSectionAudio,    L"VolumeLevel");    // legacy single-volume key
     RemoveObsoleteKey(CfgSectionLogin,    L"Version");        // launcher metadata, never read by client
     RemoveObsoleteKey(CfgSectionLogin,    L"TestVersion");    // launcher metadata, never read by client
+    RemoveObsoleteKey(CfgSectionLogin,    L"Username");       // never keep legacy plaintext credentials
+    RemoveObsoleteKey(CfgSectionLogin,    L"Password");
+    RemoveObsoleteKey(CfgSectionLogin,    L"ID");
+    RemoveObsoleteKey(CfgSectionLogin,    L"PW");
+    RemoveObsoleteKey(CfgSectionLogin,    L"User");
+    RemoveObsoleteKey(CfgSectionLogin,    L"Pass");
+    RemoveObsoleteKey(CfgSectionLogin,    L"Pwd");
     RemoveObsoleteKey(CfgSectionRender,   L"CoreProfile");    // OpenGL context flag, unused since SDL GPU
     RemoveObsoleteSection(CfgSectionGraphics);                // empty after RenderTextType + ColorDepth removal
     RemoveObsoleteSection(L"PARTITION");                      // launcher metadata, never read by client
@@ -177,7 +205,7 @@ void GameConfig::Save()
         WriteString(CfgSectionConnectionSettings, CfgKeyWebScheme, m_webScheme);
     if (!m_webCaFile.empty())
         WriteString(CfgSectionConnectionSettings, CfgKeyWebCaFile, m_webCaFile);
-    if (m_localWebHttp)
+    if (m_localWebHttpExplicit)
         WriteBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, m_localWebHttp);
 
     WriteStringList(L"ChatCommands", L"Favourite", m_chatCommandFavourites);
@@ -501,6 +529,16 @@ void GameConfig::DecryptCredentials(wchar_t* outUser, wchar_t* outPass, size_t u
     }
 }
 
+void GameConfig::EnsureConfigDirectory() const
+{
+    const std::filesystem::path parent = m_configPath.parent_path();
+    if (!parent.empty())
+    {
+        std::error_code ignored;
+        std::filesystem::create_directories(parent, ignored);
+    }
+}
+
 // Helper functions using Windows INI API
 int GameConfig::ReadInt(const wchar_t* section, const wchar_t* key, int defaultValue) const
 {
@@ -509,6 +547,7 @@ int GameConfig::ReadInt(const wchar_t* section, const wchar_t* key, int defaultV
 
 void GameConfig::WriteInt(const wchar_t* section, const wchar_t* key, int value)
 {
+    EnsureConfigDirectory();
     wchar_t buffer[32];
     swprintf_s(buffer, L"%d", value);
 
@@ -522,6 +561,7 @@ bool GameConfig::ReadBool(const wchar_t* section, const wchar_t* key, bool defau
 
 void GameConfig::WriteBool(const wchar_t* section, const wchar_t* key, bool value)
 {
+    EnsureConfigDirectory();
     WritePrivateProfileStringW(section, key, value ? L"1" : L"0", m_configPath.wstring().c_str());
 }
 
@@ -541,6 +581,7 @@ std::wstring GameConfig::ReadString(const wchar_t* section, const wchar_t* key, 
 
 void GameConfig::WriteString(const wchar_t* section, const wchar_t* key, const std::wstring& value)
 {
+    EnsureConfigDirectory();
     WritePrivateProfileStringW(section, key, value.c_str(), m_configPath.wstring().c_str());
 }
 
@@ -564,6 +605,31 @@ std::wstring GameConfig::DecryptSetting(const std::wstring& hexInput)
     std::vector<BYTE> encryptedData = HexToBinary(hexInput);
     if (encryptedData.empty()) return L"";
 
+#ifdef _WIN32
+    // Prefer Win32 DPAPI (CurrentUser scope) for newly saved blobs.
+    if (encryptedData.size() <= static_cast<std::size_t>(std::numeric_limits<DWORD>::max()))
+    {
+        DATA_BLOB dataIn = { static_cast<DWORD>(encryptedData.size()), encryptedData.data() };
+        DATA_BLOB dataOut = {};
+        if (CryptUnprotectData(&dataIn, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &dataOut))
+        {
+            std::wstring result;
+            if (dataOut.pbData != nullptr && dataOut.cbData >= sizeof(wchar_t))
+            {
+                result.assign(reinterpret_cast<const wchar_t*>(dataOut.pbData), dataOut.cbData / sizeof(wchar_t));
+                if (!result.empty() && result.back() == L'\0') result.pop_back();
+            }
+            if (dataOut.pbData != nullptr)
+            {
+                SecureZeroMemory(dataOut.pbData, dataOut.cbData);
+                LocalFree(dataOut.pbData);
+            }
+            return result;
+        }
+    }
+#endif
+
+    // Legacy AES-256-GCM fallback so previously saved credentials remain readable.
     std::vector<std::uint8_t> decryptedData;
     if (mu_decrypt_blob(encryptedData.data(), encryptedData.size(), decryptedData))
     {
@@ -571,16 +637,18 @@ std::wstring GameConfig::DecryptSetting(const std::wstring& hexInput)
         if (!result.empty() && result.back() == L'\0') {
             result.pop_back();
         }
-        return result;
-    }
-
-    DATA_BLOB dataIn = { static_cast<DWORD>(encryptedData.size()), encryptedData.data() };
-    DATA_BLOB dataOut = {};
-    if (CryptUnprotectData(&dataIn, nullptr, nullptr, nullptr, nullptr, 0, &dataOut))
-    {
-        std::wstring result(reinterpret_cast<wchar_t*>(dataOut.pbData), dataOut.cbData / sizeof(wchar_t));
-        LocalFree(dataOut.pbData);
-        if (!result.empty() && result.back() == L'\0') result.pop_back();
+        if (!decryptedData.empty())
+        {
+#ifdef _WIN32
+            SecureZeroMemory(decryptedData.data(), decryptedData.size());
+#else
+            volatile std::uint8_t* wipe = decryptedData.data();
+            for (std::size_t i = 0; i < decryptedData.size(); ++i)
+            {
+                wipe[i] = 0;
+            }
+#endif
+        }
         return result;
     }
 
@@ -591,44 +659,85 @@ std::wstring GameConfig::EncryptSetting(const wchar_t* input)
 {
     if (!input || wcslen(input) == 0) return L"";
 
+#ifdef _WIN32
     const std::size_t inputSize = (wcslen(input) + 1) * sizeof(wchar_t);
-    std::vector<std::uint8_t> encryptedData;
-    if (mu_encrypt_blob(input, inputSize, encryptedData))
+    if (inputSize > static_cast<std::size_t>(std::numeric_limits<DWORD>::max())) return L"";
+
+    DATA_BLOB dataIn = {
+        static_cast<DWORD>(inputSize),
+        reinterpret_cast<BYTE*>(const_cast<wchar_t*>(input))
+    };
+    DATA_BLOB dataOut = {};
+    // CurrentUser scope (no CRYPTPROTECT_LOCAL_MACHINE) and never prompt UI.
+    if (!CryptProtectData(&dataIn, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &dataOut))
     {
-        return BinaryToHex(encryptedData.data(), static_cast<DWORD>(encryptedData.size()));
+        return L"";
     }
+
+    std::wstring hex;
+    if (dataOut.pbData != nullptr && dataOut.cbData > 0)
+    {
+        hex = BinaryToHex(dataOut.pbData, dataOut.cbData);
+    }
+    if (dataOut.pbData != nullptr)
+    {
+        LocalFree(dataOut.pbData);
+    }
+    return hex;
+#else
+    // Never fall back to machine-derived obfuscation on macOS/Linux without Keychain/libsecret.
     return L"";
+#endif
 }
 
 void GameConfig::EncryptAndSaveCredentials(const wchar_t* user, const wchar_t* pass)
 {
-    std::wstring encUser = EncryptSetting(user);
-    if (encUser.empty())
+#ifndef _WIN32
+    // Do not persist username or password in client.ini without Keychain/libsecret.
+    (void)user;
+    (void)pass;
+    m_savePassword = false;
+    m_encryptedUsername.clear();
+    m_encryptedPassword.clear();
+    Save();
+    return;
+#else
+    if (!user || wcslen(user) == 0)
     {
         // No username to remember; leave any prior credentials untouched.
         return;
     }
 
-    SetEncryptedUsername(encUser);
+    const std::wstring encUser = EncryptSetting(user);
+    if (encUser.empty())
+    {
+        g_ErrorReport.Write(L"Failed to encrypt saved credentials.\r\n");
+        return;
+    }
 
-    // The password is persisted only with explicit consent. Without it, clear
-    // any previously stored password so it never lingers in config.ini.
+    std::wstring encPass;
     if (m_savePassword)
     {
-        std::wstring encryptedPassword = EncryptSetting(pass);
-        if (encryptedPassword.empty())
+        if (!pass || wcslen(pass) == 0)
         {
             g_ErrorReport.Write(L"Failed to encrypt saved credentials.\r\n");
             return;
         }
-        SetEncryptedPassword(encryptedPassword);
-    }
-    else
-    {
-        SetEncryptedPassword(L"");
+
+        encPass = EncryptSetting(pass);
+        if (encPass.empty())
+        {
+            g_ErrorReport.Write(L"Failed to encrypt saved credentials.\r\n");
+            return;
+        }
     }
 
+    // Mutate and persist only after every required DPAPI encryption succeeds so
+    // failures fail closed without writing partial or mismatched credentials.
+    SetEncryptedUsername(encUser);
+    SetEncryptedPassword(m_savePassword ? encPass : L"");
     Save(); // Actually write to the .ini file
+#endif
 }
 
 void GameConfig::SetUseS6PlayerModels(bool useOriginal)

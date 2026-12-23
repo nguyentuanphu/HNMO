@@ -89,7 +89,7 @@ readinessProbe:
   failureThreshold: 3
 {{- end -}}
 
-{{/* The app token is shared only with game servers and their Dapr sidecars. */}}
+{{/* The app token is shared with HNMO Dapr services and their Dapr sidecars. */}}
 {{- define "hnmo.gameServerAppTokenSecret" -}}
 {{- default (printf "%s-game-administration" (include "hnmo.fullname" .)) .Values.gameServer.appTokenSecret -}}
 {{- end -}}

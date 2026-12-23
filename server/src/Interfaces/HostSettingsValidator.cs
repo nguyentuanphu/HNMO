@@ -15,6 +15,37 @@ using System.Linq;
 /// </summary>
 public static class HostSettingsValidator
 {
+    private static readonly System.Threading.AsyncLocal<bool?> VietnameseOverride = new();
+
+    /// <summary>
+    /// Validates the given <see cref="HostSettings"/> with the messages in an explicit language (the host window asks for
+    /// English and Vietnamese; the launcher process runs with invariant globalization, so its UI culture is never "vi").
+    /// </summary>
+    /// <param name="settings">The settings to validate.</param>
+    /// <param name="checkPortAvailability">Whether to probe TCP port availability for changed ports.</param>
+    /// <param name="currentlyBoundPorts">Ports already bound by the running instance (skipped in availability checks).</param>
+    /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    /// <param name="vietnamese"><c>true</c> for Vietnamese messages, <c>false</c> for English.</param>
+    /// <returns>A list of validation error messages; empty when valid.</returns>
+    public static IReadOnlyList<string> Validate(
+        HostSettings settings,
+        bool checkPortAvailability,
+        IReadOnlySet<int>? currentlyBoundPorts,
+        bool isHubLinked,
+        bool vietnamese)
+    {
+        var before = VietnameseOverride.Value;
+        VietnameseOverride.Value = vietnamese;
+        try
+        {
+            return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked);
+        }
+        finally
+        {
+            VietnameseOverride.Value = before;
+        }
+    }
+
     /// <summary>
     /// Validates the given <see cref="HostSettings"/> instance.
     /// </summary>
@@ -165,7 +196,107 @@ public static class HostSettingsValidator
             errors.Add(T("AdminGoogleClientId must be at most 256 characters with no spaces or control characters.", $"{Vi(nameof(HostSettings.AdminGoogleClientId))} tối đa 256 ký tự, không có khoảng trắng hoặc ký tự điều khiển."));
         }
 
+        if (settings.Brand is not null)
+        {
+            errors.AddRange(ValidateBrand(settings.Brand, requireName: false));
+        }
+
         ValidateRealmCombination(settings, errors, isHubLinked);
+
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates <see cref="HostBrandSettings"/> rules (name characters/length, hex colors, HTTPS links, and safe logo fields).
+    /// </summary>
+    /// <param name="brand">The brand settings to validate.</param>
+    /// <param name="requireName">Whether an empty server name should fail validation.</param>
+    /// <param name="vi">Optional explicit language override (<c>true</c> for Vietnamese); defaults to <see cref="CultureInfo.CurrentUICulture"/>.</param>
+    /// <returns>Validation error messages in the selected language, or empty when valid.</returns>
+    public static IReadOnlyList<string> ValidateBrand(HostBrandSettings? brand, bool requireName = true, bool? vi = null)
+    {
+        var isVi = vi ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        static string Pick(bool vietnamese, string enMsg, string viMsg) => vietnamese ? viMsg : enMsg;
+
+        var errors = new List<string>();
+        if (brand is null)
+        {
+            if (requireName)
+            {
+                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên máy chủ là bắt buộc (1–60 ký tự)."));
+            }
+
+            return errors;
+        }
+
+        var name = brand.Name?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+        {
+            if (requireName)
+            {
+                errors.Add(Pick(isVi, "Server name is required (1–60 characters).", "Tên máy chủ là bắt buộc (1–60 ký tự)."));
+            }
+        }
+        else
+        {
+            if (name.Length > HostBrandSettings.MaxNameLength)
+            {
+                errors.Add(Pick(
+                    isVi,
+                    $"Server name cannot exceed {HostBrandSettings.MaxNameLength} characters.",
+                    $"Tên máy chủ không được dài quá {HostBrandSettings.MaxNameLength} ký tự."));
+            }
+
+            if (name.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '<' || c == '>' || c == '\\'))
+            {
+                errors.Add(Pick(
+                    isVi,
+                    "Server name cannot contain control/hidden characters, '<', '>', or '\\'.",
+                    "Tên máy chủ không được chứa ký tự điều khiển/ẩn, '<', '>' hoặc '\\'."));
+            }
+            else if (!name.Any(char.IsLetterOrDigit))
+            {
+                errors.Add(Pick(
+                    isVi,
+                    "Server name must contain at least one letter or digit.",
+                    "Tên máy chủ phải có ít nhất một chữ cái hoặc chữ số."));
+            }
+        }
+
+        var desc = brand.ShortDescription?.Trim() ?? string.Empty;
+        if (desc.Length > HostBrandSettings.MaxDescriptionLength)
+        {
+            errors.Add(Pick(
+                isVi,
+                $"Short description cannot exceed {HostBrandSettings.MaxDescriptionLength} characters.",
+                $"Mô tả ngắn không được dài quá {HostBrandSettings.MaxDescriptionLength} ký tự."));
+        }
+        else if (desc.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '<' || c == '>'))
+        {
+            errors.Add(Pick(
+                isVi,
+                "Short description cannot contain HTML brackets ('<' / '>') or control/hidden characters.",
+                "Mô tả ngắn không được chứa dấu ngoặc HTML ('<' / '>') hoặc ký tự điều khiển/ẩn."));
+        }
+
+        ValidateHexColor(brand.AccentColor, "Accent color", "Màu nhấn", isVi, errors);
+        ValidateHexColor(brand.BackgroundColor, "Background color", "Màu nền", isVi, errors);
+        ValidateHexColor(brand.PanelColor, "Panel color", "Màu khung", isVi, errors);
+        ValidateHexColor(brand.TextColor, "Text color", "Màu chữ", isVi, errors);
+
+        ValidateHttpsLink(brand.WebsiteLink, "Website link", "Liên kết website", isVi, errors);
+        ValidateHttpsLink(brand.DiscordLink, "Discord link", "Liên kết Discord", isVi, errors);
+        ValidateHttpsLink(brand.ZaloLink, "Zalo link", "Liên kết Zalo", isVi, errors);
+        ValidateHttpsLink(brand.FacebookLink, "Facebook link", "Liên kết Facebook", isVi, errors);
+
+        var logoFile = brand.LogoFileName?.Trim() ?? string.Empty;
+        if (logoFile.Length > 0 && !HostBrandLogoProcessor.IsAllowedStoredFileName(logoFile))
+        {
+            errors.Add(Pick(
+                isVi,
+                "Logo file name is invalid.",
+                "Tên tệp logo không hợp lệ."));
+        }
 
         return errors;
     }
@@ -208,18 +339,18 @@ public static class HostSettingsValidator
                     : "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
         }
 
-        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
         {
             issues.Add(new RealmCombinationError(
                 "arenaRequiresBoth",
-                "Arena requires both Season 6.3 and Season 9 to be enabled.",
-                "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."));
+                "Arena needs one other season on: Season 6.3, Season 9 or Classic.",
+                "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
         }
 
         return issues;
     }
 
-    /// <summary>Validates structural season/realm requirements (at least 1 playable season; Arena requires both S6.3 and S9).</summary>
+    /// <summary>Validates structural season/realm requirements (at least 1 playable season; Arena needs one other season: S6.3, S9, or Classic).</summary>
     /// <param name="settings">Host settings to evaluate.</param>
     /// <returns>Structural validation failures, or empty when valid.</returns>
     public static IReadOnlyList<RealmCombinationError> ValidateStructuralRealmCombination(HostSettings settings)
@@ -437,7 +568,7 @@ public static class HostSettingsValidator
     /// <param name="vietnamese">The Vietnamese message.</param>
     /// <returns>The message in the UI language.</returns>
     private static string T(string english, string vietnamese) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vietnamese : english;
+        (VietnameseOverride.Value ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)) ? vietnamese : english;
 
     private static void ValidatePort(int port, string name, List<string> errors)
     {
@@ -470,6 +601,42 @@ public static class HostSettingsValidator
         catch (System.Net.Sockets.SocketException)
         {
             return false;
+        }
+    }
+
+    private static void ValidateHexColor(string? value, string labelEn, string labelVi, bool isVi, List<string> errors)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        if (trimmed.Length != 7 || trimmed[0] != '#' || !trimmed.Skip(1).All(Uri.IsHexDigit))
+        {
+            errors.Add(isVi
+                ? $"{labelVi} phải là mã màu hex dạng #RRGGBB."
+                : $"{labelEn} must be a 6-digit hex color like #RRGGBB.");
+        }
+    }
+
+    private static void ValidateHttpsLink(string? value, string labelEn, string labelVi, bool isVi, List<string> errors)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+        {
+            return;
+        }
+
+        if (trimmed.Length > HostBrandSettings.MaxLinkLength
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c == '\\' || c == '<' || c == '>' || c == '"' || c == '\'')
+            || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            errors.Add(isVi
+                ? $"{labelVi} phải là liên kết HTTPS bắt đầu bằng https:// và tối đa {HostBrandSettings.MaxLinkLength} ký tự."
+                : $"{labelEn} must be an HTTPS address starting with https:// (max {HostBrandSettings.MaxLinkLength} characters).");
         }
     }
 }

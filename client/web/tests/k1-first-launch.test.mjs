@@ -2,38 +2,203 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const controlHtmlPath = path.resolve(__dirname, '../public/control.html');
-const controlScriptPath = path.resolve(__dirname, '../public/js/controlPage.js');
+const createHostPath = path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Pages/CreateHostAccount.razor');
+const createHostScriptPath = path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Scripts/createHostAccount.ts');
+const createHostJsPath = path.resolve(__dirname, '../../../server/src/Web/AdminPanel/wwwroot/js/createHostAccount.js');
 
-test('K1: control.html hides every Control section by default until setup is done', () => {
-  const html = fs.readFileSync(controlHtmlPath, 'utf8');
-  const script = fs.readFileSync(controlScriptPath, 'utf8');
+test('A4: AdminPanel create-host-account hides the form behind host verification and DB readiness', () => {
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../public/control.html')), false);
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../src/controlPage.ts')), false);
 
-  const sections = [...html.matchAll(/<section[^>]*>/g)].map(([tag]) => tag);
-  assert.ok(sections.length >= 9, `Expected >= 9 sections in control.html, found ${sections.length}`);
-  for (const tag of sections) {
-    if (/id="firstRunProgressCard"/.test(tag)) {
-      assert.match(tag, /style="[^"]*display:\s*block/i);
-      continue;
-    }
+  const razor = fs.readFileSync(createHostPath, 'utf8');
+  const script = fs.readFileSync(createHostScriptPath, 'utf8');
 
-    assert.ok(
-      /style="[^"]*display:\s*none/i.test(tag),
-      `Every section other than #firstRunProgressCard must default to display:none on first run: ${tag}`,
-    );
+  assert.match(razor, /id="haGoogleBtn"[^>]*disabled/);
+  assert.match(razor, /action="\/auth\/google\/first-host\/start"/);
+  assert.match(razor, /id="haOfflineSection"[^>]*d-none/);
+  assert.match(razor, /id="haForm"/);
+  assert.match(razor, /id="haSubmit"[^>]*disabled/);
+  assert.match(razor, /id="haRefusedBox"[^>]*class="[^"]*d-none/);
+  assert.match(razor, /id="haWaitBox"/);
+  assert.match(razor, /id="haDisclaimerBox"/);
+  assert.match(razor, /id="haDisclaimerCheck"/);
+  assert.match(razor, /id="haOfflineDisclaimerCheck"/);
+  assert.match(script, /\/api\/host-setup\/browser-status/);
+  assert.match(script, /\/api\/host-setup\/browser-first-account/);
+  assert.match(script, /\/auth\/google\/first-host\/start/);
+  assert.match(script, /X-HNMO-Host-Request/);
+  assert.match(script, /\/finish-setup/);
+});
+
+test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked submit prompts inline EN/VI and focuses, and VI switches PageHelp', async () => {
+  const makeClassList = (initial = []) => {
+    const set = new Set(initial);
+    return {
+      contains: (c) => set.has(c),
+      toggle: (c, force) => {
+        if (force === undefined) {
+          if (set.has(c)) { set.delete(c); return false; }
+          set.add(c); return true;
+        }
+        if (force) set.add(c); else set.delete(c);
+        return force;
+      },
+      toString: () => [...set].join(' '),
+    };
+  };
+
+  const makeEl = (id, initialClasses = []) => {
+    const listeners = new Map();
+    const attrs = new Map();
+    const el = {
+      id,
+      checked: false,
+      disabled: false,
+      value: '',
+      textContent: '',
+      dataset: {},
+      focused: false,
+      scrolled: false,
+      classList: makeClassList(initialClasses),
+      get className() { return el.classList.toString(); },
+      set className(val) { el.classList = makeClassList(String(val).split(/\s+/).filter(Boolean)); },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      addEventListener: (ev, fn) => {
+        const list = listeners.get(ev) ?? [];
+        list.push(fn);
+        listeners.set(ev, list);
+      },
+      dispatch: (ev) => {
+        const event = { preventDefault() {} };
+        for (const fn of listeners.get(ev) ?? []) fn(event);
+      },
+      focus: () => { el.focused = true; },
+      scrollIntoView: () => { el.scrolled = true; },
+      querySelector: () => null,
+    };
+    return el;
+  };
+
+  const pageHelpSummary = makeEl('ph-summary');
+  const pageHelpLabel = makeEl('ph-label');
+  const pageHelpLine = makeEl('ph-line');
+  const pageHelpText = makeEl('ph-text');
+  const pageHelp = makeEl('page-help');
+  pageHelp.querySelector = (sel) => {
+    if (sel === '.page-help__summary') return pageHelpSummary;
+    if (sel === '.page-help__label') return pageHelpLabel;
+    if (sel === '.page-help__line') return pageHelpLine;
+    if (sel === '.page-help__text') return pageHelpText;
+    return null;
+  };
+
+  const els = {
+    hostAccountCard: makeEl('hostAccountCard'),
+    haStatusMsg: makeEl('haStatusMsg', ['d-none']),
+    haRefusedBox: makeEl('haRefusedBox', ['d-none']),
+    haWaitBox: makeEl('haWaitBox'),
+    haGoogleSection: makeEl('haGoogleSection'),
+    haOfflineSection: makeEl('haOfflineSection', ['d-none']),
+    haOfflineToggle: makeEl('haOfflineToggle'),
+    haDisclaimerCheck: makeEl('haDisclaimerCheck'),
+    haOfflineDisclaimerCheck: makeEl('haOfflineDisclaimerCheck'),
+    haGoogleForm: makeEl('haGoogleForm'),
+    haGoogleBtn: makeEl('haGoogleBtn'),
+    haForm: makeEl('haForm'),
+    haSubmit: makeEl('haSubmit'),
+    'page-help': pageHelp,
+  };
+  els.haGoogleBtn.disabled = true;
+  els.haSubmit.disabled = true;
+
+  const prevGlobals = {
+    document: globalThis.document,
+    window: globalThis.window,
+    location: globalThis.location,
+    localStorage: globalThis.localStorage,
+    fetch: globalThis.fetch,
+  };
+
+  try {
+    const store = new Map();
+    globalThis.document = {
+      documentElement: { lang: 'en' },
+      title: '',
+      getElementById: (id) => els[id] ?? null,
+      querySelectorAll: () => [],
+    };
+    globalThis.window = {
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+    };
+    globalThis.location = {
+      search: '',
+      origin: 'http://127.0.0.1:8095',
+      replace: () => {},
+      assign: () => {},
+    };
+    globalThis.localStorage = {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, v),
+    };
+    globalThis.fetch = async (url) => {
+      assert.equal(url, '/api/host-setup/browser-status');
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ databaseReady: true, needsFirstAccount: true, hostAccountReady: false }),
+      };
+    };
+
+    const mod = await import(`${pathToFileURL(createHostJsPath).href}?t=${Date.now()}`);
+    mod.initCreateHostAccount();
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Buttons become clickable even while both accept checkboxes are unchecked.
+    assert.equal(els.haGoogleBtn.disabled, false);
+    assert.equal(els.haSubmit.disabled, false);
+
+    // EN Google click while unchecked -> inline red prompt, focused, scrolled.
+    els.haGoogleForm.dispatch('submit');
+    assert.equal(els.haStatusMsg.textContent, "Tick 'I have read and accept this' first");
+    assert.equal(els.haDisclaimerCheck.focused, true);
+    assert.equal(els.haDisclaimerCheck.scrolled, true);
+
+    // The shared switch reloads the page in Vietnamese -> an old choice of the browser doesn't override it.
+    store.set('hnmo_lang', 'en');
+    globalThis.document.documentElement.lang = 'vi';
+    const viMod = await import(`${pathToFileURL(createHostJsPath).href}?t=vi${Date.now()}`);
+    viMod.initCreateHostAccount();
+    await new Promise((r) => setTimeout(r, 20));
+    els.haGoogleForm.dispatch('submit');
+    assert.equal(els.haStatusMsg.textContent, "Hãy tích ô 'Tôi đã đọc và đồng ý' trước");
+    assert.equal(pageHelpLabel.textContent, 'Trợ giúp');
+    assert.match(pageHelpText.textContent, /Tạo tài khoản quản trị viên đầu tiên/);
+
+    // VI Offline submit while unchecked -> inline red prompt, focused, scrolled.
+    els.haForm.dispatch('submit');
+    assert.equal(els.haStatusMsg.textContent, "Hãy tích ô 'Tôi đã đọc và đồng ý' trước");
+    assert.equal(els.haOfflineDisclaimerCheck.focused, true);
+    assert.equal(els.haOfflineDisclaimerCheck.scrolled, true);
+
+    // Syncing either checkbox updates the other and clears the inline warning.
+    els.haOfflineDisclaimerCheck.checked = true;
+    els.haOfflineDisclaimerCheck.dispatch('change');
+    assert.equal(els.haDisclaimerCheck.checked, true);
+    assert.equal(els.haStatusMsg.classList.contains('d-none'), true);
+
+    els.haDisclaimerCheck.checked = false;
+    els.haDisclaimerCheck.dispatch('change');
+    assert.equal(els.haOfflineDisclaimerCheck.checked, false);
+  } finally {
+    globalThis.document = prevGlobals.document;
+    globalThis.window = prevGlobals.window;
+    globalThis.location = prevGlobals.location;
+    globalThis.localStorage = prevGlobals.localStorage;
+    globalThis.fetch = prevGlobals.fetch;
   }
-
-  assert.match(html, /<script type="module" src="\/js\/controlPage\.js"><\/script>/);
-  assert.match(html, /id="clientUpdateCard"[^>]*control-main-card|control-main-card[^>]*id="clientUpdateCard"/);
-  assert.match(html, /<section id="firstRunProgressCard" class="card" style="display:block">/);
-  assert.match(html, /<section id="hostAccountCard" class="card" style="display:none">/);
-  assert.match(html, /id="haDisclaimerBox"/);
-  assert.match(script, /firstRunStarting:\s*\[\s*'Starting HNMO… \{percent\}%'\s*,\s*'Đang khởi động HNMO… \{percent\}%'/);
-  assert.match(script, /if \(needsSetup && \(!d\.adminReachable \|\| !d\.databaseReady\)\)/);
-  // Setup counts as done once the host account exists, also when only host-account-ready.json says so (admin panel down).
-  assert.match(script, /const setupDone = Boolean\(d\.setupComplete \|\| d\.hostAccountReady \|\| \(d\.adminReachable && d\.databaseReady && !d\.needsFirstAccount\)\)/);
-  assert.match(script, /setControlMainVisible\(false\)/);
 });

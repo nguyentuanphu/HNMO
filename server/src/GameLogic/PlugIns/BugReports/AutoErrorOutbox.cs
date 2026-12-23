@@ -15,7 +15,7 @@ using HNMO.Interfaces;
 public static class AutoErrorOutbox
 {
     private static readonly object Gate = new();
-    private static readonly string[] Seasons = [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena];
+    private static readonly string[] Seasons = HnmoSeasonInstance.AllSeasons.Select(s => s.Key).ToArray();
 
     /// <summary>An approved report and its source season.</summary>
     /// <param name="Id">The approval key.</param>

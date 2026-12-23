@@ -54,6 +54,7 @@ extern bool SelectFlag;
 #include "UI/Tooltip/LegacyTextListTooltip.h"
 #include "UI/Inventory/ItemOptionTooltipModel.h"
 #include "Core/Utilities/StringUtils.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Event.h>
 #include <cmath>
@@ -931,21 +932,35 @@ void CMyInventory::SyncRmlModel()
     syncWide(&MyInventoryRmlModel::setOptionLabel, "set_option_label", setOptionLabelBuf);
     syncBool(&MyInventoryRmlModel::setOptionActive, "set_option_active", g_csItemOption.IsAncientSetEquipped());
 
-    wchar_t socketOptionLabelBuf[128];
-    mu_swprintf(socketOptionLabelBuf, L"[%ls]", I18N::Game::SocketOption);
+    const bool socketsEnabled = GameLogic::SeasonNine::ClientState().SocketsEnabled();
+    wchar_t socketOptionLabelBuf[128] = {0};
+    if (socketsEnabled)
+    {
+        mu_swprintf(socketOptionLabelBuf, L"[%ls]", I18N::Game::SocketOption);
+    }
     syncWide(&MyInventoryRmlModel::socketOptionLabel, "socket_option_label", socketOptionLabelBuf);
-    syncBool(&MyInventoryRmlModel::socketOptionActive, "socket_option_active", g_SocketItemMgr.IsSocketSetOptionEnabled());
+    syncBool(&MyInventoryRmlModel::socketOptionActive, "socket_option_active",
+             socketsEnabled && g_SocketItemMgr.IsSocketSetOptionEnabled());
+    if (Rml::Element* socketHit = m_RmlView.Document()->GetElementById("socket_option_label"))
+    {
+        if (socketsEnabled)
+            socketHit->RemoveProperty("display");
+        else
+            socketHit->SetProperty("display", "none");
+    }
 
     // Shared tooltip -- only one of setOptionHovered/socketOptionHovered is ever true at a time.
     // BuildXxxTooltipModel() reuses the same content resolution as the old native-drawing code,
     // minus the drawing; the destination is now UI::RmlBridge::Tooltip's own shared document, not
     // a per-window RML block, consolidated onto it the same way the item/skill tooltips were.
     auto& model = m_RmlView.GetModel();
+    if (!socketsEnabled)
+        model.socketOptionHovered = false;
     bool tooltipBuilt = false;
     UI::Inventory::Tooltip::Model tooltipModel;
     if (model.setOptionHovered)
         tooltipBuilt = g_csItemOption.BuildSetOptionTooltipModel(tooltipModel);
-    else if (model.socketOptionHovered)
+    else if (socketsEnabled && model.socketOptionHovered)
         tooltipBuilt = g_SocketItemMgr.BuildSocketOptionTooltipModel(tooltipModel);
 
     if (tooltipBuilt)

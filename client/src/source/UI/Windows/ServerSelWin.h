@@ -68,7 +68,7 @@ public:
     void SetLauncherInfoHooksForTesting(GameLogic::SeasonNine::HttpGetFn fetcher,
                                         std::function<void(std::string_view)> onHostTitle);
 
-    /// Handles a realm tab click ("s6", "s9", "arena") from RmlUi.
+    /// Handles a realm tab click ("s6", "s9", "arena", "classic") from RmlUi.
     void RmlClickSelectRealm(const Rml::String& realmKey);
     /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
     bool SwitchRealmByKey(std::string_view realmKey);
@@ -89,6 +89,7 @@ public:
 
 private:
     void SelectGroup(int nBtnPos);
+    void SyncHostWorldNamesFromCache();
     void SyncRmlModel();
 
     // Shared by RmlClickSelectServer() and SelectServer(). Returns false (and
@@ -237,6 +238,8 @@ private:
     // Deferred theme switch applied in Update() outside RmlUi event dispatch.
     std::string m_pendingThemeName;
     uint64_t m_pendingThemeGeneration = 0;
+    // The realm session for which a start on Season 9 has already tried to load the season's interface.
+    uint64_t m_seasonNineThemeTriedGeneration = UINT64_MAX;
 
     struct LauncherInfoFetchState;
     struct LauncherInfoWorker
@@ -264,7 +267,7 @@ private:
     // Fixed, author-chosen footprint used only for UpdateMouseEvent()'s own-rect check
     // (self-centered the same way SceneUICoordinator.cpp centers every other window); covers
     // #panel's real max footprint (both columns plus the pvp notice/description text) with slack.
-    static constexpr int kPanelWidth = 420;
+    static constexpr int kPanelWidth = 470;
     static constexpr int kPanelHeight = 460;
 };
 

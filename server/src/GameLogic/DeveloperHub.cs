@@ -40,6 +40,12 @@ public static partial class DeveloperHub
     /// <summary>The days more players than allowed may play once the limit was first passed (owner, 2026-11-20).</summary>
     public const int GraceDays = 7;
 
+    /// <summary>
+    /// The days the hub may stay unreachable (or switched off) before hub-dependent paid features fall back
+    /// to the free limits (owner H1, 2026-12-20: 14 days). Free features are never affected.
+    /// </summary>
+    public const int HubOfflineGraceDays = 14;
+
     /// <summary>The hub's error when the automatic error credential doesn't match this computer.</summary>
     private const string AutomaticCredentialRefused = "automatic report credential";
 
@@ -48,10 +54,13 @@ public static partial class DeveloperHub
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly Lock StateLock = new();
     private static readonly Dictionary<string, (IReadOnlyList<string> GlobalDisable, IReadOnlyList<string> DisabledFeatures)> LastVerifiedKillsByStore = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, PersistedPolicySnapshot> LastVerifiedPoliciesByStore = new(StringComparer.OrdinalIgnoreCase);
     private static int _peakPlayers;
     private static int _errors;
     private static DeveloperHubState? _memoryState;
     private static byte[]? _testFeaturePolicyPublicKeyPem;
+    private static long _policyCacheEpoch;
+    private static CachedFeaturePolicyEvaluation? _cachedFeaturePolicy;
 
     /// <summary>Occurs outside internal state locks when a newly verified <c>featurePolicy</c> updates runtime feature gates or kill-switches.</summary>
     public static event EventHandler<HNMO.Integrity.EffectiveFeaturePolicyState>? FeaturePolicyChanged;
@@ -73,6 +82,12 @@ public static partial class DeveloperHub
 
     /// <summary>Gets or sets the file check's result: ok, modified, unsigned or unknown.</summary>
     public static string Integrity { get; set; } = "unknown";
+
+    /// <summary>Gets or sets a value indicating whether credit-tagged integrity files were tampered with.</summary>
+    public static bool CreditTamperDetected { get; set; }
+
+    /// <summary>Gets or sets the comma-separated list of tampered credit-tagged files reported by the integrity check.</summary>
+    public static string CreditTamperFiles { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the file the hub's state is kept in (<c>save/developer-hub.json</c>); none: in memory only.</summary>
     public static string? StateFile { get; set; }
@@ -202,6 +217,9 @@ public static partial class DeveloperHub
             {
                 RememberVerifiedKillsLocked(file, state);
             }
+
+            Interlocked.Increment(ref _policyCacheEpoch);
+            _cachedFeaturePolicy = null;
         }
 
         if (policyUpdated)
@@ -213,21 +231,14 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
-    /// Whether one more player than allowed may come in now: the first time the limit is passed starts a week of grace
-    /// (remembered in the state), during which more may play; after it, not.
+    /// Over-limit grace is retired: always returns <see langword="false"/> so capacity limits apply immediately.
     /// </summary>
     /// <param name="nowUtc">The time.</param>
-    /// <returns><c>true</c>, during the grace week.</returns>
+    /// <returns>Always <see langword="false"/>.</returns>
     public static bool AllowOverLimit(DateTime nowUtc)
     {
-        var started = ReadState().GraceStartedUtc;
-        if (started is null)
-        {
-            ChangeState(s => s.GraceStartedUtc ??= nowUtc);
-            return true;
-        }
-
-        return nowUtc < started.Value.AddDays(GraceDays);
+        _ = nowUtc;
+        return false;
     }
 
     /// <summary>Ends the grace (a valid licence was applied).</summary>
@@ -240,38 +251,115 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
-    /// Gets a value indicating whether the hub has been unreachable without any response for at least <see cref="GraceDays"/>.
+    /// Gets a value indicating whether the HNMO developer's hub has been unreachable without any response
+    /// (or disabled via <c>HNMO_DEVELOPER_HUB=off</c>) for at least <see cref="HubOfflineGraceDays"/>.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
-    /// <returns><c>true</c> if unreachability has persisted past <see cref="GraceDays"/>.</returns>
+    /// <returns><c>true</c> if unreachability has persisted past <see cref="HubOfflineGraceDays"/>.</returns>
     public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
-        => ReadState().FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(GraceDays);
+    {
+        var state = ReadState();
+        if (Url.Length == 0)
+        {
+            // Treat "Hub off" identically to unreachable for Hub-dependent rules (does not affect free update checks).
+            if (state.FirstHubUnreachableUtc is null)
+            {
+                ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
+                return false;
+            }
+
+            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(HubOfflineGraceDays);
+        }
+
+        return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(HubOfflineGraceDays);
+    }
 
     /// <summary>
-    /// Gets a value indicating whether the HNMO developer's hub has the licence's folder limit switched on: its last
-    /// answer to the weekly report or an update check said <c>limits.enforce = true</c>, at most
-    /// <see cref="HNMO.Interfaces.HubFolderLimits.KeepDays"/> days ago, and the hub hasn't been unreachable for
-    /// <see cref="GraceDays"/> since. Anything else relaxes the limit: it never locks a folder wrongly.
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Uses the shared live-clock feature-policy cache.
+    /// Environment variables such as <c>HNMO_TEST_HOST</c> or <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt()
+        => EvaluateFolderLimit().DeveloperMachineExempt;
+
+    /// <summary>
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Environment variables such as <c>HNMO_TEST_HOST</c> or
+    /// <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt(DateTime nowUtc)
+        => EvaluateFolderLimit(nowUtc).DeveloperMachineExempt;
+
+    private static bool IsDeveloperMachineExempt(HNMO.Integrity.EffectiveFeaturePolicyState policy)
+        => policy.IsVerified && policy.DeveloperMachine == true && policy.FolderLimitEnforced == false;
+
+    /// <summary>
+    /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
+    /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
+    /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
+    /// Uses the shared live-clock feature-policy cache.
+    /// </summary>
+    /// <returns><c>true</c>, if the limit holds.</returns>
+    public static bool FolderLimitEnforced()
+        => EvaluateFolderLimit().FolderLimitEnforced;
+
+    /// <summary>
+    /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
+    /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
+    /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
     /// </summary>
     /// <param name="nowUtc">The time.</param>
     /// <returns><c>true</c>, if the limit holds.</returns>
     public static bool FolderLimitEnforced(DateTime nowUtc)
+        => EvaluateFolderLimit(nowUtc).FolderLimitEnforced;
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single live-clock policy evaluation.</summary>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit()
+        => EvaluateFolderLimitCore(DateTime.UtcNow, useLiveCache: true);
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single policy evaluation at <paramref name="nowUtc"/>.</summary>
+    /// <param name="nowUtc">The UTC timestamp to evaluate at.</param>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit(DateTime nowUtc)
+        => EvaluateFolderLimitCore(nowUtc, useLiveCache: false);
+
+    private static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimitCore(DateTime nowUtc, bool useLiveCache)
     {
-        var state = ReadState();
-        return HNMO.Interfaces.HubFolderLimits.IsActive(state.FolderLimits, nowUtc)
-            && !(state.FirstHubUnreachableUtc is { } unreachable && nowUtc >= unreachable.AddDays(GraceDays));
+        if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
+        {
+            return (true, false);
+        }
+
+        var policy = useLiveCache ? EvaluateFeaturePolicy() : EvaluateFeaturePolicy(nowUtc);
+        var exempt = IsDeveloperMachineExempt(policy);
+        var enforced = !exempt && !(policy.IsVerified && policy.FolderLimitEnforced == false);
+        return (enforced, exempt);
     }
 
-    /// <summary>Keeps the hub's folder limit switch from one of its answers (missing: off).</summary>
+    /// <summary>Keeps the hub's folder limit switch from a JSON object response (ignores empty or non-object bodies).</summary>
     /// <param name="answer">The answer.</param>
     /// <param name="nowUtc">The time.</param>
     /// <param name="trustedServerUtc">Optional Hub HTTP response <c>Date</c> timestamp.</param>
     internal static void RememberFolderLimits(JsonNode? answer, DateTime nowUtc, DateTimeOffset? trustedServerUtc = null)
     {
-        var enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer);
+        if (answer is not JsonObject)
+        {
+            return;
+        }
+
         ChangeState(s =>
         {
-            s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = enforce, ReceivedUtc = nowUtc };
+            s.FolderLimits = new HNMO.Interfaces.HubFolderLimits
+            {
+                Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer),
+                ReceivedUtc = nowUtc,
+            };
             ApplyFeaturePolicy(s, answer, nowUtc, trustedServerUtc);
         });
     }
@@ -310,6 +398,9 @@ public static partial class DeveloperHub
             state.FeaturePolicyReceivedUtc = acceptedReceivedIso;
             state.LastVerifiedGlobalDisable = acceptedClaims is not null ? [.. acceptedClaims.GlobalDisable] : [];
             state.LastVerifiedDisabledFeatures = acceptedClaims is not null ? [.. acceptedClaims.DisabledFeatures] : [];
+            state.LastVerifiedSeasonSwitches = acceptedClaims?.SeasonSwitches is { Count: > 0 } acceptedSwitches
+                ? [.. acceptedSwitches]
+                : [];
         }
 
         if (nextClockHighWaterIso is not null)
@@ -321,7 +412,9 @@ public static partial class DeveloperHub
         {
             lock (StateLock)
             {
-                RememberVerifiedKillsLocked(StateFile, state);
+                RememberVerifiedKillsLocked(StateFile, state, acceptedClaims?.SeasonSwitches ?? []);
+                Interlocked.Increment(ref _policyCacheEpoch);
+                _cachedFeaturePolicy = null;
             }
 
             if (acceptedClaims is not null)
@@ -337,7 +430,7 @@ public static partial class DeveloperHub
         }
     }
 
-    /// <summary>Returns whether a catalog/commercial feature is currently allowed by the persisted signed Hub policy (missing keeps free features enabled; expired keeps kill-switches; tamper fails closed).</summary>
+    /// <summary>Returns whether a catalog/commercial feature is currently allowed by the persisted signed Hub policy (all non-valid/missing/expired/tampered policies keep gates off while retaining verified kill-switches).</summary>
     /// <param name="featureId">Feature identifier (for example <c>scale-bots</c> or <c>payments-vip</c>).</param>
     /// <param name="nowUtc">Current UTC timestamp (optional, defaults to <see cref="DateTime.UtcNow"/>).</param>
     /// <param name="overridePublicKeyPem">Optional public key override for tests.</param>
@@ -351,16 +444,124 @@ public static partial class DeveloperHub
     /// <returns>Safe non-throwing runtime policy state.</returns>
     public static HNMO.Integrity.EffectiveFeaturePolicyState EvaluateFeaturePolicy(DateTime? nowUtc = null, byte[]? overridePublicKeyPem = null)
     {
+        var useSharedCache = nowUtc is null && overridePublicKeyPem is null;
+        var utc = DateTime.SpecifyKind(nowUtc ?? DateTime.UtcNow, DateTimeKind.Utc);
+        var utcOffset = new DateTimeOffset(utc, TimeSpan.Zero);
+        var overridePem = overridePublicKeyPem ?? Volatile.Read(ref _testFeaturePolicyPublicKeyPem);
+
         DeveloperHubState state;
-        bool isCorrupt;
+        bool isCorrupt = false;
         (IReadOnlyList<string> GlobalDisable, IReadOnlyList<string> DisabledFeatures) cachedKills;
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? cachedSeasonSwitches = null;
+        string? file;
+        string machineId;
+        string legacyMachineId;
+        long epochBefore;
+        bool fileExists = false;
+        byte[]? fileBytes = null;
+        bool fileReadSucceeded = false;
+
         lock (StateLock)
         {
-            _ = TryReadState(out state, out isCorrupt);
-            LastVerifiedKillsByStore.TryGetValue(StateKeyOf(StateFile), out cachedKills);
+            file = StateFile;
+            machineId = MachineId;
+            legacyMachineId = LegacyMachineId;
+            epochBefore = Volatile.Read(ref _policyCacheEpoch);
+
+            if (file is null)
+            {
+                if (useSharedCache
+                    && _cachedFeaturePolicy is { StateFile: null } cached
+                    && cached.Epoch == epochBefore
+                    && utcOffset <= cached.ValidUntilUtc
+                    && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                    && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                    && ReferenceEquals(cached.TestKeyPem, overridePem))
+                {
+                    return cached.State;
+                }
+
+                state = _memoryState ??= new DeveloperHubState();
+            }
+            else
+            {
+                try
+                {
+                    fileExists = File.Exists(file);
+                    if (fileExists)
+                    {
+                        fileBytes = File.ReadAllBytes(file);
+                    }
+
+                    fileReadSucceeded = true;
+                    if (useSharedCache
+                        && _cachedFeaturePolicy is { } cached
+                        && cached.Epoch == epochBefore
+                        && utcOffset <= cached.ValidUntilUtc
+                        && string.Equals(cached.StateFile, file, StringComparison.Ordinal)
+                        && cached.FileExists == fileExists
+                        && (!fileExists || (cached.FileBytes is not null && fileBytes.AsSpan().SequenceEqual(cached.FileBytes)))
+                        && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                        && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                        && ReferenceEquals(cached.TestKeyPem, overridePem))
+                    {
+                        return cached.State;
+                    }
+
+                    if (!fileExists)
+                    {
+                        var key = StateKeyOf(file);
+                        LastVerifiedKillsByStore.Remove(key);
+                        LastVerifiedPoliciesByStore.Remove(key);
+                        state = new DeveloperHubState();
+                    }
+                    else
+                    {
+                        try
+                        {
+                            ReadOnlySpan<byte> utf8 = fileBytes;
+                            if (utf8.StartsWith("\xEF\xBB\xBF"u8))
+                            {
+                                utf8 = utf8[3..];
+                            }
+
+                            state = JsonSerializer.Deserialize<DeveloperHubState>(utf8) ?? new DeveloperHubState();
+                        }
+                        catch (JsonException)
+                        {
+                            isCorrupt = true;
+                            state = new DeveloperHubState();
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    fileReadSucceeded = false;
+                    if (useSharedCache
+                        && _cachedFeaturePolicy is { } cached
+                        && cached.Epoch == epochBefore
+                        && utcOffset <= cached.ValidUntilUtc
+                        && string.Equals(cached.StateFile, file, StringComparison.Ordinal)
+                        && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                        && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                        && ReferenceEquals(cached.TestKeyPem, overridePem))
+                    {
+                        return cached.State;
+                    }
+
+                    state = LastVerifiedPoliciesByStore.TryGetValue(StateKeyOf(file), out var snapshot)
+                        ? snapshot.ToState()
+                        : new DeveloperHubState();
+                }
+            }
+
+            LastVerifiedKillsByStore.TryGetValue(StateKeyOf(file), out cachedKills);
+            if (LastVerifiedPoliciesByStore.TryGetValue(StateKeyOf(file), out var priorPolicy))
+            {
+                cachedSeasonSwitches = priorPolicy.LastVerifiedSeasonSwitches;
+            }
         }
 
-        var utc = DateTime.SpecifyKind(nowUtc ?? DateTime.UtcNow, DateTimeKind.Utc);
         var clockHw = DateTimeOffset.TryParse(
             state.FeaturePolicyClockHighWaterUtc,
             System.Globalization.CultureInfo.InvariantCulture,
@@ -370,23 +571,69 @@ public static partial class DeveloperHub
             : (DateTimeOffset?)null;
         var mergedGlobal = MergeFeatureLists(state.LastVerifiedGlobalDisable, cachedKills.GlobalDisable);
         var mergedDisabled = MergeFeatureLists(state.LastVerifiedDisabledFeatures, cachedKills.DisabledFeatures);
+        var mergedSeasonSwitches = MergeSeasonSwitches(cachedSeasonSwitches, state.LastVerifiedSeasonSwitches);
         var effective = HNMO.Integrity.SignedFeaturePolicyEvaluator.EvaluateEffective(
             state.FeaturePolicy,
-            MachineId,
-            new DateTimeOffset(utc, TimeSpan.Zero),
+            machineId,
+            utcOffset,
             clockHw,
-            LegacyMachineId,
-            overridePublicKeyPem ?? Volatile.Read(ref _testFeaturePolicyPublicKeyPem),
+            legacyMachineId,
+            overridePem,
             state.FeaturePolicyRevision,
             mergedGlobal,
             mergedDisabled,
-            isCorrupt);
+            isCorrupt,
+            mergedSeasonSwitches);
 
         if (!isCorrupt && (effective.IsVerified || effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Expired))
         {
             lock (StateLock)
             {
-                LastVerifiedKillsByStore[StateKeyOf(StateFile)] = (effective.GlobalDisable, effective.DisabledFeatures);
+                var key = StateKeyOf(file);
+                LastVerifiedKillsByStore[key] = (effective.GlobalDisable, effective.DisabledFeatures);
+                if (state.FeaturePolicy is not null)
+                {
+                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effective.SeasonSwitches ?? []);
+                }
+            }
+        }
+
+        if (useSharedCache && (file is null || fileReadSucceeded))
+        {
+            var maxValidUntil = utcOffset.AddMilliseconds(500);
+            var validUntil = effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Valid && effective.ExpiresAt is { } exp
+                ? (exp <= utcOffset ? utcOffset.AddTicks(-1) : (exp <= maxValidUntil ? exp.AddTicks(-1) : maxValidUntil))
+                : maxValidUntil;
+            if (effective.SeasonSwitches is { Count: > 0 } seasonSwitches)
+            {
+                for (int i = 0; i < seasonSwitches.Count; i++)
+                {
+                    if (seasonSwitches[i].Until is { } until && until > utcOffset && until <= validUntil)
+                    {
+                        validUntil = until.AddTicks(-1);
+                    }
+                }
+            }
+
+            lock (StateLock)
+            {
+                if (Volatile.Read(ref _policyCacheEpoch) == epochBefore
+                    && string.Equals(StateFile, file, StringComparison.Ordinal)
+                    && string.Equals(MachineId, machineId, StringComparison.Ordinal)
+                    && string.Equals(LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                    && ReferenceEquals(Volatile.Read(ref _testFeaturePolicyPublicKeyPem), overridePem))
+                {
+                    _cachedFeaturePolicy = new CachedFeaturePolicyEvaluation(
+                        epochBefore,
+                        file,
+                        fileExists,
+                        fileBytes,
+                        machineId,
+                        legacyMachineId,
+                        overridePem,
+                        validUntil,
+                        effective);
+                }
             }
         }
 
@@ -733,8 +980,11 @@ public static partial class DeveloperHub
                 s.LastWeeklyUtc = now;
                 s.WeeklyNextUtc = null;
 
-                // The hub's folder limit switch (missing: off).
-                s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+                if (answer is JsonObject)
+                {
+                    s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+                }
+
                 ApplyFeaturePolicy(s, answer, now, serverDateUtc);
             }
             else if (nextUtc is not null)
@@ -860,7 +1110,12 @@ public static partial class DeveloperHub
         {
             _memoryState = null;
             LastVerifiedKillsByStore.Clear();
+            LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
+            CreditTamperDetected = false;
+            CreditTamperFiles = string.Empty;
+            Interlocked.Increment(ref _policyCacheEpoch);
+            _cachedFeaturePolicy = null;
         }
 
         ResetPackagesCache();
@@ -869,14 +1124,27 @@ public static partial class DeveloperHub
     /// <summary>For tests: sets an override SPKI Ed25519 public key PEM for Hub feature policy verification.</summary>
     /// <param name="publicKeyPem">SPKI PEM bytes, or <see langword="null"/> to restore the embedded key.</param>
     internal static void SetTestFeaturePolicyPublicKeyPem(byte[]? publicKeyPem)
-        => Volatile.Write(ref _testFeaturePolicyPublicKeyPem, publicKeyPem);
+    {
+        lock (StateLock)
+        {
+            Volatile.Write(ref _testFeaturePolicyPublicKeyPem, publicKeyPem);
+            Interlocked.Increment(ref _policyCacheEpoch);
+            _cachedFeaturePolicy = null;
+        }
+    }
 
     private static string StateKeyOf(string? file) => file is null ? "<memory>" : Path.GetFullPath(file);
 
-    private static void RememberVerifiedKillsLocked(string? file, DeveloperHubState state)
+    private static void RememberVerifiedKillsLocked(
+        string? file,
+        DeveloperHubState state,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? verifiedSeasonSwitches = null)
     {
         var key = StateKeyOf(file);
-        if (state.FeaturePolicyRevision > 0 || state.LastVerifiedGlobalDisable.Count > 0 || state.LastVerifiedDisabledFeatures.Count > 0)
+        if (state.FeaturePolicyRevision > 0
+            || state.LastVerifiedGlobalDisable.Count > 0
+            || state.LastVerifiedDisabledFeatures.Count > 0
+            || state.LastVerifiedSeasonSwitches.Count > 0)
         {
             LastVerifiedKillsByStore[key] = ([.. state.LastVerifiedGlobalDisable], [.. state.LastVerifiedDisabledFeatures]);
         }
@@ -884,6 +1152,56 @@ public static partial class DeveloperHub
         {
             LastVerifiedKillsByStore.Remove(key);
         }
+
+        if (state.FeaturePolicy is not null)
+        {
+            var effectiveSwitches = verifiedSeasonSwitches ?? state.LastVerifiedSeasonSwitches;
+            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effectiveSwitches);
+        }
+        else if (state.FeaturePolicyRevision == 0
+            && state.LastVerifiedGlobalDisable.Count == 0
+            && state.LastVerifiedDisabledFeatures.Count == 0
+            && state.LastVerifiedSeasonSwitches.Count == 0)
+        {
+            LastVerifiedPoliciesByStore.Remove(key);
+        }
+    }
+
+    private static IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry> MergeSeasonSwitches(
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? preferred,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? fallback)
+    {
+        if ((preferred is null || preferred.Count == 0) && (fallback is null || fallback.Count == 0))
+        {
+            return [];
+        }
+
+        var bySeason = new Dictionary<string, HNMO.Security.Core.SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
+        if (fallback is not null)
+        {
+            foreach (var entry in fallback)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        if (preferred is not null)
+        {
+            foreach (var entry in preferred)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        return bySeason.Values
+            .OrderBy(e => HNMO.Security.Core.SeasonSwitchEntry.GetCanonicalOrder(e.Season))
+            .ToList();
     }
 
     private static IReadOnlyList<string> MergeFeatureLists(IReadOnlyList<string>? primary, IReadOnlyList<string>? secondary)
@@ -1091,5 +1409,47 @@ public static partial class DeveloperHub
             ChangeState(s => s.FirstHubUnreachableUtc ??= now);
             return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}", null);
         }
+    }
+
+    private sealed record CachedFeaturePolicyEvaluation(
+        long Epoch,
+        string? StateFile,
+        bool FileExists,
+        byte[]? FileBytes,
+        string MachineId,
+        string LegacyMachineId,
+        byte[]? TestKeyPem,
+        DateTimeOffset ValidUntilUtc,
+        HNMO.Integrity.EffectiveFeaturePolicyState State);
+
+    private sealed record PersistedPolicySnapshot(
+        JsonObject? FeaturePolicy,
+        long FeaturePolicyRevision,
+        string? FeaturePolicyClockHighWaterUtc,
+        IReadOnlyList<string> LastVerifiedGlobalDisable,
+        IReadOnlyList<string> LastVerifiedDisabledFeatures,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? LastVerifiedSeasonSwitches = null)
+    {
+        public static PersistedPolicySnapshot FromState(
+            DeveloperHubState state,
+            IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? seasonSwitches = null)
+            => new(
+                state.FeaturePolicy?.DeepClone().AsObject(),
+                state.FeaturePolicyRevision,
+                state.FeaturePolicyClockHighWaterUtc,
+                [.. state.LastVerifiedGlobalDisable],
+                [.. state.LastVerifiedDisabledFeatures],
+                seasonSwitches is { Count: > 0 } ? [.. seasonSwitches] : []);
+
+        public DeveloperHubState ToState()
+            => new()
+            {
+                FeaturePolicy = this.FeaturePolicy?.DeepClone().AsObject(),
+                FeaturePolicyRevision = this.FeaturePolicyRevision,
+                FeaturePolicyClockHighWaterUtc = this.FeaturePolicyClockHighWaterUtc,
+                LastVerifiedGlobalDisable = [.. this.LastVerifiedGlobalDisable],
+                LastVerifiedDisabledFeatures = [.. this.LastVerifiedDisabledFeatures],
+                LastVerifiedSeasonSwitches = this.LastVerifiedSeasonSwitches is { Count: > 0 } ? [.. this.LastVerifiedSeasonSwitches] : [],
+            };
     }
 }

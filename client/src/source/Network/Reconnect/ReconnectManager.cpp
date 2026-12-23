@@ -175,15 +175,17 @@ void ReconnectManager::RequestBegin()
 
 void ReconnectManager::Begin()
 {
-    Core::Platform::ClearOneTimeLoginTicket();
     // Runs between frames once the background connection found the server back. The
     // teardown (ReleaseMainData etc.) must run here, not mid-render.
     if (!m_beginPending)
     {
+        // Called on every frame: nothing may be changed here, or the website's login ticket
+        // is gone before the player reaches a server.
         return;
     }
 
     m_beginPending = false;
+    Core::Platform::ClearOneTimeLoginTicket();
 
     if (!m_active)
     {

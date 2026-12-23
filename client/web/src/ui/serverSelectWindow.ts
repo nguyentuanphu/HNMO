@@ -50,6 +50,8 @@ export function loadText(percent: number, vi: boolean): string {
 
 /** Shared default server group name used by both desktop and web clients when the host has set nothing. */
 export const DEFAULT_SERVER_GROUP_NAME = 'World 1';
+/** Vietnamese fallback default server group name when the host has set nothing. */
+export const DEFAULT_SERVER_GROUP_NAME_VI = 'Thế giới 1';
 
 /** Host-supplied server/channel metadata shared between desktop and web server lists. */
 export interface SharedChannelMetadata {
@@ -61,24 +63,36 @@ export interface SharedChannelMetadata {
   load: number;
 }
 
-/** Formats a server/channel label identically to desktop's Data::ServerList::FormatSharedChannelLabel. */
-export function formatSharedChannelLabel(meta: SharedChannelMetadata): string {
+const DEFAULT_SERVER_DESC_RE = /^Server\s+\d+$/i;
+
+function resolveChannelBaseName(meta: Omit<SharedChannelMetadata, 'load'>, vi = false): string {
   const trimmedDesc = (meta.description ?? '').trim();
   const trimmedGroup = (meta.groupName ?? '').trim();
-  const group = trimmedGroup || DEFAULT_SERVER_GROUP_NAME;
+  const group = trimmedGroup || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
   const channel = meta.channel > 0 ? meta.channel : 1;
-  const baseName = trimmedDesc || `${group}-${channel}`;
+  return trimmedDesc && !DEFAULT_SERVER_DESC_RE.test(trimmedDesc) ? trimmedDesc : `${group}-${channel}`;
+}
+
+/** Formats the active server/channel title shown in CharacterWindow, matching desktop ServerList.json characterInfo. */
+export function formatCharacterServerTitle(meta: Omit<SharedChannelMetadata, 'load'>, vi = false): string {
+  const baseName = resolveChannelBaseName(meta, vi);
 
   const tags: string[] = [];
   if (meta.vip) tags.push('VIP');
-  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : 'Non-PvP');
+  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : (vi ? 'không PvP' : 'Non-PvP'));
+  return `[${tags.length ? `${baseName} (${tags.join(' ')})` : baseName}]`;
+}
+
+/** Formats a server/channel label identically to desktop's Data::ServerList::FormatSharedChannelLabel (localized when vi=true). */
+export function formatSharedChannelLabel(meta: SharedChannelMetadata, vi = false): string {
+  const baseName = resolveChannelBaseName(meta, vi);
+
+  const tags: string[] = [];
+  if (meta.vip) tags.push('VIP');
+  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : (vi ? 'không PvP' : 'Non-PvP'));
   const tagged = tags.length ? `${baseName} (${tags.join(' ')})` : baseName;
 
-  const loadSuffix = meta.load >= OVERLOADED_LOAD_PERCENT
-    ? 'Overloaded'
-    : meta.load >= FULL_LOAD_PERCENT
-      ? '(Full)'
-      : `${Math.max(0, Math.round(meta.load))}%`;
+  const loadSuffix = loadText(meta.load, vi) || `${Math.max(0, Math.round(meta.load))}%`;
   return `${tagged} ${loadSuffix}`;
 }
 
@@ -203,7 +217,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
       vip: !!s.vip,
       pvp: s.nonPvp === undefined ? undefined : !s.nonPvp,
       load: s.load,
-    })
+    }, vi)
     : serverButtonName(s.name, !!s.vip, !!s.nonPvp, vi));
   const rows = (group: ServerSelectGroup<T> | undefined): ServerRow[] => (group?.servers ?? []).map((s, index) => {
     const state = loadState(s.load);
@@ -236,6 +250,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     pvp_notice_line1: '',
     pvp_notice_line2: '',
     description_text: '',
+    developer_credit: vi ? 'Vận hành bởi HNMO, phát triển bởi HenryN' : 'Powered by HNMO, developed by HenryN',
     serversel_select_group: (position: number) => {
       if (!groups[position]) return;
       options.playClick?.('select');

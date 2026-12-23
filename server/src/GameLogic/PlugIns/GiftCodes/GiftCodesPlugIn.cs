@@ -38,6 +38,9 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// <inheritdoc />
     public GiftCodesConfiguration? Configuration { get; set; }
 
+    /// <summary>Gets or sets a test hook replacing <see cref="AssetOperationCommitter.CommitAsync"/> during goods delivery.</summary>
+    internal Func<Player, HNMO.Persistence.AssetOperationRequest, ValueTask<HNMO.Persistence.AssetCommitStatus?>>? CommitForTests { get; set; }
+
     /// <summary>
     /// Gets the active plug-in of a game context.
     /// </summary>
@@ -51,6 +54,8 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// </summary>
     /// <returns>The contexts.</returns>
     public static IReadOnlyCollection<IGameContext> KnownContexts() => KnownGameContextRegistry.SnapshotActive(Contexts);
+
+    internal static void ClearKnownContexts() => Contexts.Clear();
 
     /// <summary>
     /// The text of a redemption's result for the player (English or Vietnamese).
@@ -259,7 +264,8 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// <returns>The result.</returns>
     public async ValueTask<GiftCodeCoinsResult> GiveCoinsAsync(IGameContext gameContext, GiftCodePendingCoins coins)
     {
-        var result = await GiftCodeRewards.GrantCoinsAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, coins, gameContext.LoggerFactory.CreateLogger<GiftCodesPlugIn>()).ConfigureAwait(false);
+        var sharedPersistence = HNMO.Persistence.SharedPersistenceResolver.Resolve(gameContext.PersistenceContextProvider);
+        var result = await GiftCodeRewards.GrantCoinsAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, coins, gameContext.LoggerFactory.CreateLogger<GiftCodesPlugIn>(), sharedPersistence).ConfigureAwait(false);
         if (result == GiftCodeCoinsResult.Failed)
         {
             return result;
@@ -269,7 +275,7 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
         if (result == GiftCodeCoinsResult.Given)
         {
             // K4: the weekly gift summary counts the coins a player really got.
-            GiftCodeClaimAudit.Record(new GiftCodeClaim(coins.Reference, coins.Code ?? string.Empty, coins.GrantedBy, coins.Reason, coins.Login, null, 0, coins.Amount, DateTime.UtcNow));
+            GiftCodeClaimAudit.Record(new GiftCodeClaim(coins.Reference, coins.Code ?? string.Empty, coins.GrantedBy, coins.Reason, coins.Login, null, 0, coins.Amount, DateTime.UtcNow, coins.CoinType.ToString(), 0));
             foreach (var context in KnownGameContextRegistry.SnapshotActive(Contexts).Append(gameContext).Distinct())
             {
                 var player = (await context.GetPlayersAsync().ConfigureAwait(false))
@@ -379,41 +385,53 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     }
 
     /// <summary>
-    /// Gives the waiting zen and items of a player when they fit.
+    /// Gives the waiting zen and items of a player when they fit, keeping <c>Owed</c> until the database
+    /// commit with its <see cref="HNMO.DataModel.Entities.AssetOperation"/> delivery proof succeeds.
     /// </summary>
-    private async ValueTask<(int Given, int Left)> DeliverAsync(Player player)
+    private ValueTask<(int Given, int Left)> DeliverAsync(Player player)
     {
         if (RedeemerOf(player) is not { } who)
         {
-            return (0, 0);
+            return ValueTask.FromResult((0, 0));
         }
 
-        var engine = this.GetEngine();
-        var keep = new List<GiftCodeOwedReward>();
-        var given = 0;
-        foreach (var reward in engine.TakeOwed(who.CharacterId))
+        return player.RunPersistenceExclusiveAsync(async () =>
         {
-            try
+            var engine = this.GetEngine();
+            var owedList = engine.Owed(who.CharacterId);
+            var given = 0;
+            var left = 0;
+            for (var i = 0; i < owedList.Count; i++)
             {
-                if (await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false))
+                var reward = owedList[i];
+                try
                 {
-                    given++;
-                    player.Logger.LogInformation("Gift codes: {Player} got the reward {Reference}.", player, reward.Reference);
+                    var outcome = await GiftCodeRewards.GiveGoodsOnceAsync(player, reward, this.CommitForTests).ConfigureAwait(false);
+                    if (outcome == GiveOutcome.Given)
+                    {
+                        engine.CompleteOwed(who.CharacterId, reward.Reference);
+                        given++;
+                        player.Logger.LogInformation("Gift codes: {Player} got the reward {Reference}.", player, reward.Reference);
+                    }
+                    else if (outcome == GiveOutcome.Unknown)
+                    {
+                        left += owedList.Count - i;
+                        break;
+                    }
+                    else
+                    {
+                        left++;
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    keep.Add(reward);
+                    player.Logger.LogWarning(ex, "Gift codes: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
+                    left++;
                 }
             }
-            catch (Exception ex)
-            {
-                player.Logger.LogWarning(ex, "Gift codes: the reward {Reference} of {Player} wasn't given; it waits.", reward.Reference, player);
-                keep.Add(reward);
-            }
-        }
 
-        engine.ReturnOwed(who.CharacterId, keep);
-        return (given, keep.Count);
+            return (given, left);
+        });
     }
 
     private async ValueTask DeliverAndTellAsync(Player player, bool tellWaiting = true)

@@ -21,11 +21,25 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
     <OutputPath>..\..\..\bin\Release\Native\</OutputPath>
-    <DocumentationFile>..\..\..\bin\Release\Native\HNMO.Security.Native.xml</DocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <StripSymbols>true</StripSymbols>
+    <AllowedReferenceRelatedFileExtensions>.no-related-files</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
+
+  <!-- .NET names the file HNMO.Security.Native.so / .dylib. The server, the packages and the signing look for lib<name>. -->
+  <Target Name="HnmoAddLibPrefix" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' And !$(RuntimeIdentifier.StartsWith('win'))">
+    <ItemGroup>
+      <HnmoNativeFile Include="$(PublishDir)$(AssemblyName)*.so;$(PublishDir)$(AssemblyName)*.dylib" />
+    </ItemGroup>
+    <Copy SourceFiles="@(HnmoNativeFile)" DestinationFiles="@(HnmoNativeFile->'$(PublishDir)lib%(Filename)%(Extension)')" />
+  </Target>
 
 </Project>

@@ -13,6 +13,7 @@ import { loadTexture } from '../bmd.js';
 import { sampleHeight } from '../terrain.js';
 import { loadItemCatalog, type EquipmentAppearance } from '../game/items.js';
 import { loadGlowColors } from '../game/itemGlow.js';
+import { stageInfo } from '../ui/characterLabel.js';
 import type { SeasonKey } from '../dataRoot.js';
 
 /** Horizontal FOV (degrees) matching vertical `vFovDegrees` on the 4:3 reference (DefaultCamera.cpp VFovToHFov). */
@@ -132,6 +133,32 @@ export function verticalFov(hFovDegrees: number): number {
 export function stageVerticalFov(aspect: number, hFovDegrees = STAGE_CAMERA.hFov): number {
   if (!(aspect > 0) || aspect >= 4 / 3) return verticalFov(hFovDegrees);
   return (2 * Math.atan(Math.tan((hFovDegrees * Math.PI) / 360) / aspect) * 180) / Math.PI;
+}
+
+/**
+ * On portrait viewports (aspect < 1), aims the camera horizontally at the midpoint of the active character(s)
+ * so a single character (slot 0) is centered in the frame instead of pinned near the left edge.
+ */
+export function portraitLookTarget(
+  cameraPos: readonly [number, number, number],
+  forward: readonly [number, number, number],
+  aspect: number,
+  points: readonly { x: number; y: number; z: number }[],
+): [number, number, number] {
+  const [cx, cy, cz] = cameraPos;
+  const fallback: [number, number, number] = [cx + forward[0], cy + forward[1], cz + forward[2]];
+  if (!(aspect > 0) || aspect >= 1 || points.length === 0) return fallback;
+  let sumX = 0, sumY = 0, sumZ = 0;
+  for (const p of points) { sumX += p.x; sumY += p.y; sumZ += p.z; }
+  const mx = sumX / points.length - cx;
+  const my = sumY / points.length - cy;
+  const mz = sumZ / points.length - cz;
+  const dist = Math.hypot(mx, my, mz);
+  if (!(dist > 0)) return fallback;
+  // Keep the desktop vertical pitch (forward[2]) and aim horizontally toward the midpoint.
+  const horiz = Math.hypot(mx, my) || 1;
+  const pitchHoriz = Math.hypot(forward[0], forward[1]) || 1;
+  return [cx + (mx / horiz) * pitchHoriz, cy + (my / horiz) * pitchHoriz, cz + forward[2]];
 }
 
 /** The light of a character: the scene's base light, plus white for the picked one (PlaceCharactersForDraw). */
@@ -292,7 +319,7 @@ export class CharacterStage {
       if (!wanted.has(`${entry.slot}:${entry.name}`)) this.removeEntry(entry);
     }
     await Promise.all(list.filter((c) => !this.entries.some((e) => e.slot === c.slot && e.name === c.name)).map(async (c) => {
-      const entry = await this.standOn(c.slot, c.name, c.classIndex, c.equipment, [c.level !== undefined ? `Lv ${c.level}` : '', c.className ?? ''].filter(Boolean).join(' · '));
+      const entry = await this.standOn(c.slot, c.name, c.classIndex, c.equipment, stageInfo(c.level, c.className));
       if (!entry) return;
       entry.label?.setAttribute('data-slot', String(c.slot));
       this.entries.push(entry);
@@ -312,7 +339,7 @@ export class CharacterStage {
     const spec = stageSpec(this.season);
     const slot = spec.slots.findIndex((_, index) => !this.entries.some((e) => e.slot === index));
     if (slot < 0) return;
-    const entry = await this.standOn(slot, 'new', classIndex, undefined, className);
+    const entry = await this.standOn(slot, 'new', classIndex, undefined, stageInfo(undefined, className));
     if (!entry) return;
     if (request !== this.previewRequest) { this.removeEntry(entry); return; }
     entry.character.bodyTint?.setScalar(1);
@@ -327,7 +354,7 @@ export class CharacterStage {
   get previewClass(): number | null { return this.preview?.character.classIndex ?? null; }
 
   /** A character on a place of the scene, with its label (not yet in the list). */
-  private async standOn(slot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: string): Promise<StageEntry | null> {
+  private async standOn(slot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: Text[]): Promise<StageEntry | null> {
     const spec = stageSpec(this.season);
     const place = spec.slots[slot];
     if (!place) return null;
@@ -350,7 +377,7 @@ export class CharacterStage {
       const nameLine = document.createElement('b');
       nameLine.textContent = name;
       const infoLine = document.createElement('small');
-      infoLine.textContent = info;
+      infoLine.append(...info);
       label.append(nameLine, infoLine);
       label.style.visibility = 'hidden';
       this.options.labelParent.append(label);
@@ -463,7 +490,14 @@ export class CharacterStage {
     // Game coordinates (x, y, z up) to the scene's (x, z, -y), as main.ts toScene.
     camera.position.set(x, z, -y);
     camera.up.set(up[0], up[2], -up[1]);
-    camera.lookAt(x + forward[0], z + forward[2], -(y + forward[1]));
+    const active = this.preview ? [...this.entries, this.preview] : this.entries;
+    const look = portraitLookTarget(
+      spec.camera.position,
+      forward,
+      camera.aspect,
+      active.map((e) => ({ x: e.character.position.x, y: e.character.position.y, z: spec.baseHeight + 100 })),
+    );
+    camera.lookAt(look[0], look[2], -look[1]);
   }
 
   private refreshLights(): void {

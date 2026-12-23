@@ -1,5 +1,14 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using HNMO.Integrity;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 
 internal sealed record CloudflaredTunnelStatus(
     bool Installed,
@@ -9,7 +18,8 @@ internal sealed record CloudflaredTunnelStatus(
     string? PublicUrl,
     string? Error,
     DateTimeOffset? StartedAtUtc,
-    IReadOnlyList<string> RecentLines);
+    IReadOnlyList<string> RecentLines,
+    string? ErrorKey = null);
 
 internal sealed record CloudflaredStartRequest(string? Mode, string? Token, string? PublicUrl);
 
@@ -19,6 +29,20 @@ internal sealed record CloudflaredStartRequest(string? Mode, string? Token, stri
 /// </summary>
 internal sealed class CloudflaredTunnelService : IDisposable
 {
+    /// <summary>Message keys the admin maps to EN/VI text. <see cref="CloudflaredTunnelStatus.Error"/> stays English for old clients.</summary>
+    internal const string AutoTunnelDisabledKey = "autoTunnelDisabled";
+    internal const string CloudflaredNotInstalledKey = "cloudflaredNotInstalled";
+    internal const string TunnelStartFailedKey = "tunnelStartFailed";
+    internal const string TunnelExitedKey = "tunnelExited";
+    internal const string TunnelInvalidModeKey = "tunnelInvalidMode";
+    internal const string TunnelTokenRequiredKey = "tunnelTokenRequired";
+    internal const string TunnelTokenInvalidKey = "tunnelTokenInvalid";
+    internal const string TunnelInvalidPublicUrlKey = "tunnelInvalidPublicUrl";
+
+    /// <summary>User-facing English text for a paused auto-tunnel. Never names the internal feature id.</summary>
+    internal const string AutoTunnelDisabledText = "Auto-tunnel is paused on this server. Turn it back on under Paused features in Host settings.";
+
+    private const string AutoTunnelFeatureId = "whitelabel-classic:auto-tunnel";
     private const int MaxLogLines = 30;
     private static readonly Regex QuickTunnelUrlRegex = new(
         @"https://[a-z0-9-]+\.trycloudflare\.com",
@@ -26,46 +50,82 @@ internal sealed class CloudflaredTunnelService : IDisposable
 
     private readonly string _contentRoot;
     private readonly ILogger _logger;
+    private readonly Func<bool>? _isAutoTunnelAllowed;
     private readonly object _gate = new();
     private readonly Queue<string> _recent = new();
     private Process? _process;
     private string? _mode;
     private string? _publicUrl;
     private string? _error;
+    private string? _errorKey;
     private string? _activeToken;
     private DateTimeOffset? _startedAtUtc;
     private bool _intentionalStop;
     private bool _disposed;
 
-    public CloudflaredTunnelService(string contentRoot, ILogger logger)
+    public CloudflaredTunnelService(string contentRoot, ILogger logger, Func<bool>? isAutoTunnelAllowed = null)
     {
         this._contentRoot = contentRoot;
         this._logger = logger;
+        this._isAutoTunnelAllowed = isAutoTunnelAllowed;
     }
+
+    internal bool IsAutoTunnelAllowed()
+        => this._isAutoTunnelAllowed is not null
+            ? this._isAutoTunnelAllowed()
+            : BridgeRuntimeFeaturePolicy.IsFeatureAllowed(AutoTunnelFeatureId, Path.Combine(this._contentRoot, "save"));
 
     public CloudflaredTunnelStatus GetStatus()
     {
         var binary = FindBinaryPath(this._contentRoot);
+        var allowed = this.IsAutoTunnelAllowed();
+        Process? disallowedProcess = null;
+        CloudflaredTunnelStatus status;
         lock (this._gate)
         {
-            var running = this._process is { HasExited: false };
-            return new CloudflaredTunnelStatus(
+            if (!allowed && this._process is { HasExited: false })
+            {
+                this._intentionalStop = true;
+                disallowedProcess = this._process;
+                this._process = null;
+                this._publicUrl = null;
+                this._activeToken = null;
+                this._startedAtUtc = null;
+                this._error = AutoTunnelDisabledText;
+                this._errorKey = AutoTunnelDisabledKey;
+            }
+
+            var running = allowed && this._process is { HasExited: false };
+            status = new CloudflaredTunnelStatus(
                 Installed: binary is not null,
                 BinaryPath: binary,
                 Running: running,
                 Mode: this._mode,
                 PublicUrl: this._publicUrl,
-                Error: this._error,
+                Error: !allowed ? (this._error ?? AutoTunnelDisabledText) : this._error,
                 StartedAtUtc: running ? this._startedAtUtc : null,
-                RecentLines: [.. this._recent]);
+                RecentLines: [.. this._recent],
+                ErrorKey: !allowed ? (this._error is null ? AutoTunnelDisabledKey : this._errorKey) : this._errorKey);
         }
+
+        if (disallowedProcess is not null)
+        {
+            TerminateProcess(disallowedProcess);
+        }
+
+        return status;
     }
 
     internal static string? ValidateStartRequest(string mode, string? token, string? publicUrl, out string? normalizedUrl)
+        => ValidateStartRequest(mode, token, publicUrl, out normalizedUrl, out _);
+
+    internal static string? ValidateStartRequest(string mode, string? token, string? publicUrl, out string? normalizedUrl, out string? messageKey)
     {
         normalizedUrl = null;
+        messageKey = null;
         if (mode is not ("quick" or "named"))
         {
+            messageKey = TunnelInvalidModeKey;
             return "Tunnel mode must be 'quick' or 'named'.";
         }
 
@@ -74,11 +134,13 @@ internal sealed class CloudflaredTunnelService : IDisposable
             var trimmedToken = token?.Trim();
             if (string.IsNullOrWhiteSpace(trimmedToken))
             {
+                messageKey = TunnelTokenRequiredKey;
                 return "A Cloudflare Tunnel token is required for named tunnel mode.";
             }
 
             if (trimmedToken.Length > 2048 || trimmedToken.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '"' or '\''))
             {
+                messageKey = TunnelTokenInvalidKey;
                 return "Cloudflare Tunnel token contains invalid characters.";
             }
 
@@ -92,6 +154,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
 
                 if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri) || !string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(uri.Host))
                 {
+                    messageKey = TunnelInvalidPublicUrlKey;
                     return "Public tunnel hostname/URL must be a valid HTTPS domain.";
                 }
 
@@ -194,7 +257,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
         return null;
     }
 
-    public async Task<(bool Ok, int StatusCode, string? Error, CloudflaredTunnelStatus Status)> StartAsync(
+    public async Task<(bool Ok, int StatusCode, string? Error, CloudflaredTunnelStatus Status, string? MessageKey)> StartAsync(
         int webPort,
         string? mode,
         string? token,
@@ -203,11 +266,23 @@ internal sealed class CloudflaredTunnelService : IDisposable
     {
         ObjectDisposedException.ThrowIf(this._disposed, this);
 
+        if (!this.IsAutoTunnelAllowed())
+        {
+            await this.StopAsync().ConfigureAwait(false);
+            this._logger.LogInformation("Cloudflare tunnel start refused: feature {FeatureId} is paused or not allowed.", AutoTunnelFeatureId);
+            return (
+                false,
+                StatusCodes.Status403Forbidden,
+                AutoTunnelDisabledText,
+                this.GetStatus(),
+                AutoTunnelDisabledKey);
+        }
+
         var normalizedMode = string.IsNullOrWhiteSpace(mode) ? "quick" : mode.Trim().ToLowerInvariant();
-        var validationError = ValidateStartRequest(normalizedMode, token, publicUrl, out var normalizedUrl);
+        var validationError = ValidateStartRequest(normalizedMode, token, publicUrl, out var normalizedUrl, out var validationKey);
         if (validationError is not null)
         {
-            return (false, StatusCodes.Status400BadRequest, validationError, this.GetStatus());
+            return (false, StatusCodes.Status400BadRequest, validationError, this.GetStatus(), validationKey);
         }
 
         var binary = FindBinaryPath(this._contentRoot);
@@ -217,7 +292,8 @@ internal sealed class CloudflaredTunnelService : IDisposable
                 false,
                 StatusCodes.Status409Conflict,
                 "cloudflared is not installed. Install Cloudflare Tunnel (cloudflared) or place it next to HNMO, then try again.",
-                this.GetStatus());
+                this.GetStatus(),
+                CloudflaredNotInstalledKey);
         }
 
         await this.StopAsync().ConfigureAwait(false);
@@ -230,6 +306,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
             ObjectDisposedException.ThrowIf(this._disposed, this);
             this._recent.Clear();
             this._error = null;
+            this._errorKey = null;
             this._mode = normalizedMode;
             this._publicUrl = normalizedUrl;
             this._activeToken = normalizedMode == "named" ? token?.Trim() : null;
@@ -251,6 +328,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
                     if (!this._intentionalStop && proc.ExitCode != 0 && this._error is null)
                     {
                         this._error = $"cloudflared exited with code {proc.ExitCode}.";
+                        this._errorKey = TunnelExitedKey;
                     }
                 }
             };
@@ -259,7 +337,8 @@ internal sealed class CloudflaredTunnelService : IDisposable
             {
                 proc.Dispose();
                 this._error = "Could not start cloudflared.";
-                return (false, StatusCodes.Status500InternalServerError, this._error, this.GetStatus());
+                this._errorKey = TunnelStartFailedKey;
+                return (false, StatusCodes.Status500InternalServerError, this._error, this.GetStatus(), TunnelStartFailedKey);
             }
 
             this._process = proc;
@@ -287,10 +366,10 @@ internal sealed class CloudflaredTunnelService : IDisposable
         var current = this.GetStatus();
         if (!current.Running && current.Error is not null)
         {
-            return (false, StatusCodes.Status502BadGateway, current.Error, current);
+            return (false, StatusCodes.Status502BadGateway, current.Error, current, current.ErrorKey ?? TunnelStartFailedKey);
         }
 
-        return (true, StatusCodes.Status200OK, null, current);
+        return (true, StatusCodes.Status200OK, null, current, null);
     }
 
     public Task<CloudflaredTunnelStatus> StopAsync()
@@ -308,26 +387,30 @@ internal sealed class CloudflaredTunnelService : IDisposable
 
         if (toStop is not null)
         {
-            try
-            {
-                if (!toStop.HasExited)
-                {
-                    toStop.Kill(entireProcessTree: true);
-                    toStop.WaitForExit(3000);
-                }
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-            }
-            finally
-            {
-                toStop.Dispose();
-            }
-
+            TerminateProcess(toStop);
             this._logger.LogInformation("Cloudflare tunnel stopped.");
         }
 
         return Task.FromResult(this.GetStatus());
+    }
+
+    private static void TerminateProcess(Process toStop)
+    {
+        try
+        {
+            if (!toStop.HasExited)
+            {
+                toStop.Kill(entireProcessTree: true);
+                toStop.WaitForExit(3000);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+        finally
+        {
+            toStop.Dispose();
+        }
     }
 
     private void ObserveLine(string? raw)

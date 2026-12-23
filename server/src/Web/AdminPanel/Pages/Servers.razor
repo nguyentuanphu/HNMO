@@ -192,6 +192,8 @@ else if (this._plainServers.Count > 0)
 }
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private IList<IManageableServer>? _servers;
     private List<ServerSettingsModel> _plainServers = [];
     private bool _isRestarting;
@@ -336,7 +338,7 @@ else if (this._plainServers.Count > 0)
         if (e.PropertyName == nameof(IServerProvider.Servers))
         {
             this._servers = this.ServerProvider.Servers;
-            this.InvokeAsync(this.StateHasChanged);
+            this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
     }
 

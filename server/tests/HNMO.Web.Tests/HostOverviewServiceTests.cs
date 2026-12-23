@@ -355,7 +355,7 @@ public sealed class HostOverviewServiceTests
         var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
         try
         {
-            const string legacyJson = """{"SeasonSixEnabled":true,"ArenaEnabled":true,"AdminPort":59200,"ConnectServerPort":59210}""";
+            const string legacyJson = """{"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ClassicEnabled":false,"ArenaEnabled":true,"AdminPort":59200,"ConnectServerPort":59210}""";
             await File.WriteAllTextAsync(settingsPath, legacyJson).ConfigureAwait(false);
             var settings = HostSettingsStore.LoadOrMigrate(settingsPath, Path.Combine(dir, "missing.json"), Path.Combine(dir, "missing.xml"));
 
@@ -464,5 +464,114 @@ public sealed class HostOverviewServiceTests
     private sealed class StubHttpClientFactory : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new();
+    }
+
+    /// <summary>On Classic solo, LoadAsync probes ConnectServerPort + 300 and AdminPort + 3 and reports no Season 6.3 problem.</summary>
+    [Test]
+    public async Task LoadAsync_ClassicSoloProbes44706And8098AndReportsNoSeasonSixProblemAsync()
+    {
+        using var dbListener = new TcpListener(IPAddress.Loopback, 0);
+        dbListener.Start();
+        var dbPort = ((IPEndPoint)dbListener.LocalEndpoint).Port;
+
+        var (s6Port, classicListener) = AllocateClosedBasePortWithOpenOffset(HnmoSeasonInstance.ClassicPortOffset);
+        using var _ = classicListener;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-classic-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+            var settings = new HostSettings
+            {
+                DatabaseHost = "127.0.0.1",
+                DatabasePort = dbPort,
+                ConnectServerPort = s6Port,
+                AdminPort = 18095,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+            };
+            var addresses = HostAddresses.From(settings, null);
+            Assert.That(addresses.AdminUrl, Is.EqualTo("http://127.0.0.1:18098/"));
+
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+            var overview = await service.LoadAsync([], null, CancellationToken.None);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(overview.DatabaseUp, Is.True);
+                Assert.That(overview.ConnectServerUp, Is.True);
+                Assert.That(overview.Problems.Any(p => p.TextEn.Contains("Season 6.3", StringComparison.OrdinalIgnoreCase)), Is.False);
+                Assert.That(overview.Problems.Any(p => p.TextEn.Contains("connect server", StringComparison.OrdinalIgnoreCase)), Is.False);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    /// <summary>i326: remote calls to <see cref="HostOverviewService.LoadAsync"/> sanitize <see cref="FolderSeatStatus.OtherHolders"/> to folder names only.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task LoadAsync_SanitizesOtherHoldersForRemoteRequestsAndPreservesForHostAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-i326-{Guid.NewGuid():N}");
+        var seatDir = Path.Combine(tempDir, "seats");
+        Directory.CreateDirectory(seatDir);
+        var previousStateFile = DeveloperHub.StateFile;
+        var previousMachineId = DeveloperHub.MachineId;
+        try
+        {
+            DeveloperHub.StateFile = null;
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.MachineId = "mach-overview-i326";
+            LicensedPlayerLimit.Reset();
+            LicensedPlayerLimit.ResetVerification();
+            FolderSeat.Reset();
+
+            var now = DateTime.UtcNow;
+            var holderPath = string.Join('\\', ["D" + ":", "SecretParent", "RC-TEST"]);
+            var selfPath = string.Join('\\', ["D" + ":", "SecretParent", "SELF"]);
+            var holder = new FolderSeats(seatDir, "mach-overview-i326", "0000000000000001", holderPath, () => now, now.AddHours(-2));
+            Assert.That(holder.Refresh(1).HasSeat, Is.True);
+            FolderSeat.Configure(new FolderSeats(seatDir, "mach-overview-i326", "0000000000000002", selfPath, () => now, now.AddMinutes(-1)), null);
+            Assert.That(FolderSeat.Evaluate(now).IsBlocked, Is.True);
+
+            var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+            var settings = new HostSettings { DatabaseHost = "127.0.0.1", DatabasePort = 1, ConnectServerPort = 1, AdminPort = 18095 };
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+
+            var remoteOverview = await service.LoadAsync([], null, CancellationToken.None, isHostComputer: false).ConfigureAwait(false);
+            var defaultOverview = await service.LoadAsync([], null, CancellationToken.None).ConfigureAwait(false);
+            var hostOverview = await service.LoadAsync([], null, CancellationToken.None, isHostComputer: true).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(remoteOverview.FolderSeat.IsBlocked, Is.True);
+                Assert.That(remoteOverview.FolderSeat.Allowed, Is.EqualTo(1));
+                Assert.That(remoteOverview.FolderSeat.MachineId, Is.EqualTo("machoverviewi326"));
+                Assert.That(remoteOverview.FolderSeat.OtherHolders, Is.EqualTo(new[] { "RC-TEST" }));
+                Assert.That(defaultOverview.FolderSeat.OtherHolders, Is.EqualTo(new[] { "RC-TEST" }));
+                Assert.That(hostOverview.FolderSeat.OtherHolders, Is.EqualTo(new[] { holderPath }));
+            });
+        }
+        finally
+        {
+            FolderSeat.Reset();
+            LicensedPlayerLimit.Reset();
+            LicensedPlayerLimit.ResetVerification();
+            DeveloperHub.StateFile = previousStateFile;
+            DeveloperHub.MachineId = previousMachineId;
+            DeveloperHub.ResetMemoryState();
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
     }
 }

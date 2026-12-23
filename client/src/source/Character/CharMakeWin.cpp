@@ -23,6 +23,7 @@
 #include "App/Platform/Windows/Local.h"
 #include "CharacterManager.h"
 #include "ClassStep.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 
 #include <algorithm>
 #include <array>
@@ -332,7 +333,7 @@ void CCharMakeWin::Show(bool bShow)
 
     if (m_RmlView.Document())
     {
-        if (bShow) { SyncRmlModel(); m_RmlView.Document()->Show(); }
+        if (bShow) { UpdateDisplay(); SyncRmlModel(); m_RmlView.Document()->Show(); }
         else       m_RmlView.Document()->Hide();
     }
 }
@@ -352,6 +353,20 @@ void CCharMakeWin::UpdateDisplay()
     m_aJobState[CLASS_SUMMONER].enabled = true;
 #endif //PBG_ADD_CHARACTERCARD
 
+    if (GameLogic::SeasonNine::ClientState().IsClassicRealm())
+    {
+        for (int i = CLASS_DARK_LORD; i < MAX_CLASS; ++i)
+            m_aJobState[i].enabled = false;
+
+        if (m_nSelJob >= CLASS_DARK_LORD)
+        {
+            for (auto& state : m_aJobState)
+                state.checked = false;
+            m_nSelJob = CLASS_KNIGHT;
+            m_aJobState[m_nSelJob].checked = true;
+        }
+    }
+
     const bool isDarkLord = (m_nSelJob == CLASS_DARK_LORD);
     m_asprBack[CMW_SPR_STAT].SetSize(0, isDarkLord ? kDarkLordStatHeight : kDefaultStatHeight, Y);
 
@@ -364,6 +379,8 @@ void CCharMakeWin::RmlClickJob(int nClassIndex)
 {
     if (nClassIndex < 0 || nClassIndex >= MAX_CLASS)
         return;
+    if (GameLogic::SeasonNine::ClientState().IsClassicRealm() && nClassIndex >= CLASS_DARK_LORD)
+        return;
     if (!m_aJobState[nClassIndex].enabled)
         return;
     SelectJob(nClassIndex);
@@ -371,6 +388,9 @@ void CCharMakeWin::RmlClickJob(int nClassIndex)
 
 void CCharMakeWin::SelectJob(int classIndex)
 {
+    if (GameLogic::SeasonNine::ClientState().IsClassicRealm() && classIndex >= CLASS_DARK_LORD)
+        return;
+
     for (auto& state : m_aJobState)
         state.checked = false;
     m_aJobState[classIndex].checked = true;
@@ -440,6 +460,9 @@ void CCharMakeWin::RequestCreateCharacter()
         rUIMng.PopUpMsgWin(MESSAGE_SPECIAL_NAME);
     else
     {
+        if (GameLogic::SeasonNine::ClientState().IsClassicRealm() && CharacterView.Class >= CLASS_DARK_LORD)
+            return;
+
         const auto classByte = static_cast<CharacterClassNumber>((CharacterView.Class << 2) + CharacterView.Skin);
         CurrentProtocolState = REQUEST_CREATE_CHARACTER;
         SocketClient->ToGameServer()->SendCreateCharacter(MU_C16(InputText[0]), classByte);
@@ -556,6 +579,20 @@ void CCharMakeWin::SyncJobButtons()
     }
     if (jobsDirty)
         m_RmlView.MarkDirty("jobs");
+
+    if (Rml::ElementDocument* doc = m_RmlView.Document())
+    {
+        const bool classic = GameLogic::SeasonNine::ClientState().IsClassicRealm();
+        Rml::ElementList buttons;
+        doc->QuerySelectorAll(buttons, ".job-btn");
+        for (std::size_t i = 0; i < buttons.size() && i < MAX_CLASS; ++i)
+        {
+            if (classic && i >= CLASS_DARK_LORD)
+                buttons[i]->SetProperty("display", "none");
+            else
+                buttons[i]->RemoveProperty("display");
+        }
+    }
 
     const int jobPrevious = UI::CharacterCreation::StepToEnabledClass(enabled, m_nSelJob, -1);
     const int jobNext = UI::CharacterCreation::StepToEnabledClass(enabled, m_nSelJob, +1);

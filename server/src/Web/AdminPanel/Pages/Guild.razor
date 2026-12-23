@@ -21,11 +21,14 @@ else if (this._guild is { } guild)
         <h1 class="mb-0">@guild.Name</h1>
 <PageHelp Text="@HelpResources.PageHelpTextGuild" />
 
-        <AuthorizeView Policy="@AdminPolicies.Administrator">
-            <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"edit-config/{typeof(HNMO.DataModel.Entities.Guild).FullName}/{this.GuildId}")" class="btn btn-outline-primary ms-auto">
-                <span class="oi oi-pencil" aria-hidden="true"></span> @Resources.GuildEditData
-            </NavLink>
-        </AuthorizeView>
+        @if (this._showAdvancedTools)
+        {
+            <AuthorizeView Policy="@AdminPolicies.Administrator">
+                <NavLink title="@HelpResources.PageHelpHintNavigate" href="@($"edit-config/{typeof(HNMO.DataModel.Entities.Guild).FullName}/{this.GuildId}")" class="btn btn-outline-primary ms-auto">
+                    <span class="oi oi-pencil" aria-hidden="true"></span> @Resources.GuildEditData
+                </NavLink>
+            </AuthorizeView>
+        }
     </div>
     <hr />
 

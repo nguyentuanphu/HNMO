@@ -36,6 +36,9 @@ public sealed class CrossSeasonFriendsPlugIn : IPeriodicTaskPlugIn
     /// <summary>The friend list's "server" for a friend playing in the Arena.</summary>
     public const byte ArenaServer = 0xE2;
 
+    /// <summary>The friend list's "server" for a friend playing in Classic 0.97d.</summary>
+    public const byte ClassicServer = 0xE3;
+
     private static readonly ConcurrentDictionary<byte, IGameContext> Contexts = new();
     private static readonly ConditionalWeakTable<Player, Dictionary<string, byte>> Shown = new();
     private static readonly ConcurrentDictionary<string, (string? Login, DateTime ReadUtc)> Logins = new(StringComparer.OrdinalIgnoreCase);
@@ -51,22 +54,18 @@ public sealed class CrossSeasonFriendsPlugIn : IPeriodicTaskPlugIn
     /// <summary>The friend list's "server" of a program.</summary>
     /// <param name="season">The program ("s6", "s9" or "arena").</param>
     /// <returns>The value.</returns>
-    public static byte ServerOf(string season) => season switch
+    public static byte ServerOf(string season) => HnmoSeasonInstance.Parse(season) switch
     {
         HnmoSeasonInstance.SeasonNine => SeasonNineServer,
         HnmoSeasonInstance.Arena => ArenaServer,
+        HnmoSeasonInstance.Classic => ClassicServer,
         _ => SeasonSixServer,
     };
 
     /// <summary>A program's name, for the players.</summary>
     /// <param name="season">The program.</param>
     /// <returns>The name.</returns>
-    public static string NameOf(string season) => season switch
-    {
-        HnmoSeasonInstance.SeasonNine => "Season 9",
-        HnmoSeasonInstance.Arena => "Arena",
-        _ => "Season 6.3",
-    };
+    public static string NameOf(string season) => HnmoSeasonInstance.Describe(season).DisplayName;
 
     /// <summary>Who plays in the other programs (read at most every 10 seconds).</summary>
     /// <returns>The accounts playing elsewhere.</returns>

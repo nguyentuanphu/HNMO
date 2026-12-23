@@ -60,10 +60,10 @@ using SharedResources = HNMO.Web.Shared.Properties.Resources;
 [NonParallelizable]
 public sealed class AdminRouteAndRealmMenuTests
 {
-    private static readonly string[] ExpectedGroupOrder =
+    private static readonly string[] ExpectedRenderedGroupOrderWithoutAdvanced =
     [
         "dashboard", "profile", "shared", "players", "shops", "events", "rules",
-        "items", "skills", "world", "system", "help",
+        "items", "world", "system", "help",
     ];
 
     /// <summary>Exact 108 catalog routes from 1.0.7 (<c>fe3e32f87:server/src/Web/AdminPanel/Services/AdminNavCatalog.cs</c>).</summary>
@@ -185,6 +185,7 @@ public sealed class AdminRouteAndRealmMenuTests
     ];
 
     private CultureInfo _previousCulture = null!;
+    private bool _previousTestTools;
 
     /// <summary>Runs tests in English for predictable captions.</summary>
     [SetUp]
@@ -192,6 +193,8 @@ public sealed class AdminRouteAndRealmMenuTests
     {
         this._previousCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        this._previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        AdminPanelEnvironment.AreTestToolsAvailable = false;
     }
 
     /// <summary>Restores the previous UI culture.</summary>
@@ -199,6 +202,7 @@ public sealed class AdminRouteAndRealmMenuTests
     public void TearDown()
     {
         CultureInfo.CurrentUICulture = this._previousCulture;
+        AdminPanelEnvironment.AreTestToolsAvailable = this._previousTestTools;
     }
 
     /// <summary>
@@ -214,7 +218,11 @@ public sealed class AdminRouteAndRealmMenuTests
 
         // All 12 navigation groups are retained in exact menu order and 1.0.8 holds >= 108 catalog entries.
         Assert.That(AdminNavCatalog.Groups, Has.Count.EqualTo(12));
-        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(ExpectedGroupOrder));
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(new[]
+        {
+            "dashboard", "profile", "shared", "players", "shops", "events", "rules",
+            "items", "skills", "world", "system", "help",
+        }));
         Assert.That(AdminNavCatalog.Entries, Has.Count.GreaterThanOrEqualTo(108));
 
         // 1. Component RouteAttribute inspection across HNMO.Web.AdminPanel assembly.
@@ -252,8 +260,19 @@ public sealed class AdminRouteAndRealmMenuTests
             {
                 Assert.That(routeTemplates, Does.Contain(route), $"1.0.7 route '/{route}' missing from Razor @page attributes");
                 Assert.That(endpointPatterns, Does.Contain(route), $"1.0.7 route '/{route}' missing from ASP.NET Core EndpointDataSource");
-                Assert.That(AdminNavAccess.CanOpenUrl(route, allPolicySet), Is.True, $"1.0.7 route '/{route}' failed AdminNavAccess.CanOpenUrl");
+                if (route is "stripe" or "test-tools")
+                {
+                    Assert.That(AdminNavAccess.CanOpenUrl(route, allPolicySet), Is.False, $"1.0.7 test route '/{route}' must be blocked when AreTestToolsAvailable is false");
+                }
+                else
+                {
+                    Assert.That(AdminNavAccess.CanOpenUrl(route, allPolicySet), Is.True, $"1.0.7 route '/{route}' failed AdminNavAccess.CanOpenUrl");
+                }
             }
+
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+            Assert.That(AdminNavAccess.CanOpenUrl("stripe", allPolicySet), Is.True, "1.0.7 route '/stripe' opens in test mode");
+            Assert.That(AdminNavAccess.CanOpenUrl("test-tools", allPolicySet), Is.True, "1.0.7 route '/test-tools' opens in test mode");
         }
         finally
         {
@@ -276,19 +295,19 @@ public sealed class AdminRouteAndRealmMenuTests
     [TestCase(
         HnmoSeasonInstance.SeasonSix,
         new[] { "host-profile", "accounts", "bots", "s6-events", "s9-events", "gremory-case", "mounts", "autoplay" },
-        new[] { "arena", "s9-systems" })]
+        new[] { "arena", "s9-systems", "stripe", "test-tools" })]
     [TestCase(
         HnmoSeasonInstance.SeasonNine,
         new[] { "host-profile", "accounts", "bots", "s9-systems", "s9-events", "gremory-case", "mounts", "autoplay" },
-        new[] { "arena" })]
+        new[] { "arena", "stripe", "test-tools" })]
     [TestCase(
         HnmoSeasonInstance.Arena,
         new[] { "host-profile", "accounts", "bots", "arena", "s9-events", "autoplay" },
-        new[] { "s9-systems", "mounts" })]
+        new[] { "s9-systems", "mounts", "stripe", "test-tools" })]
     [TestCase(
         "classic",
         new[] { "host-profile", "accounts", "bots", "s9-events", "autoplay", "cash-shop-catalog", "worlds" },
-        new[] { "arena", "s9-systems", "mounts" })]
+        new[] { "arena", "s9-systems", "mounts", "stripe", "test-tools" })]
     public void NavMenuShowsExpectedEntriesPerRealmAcrossS6S9AndArena(
         string season,
         string[] expectedVisibleRoutes,
@@ -315,9 +334,9 @@ public sealed class AdminRouteAndRealmMenuTests
         menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(15));
         OpenAllGroups(menu);
 
-        // All 12 navigation groups stay rendered on every realm.
+        // The 11 non-empty navigation groups stay rendered on every realm (empty Skills & classes hides cleanly when raw editors are off).
         var renderedGroups = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
-        Assert.That(renderedGroups, Is.EqualTo(ExpectedGroupOrder));
+        Assert.That(renderedGroups, Is.EqualTo(ExpectedRenderedGroupOrderWithoutAdvanced));
 
         // Shared and Host Profile groups remain intact regardless of active realm.
         var profileHrefs = menu.Find("#nav-group-items-profile").QuerySelectorAll("a.nav-link[href]")
@@ -391,7 +410,14 @@ public sealed class AdminRouteAndRealmMenuTests
                         builder.CloseComponent();
                     });
 
-                    cut.WaitForState(() => cut.FindAll("details.page-help").Count > 0, TimeSpan.FromSeconds(5));
+                    try
+                    {
+                        cut.WaitForState(() => cut.FindAll("details.page-help").Count > 0, TimeSpan.FromSeconds(5));
+                    }
+                    catch (Bunit.Extensions.WaitForHelpers.WaitForFailedException ex)
+                    {
+                        Assert.Fail($"Page {pageType.Name} ({language}) did not render details.page-help: {ex.Message}\nMarkup: {cut.Markup[..Math.Min(cut.Markup.Length, 400)]}");
+                    }
                     try
                     {
                         cut.WaitForState(() => !cut.Markup.Contains(AdminResources.Loading, StringComparison.Ordinal), TimeSpan.FromMilliseconds(500));
@@ -636,9 +662,16 @@ public sealed class AdminRouteAndRealmMenuTests
         gameSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
         services.AddSingleton(gameSource.Object);
 
+        var accountContext = provider.CreateNewPlayerContext(gameConfig);
         var accountSource = new Mock<IDataSource<Account>>();
+        accountSource.Setup(s => s.IsSupporting(typeof(Account))).Returns(true);
+        accountSource.Setup(s => s.GetAll(typeof(Account))).Returns(new[] { account });
+        accountSource.Setup(s => s.Get(account.GetId())).Returns((HNMO.Persistence.IIdentifiable)account);
         accountSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(account);
-        services.AddSingleton(accountSource.Object);
+        accountSource.As<IDataSource>().Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(account);
+        accountSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(accountContext);
+        accountSource.Setup(s => s.Dispose()).Callback(accountContext.Dispose);
+        services.AddSingleton<IDataSource<Account>>(_ => accountSource.Object);
 
         var loginMock = new Mock<ILoginServer>();
         loginMock.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
@@ -754,8 +787,11 @@ public sealed class AdminRouteAndRealmMenuTests
         services.AddScoped<BotAccountService>();
         services.AddScoped<IDataService<BotAccount>>(sp => sp.GetRequiredService<BotAccountService>());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Path.GetTempPath(), "hnmo-routesweep-logging.json")));
-        services.AddSingleton(new DiscordConfigurationService(Path.Combine(Path.GetTempPath(), "hnmo-routesweep-discord.json"), configRoot));
         services.AddDataProtection();
+        services.AddSingleton(sp => new DiscordConfigurationService(
+            Path.Combine(Path.GetTempPath(), "hnmo-routesweep-discord.json"),
+            configRoot,
+            new WebhookSecretProtector(sp.GetRequiredService<IDataProtectionProvider>())));
         services.AddSingleton(sp => new WebsiteMailSettingsStore(
             new HNMO.GameLogic.PlugIns.HnmoStateStore(Path.Combine(Path.GetTempPath(), $"hnmo-routesweep-mail-{Guid.NewGuid():N}.json")),
             sp.GetRequiredService<IDataProtectionProvider>()));
@@ -780,8 +816,10 @@ public sealed class AdminRouteAndRealmMenuTests
                 "GuildId" => guild.GetId(),
                 "GameServerId" or "gameServerId" => 0,
                 "MapId" or "mapId" => map.GetId(),
+                "TypeString" or "typeString" when pageType == typeof(EditAccount) => typeof(Account).FullName,
                 "TypeString" or "typeString" => typeof(GameMapDefinition).FullName,
                 "Id" when pageType == typeof(EditConnectionServer) => connectServer.GetId(),
+                "Id" when pageType == typeof(EditAccount) => account.GetId(),
                 "Id" => map.GetId(),
                 "AccountId" => account.GetId(),
                 _ => null,

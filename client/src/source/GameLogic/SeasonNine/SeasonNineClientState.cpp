@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #include "Character/CharacterManager.h"
 #include "Core/Utilities/StringUtils.h"
@@ -93,12 +94,55 @@ SeasonNineClientState& SeasonNineClientState::Instance()
 void SeasonNineClientState::Reset()
 {
     m_requested = false;
+    m_hasServerFeatures = false;
     m_isSeasonNineRealm = false;
+    m_isClassicRealm = false;
     m_minimapMarkers = true;
     m_cashShopEnabled = true;
     m_muHelperEnabled = true;
+    m_masterLevelEnabled = true;
+    m_sdShieldEnabled = true;
+    m_gensEnabled = true;
+    m_socketsEnabled = true;
     m_muun = {};
     m_pentagram = {};
+}
+
+bool SeasonNineClientState::IsClassicRealm() const
+{
+    return m_hasServerFeatures
+        ? m_isClassicRealm
+        : (RealmSessionCache::Instance().ActiveRealm() == RealmKey::Classic);
+}
+
+bool SeasonNineClientState::CashShopEnabled() const
+{
+    return m_hasServerFeatures ? m_cashShopEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::MuHelperEnabled() const
+{
+    return m_hasServerFeatures ? m_muHelperEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::MasterLevelEnabled() const
+{
+    return m_hasServerFeatures ? m_masterLevelEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::SdShieldEnabled() const
+{
+    return m_hasServerFeatures ? m_sdShieldEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::GensEnabled() const
+{
+    return m_hasServerFeatures ? m_gensEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::SocketsEnabled() const
+{
+    return m_hasServerFeatures ? m_socketsEnabled : !IsClassicRealm();
 }
 
 void SeasonNineClientState::RequestAllOnce()
@@ -110,8 +154,11 @@ void SeasonNineClientState::RequestAllOnce()
 
     m_requested = true;
     SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
-    SocketClient->ToGameServer()->SendHnmoMuunCommand(1, 0);
-    SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
+    if (!IsClassicRealm())
+    {
+        SocketClient->ToGameServer()->SendHnmoMuunCommand(1, 0);
+        SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
+    }
 }
 
 bool SeasonNineClientState::HandlePacket(const BYTE* data, int32_t size)
@@ -207,11 +254,16 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     }
 
     const std::string season = parsed.value("season", std::string{});
-    const bool isClassic = parsed.value("isClassic", season == "classic");
-    m_isSeasonNineRealm = season.empty() ? !isClassic : (season == "s9");
-    m_minimapMarkers = parsed.value("minimap", !isClassic);
-    m_cashShopEnabled = parsed.value("cashShop", !isClassic);
-    m_muHelperEnabled = parsed.value("muHelper", !isClassic);
+    m_hasServerFeatures = true;
+    m_isClassicRealm = parsed.value("isClassic", season == "classic");
+    m_isSeasonNineRealm = season.empty() ? !m_isClassicRealm : (season == "s9");
+    m_minimapMarkers = parsed.value("minimap", !m_isClassicRealm);
+    m_cashShopEnabled = parsed.value("cashShop", !m_isClassicRealm);
+    m_muHelperEnabled = parsed.value("muHelper", !m_isClassicRealm);
+    m_masterLevelEnabled = parsed.value("masterLevel", !m_isClassicRealm);
+    m_sdShieldEnabled = parsed.value("sdShield", !m_isClassicRealm);
+    m_gensEnabled = parsed.value("gens", !m_isClassicRealm);
+    m_socketsEnabled = parsed.value("sockets", !m_isClassicRealm);
 }
 
 void SeasonNineClientState::HandleMuunJson(const std::string& jsonText)

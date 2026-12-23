@@ -188,7 +188,7 @@ test('Transaction History renders only server-backed Market & Jewel Bank tabs, d
 
     await widget.open('market');
     const tabButtons = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string');
-    assert.deepEqual(tabButtons.map((b) => b.dataset.historyTab), ['market', 'jewels']);
+    assert.deepEqual(tabButtons.map((b) => b.dataset.historyTab), ['market', 'jewels', 'ledger']);
 
     const marketTxt = widget.root.collectText();
     assert.match(marketTxt, /Dragon Helm \+11/);
@@ -276,6 +276,208 @@ test('Transaction History renders MarketStateWriter PascalCase item titles and l
     const viTxt = widget.root.collectText();
     assert.match(viTxt, /Kiếm Thiên Sứ \+13/);
     assert.doesNotMatch(viTxt, /MKT-PASCAL-1/);
+  } finally {
+    env.restore();
+  }
+});
+
+test('Transaction History ledger tab renders VIP, shop purchases, gifts, Coin trades, and reasons in EN/VI', async () => {
+  const env = setupEnv();
+  try {
+    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
+    let lang = 'en';
+    const entries = [
+      { id: '1', coinType: 'WCoinC', amount: -500, reason: null, createdAt: '2026-12-17T08:00:00Z', pending: false, vipPurchase: { nameEn: 'Gold VIP', nameVi: 'VIP Vàng', days: 30 } },
+      { id: '2', coinType: 'WCoinP', amount: 15, reason: null, createdAt: '2026-12-17T08:10:00Z', pending: false, vipDaily: { nameEn: 'Gold VIP', nameVi: 'VIP Vàng' } },
+      { id: '3', coinType: 'WCoinC', amount: 0, reason: null, createdAt: '2026-12-17T08:20:00Z', pending: false, vipRemoved: true },
+      { id: '4', coinType: 'GoblinPoints', amount: -120, reason: null, createdAt: '2026-12-17T08:30:00Z', pending: true, purchase: { nameEn: 'Panda Pet', nameVi: 'Thú Gấu Trúc', giftRecipient: 'ElfMate' } },
+      { id: '5', coinType: 'WCoinC', amount: 200, reason: null, createdAt: '2026-12-17T08:40:00Z', pending: false, giftBox: { titleEn: 'Launch Reward', titleVi: 'Quà Khai Trương' } },
+      { id: '6', coinType: 'WCoinC', amount: 750, reason: null, createdAt: '2026-12-17T08:50:00Z', pending: false, balanceChange: { action: 'Trade', otherCharacter: 'DKBoss' } },
+      { id: '7', coinType: 'WCoinC', amount: -90, reason: null, createdAt: '2026-12-17T08:55:00Z', pending: false, balanceChange: { action: 'Escrow', otherCharacter: 'ElfSeller' } },
+      { id: '8', coinType: 'WCoinC', amount: 100, reason: 'Manual host adjustment', createdAt: '2026-12-17T09:00:00Z', pending: false },
+    ];
+    const widget = new AccountTransactionHistory({
+      language: () => lang,
+      loginName: () => 'TestAcc',
+      request: async () => ({}),
+      accountHistory: () => entries,
+      accountBankRequests: () => [
+        { id: 'b1', code: 'HNMOABC12', amountVnd: 100000, coins: 1000, status: 'Pending', createdUtc: '2026-12-17T09:10:00Z', expiresUtc: '2026-12-17T10:10:00Z', doneUtc: null },
+      ],
+    });
+
+    await widget.open('ledger');
+    const enTxt = widget.root.collectText();
+    assert.match(enTxt, /VIP purchase: Gold VIP \(30d\)/);
+    assert.match(enTxt, /VIP daily claim: Gold VIP/);
+    assert.match(enTxt, /VIP membership ended/);
+    assert.match(enTxt, /Shop gift to ElfMate: Panda Pet/);
+    assert.match(enTxt, /Reward claim: Launch Reward/);
+    assert.match(enTxt, /Player Coin trade \(DKBoss\)/);
+    assert.match(enTxt, /Escrow contract \(ElfSeller\)/);
+    assert.match(enTxt, /Manual host adjustment/);
+    assert.match(enTxt, /HNMOABC12/);
+
+    lang = 'vi';
+    widget.refreshLanguage();
+    const viTxt = widget.root.collectText();
+    assert.match(viTxt, /Mua VIP: VIP Vàng \(30 ngày\)/);
+    assert.match(viTxt, /Nhận quà VIP hằng ngày: VIP Vàng/);
+    assert.match(viTxt, /Kết thúc gói VIP/);
+    assert.match(viTxt, /Tặng ElfMate: Thú Gấu Trúc/);
+    assert.match(viTxt, /Nhận hộp quà: Quà Khai Trương/);
+    assert.match(viTxt, /Giao dịch Coin người chơi \(DKBoss\)/);
+    assert.match(viTxt, /Hợp đồng ký gửi \(ElfSeller\)/);
+    assert.match(viTxt, /Yêu cầu chuyển khoản ngân hàng/);
+  } finally {
+    env.restore();
+  }
+});
+
+test('Transaction History hides Coins/VIP ledger tab and VND->WCoin bank lines when Cash Shop is off', async () => {
+  const env = setupEnv();
+  try {
+    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
+    const calls = [];
+    let allowLedger = false;
+    const widget = new AccountTransactionHistory({
+      language: () => 'en',
+      loginName: () => 'TestAcc',
+      request: async (reqPath) => {
+        calls.push(reqPath);
+        if (reqPath === '/portal/market/account') {
+          return { v: 1, state: { enabled: true, pendingZen: 0, deliveries: [], listings: [] } };
+        }
+        return {};
+      },
+      accountHistory: () => [
+        { id: '1', coinType: 'WCoinC', amount: -500, reason: null, createdAt: '2026-12-17T08:00:00Z', pending: false, vipPurchase: { nameEn: 'Gold VIP', nameVi: 'VIP Vàng', days: 30 } },
+      ],
+      accountBankRequests: () => [
+        { id: 'b1', code: 'HNMOABC12', amountVnd: 100000, coins: 1000, status: 'Pending', createdUtc: '2026-12-17T09:10:00Z', expiresUtc: '2026-12-17T10:10:00Z', doneUtc: null },
+      ],
+      showCoinLedger: () => allowLedger,
+    });
+
+    await widget.open('ledger');
+    const offTabs = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string').map((b) => b.dataset.historyTab);
+    assert.deepEqual(offTabs, ['market', 'jewels']);
+    const offTxt = widget.root.collectText();
+    assert.doesNotMatch(offTxt, /Coins, VIP & Purchases|HNMOABC12|100,000 VND -> 1,000 WCoin/);
+    assert.deepEqual(calls, ['/portal/market/account']);
+
+    // Body class hnmo-no-cash-shop also hides the ledger tab via default coinRewardsShown() when no override is supplied.
+    globalThis.document.body = {
+      classList: { contains: (c) => c === 'hnmo-no-cash-shop' },
+    };
+    const defaultWidget = new AccountTransactionHistory({
+      language: () => 'en',
+      loginName: () => 'TestAcc',
+      request: async () => ({ v: 1, state: { enabled: true, pendingZen: 0, deliveries: [], listings: [] } }),
+      accountHistory: () => [],
+      accountBankRequests: () => [
+        { id: 'b1', code: 'HNMOABC12', amountVnd: 100000, coins: 1000, status: 'Pending', createdUtc: '2026-12-17T09:10:00Z', expiresUtc: '2026-12-17T10:10:00Z', doneUtc: null },
+      ],
+    });
+    await defaultWidget.open('ledger');
+    const defaultOffTabs = defaultWidget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string').map((b) => b.dataset.historyTab);
+    assert.deepEqual(defaultOffTabs, ['market', 'jewels']);
+
+    // Negative control: Cash Shop ON exposes ledger tab cleanly.
+    allowLedger = true;
+    await widget.open('ledger');
+    const onTabs = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string').map((b) => b.dataset.historyTab);
+    assert.deepEqual(onTabs, ['market', 'jewels', 'ledger']);
+    assert.match(widget.root.collectText(), /HNMOABC12/);
+  } finally {
+    env.restore();
+  }
+});
+
+test('escrowAccount renders Trade Credit summary, cash-out requests, and ledger entries', async () => {
+  const env = setupEnv();
+  try {
+    const host = new FakeDomNode('div');
+    const { mountEscrowContractsSection } = await import('../public/js/escrowAccount.js');
+    const handle = mountEscrowContractsSection(host, {
+      loginName: '',
+      password: 'session',
+      request: async () => ({
+        v: 1,
+        enabled: true,
+        contracts: [],
+        owedDeliveries: [],
+        tradeCreditEnabled: true,
+        tradeCreditAccount: { spendableUnits: 320, eligibleCashOutUnits: 120, lockedCashOutUnits: 40, bankLocked: true },
+        tradeCreditCashOuts: [{ requestId: 'TC-REQ1', createdAtUtc: '2026-12-17T01:00:00Z', createdAtSydney: '2026-12-17 12:00', grossUnits: 42, netUnits: 40, netVnd: 40000, status: 'Queued' }],
+        tradeCreditLedger: [{ entryId: 'E1', timestampUtc: '2026-12-17T00:30:00Z', timestampSydney: '2026-12-17 11:30', kind: 'CashSaleProceeds', units: 120, note: 'Escrow ESC-9' }],
+      }),
+    });
+
+    await handle.refresh();
+    const txt = host.collectText();
+    assert.match(txt, /Trade Credit & Cash-Out History/);
+    assert.match(txt, /Beta: Trade Credit and VND cash-out payments are in beta/);
+    assert.match(txt, /server host is responsible/);
+    assert.doesNotMatch(txt, /stripe/i);
+    assert.ok(host.findAll((n) => n.getAttribute?.('data-payments-beta') === 'true').length === 1);
+    assert.match(txt, /320/);
+    assert.match(txt, /TC-REQ1 \[Queued\]/);
+    assert.match(txt, /CashSaleProceeds \(\+120 u\)/);
+
+    const prevFetch = globalThis.fetch;
+    const prevText = globalThis.Text;
+    const prevElement = globalThis.Element;
+    const prevDocument = globalThis.Document;
+    const prevFragment = globalThis.DocumentFragment;
+    const prevObserver = globalThis.MutationObserver;
+    const prevDocBody = globalThis.document.body;
+    const prevDocEl = globalThis.document.documentElement;
+    try {
+      globalThis.Text = class {};
+      globalThis.Element = class {};
+      globalThis.Document = class {};
+      globalThis.DocumentFragment = class {};
+      globalThis.MutationObserver = class { observe() {} };
+      globalThis.document.body = {};
+      globalThis.document.documentElement = { lang: 'en' };
+      globalThis.fetch = async () => ({ ok: true, json: async () => ({ texts: {} }) });
+      const { setLanguage } = await import('../public/js/i18n.js');
+      await setLanguage('vi');
+      handle.refreshLanguage();
+      const viTxt = host.collectText();
+      assert.match(viTxt, /Thử nghiệm \(Beta\): Ví Tín Dụng và rút tiền VND/);
+      assert.match(viTxt, /chủ máy chủ/);
+      assert.doesNotMatch(viTxt, /stripe/i);
+      await setLanguage('en');
+    } finally {
+      globalThis.fetch = prevFetch;
+      globalThis.Text = prevText;
+      globalThis.Element = prevElement;
+      globalThis.Document = prevDocument;
+      globalThis.DocumentFragment = prevFragment;
+      globalThis.MutationObserver = prevObserver;
+      globalThis.document.body = prevDocBody;
+      globalThis.document.documentElement = prevDocEl;
+    }
+
+    const disabledHost = new FakeDomNode('div');
+    const disabledHandle = mountEscrowContractsSection(disabledHost, {
+      loginName: '',
+      password: 'session',
+      request: async () => ({
+        v: 1,
+        enabled: true,
+        contracts: [],
+        owedDeliveries: [],
+        tradeCreditEnabled: false,
+        tradeCreditAccount: { spendableUnits: 320, eligibleCashOutUnits: 120, lockedCashOutUnits: 40, bankLocked: true },
+      }),
+    });
+    await disabledHandle.refresh();
+    assert.equal(disabledHost.findAll((n) => n.getAttribute?.('data-payments-beta') === 'true').length, 0);
+    disabledHandle.destroy();
+    handle.destroy();
   } finally {
     env.restore();
   }

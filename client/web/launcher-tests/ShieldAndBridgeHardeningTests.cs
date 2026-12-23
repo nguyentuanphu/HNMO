@@ -154,17 +154,60 @@ public class ShieldAndBridgeHardeningTests
                 AdminPort = 18095,
                 ConnectServerPort = 44406,
                 DatabasePort = 55432,
+                SeasonSixEnabled = true,
                 SeasonNineEnabled = true,
                 ArenaEnabled = true,
+                ClassicEnabled = true,
             };
             File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), JsonSerializer.Serialize(settings));
 
             var (tcp, admin) = UpdateApplier.ResolveExtraHostPorts(save, 18095);
-            Assert.That(admin, Is.EqualTo(new[] { 18096, 18097 }));
+            Assert.That(admin, Is.EqualTo(new[] { 18096, 18097, 18098 }));
             Assert.That(tcp, Does.Contain(44406));
             Assert.That(tcp, Does.Contain(44506));
             Assert.That(tcp, Does.Contain(44606));
+            Assert.That(tcp, Does.Contain(44706));
             Assert.That(tcp, Does.Contain(55432));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestCase(true, false, false, false, new int[0], new[] { 44406, 55432 })]
+    [TestCase(false, true, false, false, new[] { 18096 }, new[] { 44406, 44506, 55432 })]
+    [TestCase(true, false, true, false, new[] { 18097 }, new[] { 44406, 44606, 55432 })]
+    [TestCase(false, false, false, true, new[] { 18098 }, new[] { 44406, 44706, 55432 })]
+    public void UpdaterResolvesExtraSeasonPortsPerSingleSeasonConfiguration(
+        bool s6,
+        bool s9,
+        bool arena,
+        bool classic,
+        int[] expectedAdminPorts,
+        int[] expectedTcpPorts)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-ports-single-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            var settings = new HostSettings
+            {
+                WebUrls = "http://0.0.0.0:18080",
+                AdminPort = 18095,
+                ConnectServerPort = 44406,
+                DatabasePort = 55432,
+                SeasonSixEnabled = s6,
+                SeasonNineEnabled = s9,
+                ArenaEnabled = arena,
+                ClassicEnabled = classic,
+            };
+            File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), JsonSerializer.Serialize(settings));
+
+            var (tcp, admin) = UpdateApplier.ResolveExtraHostPorts(save, 18095);
+            Assert.That(admin, Is.EqualTo(expectedAdminPorts));
+            Assert.That(tcp, Is.EquivalentTo(expectedTcpPorts));
         }
         finally
         {
@@ -340,14 +383,19 @@ public class ShieldAndBridgeHardeningTests
         var save = Path.Combine(root, "save");
         var updateFolder = Path.Combine(save, "updates", "1.0.9-fail");
         var backupFolder = Path.Combine(updateFolder, "backup");
+        var wscriptMarker = Path.Combine(root, "wscript-ran.flag");
+        var shMarker = Path.Combine(root, "sh-ran.flag");
         Directory.CreateDirectory(backupFolder);
 
+        Process? proc = null;
         try
         {
-            // Provide a harmless no-op start script so StartHnmo succeeds cleanly after DeleteVerifyState.
+            // Canary scripts: if StartHnmo ever ran wscript.exe or start-hnmo.sh in tests, these markers would appear.
             Directory.CreateDirectory(Path.Combine(root, "launcher"));
-            File.WriteAllText(Path.Combine(root, "launcher", "start-hidden.vbs"), "WScript.Quit 0\r\n");
-            File.WriteAllText(Path.Combine(root, "start-hnmo.sh"), "#!/bin/sh\nexit 0\n");
+            File.WriteAllText(
+                Path.Combine(root, "launcher", "start-hidden.vbs"),
+                "Set fso = CreateObject(\"Scripting.FileSystemObject\")\r\nfso.CreateTextFile(fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName)) & \"\\wscript-ran.flag\", True).Close\r\nWScript.Quit 0\r\n");
+            File.WriteAllText(Path.Combine(root, "start-hnmo.sh"), "#!/bin/sh\n: > \"$(dirname \"$0\")/sh-ran.flag\"\nexit 0\n");
 
             // Spawn a short-lived dummy process so wait-pid exits immediately.
             using var dummy = Process.Start(new ProcessStartInfo("dotnet", "--version")
@@ -382,23 +430,72 @@ public class ShieldAndBridgeHardeningTests
                 CreateNoWindow = true,
             };
             psi.Environment["HNMO_UPDATE_START_SECONDS"] = "1";
-            using var proc = Process.Start(psi)!;
+            psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+            psi.Environment["HNMO_TEST_SKIP_START_HNMO"] = "1";
+            proc = Process.Start(psi)!;
             await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.That(proc.ExitCode, Is.EqualTo(1));
             Assert.That(File.Exists(Path.Combine(updateFolder, UpdateApplier.VerifyFileName)), Is.False, "verify marker must be deleted BEFORE StartHnmo on ApplyFiles error");
             Assert.That(File.Exists(Path.Combine(updateFolder, "journal.jsonl")), Is.False);
             Assert.That(File.ReadAllText(Path.Combine(save, "updates", "last.json")), Does.Contain("\"failed\""));
+            Assert.That(File.Exists(wscriptMarker), Is.False, "out-of-process updater test must never launch wscript.exe");
+            Assert.That(File.Exists(shMarker), Is.False, "out-of-process updater test must never launch start-hnmo.sh");
         }
         finally
         {
-            try
+            if (proc is not null)
             {
-                Directory.Delete(root, recursive: true);
+                try
+                {
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+
+                    proc.WaitForExit(5000);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                }
+                finally
+                {
+                    proc.Dispose();
+                }
             }
-            catch (IOException)
+
+            for (var attempt = 0; attempt < 5 && Directory.Exists(root); attempt++)
             {
+                try
+                {
+                    Directory.Delete(root, recursive: true);
+                }
+                catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && attempt < 4)
+                {
+                    Thread.Sleep(50);
+                }
             }
+        }
+
+        Assert.That(Directory.Exists(root), Is.False, "out-of-process updater test must not leave temp directory behind");
+    }
+
+    [Test]
+    public void SkipStartHnmoForTestsGuardIgnoresPackagedBuilds()
+    {
+        var previous = Environment.GetEnvironmentVariable("HNMO_TEST_SKIP_START_HNMO");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_TEST_SKIP_START_HNMO", "1");
+            Assert.That(UpdateApplier.ShouldSkipStartHnmoForTests(isPackagedBuildOverride: false), Is.True);
+            Assert.That(UpdateApplier.ShouldSkipStartHnmoForTests(isPackagedBuildOverride: true), Is.False);
+
+            Environment.SetEnvironmentVariable("HNMO_TEST_SKIP_START_HNMO", null);
+            Assert.That(UpdateApplier.ShouldSkipStartHnmoForTests(isPackagedBuildOverride: false), Is.False);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_TEST_SKIP_START_HNMO", previous);
         }
     }
 
@@ -504,7 +601,7 @@ public class ShieldAndBridgeHardeningTests
                 Assert.That(handler.LastRequestUri, Is.EqualTo("http://s9.local:55091/api/website/test-topup/stripe/webhook"));
             }
 
-            // Disable S9 and verify fail-closed 503 across all S9 POST endpoints and 404 across GET read endpoints.
+            // Disable S9 and verify fail-closed 404 (season-not-connected) on interactive routes and 503 (retryable season_disabled) on webhooks.
             s9Url = null;
             foreach (var getRoute in new[] { "/website/data?season=s9", "/website/server-guide?season=s9", "/website/market/s9" })
             {
@@ -517,15 +614,24 @@ public class ShieldAndBridgeHardeningTests
                 "/portal/resets/account?season=s9",
                 "/portal/safety/account?season=s9",
                 "/website/build-calculator?season=s9",
-                "/website/escrow/direct/webhook/c1?season=s9",
                 "/website/event-alerts/subscribe?season=s9",
                 "/website/event-alerts/unsubscribe?season=s9",
-                "/test-topup/stripe/webhook?season=s9",
             })
             {
                 using var content = new StringContent("{\"loginName\":\"a\",\"password\":\"b\"}", Encoding.UTF8, "application/json");
                 using var resp = await client.PostAsync(route, content);
-                Assert.That((int)resp.StatusCode, Is.EqualTo(503), $"Disabled S9 must return 503 for {route}");
+                Assert.That((int)resp.StatusCode, Is.EqualTo(404), $"Disabled S9 must return 404 for {route}");
+            }
+
+            foreach (var webhookRoute in new[]
+            {
+                "/website/escrow/direct/webhook/c1?season=s9",
+                "/test-topup/stripe/webhook?season=s9",
+            })
+            {
+                using var content = new StringContent("{\"loginName\":\"a\",\"password\":\"b\"}", Encoding.UTF8, "application/json");
+                using var resp = await client.PostAsync(webhookRoute, content);
+                Assert.That((int)resp.StatusCode, Is.EqualTo(503), $"Disabled S9 must return 503 for webhook {webhookRoute}");
             }
         }
         finally

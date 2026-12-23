@@ -5,6 +5,23 @@ import type { VipStateView } from '../vipModels.js';
 import { vipText } from '../vipTexts.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 
+export const NO_VIP_CLASS = 'hnmo-no-vip';
+
+/** Builds the /website/settings route scoped to the active realm (?season= for secondary realms). */
+export function websiteSettingsUrlForSeason(season: string | null | undefined): string {
+  const normalized = season?.trim().toLowerCase();
+  return normalized && normalized !== 's6'
+    ? `/website/settings?season=${encodeURIComponent(normalized)}`
+    : '/website/settings';
+}
+
+/** Synchronizes the body class consumed by mobile HUD / touch controls to hide VIP buttons when disabled. */
+export function syncVipBodyClass(enabled: boolean): void {
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle(NO_VIP_CLASS, !enabled);
+  }
+}
+
 interface Options {
   send(name: string, fields: PacketValues): void;
   message(text: string): void;

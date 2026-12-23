@@ -202,7 +202,7 @@ public sealed class CustomRankStore
         data.Characters = new Dictionary<string, CustomRankCharacterRecord>(data.Characters, StringComparer.OrdinalIgnoreCase);
         if (this._charSync.LoadOrMigrate(this._rowBackend, FeatureCharacters, data.Characters, JsonOptions))
         {
-            this._stateStore.WriteSection(SectionKey, new CustomRankStoreData(), JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, new CustomRankStoreData(), JsonOptions);
         }
 
         return data;
