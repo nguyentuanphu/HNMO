@@ -166,6 +166,28 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
         return item;
     }
 
+    /// <summary>Adds a map.</summary>
+    /// <param name="number">The number.</param>
+    /// <param name="name">The name.</param>
+    public void AddMap(short number, string name)
+    {
+        using var context = this.Persistence.CreateNewContext(this.Game);
+        var map = context.CreateNew<GameMapDefinition>();
+        (map.Number, map.Name) = (number, name);
+        this.Game.Maps.Add(map);
+    }
+
+    /// <summary>Adds a passive NPC.</summary>
+    /// <param name="number">The number.</param>
+    /// <param name="name">The name.</param>
+    public void AddNpc(short number, string name)
+    {
+        using var context = this.Persistence.CreateNewContext(this.Game);
+        var npc = context.CreateNew<MonsterDefinition>();
+        (npc.Number, npc.Designation, npc.ObjectKind) = (number, name, NpcObjectKind.PassiveNpc);
+        this.Game.Monsters.Add(npc);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

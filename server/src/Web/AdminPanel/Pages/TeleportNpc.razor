@@ -8,9 +8,9 @@
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextTeleportNpc">
     <ul class="mb-0 mt-1">
-        <li>@L("Configure which NPC definition numbers open the Teleport NPC menu when clicked (default 247 Crossbow Guard / 540 Lugard, any NPC with NpcWindow.Undefined).", "Chọn danh sách mã NPC mở bảng Dịch chuyển khi người chơi nói chuyện (mặc định 247, 540 hoặc NPC có cửa sổ Undefined).")</li>
-        <li>@L("Each destination specifies target map number, (X, Y) coordinates, min/max level, min resets, VIP gate, PK allowance, and Zen fee.", "Mỗi điểm đến quy định mã bản đồ, tọa độ (X, Y), cấp tối thiểu/tối đa, số Reset, điều kiện VIP, PK và phí Zen.")</li>
-        <li>@L("TeleportNpcPlugIn is OFF by default until you switch it ON and save.", "TeleportNpcPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
+        <li>@L("Choose the NPCs which open the list of places when a player clicks them. Best take NPCs which have no shop or window of their own.", "Chọn các NPC mở danh sách điểm đến khi người chơi bấm vào. Nên chọn NPC không có cửa hàng hay cửa sổ riêng.")</li>
+        <li>@L("Each place has a map and a point on it. You decide who may go there and what it costs.", "Mỗi điểm đến có một bản đồ và một vị trí trên đó. Bạn quyết định ai được đến và giá bao nhiêu.")</li>
+        <li>@L("The feature is off until you switch it on and save.", "Tính năng tắt cho đến khi bạn bật và lưu.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -21,107 +21,55 @@
 }
 else if (this._configuration is { } cfg)
 {
-    <div class="card mb-3">
-        <div class="card-header fw-semibold">@L("General Settings", "Cài Đặt Chung")</div>
-        <div class="card-body">
-            <div class="row g-3 align-items-end">
-                <div class="col-md-3">
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="tpEnabled"
-                               @bind="this._isActive"
-                               title="@L("Enable or disable TeleportNpcPlugIn.", "Bật hoặc tắt NPC Dịch Chuyển.")" />
-                        <label class="form-check-label" for="tpEnabled">@L("Enable Teleport NPC", "Bật NPC Dịch Chuyển")</label>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="tpClose"
-                               @bind="cfg.CloseAfterWarp"
-                               title="@L("Automatically close the Teleport menu after a successful warp.", "Tự động đóng bảng dịch chuyển sau khi dịch chuyển thành công.")" />
-                        <label class="form-check-label" for="tpClose">@L("Close After Warp", "Tự Đóng Sau Dịch Chuyển")</label>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label mb-1" for="tpNpcs"
-                           title="@L("Comma-separated NPC definition numbers (e.g. 247, 540).", "Các mã NPC cách nhau bởi dấu phẩy (vd: 247, 540).")">
-                        @L("NPC Numbers", "Mã NPC")
-                    </label>
-                    <input type="text" id="tpNpcs" class="form-control form-control-sm" @bind="this._npcNumbersText" placeholder="247, 540" />
-                </div>
-                <div class="col-md-3 text-md-end">
-                    <button type="button" class="btn btn-primary btn-sm"
-                            disabled="@this._isSaving"
-                            title="@L("Save Teleport NPC settings and destinations.", "Lưu cài đặt và danh sách điểm đến.")"
-                            @onclick="this.SaveAsync">
-                        @L("Save Settings", "Lưu Cài Đặt")
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm ms-1"
-                            title="@L("Restore starter map destinations.", "Khôi phục danh sách bản đồ mẫu.")"
-                            @onclick="this.RestoreDefaults">
-                        @L("Defaults", "Mặc Định")
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <div class="card">
-        <div class="card-header d-flex align-items-center justify-content-between">
-            <span class="fw-semibold">@L("Destinations", "Điểm Dịch Chuyển") (@cfg.Destinations.Count)</span>
-            <button type="button" class="btn btn-sm btn-outline-primary"
-                    title="@L("Add a new Teleport NPC destination.", "Thêm điểm dịch chuyển mới.")"
-                    @onclick="this.AddDestination">
-                + @L("Add Destination", "Thêm Điểm Đến")
-            </button>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-sm table-striped align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>@L("On", "Bật")</th>
-                        <th>@L("Id", "Mã")</th>
-                        <th>@L("Name (EN)", "Tên (EN)")</th>
-                        <th>@L("Name (VI)", "Tên (VI)")</th>
-                        <th>@L("Map", "Bản đồ")</th>
-                        <th>X</th>
-                        <th>Y</th>
-                        <th>@L("Min Lv", "Cấp tối thiểu")</th>
-                        <th>@L("Max Lv", "Cấp tối đa")</th>
-                        <th>@L("Resets", "Reset")</th>
-                        <th>@L("Zen Fee", "Phí Zen")</th>
-                        <th>VIP</th>
-                        <th>PK</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (var i = 0; i < cfg.Destinations.Count; i++)
-                    {
-                        var dest = cfg.Destinations[i];
-                        var idx = i;
-                        <tr>
-                            <td><input type="checkbox" class="form-check-input" @bind="dest.Enabled" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:85px" @bind="dest.Id" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:120px" @bind="dest.NameEn" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:120px" @bind="dest.NameVi" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:68px" @bind="dest.MapNumber" /></td>
-                            <td><input type="number" min="0" max="255" class="form-control form-control-sm" style="width:65px" @bind="dest.TargetX" /></td>
-                            <td><input type="number" min="0" max="255" class="form-control form-control-sm" style="width:65px" @bind="dest.TargetY" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:68px" @bind="dest.MinLevel" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:68px" @bind="dest.MaxLevel" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:68px" @bind="dest.MinResets" /></td>
-                            <td><input type="number" min="0" class="form-control form-control-sm" style="width:92px" @bind="dest.ZenCost" /></td>
-                            <td><input type="checkbox" class="form-check-input" @bind="dest.VipOnly" /></td>
-                            <td><input type="checkbox" class="form-check-input" @bind="dest.AllowPk" /></td>
-                            <td>
-                                <button type="button" class="btn btn-sm btn-outline-danger"
-                                        title="@L("Remove destination row.", "Xóa điểm đến này.")"
-                                        @onclick="() => this.RemoveDestination(idx)">×</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+    <EventCard Id="tp" Title="@L("Teleport NPC", "NPC dịch chuyển")" About="@L("Players click an NPC and choose a place to go to.", "Người chơi bấm vào NPC và chọn nơi muốn đến.")" @bind-IsOn="this._isActive" Summary="@this.Summary(cfg)">
+        <ChildContent>
+            <ObjectsField Id="tp-npcs" Kind="GamePictureKind.Npc" Label="@L("NPCs which open the list", "Các NPC mở danh sách")" AddText="@L("Add an NPC", "Thêm NPC")" Objects="@ParseNpcNumbers(this._npcNumbersText).Select(number => (0, (int)number)).ToList()"
+                          OnAdd="npc => this.ChangeNpc(npc.Number, true)" OnRemove="npc => this.ChangeNpc(npc.Number, false)" />
+            <div class="mt-3"><label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="tpClose" @bind="cfg.CloseAfterWarp" /><span class="form-check-label">@L("Close the list after the journey", "Đóng danh sách sau khi dịch chuyển")</span></label></div>
+        </ChildContent>
+    </EventCard>
+
+    <h2 class="h5 mt-4">@L("Places to go to", "Các điểm đến")</h2>
+    <p class="text-muted small">@L("Click a place to change it.", "Bấm vào điểm đến để sửa.")</p>
+    <div class="edit-rows" id="tp-places">
+        @for (var i = 0; i < cfg.Destinations.Count; i++)
+        {
+            var idx = i;
+            var dest = cfg.Destinations[idx];
+            <EditRow CssClass="tp-place" data-place="@dest.Id" @key="dest" IsOpen="@(dest == this._new)" IsOn="dest.Enabled" Title="@($"{L(dest.NameEn, dest.NameVi)}: {this._words.Name(GamePictureKind.Map, 0, dest.MapNumber)} ({dest.TargetX}, {dest.TargetY})")" Detail="@Rules(dest)">
+                <Picture><GamePicture Kind="GamePictureKind.Map" Number="dest.MapNumber" Size="56" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <div class="event-fields__wide"><LookupNumberField Id="@($"tp-{idx}-map")" Kind="GamePictureKind.Map" Label="@L("Map", "Bản đồ")" PictureSize="64" Number="dest.MapNumber" NumberChanged="number => dest.MapNumber = (short)number" /></div>
+                        <AmountField Id="@($"tp-{idx}-x")" TValue="byte" Label="@L("Place on the map: X", "Vị trí trên bản đồ: X")" Hint="@L("The game shows the place of your character beside the name of the map.", "Trò chơi hiện vị trí nhân vật bên cạnh tên bản đồ.")" Min="(byte)0" Max="(byte)255" @bind-Value="dest.TargetX" />
+                        <AmountField Id="@($"tp-{idx}-y")" TValue="byte" Label="@L("Place on the map: Y", "Vị trí trên bản đồ: Y")" Min="(byte)0" Max="(byte)255" @bind-Value="dest.TargetY" />
+                        <div><label class="form-label" for="@($"tp-{idx}-en")">@L("Name in English", "Tên tiếng Anh")</label><input class="form-control form-control-sm" id="@($"tp-{idx}-en")" @bind="dest.NameEn" /></div>
+                        <div><label class="form-label" for="@($"tp-{idx}-vi")">@L("Name in Vietnamese", "Tên tiếng Việt")</label><input class="form-control form-control-sm" id="@($"tp-{idx}-vi")" @bind="dest.NameVi" /></div>
+
+                        <h3 class="event-fields__all h6 mb-0">@L("Who may go there", "Ai được đến")</h3>
+                        <AmountField Id="@($"tp-{idx}-min")" TValue="int" Label="@L("From level", "Từ cấp")" Min="0" @bind-Value="dest.MinLevel" />
+                        <AmountField Id="@($"tp-{idx}-max")" TValue="int" Label="@L("Up to level", "Đến cấp")" Hint="@L("0: no upper limit", "0: không giới hạn")" Unit="@(dest.MaxLevel == 0 ? L("no limit", "không giới hạn") : null)" Min="0" @bind-Value="dest.MaxLevel" />
+                        <AmountField Id="@($"tp-{idx}-resets")" TValue="int" Label="@L("Resets needed", "Số reset cần có")" Min="0" @bind-Value="dest.MinResets" />
+                        <AmountField Id="@($"tp-{idx}-zen")" TValue="int" Label="@L("Price", "Giá")" Unit="Zen" Min="0" @bind-Value="dest.ZenCost" />
+                        <div class="event-fields__all d-flex flex-wrap gap-4">
+                            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"tp-{idx}-vip")" @bind="dest.VipOnly" /><span class="form-check-label">@L("Only for VIP", "Chỉ dành cho VIP")</span></label>
+                            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"tp-{idx}-pk")" @bind="dest.AllowPk" /><span class="form-check-label">@L("Player killers too", "Cho cả người chơi đỏ tên (PK)")</span></label>
+                            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"tp-{idx}-on")" @bind="dest.Enabled" /><span class="form-check-label">@L("Show this place", "Hiện điểm đến này")</span></label>
+                        </div>
+                        <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                            <label class="small text-muted">@L("Inner name (each place needs its own)", "Tên nội bộ (mỗi điểm một tên)")<input class="form-control form-control-sm" id="@($"tp-{idx}-id")" @bind="dest.Id" /></label>
+                            <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Remove this place.", "Xóa điểm đến này.")" @onclick="() => this.RemoveDestination(idx)">@L("Remove this place", "Xóa điểm đến này")</button>
+                        </div>
+                    </div>
+                </ChildContent>
+            </EditRow>
+        }
     </div>
+    <div class="mt-2 mb-3"><LookupNumberField Id="tp-add" Kind="GamePictureKind.Map" Number="-1" ButtonText="@("+ " + L("Add a place", "Thêm điểm đến"))" Hint="@L("Choose the map of the new place", "Chọn bản đồ của điểm đến mới")" Chosen="this.AddDestination" /></div>
+
+    <SaveBar Id="tp-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+        <button type="button" class="btn btn-outline-secondary" title="@L("Replace all places with the examples. Nothing is stored until you save.", "Thay mọi điểm đến bằng các ví dụ mẫu. Chưa lưu cho đến khi bạn bấm Lưu.")" @onclick="this.RestoreDefaults">@L("Examples again", "Khôi phục mẫu")</button>
+    </SaveBar>
 }

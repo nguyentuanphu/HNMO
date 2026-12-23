@@ -5123,7 +5123,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chọn loại ngọc người chơi được gửi, số lượng, mức phí và giá tẩy điểm master.</value>
   </data>
   <data name="PageHelpTextLeftovers" xml:space="preserve">
-    <value>Cấu hình công thức ghép hộp/nâng cấp đồ trong túi và gói đổi nguyên liệu dư thừa theo từng giai đoạn của Lộ trình Mùa giải.</value>
+    <value>Người chơi đổi đồ dư lấy hộp tốt hơn, coin hoặc Zen. Bạn chọn đổi gì lấy gì.</value>
   </data>
   <data name="PageHelpTextLuckyNumber" xml:space="preserve">
     <value>Chọn giờ quay con số may mắn, giá mỗi lượt chọn và phần thưởng cho người trúng.</value>
@@ -5132,10 +5132,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Thực hiện công cụ bảo trì an toàn: làm mới bộ nhớ đệm, kiểm tra phần thưởng chờ nhận, kiểm tra kết nối PostgreSQL hoặc sửa dữ liệu kẹt với bước xác nhận bắt buộc.</value>
   </data>
   <data name="PageHelpTextMarket" xml:space="preserve">
-    <value>Cấu hình Chợ Vật Phẩm trong game (F6 / NPC Julia): loại tiền tệ (Zen/Xu), phí giao dịch %, giá sàn/trần, thời hạn treo bán và quy tắc trả thưởng ký gửi.</value>
+    <value>Chọn mức phí ở chợ vật phẩm, loại tiền được dùng và vật phẩm cấm bán.</value>
   </data>
   <data name="PageHelpTextMarriage" xml:space="preserve">
-    <value>Cấu hình hệ thống Kết Hôn (Shift+M): điều kiện cầu hôn, bản đồ/tọa độ lễ cưới, chi phí Zen/Xu, buff tổ đội vợ chồng và luật ly hôn.</value>
+    <value>Chọn nơi làm lễ cưới, mức phí, quyền lợi của cặp đôi và cách ly hôn.</value>
   </data>
   <data name="PageHelpTextMerchants" xml:space="preserve">
     <value>Xem, thêm hoặc sửa vật phẩm bán tại các NPC cửa hàng bằng bộ chọn danh mục trực quan theo lưới ô. Kiểm tra kỹ cấp độ và dòng trước khi lưu.</value>
@@ -5171,7 +5171,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chọn vật phẩm có tác dụng khi nằm trong túi đồ và vật phẩm cho điểm chỉ số.</value>
   </data>
   <data name="PageHelpTextTeleportNpc" xml:space="preserve">
-    <value>Cấu hình NPC Dịch Chuyển: danh sách bản đồ đến, yêu cầu cấp/Zen/Xu, thời gian chờ và điều kiện VIP hoặc gia tộc.</value>
+    <value>Chọn các NPC đưa người chơi đến nơi khác, ai được đến đâu và giá bao nhiêu.</value>
   </data>
   <data name="PageHelpTextTimetable" xml:space="preserve">
     <value>Xem và chỉnh sửa Bảng Lịch Sự Kiện &amp; Boss đồng nhất theo giờ Sydney, hiển thị đếm ngược chính xác trên cả web game (H) và trang chủ.</value>

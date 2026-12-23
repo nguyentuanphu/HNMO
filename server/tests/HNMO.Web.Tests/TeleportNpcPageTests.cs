@@ -4,6 +4,9 @@
 
 namespace HNMO.Web.Tests;
 
+using Bunit;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Web.Tests.Pages;
 using System.Text.Json;
 using HNMO.GameLogic.PlugIns.TeleportNpc;
 using HNMO.Persistence.InMemory;
@@ -78,5 +81,45 @@ public class TeleportNpcPageTests
         Assert.That(savedAfter!.NpcNumbers, Is.EqualTo(new short[] { 247 }));
         Assert.That(savedAfter.Destinations[0].ZenCost, Is.EqualTo(15000));
         Assert.That(savedAfter.Destinations[0].MapNumber, Is.EqualTo(7));
+    }
+
+    /// <summary>What this season doesn't have stays as it is when another value is changed.</summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<TeleportNpc>(".tp-place");
+        cut.Find("#tp-0-zen").Change("4321");
+        page.SaveAndCompare(cut, "#tp-save", c => c.Destinations[0].ZenCost = 4321);
+    }
+
+    /// <summary>A place and an NPC are chosen by name.</summary>
+    [Test]
+    public void APlaceIsChosenByName()
+    {
+        using var page = CreatePage();
+        var cut = page.Render<TeleportNpc>(".tp-place");
+        page.Choose(cut, "tp-npcs-add", "Lugard");
+        page.Choose(cut, "tp-add", "Noria");
+        cut.Find("#tp-1-x").Change("174");
+        cut.Find("#tp-1-y").Change("111");
+        Assert.That(cut.FindAll(".tp-place")[1].TextContent, Does.Contain("Noria (174, 111)"));
+
+        page.Save(cut, "#tp-save");
+        Assert.That(page.Saved.NpcNumbers, Is.EqualTo(new short[] { 9999, 540 }));
+        Assert.That((page.Saved.Destinations[1].MapNumber, page.Saved.Destinations[1].TargetX, page.Saved.Destinations[1].TargetY), Is.EqualTo(((short)3, (byte)174, (byte)111)));
+    }
+
+    private static EasyPageHarness<IPlayerTalkToNpcPlugIn, TeleportNpcPlugIn, TeleportNpcConfiguration> CreatePage()
+    {
+        var page = new EasyPageHarness<IPlayerTalkToNpcPlugIn, TeleportNpcPlugIn, TeleportNpcConfiguration>(_ => new TeleportNpcConfiguration
+        {
+            NpcNumbers = [9999],
+            CloseAfterWarp = false,
+            Destinations = [new() { Id = "gone", NameEn = "Gone", NameVi = "Mất", MapNumber = 999, TargetX = 7, TargetY = 8, MinLevel = 3, MaxLevel = 9, MinResets = 2, ZenCost = 5 }],
+        });
+        page.AddNpc(540, "Lugard");
+        page.AddMap(3, "Noria");
+        return page;
     }
 }

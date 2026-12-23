@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -105,6 +106,74 @@ public partial class Market : ComponentBase
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
+
+    private static string CurrencyName(string currency) => currency == nameof(MarketCurrency.GoblinPoints) ? L("Goblin Points", "Điểm Goblin") : currency;
+
+    private static string ItemName(MarketItemSnapshot item) =>
+        (string.IsNullOrWhiteSpace(item.NameVi) ? item.NameEn : L(item.NameEn, item.NameVi)) + (item.Level > 0 ? $" +{item.Level}" : string.Empty);
+
+    private static string ActionCaption(string action) => action switch
+    {
+        "List" => L("Put on sale", "Đăng bán"),
+        "Buy" => L("Sold", "Đã bán"),
+        "Cancel" => L("Taken off", "Gỡ xuống"),
+        "Expire" => L("Time is over", "Hết hạn"),
+        "BoundFrozen" => L("Held back, it is bound", "Bị giữ vì đã khóa"),
+        _ => action,
+    };
+
+    private static string SourceCaption(string source) => source switch
+    {
+        "game" => L("Game", "Trong game"),
+        "web" or "website" => "Website",
+        "admin" => L("Admin", "Quản trị"),
+        "system" => L("Server", "Máy chủ"),
+        _ => source,
+    };
+
+    private static string Summary(MarketConfiguration c)
+    {
+        var currencies = new[] { (c.AllowZen, "Zen"), (c.AllowWCoinC, "WCoinC"), (c.AllowWCoinP, "WCoinP"), (c.AllowGoblinPoints, L("Goblin Points", "Điểm Goblin")) }
+            .Where(currency => currency.Item1).Select(currency => currency.Item2).ToList();
+        if (currencies.Count == 0)
+        {
+            return L("Nobody can sell anything: allow at least one kind of money.", "Không ai bán được gì: hãy cho phép ít nhất một loại tiền.");
+        }
+
+        var access = (c.AccessFee, c.BuyerAccessFee) switch
+        {
+            ( <= 0, <= 0) => L("Everybody may sell and buy.", "Ai cũng được bán và mua."),
+            ( <= 0, _) => string.Format(L("Everybody may sell; buying costs {0} once.", "Ai cũng được bán; mở quyền mua tốn {0} một lần."), EventText.Coins(c.BuyerAccessFee, c.AccessFeeCoinType)),
+            (_, <= 0) => string.Format(L("An account pays {0} once before it can sell; buying is free.", "Tài khoản trả {0} một lần để được bán; mua thì miễn phí."), EventText.Coins(c.AccessFee, c.AccessFeeCoinType)),
+            _ => string.Format(L("An account pays {0} once before it can sell, or {1} only to buy.", "Tài khoản trả {0} một lần để được bán, hoặc {1} nếu chỉ mua."), EventText.Coins(c.AccessFee, c.AccessFeeCoinType), EventText.Coins(c.BuyerAccessFee, c.AccessFeeCoinType)),
+        };
+        return string.Format(
+            L("Prices are in {0}. {1} Of 1,000 the seller gets {2}. What isn't sold after {3} hour(s) goes back.", "Giá tính bằng {0}. {1} Bán 1.000 thì người bán nhận {2}. Sau {3} giờ không bán được thì trả lại."),
+            EventText.Or(currencies),
+            access,
+            (1000 - (c.FeePercent * 10)).ToString("N0", CultureInfo.CurrentUICulture),
+            c.ExpiryHours);
+    }
+
+    private static (int Group, int Number)? ParseItem(string text) =>
+        text.Split(':') is [var first, var second]
+        && int.TryParse(first, NumberStyles.Integer, CultureInfo.InvariantCulture, out var group)
+        && int.TryParse(second, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? (group, number) : null;
+
+    private IReadOnlyList<(int Group, int Number)> BannedItems =>
+        this._bannedText.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(ParseItem).OfType<(int Group, int Number)>().Distinct().ToList();
+
+    // Lines which aren't an item are kept as they are.
+    private void ChangeBanned((int Group, int Number) item, bool isAdded)
+    {
+        var lines = this._bannedText.Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(line => ParseItem(line) != item).ToList();
+        if (isAdded)
+        {
+            lines.Add(string.Create(CultureInfo.InvariantCulture, $"{item.Group}:{item.Number}"));
+        }
+
+        this._bannedText = string.Join(Environment.NewLine, lines);
+    }
 
     private async Task LoadAsync()
     {

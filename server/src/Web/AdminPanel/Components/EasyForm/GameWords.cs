@@ -33,6 +33,28 @@ public sealed class GameWords(GameConfiguration? configuration)
         return name ?? EventText.L("something unknown in this season", "thứ không có trong mùa này");
     }
 
+    /// <summary>Gets the names of the few items which are another item at a certain level.</summary>
+    /// <param name="group">The item group.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="level">The level.</param>
+    /// <returns>The English and the Vietnamese name, or <see langword="null"/>.</returns>
+    public static (string En, string Vi)? NamesAtLevel(int group, int number, int level) => (group, number, level) switch
+    {
+        (14, 11, >= 8 and <= 12) => ($"Box of Kundun +{level - 7}", $"Hộp Kundun +{level - 7}"),
+        (14, 21, 3) => ("Sign of Lord", "Huy hiệu Chúa Tể"),
+        _ => null,
+    };
+
+    /// <summary>Gets the name of an item with its level.</summary>
+    /// <param name="group">The item group.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="level">The level; below 0 for any level.</param>
+    /// <returns>The name.</returns>
+    public string ItemWithLevel(int group, int number, int level) =>
+        NamesAtLevel(group, number, level) is { } names
+            ? EventText.L(names.En, names.Vi)
+            : this.Name(GamePictureKind.Item, group, number) + (level > 0 ? $" +{level}" : string.Empty);
+
     /// <summary>Gets a reward in words, without a full stop.</summary>
     /// <param name="reward">The reward.</param>
     /// <param name="itemsText">Its items as edited; <see langword="null"/> takes them from the reward.</param>
