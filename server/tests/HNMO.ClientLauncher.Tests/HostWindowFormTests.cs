@@ -129,6 +129,48 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>
+    /// A dialog is scaled once, together with its content, and grows for a long text: the buttons are never cut off
+    /// (22 Dec: at 150 % the restart dialog kept its 96 dpi size). A design at 64 dpi stands for a screen at 150 %.
+    /// </summary>
+    /// <param name="scale">Screen scale.</param>
+    /// <param name="repeat">How often the text is repeated.</param>
+    [TestCase(1F, 1)]
+    [TestCase(1.25F, 1)]
+    [TestCase(1.5F, 1)]
+    [TestCase(2F, 1)]
+    [TestCase(1F, 12)]
+    [TestCase(1.5F, 12)]
+    public void ModalDialog_ScalesOnceWithItsContent_AndShowsItsButtons(float scale, int repeat)
+    {
+        T Call<T>(string name, params object[] args) =>
+            (T)typeof(HostWindowForm).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic, args.Select(a => a is Form ? typeof(Form) : a.GetType()).ToArray())!.Invoke(null, args)!;
+
+        using var dlg = Call<Form>("CreateModalDialog", "HNMO", 460, 175);
+        dlg.AutoScaleDimensions = new SizeF(96F / scale, 96F / scale);
+        var layout = Call<TableLayoutPanel>("DialogLayout", dlg);
+        var label = new Label { AutoSize = true, Dock = DockStyle.Fill, Text = string.Concat(Enumerable.Repeat("Khởi động lại HNMO? 3 người chơi đang online sẽ được lưu và ngắt kết nối. ", repeat)) };
+        var box = new TextBox { Width = 100 };
+        var button = new Button { Text = "Tiếp tục", AutoSize = true };
+        foreach (var control in new Control[] { label, box, button })
+        {
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(control, 0, layout.RowCount++);
+        }
+
+        dlg.ShowInTaskbar = false;
+        dlg.StartPosition = FormStartPosition.Manual;
+        dlg.Location = new Point(-2000, -2000);
+        dlg.Show();
+
+        var factor = scale * dlg.DeviceDpi / 96F;
+        Assert.That(dlg.ClientSize.Width, Is.EqualTo(460 * factor).Within(8), "The dialog is scaled exactly once");
+        Assert.That(dlg.ClientSize.Height, Is.GreaterThanOrEqualTo((int)(175 * factor) - 8));
+        Assert.That(box.Width, Is.EqualTo(100 * factor).Within(6), "The content is scaled exactly once (borders are not scaled)");
+        Assert.That(layout.Top + button.Bottom, Is.LessThanOrEqualTo(dlg.ClientSize.Height), "The button is cut off");
+        Assert.That(label.Height, Is.GreaterThanOrEqualTo(label.GetPreferredSize(new Size(label.Width, 0)).Height), "The text is cut off");
+    }
+
     /// <summary>H2: a failed status read shows the reason in the window instead of waiting forever.</summary>
     [Test]
     public void SummaryError_IsShownWithReason_AndClearsWhenStatusArrives()

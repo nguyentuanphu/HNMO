@@ -3690,14 +3690,13 @@ internal sealed class HostWindowForm : Form
     }
 
     /// <summary>Builds a dialog whose CLIENT area is <paramref name="width"/> × <paramref name="height"/> (H4: the title bar no
-    /// longer eats the content), laid out by a table so nothing needs a horizontal scroll.</summary>
+    /// longer eats the content), laid out by a table so nothing needs a horizontal scroll. The size is meant
+    /// for 96 dpi: layout stays suspended until the dialog loads, so it is scaled once, together with its content.</summary>
     private static Form CreateModalDialog(string title, int width, int height)
     {
         var dlg = new Form
         {
             Text = title,
-            AutoScaleDimensions = new SizeF(96F, 96F),
-            AutoScaleMode = AutoScaleMode.Dpi,
             ClientSize = new Size(width, height),
             MinimumSize = new Size(Math.Min(width, 360), Math.Min(height, 160)),
             StartPosition = FormStartPosition.CenterParent,
@@ -3709,13 +3708,18 @@ internal sealed class HostWindowForm : Form
             ForeColor = TextLight,
             Font = UiFont(9.5f),
         };
+
+        // Without the suspension the form scales itself as soon as AutoScaleMode is set, before it has a size or content.
+        dlg.SuspendLayout();
+        dlg.AutoScaleDimensions = new SizeF(96F, 96F);
+        dlg.AutoScaleMode = AutoScaleMode.Dpi;
         dlg.Load += (_, _) =>
         {
-            var wa = Screen.FromControl(dlg).WorkingArea;
-            if (wa.Width > 0 && wa.Height > 0 && (dlg.Width > wa.Width || dlg.Height > wa.Height))
-            {
-                dlg.Size = new Size(Math.Min(dlg.Width, wa.Width), Math.Min(dlg.Height, wa.Height));
-            }
+            var before = dlg.Bounds;
+            dlg.PerformAutoScale();
+            ResizePills(dlg);
+            dlg.ResumeLayout(true);
+            FitDialog(dlg, before, Screen.FromControl(dlg).WorkingArea);
         };
         var heading = new Label
         {
@@ -3729,6 +3733,41 @@ internal sealed class HostWindowForm : Form
         };
         dlg.Controls.Add(heading);
         return dlg;
+    }
+
+    /// <summary>
+    /// Grows a dialog to the height its content needs, at most to the working area (then the content scrolls), and keeps
+    /// it centred where it was. A dialog with a filling row (log, backup list) keeps its size: that row scrolls itself.
+    /// </summary>
+    /// <param name="dlg">The scaled dialog.</param>
+    /// <param name="before">Its bounds before scaling.</param>
+    /// <param name="workingArea">The screen's working area.</param>
+    private static void FitDialog(Form dlg, Rectangle before, Rectangle workingArea)
+    {
+        if (workingArea.Width <= 0 || workingArea.Height <= 0)
+        {
+            return;
+        }
+
+        var width = Math.Min(dlg.Width, workingArea.Width);
+        var height = dlg.Height;
+        if (dlg.Controls.OfType<TableLayoutPanel>().FirstOrDefault() is { } layout
+            && !layout.RowStyles.Cast<RowStyle>().Any(r => r.SizeType == SizeType.Percent))
+        {
+            var clientWidth = width - (dlg.Width - dlg.ClientSize.Width);
+            var needed = dlg.Controls.OfType<Label>().Sum(l => l.GetPreferredSize(new Size(clientWidth, 0)).Height)
+                + layout.GetPreferredSize(new Size(clientWidth, 0)).Height;
+            height = Math.Max(height, needed + dlg.Height - dlg.ClientSize.Height);
+            layout.AutoScroll = height > workingArea.Height;
+        }
+
+        height = Math.Min(height, workingArea.Height);
+        dlg.MinimumSize = new Size(Math.Min(dlg.MinimumSize.Width, width), Math.Min(dlg.MinimumSize.Height, height));
+        dlg.SetBounds(
+            Math.Clamp(before.X + ((before.Width - width) / 2), workingArea.Left, workingArea.Right - width),
+            Math.Clamp(before.Y + ((before.Height - height) / 2), workingArea.Top, workingArea.Bottom - height),
+            width,
+            height);
     }
 
     private static Button CreateButton(string text, Color back, Color fore, Color border)
@@ -3874,6 +3913,20 @@ internal sealed class HostWindowForm : Form
         "stopped" => (RedBadgeBg, RedAccent),
         _ => (NeutralBadgeBg, TextMuted),
     };
+
+    /// <summary>Pills (the labels with a rounded region) are measured in real pixels, so scaling must not enlarge them again.</summary>
+    private static void ResizePills(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is Label { Region: not null } pill)
+            {
+                SizePill(pill);
+            }
+
+            ResizePills(child);
+        }
+    }
 
     private static void ApplyRoundedRegion(Control control, int radius)
     {

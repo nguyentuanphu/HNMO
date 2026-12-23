@@ -3,6 +3,9 @@
 // </copyright>
 
 using System.Collections.Concurrent;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 
@@ -20,6 +23,12 @@ internal sealed record HostWindowRealmSwitch(string Season, bool Enabled, bool C
 
 /// <summary>Outcome of evaluating or applying a realm switch change.</summary>
 internal sealed record HostWindowRealmSwitchDecision(bool Allowed, int StatusCode, string? ReasonKey, string? ReasonEn, string? ReasonVi);
+
+/// <summary>One address of an active network card, as input for the "Home network" address of the host window.</summary>
+/// <param name="Address">The card's address.</param>
+/// <param name="Type">The kind of card.</param>
+/// <param name="HasGateway">Whether the card has an IPv4 default gateway (a router).</param>
+internal sealed record HomeNetworkCandidate(IPAddress Address, NetworkInterfaceType Type, bool HasGateway);
 
 /// <summary>
 /// Host window (tray) support: the per-realm "Starts with HNMO" switch, checked with exactly the admin panel's Seasons
@@ -63,6 +72,55 @@ internal static class HostWindowSupport
 
     /// <summary>Drops every cached value (tests, and after a change the host made).</summary>
     internal static void ClearCache() => Cache.Clear();
+
+    /// <summary>Reads the addresses of all active network cards; a card which can't be read is left out.</summary>
+    /// <param name="interfaces">The network cards.</param>
+    /// <returns>The candidates, in the order Windows or Linux lists them.</returns>
+    internal static List<HomeNetworkCandidate> ReadHomeNetworkCandidates(IEnumerable<NetworkInterface> interfaces)
+    {
+        var candidates = new List<HomeNetworkCandidate>();
+        foreach (var card in interfaces)
+        {
+            try
+            {
+                if (card.OperationalStatus != OperationalStatus.Up)
+                {
+                    continue;
+                }
+
+                var type = card.NetworkInterfaceType;
+                var properties = card.GetIPProperties();
+                var hasGateway = properties.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                candidates.AddRange(properties.UnicastAddresses.Select(a => new HomeNetworkCandidate(a.Address, type, hasGateway)).ToList());
+            }
+            catch (Exception)
+            {
+                // A card can disappear or refuse while it is read; the other cards still count.
+            }
+        }
+
+        return candidates;
+    }
+
+    /// <summary>
+    /// Picks the address players in the same home can reach: never loopback, link-local, Tailscale or a tunnel; a card with
+    /// a router first (virtual switches have none), then Ethernet/Wi-Fi, then private addresses. A public address on the
+    /// network card (VPS) is allowed.
+    /// </summary>
+    /// <param name="candidates">The addresses of the active cards.</param>
+    /// <returns>The address, or <c>null</c> when none is suitable.</returns>
+    internal static IPAddress? ChooseHomeNetworkAddress(IEnumerable<HomeNetworkCandidate> candidates) => candidates
+        .Where(c => c.Address.AddressFamily == AddressFamily.InterNetwork
+            && !IPAddress.IsLoopback(c.Address)
+            && !c.Address.Equals(IPAddress.Any)
+            && c.Address.GetAddressBytes() is not [169, 254, ..]
+            && !HNMO.Web.TailscaleHelper.IsTailscaleIpv4(c.Address)
+            && c.Type is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel or NetworkInterfaceType.Ppp))
+        .OrderByDescending(c => c.HasGateway)
+        .ThenByDescending(c => c.Type is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet
+            or NetworkInterfaceType.FastEthernetT or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.Wireless80211)
+        .ThenByDescending(c => c.Address.GetAddressBytes() is [10, ..] or [172, >= 16 and <= 31, ..] or [192, 168, ..])
+        .FirstOrDefault()?.Address;
 
     /// <summary>Gets whether <paramref name="season"/> is enabled in <paramref name="settings"/>.</summary>
     /// <param name="settings">Host settings.</param>

@@ -715,12 +715,8 @@ internal static class ControlEndpoints
                     string? lanIp = null;
                     try
                     {
-                        lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
-                                && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-                            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                            .Select(a => a.Address)
-                            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
+                        lanIp = HostWindowSupport.ChooseHomeNetworkAddress(
+                            HostWindowSupport.ReadHomeNetworkCandidates(System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()))?.ToString();
                     }
                     catch (System.Net.NetworkInformation.NetworkInformationException)
                     {
