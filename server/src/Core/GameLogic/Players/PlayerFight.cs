@@ -87,6 +87,23 @@ internal sealed class PlayerFight : IDisposable
     /// <summary>Gets a value indicating whether the character lives.</summary>
     public bool IsAlive => this._lastDeath is null && this._attributes[Stats.CurrentHealth] >= 1;
 
+    /// <summary>Does something which the dead can't do. No death comes in between.</summary>
+    /// <param name="action">What has to be done. It must not use the map or the walker.</param>
+    /// <returns><c>false</c> if the character is dead.</returns>
+    public bool TryWhileAlive(Action action)
+    {
+        lock (this._lock)
+        {
+            if (!this.IsAlive)
+            {
+                return false;
+            }
+
+            action();
+            return true;
+        }
+    }
+
     /// <summary>Takes a hit.</summary>
     /// <param name="hit">The hit.</param>
     /// <param name="attacker">Who caused it.</param>

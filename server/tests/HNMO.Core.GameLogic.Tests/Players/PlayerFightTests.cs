@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.Players;
 
 using System.Runtime.InteropServices;
+using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -554,6 +555,41 @@ internal class PlayerFightTests
         Assert.That(this._player.Attributes[Stats.IsInSafezone], Is.EqualTo(1));
     }
 
+    /// <summary>The dead stay where they are, whatever their client asks for.</summary>
+    [Test]
+    public async Task DeadDoNotMoveAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        await this.WalkAsync().ConfigureAwait(false);
+        Assert.That(() => (int)this._player.Position.X, Is.EqualTo(101).After(2000, 5));
+        await this.DieAsync().ConfigureAwait(false);
+        await this.WalkAsync().ConfigureAwait(false);
+        await this._player.StopWalkAtAsync(new(102, 100)).ConfigureAwait(false);
+        await this._player.MoveByClientRequestAsync(new(103, 100)).ConfigureAwait(false);
+        Assert.That((this._player.Position, this._player.IsWalking), Is.EqualTo((new Point(101, 100), false)));
+    }
+
+    /// <summary>After a deadly hit no step follows, whenever it comes.</summary>
+    [Test]
+    public async Task NoStepAfterTheDeathAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        for (var i = 0; i < 300; i++)
+        {
+            await this._player.MoveAsync(new(100, 100)).ConfigureAwait(false);
+            await this.WalkAsync().ConfigureAwait(false);
+            var stepping = Task.Run(() => this._world.Clock.Advance(1000));
+            Thread.SpinWait(i * 20);
+            var hit = this._player.TakeHitAsync(Hit(500), Attacker()).AsTask();
+            var position = this._player.LastDeath?.Position;
+            await Task.WhenAll(stepping, hit).ConfigureAwait(false);
+            await Task.Delay(1).ConfigureAwait(false);
+            Assert.That(this._player.Position, Is.EqualTo(position), $"Round {i}");
+            await this._player.WarpToAsync(PlayerWorld.Gate(this._world.FirstMap, 100, 100, 100, 100)).ConfigureAwait(false);
+            await this._player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Plug-ins hear of the death after they are done with the hit.</summary>
     [Test]
     public async Task SlowHitPlugInAsync()
@@ -629,6 +665,9 @@ internal class PlayerFightTests
 
     private async Task EnterAsync(Model.Character? character = null)
         => (this._player, this._views) = await this._world.EnterAsync(character ?? this.CreateCharacter()).ConfigureAwait(false);
+
+    private ValueTask WalkAsync()
+        => this._player.WalkToAsync(new(105, 100), Enumerable.Range(100, 5).Select(x => new WalkingStep(new((byte)x, 100), new((byte)(x + 1), 100), Direction.East)).ToArray());
 
     private async Task DieAsync()
     {

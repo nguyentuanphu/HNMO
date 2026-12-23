@@ -544,6 +544,11 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         this.ChangeHeroStatus(x => this.GameContext.OutlawRules.AddMonsterKill(x, monsterLevel, isSummoned));
     }
 
+    /// <summary>Does something which the dead can't do. No death comes in between.</summary>
+    /// <param name="action">What has to be done. It must not use the map or the walker.</param>
+    /// <returns><c>false</c> if no character is loaded, or if it's dead.</returns>
+    internal bool TryWhileAlive(Action action) => this._loaded?.Fight.TryWhileAlive(action) is true;
+
     /// <summary>Changes whether the character is a hero or an outlaw.</summary>
     /// <param name="change">Gets the new status.</param>
     internal void ChangeHeroStatus(Func<HeroStatus, HeroStatus> change) => this._loaded?.Progress.ChangeStatus(change);

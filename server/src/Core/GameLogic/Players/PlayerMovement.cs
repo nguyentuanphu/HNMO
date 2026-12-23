@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -24,6 +25,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     private readonly Lock _gate;
     private readonly Walker _walker;
     private readonly PositionCorrections _corrections;
+    private readonly ConcurrentQueue<AreaChange> _steps = [];
     private int _clientIsElsewhere;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerMovement"/> class.</summary>
@@ -50,7 +52,8 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     /// <inheritdoc />
     bool IWalkerSubject.IsActive => this._player is { IsAlive: true, IsTeleporting: false, CurrentMap: not null };
 
-    private bool CanMove => this._player.Attributes is { } attributes
+    /// <summary>Gets a value indicating whether the client may move the player. Unconfirmed: the dead are held like the frozen.</summary>
+    private bool CanMove => this._player is { IsAlive: true, Attributes: { } attributes }
         && !(attributes[Stats.IsFrozen] > 0 || attributes[Stats.IsStunned] > 0 || attributes[Stats.IsAsleep] > 0);
 
     /// <summary>Walks as the client wants. The first step begins where the client is.</summary>
@@ -98,10 +101,9 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
             if (!isMapChanged)
             {
                 this.Halt();
-                if (WalkRules.CanStartAt(map.Terrain, this._player.Position, client, largestOffset))
+                if (WalkRules.CanStartAt(map.Terrain, this._player.Position, client, largestOffset)
+                    && this._player.TryWhileAlive(() => charged = this.MoveTo(client)))
                 {
-                    charged = this.Correct(client);
-                    this._player.Position = client;
                     ticket = this._walker.Prepare(target, free);
 
                     // Unconfirmed: the others are told once, at the start. The client already shows its own walk.
@@ -153,11 +155,15 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
                 verdict = WalkRules.JudgeStopWhileStanding(this._player.Position, stopPoint);
             }
 
+            if (verdict == StopVerdict.TakeOver && !this._player.TryWhileAlive(() => charged = this.MoveTo(stopPoint)))
+            {
+                verdict = StopVerdict.CorrectClient;
+            }
+
             switch (verdict)
             {
                 case StopVerdict.TakeOver:
-                    charged = this.Correct(stopPoint);
-                    shown = map.QueueMove(this._player, stopPoint, MoveType.Instant, MoveNotice.OnlyOthers);
+                    shown = map.QueueMove(this._player, null, MoveType.Instant, MoveNotice.OnlyOthers);
                     break;
                 case StopVerdict.CorrectClient:
                     shown = map.QueueMove(this._player, null, MoveType.Instant, MoveNotice.Everybody);
@@ -216,8 +222,15 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     /// <inheritdoc />
     public void TakeStep(WalkingStep step)
     {
-        this._player.Position = step.To;
-        this._player.Rotation = step.Direction;
+        // No step follows after the death, and others see both in this order.
+        if (this._player.CurrentMap?.QueueStep(this._player, MoveNotice.Nobody, () => this._player.TryWhileAlive(() =>
+            {
+                this._player.Position = step.To;
+                this._player.Rotation = step.Direction;
+            })) is { } change)
+        {
+            this._steps.Enqueue(change);
+        }
     }
 
     /// <inheritdoc />
@@ -226,12 +239,11 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     /// <inheritdoc />
     public async ValueTask OnStepPerformedAsync(WalkingStep step, TimeSpan delay)
     {
-        if (this._player.CurrentMap is { } map)
+        while (this._steps.TryDequeue(out var change))
         {
-            await map.UpdatePositionAsync(this._player).ConfigureAwait(false);
+            await change.ShowAsync().ConfigureAwait(false);
+            this._player.GameContext.PlugInManager.GetPlugInPoint<IWalkStepPlugIn>()?.WalkStepPerformed(this._player, step, delay);
         }
-
-        this._player.GameContext.PlugInManager.GetPlugInPoint<IWalkStepPlugIn>()?.WalkStepPerformed(this._player, step, delay);
     }
 
     /// <inheritdoc />
@@ -266,9 +278,12 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     /// <summary>Ends the walk, also one which is prepared, but not started yet.</summary>
     private void Halt() => this._walker.Prepare(default, default);
 
-    private WalkingStep? Correct(Point client)
+    /// <summary>Puts the player where its client is.</summary>
+    /// <returns>The step to charge for it; <c>null</c> if it's forgiven.</returns>
+    private WalkingStep? MoveTo(Point client)
     {
         var from = this._player.Position;
+        this._player.Position = client;
         return this._corrections.TryForgive(from, client, this.GetStepDelay(from, null)) ? null : new(from, client, Direction.Undefined);
     }
 
