@@ -34,5 +34,11 @@ public sealed class BackupItemStorage
     /// <summary>Brings back the items and the money, while nobody else can change the storage.</summary>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
     /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
-    public ValueTask<bool> RestoreAsync() => new(this._storage.Restore(this._items, this._money));
+    public ValueTask<bool> RestoreAsync() => this.RestoreAsync(null);
+
+    /// <summary>Brings back the items, while nobody else can change the storage.</summary>
+    /// <param name="offer">Money which is added to the current one; <c>null</c> if the money from before comes back.</param>
+    /// <returns><c>true</c> if every item is back in its slot.</returns>
+    /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
+    internal ValueTask<bool> RestoreAsync(int? offer) => new(this._storage.Restore(this._items, offer ?? this._money, offer is not null));
 }

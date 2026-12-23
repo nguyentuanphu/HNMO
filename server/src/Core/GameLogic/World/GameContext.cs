@@ -156,6 +156,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <remarks>Unconfirmed: the health of the members is looked at once per second.</remarks>
     public IPartyManager PartyManager { get; }
 
+    /// <inheritdoc />
+    public ITradeSaver TradeSaver { get; init; } = new TradeSaver();
+
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }
 

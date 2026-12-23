@@ -1,0 +1,365 @@
+// <copyright file="TradeTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Trades;
+
+using System.Threading;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Views.Trade;
+using Model = HNMO.Persistence.BasicModel;
+
+/// <summary>Tests for the trade of two players.</summary>
+[TestFixture]
+internal class TradeTests
+{
+    private const byte FirstSlot = 12;
+
+    private readonly List<(Player Player, PlayerViews Views)> _all = [];
+    private PlayerWorld _world = null!;
+
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        this._world = new();
+        this._all.Clear();
+        foreach (var name in new[] { "A", "B", "C" })
+        {
+            var character = this._world.Character();
+            character.Name = name;
+            character.Inventory!.Money = 500;
+            this._all.Add(await this._world.EnterAsync(character).ConfigureAwait(false));
+        }
+    }
+
+    [TearDown]
+    public async Task TearDownAsync()
+    {
+        foreach (var (player, _) in this._all)
+        {
+            await player.DisposeAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(this._world.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>The other player is asked, and both can't do anything else until the answer.</summary>
+    [Test]
+    public async Task RequestAsync()
+    {
+        Assert.That(await RequestAsync(this[0], this[1]).ConfigureAwait(false), Is.True);
+        Assert.That(this[0].TradeSession, Is.Not.Null.And.SameAs(this[1].TradeSession));
+        Assert.That((this[0].TradingPartner, this[1].TradingPartner), Is.EqualTo((this[1], this[0])));
+        Assert.That((this[0].PlayerState.CurrentState, this[1].PlayerState.CurrentState), Is.EqualTo((PlayerState.TradeRequested, PlayerState.TradeRequested)));
+        this.AssertViews([], ["trade with A?"]);
+        Assert.That(await RequestAsync(this[2], this[1]).ConfigureAwait(false), Is.False);
+        Assert.That(await RequestAsync(this[2], this[2]).ConfigureAwait(false), Is.False);
+        Assert.That((this[2].PlayerState.CurrentState, this[2].TradeSession), Is.EqualTo((PlayerState.EnteredWorld, (TradeSession?)null)));
+    }
+
+    /// <summary>Only the asked player answers. After a no both are free again.</summary>
+    [Test]
+    public async Task DeclineAsync()
+    {
+        await RequestAsync(this[0], this[1]).ConfigureAwait(false);
+        this.TakeViews();
+        await AcceptAsync(this[0], false).ConfigureAwait(false);
+        await AcceptAsync(this[0], true).ConfigureAwait(false);
+        await AcceptAsync(this[2], true).ConfigureAwait(false);
+        Assert.That(this[0].TradeSession!.IsPending, Is.True);
+        await AcceptAsync(this[1], false).ConfigureAwait(false);
+        this.AssertFree();
+        this.AssertViews(["trade accepted False"], []);
+        Assert.That(await RequestAsync(this[1], this[0]).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>Items and money change hands when both agree. All of it is stored then.</summary>
+    [Test]
+    public async Task TradeAsync()
+    {
+        var (axe, bow) = (this.AddItem(0), this.AddItem(1));
+        await this.OpenAsync().ConfigureAwait(false);
+        this.AssertViews(["trade accepted True"], ["trade with A?", "trade accepted True"]);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await OfferAsync(this[1], bow).ConfigureAwait(false);
+        await OfferAsync(this[0], 200).ConfigureAwait(false);
+        await OfferAsync(this[1], 50).ConfigureAwait(false);
+        Assert.That((this[0].Money, this[0].TradingMoney, this[1].Money, this[1].TradingMoney), Is.EqualTo((300, 200, 450, 50)));
+        this.AssertViews(
+            ["trade money set", "trade button Red", "trade for 50", "trade button Red"],
+            ["trade for 200", "trade button Red", "trade money set", "trade button Red"]);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        this.AssertFree();
+        Assert.That((this[0].Money, this[1].Money), Is.EqualTo((350, 650)));
+        Assert.That((this[0].Inventory!.Items.Single(), this[1].Inventory!.Items.Single()), Is.EqualTo((bow, axe)));
+        Assert.That((this[0].SelectedCharacter!.Inventory!.Items.Single(), this[1].SelectedCharacter!.Inventory!.Items.Single()), Is.EqualTo((bow, axe)));
+        this.AssertViews(["trade button Checked", "trade Success"], ["trade button Checked", "trade Success"]);
+        Assert.That(this[0].TemporaryStorage!.Items.Concat(this[1].TemporaryStorage!.Items), Is.Empty);
+    }
+
+    /// <summary>A cancelled trade gives everything back, also what was gained meanwhile.</summary>
+    /// <param name="how">How it ends.</param>
+    [TestCase("cancel")]
+    [TestCase("partner")]
+    [TestCase("leave")]
+    [TestCase("disconnect")]
+    [TestCase("die")]
+    public async Task CancelAsync(string how)
+    {
+        var axe = this.AddItem(0, 20);
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await OfferAsync(this[0], 200).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        this[0].TryAddMoney(7);
+        this.TakeViews();
+        var inventory = this[0].SelectedCharacter!.Inventory!;
+        switch (how)
+        {
+            case "cancel":
+                await new TradeCancelAction().CancelTradeAsync(this[0]).ConfigureAwait(false);
+                break;
+            case "partner":
+                await new TradeCancelAction().CancelTradeAsync(this[1]).ConfigureAwait(false);
+                break;
+            case "leave":
+                await this[0].RemoveFromGameAsync().ConfigureAwait(false);
+                break;
+            case "disconnect":
+                await this[0].DisconnectAsync().ConfigureAwait(false);
+                break;
+            default:
+                await this[0].TakeHitAsync(new(new HitInfo(500, 0, default)), TestCombatant.Monster()).ConfigureAwait(false);
+                break;
+        }
+
+        Assert.That(() => this[1].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(2000, 5));
+        Assert.That(() => this[0].TradeSession ?? this[1].TradeSession, Is.Null.After(2000, 5));
+        Assert.That((inventory.Money, inventory.Items.Single(), axe.ItemSlot, this[0].TradingMoney, this[1].Money), Is.EqualTo((507, axe, (byte)20, 0, 500)));
+        Assert.That((this[1].BackupInventory, this[0].BackupInventory), Is.EqualTo(((BackupItemStorage?)null, (BackupItemStorage?)null)));
+        Assert.That(this._all[1].Views.TakeLog, Has.One.EqualTo("trade Cancelled").After(2000, 20));
+        if (how is "cancel" or "partner")
+        {
+            this.AssertFree();
+            Assert.That(this[0].Inventory!.Items.Single(), Is.EqualTo(axe));
+        }
+    }
+
+    /// <summary>An offer which changes needs a new agreement of both.</summary>
+    [Test]
+    public async Task ChangedOfferAsync()
+    {
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], 200).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        await OfferAsync(this[0], 10).ConfigureAwait(false);
+        Assert.That(this[1].PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+        await PressAsync(this[0]).ConfigureAwait(false);
+        Assert.That((this[0].PlayerState.CurrentState, this[0].Money, this[0].TradingMoney), Is.EqualTo((PlayerState.TradeButtonPressed, 490, 10)));
+        await PressAsync(this[0], TradeButtonState.Red).ConfigureAwait(false);
+        await PressAsync(this[0], TradeButtonState.Unchecked).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        Assert.That(this[0].TradeSession, Is.Not.Null);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        Assert.That((this[0].Money, this[1].Money), Is.EqualTo((490, 510)));
+    }
+
+    /// <summary>Nobody offers more than there is, or more than the most which anybody can have.</summary>
+    [Test]
+    public async Task TooMuchMoneyAsync()
+    {
+        await OfferAsync(this[0], 1).ConfigureAwait(false);
+        await RequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await OfferAsync(this[0], 1).ConfigureAwait(false);
+        await AcceptAsync(this[1], true).ConfigureAwait(false);
+        this.TakeViews();
+        await OfferAsync(this[0], 501).ConfigureAwait(false);
+        await OfferAsync(this[0], uint.MaxValue).ConfigureAwait(false);
+        Assert.That((this[0].Money, this[0].TradingMoney), Is.EqualTo((500, 0)));
+        this.AssertViews([], []);
+    }
+
+    /// <summary>If somebody would have too much money, or no place for the items, nobody loses anything.</summary>
+    /// <param name="isMoney">Whether it's the money.</param>
+    /// <param name="result">What is shown.</param>
+    [TestCase(true, TradeResult.Cancelled)]
+    [TestCase(false, TradeResult.FailedByFullInventory)]
+    public async Task NoSpaceAsync(bool isMoney, TradeResult result)
+    {
+        var axe = this.AddItem(0);
+        if (!isMoney)
+        {
+            for (byte slot = FirstSlot; slot < 76; slot++)
+            {
+                this.AddItem(1, slot);
+            }
+        }
+
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await OfferAsync(this[0], isMoney ? 200u : 1).ConfigureAwait(false);
+        await OfferAsync(this[1], 3).ConfigureAwait(false);
+        if (isMoney)
+        {
+            this[1].TryAddMoney(400);
+        }
+
+        this.TakeViews();
+        await PressAsync(this[0]).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        this.AssertFree();
+        Assert.That((this[0].Money, this[0].Inventory!.Items.Single(), this[1].Money), Is.EqualTo((500, axe, isMoney ? 900 : 500)));
+        Assert.That(this[1].Inventory!.Items, Has.Count.EqualTo(isMoney ? 0 : 64));
+        Assert.That(this._all[0].Views.TakeLog, Has.One.EqualTo($"trade {result}").After(2000, 20));
+    }
+
+    /// <summary>If the result can't be saved, nothing has changed. If nobody knows whether it was saved, both leave without another save.</summary>
+    /// <param name="result">What the database says.</param>
+    [TestCase(TradeSaveResult.NotSaved)]
+    [TestCase(TradeSaveResult.Unknown)]
+    public async Task SaveFailsAsync(TradeSaveResult result)
+    {
+        this._world.TradeSaver = new FailingSaver(result);
+        var axe = this.AddItem(0);
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await OfferAsync(this[0], 200).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        if (result == TradeSaveResult.NotSaved)
+        {
+            this.AssertFree();
+            Assert.That((this[0].Money, this[0].Inventory!.Items.Single(), this[1].Money, this[1].Inventory!.Items.Count), Is.EqualTo((500, axe, 500, 0)));
+        }
+        else
+        {
+            Assert.That((this[0].SavesDisabled, this[1].SavesDisabled), Is.EqualTo((true, true)));
+            Assert.That(() => this[0].PlayerState.CurrentState == PlayerState.Finished && this[1].PlayerState.CurrentState == PlayerState.Finished, Is.True.After(2000, 5));
+        }
+    }
+
+    /// <summary>Items which were left from an earlier craft go back to the bag, before the place is used for the trade.</summary>
+    [Test]
+    public async Task EarlierItemsAsync()
+    {
+        var axe = this.AddItem(0);
+        await this[0].Inventory!.RemoveItemAsync(axe).ConfigureAwait(false);
+        await this[0].TemporaryStorage!.AddItemAsync(axe).ConfigureAwait(false);
+        await this.OpenAsync().ConfigureAwait(false);
+        Assert.That((this[0].TemporaryStorage!.Items.Count, this[0].Inventory!.Items.Single()), Is.EqualTo((0, axe)));
+    }
+
+    /// <summary>Whatever two players do at the same time, nothing is lost or doubled, and nobody waits forever.</summary>
+    /// <param name="seed">The seed of the random actions.</param>
+    [Test]
+    public async Task ManyAtOnceAsync([Range(1, 25)] int seed)
+    {
+        var axe = this.AddItem(0);
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await OfferAsync(this[0], 100).ConfigureAwait(false);
+        var random = new Random(seed);
+        var seeds = new[] { random.Next(), random.Next() };
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(x => Task.Run(() => this.ActAsync(this[x], new Random(seeds[x]))))).WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+        await new TradeCancelAction().CancelTradeAsync(this[0]).ConfigureAwait(false);
+        Assert.That(() => this[0].TradeSession ?? this[1].TradeSession, Is.Null.After(5000, 5));
+        var stored = this._all.Take(2).SelectMany(x => x.Player.SelectedCharacter!.Inventory!.Items).ToList();
+        Assert.That(stored, Is.EqualTo(new[] { axe }));
+        Assert.That(this[0].Money + this[1].Money, Is.EqualTo(1000));
+        Assert.That(() => (this[0].PlayerState.CurrentState, this[1].PlayerState.CurrentState), Is.EqualTo((PlayerState.EnteredWorld, PlayerState.EnteredWorld)).After(5000, 5));
+    }
+
+    private Player this[int index] => this._all[index].Player;
+
+    private static ValueTask<bool> RequestAsync(Player from, Player to) => new TradeRequestAction().RequestTradeAsync(from, to);
+
+    private static ValueTask AcceptAsync(Player player, bool accept) => new TradeAcceptAction().HandleTradeAcceptAsync(player, accept);
+
+    private static ValueTask PressAsync(Player player, TradeButtonState state = TradeButtonState.Checked) => new TradeButtonAction().TradeButtonChangedAsync(player, state);
+
+    private static ValueTask OfferAsync(Player player, uint money) => new TradeMoneyAction().TradeMoneyAsync(player, money);
+
+    private static async ValueTask OfferAsync(Player player, Item item)
+    {
+        Assert.That(await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false), Is.True);
+        Assert.That(await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false), Is.True);
+    }
+
+    private async Task ActAsync(Player player, Random random)
+    {
+        for (var i = 0; i < 12; i++)
+        {
+            switch (random.Next(12))
+            {
+                case < 4:
+                    await PressAsync(player).ConfigureAwait(false);
+                    break;
+                case < 6:
+                    await OfferAsync(player, (uint)random.Next(200)).ConfigureAwait(false);
+                    break;
+                case 6:
+                    await PressAsync(player, TradeButtonState.Unchecked).ConfigureAwait(false);
+                    break;
+                case 7:
+                    await new TradeCancelAction().CancelTradeAsync(player).ConfigureAwait(false);
+                    break;
+                case 8:
+                    await player.RunPersistenceExclusiveAsync(() => new TradeCancelAction().CancelTradeAsync(player)).ConfigureAwait(false);
+                    break;
+                case 9:
+                    await RequestAsync(player, player == this[0] ? this[1] : this[0]).ConfigureAwait(false);
+                    break;
+                default:
+                    await AcceptAsync(player, true).ConfigureAwait(false);
+                    break;
+            }
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        this.TakeViews();
+        await RequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await AcceptAsync(this[1], true).ConfigureAwait(false);
+        Assert.That((this[0].PlayerState.CurrentState, this[1].PlayerState.CurrentState), Is.EqualTo((PlayerState.TradeOpened, PlayerState.TradeOpened)));
+    }
+
+    private Model.Item AddItem(int owner, byte slot = FirstSlot)
+    {
+        var definition = ModelBuilder.Definition();
+        definition.Width = definition.Height = 1;
+        var item = ModelBuilder.Item(definition);
+        Assert.That(this[owner].Inventory!.AddItemAsync(slot, item).AsTask().IsCompletedSuccessfully, Is.True);
+        return item;
+    }
+
+    private void AssertFree()
+    {
+        foreach (var (player, _) in this._all.Take(2))
+        {
+            Assert.That(() => player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(2000, 5));
+            Assert.That((player.TradeSession, player.TradingPartner, player.BackupInventory, player.TradingMoney), Is.EqualTo(((TradeSession?)null, (ITrader?)null, (BackupItemStorage?)null, 0)));
+        }
+    }
+
+    private void TakeViews()
+    {
+        Thread.Sleep(30);
+        this._all.ForEach(x => x.Views.TakeLog());
+    }
+
+    private void AssertViews(params string[][] expected)
+    {
+        Thread.Sleep(50);
+        Assert.That(this._all.Take(2).Select(x => x.Views.TakeLog().Where(entry => entry.StartsWith("trade", StringComparison.Ordinal))), Is.EqualTo(expected));
+    }
+
+    private sealed class FailingSaver(TradeSaveResult result) : ITradeSaver
+    {
+        public ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond) => new(result);
+    }
+}

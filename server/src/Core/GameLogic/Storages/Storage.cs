@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.Threading;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Limits;
 
 /// <summary>
 /// A storage which keeps its places and the stored list of items the same. It can be used by several callers at once.
@@ -220,16 +221,17 @@ public class Storage : IStorage
     /// <summary>Replaces all items and the money by what was there before.</summary>
     /// <param name="items">The items with their slots and their durability.</param>
     /// <param name="money">The money.</param>
+    /// <param name="isAdded">Whether the money is added to the current one.</param>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
     /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
-    internal bool Restore(IReadOnlyList<(Item Item, byte Slot, double Durability)> items, int money)
+    internal bool Restore(IReadOnlyList<(Item Item, byte Slot, double Durability)> items, int money, bool isAdded = false)
     {
         List<(Item Item, byte Slot)> removed;
         var homeless = new List<Item>();
         lock (this.ItemStorage)
         {
             removed = this.TakeOut();
-            this.ItemStorage.Money = money;
+            this.ItemStorage.Money = isAdded ? new TradeOffer(this.ItemStorage.Money, money).TakeBack().Money : money;
             foreach (var (item, slot, durability) in items)
             {
                 // It can be in another part of the same list now.

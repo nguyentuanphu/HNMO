@@ -12,6 +12,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Party;
+using HNMO.GameLogic.Views.Trade;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
 using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
@@ -21,7 +22,8 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     INewPlayersInScopePlugIn, IObjectsOutOfScopePlugIn, GameLogic.Views.IShowMessagePlugIn, IUpdateCharacterStatsPlugIn, IUpdateInventoryListPlugIn,
     IShowHitPlugIn, IObjectGotKilledPlugIn, IRespawnAfterDeathPlugIn, IUpdateStatsPlugIn, IShowEffectPlugIn, IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn,
     IItemDurabilityChangedPlugIn, IAddExperiencePlugIn, IUpdateLevelPlugIn, IUpdateCharacterHeroStatePlugIn,
-    IUpdatePartyListPlugIn, IPartyMemberRemovedPlugIn, IPartyHealthViewPlugIn, IShowPartyRequestPlugIn
+    IUpdatePartyListPlugIn, IPartyMemberRemovedPlugIn, IPartyHealthViewPlugIn, IShowPartyRequestPlugIn,
+    IShowTradeRequestPlugIn, IShowTradeRequestAnswerPlugIn, IChangeTradeButtonStatePlugIn, ISetTradeMoneyPlugIn, IRequestedTradeMoneyHasBeenSetPlugIn, ITradeFinishedPlugIn
 {
     private readonly ConcurrentQueue<string> _log = new();
 
@@ -74,6 +76,24 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
         this._log.Enqueue($"party without {index}");
         return default;
     }
+
+    /// <inheritdoc />
+    public ValueTask ShowTradeRequestAsync(ITrader requester) => this.LogTrade($"with {requester.Name}?");
+
+    /// <inheritdoc />
+    public ValueTask ShowTradeRequestAnswerAsync(bool tradeAccepted) => this.LogTrade($"accepted {tradeAccepted}");
+
+    /// <inheritdoc />
+    public ValueTask ChangeTradeButtonStateAsync(TradeButtonState state) => this.LogTrade($"button {state}");
+
+    /// <inheritdoc />
+    public ValueTask SetTradeMoneyAsync(uint moneyAmount) => this.LogTrade($"for {moneyAmount}");
+
+    /// <inheritdoc />
+    public ValueTask RequestedTradeMoneyHasBeenSetAsync() => this.LogTrade("money set");
+
+    /// <inheritdoc />
+    public ValueTask TradeFinishedAsync(TradeResult tradeResult) => this.LogTrade($"{tradeResult}");
 
     /// <inheritdoc />
     public ValueTask ShowPartyRequestAsync(IPartyMember requester)
@@ -180,6 +200,12 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     private ValueTask Write(string entry)
     {
         this._log.Enqueue(entry);
+        return default;
+    }
+
+    private ValueTask LogTrade(string text)
+    {
+        this._log.Enqueue($"trade {text}");
         return default;
     }
 }

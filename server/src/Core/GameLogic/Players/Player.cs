@@ -9,11 +9,14 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.Trade;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
@@ -24,13 +27,14 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// <summary>Somebody who is connected to the server, with the selected character.</summary>
 /// <remarks>
 /// The lock protects which character is on which map. It's never held while something is awaited. Changes of the stored data
-/// belong into <see cref="RunPersistenceExclusiveAsync"/>. Missing: the information about the bucket, and the interface for the
-/// trade, which comes with this part. It's only disposed asynchronously, because it's saved then.
+/// belong into <see cref="RunPersistenceExclusiveAsync"/>. Missing: the information about the bucket. It's only disposed asynchronously, because it's saved then.
 /// </remarks>
-public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAttackable, IAttacker, IOutlaw, IPartyMember, IAsyncDisposable
+public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAttackable, IAttacker, IOutlaw, IPartyMember, ITrader, IAsyncDisposable
 {
     /// <summary>The time between the death and the return. Unconfirmed: the spec has no value.</summary>
     public static readonly TimeSpan ReturnDelay = TimeSpan.FromSeconds(5);
+
+    private static readonly State[] TradeStates = [GameLogic.PlayerState.TradeRequested, GameLogic.PlayerState.TradeOpened, GameLogic.PlayerState.TradeButtonPressed];
 
     private readonly Lock _lock = new();
     private readonly PlayerPersistence _persistence;
@@ -109,6 +113,16 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
     /// <summary>Gets the money of the character.</summary>
     public int Money => this.Inventory?.ItemStorage.Money ?? 0;
+
+    /// <inheritdoc />
+    /// <remarks>Only the actions of the trade change it.</remarks>
+    public TradeSession? TradeSession { get; internal set; }
+
+    /// <inheritdoc />
+    public ITrader? TradingPartner => this.TradeSession?.GetPartner(this);
+
+    /// <inheritdoc />
+    public int TradingMoney { get; private set; }
 
     /// <summary>Gets the party.</summary>
     public Party? Party => this._party;
@@ -213,6 +227,12 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
     /// <summary>Gets a value indicating whether the character gains master experience; <c>null</c> without a character in the world.</summary>
     internal bool? IsGainingMasterExperience => this._loaded?.Progress.IsGainingMasterExperience;
+
+    /// <summary>Gets the most money which the character can have.</summary>
+    internal int MaximumMoney => this.GameContext.Configuration.MaximumInventoryMoney is > 0 and var maximum ? maximum : int.MaxValue;
+
+    /// <summary>Gets a value indicating whether the caller is a part of what is just changing the stored data of this player.</summary>
+    internal bool IsChangingStoredData => this._persistence.IsInside;
 
     // Late damage can arrive when the player has already left the world.
     private PlayerFight Fight => this._fight ?? throw new InvalidOperationException("No character was in the world yet.");
@@ -421,6 +441,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         try
         {
             await this.RunLoggedAsync(leaving).ConfigureAwait(false);
+            await this.CancelTradeAsync().ConfigureAwait(false);
             this.GameContext.PartyManager.OnMemberLeft(this, loaded.Character.Id, Volatile.Read(ref this._isDisconnected) != 0);
             await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.CloseCharacterAsync(loaded))).ConfigureAwait(false);
         }
@@ -502,7 +523,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <param name="value">The amount. A negative one is taken away.</param>
     /// <returns><c>false</c> if it would be more than the maximum, or less than nothing.</returns>
     public bool TryAddMoney(int value)
-        => this.TryChangeMoney(value, this.GameContext.Configuration.MaximumInventoryMoney is > 0 and var maximum ? maximum : int.MaxValue);
+        => this.TryChangeMoney(value, this.MaximumMoney);
 
     /// <summary>Takes money from the character.</summary>
     /// <param name="value">The amount. A negative one is added; unconfirmed: without looking at the maximum.</param>
@@ -598,6 +619,91 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <param name="text">The text.</param>
     internal void ShowMessage(string text) => this.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal));
 
+    /// <summary>Changes the offered money.</summary>
+    /// <param name="amount">The whole offer.</param>
+    /// <returns><c>false</c> if that's not possible.</returns>
+    internal bool TryChangeOffer(uint amount)
+    {
+        if (this.Inventory?.ItemStorage is not { } storage)
+        {
+            return false;
+        }
+
+        lock (storage)
+        {
+            if (this.Inventory?.ItemStorage != storage || new TradeOffer(storage.Money, this.TradingMoney).Change(amount, this.MaximumMoney) is not { } offer)
+            {
+                return false;
+            }
+
+            (storage.Money, this.TradingMoney) = (offer.Money, offer.TradingMoney);
+        }
+
+        this.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
+        return true;
+    }
+
+    /// <summary>The offer belongs to the other one now.</summary>
+    internal void ForgetOffer()
+    {
+        this.TradingMoney = 0;
+        this.BackupInventory = null;
+    }
+
+    /// <summary>Gets ready for the offers of a trade.</summary>
+    /// <param name="session">The trade.</param>
+    /// <returns><c>false</c> if the player is gone, or if the trade has ended meanwhile.</returns>
+    /// <remarks>Unconfirmed: items which are left from an earlier craft go back to the bag, so that nothing is lost.</remarks>
+    internal ValueTask<bool> PrepareTradeAsync(TradeSession session) => this.RunPersistenceExclusiveAsync(async () =>
+    {
+        if (this.TradeSession != session || this._loaded is not { IsLeaving: false } loaded)
+        {
+            return false;
+        }
+
+        await this.PutBackItemsAsync(loaded).ConfigureAwait(false);
+        await this.SaveProgressAsync().ConfigureAwait(false);
+        this.TradingMoney = 0;
+        this.BackupInventory = new(loaded.Inventory);
+        return true;
+    });
+
+    /// <summary>Ends a trade for this player. What is still offered comes back.</summary>
+    /// <param name="session">The trade. If there is another one meanwhile, nothing happens.</param>
+    /// <param name="result">The result to show, if any.</param>
+    /// <returns>The task.</returns>
+    internal Task EndTradeAsync(TradeSession session, TradeResult? result) => this.RunLoggedAsync(async () =>
+    {
+        var isEnded = await this.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (this.TradeSession != session)
+            {
+                return false;
+            }
+
+            if (this._loaded is { } loaded)
+            {
+                await this.PutBackItemsAsync(loaded).ConfigureAwait(false);
+            }
+
+            this.TradeSession = null;
+            return true;
+        }).ConfigureAwait(false);
+        if (!isEnded)
+        {
+            return;
+        }
+
+        if (result is { } shown)
+        {
+            this.Show<ITradeFinishedPlugIn>(x => x.TradeFinishedAsync(shown));
+            this.Show<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync());
+            this.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
+        }
+
+        await this.PlayerState.TryAdvanceFromAsync(TradeStates, GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+    });
+
     /// <summary>Joins a party. Only the party calls it.</summary>
     /// <param name="party">The party.</param>
     /// <returns><c>false</c> without a character in the world, or if there is a party already.</returns>
@@ -689,6 +795,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         return isAdvanced || this.PlayerState.CurrentState == state;
     }
 
+    private Task CancelTradeAsync()
+        => this.TradeSession is { } session ? this.RunLoggedAsync(() => BaseTradeAction.CancelTradeAsync(this, session)) : Task.CompletedTask;
+
     /// <summary>Tells that the player has left, as soon as it's saved.</summary>
     private async Task FinishAsync(Task left)
     {
@@ -730,6 +839,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 #pragma warning disable VSTHRD003 // The notice is already running, and the time of the clock doesn't need any thread.
     private async ValueTask DieAsync(Loaded loaded, DeathInformation death, Task hitNotice, Task time)
     {
+        await this.CancelTradeAsync().ConfigureAwait(false);
+
         // Only from these two states somebody can die, so everything else ends before.
         if (!await this.TryAdvanceAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false)
             && this._loaded == loaded
@@ -833,8 +944,11 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         loaded.Temporary.Clear();
         if (this.BackupInventory is { } backup)
         {
+            // In a trade the money can have changed besides the offer, for example by a killed monster.
+            int? offer = this.TradeSession is null ? null : this.TradingMoney;
             this.BackupInventory = null;
-            await this.RunLoggedAsync(async () => await backup.RestoreAsync().ConfigureAwait(false)).ConfigureAwait(false);
+            this.TradingMoney = 0;
+            await this.RunLoggedAsync(async () => await backup.RestoreAsync(offer).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         foreach (var item in items)
@@ -875,6 +989,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this.Vault = null;
             this.BackupInventory = null;
             this.LastPartyRequester = null;
+            this.TradeSession = null;
+            this.TradingMoney = 0;
         }
 
         lock (loaded.Inventory.ItemStorage)

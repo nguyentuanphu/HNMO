@@ -88,7 +88,7 @@ public sealed class Party
         foreach (var player in members.OfType<Player>())
         {
             var observers = await player.GetObserversAsync().ConfigureAwait(false);
-            player.SetNearbyMembers(this, members.Count(x => x != player && x is Player other && observers.Contains(other)));
+            player.SetNearbyMembers(this, members.Count(x => x is Player other && observers.Contains(other)));
             if (this._healthViews.TryGetValue(player, out var last) && !last.Task.IsCompleted)
             {
                 // A client which doesn't answer must not collect more and more of it.

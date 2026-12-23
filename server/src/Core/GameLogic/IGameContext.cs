@@ -59,6 +59,9 @@ public interface IGameContext
     /// <summary>Gets the parties.</summary>
     IPartyManager PartyManager { get; }
 
+    /// <summary>Gets what saves a trade.</summary>
+    ITradeSaver TradeSaver { get; }
+
     /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
     /// <param name="definition">The definition of the map.</param>
     /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>

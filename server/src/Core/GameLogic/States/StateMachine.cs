@@ -38,12 +38,18 @@ public sealed class StateMachine
     /// <summary>Moves to another state, if the current one allows it and no handler cancels.</summary>
     /// <param name="nextState">The wanted state.</param>
     /// <returns><c>true</c> if the transition happened.</returns>
-    public async ValueTask<bool> TryAdvanceToAsync(State nextState)
+    public ValueTask<bool> TryAdvanceToAsync(State nextState) => this.TryAdvanceFromAsync(null, nextState);
+
+    /// <summary>Moves to another state like <see cref="TryAdvanceToAsync"/>, but only from certain ones.</summary>
+    /// <param name="expected">The states from which it's possible; <c>null</c> for all.</param>
+    /// <param name="nextState">The wanted state.</param>
+    /// <returns><c>true</c> if the transition happened.</returns>
+    internal async ValueTask<bool> TryAdvanceFromAsync(State[]? expected, State nextState)
     {
         if (this._surroundingTransition.Value is { IsRunning: true })
         {
             // A handler of the running transition calls. Waiting for that transition would never end.
-            return this.TryAdvance(nextState);
+            return this.TryAdvance(expected, nextState);
         }
 
         await this._turn.WaitAsync().ConfigureAwait(false);
@@ -51,7 +57,7 @@ public sealed class StateMachine
         this._surroundingTransition.Value = transition;
         try
         {
-            return this.TryAdvance(nextState);
+            return this.TryAdvance(expected, nextState);
         }
         finally
         {
@@ -61,10 +67,10 @@ public sealed class StateMachine
         }
     }
 
-    private bool TryAdvance(State nextState)
+    private bool TryAdvance(State[]? expected, State nextState)
     {
         var previousState = this.CurrentState;
-        if (!previousState.PossibleTransitions.Contains(nextState))
+        if (!previousState.PossibleTransitions.Contains(nextState) || expected?.Contains(previousState) is false)
         {
             return false;
         }

@@ -96,6 +96,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     /// <inheritdoc />
     public IPartyManager PartyManager { get; }
 
+    /// <inheritdoc />
+    public ITradeSaver TradeSaver { get; set; } = new TradeSaver();
+
     /// <summary>Gets or sets the random source of the next players.</summary>
     public IRandomizer Random { get; set; } = new RecordingRandomSource(1);
 

@@ -1,0 +1,52 @@
+// <copyright file="TradeRequestAction.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions.Trade;
+
+using HNMO.GameLogic.Views.Trade;
+
+/// <summary>Asks another player for a trade.</summary>
+/// <remarks>
+/// Missing until their parts are there: the arena, templates, offline players and bots, accounts for tests, players who don't want any
+/// requests, and the lock for the safety of an account.
+/// </remarks>
+public class TradeRequestAction : BaseTradeAction
+{
+    /// <summary>Asks a player. The distance doesn't matter, and the question doesn't end by itself.</summary>
+    /// <param name="player">The one who asks.</param>
+    /// <param name="partner">The one who is asked.</param>
+    /// <returns><c>false</c> if it's not possible now.</returns>
+    public async ValueTask<bool> RequestTradeAsync(ITrader player, ITrader partner)
+    {
+        if (ReferenceEquals(player, partner) || player is not Player requester || partner is not Player receiver)
+        {
+            return false;
+        }
+
+        var (first, second) = Sort(requester, receiver);
+        if (!await first.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (!await second.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false))
+        {
+            await first.PlayerState.TryAdvanceFromAsync([PlayerState.TradeRequested], PlayerState.EnteredWorld).ConfigureAwait(false);
+            return false;
+        }
+
+        // Whoever leaves changes the state first and looks for a trade afterwards. So one of both sees the other.
+        var session = new TradeSession(requester, receiver);
+        requester.TradeSession = session;
+        receiver.TradeSession = session;
+        if (requester.PlayerState.CurrentState != PlayerState.TradeRequested || receiver.PlayerState.CurrentState != PlayerState.TradeRequested)
+        {
+            await CancelTradeAsync(requester, session).ConfigureAwait(false);
+            return false;
+        }
+
+        receiver.Show<IShowTradeRequestPlugIn>(x => x.ShowTradeRequestAsync(requester));
+        return true;
+    }
+}
