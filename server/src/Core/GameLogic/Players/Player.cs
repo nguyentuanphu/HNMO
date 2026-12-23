@@ -275,7 +275,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private bool IsInsideOfOwnWork => this._persistence.IsInside || WorkQueue.IsInside || this._leavingFlow.Value is { Task.IsCompleted: false };
 
     /// <summary>Gets a value indicating whether a trade or a question for a trade or a party is open.</summary>
-    private bool IsAsked => this.PlayerState.CurrentState is var state && (state == GameLogic.PlayerState.PartyRequest || TradeStates.Contains(state));
+    private bool IsAsked => this.PlayerState.CurrentState is var state && (state == GameLogic.PlayerState.PartyRequest || state == GameLogic.PlayerState.GuildRequest || TradeStates.Contains(state));
 
     // Late damage can arrive when the player has already left the world.
     private PlayerFight Fight => this._fight ?? throw new InvalidOperationException("No character was in the world yet.");
@@ -465,6 +465,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
             await this.CancelTradeAsync().ConfigureAwait(false);
             this._duelRoom?.Leave(this);
+            this._guildWarContext?.Match.Leave(this);
             this.GameContext.PartyManager.OnMemberLeft(this, loaded.Character.Id, Volatile.Read(ref this._isDisconnected) != 0);
             await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.CloseCharacterAsync(loaded))).ConfigureAwait(false);
         }
@@ -793,9 +794,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 return false;
             }
 
-            if (await this.PlayerState.TryAdvanceFromAsync([GameLogic.PlayerState.PartyRequest], GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
+            if (await this.PlayerState.TryAdvanceFromAsync([GameLogic.PlayerState.PartyRequest, GameLogic.PlayerState.GuildRequest], GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
             {
                 this.LastPartyRequester = null;
+                this.LastGuildRequester = null;
             }
 
             await this.CancelTradeAsync().ConfigureAwait(false);
@@ -1098,6 +1100,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             if (IsDead())
             {
                 this.LastPartyRequester = null;
+                this.LastGuildRequester = null;
                 this.Vault = null;
                 this.OpenedNpc = null;
             }
@@ -1333,6 +1336,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this.OpenedNpc = null;
             this.BackupInventory = null;
             this.LastPartyRequester = null;
+            this.LastGuildRequester = null;
+            this._guildStatus = null;
+            this._guildWarContext = null;
             this.TradeSession = null;
             this.TradingMoney = 0;
             this._duelPlace = null;

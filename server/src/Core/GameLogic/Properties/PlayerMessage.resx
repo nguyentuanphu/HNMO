@@ -410,6 +410,9 @@
     <value>There is no guild {0}.</value>
     <comment>{0} = guild</comment>
   </data>
+  <data name="GuildInAllianceCantDisband" xml:space="preserve">
+    <value>Your guild is in an alliance. Leave the alliance before you give up the guild.</value>
+  </data>
   <data name="GuildOwnsCastleCantDisband" xml:space="preserve">
     <value>Your guild owns the castle and can't be given up now.</value>
   </data>

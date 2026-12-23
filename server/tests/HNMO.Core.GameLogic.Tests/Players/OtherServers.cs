@@ -77,7 +77,7 @@ internal sealed class OtherServers
             var value = type.GetGenericArguments()[0];
             answer ??= value.IsValueType ? Activator.CreateInstance(value) : null;
             return type.GetGenericTypeDefinition() == typeof(ValueTask<>)
-                ? Activator.CreateInstance(type, answer)
+                ? type.GetConstructor([value])!.Invoke([answer])
                 : typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(value).Invoke(null, [answer]);
         }
     }

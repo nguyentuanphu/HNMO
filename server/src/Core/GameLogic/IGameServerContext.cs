@@ -24,4 +24,10 @@ public interface IGameServerContext : IGameContext
 
     /// <summary>Gets the settings of the server.</summary>
     GameServerConfiguration ServerConfiguration { get; }
+
+    /// <summary>Determines whether two guilds are hostile, themselves or through their alliances.</summary>
+    /// <param name="guildId">The number of a guild.</param>
+    /// <param name="otherGuildId">The number of the other guild.</param>
+    /// <returns><c>true</c> if so.</returns>
+    bool AreGuildsRival(uint guildId, uint otherGuildId);
 }

@@ -41,7 +41,10 @@ public class CloseNpcDialogAction
         }
     }
 
-    private static async ValueTask<NonPlayerCharacter?> CloseAsync(Player player)
+    /// <summary>Closes the dialog without telling the client.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The NPC; <c>null</c> if no dialog was open.</returns>
+    internal static async ValueTask<NonPlayerCharacter?> CloseAsync(Player player)
         => player.OpenedNpc is not null
             && await player.PlayerState.TryAdvanceFromAsync([PlayerState.NpcDialogOpened], PlayerState.EnteredWorld).ConfigureAwait(false)
             ? player.CloseDialog()

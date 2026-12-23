@@ -1,0 +1,252 @@
+// <copyright file="GuildWarMatch.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.GuildWar;
+
+using System.Threading;
+using HNMO.GameLogic.Views.Guild;
+using HNMO.Interfaces;
+
+/// <summary>
+/// A war between two guilds. It's one object for both, so that both always begin and end together. Its lock comes before the one of a
+/// player.
+/// </summary>
+internal sealed class GuildWarMatch
+{
+    /// <summary>The time for the answer. Without it, both guild masters could never have a war again after a question without any answer.</summary>
+    /// <remarks>Unconfirmed: how long it is.</remarks>
+    internal static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(60);
+
+    private readonly Lock _lock = new();
+    private readonly CancellationTokenSource _answered = new();
+    private readonly Dictionary<Player, GuildWarContext> _participants = [];
+    private readonly IGuildServer _guildServer;
+    private readonly Player _asked;
+    private readonly Player _requester;
+    private readonly GuildWarContext _first;
+    private readonly GuildWarContext _second;
+
+    // It's only changed under the lock, but read without it.
+    private volatile GuildWarState _state = GuildWarState.Requested;
+
+    private GuildWarMatch(GuildWarType warType, IGuildServer guildServer, (Player Master, uint GuildId, string Name) asked, (Player Master, uint GuildId, string Name) requester)
+    {
+        this.WarType = warType;
+        this.Score = new(warType == GuildWarType.Soccer ? 100 : 20);
+        this._guildServer = guildServer;
+        this._asked = asked.Master;
+        this._requester = requester.Master;
+        this._first = new(this, GuildWarTeam.First, asked.GuildId, requester.Name);
+        this._second = new(this, GuildWarTeam.Second, requester.GuildId, asked.Name);
+    }
+
+    /// <summary>Gets the kind of the war.</summary>
+    public GuildWarType WarType { get; }
+
+    /// <summary>Gets the points.</summary>
+    public GuildWarScore Score { get; }
+
+    /// <summary>Gets how far the war is.</summary>
+    public GuildWarState State => this._state;
+
+    /// <summary>Asks another guild master for a war.</summary>
+    /// <param name="warType">The kind of the war.</param>
+    /// <param name="guildServer">The guild server.</param>
+    /// <param name="asked">Who is asked, with the guild.</param>
+    /// <param name="requester">Who asks, with the guild.</param>
+    /// <returns><c>false</c> if one of both already is in a war, or was asked for one.</returns>
+    public static bool TryRequest(GuildWarType warType, IGuildServer guildServer, (Player Master, uint GuildId, string Name) asked, (Player Master, uint GuildId, string Name) requester)
+        => new GuildWarMatch(warType, guildServer, asked, requester).TryRequest(requester.Name);
+
+    /// <summary>Answers with no.</summary>
+    /// <param name="player">Who answers.</param>
+    public void Refuse(Player player)
+    {
+        lock (this._lock)
+        {
+            if (player == this._asked)
+            {
+                this.CancelRequest();
+            }
+        }
+    }
+
+    /// <summary>Answers with yes.</summary>
+    /// <param name="player">Who answers.</param>
+    public void Accept(Player player)
+    {
+        lock (this._lock)
+        {
+            if (player != this._asked || this._state != GuildWarState.Requested)
+            {
+                return;
+            }
+
+            // Missing: the soccer field.
+            if (this.WarType == GuildWarType.Soccer)
+            {
+                this.CancelRequest();
+                return;
+            }
+
+            _ = this._answered.CancelAsync();
+            this._state = GuildWarState.Started;
+            this.AddTeam(this._asked, this._first);
+            this.AddTeam(this._requester, this._second);
+            this.ShowScore();
+        }
+    }
+
+    /// <summary>Counts a kill.</summary>
+    /// <param name="killer">Who has killed.</param>
+    /// <param name="killed">Who was killed.</param>
+    public void AddKill(Player killer, Player killed)
+    {
+        lock (this._lock)
+        {
+            if (this._participants.TryGetValue(killer, out var context)
+                && this._participants.TryGetValue(killed, out var other)
+                && context != other)
+            {
+                this.AddPoints(context.Team, killed.IsGuildMaster ? 2 : 1);
+            }
+        }
+    }
+
+    /// <summary>Takes a player out who has left the game or the guild. Without its guild master, no guild can go on.</summary>
+    /// <param name="player">The player.</param>
+    /// <remarks>Unconfirmed: that a war ends without any winner when a guild master leaves.</remarks>
+    public void Leave(Player player)
+    {
+        lock (this._lock)
+        {
+            if (this._state == GuildWarState.Requested)
+            {
+                this.CancelRequest();
+            }
+            else if (this._state == GuildWarState.Started && this._participants.Remove(player, out var context))
+            {
+                player.LeaveGuildWar(context);
+                if (player == this._asked || player == this._requester)
+                {
+                    this.End(x => x.Team == context.Team ? GuildWarResult.CancelledWar : GuildWarResult.OtherGuildMasterCancelledWar);
+                }
+            }
+            else
+            {
+                // It's over.
+            }
+        }
+    }
+
+    private bool TryRequest(string requesterName)
+    {
+        lock (this._lock)
+        {
+            if (!this._requester.TryEnterGuildWar(this._second))
+            {
+                return false;
+            }
+
+            if (!this._asked.TryEnterGuildWar(this._first))
+            {
+                this._requester.LeaveGuildWar(this._second);
+                return false;
+            }
+
+            this._asked.Show<IShowGuildWarRequestPlugIn>(x => x.ShowRequestAsync(requesterName, this.WarType));
+        }
+
+        this._requester.RunInBackground(this.WaitForAnswerAsync);
+        return true;
+    }
+
+    private async ValueTask WaitForAnswerAsync()
+    {
+        try
+        {
+            await this._requester.GameContext.Clock.Delay(AnswerTime, this._answered.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        lock (this._lock)
+        {
+            this.CancelRequest();
+        }
+    }
+
+    private void CancelRequest()
+    {
+        if (this._state != GuildWarState.Requested)
+        {
+            return;
+        }
+
+        this._state = GuildWarState.Ended;
+        _ = this._answered.CancelAsync();
+        this._asked.LeaveGuildWar(this._first);
+        this._requester.LeaveGuildWar(this._second);
+        this._requester.Show<IShowShowGuildWarRequestResultPlugIn>(x => x.ShowResultAsync(GuildWarRequestResult.Failed));
+    }
+
+    /// <summary>Lets a guild master and those members of the guild take part who are in the same party.</summary>
+    private void AddTeam(Player master, GuildWarContext context)
+    {
+        this._participants.Add(master, context);
+        foreach (var member in master.Party?.PartyList.OfType<Player>() ?? [])
+        {
+            if (member != master && member.GuildStatus?.GuildId == context.GuildId && member.TryEnterGuildWar(context))
+            {
+                this._participants.Add(member, context);
+            }
+        }
+
+        foreach (var (player, _) in this._participants.Where(x => x.Value == context))
+        {
+            player.Show<IShowGuildWarDeclaredPlugIn>(x => x.ShowDeclaredAsync());
+        }
+    }
+
+    private void AddPoints(GuildWarTeam team, int points)
+    {
+        if (this._state != GuildWarState.Started || !this.Score.AddPoints(team, points))
+        {
+            return;
+        }
+
+        this.ShowScore();
+        if (this.Score.Winners is { } winners)
+        {
+            var (master, guildId) = winners == GuildWarTeam.First ? (this._asked, this._first.GuildId) : (this._requester, this._second.GuildId);
+            master.RunInBackground(() => this._guildServer.IncreaseGuildScoreAsync(guildId, 1));
+            this.End(x => x.Team == winners ? GuildWarResult.Won : GuildWarResult.Lost);
+        }
+    }
+
+    private void ShowScore()
+    {
+        foreach (var player in this._participants.Keys)
+        {
+            player.Show<IGuildWarScoreUpdatePlugIn>(x => x.UpdateScoreAsync());
+        }
+    }
+
+    /// <summary>
+    /// Ends the war for everybody. The players still know it, because the client may just be told about the last points. It doesn't
+    /// prevent the next one.
+    /// </summary>
+    private void End(Func<GuildWarContext, GuildWarResult> getResult)
+    {
+        this._state = GuildWarState.Ended;
+        foreach (var (player, context) in this._participants)
+        {
+            player.Show<IShowGuildWarResultPlugIn>(x => x.ShowResultAsync(context.EnemyGuildName, getResult(context)));
+        }
+
+        this._participants.Clear();
+    }
+}

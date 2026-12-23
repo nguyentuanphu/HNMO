@@ -141,6 +141,12 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public ISkillRules SkillRules { get; set; } = GameLogic.SkillRules.Instance;
 
+    /// <inheritdoc />
+    public IGuildRules GuildRules { get; set; } = GameLogic.GuildRules.Instance;
+
+    /// <summary>Gets the pairs of hostile guilds.</summary>
+    public HashSet<(uint Guild, uint OtherGuild)> Rivals { get; } = [];
+
     /// <summary>Gets the players of the server which a test names.</summary>
     public List<Player> Players { get; } = [];
 
@@ -179,6 +185,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <summary>Gets or sets what is done before a map is given out.</summary>
     public Func<ValueTask>? BeforeMap { get; set; }
+
+    /// <inheritdoc />
+    public bool AreGuildsRival(uint guildId, uint otherGuildId) => this.Rivals.Contains((guildId, otherGuildId));
 
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<Player>> GetPlayersAsync() => new([.. this.Players]);

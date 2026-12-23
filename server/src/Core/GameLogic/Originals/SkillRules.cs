@@ -12,8 +12,9 @@ using HNMO.GameLogic.Skills;
 
 /// <summary>Stands in for the rules of HNMO for attacks and skills.</summary>
 /// <remarks>
-/// Missing: fights of guilds, families and sieges, and which weapon a skill needs. Unconfirmed: without fights between players on
-/// this server only opponents of a duel can hurt each other, members of a party can't attack each other outside of a duel, and which item each mounted skill needs is taken from its description.
+/// Missing: fights of families and sieges, and which weapon a skill needs. Unconfirmed: without fights between players on this server
+/// only opponents of a duel or of a war between guilds and members of hostile guilds can hurt each other, members of a party can't
+/// attack each other otherwise, and which item each mounted skill needs is taken from its description.
 /// </remarks>
 /// <param name="arePlayersHostile">Whether players can hurt each other outside of duels, as the definition of the server says.</param>
 public sealed class SkillRules(bool arePlayersHostile = true) : ISkillRules
@@ -43,6 +44,8 @@ public sealed class SkillRules(bool arePlayersHostile = true) : ISkillRules
         return opponent != player
             && (opponent is not Player other
                 || player.GetDuelOpponent() == other
+                || player.IsGuildWarOpponent(other)
+                || player.IsGuildRival(other)
                 || (arePlayersHostile && (player.Party is not { } party || party != other.Party)));
     }
 

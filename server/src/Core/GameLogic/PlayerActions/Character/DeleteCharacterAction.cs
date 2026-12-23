@@ -58,8 +58,7 @@ public class DeleteCharacterAction
             return CharacterDeleteResult.Unsuccessful;
         }
 
-        if ((account.SecurityCode.Length == 0 || account.SecurityCode != securityCode)
-            && !await AccountPassword.IsRightAsync(player, securityCode).ConfigureAwait(false))
+        if (!await AccountPassword.IsCodeOrPasswordAsync(player, securityCode).ConfigureAwait(false))
         {
             return CharacterDeleteResult.WrongSecurityCode;
         }

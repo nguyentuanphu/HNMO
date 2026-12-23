@@ -198,6 +198,7 @@ public class DuelActions
         var message = player.CurrentMap is null || player.CurrentMap != target.CurrentMap ? PlayerMessage.DuelRequestMustBeOnSameMap
             : character.State >= HeroState.PlayerKiller2ndStage ? PlayerMessage.NoDuelWhileBeingPlayerKiller
             : targetCharacter.State >= HeroState.PlayerKiller2ndStage ? PlayerMessage.NoDuelWithPlayerKiller
+            : player.IsInGuildWar || target.IsInGuildWar ? PlayerMessage.NoDuelDuringGuildWar
             : !player.GameContext.SelfDefense.CanArrangeDuel(player, target) ? PlayerMessage.NoDuelDuringSelfDefense
             : states.Contains(PlayerState.NpcDialogOpened) ? PlayerMessage.NoDuelWithOpenedNpcDialog
             : states.Any(x => x != PlayerState.EnteredWorld) ? PlayerMessage.NoDuelWithWrongState

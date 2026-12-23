@@ -357,6 +357,9 @@
   <data name="GuildNotFound" xml:space="preserve">
     <value>Không có guild {0}.</value>
   </data>
+  <data name="GuildInAllianceCantDisband" xml:space="preserve">
+    <value>Guild của bạn đang ở trong liên minh. Hãy rời liên minh trước khi giải tán guild.</value>
+  </data>
   <data name="GuildOwnsCastleCantDisband" xml:space="preserve">
     <value>Guild của bạn đang giữ lâu đài nên không thể giải tán.</value>
   </data>

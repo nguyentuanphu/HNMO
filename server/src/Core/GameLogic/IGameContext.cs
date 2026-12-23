@@ -99,6 +99,9 @@ public interface IGameContext
     /// <summary>Gets the rules for attacks and skills.</summary>
     ISkillRules SkillRules { get; }
 
+    /// <summary>Gets the rules for guilds.</summary>
+    IGuildRules GuildRules { get; }
+
     /// <summary>Gets all players of this moment, also those who are just leaving.</summary>
     /// <returns>The players.</returns>
     ValueTask<IReadOnlyList<Player>> GetPlayersAsync();

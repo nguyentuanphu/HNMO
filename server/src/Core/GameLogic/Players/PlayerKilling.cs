@@ -82,7 +82,7 @@ internal static class PlayerKilling
     private static HeroState GetState(Player player) => player.SelectedCharacter?.State ?? default;
 
     private static PvpSituation GetSituation(Player aggressor, Player victim)
-        => new(GetParticipant(aggressor), GetParticipant(victim));
+        => new(GetParticipant(aggressor), GetParticipant(victim)) { AreRivalGuilds = aggressor.IsGuildRival(victim) };
 
     private static PvpParticipant GetParticipant(Player player) => new(GetState(player))
     {

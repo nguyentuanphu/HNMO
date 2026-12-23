@@ -370,6 +370,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>GuildNotFound</c>.</summary>
     public static string GuildNotFound => GetText(nameof(GuildNotFound));
 
+    /// <summary>Gets the text <c>GuildInAllianceCantDisband</c>.</summary>
+    public static string GuildInAllianceCantDisband => GetText(nameof(GuildInAllianceCantDisband));
+
     /// <summary>Gets the text <c>GuildOwnsCastleCantDisband</c>.</summary>
     public static string GuildOwnsCastleCantDisband => GetText(nameof(GuildOwnsCastleCantDisband));
 
