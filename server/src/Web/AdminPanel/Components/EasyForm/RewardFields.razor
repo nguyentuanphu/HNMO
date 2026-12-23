@@ -28,7 +28,7 @@
                 <LookupNumberField Kind="GamePictureKind.Item" Label="@EventText.L("Item", "Vật phẩm")" PictureSize="56" Group="this.ItemGroup" GroupChanged="this.ItemGroupChanged" Number="this.ItemNumber" NumberChanged="value => this.ItemNumberChanged.InvokeAsync((short)value)" />
                 @if (this.ItemCountChanged.HasDelegate)
                 {
-                    <AmountField TValue="int" Label="@EventText.L("How many", "Số lượng")" Min="1" Max="100" Value="this.ItemCount" ValueChanged="this.ItemCountChanged" />
+                    <AmountField TValue="int" Label="@EventText.L("How many", "Số lượng")" Min="1" Max="this.MostItems" Value="this.ItemCount" ValueChanged="this.ItemCountChanged" />
                 }
                 @if (this.ItemLevelChanged.HasDelegate)
                 {
@@ -102,6 +102,10 @@
     /// <summary>Gets or sets the callback for the count; without it there is no field.</summary>
     [Parameter]
     public EventCallback<int> ItemCountChanged { get; set; }
+
+    /// <summary>Gets or sets the largest count.</summary>
+    [Parameter]
+    public int MostItems { get; set; } = 100;
 
     /// <summary>Gets or sets the item's level.</summary>
     [Parameter]

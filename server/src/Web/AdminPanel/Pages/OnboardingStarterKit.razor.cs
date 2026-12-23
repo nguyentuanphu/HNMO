@@ -264,24 +264,6 @@ public partial class OnboardingStarterKit : ComponentBase
     private static bool HasOption(ItemDefinition? definition, ItemOptionType type) =>
         definition is null || definition.PossibleItemOptions.Any(options => options.PossibleOptions.Any(option => option.OptionType == type));
 
-    /// <summary>Gets the excellent options the item can have, and the saved ones it can't have, so that none is hidden.</summary>
-    private static IEnumerable<(int Bit, string Name)> ExcellentOf(ItemDefinition? definition, byte saved)
-    {
-        var options = (definition?.PossibleItemOptions ?? [])
-            .SelectMany(group => group.PossibleOptions)
-            .Where(option => option.OptionType == ItemOptionTypes.Excellent)
-            .ToList();
-        for (var number = 1; number <= 6; number++)
-        {
-            var bit = 1 << (number - 1);
-            var option = options.FirstOrDefault(o => o.Number == number);
-            if (option is not null || (saved & bit) != 0)
-            {
-                yield return (bit, L("Excellent: ", "Hoàn hảo: ") + (option?.PowerUpDefinition?.TargetAttribute?.Designation?.ToString() ?? number.ToString(CultureInfo.InvariantCulture)));
-            }
-        }
-    }
-
     /// <summary>"Any monster" becomes "any monster" in the middle of a sentence; "NPC" stays.</summary>
     private static string InSentence(string text) => text.Length > 1 && char.IsLower(text[1]) ? char.ToLower(text[0], CultureInfo.CurrentUICulture) + text[1..] : text;
 

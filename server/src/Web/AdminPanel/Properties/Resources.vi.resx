@@ -5105,7 +5105,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
   </data>
   <data name="PageHelpTextFixedOptions" xml:space="preserve">
-    <value>Thiết lập các dòng chỉ số cố định hoặc giới hạn dòng cho trang bị tân thủ, đồ sự kiện hoặc gói khuyến mãi mà không ảnh hưởng bảng định nghĩa gốc.</value>
+    <value>Chọn những dòng mà vật phẩm mới luôn có: may mắn, kỹ năng, cấp hoặc dòng hoàn hảo.</value>
   </data>
   <data name="PageHelpTextGameplayRules" xml:space="preserve">
     <value>Quản lý luật riêng từng bản đồ (PK, rơi đồ, giới hạn cấp), lịch giờ vàng tăng EXP/tỉ lệ rơi theo giờ Sydney và giới hạn chiến đấu/AFK.</value>
@@ -5120,13 +5120,13 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Chỉnh sửa tên vật phẩm EN/VI, kích thước ô, cấp rơi, yêu cầu trang bị, màu phát sáng và chú thích trực tiếp trong GameConfiguration, đồng bộ ngay tới web game (/website/items).</value>
   </data>
   <data name="PageHelpTextJewelBank" xml:space="preserve">
-    <value>Cấu hình giới hạn Ngân hàng Ngọc theo tài khoản, danh sách ngọc hỗ trợ, phí Zen gửi/rút và điều kiện tẩy bảng Master Skill (F7 / /clearmaster).</value>
+    <value>Chọn loại ngọc người chơi được gửi, số lượng, mức phí và giá tẩy điểm master.</value>
   </data>
   <data name="PageHelpTextLeftovers" xml:space="preserve">
     <value>Cấu hình công thức ghép hộp/nâng cấp đồ trong túi và gói đổi nguyên liệu dư thừa theo từng giai đoạn của Lộ trình Mùa giải.</value>
   </data>
   <data name="PageHelpTextLuckyNumber" xml:space="preserve">
-    <value>Cấu hình xổ số Con Số May Mắn hằng ngày (giờ Sydney), giá vé, dải số, tỉ lệ trúng và bảng thưởng Coin/Zen/Vật phẩm.</value>
+    <value>Chọn giờ quay con số may mắn, giá mỗi lượt chọn và phần thưởng cho người trúng.</value>
   </data>
   <data name="PageHelpTextMaintenanceTools" xml:space="preserve">
     <value>Thực hiện công cụ bảo trì an toàn: làm mới bộ nhớ đệm, kiểm tra phần thưởng chờ nhận, kiểm tra kết nối PostgreSQL hoặc sửa dữ liệu kẹt với bước xác nhận bắt buộc.</value>
@@ -5168,7 +5168,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Kiểm tra dung lượng các bảng trạng thái tính năng PostgreSQL, nén/lưu trữ dữ liệu hết hạn an toàn và theo dõi tình trạng lưu trữ tập trung.</value>
   </data>
   <data name="PageHelpTextTalismans" xml:space="preserve">
-    <value>Cấu hình Bùa/Tượng mang trong hành trang giúp tăng EXP, Zen, chỉ số và giới hạn sử dụng trái/sách cộng điểm vĩnh viễn.</value>
+    <value>Chọn vật phẩm có tác dụng khi nằm trong túi đồ và vật phẩm cho điểm chỉ số.</value>
   </data>
   <data name="PageHelpTextTeleportNpc" xml:space="preserve">
     <value>Cấu hình NPC Dịch Chuyển: danh sách bản đồ đến, yêu cầu cấp/Zen/Xu, thời gian chờ và điều kiện VIP hoặc gia tộc.</value>
@@ -5375,10 +5375,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Hệ Thống Season 9 (Muun, Pentagram, Master 330)</value>
   </data>
   <data name="JewelBankReceiptsHeading" xml:space="preserve">
-    <value>Biên lai cơ sở dữ liệu Ngân hàng ngọc gần đây (giờ Sydney)</value>
+    <value>Giao dịch gần đây (giờ Sydney)</value>
   </data>
   <data name="JewelBankReceiptsEmpty" xml:space="preserve">
-    <value>Chưa có biên lai cơ sở dữ liệu nào.</value>
+    <value>Chưa có giao dịch ngọc nào.</value>
   </data>
   <data name="JewelBankColTime" xml:space="preserve">
     <value>Thời gian (Sydney)</value>
@@ -5387,55 +5387,55 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Tài khoản</value>
   </data>
   <data name="JewelBankColKind" xml:space="preserve">
-    <value>Loại</value>
+    <value>Việc đã làm</value>
   </data>
   <data name="JewelBankColDetail" xml:space="preserve">
-    <value>Chi tiết</value>
+    <value>Ngọc</value>
   </data>
   <data name="JewelBankColPending" xml:space="preserve">
-    <value>Đang chờ giao</value>
+    <value>Còn chờ giao</value>
   </data>
   <data name="JewelBankColSource" xml:space="preserve">
-    <value>Nguồn</value>
+    <value>Ở đâu</value>
   </data>
   <data name="JewelBankImportHeading" xml:space="preserve">
-    <value>Chuyển dữ liệu từ JSON sang cơ sở dữ liệu</value>
+    <value>Chuyển số dư từ phiên bản cũ</value>
   </data>
   <data name="JewelBankImportDescription" xml:space="preserve">
-    <value>Báo cáo chạy thử (dry-run) số dư ngọc và lệnh rút chờ từ tệp JSON cũ so với biên lai trong cơ sở dữ liệu.</value>
+    <value>Phiên bản cũ lưu số dư trong một tệp. Tại đây bạn thấy những gì còn trong tệp mà chưa có trong cơ sở dữ liệu. Không có gì thay đổi cho đến khi bạn bấm nút.</value>
   </data>
   <data name="JewelBankImportChecksum" xml:space="preserve">
-    <value>Mã kiểm tra đầu vào</value>
+    <value>Mã kiểm tra của tệp</value>
   </data>
   <data name="JewelBankImportWouldImport" xml:space="preserve">
-    <value>Sẽ nhập</value>
+    <value>Còn phải chuyển</value>
   </data>
   <data name="JewelBankImportAlready" xml:space="preserve">
-    <value>Đã nhập trước đó</value>
+    <value>Đã chuyển</value>
   </data>
   <data name="JewelBankImportConflicts" xml:space="preserve">
     <value>Xung đột</value>
   </data>
   <data name="JewelBankImportUnknownAccounts" xml:space="preserve">
-    <value>Tài khoản không tồn tại</value>
+    <value>Tài khoản không tìm thấy</value>
   </data>
   <data name="JewelBankImportTotals" xml:space="preserve">
-    <value>Tổng JSON</value>
+    <value>Số dư trong tệp</value>
   </data>
   <data name="JewelBankImportPending" xml:space="preserve">
-    <value>Rút chờ JSON</value>
+    <value>Lệnh rút đang chờ trong tệp</value>
   </data>
   <data name="JewelBankImportRunButton" xml:space="preserve">
-    <value>Chạy nhập vào CSDL</value>
+    <value>Chuyển ngay</value>
   </data>
   <data name="JewelBankImportRunHint" xml:space="preserve">
-    <value>Nhập số dư ngọc và lệnh rút chờ chưa chuyển từ tệp JSON sang PostgreSQL (an toàn khi chạy lại).</value>
+    <value>Chuyển số dư và lệnh rút đang chờ còn thiếu. Bấm lại nhiều lần vẫn an toàn.</value>
   </data>
   <data name="JewelBankImportDone" xml:space="preserve">
     <value>Đã nhập Ngân hàng ngọc: {0} mục mới, {1} đã có, {2} xung đột.</value>
   </data>
   <data name="JewelBankImportNothing" xml:space="preserve">
-    <value>Không có mục JSON nào cần nhập.</value>
+    <value>Không có gì cần chuyển.</value>
   </data>
   <data name="HostSettingsConnectionIdleTimeout" xml:space="preserve">
     <value>Thời gian chờ kết nối im lặng (giây)</value>
