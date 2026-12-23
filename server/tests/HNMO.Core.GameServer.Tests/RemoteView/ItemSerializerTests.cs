@@ -188,6 +188,23 @@ internal class ItemSerializerTests
         Assert.That(this.Write("ITEM-S6", item)[4] & 0x03, Is.EqualTo(2));
     }
 
+    /// <summary>If a definition offers several options and sets, the ones which were written are read again.</summary>
+    /// <param name="kind">The format.</param>
+    [TestCase("ITEM-S6")]
+    [TestCase("ITEM-EXT")]
+    public void Choice(string kind)
+    {
+        var other = this._items.Item(12, 3);
+        TestItems.MakeWing(other);
+        TestItems.Add(other, ItemOptionTypes.Option, 1, 1);
+        TestItems.AddAncient(other, 1);
+        var item = this._items.Item(12, 3);
+        TestItems.Add(item, ItemOptionTypes.Option, 2, 3);
+        TestItems.AddAncient(item, 2);
+        var copy = Serializer(kind).DeserializeItem(this.Write(kind, item), this._items.Configuration, this._items.Context);
+        Assert.That((copy.ItemOptions.Single().ItemOption!.Number, copy.ItemOptions.Single().Level, copy.ItemSetGroups.Single().AncientSetDiscriminator), Is.EqualTo((2, 3, 2)));
+    }
+
     /// <summary>Items without a definition can't be written, and unknown ones can't be read.</summary>
     [Test]
     public void NoDefinition()
