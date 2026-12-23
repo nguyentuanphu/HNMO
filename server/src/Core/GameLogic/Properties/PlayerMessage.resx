@@ -1064,6 +1064,9 @@
   <data name="RaklionSelupanDefeated" xml:space="preserve">
     <value>Selupan has been defeated!</value>
   </data>
+  <data name="QuestItemNotNeeded" xml:space="preserve">
+    <value>You can only pick this item up while a quest needs it.</value>
+  </data>
   <data name="RequestedLanguageNotFound" xml:space="preserve">
     <value>There is no language {0}.</value>
     <comment>{0} = language</comment>

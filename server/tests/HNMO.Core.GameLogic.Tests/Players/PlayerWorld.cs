@@ -90,6 +90,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     /// <inheritdoc />
     public IMoneyDistribution MoneyDistribution => GameLogic.MoneyDistribution.Instance;
 
+    /// <inheritdoc />
+    public IQuestItemMatcher QuestItemMatcher => GameLogic.QuestItemMatcher.Instance;
+
     /// <summary>Gets or sets the multipliers of drops.</summary>
     public DropRates Rates { get; set; } = GameLogic.DropRates.Default;
 

@@ -937,6 +937,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>RaklionSelupanDefeated</c>.</summary>
     public static string RaklionSelupanDefeated => GetText(nameof(RaklionSelupanDefeated));
 
+    /// <summary>Gets the text <c>QuestItemNotNeeded</c>.</summary>
+    public static string QuestItemNotNeeded => GetText(nameof(QuestItemNotNeeded));
+
     /// <summary>Gets the text <c>RequestedLanguageNotFound</c>.</summary>
     public static string RequestedLanguageNotFound => GetText(nameof(RequestedLanguageNotFound));
 

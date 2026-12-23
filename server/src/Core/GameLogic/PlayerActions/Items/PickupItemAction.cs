@@ -4,7 +4,11 @@
 
 namespace HNMO.GameLogic.PlayerActions.Items;
 
+using HNMO.DataModel;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>Takes something from the ground.</summary>
@@ -27,8 +31,20 @@ public class PickupItemAction
             || player.CurrentMap?.GetDrop(dropId) is not { } drop
             || !player.IsAlive
             || !PickupRules.IsInReach(player.Position, drop.Position)
-            || drop.Owners?.Contains(player) is false
-            || !drop.TryTake())
+            || drop.Owners?.Contains(player) is false)
+        {
+            ShowFailure();
+            return;
+        }
+
+        if (drop is DroppedItem { Item: var item } && GetReasonAgainst(player, item) is { } reason)
+        {
+            player.ShowMessage(reason);
+            ShowFailure();
+            return;
+        }
+
+        if (!drop.TryTake())
         {
             ShowFailure();
             return;
@@ -37,7 +53,12 @@ public class PickupItemAction
         var isTaken = false;
         try
         {
-            isTaken = drop is DroppedMoney money && MoneyPayment.Pay(money, player);
+            isTaken = drop switch
+            {
+                DroppedMoney money => MoneyPayment.Pay(money, player),
+                DroppedItem found => await TryGiveAsync(player, found.Item).ConfigureAwait(false),
+                _ => false,
+            };
         }
         finally
         {
@@ -56,4 +77,74 @@ public class PickupItemAction
             ShowFailure();
         }
     });
+
+    private static string? GetReasonAgainst(Player player, Item item)
+    {
+        if (item.Definition is not { } definition || player.Inventory is not Storage inventory)
+        {
+            return null;
+        }
+
+        // Unconfirmed: each item in the inventory counts as one, no matter how many pieces it has.
+        if (definition.StorageLimitPerCharacter > 0 && inventory.FindItemsByDefinition(definition).Count() >= definition.StorageLimitPerCharacter)
+        {
+            return string.Format(PlayerMessage.Culture, PlayerMessage.PickupLimitReached, definition.StorageLimitPerCharacter);
+        }
+
+        if (definition.IsQuestItem && !IsNeededForQuest(player, item, inventory))
+        {
+            return PlayerMessage.QuestItemNotNeeded;
+        }
+
+        return FindStack(player, item) is null && inventory.CheckInvSpace(item) is null ? PlayerMessage.InventoryFull : null;
+    }
+
+    private static bool IsNeededForQuest(Player player, Item item, Storage inventory)
+    {
+        var matcher = player.GameContext.QuestItemMatcher;
+        return (player.SelectedCharacter?.QuestStates ?? [])
+            .SelectMany(x => x.ActiveQuest?.RequiredItems ?? [])
+            .Any(x => matcher.IsMatch(x, item) && inventory.Items.Count(own => matcher.IsMatch(x, own)) < x.MinimumNumber);
+    }
+
+    private static bool HasSameUse(Player player, Item item, Item stack)
+    {
+        var restrictions = player.GameContext.Restrictions;
+        return item.ItemOptions.Count + stack.ItemOptions.Count == 0 && restrictions.IsBound(item) == restrictions.IsBound(stack);
+    }
+
+    private static Item? FindStack(Player player, Item item)
+        => player.Inventory?.Items.FirstOrDefault(x => item.CanCompletelyStackOn(x) && HasSameUse(player, item, x));
+
+    /// <summary>Puts the item on a stack, or makes a stored item in the first free place.</summary>
+    private static async ValueTask<bool> TryGiveAsync(Player player, Item item)
+    {
+        if (player.Inventory is not Storage inventory)
+        {
+            return false;
+        }
+
+        if (inventory.StackFromOutside(item, x => HasSameUse(player, item, x)) is { } stack)
+        {
+            // The client doesn't get an item, only the new amount.
+            player.Show<IItemPickUpFailedPlugIn>(x => x.ItemPickUpFailedAsync(ItemPickFailReason.ItemStacked));
+            player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(stack, false));
+            if (player.GameContext.PlugInManager.GetPlugInPoint<IItemStackedPlugIn>() is { } stacked)
+            {
+                await stacked.ItemStackedAsync(player, item, stack).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        var stored = player.CreateStoredItem(item);
+        if (!await inventory.AddItemAsync(stored).ConfigureAwait(false))
+        {
+            await player.PersistenceContext.DeleteAsync(stored).ConfigureAwait(false);
+            return false;
+        }
+
+        player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
+        return true;
+    }
 }

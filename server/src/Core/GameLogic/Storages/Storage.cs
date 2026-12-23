@@ -318,6 +318,24 @@ public class Storage : IStorage
         return true;
     }
 
+    /// <summary>Puts all pieces of an item from outside on the first stack on which they fit.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="isPossible">Whether a stack is the right one.</param>
+    /// <returns>The stack; <c>null</c> if there is none.</returns>
+    internal Item? StackFromOutside(Item item, Func<Item, bool> isPossible)
+    {
+        lock (this.ItemStorage)
+        {
+            var stack = this._grid.FindItems(x => item.CanCompletelyStackOn(x.Item) && isPossible(x.Item)).Select(x => x.Item).MinBy(x => x.ItemSlot);
+            if (stack is not null)
+            {
+                stack.Durability += item.Durability;
+            }
+
+            return stack;
+        }
+    }
+
     /// <summary>Puts an item on another one of its kind, as one step for everybody who looks at the storages.</summary>
     /// <param name="item">The item.</param>
     /// <param name="target">Where the other one is. It can be this storage.</param>

@@ -12,8 +12,7 @@ using HNMO.GameLogic.PlugIns;
 public sealed class KillDrops
 {
     private readonly IGameContext _gameContext;
-    private readonly IRandomizer? _random;
-    private volatile CatalogGenerator? _last;
+    private readonly DropGeneratorSource _generators;
 
     /// <summary>Initializes a new instance of the <see cref="KillDrops"/> class.</summary>
     /// <param name="gameContext">The game.</param>
@@ -21,7 +20,7 @@ public sealed class KillDrops
     public KillDrops(IGameContext gameContext, IRandomizer? random = null)
     {
         this._gameContext = gameContext;
-        this._random = random;
+        this._generators = new(random);
     }
 
     /// <summary>Drops what a kill brings.</summary>
@@ -45,7 +44,7 @@ public sealed class KillDrops
         var catalog = this._gameContext.DropCatalog;
         var character = player.SelectedCharacter;
         var map = monster.CurrentMap;
-        var result = this.GetGenerator(catalog).GenerateItemDrops(new()
+        var result = this._generators.Get(catalog).GenerateItemDrops(new()
         {
             Monster = catalog.GetMonster(monster.Definition),
             GainedExperience = this._gameContext.KillMoney.GetExperienceForMoney(gainedExperience.Sum(x => x.Experience), this._gameContext.ExperienceRates.Normal),
@@ -77,19 +76,6 @@ public sealed class KillDrops
 
     private static IReadOnlyCollection<Player> GetOwners(Player player) => player.Party is { } party ? [.. party.PartyList.OfType<Player>()] : [player];
 
-    private DefaultDropGenerator GetGenerator(DropCatalog catalog)
-    {
-        // Two monsters can die at the same time. At worst, both make a generator.
-        if (this._last is { } last && last.Catalog == catalog)
-        {
-            return last.Generator;
-        }
-
-        var generator = new DefaultDropGenerator(catalog.Configuration, this._random);
-        this._last = new(catalog, generator);
-        return generator;
-    }
-
     private async ValueTask DropMoneyAsync(AttackableNpcBase monster, DeathInformation death, Player player, uint amount, IReadOnlyList<GainedExperience> shares)
     {
         var drop = new DroppedMoney(amount, death.Position, monster.CurrentMap, this._gameContext.Configuration.MoneyDropDuration, GetOwners(player), this._gameContext.Clock) { Shares = shares };
@@ -120,7 +106,4 @@ public sealed class KillDrops
             await after.MonsterItemDroppedAsync(monster, player, drop).ConfigureAwait(false);
         }
     }
-
-    /// <summary>One object, so that nobody sees only a half of it.</summary>
-    private sealed record CatalogGenerator(DropCatalog Catalog, DefaultDropGenerator Generator);
 }

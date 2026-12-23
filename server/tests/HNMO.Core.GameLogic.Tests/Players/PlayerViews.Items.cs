@@ -7,18 +7,23 @@ namespace HNMO.GameLogic.Tests.Players;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Guild;
+using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.GameLogic.Views.Quest;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.GameLogic.Views.Vault;
 using HNMO.GameLogic.Views.World;
+using HNMO.Pathfinding;
 
 /// <content>The views of items and of the dialogs with NPCs.</content>
 internal sealed partial class PlayerViews : IItemMovedPlugIn, IItemMoveFailedPlugIn, IItemRemovedPlugIn, IAppearanceChangedPlugIn,
     ITradeItemAppearPlugIn, ITradeItemDisappearPlugIn, IOpenNpcWindowPlugIn, IShowMerchantStoreItemListPlugIn, INpcDialogClosedPlugIn,
-    IShowVaultPlugIn, ILegacyQuestStateDialogPlugIn, IShowGuildMasterDialogPlugIn, IItemPickUpFailedPlugIn, IItemAppearPlugIn, IItemDropResultPlugIn
+    IShowVaultPlugIn, ILegacyQuestStateDialogPlugIn, IShowGuildMasterDialogPlugIn, IItemPickUpFailedPlugIn, IItemAppearPlugIn, IItemDropResultPlugIn, IShowItemDropEffectPlugIn
 {
+    /// <inheritdoc />
+    public ValueTask ShowEffectAsync(ItemDropEffect effect, Point targetCoordinates) => this.Write($"effect {effect} {targetCoordinates.X}/{targetCoordinates.Y}");
+
     /// <inheritdoc />
     public ValueTask ItemPickUpFailedAsync(ItemPickFailReason reason) => this.Write($"pick up failed {reason}");
 

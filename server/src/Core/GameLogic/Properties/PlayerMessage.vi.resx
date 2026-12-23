@@ -924,6 +924,9 @@
   <data name="RaklionSelupanDefeated" xml:space="preserve">
     <value>Selupan đã bị đánh bại!</value>
   </data>
+  <data name="QuestItemNotNeeded" xml:space="preserve">
+    <value>Bạn chỉ có thể nhặt vật phẩm này khi nhiệm vụ cần nó.</value>
+  </data>
   <data name="RequestedLanguageNotFound" xml:space="preserve">
     <value>Không có ngôn ngữ {0}.</value>
   </data>

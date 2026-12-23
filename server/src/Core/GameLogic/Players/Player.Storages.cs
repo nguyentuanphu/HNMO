@@ -122,6 +122,62 @@ public partial class Player
             || loaded.Attributes[attribute] >= ItemRequirements.GetValue(facts, x.Second, profile));
     }
 
+    /// <summary>
+    /// Takes an item, or a part of its amount, out of the bag for good, and saves that at once. So nothing exists twice when it's given
+    /// to somebody else afterwards, even if the server stops in between.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="amount">The amount; <c>null</c> for the whole item.</param>
+    /// <returns><c>false</c> if that wasn't possible. Then the bag has the same content as before.</returns>
+    /// <remarks>Only the one who has the turn of the persistence may call it.</remarks>
+    internal async ValueTask<bool> TryUseUpAsync(Item item, int? amount = null)
+    {
+        if (this._loaded is not { Inventory: { } inventory })
+        {
+            return false;
+        }
+
+        if (amount is not null)
+        {
+            item.Durability -= amount.Value;
+            if (await this.SaveProgressAsync().ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            item.Durability += amount.Value;
+            return false;
+        }
+
+        var slot = item.ItemSlot;
+        if (!await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        // The values are read before, because a deleted item may lose its options.
+        var copy = new TemporaryItem();
+        copy.AssignValues(item);
+        await this.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+        if (await this.SaveProgressAsync().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        await inventory.AddItemAsync(slot, this.CreateStoredItem(copy)).ConfigureAwait(false);
+        return false;
+    }
+
+    /// <summary>Makes an item which is saved with the character.</summary>
+    /// <param name="values">The values.</param>
+    /// <returns>The item, which isn't in any storage yet.</returns>
+    internal Item CreateStoredItem(Item values)
+    {
+        var result = this.PersistenceContext.CreateNew<Item>();
+        result.AssignValues(values);
+        return result;
+    }
+
     private bool IsTalkingAt(Func<NpcWindow, bool> condition)
         => this.PlayerState.CurrentState == GameLogic.PlayerState.NpcDialogOpened && this.OpenedNpc is { } npc && condition(npc.Definition.NpcWindow);
 

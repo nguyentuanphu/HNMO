@@ -56,6 +56,9 @@ public interface IGameContext
     /// <summary>Gets what splits money among players.</summary>
     IMoneyDistribution MoneyDistribution { get; }
 
+    /// <summary>Gets what knows the items which a quest needs.</summary>
+    IQuestItemMatcher QuestItemMatcher { get; }
+
     /// <summary>Gets who may defend against whom.</summary>
     SelfDefenseRegister<Player> SelfDefense { get; }
 
