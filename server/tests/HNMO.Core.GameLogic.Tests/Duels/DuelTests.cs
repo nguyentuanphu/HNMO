@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Duel;
 using HNMO.GameLogic.PlayerActions.Party;
 using HNMO.GameLogic.PlayerActions.Trade;
@@ -241,6 +242,33 @@ internal class DuelTests
         var before = this._all[0].Views.DuelHealthUpdates;
         await this.AdvanceAsync().ConfigureAwait(false);
         Assert.That(() => this._all[0].Views.DuelHealthUpdates, Is.GreaterThan(before).After(2000, 5));
+    }
+
+    /// <summary>Nobody leaves a running duel by a warp, neither by the list nor by a gate, and nobody pays for the try.</summary>
+    /// <param name="culture">The language.</param>
+    /// <param name="text">The text for the player.</param>
+    [TestCase("en", "You can't warp during a duel.")]
+    [TestCase("vi", "Bạn không thể dịch chuyển khi đang đấu tay đôi.")]
+    public async Task WarpAsync(string culture, string text)
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        var target = PlayerWorld.Gate(this._world.FirstMap, 5, 5, 5, 5);
+        var gate = new Model.EnterGate { Id = Guid.NewGuid(), X1 = 100, Y1 = 100, X2 = 100, Y2 = 100, TargetGate = target };
+        this._world.SecondMap.Definition.EnterGates.Add(gate);
+        PlayerMessage.Culture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            await new WarpAction().WarpToAsync(this[0], new Model.WarpInfo { Id = Guid.NewGuid(), Costs = 5, Gate = target }).ConfigureAwait(false);
+            await new WarpGateAction().EnterGateAsync(this[0], gate).ConfigureAwait(false);
+        }
+        finally
+        {
+            PlayerMessage.Culture = null;
+        }
+
+        Assert.That(this._all[0].Views.TakeLog().Where(x => x.StartsWith("BlueNormal", StringComparison.Ordinal)), Is.EqualTo(new[] { $"BlueNormal: {text}", $"BlueNormal: {text}" }));
+        Assert.That((this[0].CurrentMap, this[0].Money, room.State), Is.EqualTo((this._world.SecondMap, 200, DuelState.DuelStarted)));
     }
 
     /// <summary>Kills count, also the last one, without any penalty. After ten seconds both leave.</summary>
