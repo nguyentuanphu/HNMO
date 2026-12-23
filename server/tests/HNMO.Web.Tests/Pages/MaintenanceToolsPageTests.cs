@@ -119,13 +119,13 @@ public sealed class MaintenanceToolsPageTests
         cut.Find("#mt-inactive-preview").Click();
         cut.WaitForState(() => cut.FindAll("#mt-inactive-table").Any(table => table.TextContent.Contains("staleuser", StringComparison.Ordinal)), LoadTimeout);
         cut.Find("#mt-inactive-apply").Click();
-        cut.Find("#mt-confirm-yes").Click();
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
         cut.WaitForState(() => cut.FindAll("#mt-inactive-none").Count == 1, LoadTimeout);
 
         cut.Find("#mt-exp-preview").Click();
         cut.WaitForState(() => cut.FindAll("#mt-exp-table").Any(table => table.TextContent.Contains("HeroOne", StringComparison.Ordinal)), LoadTimeout);
         cut.Find("#mt-exp-apply").Click();
-        cut.Find("#mt-confirm-yes").Click();
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
         cut.WaitForState(() => cut.FindAll("#mt-exp-none").Count == 1, LoadTimeout);
 
         var (entries, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
@@ -149,17 +149,18 @@ public sealed class MaintenanceToolsPageTests
         cut.WaitForElement("#mt-exp-table", LoadTimeout);
 
         cut.Find("#mt-exp-apply").Click();
-        cut.Find("#mt-confirm-no").Click();
-        Assert.That(cut.FindAll("#mt-confirm"), Is.Empty);
+        cut.WaitForElement("#mt-confirm-no", LoadTimeout).Click();
+        cut.WaitForState(() => cut.FindAll("#mt-confirm").Count == 0, LoadTimeout);
         this._bridge.Verify(b => b.CreateBackupAsync(It.IsAny<CancellationToken>()), Times.Never);
 
         cut.Find("#mt-exp-apply").Click();
-        cut.Find("#mt-confirm-yes").Click();
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
         cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowError(It.Is<string>(text => text.StartsWith(message, StringComparison.Ordinal))), Times.Once), LoadTimeout);
         var (entries, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(entries, Is.Empty);
 
         cut.Find("#mt-exp-apply").Click();
+        cut.WaitForElement("#mt-confirm", LoadTimeout);
         cut.Find("#mt-exp-preview").Click();
         cut.WaitForState(() => cut.FindAll("#mt-confirm").Count == 0, LoadTimeout); // A new preview takes the question back.
     }
@@ -182,16 +183,17 @@ public sealed class MaintenanceToolsPageTests
             cut.FindAll(".mt-dupe-pick")[0].Change(true);
             cut.FindAll(".mt-dupe-pick")[1].Change(true);
             cut.Find("#mt-dupe-apply-picked").Click();
+            cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowWarning(It.IsAny<string>()), Times.Once), LoadTimeout);
             Assert.That(cut.FindAll("#mt-confirm"), Is.Empty, "one copy must stay");
             cut.FindAll(".mt-dupe-pick")[1].Change(false);
             cut.Find("#mt-dupe-apply-picked").Click();
         }
 
         Assert.That(this._serials.Rows, Has.Count.EqualTo(2));
-        cut.Find("#mt-confirm-yes").Click();
+        cut.WaitForElement("#mt-confirm-yes", LoadTimeout).Click();
         cut.WaitForElement("#mt-dupe-none", LoadTimeout);
         this._bridge.Verify(b => b.CreateBackupAsync(It.IsAny<CancellationToken>()), Times.Once);
-        this._toasts.Verify(t => t.ShowSuccess(It.IsAny<string>()), Times.Once);
+        cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowSuccess(It.IsAny<string>()), Times.Once), LoadTimeout);
     }
 
     /// <summary>Verifies Vietnamese localization renders properly.</summary>

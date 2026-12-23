@@ -4,9 +4,15 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Text.Json.Serialization;
+
 /// <summary>
 /// What the removal of duplicate items did.
 /// </summary>
 /// <param name="Removed">The number of removed copies.</param>
 /// <param name="Errors">The errors which occurred; the other items were still worked on.</param>
-public sealed record MaintenanceDuplicateRemoval(int Removed, IReadOnlyList<Exception> Errors);
+public sealed record MaintenanceDuplicateRemoval(int Removed, [property: JsonIgnore] IReadOnlyList<Exception> Errors)
+{
+    /// <summary>Gets the number of errors. The audit log takes this one, because it can't write exceptions.</summary>
+    public int ErrorCount => this.Errors.Count;
+}
