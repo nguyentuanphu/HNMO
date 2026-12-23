@@ -20,6 +20,10 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class RateTuning : ComponentBase
 {
+    private const int SetPartySize = 3;
+    private const int MaximumPartyPercent = 10000;
+
+    private List<PartyExpBonusEntry> _partyBonuses = [];
     private RateTuningConfiguration? _configuration;
     private bool _isActive;
     private bool _isLoading = true;
@@ -46,6 +50,34 @@ public partial class RateTuning : ComponentBase
     protected override async Task OnInitializedAsync() => await this.LoadAsync().ConfigureAwait(true);
 
     private string L(string en, string vi) => IsVi ? vi : en;
+
+    private static List<PartyExpBonusEntry> CreatePartyBonuses(IReadOnlyCollection<PartyExpBonusEntry> stored)
+        => RateTuningPlugIn.DefaultPartyExpBonuses
+            .Select(standard => stored.FirstOrDefault(s => s.PartySize == standard.PartySize) ?? standard)
+            .Select(e => new PartyExpBonusEntry { PartySize = e.PartySize, ExpPercent = e.ExpPercent, DifferentClassesExpPercent = e.DifferentClassesExpPercent })
+            .ToList();
+
+    private static bool IsStandard(PartyExpBonusEntry entry)
+        => RateTuningPlugIn.DefaultPartyExpBonuses.Any(s => s.PartySize == entry.PartySize
+                                                           && s.ExpPercent == entry.ExpPercent
+                                                           && s.DifferentClassesExpPercent == entry.DifferentClassesExpPercent);
+
+    private void ResetPartyBonuses() => this._partyBonuses = CreatePartyBonuses([]);
+
+    // Nothing is stored while all values are the usual ones. Sizes which the table doesn't show stay as they are.
+    private void ApplyPartyBonuses(RateTuningConfiguration configuration)
+    {
+        foreach (var entry in this._partyBonuses)
+        {
+            entry.ExpPercent = Math.Clamp(entry.ExpPercent, 100, MaximumPartyPercent);
+            entry.DifferentClassesExpPercent = Math.Clamp(entry.DifferentClassesExpPercent, 0, MaximumPartyPercent);
+        }
+
+        var others = configuration.PartyExpBonuses.Where(e => this._partyBonuses.All(p => p.PartySize != e.PartySize)).ToList();
+        configuration.PartyExpBonuses = others.Count == 0 && this._partyBonuses.All(IsStandard)
+            ? []
+            : [.. this._partyBonuses.Concat(others).OrderBy(e => e.PartySize)];
+    }
 
     private void ResetClassRates()
     {
@@ -77,6 +109,7 @@ public partial class RateTuning : ComponentBase
                 clone.ClassDamageRates = RateTuningConfiguration.CreateDefaultClassRates();
             }
 
+            this._partyBonuses = CreatePartyBonuses(clone.PartyExpBonuses);
             this._configuration = clone;
         }
         catch (Exception ex)
@@ -110,6 +143,7 @@ public partial class RateTuning : ComponentBase
             cfg.MaxLifeOptionLevel = Math.Clamp(cfg.MaxLifeOptionLevel, 1, 7);
             cfg.BroadcastMinChaosMixLevel = Math.Clamp(cfg.BroadcastMinChaosMixLevel, 10, 15);
             cfg.ZenDropMultiplierPercent = Math.Clamp(cfg.ZenDropMultiplierPercent, 10, 1000);
+            this.ApplyPartyBonuses(cfg);
             foreach (var entry in cfg.ClassDamageRates)
             {
                 entry.PvpDamagePercent = Math.Clamp(entry.PvpDamagePercent, 10, 500);

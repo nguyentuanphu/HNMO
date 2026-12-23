@@ -1582,7 +1582,7 @@
     <value>Bật/tắt nội dung</value>
   </data>
   <data name="ContentActivationDescription" xml:space="preserve">
-    <value>Bật hoặc tắt bản đồ, lớp nhân vật, quái vật, vật phẩm và sự kiện, ví dụ để giới hạn game ở nội dung của một season nhất định. Mục bị tắt vẫn nằm trong cấu hình nhưng không có trong game. Quái đã xuất hiện vẫn còn cho đến khi game server khởi động lại.</value>
+    <value>Bật hoặc tắt bản đồ, lớp nhân vật, quái vật, vật phẩm, sự kiện, kỹ năng và nhiệm vụ, ví dụ để giới hạn game ở nội dung của một season nhất định. Mục bị tắt vẫn nằm trong cấu hình nhưng không có trong game. Quái đã xuất hiện vẫn còn cho đến khi game server khởi động lại. Nhiệm vụ mà người chơi đã nhận vẫn làm xong được.</value>
   </data>
   <data name="ContentType" xml:space="preserve">
     <value>Nội dung</value>

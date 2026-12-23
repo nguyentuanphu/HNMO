@@ -3347,5 +3347,30 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("AtlansNoRiding", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The skill {0} is switched off on this server..
+        /// </summary>
+        public static string SkillIsSwitchedOff => ResourceManager.GetString("SkillIsSwitchedOff", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to This quest is switched off on this server..
+        /// </summary>
+        public static string QuestIsSwitchedOff => ResourceManager.GetString("QuestIsSwitchedOff", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is the new guild master: {1} was away for {2} days..
+        /// </summary>
+        public static string GuildPassed => ResourceManager.GetString("GuildPassed", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You are the new guild master: {0} was away for {1} days..
+        /// </summary>
+        public static string GuildPassedToYou => ResourceManager.GetString("GuildPassedToYou", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to You were away for {0} days, so your guild has a new master: {1}. You are still a member..
+        /// </summary>
+        public static string GuildPassedToOther => ResourceManager.GetString("GuildPassedToOther", resourceCulture)!;
     }
 }

@@ -39,6 +39,7 @@ public sealed class GameplayRulesPageTests
     private PlugInConfiguration _bonusPlugin = null!;
     private PlugInConfiguration _combatPlugin = null!;
     private PlugInConfiguration _guildLimitsPlugin = null!;
+    private PlugInConfiguration _playerRulesPlugin = null!;
 
     /// <summary>Sets up bUnit context and plugin configurations.</summary>
     /// <returns>The task.</returns>
@@ -69,6 +70,12 @@ public sealed class GameplayRulesPageTests
             this._guildLimitsPlugin.TypeId = typeof(GuildLimitsPlugIn).GUID;
             this._guildLimitsPlugin.IsActive = true;
 
+            this._playerRulesPlugin = setup.CreateNew<PlugInConfiguration>();
+            this._playerRulesPlugin.TypeId = typeof(PlayerRulesPlugIn).GUID;
+            this._playerRulesPlugin.IsActive = true;
+            this._playerRulesPlugin.SetConfiguration(new PlayerRulesConfiguration { DisabledSkills = [41] }, null);
+
+            config.PlugInConfigurations.Add(this._playerRulesPlugin);
             config.PlugInConfigurations.Add(this._mapPlugin);
             config.PlugInConfigurations.Add(this._bonusPlugin);
             config.PlugInConfigurations.Add(this._combatPlugin);
@@ -83,6 +90,7 @@ public sealed class GameplayRulesPageTests
         manager.RegisterPlugIn<IPeriodicTaskPlugIn, BonusEventsPlugIn>();
         manager.RegisterPlugIn<IFeaturePlugIn, CombatLimitsPlugIn>();
         manager.RegisterPlugIn<IGuildCreatingPlugIn, GuildLimitsPlugIn>();
+        manager.RegisterPlugIn<IFeaturePlugIn, PlayerRulesPlugIn>();
         var writes = new PluginWriteOperations(
             provider,
             source.Object,
@@ -106,6 +114,23 @@ public sealed class GameplayRulesPageTests
     {
         this._context.Dispose();
         CultureInfo.CurrentUICulture = this._previousUiCulture;
+    }
+
+    /// <summary>The wait after a death is 3 seconds until the host changes it; the skills which are switched off stay.</summary>
+    [Test]
+    public void SavesTheWaitAfterADeath()
+    {
+        var cut = this._context.Render<GameplayRules>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-respawn-seconds").GetAttribute("value"), Is.EqualTo("3")), LoadTimeout);
+
+        cut.Find("#gr-respawn-seconds").Change(12);
+        cut.Find("#gr-player-save").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var saved = this._playerRulesPlugin.GetConfiguration<PlayerRulesConfiguration>(null)!;
+            Assert.That(saved.RespawnSeconds, Is.EqualTo(12));
+            Assert.That(saved.DisabledSkills, Is.EqualTo(new short[] { 41 }));
+        }, LoadTimeout);
     }
 
     /// <summary>Verifies toggling help, adding map/bonus rules, configuring combat limits, and saving all three plug-ins.</summary>

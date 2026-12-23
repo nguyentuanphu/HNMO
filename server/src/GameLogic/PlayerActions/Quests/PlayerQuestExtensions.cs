@@ -67,8 +67,18 @@ public static class PlayerQuestExtensions
                                && (q.MaximumCharacterLevel == default || q.MaximumCharacterLevel >= player.Level))
                    .Where(q => !q.EvolvesIntoInactiveClass(player))
                    .Where(q => !q.LeadsToEvolutionOfLastClass(player))
+                   .Where(q => !PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(q) || player.HasStarted(q))
                ?? Enumerable.Empty<QuestDefinition>();
     }
+
+    /// <summary>
+    /// Determines whether the player is doing a quest now.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The quest.</param>
+    /// <returns><c>true</c>, if the player started it and hasn't finished it yet.</returns>
+    public static bool HasStarted(this Player player, QuestDefinition quest)
+        => player.SelectedCharacter?.QuestStates.Any(s => s.ActiveQuest is { } active && active.Group == quest.Group && active.Number == quest.Number) is true;
 
     /// <summary>
     /// Determines whether the quest rewards the player with an evolution into the next

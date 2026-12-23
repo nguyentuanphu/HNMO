@@ -127,6 +127,55 @@ else
         </div>
     </div>
 
+    <div class="card mb-3" id="rt-party-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>@L("Party experience", "Kinh nghiệm khi vào nhóm")</span>
+            <button type="button"
+                    id="rt-party-reset"
+                    class="btn btn-sm btn-outline-secondary"
+                    title="@L("Put the usual values back.", "Đặt lại các giá trị thông thường.")"
+                    @onclick="this.ResetPartyBonuses">
+                @L("Usual values", "Giá trị thông thường")
+            </button>
+        </div>
+        <div class="card-body pb-0">
+            <p class="form-text">@L("The experience of a killed monster is multiplied by this and then shared among the members near it.", "Kinh nghiệm của quái bị giết được nhân với số này rồi chia cho các thành viên ở gần.")</p>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>@L("Members near the monster", "Số thành viên ở gần quái")</th>
+                        <th style="width: 180px;">@L("Experience (%)", "Kinh nghiệm (%)")</th>
+                        <th style="width: 220px;">@L("All of different classes (%)", "Tất cả khác lớp nhân vật (%)")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in this._partyBonuses)
+                    {
+                        <tr @key="entry">
+                            <td>@entry.PartySize</td>
+                            <td>
+                                <input type="number" class="form-control form-control-sm" min="100" max="@MaximumPartyPercent" id="@($"rt-party-{entry.PartySize}")"
+                                       aria-label="@L("Experience (%)", "Kinh nghiệm (%)")"
+                                       @bind="entry.ExpPercent" />
+                            </td>
+                            <td>
+                                @if (entry.PartySize >= SetPartySize)
+                                {
+                                    <input type="number" class="form-control form-control-sm" min="0" max="@MaximumPartyPercent" id="@($"rt-party-set-{entry.PartySize}")"
+                                           aria-label="@L("All of different classes (%)", "Tất cả khác lớp nhân vật (%)")"
+                                           title="@L("0: the same as for any other party.", "0: giống như nhóm bình thường.")"
+                                           @bind="entry.DifferentClassesExpPercent" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <button type="button" class="btn btn-primary" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">
         @(this._isSaving ? L("Saving...", "Đang lưu...") : L("Save Rate Tuning", "Lưu Cài Đặt Tỉ Lệ"))
     </button>

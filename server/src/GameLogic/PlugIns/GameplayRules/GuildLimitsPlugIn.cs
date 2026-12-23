@@ -135,4 +135,11 @@ public sealed class GuildLimitsConfiguration
     /// Gets or sets the members each guild needs to form or join an alliance (0: any; 10 like the Season 6/9 server suites).
     /// </summary>
     public int MinimumAllianceGuildMembers { get; set; } = 10;
+
+    /// <summary>
+    /// Gets or sets the days after which a guild whose master wasn't in the game passes to another member (0: never).
+    /// Only days on which the server ran count. See <see cref="AbsentGuildMasterPlugIn"/>.
+    /// </summary>
+    [Range(0, 3650)]
+    public int AbsentMasterDays { get; set; }
 }

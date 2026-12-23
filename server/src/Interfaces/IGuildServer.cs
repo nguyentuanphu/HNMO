@@ -83,6 +83,9 @@ public enum AllianceCreationResult
 /// </remarks>
 public interface IGuildServer
 {
+    /// <summary>The <see cref="GuildListEntry.ServerId"/> of a member who isn't in the game.</summary>
+    const byte OfflineServerId = 0xFF;
+
     /// <summary>
     /// Checks if the guild with the specified name exists.
     /// </summary>
@@ -192,6 +195,16 @@ public interface IGuildServer
     /// <param name="masterTotalLevel">The combined normal and master level of the guild master, used for the battle master limit.</param>
     /// <returns><c>true</c> if the member was found and the position was changed; otherwise, <c>false</c>.</returns>
     ValueTask<bool> ChangeGuildMemberPositionByNameAsync(uint guildId, string characterName, GuildPosition role, int masterTotalLevel);
+
+    /// <summary>
+    /// Makes another member the master of a guild. The old master becomes a normal member. Nothing happens when the
+    /// old master is in the game, or isn't the master anymore.
+    /// </summary>
+    /// <param name="guildId">The guild identifier.</param>
+    /// <param name="masterName">The name of the current guild master.</param>
+    /// <param name="successorName">The name of the member who becomes the guild master.</param>
+    /// <returns><c>true</c> if the guild has the new master; otherwise, <c>false</c>.</returns>
+    ValueTask<bool> PassLeadershipAsync(uint guildId, string masterName, string successorName);
 
     /// <summary>
     /// Notifies the guild server that a player (potential guild member) entered the game.

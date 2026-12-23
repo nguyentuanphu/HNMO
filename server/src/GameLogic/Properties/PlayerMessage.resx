@@ -1224,4 +1224,19 @@ Inventory Extensions: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>The server restarts for an update now. Your progress is saved; log in again in a few minutes.</value>
   </data>
+  <data name="SkillIsSwitchedOff" xml:space="preserve">
+    <value>The skill {0} is switched off on this server.</value>
+  </data>
+  <data name="QuestIsSwitchedOff" xml:space="preserve">
+    <value>This quest is switched off on this server.</value>
+  </data>
+  <data name="GuildPassed" xml:space="preserve">
+    <value>{0} is the new guild master: {1} was away for {2} days.</value>
+  </data>
+  <data name="GuildPassedToYou" xml:space="preserve">
+    <value>You are the new guild master: {0} was away for {1} days.</value>
+  </data>
+  <data name="GuildPassedToOther" xml:space="preserve">
+    <value>You were away for {0} days, so your guild has a new master: {1}. You are still a member.</value>
+  </data>
 </root>

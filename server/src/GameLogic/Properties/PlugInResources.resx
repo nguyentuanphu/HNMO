@@ -2345,4 +2345,16 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Warps the caster next to the target when Season 9 systems and skills are active.</value>
   </data>
+  <data name="PlayerRulesPlugIn_Name" xml:space="preserve">
+    <value>Player rules</value>
+  </data>
+  <data name="PlayerRulesPlugIn_Description" xml:space="preserve">
+    <value>The skills and quests which are switched off, and the seconds until a killed player appears again.</value>
+  </data>
+  <data name="AbsentGuildMasterPlugIn_Name" xml:space="preserve">
+    <value>Absent guild master</value>
+  </data>
+  <data name="AbsentGuildMasterPlugIn_Description" xml:space="preserve">
+    <value>Passes a guild to another member when its master was away for the days set on the page of gameplay rules. Off until days are set there.</value>
+  </data>
 </root>

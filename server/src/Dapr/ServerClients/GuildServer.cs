@@ -216,6 +216,20 @@ public class GuildServer : IGuildServer
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> PassLeadershipAsync(uint guildId, string masterName, string successorName)
+    {
+        try
+        {
+            return await this._daprClient.InvokeMethodAsync<GuildLeadershipArguments, bool>(this._targetAppId, GetMethodName(nameof(this.PassLeadershipAsync)), new GuildLeadershipArguments(guildId, masterName, successorName)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Unexpected error when passing a guild to another member.");
+            return false;
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask PlayerEnteredGameAsync(Guid characterId, string characterName, byte serverId)
     {
         // Handled by EventPublisher, through pub/sub component.

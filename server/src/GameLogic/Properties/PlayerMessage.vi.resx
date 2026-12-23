@@ -1115,4 +1115,19 @@ Mở rộng hành trang: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>Máy chủ khởi động lại để cập nhật ngay bây giờ. Tiến trình của bạn đã được lưu; hãy đăng nhập lại sau vài phút.</value>
   </data>
+  <data name="SkillIsSwitchedOff" xml:space="preserve">
+    <value>Kỹ năng {0} đang tắt trên máy chủ này.</value>
+  </data>
+  <data name="QuestIsSwitchedOff" xml:space="preserve">
+    <value>Nhiệm vụ này đang tắt trên máy chủ này.</value>
+  </data>
+  <data name="GuildPassed" xml:space="preserve">
+    <value>{0} là chủ bang mới: {1} đã vắng mặt {2} ngày.</value>
+  </data>
+  <data name="GuildPassedToYou" xml:space="preserve">
+    <value>Bạn là chủ bang mới: {0} đã vắng mặt {1} ngày.</value>
+  </data>
+  <data name="GuildPassedToOther" xml:space="preserve">
+    <value>Bạn đã vắng mặt {0} ngày nên bang có chủ mới: {1}. Bạn vẫn là thành viên.</value>
+  </data>
 </root>

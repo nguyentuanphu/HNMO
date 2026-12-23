@@ -127,6 +127,8 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
         }
     }
 
+    private static string Quests => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Nhiệm vụ" : "Quests";
+
     private bool HasPendingChanges => this._pendingStates.Count > 0;
 
     private IReadOnlyList<ContentActivationEntry> SelectedEntries =>
@@ -213,6 +215,8 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
             ContentActivationType.Monsters => Resources.Monsters,
             ContentActivationType.Items => Resources.Items,
             ContentActivationType.MiniGames => Resources.MiniGames,
+            ContentActivationType.Skills => Resources.Skills,
+            ContentActivationType.Quests => Quests,
             _ => contentType.ToString(),
         };
     }

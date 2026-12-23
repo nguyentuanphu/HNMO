@@ -1100,6 +1100,8 @@ public sealed class CombatHandler
             }
         }
 
+        var rules = PlugIns.GameplayRules.PlayerRulesPlugIn.For(this._player.GameContext);
+        ids.RemoveAll(id => this._player.SkillList?.GetSkill((ushort)id)?.Skill is { } skill && rules.IsOff(skill));
         return ids;
     }
 

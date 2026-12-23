@@ -6406,5 +6406,25 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized Spell of Pursuit skill plug-in description.</summary>
         public static string SpellOfPursuitSkillPlugIn_Description => ResourceManager.GetString("SpellOfPursuitSkillPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Player rules.
+        /// </summary>
+        public static string PlayerRulesPlugIn_Name => ResourceManager.GetString("PlayerRulesPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to The skills and quests which are switched off, and the seconds until a killed player appears again..
+        /// </summary>
+        public static string PlayerRulesPlugIn_Description => ResourceManager.GetString("PlayerRulesPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Absent guild master.
+        /// </summary>
+        public static string AbsentGuildMasterPlugIn_Name => ResourceManager.GetString("AbsentGuildMasterPlugIn_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Passes a guild to another member when its master was away for the days set on the page of gameplay rules. Off until days are set there..
+        /// </summary>
+        public static string AbsentGuildMasterPlugIn_Description => ResourceManager.GetString("AbsentGuildMasterPlugIn_Description", resourceCulture)!;
     }
 }

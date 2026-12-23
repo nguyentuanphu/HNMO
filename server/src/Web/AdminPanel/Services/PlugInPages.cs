@@ -134,6 +134,8 @@ public static class PlugInPages
         [typeof(MarriagePlugIn).GUID] = "marriage",
         [typeof(MissionsPlugIn).GUID] = "missions-rewards",
         [typeof(MonsterAiPlugIn).GUID] = "gameplay-rules",
+        [typeof(PlayerRulesPlugIn).GUID] = "gameplay-rules",
+        [typeof(AbsentGuildMasterPlugIn).GUID] = "gameplay-rules",
         [typeof(MossGamblePlugIn).GUID] = "s6-events",
         [typeof(MountChainPlugIn).GUID] = "mounts",
         [typeof(MultiVaultPlugIn).GUID] = "vault-chaos-rewards",

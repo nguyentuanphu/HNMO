@@ -55,6 +55,12 @@ public class QuestStartAction
             return;
         }
 
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext).IsOff(quest))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.QuestIsSwitchedOff)).ConfigureAwait(false);
+            return;
+        }
+
         if (quest.RequiredStartMoney > 0)
         {
             if (player.TryRemoveMoney(quest.RequiredStartMoney))

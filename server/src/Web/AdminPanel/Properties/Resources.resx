@@ -1670,7 +1670,7 @@
     <value>Content Activation</value>
   </data>
   <data name="ContentActivationDescription" xml:space="preserve">
-    <value>Activate or deactivate maps, character classes, monsters, items and mini games, e.g. to restrict the game to the content of a certain season. Inactive entries stay in the configuration, but are not available in the game. Monsters which are already spawned remain until the game server is restarted.</value>
+    <value>Activate or deactivate maps, character classes, monsters, items, mini games, skills and quests, e.g. to restrict the game to the content of a certain season. Inactive entries stay in the configuration, but are not available in the game. Monsters which are already spawned remain until the game server is restarted. A quest which a player has already started can still be finished.</value>
   </data>
   <data name="ContentType" xml:space="preserve">
     <value>Content</value>

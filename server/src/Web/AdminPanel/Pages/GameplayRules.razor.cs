@@ -27,6 +27,7 @@ public partial class GameplayRules : ComponentBase
     private bool _monsterAiActive = true;
     private GuildLimitsConfiguration _guildLimitsConfig = new();
     private bool _guildLimitsActive = true;
+    private int _respawnSeconds = PlayerRulesConfiguration.DefaultRespawnSeconds;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -90,6 +91,8 @@ public partial class GameplayRules : ComponentBase
 
             this._guildLimitsConfig = CloneConfig(guildSaved ?? new GuildLimitsConfiguration());
             this._guildLimitsActive = !guildExists || guildActive;
+
+            this._respawnSeconds = (await this.ReadPlayerRulesAsync().ConfigureAwait(true)).RespawnSeconds;
         }
         catch (Exception ex)
         {
@@ -141,6 +144,21 @@ public partial class GameplayRules : ComponentBase
 
     private Task SaveGuildLimitsAsync() =>
         this.SavePlugInAsync(typeof(GuildLimitsPlugIn), this._guildLimitsConfig, this._guildLimitsActive, L("Saved guild limits.", "Đã lưu giới hạn bang hội."));
+
+    // The skills and quests which are switched off are in the same settings: they are read again, so that a change which
+    // was made on the other page meanwhile stays.
+    private async Task SavePlayerRulesAsync()
+    {
+        var rules = await this.ReadPlayerRulesAsync().ConfigureAwait(true);
+        rules.RespawnSeconds = Math.Clamp(this._respawnSeconds, 1, PlayerRulesConfiguration.MaximumRespawnSeconds);
+        await this.SavePlugInAsync(typeof(PlayerRulesPlugIn), rules, true, L("Saved.", "Đã lưu.")).ConfigureAwait(true);
+    }
+
+    private async Task<PlayerRulesConfiguration> ReadPlayerRulesAsync()
+    {
+        var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<PlayerRulesConfiguration>(this.PersistenceContextProvider, typeof(PlayerRulesPlugIn), default).ConfigureAwait(true);
+        return CloneConfig(isActive && saved is not null ? saved : new PlayerRulesConfiguration());
+    }
 
     private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, string successMessage)
         where T : class

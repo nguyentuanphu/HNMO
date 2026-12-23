@@ -2574,4 +2574,16 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Dịch chuyển người thi triển tới cạnh mục tiêu khi bật hệ thống và kỹ năng Season 9.</value>
   </data>
+  <data name="PlayerRulesPlugIn_Name" xml:space="preserve">
+    <value>Luật cho người chơi</value>
+  </data>
+  <data name="PlayerRulesPlugIn_Description" xml:space="preserve">
+    <value>Các kỹ năng và nhiệm vụ bị tắt, và số giây chờ hồi sinh sau khi chết.</value>
+  </data>
+  <data name="AbsentGuildMasterPlugIn_Name" xml:space="preserve">
+    <value>Chủ bang vắng mặt</value>
+  </data>
+  <data name="AbsentGuildMasterPlugIn_Description" xml:space="preserve">
+    <value>Chuyển bang cho thành viên khác khi chủ bang vắng mặt đủ số ngày đặt ở trang quy tắc chơi. Tắt cho đến khi đặt số ngày ở đó.</value>
+  </data>
 </root>
