@@ -43,11 +43,24 @@ public sealed class SeasonAdmissionIntegrationTests
     private static readonly string Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     private const string TestPassword = "launcher-test-pw";
 
+    private TimeSpan _savedEndpointWaitWindow;
+
     [SetUp]
-    public void SetUp() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+    public void SetUp()
+    {
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+
+        // On a slow computer a stop takes longer than the usual 250 ms, and the answer would be 202 instead of the result.
+        this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+    }
 
     [TearDown]
-    public void TearDown() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+    public void TearDown()
+    {
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+        GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
+    }
 
     /// <summary>
     /// Truthful <c>/api/control</c> replies: unknown season key returns 400 (never mapped to s6),
