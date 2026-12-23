@@ -6,6 +6,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export type MarketCurrencyName = 'Zen' | 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 
@@ -156,6 +157,7 @@ export class MarketWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.pendingOpen = true;
     this.panel.setTitle(tx('Item Market (F6)', 'Chợ Vật Phẩm (F6)'));
     this.panel.open();

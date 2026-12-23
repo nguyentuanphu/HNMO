@@ -5,6 +5,7 @@
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, write, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface MuunActiveState {
   slot: number;
@@ -185,6 +186,7 @@ export class MuunWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.send(MUUN_COMMAND.Request);
     this.render();

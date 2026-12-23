@@ -5,6 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from '../vietqr.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface EscrowHostVndDto {
   sellerBankBin?: string;
@@ -323,6 +324,7 @@ export class EscrowWindow {
   }
 
   open(tab: EscrowTab = 'open'): void {
+    if (refusedInArena()) return;
     this.activeTab = tab;
     this.panel.open();
     this.requestState();

@@ -5,6 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface RankingCharacterEntry {
   rank: number;
@@ -146,6 +147,7 @@ export class RankingWindow {
 
   /** Opens the rankings panel and requests fresh data. */
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.requestRefresh();
   }

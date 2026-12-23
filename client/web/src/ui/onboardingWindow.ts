@@ -14,6 +14,7 @@ import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { coinRewardsShown } from './coinRewards.js';
 import { typographyScale } from './nativeText.js';
 import { tr, rewardText } from './missionsWindow.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number; durability?: number; skill?: boolean; luck?: boolean; optionLevel?: number; excellent?: number }
@@ -77,6 +78,7 @@ function pick(en: string, viText: string): string { return (vi() ? viText : en) 
 
 export class OnboardingWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private state: OnboardingState | null = null;
@@ -150,6 +152,7 @@ export class OnboardingWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
@@ -158,9 +161,11 @@ export class OnboardingWindow {
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.wanted = true;
     this.updateButton();
     this.options.send('HnmoOnboardingRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     this.tick();
     if (this.doc) { this.doc.update(); return; }
@@ -195,6 +200,7 @@ export class OnboardingWindow {
     }
     const previous = this.state;
     this.state = state;
+    this.answer.stop();
     this.model.loading = false;
     if (state.kit) this.tellKit(state.kit);
     if (state.event) this.notice(state, previous, state.event);
@@ -307,7 +313,7 @@ export class OnboardingWindow {
   private fill(): void {
     const m = this.model;
     m.title = tr('New-player guide');
-    m.loading_label = tr('Loading...');
+    m.loading_label = this.answer.label;
     m.claim_label = tr('Take');
     m.skip_label = tr('Skip guide');
     m.skip_step_label = tr('Skip step');

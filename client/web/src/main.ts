@@ -59,6 +59,7 @@ import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
 import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
+import { setHomeOnlyWindows } from './ui/serverAnswer.js';
 import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
 import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
 import { createWebGLRenderer, handleWebGLContextLost, showWebGLUnavailable } from './webglGuard.js';
@@ -2121,6 +2122,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
+  setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
   resetRealmFeatures(server.season);

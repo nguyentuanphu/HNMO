@@ -6,6 +6,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
 import { mountBonusText, mountHelpText, mountTierName, mountTooltip, type MountLang } from '../mountChainText.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface MountTierState {
   id: string;
@@ -64,6 +65,7 @@ export class MountChainWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.setTitle(tx('Mount Chain Collection (Shift+U)', 'Bộ Sưu Tập Thú Cưỡi (Shift+U)'));
     this.panel.open();
     this.requestState();

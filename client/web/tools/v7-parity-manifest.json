@@ -86,6 +86,7 @@
     "rmlScheduler.ts": { "kind": "helper", "note": "Web RML render scheduler" },
     "s9ExtraWindows.ts": { "kind": "desktop", "desktopRml": "event_inventory.rml" },
     "screenshot.ts": { "kind": "web-only", "reason": "Browser WebGL canvas screenshot helper; desktop uses OS capture" },
+    "serverAnswer.ts": { "kind": "helper", "note": "Tells when a window's system isn't available (the Arena, a switched-off feature); no window of its own" },
     "seasonColumns.ts": { "kind": "helper", "note": "Season feature column helper" },
     "seasonPlanWindow.ts": { "kind": "planned", "group": 6, "targetRml": "season_plan_window.rml" },
     "serverSelectWindow.ts": { "kind": "desktop", "desktopRml": "server_select.rml" },

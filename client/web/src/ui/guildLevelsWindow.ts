@@ -14,6 +14,7 @@ import { typographyScale, uiScale } from './nativeText.js';
 import { tr, rewardText } from './missionsWindow.js';
 import { countdown } from './worldBossWindow.js';
 import { setHnmoBuff } from '../game/buffs.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number; name?: string }
@@ -74,6 +75,7 @@ export function bonusText(bonus: Bonus): string {
 
 export class GuildLevelsWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private current: GuildLevelsState | null = null;
@@ -115,14 +117,17 @@ export class GuildLevelsWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
   }
 
   open(): void {
+    if (refusedInArena(true)) return;
     this.wanted = true;
     this.options.send('HnmoGuildsRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     if (this.doc) { this.place(); this.doc.update(); return; }
     this.opening ??= openDocument('hnmo_guild_levels', this.model, { parent: document.body }).then((doc) => {
@@ -151,6 +156,7 @@ export class GuildLevelsWindow {
     }
     this.current = state;
     this.skew = state.now - Date.now();
+    this.answer.stop();
     this.model.loading = false;
     if (state.event) this.notice(state, state.event);
     this.updateBuff();
@@ -228,7 +234,7 @@ export class GuildLevelsWindow {
   private fill(): void {
     const m = this.model;
     m.title = tr('Guild level');
-    m.loading_label = tr('Loading...');
+    m.loading_label = this.answer.label;
     m.none_label = tr('Join a guild: the members\' play raises its level, and its level gives the online members a small buff.');
     m.claim_label = tr('Take');
     m.close_label = tr('Close');

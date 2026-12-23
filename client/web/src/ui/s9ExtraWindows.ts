@@ -8,6 +8,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
 import { read, type PacketValues } from '../net/packets.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface GremoryRewardItem {
   /** The reward's id: 32 hex digits (F5 62 "id"). */
@@ -240,6 +241,7 @@ export class GremoryCaseWindow {
 
   isOpen(): boolean { return this.panel.isOpen(); }
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.refresh();
   }
@@ -416,7 +418,7 @@ export class EventInventoryRummyWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.command('status'); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.command('status'); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
@@ -589,7 +591,7 @@ export class MatchingWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.command('list', { q: this.query }); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.command('list', { q: this.query }); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 
@@ -770,7 +772,7 @@ export class StoreSearchWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { this.panel.open(); this.render(); }
+  open(): void { if (refusedInArena()) return; this.panel.open(); this.render(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.isOpen()) this.close(); else this.open(); }
 

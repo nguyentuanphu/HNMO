@@ -3,6 +3,7 @@
 import { currentLanguage } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface TopUpMilestoneStepView {
   id: string;
@@ -61,6 +62,7 @@ export class TopUpMilestonesWindow {
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.requestState();
     this.render();

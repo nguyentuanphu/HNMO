@@ -6,6 +6,7 @@ import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 import { coinRewardsShown } from './coinRewards.js';
+import { refusedInArena } from './serverAnswer.js';
 
 /** A prize's coins and jewels; no coins on a season without a cash shop (classic play). */
 function prizeText(prize: { coins: number; coinType: string; jewelCount: number; jewelName: string }): string {
@@ -105,6 +106,7 @@ export class LuckyNumberWindow {
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.panel.open();
     this.request();
     this.render();
