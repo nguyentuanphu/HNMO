@@ -9,7 +9,7 @@ import { BAG, MIX, NpcWindow, Storage, isMixStorage } from '../game/inventory.js
 import type { Inventory, Item } from '../game/inventory.js';
 import { loadTooltipData } from '../game/itemTooltip.js';
 import { loadItemValueData } from '../game/itemValue.js';
-import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, recipeName, recipeText } from '../game/mixRecipes.js';
+import { MIX_STORAGE, MixRecipes, MixType, SourceStatus, format, loadMixRecipes, mixItemsOf, mixRequest, recipeName, recipeText } from '../game/mixRecipes.js';
 import type { MixItem } from '../game/mixRecipes.js';
 import type { Connection } from '../net/connection.js';
 import { ItemWindow, emptyCells, formatGold } from './itemWindows.js';
@@ -420,7 +420,8 @@ export class ChaosMachine {
     window.check();
     if (window.mixType !== type || window.recipes?.currentMixId !== id) return;
     window.state = MixState.REQUESTED;
-    this.options.connection.send('ClientToServer', 'ChaosMachineMixRequest', { MixType: id, SocketSlot: 0 });
+    const request = mixRequest(id);
+    this.options.connection.send('ClientToServer', request.name, request.fields);
     itemWindows.refresh();
   }
 

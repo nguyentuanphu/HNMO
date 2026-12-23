@@ -81,6 +81,13 @@ const RECIPE_TEXTS: Record<number, string> = {
 /** GetMixRecipeText: the text of a number in a recipe, empty for one mix.bmd doesn't use. */
 export const recipeText = (id: number): string => RECIPE_TEXTS[id] ?? '';
 
+/** The request of a mix. Numbers above 255 only fit into the extended packet; all others keep the original one. */
+export function mixRequest(id: number): { name: string; fields: Record<string, number> } {
+  return id > 0xff
+    ? { name: 'ChaosMachineMixRequestExtended', fields: { MixNumber: id, SocketSlot: 0, RunCount: 1 } }
+    : { name: 'ChaosMachineMixRequest', fields: { MixType: id, SocketSlot: 0 } };
+}
+
 /** The recipe's name as one line (m_iMixName: one to three texts). */
 export function recipeName(recipe: Recipe): string {
   const [a, b, c] = recipe.names;
