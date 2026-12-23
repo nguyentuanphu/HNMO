@@ -249,6 +249,8 @@ function manifestFolders(dir: string, season: string): string[] {
   if (!inPack && (season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir))) places.push(`s9/${dir}`);
   const packFolder = places[places.length - 1];
   if (/^s9\/item(\/|$)/i.test(packFolder)) places.push(`${packFolder}/texture`);
+  // The pack leaves out files which are the same as the base game's; the server then answers with those.
+  if (inPack) places.push(dir.slice('s9/'.length));
   return places;
 }
 

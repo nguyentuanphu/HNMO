@@ -230,6 +230,15 @@ test('sharesItsKtx2 looks at both seasons for Season 9, and only at the base fil
   assert.deepEqual(bmd.textureFolders(pack, ['Player', 's9/Item'], 'necklace.tga', 's6'), ['s9/Item']);
 });
 
+test("a folder of the Season 9 pack also has the base files of the same folder, as the server answers it", () => {
+  // The pack leaves out files which are the same as the base game's.
+  const manifest = new Set(['effect/gra.ozj', 's9/item/texture/gra.ozj', 'skill/fury.ozj', 'skill/fury.ozt', 'skill/fury.ktx2']);
+  for (const season of ['s6', 's9']) {
+    assert.deepEqual(bmd.textureFolders(manifest, ['s9/Effect', 's9/Skill', 's9/Item'], 'gra.jpg', season), ['s9/Effect', 's9/Item']);
+    assert.equal(bmd.sharesItsKtx2(manifest, 's9/Skill', 'fury.jpg', season), true);
+  }
+});
+
 test('the package makes no .ktx2 for a name which a .jpg and a .tga share', () => {
   assert.deepEqual(
     convertibleFiles(['Object1/tree_01.ozj', 'Object1/Tree_01.OZT', 'Object1/rock.ozj', 'Object1/rock.jpg', 'Object2/tree_01.ozt', 'Interface/x.ozj']),
