@@ -1,12 +1,12 @@
-"""Takes HNMO 1.0.0 to 1.0.6 off the download storage and keeps everything another version names.
+"""Takes HNMO 1.0.7 (and anything older) off the download storage and keeps everything another version names.
 
 Deleted: releases/<old version>/*, and files/<sha256> which a manifest of an old version names and no JSON file outside
 of the old versions names. Everything else is only counted. Without the right EXPECTED checksum nothing is deleted.
 """
 import collections, concurrent.futures, hashlib, json, os, re, subprocess, sys, tempfile
 
-OLD = {"1.0.%d" % i for i in range(7)}
-KEEP_VERSION = "1.0.7"
+OLD = {"1.0.%d" % i for i in range(8)}
+KEEP_VERSION = "1.0.8"
 BUCKET = os.environ["R2_BUCKET"]
 ENDPOINT = "https://%s.r2.cloudflarestorage.com" % os.environ["R2_ACCOUNT_ID"]
 HASH = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
@@ -62,7 +62,7 @@ def main():
         (named_old if is_old(key) else named_kept).update(HASH.findall(content[key]))
     kept_manifests = [k for k in texts if version_of(k) == KEEP_VERSION and "/manifest" in k]
     current = set(HASH.findall("".join(content[k] for k in kept_manifests)))
-    if len(kept_manifests) != 5 or len(current) < 4600 or not current <= named_kept:
+    if len(kept_manifests) != 4 or len(current) < 3232 or not current <= named_kept:
         sys.exit("The manifests of %s are not as expected (%d, %d files): nothing was deleted."
                  % (KEEP_VERSION, len(kept_manifests), len(current)))
     missing = [h for h in json_files(content, kept_manifests) if "files/" + h not in have]

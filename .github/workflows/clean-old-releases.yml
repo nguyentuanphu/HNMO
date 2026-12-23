@@ -1,4 +1,4 @@
-# One-off job (owner, 23 Dec 2026): takes HNMO 1.0.0 to 1.0.6 off the download storage. It lives on the branch
+# One-off job (owner, 23 Dec 2026): takes HNMO 1.0.7 off the download storage. It lives on the branch
 # ops/clean-old-releases only and is never merged. The first run only lists (EXPECTED empty). It deletes when EXPECTED
 # holds the checksum of exactly the list which a run printed before.
 name: Clean old releases
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      EXPECTED: "567099ccf82f3f48c73d062398fcee2cf7473f4c637e22605173320f5af31369"
+      EXPECTED: ""
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
