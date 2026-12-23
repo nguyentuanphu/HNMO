@@ -64,7 +64,7 @@
     <value>Lưu tiến trình định kỳ</value>
   </data>
   <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
-    <value>Lưu tiến trình của người chơi định kỳ khi trạng thái của họ là 'EnteredWorld'.</value>
+    <value>Lưu tiến trình của người chơi theo chu kỳ. Người chơi đang giao dịch hoặc đang có vật phẩm trong máy ghép sẽ được lưu ngay sau khi xong.</value>
   </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
     <value>Mất kinh nghiệm khi chết</value>

@@ -166,7 +166,7 @@
     <value>Fortschritt periodisch speichern</value>
   </data>
   <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
-    <value>Speichert den Fortschritt von Spielern periodisch, wenn ihr Status 'EnteredWorld' ist.</value>
+    <value>Speichert den Fortschritt von Spielern periodisch. Spieler in einem Handel oder mit Gegenständen in einer Kombinationsmaschine werden danach gespeichert.</value>
   </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
     <value>Erfahrungsverlust des Spielers nach dem Tod</value>

@@ -169,7 +169,7 @@
     <value>Periodic Save Progress</value>
   </data>
   <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
-    <value>Saves the progress of players periodically when their status is 'EnteredWorld'.</value>
+    <value>Saves the progress of players periodically. Players in a trade or with items in a crafting machine are saved once they are done.</value>
   </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
     <value>Player exp loss after death</value>

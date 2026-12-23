@@ -1590,6 +1590,30 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public ValueTask<bool> SaveProgressAsync(CancellationToken cancellationToken = default)
         => this._persistence.SaveProgressAsync(cancellationToken);
 
+    /// <summary>
+    /// Saves the progress of the player while it plays, unless some of its items are only in memory: during a trade and
+    /// at a crafting machine they are out of the inventory, so a save would take them from the database, and a crash
+    /// before the end would lose them. With an open vault or shop nothing is in between, so these players are saved.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Whether the progress was saved.</returns>
+    public ValueTask<bool> SaveProgressWhilePlayingAsync(CancellationToken cancellationToken = default)
+        => this.RunPersistenceExclusiveAsync(
+            async () => this.IsEveryItemStored && await this.SaveProgressAsync(cancellationToken).ConfigureAwait(false),
+            cancellationToken);
+
+    private bool IsEveryItemStored
+    {
+        get
+        {
+            var state = this.PlayerState.CurrentState;
+            return state == GameLogic.PlayerState.EnteredWorld
+                || ((state == GameLogic.PlayerState.NpcDialogOpened || state == GameLogic.PlayerState.PartyRequest || state == GameLogic.PlayerState.GuildRequest)
+                    && this.BackupInventory is null
+                    && this.TemporaryStorage?.Items.Any() is not true);
+        }
+    }
+
     /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
     internal bool SavesDisabled => this._persistence.SavesDisabled;
 
