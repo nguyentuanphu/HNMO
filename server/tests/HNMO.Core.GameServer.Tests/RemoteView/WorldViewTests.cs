@@ -385,6 +385,7 @@ internal class WorldViewTests : ViewTestBase
     {
         var first = await this.ShownOtherAsync("First").ConfigureAwait(false);
         var second = await this.ShownOtherAsync("Second").ConfigureAwait(false);
+        second.SelectedCharacter!.StoreName = "Second";
         var nobody = (await this.World.LogInAsync().ConfigureAwait(false)).Player;
         foreach (var version in new[] { SeasonSix, Extended, Classic })
         {
@@ -398,7 +399,9 @@ internal class WorldViewTests : ViewTestBase
         }
 
         async Task<IEnumerable<string>> ReadAsync()
-            => (await this.ShowAsync<INewPlayersInScopePlugIn>(x => x.NewPlayersInScopeAsync([first, nobody, second], false)).ConfigureAwait(false)).Select(RecordingViews.Read);
+            => (await this.ShowAsync<INewPlayersInScopePlugIn>(x => x.NewPlayersInScopeAsync([first, nobody, second], false)).ConfigureAwait(false)).Select(ReadOne);
+
+        static string ReadOne(byte[] packet) => RecordingViews.Read(packet) is "3F" ? $"shops {System.Text.Encoding.UTF8.GetString(packet.AsSpan(8)).TrimEnd('\0')}" : RecordingViews.Read(packet);
     }
 
     /// <summary>Monsters which somebody summoned come after all others.</summary>

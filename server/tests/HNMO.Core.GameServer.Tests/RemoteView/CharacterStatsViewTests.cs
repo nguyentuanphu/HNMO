@@ -260,6 +260,7 @@ internal class CharacterStatsViewTests : ViewTestBase
         var packets = await this.ShowAsync<IStatIncreaseResultPlugIn>(v => v.StatIncreaseResultAsync(stat, 2)).ConfigureAwait(false);
         Assert.That(packets[0], Is.EqualTo(Hex("C1 06 14 01 02 00")), "The old character disappears first.");
         Assert.That(packets[1][..4], Is.EqualTo(Hex("C3 48 F3 03")));
+        Assert.That(packets[2], Is.EqualTo(Hex("C4 00 06 F3 10 00")));
         Assert.That(packets[^1], Is.EqualTo(Hex("C3 0F 1C 0F 01 00 00 64 6E 00 00 00 00 00 00")));
         Assert.That((this.Player.PlayerState.CurrentState, this.Player.CurrentMap), Is.EqualTo((PlayerState.ChangingMap, default(GameMap))));
         await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
