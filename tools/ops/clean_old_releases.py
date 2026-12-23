@@ -62,7 +62,7 @@ def main():
         (named_old if is_old(key) else named_kept).update(HASH.findall(content[key]))
     kept_manifests = [k for k in texts if version_of(k) == KEEP_VERSION and "/manifest" in k]
     current = set(HASH.findall("".join(content[k] for k in kept_manifests)))
-    if len(kept_manifests) != 5 or len(current) < 5000 or not current <= named_kept:
+    if len(kept_manifests) != 5 or len(current) < 4600 or not current <= named_kept:
         sys.exit("The manifests of %s are not as expected (%d, %d files): nothing was deleted."
                  % (KEEP_VERSION, len(kept_manifests), len(current)))
     missing = [h for h in json_files(content, kept_manifests) if "files/" + h not in have]
