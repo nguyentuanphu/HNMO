@@ -86,6 +86,8 @@ internal static class PlayerKilling
 
     private static PvpParticipant GetParticipant(Player player) => new(GetState(player))
     {
+        IsInPlayerKillingGame = player.CurrentMiniGame?.AllowPlayerKilling is true,
+
         // Also while the result of the duel is shown.
         Duel = player.DuelRoom is { State: DuelState.DuelStarted or DuelState.DuelFinished } room && room.GetOpponent(player) is not null ? room : null,
     };

@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
 
 /// <content>What the client is told about mini games.</content>
-internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin
+internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, IChaosCastleStateViewPlugin, IChaosCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin
 {
     /// <inheritdoc />
     public ValueTask ShowResultAsync(MiniGameType miniGameType, EnterResult enterResult) => this.Write($"{miniGameType} {enterResult}");
@@ -38,6 +38,14 @@ internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, ISho
     /// <inheritdoc />
     public ValueTask ShowScoreTableAsync(bool success, string playerName, int totalScore, int bonusExp, int bonusMoney)
         => this.Write($"castle result {success} {playerName} {totalScore} {bonusExp} {bonusMoney}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateStateAsync(ChaosCastleStatus status, TimeSpan remainingTime, int maxMonster, int curMonster)
+        => this.Write($"chaos {status} {remainingTime.TotalSeconds} {curMonster}/{maxMonster}");
+
+    /// <inheritdoc />
+    ValueTask IChaosCastleScoreTableViewPlugin.ShowScoreTableAsync(bool success, string playerName, int monsterKillCount, int playerKillCount, int bonusExp)
+        => this.Write($"chaos result {success} {playerName} {monsterKillCount} {playerKillCount} {bonusExp}");
 
     /// <inheritdoc />
     public ValueTask ShowDialogAsync(byte categoryNumber, byte dialogNumber) => this.Write($"dialog {categoryNumber} {dialogNumber}");

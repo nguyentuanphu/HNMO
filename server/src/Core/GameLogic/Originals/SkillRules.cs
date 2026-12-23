@@ -43,10 +43,8 @@ public sealed class SkillRules(bool arePlayersHostile = true) : ISkillRules
         var opponent = target.Owner ?? target;
         return opponent != player
             && (opponent is not Player other
-                || player.GetDuelOpponent() == other
-                || player.IsGuildWarOpponent(other)
-                || player.IsGuildRival(other)
-                || (arePlayersHostile && (player.Party is not { } party || party != other.Party)));
+                || (other.CurrentMiniGame is { } game && game == player.CurrentMiniGame && game.AreOpponents(player, other))
+                || (other.CurrentMiniGame?.AllowPlayerKilling is not false && this.AreHostile(player, other)));
     }
 
     /// <inheritdoc />
@@ -95,4 +93,10 @@ public sealed class SkillRules(bool arePlayersHostile = true) : ISkillRules
     /// <inheritdoc />
     /// <remarks>Missing: the maps of Chaos Castle and the Illusion Temple; they come with the mini games.</remarks>
     public bool IsTeleportLocked(GameMapDefinition map) => false;
+
+    private bool AreHostile(Player player, Player other)
+        => player.GetDuelOpponent() == other
+            || player.IsGuildWarOpponent(other)
+            || player.IsGuildRival(other)
+            || (other.CurrentMiniGame is null && arePlayersHostile && (player.Party is not { } party || party != other.Party));
 }

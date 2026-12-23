@@ -33,8 +33,6 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
     private const byte DialogCategory = 1;
     private const byte ThanksDialog = 0x17;
 
-    private static readonly TimeSpan StateInterval = TimeSpan.FromSeconds(1);
-
     private volatile bool _isGateDestroyed;
     private Player? _winner;
 
@@ -78,7 +76,11 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
     {
         await base.OnGameStartAsync(players).ConfigureAwait(false);
         this.ShowState(BloodCastleStatus.Started);
-        _ = BackgroundWork.StartAsync(this.ShowStatesAsync);
+        this.StartTicking(() =>
+        {
+            this.ShowState(this._isGateDestroyed ? BloodCastleStatus.GateDestroyed : BloodCastleStatus.GateNotDestroyed);
+            return default;
+        });
     }
 
     /// <inheritdoc />
@@ -124,22 +126,6 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
         {
             var isSuccess = winner is not null && (winner == score.Player || (winner.Party is { } party && party == score.Player.Party));
             score.Player.Show<IBloodCastleScoreTableViewPlugin>(x => x.ShowScoreTableAsync(isSuccess, score.Player.Name, score.Score, score.ShownExperience, score.Money));
-        }
-    }
-
-    private async Task ShowStatesAsync()
-    {
-        try
-        {
-            while (true)
-            {
-                await this.GameContext.Clock.Delay(StateInterval, this.GameEndedToken).ConfigureAwait(false);
-                this.ShowState(this._isGateDestroyed ? BloodCastleStatus.GateDestroyed : BloodCastleStatus.GateNotDestroyed);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The game has ended.
         }
     }
 

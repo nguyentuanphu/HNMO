@@ -68,6 +68,7 @@ internal sealed class PlayerAttack : IDisposable
             DamageFactor = damageFactor,
             MapNumber = map.Definition.Number,
             IsDuel = this._player.GetDuelOpponent() == target,
+            IsInChaosCastle = this._player.CurrentMiniGame is MiniGames.ChaosCastleGame,
         };
         var hit = DamageCalculator.CalculateHit(attack, this._random) with { IsFromSkill = skill is not null };
         if (target is SoccerBall)

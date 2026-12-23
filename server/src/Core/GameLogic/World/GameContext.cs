@@ -217,10 +217,13 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public IMiniGameRules MiniGameRules { get; init; } = GameLogic.MiniGameRules.Instance;
 
+    /// <summary>Gets the random source of the mini games; by default the static one.</summary>
+    public IRandomizer? MiniGameRandomizer { get; init; }
+
     /// <inheritdoc />
     public IMiniGameManager MiniGames
     {
-        get => LazyInitializer.EnsureInitialized(ref this._miniGames, () => new MiniGameManager(this));
+        get => LazyInitializer.EnsureInitialized(ref this._miniGames, () => new MiniGameManager(this, this.MiniGameRandomizer));
         init => this._miniGames = value;
     }
 

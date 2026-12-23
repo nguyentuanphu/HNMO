@@ -226,7 +226,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     public DeathInformation? LastDeath => this._loaded?.Fight.LastDeath;
 
     /// <inheritdoc />
-    public bool IsInSafezone => this.CurrentMap?.Terrain.SafezoneMap[this.Position.X, this.Position.Y] is true;
+    public bool IsInSafezone => this.CurrentMap?.Terrain.IsSafe(this.Position) is true;
 
     /// <inheritdoc />
     public bool IsInvisible => this.Attributes is { } attributes && attributes[Stats.IsInvisible] > 0;
@@ -556,6 +556,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this.BlockSaves();
         await this.DisconnectAsync().ConfigureAwait(false);
     }
+
+    /// <summary>Kills the player at once, whatever protects it.</summary>
+    /// <returns>A task which ends when the death was shown.</returns>
+    public ValueTask KillInstantlyAsync() => this._loaded?.Fight.KillInstantlyAsync() ?? default;
 
     /// <summary>Gives money to the character.</summary>
     /// <param name="value">The amount. A negative one is taken away.</param>

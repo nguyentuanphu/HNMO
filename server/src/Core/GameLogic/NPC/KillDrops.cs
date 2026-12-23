@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.NPC;
 
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns;
 
 /// <summary>Lets a killed monster drop items and money.</summary>
@@ -42,6 +43,16 @@ public sealed class KillDrops
         }
 
         var catalog = this._gameContext.DropCatalog;
+        if (monster.Event is IEventDropSource source)
+        {
+            foreach (var item in source.TakeDrops(monster))
+            {
+                await this.DropItemAsync(monster, death, player, item).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         var character = player.SelectedCharacter;
         var map = monster.CurrentMap;
         var result = this._generators.Get(catalog).GenerateItemDrops(new()

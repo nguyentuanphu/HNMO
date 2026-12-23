@@ -11,7 +11,8 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>Makes the running mini games and keeps them until they end.</summary>
 /// <param name="gameContext">The running game.</param>
-public class MiniGameManager(GameContext gameContext) : IMiniGameManager, IAsyncDisposable
+/// <param name="random">The random source of the games; by default the static one.</param>
+public class MiniGameManager(GameContext gameContext, IRandomizer? random = null) : IMiniGameManager, IAsyncDisposable
 {
     private static readonly Meter Meter = new(GameContext.MeterName);
     private static readonly UpDownCounter<int> Count = Meter.CreateUpDownCounter<int>("MiniGameCount");
@@ -148,7 +149,8 @@ public class MiniGameManager(GameContext gameContext) : IMiniGameManager, IAsync
     protected virtual MiniGameContext CreateGame(MiniGameDefinition definition) => definition.Type switch
     {
         MiniGameType.BloodCastle => new BloodCastleGame(definition, gameContext),
-            MiniGameType.DevilSquare => new DevilSquareGame(definition, gameContext),
+        MiniGameType.ChaosCastle => new ChaosCastleGame(definition, gameContext, random),
+        MiniGameType.DevilSquare => new DevilSquareGame(definition, gameContext),
         _ => new HostedMiniGame(definition, gameContext),
     };
 }

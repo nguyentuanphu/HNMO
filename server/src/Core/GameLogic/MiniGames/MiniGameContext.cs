@@ -65,6 +65,9 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
     /// <summary>Gets a value indicating whether players can also enter after the beginning.</summary>
     public virtual bool AllowEnterWhilePlaying => false;
 
+    /// <summary>Gets a value indicating whether players can hurt each other here.</summary>
+    public virtual bool AllowPlayerKilling => false;
+
     /// <summary>Gets a value indicating whether players need not fulfill the requirements of the map now.</summary>
     public virtual bool SkipMapEntryRequirements => false;
 
@@ -184,11 +187,28 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
         this.OnPlayerRemoved(player);
     }
 
+    /// <summary>Finds out whether a player who has left can come back.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> after a lost connection.</returns>
+    internal bool CanComeBack(Player player)
+    {
+        lock (this._lock)
+        {
+            return player.SelectedCharacter is { } character && this._places.ContainsKey(character.Id);
+        }
+    }
+
     /// <summary>Is called when a player has just left, before its character is saved or comes to another map.</summary>
     /// <param name="player">The player.</param>
     /// <param name="position">Where the player stood.</param>
     /// <returns>The task.</returns>
     internal virtual ValueTask OnLeftAsync(Player player, Point position) => default;
+
+    /// <summary>Finds out whether two players of this game can hurt each other.</summary>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The other one.</param>
+    /// <returns>The answer.</returns>
+    internal virtual bool AreOpponents(Player attacker, Player target) => this.AllowPlayerKilling;
 
     /// <summary>Finds out whether an item belongs to the quest of this game. Then everybody in the game may take it.</summary>
     /// <param name="item">The item.</param>

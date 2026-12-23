@@ -21,6 +21,7 @@ using Microsoft.Extensions.Logging;
 public class HostedMiniGame : MiniGameContext, IDeathObserver
 {
     private static readonly TimeSpan ShortestTime = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
 
     private readonly GameContext _gameContext;
@@ -101,7 +102,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         if (this.IsEventRunning)
         {
             await this.RunLoggedAsync(() => this.OnKilledAsync(killed, death)).ConfigureAwait(false);
-            await this.ApplyAsync(this._progress?.Count(killed) ?? []).ConfigureAwait(false);
+            await this.CountAsync(killed).ConfigureAwait(false);
         }
     }
 
@@ -147,6 +148,33 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <param name="players">Who is there.</param>
     /// <returns>The task.</returns>
     protected virtual ValueTask OnGameStartAsync(IReadOnlyCollection<Player> players) => default;
+
+    /// <summary>Lets the monsters come which are there from the beginning.</summary>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask SpawnAtStartAsync() => this._gameContext.MapInitializer.InitializeNpcsOnEventStartAsync(this.Map, this);
+
+    /// <summary>Does something every second until the game ends. The first time is after a second. An error is logged, and it goes on.</summary>
+    /// <param name="action">What it does.</param>
+    protected void StartTicking(Func<ValueTask> action) => _ = BackgroundWork.StartAsync(async () =>
+    {
+        try
+        {
+            while (true)
+            {
+                await this._gameContext.Clock.Delay(TickInterval, this.GameEndedToken).ConfigureAwait(false);
+                await this.RunLoggedAsync(action).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The game has ended.
+        }
+    });
+
+    /// <summary>Counts somebody like a kill for the next change.</summary>
+    /// <param name="target">Who it is.</param>
+    /// <returns>The task.</returns>
+    protected ValueTask CountAsync(IAttackable target) => this.ApplyAsync(this._progress?.Count(target) ?? []);
 
     /// <summary>Is called for each death while the game runs.</summary>
     /// <param name="killed">Who was killed.</param>
@@ -377,7 +405,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
         await this.RunLoggedAsync(() => this.OnGameStartAsync(players)).ConfigureAwait(false);
         await this.ApplyAsync(this._progress.Begin()).ConfigureAwait(false);
-        await this.RunLoggedAsync(() => this._gameContext.MapInitializer.InitializeNpcsOnEventStartAsync(this.Map, this)).ConfigureAwait(false);
+        await this.RunLoggedAsync(this.SpawnAtStartAsync).ConfigureAwait(false);
         this._waves = new(this.Definition.SpawnWaves, this._gameContext.Clock, this.BeginWaveAsync);
         var waves = this._waves.RunAsync(this._gameEnd.Token);
         await this.RunLoggedAsync(() => this._gameContext.PlugInManager.GetPlugInPoint<IMiniGameStartedPlugIn>()?.MiniGameStartedAsync(this, players) ?? default).ConfigureAwait(false);

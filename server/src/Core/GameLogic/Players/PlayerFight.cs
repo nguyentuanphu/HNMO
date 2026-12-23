@@ -211,6 +211,47 @@ internal sealed class PlayerFight : IDisposable
         }
     }
 
+    /// <summary>Kills the player at once, whatever protects it.</summary>
+    /// <returns>A task which ends when the death was shown. What follows it isn't awaited.</returns>
+    /// <remarks>Unconfirmed: nobody is the killer, and no hit is shown.</remarks>
+    public async ValueTask KillInstantlyAsync()
+    {
+        DeathInformation death;
+        AreaChange? change;
+        lock (this._presence.Gate)
+        {
+            if (this._presence.Map is not { } map)
+            {
+                return;
+            }
+
+            lock (this._lock)
+            {
+                if (!this.IsAlive)
+                {
+                    return;
+                }
+
+                death = new(this._player, new((uint)this._attributes[Stats.CurrentHealth], 0, 0), [], this._player.Position);
+                this._attributes[Stats.CurrentHealth] = 0;
+                this._lastDeath = death;
+            }
+
+            change = map.QueueNotice(this._player, ShowAsync);
+            this._presence.Views.Add(() => ShowAsync(this._player));
+            this.QueueValue(Stats.CurrentHealth);
+        }
+
+        this._presence.Views.Start();
+        this._player.BeginDeath(death, Task.CompletedTask);
+        if (change is not null)
+        {
+            await change.ShowAsync().ConfigureAwait(false);
+        }
+
+        ValueTask ShowAsync(IWorldObserver observer) => observer.ShowAsync<IObjectGotKilledPlugIn>(x => x.ObjectGotKilledAsync(this._player, null));
+    }
+
     /// <summary>Gives health, up to the maximum. The dead stay dead.</summary>
     /// <param name="amount">The health.</param>
     public void Heal(uint amount) => this.Recover(Stats.CurrentHealth, Stats.MaximumHealth, amount);
@@ -395,7 +436,7 @@ internal sealed class PlayerFight : IDisposable
     private PlayerHitResult Apply(HitInfo hit)
     {
         var realm = this._player.GameContext.Realm;
-        var result = PlayerHit.Apply(realm, hit, PlayerVitals.From(this.CombatAttributes), new(this.MagicEffects.HasEffect(SpellOfProtection), null));
+        var result = PlayerHit.Apply(realm, hit, PlayerVitals.From(this.CombatAttributes), new(this.MagicEffects.HasEffect(SpellOfProtection), null), this._player.CurrentMiniGame is MiniGames.ChaosCastleGame);
         this._attributes[Stats.CurrentHealth] = Math.Max(0, this._attributes[Stats.CurrentHealth] - result.HealthLoss);
         if (realm != RealmKind.Classic)
         {

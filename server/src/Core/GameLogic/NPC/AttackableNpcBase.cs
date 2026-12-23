@@ -92,7 +92,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     public bool IsAlive => this.CurrentHealth > 0 && this.IsOnMap;
 
     /// <inheritdoc />
-    public bool IsInSafezone => this.CurrentMap.Terrain.SafezoneMap[this.Position.X, this.Position.Y];
+    public bool IsInSafezone => this.CurrentMap.Terrain.IsSafe(this.Position);
 
     /// <inheritdoc />
     public bool IsTeleporting => false;
