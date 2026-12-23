@@ -1,0 +1,234 @@
+// <copyright file="MaintenanceToolsOtherSeasonTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Operations;
+
+using System.Threading;
+using Moq;
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.Tests.Mcp;
+using Account = HNMO.DataModel.Entities.Account;
+using Character = HNMO.DataModel.Entities.Character;
+using ItemStorage = HNMO.DataModel.Entities.ItemStorage;
+using StatAttribute = HNMO.AttributeSystem.StatAttribute;
+
+/// <summary>
+/// The maintenance tools in the panel of a season with its own database: the accounts are shared with Season 6.3, the
+/// characters and items are not.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class MaintenanceToolsOtherSeasonTests
+{
+    private const long ExperienceAboveSeasonLimit = 1_000_000_000;
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
+
+    private ISeasonAccountContents? _previousContents;
+    private InMemoryPersistenceContextProvider _shared = null!;
+    private InMemoryPersistenceContextProvider _season = null!;
+    private GameConfiguration _sharedConfiguration = null!;
+    private GameConfiguration _seasonConfiguration = null!;
+    private MaintenanceToolsOperations _operations = null!;
+
+    /// <summary>Creates the two databases: Season 6.3 with level 400, the other season with level 350.</summary>
+    /// <returns>The task.</returns>
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        this._previousContents = SeasonAccountContents.Current;
+        SeasonAccountContents.Current = null;
+        this._shared = new InMemoryPersistenceContextProvider();
+        this._season = new InMemoryPersistenceContextProvider();
+        this._sharedConfiguration = await CreateConfigurationAsync(this._shared, 400).ConfigureAwait(false);
+        this._seasonConfiguration = await CreateConfigurationAsync(this._season, 350).ConfigureAwait(false);
+        this._operations = this.CreateOperations(this._season, this._seasonConfiguration);
+    }
+
+    /// <summary>Restores the shared state.</summary>
+    [TearDown]
+    public void TearDown() => SeasonAccountContents.Current = this._previousContents;
+
+    /// <summary>The level limit of one season must never cut the experience of another season's characters.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ExperienceFixLeavesSeasonSixAloneAsync()
+    {
+        await AddAccountAsync(this._shared, this._sharedConfiguration, "alice", "AliceSix", 390, ExperienceAboveSeasonLimit).ConfigureAwait(false);
+        await AddAccountAsync(this._season, this._seasonConfiguration, "alice", "AliceOther", 10, 100).ConfigureAwait(false);
+
+        var preview = await this._operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false);
+        Assert.That(preview.Select(p => p.CharacterName), Is.EqualTo(new[] { "AliceOther" }));
+        Assert.That(await this._operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.EqualTo(1));
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await ReadExperienceAsync(this._shared, this._sharedConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(ExperienceAboveSeasonLimit));
+            Assert.That(await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(preview[0].FixedExperience));
+        });
+    }
+
+    /// <summary>Duplicated items are looked for, and removed, in the season whose panel is open.</summary>
+    /// <param name="inSeason">Whether the duplicates are in the season's own database, or in Season 6.3's.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DuplicateItemsAreThoseOfTheOpenSeasonAsync([Values] bool inSeason)
+    {
+        var provider = inSeason ? this._season : this._shared;
+        var configuration = inSeason ? this._seasonConfiguration : this._sharedConfiguration;
+        await AddAccountAsync(provider, configuration, "alice", "Alice", 1, 0, Guid.NewGuid()).ConfigureAwait(false);
+
+        Assert.That(await this._operations.PreviewDuplicateItemIdsAsync(default).ConfigureAwait(false), Has.Count.EqualTo(inSeason ? 2 : 0));
+        Assert.That(await this._operations.RemoveDuplicateItemsAsync(default).ConfigureAwait(false), Is.EqualTo(inSeason ? 1 : 0));
+
+        using var context = provider.CreateNewPlayerContext(configuration);
+        var account = await context.GetAccountByLoginNameAsync("alice").ConfigureAwait(false);
+        Assert.That(account!.Vault!.Items.Count + account.Characters.Single().Inventory!.Items.Count, Is.EqualTo(inSeason ? 1 : 2));
+    }
+
+    /// <summary>
+    /// A player with characters or items in another season only is not an empty account, whichever panel is open.
+    /// </summary>
+    /// <param name="fromSeasonSix">Whether the clean-up runs in the panel of Season 6.3.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountWithContentsInAnotherSeasonIsNotEmptyAsync([Values] bool fromSeasonSix)
+    {
+        foreach (var login in new[] { "empty", "HasChar", "hasitem" })
+        {
+            await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
+        }
+
+        SeasonAccountContents.Current = new Contents(new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["haschar"] = new SeasonAccountContent(2, 0),
+            ["hasitem"] = new SeasonAccountContent(0, 3),
+        });
+        var operations = fromSeasonSix ? this.CreateOperations(this._shared, this._sharedConfiguration) : this._operations;
+
+        var empty = await operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false);
+        Assert.That(empty.Select(a => a.LoginName), Is.EqualTo(new[] { "empty" }));
+        var all = await operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
+        Assert.That(all.Single(a => a.LoginName == "HasChar").CharacterCount, Is.EqualTo(2));
+        Assert.That(all.Single(a => a.LoginName == "hasitem").VaultItemCount, Is.EqualTo(3));
+
+        Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await this.ReadStateAsync("HasChar").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+        Assert.That(await this.ReadStateAsync("hasitem").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+        Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Banned));
+    }
+
+    /// <summary>When a season's database can't be read, nobody can tell which accounts are empty: nothing changes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnreadableSeasonStopsTheCleanUpAsync()
+    {
+        await AddAccountAsync(this._shared, this._sharedConfiguration, "empty").ConfigureAwait(false);
+        SeasonAccountContents.Current = new Contents(null);
+
+        Assert.That(async () => await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await this._operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+    }
+
+    private static async ValueTask<GameConfiguration> CreateConfigurationAsync(InMemoryPersistenceContextProvider provider, short maximumLevel)
+    {
+        using var context = provider.CreateNewContext();
+        var configuration = context.CreateNew<GameConfiguration>();
+        configuration.MaximumLevel = maximumLevel;
+        var level = context.CreateNew<AttributeDefinition>();
+        level.Id = Stats.Level.Id;
+        level.Designation = "Level";
+        configuration.Attributes.Add(level);
+        var item = context.CreateNew<ItemDefinition>();
+        item.Name = "Blade";
+        item.MaximumItemLevel = 15;
+        configuration.Items.Add(item);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        return configuration;
+    }
+
+    private static async ValueTask AddAccountAsync(
+        InMemoryPersistenceContextProvider provider,
+        GameConfiguration configuration,
+        string login,
+        string? characterName = null,
+        int level = 1,
+        long experience = 0,
+        Guid? duplicatedItem = null)
+    {
+        using var context = provider.CreateNewPlayerContext(configuration);
+        var account = context.CreateNew<Account>();
+        account.LoginName = login;
+        account.State = AccountState.Normal;
+        account.RegistrationDate = Now.UtcDateTime.AddDays(-200);
+        account.Vault = context.CreateNew<ItemStorage>();
+        if (characterName is not null)
+        {
+            var character = context.CreateNew<Character>();
+            character.Name = characterName;
+            character.Attributes.Add(context.CreateNew<StatAttribute>(configuration.Attributes.Single(), (float)level));
+            character.Experience = experience;
+            character.Inventory = context.CreateNew<ItemStorage>();
+            account.Characters.Add(character);
+            if (duplicatedItem is { } id)
+            {
+                account.Vault.Items.Add(new HNMO.Persistence.BasicModel.Item { Id = id, Definition = configuration.Items.Single(), Durability = 1 });
+                character.Inventory.Items.Add(new HNMO.Persistence.BasicModel.Item { Id = id, Definition = configuration.Items.Single(), ItemSlot = 12, Durability = 1 });
+            }
+        }
+
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    private static async ValueTask<long> ReadExperienceAsync(InMemoryPersistenceContextProvider provider, GameConfiguration configuration, string login)
+    {
+        using var context = provider.CreateNewPlayerContext(configuration);
+        return (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.Single().Experience;
+    }
+
+    private async ValueTask<AccountState> ReadStateAsync(string login)
+    {
+        using var context = this._shared.CreateNewPlayerContext(this._sharedConfiguration);
+        return (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.State;
+    }
+
+    private MaintenanceToolsOperations CreateOperations(InMemoryPersistenceContextProvider persistence, GameConfiguration configuration)
+    {
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
+        return new MaintenanceToolsOperations(
+            persistence,
+            source.Object,
+            AdminOperationTestServices.CreateExecutor(),
+            new FixedTimeProvider(),
+            new SharedAccounts(this._shared));
+    }
+
+    private sealed class SharedAccounts(InMemoryPersistenceContextProvider provider) : ISharedPersistenceContextProvider
+    {
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => provider.CreateNewPlayerContext(gameConfiguration);
+    }
+
+    private sealed class Contents(Dictionary<string, SeasonAccountContent>? contents) : ISeasonAccountContents
+    {
+        public ValueTask<IReadOnlyDictionary<string, SeasonAccountContent>> ReadOtherSeasonsAsync(CancellationToken cancellationToken = default)
+            => contents is null
+                ? throw new InvalidOperationException("The database of a season can't be read.")
+                : ValueTask.FromResult<IReadOnlyDictionary<string, SeasonAccountContent>>(contents);
+    }
+
+    private sealed class FixedTimeProvider : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+}
