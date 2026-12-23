@@ -1799,7 +1799,7 @@ internal static class ControlEndpoints
                 var json = await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
                 var stampFile = Path.Combine(webRoot, ".hnmo-build");
                 var localStamp = File.Exists(stampFile) ? File.ReadAllText(stampFile).Trim() : null;
-                return Results.Ok(ControlOperations.ParseRelease(json, localStamp));
+                return Results.Ok(ControlOperations.ParseRelease(json, localStamp, updater.CurrentVersion));
             }
             catch (Exception ex)
             {

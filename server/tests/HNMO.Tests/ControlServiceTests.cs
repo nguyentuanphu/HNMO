@@ -168,6 +168,21 @@ public class ControlServiceTests
     }
 
     /// <summary>
+    /// A version is newer by its number, not by its date: a release that was tested for days is published long after it
+    /// was built, and a tester runs a newer version than the public one.
+    /// </summary>
+    /// <param name="installed">The version that runs.</param>
+    /// <param name="isNewer">Whether 1.0.10 is an update for it.</param>
+    [TestCase("1.0.9", true)]
+    [TestCase("1.0.10", false)]
+    [TestCase("1.0.11", false)]
+    public void ParseReleaseComparesVersionNumbers(string installed, bool isNewer)
+    {
+        const string Json = """{"tag_name":"1.0.10","published_at":"2027-01-10T01:00:00Z"}""";
+        Assert.That(ControlOperations.ParseRelease(Json, "HNMO-001-20261230", installed).IsUpdateAvailable, Is.EqualTo(isNewer));
+    }
+
+    /// <summary>
     /// Verifies that the hub's release JSON is parsed with Sydney time and compared against local build stamp, and that
     /// no link is made up when the release has none.
     /// </summary>

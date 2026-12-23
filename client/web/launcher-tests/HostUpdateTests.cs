@@ -112,6 +112,66 @@ public class HostUpdateTests
     }
 
     [Test]
+    public async Task ANewlyPickedTesterNoticesWithinADayAsync()
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-hostupdate-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var clock = new ManualClock(Local("2026-12-12 21:00", Sydney));
+            var (reads, asked, picked) = (0, 0, false);
+            var service = new HostUpdateService(
+                save,
+                new FakeActions(),
+                _ =>
+                {
+                    reads++;
+                    return Task.FromResult<(LatestRelease?, string?)>((new LatestRelease("1.0.5", "2026-12-10", string.Empty, string.Empty), null));
+                },
+                () => (Four, Sydney),
+                clock,
+                NullLogger.Instance,
+                () => picked && asked > 1,
+                _ =>
+                {
+                    asked++;
+                    return Task.FromResult(picked);
+                });
+            await service.TickAsync(true, CancellationToken.None);
+            Assert.That((reads, asked), Is.EqualTo((1, 0)));
+
+            // Once shortly after the start (the link's receipt is renewed first), then once a day; no tester: no other read.
+            clock.Now = clock.Now.AddMinutes(10);
+            await service.TickAsync(false, CancellationToken.None);
+            clock.Now = clock.Now.AddMinutes(10);
+            await service.TickAsync(false, CancellationToken.None);
+            Assert.That((reads, asked), Is.EqualTo((1, 1)));
+
+            picked = true;
+            clock.Now = clock.Now.AddDays(1);
+            await service.TickAsync(false, CancellationToken.None);
+            Assert.That((reads, asked), Is.EqualTo((2, 2)));
+
+            // A known tester has its own rhythm of six hours and isn't asked for any more.
+            clock.Now = clock.Now.AddDays(1);
+            await service.TickAsync(false, CancellationToken.None);
+            Assert.That((reads, asked), Is.EqualTo((3, 2)));
+        }
+        finally
+        {
+            Directory.Delete(save, true);
+        }
+    }
+
+    [TestCase("en", "1.0.6 (test version)")]
+    [TestCase("vi", "1.0.6 (bản thử nghiệm)")]
+    public void TheTraysUpdateButtonAndQuestionNameATestVersion(string language, string expected)
+    {
+        Assert.That(TrayState.VersionName("1.0.6", true, language), Is.EqualTo(expected));
+        Assert.That(TrayState.VersionName("1.0.6", false, language), Is.EqualTo("1.0.6"));
+        Assert.That(TrayState.UpdateConfirmText(TrayState.VersionName("1.0.6", true, language), null, language), Does.Contain(expected));
+    }
+
+    [Test]
     public void ATestVersionKeepsItsPlanWhenItIsReleasedAndLosesItWhenWithdrawn()
     {
         var now = Local("2026-12-12 21:00", Sydney);

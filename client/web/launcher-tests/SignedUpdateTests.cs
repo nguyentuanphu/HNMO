@@ -164,10 +164,23 @@ public class SignedUpdateTests
         Assert.That(release, Is.Null);
         Assert.That(problem, Is.Not.Null);
 
-        // Withdrawn: the public file again.
+        // Neither does a refusal (a hiccup at the Hub answers 404) drop the plan.
         hub.Offline = false;
+        hub.Withdrawn = true;
+        (release, problem) = await Read(updater);
+        Assert.That(release, Is.Null);
+        Assert.That(problem, Is.Not.Null);
+
+        // Released to everyone: the plan stays, without the words, although the public file still names the older version.
+        hub.Withdrawn = false;
         hub.TestVersion = false;
-        Assert.That((await Read(updater)).Release, Is.EqualTo(everyone));
+        (release, _) = await Read(updater);
+        Assert.That(release!.Version, Is.EqualTo("1.0.3"));
+        Assert.That(release.IsTest, Is.False);
+
+        // Withdrawn: the Hub offers the public version again, and so does the public file.
+        var withdrawn = this.Updater(new Hub(Release.Make("1.0.2", BaseFiles(), key)) { Tester = true }, key);
+        Assert.That((await Read(withdrawn)).Release, Is.EqualTo(everyone));
 
         // A linked host that is no tester reads the public file, also while the Hub can't be reached.
         hub.Tester = false;

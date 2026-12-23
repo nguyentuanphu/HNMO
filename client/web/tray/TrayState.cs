@@ -297,7 +297,7 @@ public static class TrayState
             var version = latest;
             if (root.TryGetProperty("LatestIsTest", out var test) && test.ValueKind == JsonValueKind.True)
             {
-                latest += L(" (test version)", " (bản thử nghiệm)", culture);
+                latest = VersionName(latest, true, culture.TwoLetterISOLanguageName);
             }
 
             var text = phase is "refused" or "failed"
@@ -581,6 +581,14 @@ public static class TrayState
         var latest = Str("latest");
         return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"), Flag("testVersion"));
     }
+
+    /// <summary>A version as the tray names it: a tester (i366) reads that it is a test version.</summary>
+    /// <param name="version">The version.</param>
+    /// <param name="isTest">Whether it waits for its release to everyone.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The name.</returns>
+    public static string VersionName(string version, bool isTest, string? language = null) =>
+        isTest ? version + L(" (test version)", " (bản thử nghiệm)", language) : version;
 
     /// <summary>The question before an update.</summary>
     /// <param name="version">The new version.</param>

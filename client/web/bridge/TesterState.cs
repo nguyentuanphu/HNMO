@@ -102,8 +102,9 @@ internal sealed record TesterState(bool IsTester, string? TestVersion, string? C
 
     /// <summary>
     /// The newest version for this host: a tester's comes from the hub while a test version waits; everyone else's (and a
-    /// tester's between two tests) is the public latest file. While a tester can't reach the hub nothing is decided: the
-    /// public file names an older version, which would drop a planned test version as withdrawn.
+    /// tester's between two tests) is the public latest file. While the hub gives a tester no usable answer nothing is
+    /// decided: the public file names an older version, which would drop a planned test version as withdrawn. The file
+    /// may also follow later than the hub when a test version is released to everyone, so the newer of the two counts.
     /// </summary>
     /// <param name="updater">The updater.</param>
     /// <param name="readPublic">Reads the public latest file.</param>
@@ -125,13 +126,33 @@ internal sealed record TesterState(bool IsTester, string? TestVersion, string? C
                 return (new LatestRelease(version, string.Empty, status.Notes ?? string.Empty, status.Notes ?? string.Empty, IsTest: true), null);
             }
 
-            if (updater.LastCheck is { Kind: "unreachable" or "invalid" } check)
+            if (updater.LastCheck is { Kind: "unreachable" or "invalid" or "refused" or "paused" } check)
             {
                 return (null, $"the update check for testers gave no answer ({check.Detail})");
             }
+
+            var read = await readPublic(cancellationToken).ConfigureAwait(false);
+            return status is { Available: true, Latest: { } offered } && (read.Release is null || HnmoUpdater.IsNewer(offered, read.Release.Version))
+                ? (new LatestRelease(offered, string.Empty, status.Notes ?? string.Empty, status.Notes ?? string.Empty), null)
+                : read;
         }
 
         return await readPublic(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Asks the hub whether a linked host was picked as a tester. An unlinked host never asks.</summary>
+    /// <param name="updater">The updater.</param>
+    /// <param name="cancellationToken">The cancellation.</param>
+    /// <returns>Whether it is a tester.</returns>
+    public static async Task<bool> AskAsync(HnmoUpdater updater, CancellationToken cancellationToken)
+    {
+        if (!updater.IsLinked)
+        {
+            return false;
+        }
+
+        await updater.StatusAsync(true, cancellationToken).ConfigureAwait(false);
+        return updater.Tester is not null;
     }
 
     private static string PathOf(string saveDir) => Path.Combine(saveDir, "updates", FileName);

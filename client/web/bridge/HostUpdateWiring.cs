@@ -136,7 +136,8 @@ internal static class HostUpdateWiring
             () => ReadSettings(settingsPath),
             time,
             logger,
-            () => updater.Tester is not null);
+            () => updater.Tester is not null,
+            token => TesterState.AskAsync(updater, token));
 
         app.MapGet("/api/control/host-update", (HttpContext ctx) => hasHostToken(ctx) ? Results.Ok(service.View()) : Results.StatusCode(StatusCodes.Status403Forbidden));
         app.MapPost("/api/control/host-update/popup-shown", async (HttpContext ctx, HostUpdatePopupRequest request) =>

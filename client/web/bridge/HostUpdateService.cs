@@ -80,8 +80,10 @@ internal sealed class HostUpdateService
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
     private readonly Func<bool>? _isTester;
+    private readonly Func<CancellationToken, Task<bool>>? _askTester;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _started;
+    private DateTime _askTesterUtc;
 
     /// <summary>Initializes a new instance of the <see cref="HostUpdateService"/> class.</summary>
     /// <param name="saveDir">The save folder.</param>
@@ -91,6 +93,7 @@ internal sealed class HostUpdateService
     /// <param name="time">The clock.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="isTester">Whether this host tests new releases (it looks for them more often).</param>
+    /// <param name="askTester">Asks whether this host was picked as a tester: ten minutes after the start (its link is renewed by then), then daily.</param>
     public HostUpdateService(
         string saveDir,
         IHostUpdateActions actions,
@@ -98,7 +101,8 @@ internal sealed class HostUpdateService
         Func<(TimeOnly Quiet, TimeZoneInfo Zone)> settings,
         TimeProvider time,
         ILogger logger,
-        Func<bool>? isTester = null)
+        Func<bool>? isTester = null,
+        Func<CancellationToken, Task<bool>>? askTester = null)
     {
         this._saveDir = saveDir;
         this._actions = actions;
@@ -107,6 +111,8 @@ internal sealed class HostUpdateService
         this._time = time;
         this._logger = logger;
         this._isTester = isTester;
+        this._askTester = askTester;
+        this._askTesterUtc = time.GetUtcNow().UtcDateTime.AddMinutes(10);
     }
 
     /// <summary>Gets the state file's path.</summary>
@@ -281,7 +287,16 @@ internal sealed class HostUpdateService
     public async Task TickAsync(bool atStart, CancellationToken cancellationToken)
     {
         var state = Load(this.StatePath);
-        if (HostUpdatePlanner.IsCheckDue(state, this._time.GetUtcNow().UtcDateTime, this._isTester?.Invoke() ?? false))
+        var nowUtc = this._time.GetUtcNow().UtcDateTime;
+        var isTester = this._isTester?.Invoke() ?? false;
+        var newTester = false;
+        if (!isTester && this._askTester is not null && nowUtc >= this._askTesterUtc)
+        {
+            this._askTesterUtc = nowUtc.AddDays(1);
+            newTester = await this._askTester(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (newTester || HostUpdatePlanner.IsCheckDue(state, nowUtc, isTester))
         {
             // Read outside the lock (a slow network never holds the endpoints).
             var (release, problem) = await this._readLatest(cancellationToken).ConfigureAwait(false);

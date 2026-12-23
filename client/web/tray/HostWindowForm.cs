@@ -2202,7 +2202,7 @@ internal sealed class HostWindowForm : Form
                 return (true, offer.IsRunning
                     ? this.T("An update is already running.", "Đang có một bản cập nhật chạy rồi.")
                     : offer.Available
-                    ? this.T($"HNMO {offer.Latest}{(offer.TestVersion ? " (test version)" : string.Empty)} is available.", $"Đã có HNMO {offer.Latest}{(offer.TestVersion ? " (bản thử nghiệm)" : string.Empty)}.")
+                    ? this.T($"HNMO {TrayState.VersionName(offer.Latest!, offer.TestVersion, "en")} is available.", $"Đã có HNMO {TrayState.VersionName(offer.Latest!, offer.TestVersion, "vi")}.")
                     : this.T($"HNMO {offer.Current}: no newer version found.", $"HNMO {offer.Current}: chưa có bản mới hơn."));
             },
             string.Empty).ConfigureAwait(true);
@@ -2222,7 +2222,7 @@ internal sealed class HostWindowForm : Form
             bool yes;
             try
             {
-                var question = TrayState.UpdateConfirmText(offer.Latest!, this._totalOnline, this.CurrentLanguage);
+                var question = TrayState.UpdateConfirmText(TrayState.VersionName(offer.Latest!, offer.TestVersion, this.CurrentLanguage), this._totalOnline, this.CurrentLanguage);
                 yes = this.ConfirmForTest is { } answer ? answer(question) : this.ConfirmAction(question, "HNMO");
             }
             finally
@@ -2260,7 +2260,7 @@ internal sealed class HostWindowForm : Form
         }
         else if (status.Available)
         {
-            this.SetActionText(UpdateKey, $"⇧ Update to {status.Latest}", $"⇧ Cập nhật lên {status.Latest}");
+            this.SetActionText(UpdateKey, $"⇧ Update to {TrayState.VersionName(status.Latest!, status.TestVersion, "en")}", $"⇧ Cập nhật lên {TrayState.VersionName(status.Latest!, status.TestVersion, "vi")}");
         }
         else
         {

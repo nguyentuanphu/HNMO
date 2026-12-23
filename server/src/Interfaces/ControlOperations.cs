@@ -1178,12 +1178,13 @@ public static class ControlOperations
 
     /// <summary>
     /// Parses the newest release's details (from the developer's hub, <see cref="DeveloperHubAddress.LatestRelease"/>)
-    /// and compares it to the local build stamp.
+    /// and compares it to the version that runs; without version numbers, its date to the local build stamp.
     /// </summary>
     /// <param name="releaseJson">Raw JSON: tag_name, published_at, body, html_url (the download link).</param>
     /// <param name="localBuildStamp">Local <c>.hnmo-build</c> stamp, if present.</param>
+    /// <param name="installedVersion">The version that runs, if known.</param>
     /// <returns>Parsed update check result.</returns>
-    public static UpdateCheckResult ParseRelease(string releaseJson, string? localBuildStamp)
+    public static UpdateCheckResult ParseRelease(string releaseJson, string? localBuildStamp, string? installedVersion = null)
     {
         using var doc = JsonDocument.Parse(releaseJson);
         var root = doc.RootElement;
@@ -1210,6 +1211,12 @@ public static class ControlOperations
             {
                 isNewer = true;
             }
+        }
+
+        // The number decides when both are known: a release tested for days (i366) is published long after it was built.
+        if (Version.TryParse(tag, out var newest) && Version.TryParse(installedVersion, out var installed))
+        {
+            isNewer = newest > installed;
         }
 
         return new UpdateCheckResult(tag, published, body, htmlUrl, isNewer);
