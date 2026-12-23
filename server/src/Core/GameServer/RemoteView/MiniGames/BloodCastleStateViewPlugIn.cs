@@ -14,7 +14,7 @@ using HNMO.GameLogic.Views.MiniGames;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows how far a game in the Blood Castle is.</summary>
-/// <remarks>Unconfirmed: the seconds are rounded up, and what stands for no owner and no item.</remarks>
+/// <remarks>The level of the item is sent plus 1. Unconfirmed: the seconds are rounded up.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
 [Guid("75A44740-FEE8-447A-BBA4-081A2410E408")]
@@ -33,6 +33,6 @@ public class BloodCastleStateViewPlugIn(RemotePlayer player) : IBloodCastleState
             remainingTime.ToSeconds().ToShort(),
             maxMonster.ToShort(),
             curMonster.ToShort(),
-            questItemOwner?.GetId(player) ?? CastleStates.NoOwner,
-            questItem?.Level ?? CastleStates.NoItem);
+            questItemOwner?.GetId(player) ?? CastleStates.NoBloodCastleOwner,
+            questItem is null ? CastleStates.NoItem : (byte)(questItem.Level + 1));
 }

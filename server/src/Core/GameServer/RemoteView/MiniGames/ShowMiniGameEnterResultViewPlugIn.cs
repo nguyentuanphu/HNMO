@@ -12,7 +12,7 @@ using HNMO.GameLogic.Views.MiniGames;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows whether the player could enter a mini game.</summary>
-/// <remarks>Unconfirmed: what a packet gets for results which it doesn't have, and that the Imperial Guardian gets zeros for the day, the zone, the weather and the time.</remarks>
+/// <remarks>What a packet doesn't have is a failure. The Imperial Guardian says nothing about a success.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
 [Guid("2BB953FC-7BF7-4B13-B602-E3CD56A5EED2")]
@@ -28,11 +28,12 @@ public class ShowMiniGameEnterResultViewPlugIn(RemotePlayer player) : IShowMiniG
         MiniGameType.Doppelganger => player.Connection.SendDoppelgangerEnterResultAsync(enterResult switch
         {
             EnterResult.Success => DoppelgangerEnterResult.EnterResult.Success,
-            EnterResult.NotOpen => DoppelgangerEnterResult.EnterResult.AlreadyStarted,
+            EnterResult.NotOpen or EnterResult.Full => DoppelgangerEnterResult.EnterResult.AlreadyStarted,
             EnterResult.PlayerKillerCantEnter => DoppelgangerEnterResult.EnterResult.PlayerKiller,
             _ => DoppelgangerEnterResult.EnterResult.Failed,
         }),
         MiniGameType.Kanturu => player.Connection.SendKanturuEnterResultAsync(enterResult == EnterResult.Success ? KanturuEnterResult.EnterResult.Success : KanturuEnterResult.EnterResult.Failed),
+        MiniGameType.ImperialGuardian when enterResult == EnterResult.Success => default,
         MiniGameType.ImperialGuardian => player.Connection.SendImperialGuardianEnterResultAsync(ToKnown(enterResult, ImperialGuardianEnterResult.EnterResult.NotOpen), 0, 0, default, 0),
         _ => default,
     };

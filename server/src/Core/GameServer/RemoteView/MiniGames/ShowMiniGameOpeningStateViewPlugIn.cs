@@ -11,7 +11,7 @@ using HNMO.GameLogic.Views.MiniGames;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows when a mini game opens.</summary>
-/// <remarks>Unconfirmed: only the Chaos Castle uses two bytes for the minutes; they are rounded up, so that 0 means open; an unknown time is the greatest one; games which the packet doesn't know send nothing.</remarks>
+/// <remarks>Only the Chaos Castle uses two bytes for the minutes. The other games get the low one of them.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
 [Guid("B4D89EFA-0593-4CC7-B720-CD1FC2C0513A")]
@@ -22,17 +22,17 @@ public class ShowMiniGameOpeningStateViewPlugIn(RemotePlayer player) : IShowMini
     {
         if (!Enum.TryParse<HNMO.Network.Packets.MiniGameType>(miniGameType.ToString(), out var type))
         {
-            return default;
+            throw new ArgumentOutOfRangeException(nameof(miniGameType), miniGameType, "This game has no opening state.");
         }
 
-        var minutes = timeUntilOpening is { } time ? Math.Ceiling(time.TotalMinutes) : double.MaxValue;
+        var minutes = timeUntilOpening is { } time ? GetMinutes(time) : ushort.MaxValue;
         var users = (byte)Math.Clamp(playerCount, byte.MinValue, byte.MaxValue);
-        if (miniGameType != MiniGameType.ChaosCastle)
-        {
-            return player.Connection.SendMiniGameOpeningStateAsync(type, (byte)Math.Clamp(minutes, byte.MinValue, byte.MaxValue), users, 0);
-        }
-
-        var both = (ushort)Math.Clamp(minutes, ushort.MinValue, ushort.MaxValue);
-        return player.Connection.SendMiniGameOpeningStateAsync(type, (byte)(both >> 8), users, (byte)both);
+        return miniGameType == MiniGameType.ChaosCastle
+            ? player.Connection.SendMiniGameOpeningStateAsync(type, (byte)(minutes >> 8), users, (byte)minutes)
+            : player.Connection.SendMiniGameOpeningStateAsync(type, (byte)minutes, users, 0);
     }
+
+    /// <summary>Gets the nearest number of minutes, and one more if there are seconds.</summary>
+    private static ushort GetMinutes(TimeSpan time)
+        => (ushort)Math.Clamp(Math.Round(time.TotalMinutes, MidpointRounding.ToEven) + (time.Seconds == 0 ? 0 : 1), ushort.MinValue, ushort.MaxValue);
 }

@@ -11,7 +11,6 @@ using HNMO.Network.Packets.ServerToClient;
 using CastleSiegeNpcInfo = HNMO.GameLogic.Views.CastleSiege.CastleSiegeNpcInfo;
 
 /// <summary>Shows the gates or the statues of the castle.</summary>
-/// <remarks>Unconfirmed: the result is 1, and 0 for an empty list.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
 [Guid("FF326700-AB94-44BB-AF03-A3068C28004B")]
@@ -21,7 +20,7 @@ public class CastleSiegeNpcListPlugIn(RemotePlayer player) : ICastleSiegeNpcList
     public ValueTask ShowNpcListAsync(IReadOnlyList<CastleSiegeNpcInfo> npcs)
         => player.Connection.SendPacketAsync(CastleSiegeNpcListRef.GetRequiredSize(npcs.Count), data =>
         {
-            var packet = new CastleSiegeNpcListRef(data) { Result = npcs.Count > 0 ? (byte)1 : (byte)0, NpcCount = (uint)npcs.Count };
+            var packet = new CastleSiegeNpcListRef(data) { Result = 1, NpcCount = (uint)npcs.Count };
             for (var i = 0; i < npcs.Count; i++)
             {
                 var npc = npcs[i];

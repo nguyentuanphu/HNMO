@@ -61,7 +61,7 @@ internal class CastleSiegeViewTests : ViewTestBase
         CastleSiegeNpcInfo[] npcs = [new(277, 3, 1, 2, 258, 257, 93, 204, true), new(283, 1, 0, 0, -1, -1, 94, 227, false)];
         Assert.That(await this.ShowOneAsync<ICastleSiegeNpcListPlugIn>(x => x.ShowNpcListAsync(npcs)).ConfigureAwait(false), Is.EqualTo(Hex(
             "C2 0044 B3 01 000000 02000000 15010000 03000000 01000000 02000000 02010000 01010000 5D CC 01 00 1B010000 01000000 00000000 00000000 00000000 00000000 5E E3 00 00")));
-        Assert.That(await this.ShowOneAsync<ICastleSiegeNpcListPlugIn>(x => x.ShowNpcListAsync([])).ConfigureAwait(false), Is.EqualTo(Hex("C2 000C B3 00 000000 00000000")));
+        Assert.That(await this.ShowOneAsync<ICastleSiegeNpcListPlugIn>(x => x.ShowNpcListAsync([])).ConfigureAwait(false), Is.EqualTo(Hex("C2 000C B3 01 000000 00000000")));
         Assert.That(await ShowAsync(x => x.ShowBuyResultAsync(CastleSiegeNpcOperationResult.NpcNotFound, 277, 3)).ConfigureAwait(false), Is.EqualTo(Hex("C1 10 B2 05 07 000000 15010000 03000000")));
         Assert.That(await ShowAsync(x => x.ShowRepairResultAsync(CastleSiegeNpcOperationResult.Success, 277, 3, 257, 258)).ConfigureAwait(false), Is.EqualTo(Hex("C1 18 B2 06 01 000000 15010000 03000000 01010000 02010000")));
         Assert.That(await ShowAsync(x => x.ShowUpgradeResultAsync(CastleSiegeNpcOperationResult.InsufficientMoney, 277, 3, CastleSiegeUpgradeType.Life, 2)).ConfigureAwait(false), Is.EqualTo(Hex("C1 18 B2 07 03 000000 15010000 03000000 03000000 02000000")));

@@ -44,7 +44,7 @@ internal class MiniGameViewTests : ViewTestBase
     {
         foreach (var (status, expected) in new[] { (BloodCastleStatus.Started, 0), (BloodCastleStatus.GateNotDestroyed, 1), (BloodCastleStatus.Ended, 2), (BloodCastleStatus.GateDestroyed, 4) })
         {
-            Assert.That(await this.ShowOneAsync<IBloodCastleStateViewPlugin>(x => x.UpdateStateAsync(status, Remaining, 259, 260, null, null)).ConfigureAwait(false), Is.EqualTo(Hex($"C1 0D 9B {expected:X2} 0201 0301 0401 FFFF FF")));
+            Assert.That(await this.ShowOneAsync<IBloodCastleStateViewPlugin>(x => x.UpdateStateAsync(status, Remaining, 259, 260, null, null)).ConfigureAwait(false), Is.EqualTo(Hex($"C1 0D 9B {expected:X2} 0201 0301 0401 FF00 FF")));
         }
 
         foreach (var (status, expected) in new[] { (ChaosCastleStatus.Started, 5), (ChaosCastleStatus.Running, 6), (ChaosCastleStatus.Ended, 7), (ChaosCastleStatus.RunningShrinkingStageOne, 8), (ChaosCastleStatus.RunningShrinkingStageTwo, 9), (ChaosCastleStatus.RunningShrinkingStageThree, 10) })
@@ -52,7 +52,7 @@ internal class MiniGameViewTests : ViewTestBase
             Assert.That(await this.ShowOneAsync<IChaosCastleStateViewPlugin>(x => x.UpdateStateAsync(status, Remaining, 259, 260)).ConfigureAwait(false), Is.EqualTo(Hex($"C1 0D 9B {expected:X2} 0201 0301 0401 FFFF FF")));
         }
 
-        Assert.That(await this.ShowOneAsync<IBloodCastleStateViewPlugin>(x => x.UpdateStateAsync(BloodCastleStatus.GateDestroyed, TimeSpan.FromDays(2), 70_000, -1, this.Player, new Item { Level = 2 })).ConfigureAwait(false), Is.EqualTo(Hex("C1 0D 9B 04 FFFF FFFF 0000 0002 02")));
+        Assert.That(await this.ShowOneAsync<IBloodCastleStateViewPlugin>(x => x.UpdateStateAsync(BloodCastleStatus.GateDestroyed, TimeSpan.FromDays(2), 70_000, -1, this.Player, new Item { Level = 2 })).ConfigureAwait(false), Is.EqualTo(Hex("C1 0D 9B 04 FFFF FFFF 0000 0002 03")));
     }
 
     /// <summary>More than 62 areas need another packet.</summary>
@@ -77,10 +77,10 @@ internal class MiniGameViewTests : ViewTestBase
     /// <param name="closed">The number for the closed entrance.</param>
     /// <param name="playing">The number for the running game.</param>
     /// <param name="ended">The number for the end.</param>
-    [TestCase(MiniGameType.DevilSquare, 1, 0, 2, 2)]
-    [TestCase(MiniGameType.BloodCastle, 4, 3, null, 6)]
-    [TestCase(MiniGameType.ChaosCastle, 11, 10, null, 13)]
-    [TestCase(MiniGameType.Doppelganger, null, 16, 17, 19)]
+    [TestCase(MiniGameType.DevilSquare, 1, 0, 2, null)]
+    [TestCase(MiniGameType.BloodCastle, 4, 3, 5, 6)]
+    [TestCase(MiniGameType.ChaosCastle, 11, 10, 12, 13)]
+    [TestCase(MiniGameType.Doppelganger, null, 17, null, 19)]
     [TestCase(MiniGameType.IllusionTemple, null, null, null, null)]
     [TestCase(MiniGameType.Kanturu, null, null, null, null)]
     [TestCase(MiniGameType.ImperialGuardian, null, null, null, null)]
@@ -102,35 +102,52 @@ internal class MiniGameViewTests : ViewTestBase
     [TestCase(MiniGameType.DevilSquare, 0, 0, "01 00 00 00")]
     [TestCase(MiniGameType.DevilSquare, 1, 5, "01 01 05 00")]
     [TestCase(MiniGameType.BloodCastle, 120, 255, "02 02 FF 00")]
-    [TestCase(MiniGameType.BloodCastle, 60 * 300, 256, "02 FF FF 00")]
+    [TestCase(MiniGameType.BloodCastle, 60 * 300, 256, "02 2C FF 00")]
+    [TestCase(MiniGameType.BloodCastle, 280, 0, "02 06 00 00")]
+    [TestCase(MiniGameType.BloodCastle, 260, 0, "02 05 00 00")]
+    [TestCase(MiniGameType.BloodCastle, 270, 0, "02 05 00 00")]
+    [TestCase(MiniGameType.BloodCastle, 330, 0, "02 07 00 00")]
+    [TestCase(MiniGameType.BloodCastle, -300, 0, "02 00 00 00")]
+    [TestCase(MiniGameType.ChaosCastle, 60 * 70_000, 0, "04 FF 00 FF")]
     [TestCase(MiniGameType.BloodCastle, null, -1, "02 FF 00 00")]
     [TestCase(MiniGameType.ChaosCastle, 60 * 258, 3, "04 01 03 02")]
     [TestCase(MiniGameType.ChaosCastle, null, 3, "04 FF 03 FF")]
     [TestCase(MiniGameType.IllusionTemple, 60, 3, "05 01 03 00")]
-    [TestCase(MiniGameType.Doppelganger, -5, 3, "06 00 03 00")]
-    [TestCase(MiniGameType.Kanturu, 60, 3, null)]
-    [TestCase(MiniGameType.ImperialGuardian, 60, 3, null)]
-    public async Task OpeningStateAsync(MiniGameType type, int? seconds, int players, string? expected)
+    [TestCase(MiniGameType.Doppelganger, 59, 3, "06 02 03 00")]
+    public async Task OpeningStateAsync(MiniGameType type, int? seconds, int players, string expected)
     {
         var packets = await this.ShowAsync<IShowMiniGameOpeningStatePlugIn>(x => x.ShowOpeningStateAsync(type, seconds is { } time ? TimeSpan.FromSeconds(time) : null, players)).ConfigureAwait(false);
-        Assert.That(packets, Is.EqualTo(expected is null ? (byte[][])[] : [Hex($"C1 07 91 {expected}")]));
+        Assert.That(packets, Is.EqualTo(new[] { Hex($"C1 07 91 {expected}") }));
     }
+
+    /// <summary>Games without an opening state are refused.</summary>
+    /// <param name="type">The type of the game.</param>
+    [TestCase(MiniGameType.Kanturu)]
+    [TestCase(MiniGameType.ImperialGuardian)]
+    public void NoOpeningState(MiniGameType type)
+        => Assert.That(() => new HNMO.GameServer.RemoteView.MiniGames.ShowMiniGameOpeningStateViewPlugIn(this.Player).ShowOpeningStateAsync(type, null, 0), Throws.TypeOf<ArgumentOutOfRangeException>());
 
     /// <summary>The answer to a player who wants to enter. Each game has its own packet and numbers.</summary>
     /// <param name="type">The type of the game.</param>
     /// <param name="head">The begin of the packet.</param>
-    /// <param name="expected">The numbers of all results in their order.</param>
+    /// <param name="expected">The numbers of all results in their order; FF if nothing is sent.</param>
     [TestCase(MiniGameType.DevilSquare, "C1 04 90", "00 01 02 03 04 05 01 01")]
     [TestCase(MiniGameType.BloodCastle, "C1 04 9A", "00 01 02 03 04 05 01 01")]
     [TestCase(MiniGameType.ChaosCastle, "C1 05 AF 01", "00 01 02 01 01 05 07 08")]
-    [TestCase(MiniGameType.IllusionTemple, "C1 05 BF 00", "00 01 02 03 04 05 07 08")]
-    [TestCase(MiniGameType.Doppelganger, "C1 05 BF 0E", "00 01 02 01 01 01 01 03")]
+    [TestCase(MiniGameType.IllusionTemple, "C1 05 BF 00", "00 03 01 03 03 04 03 07")]
+    [TestCase(MiniGameType.Doppelganger, "C1 05 BF 0E", "00 01 02 01 01 02 01 03")]
     [TestCase(MiniGameType.Kanturu, "C1 05 D1 01", "01 00 00 00 00 00 00 00")]
-    [TestCase(MiniGameType.ImperialGuardian, "C1 0C F7 02", "00 01 01 01 06 03 01 01")]
+    [TestCase(MiniGameType.ImperialGuardian, "C1 0C F7 02", "FF 01 01 01 06 03 01 01")]
     public async Task EnterResultAsync(MiniGameType type, string head, string expected)
     {
         foreach (var (result, number) in Enum.GetValues<EnterResult>().Zip(Hex(expected)))
         {
+            if (number == 0xFF)
+            {
+                Assert.That(await this.ShowAsync<IShowMiniGameEnterResultPlugIn>(x => x.ShowResultAsync(type, result)).ConfigureAwait(false), Is.Empty);
+                continue;
+            }
+
             var packet = await this.ShowOneAsync<IShowMiniGameEnterResultPlugIn>(x => x.ShowResultAsync(type, result)).ConfigureAwait(false);
             Assert.That(packet, Is.EqualTo(Hex($"{head} {number:X2} {(type == MiniGameType.ImperialGuardian ? new string('0', 14) : string.Empty)}")), $"{result}");
         }
@@ -151,7 +168,7 @@ internal class MiniGameViewTests : ViewTestBase
         }
 
         Assert.That(await this.ShowOneAsync<IIllusionTempleStateViewPlugin>(x => x.UpdateStateAsync(Remaining, 3, 4, IllusionTempleTeam.IllusionForces, [(0x0102, 45, 6, 7), (0x0103, 46, 8, 9)], (0x0104, 10, 11))).ConfigureAwait(false), Is.EqualTo(Hex("C1 1A BF 01 0201 0401 0A 0B 03 04 01 02 0201 2D 06 07 00 0301 2E 08 09 00")));
-        Assert.That(await this.ShowOneAsync<IIllusionTempleStateViewPlugin>(x => x.UpdateStateAsync(Remaining, 3, 4, IllusionTempleTeam.AlliedForces, [], null)).ConfigureAwait(false), Is.EqualTo(Hex("C1 0E BF 01 0201 FFFF 00 00 03 04 00 00")));
+        Assert.That(await this.ShowOneAsync<IIllusionTempleStateViewPlugin>(x => x.UpdateStateAsync(Remaining, 3, 4, IllusionTempleTeam.AlliedForces, [], null)).ConfigureAwait(false), Is.EqualTo(Hex("C1 0E BF 01 0201 FFFF FF FF 03 04 00 00")));
         var many = await this.ShowOneAsync<IIllusionTempleStateViewPlugin>(x => x.UpdateStateAsync(Remaining, 3, 4, default, [.. Enumerable.Repeat(((ushort)1, (byte)2, (byte)3, (byte)4), 41)], null)).ConfigureAwait(false);
         Assert.That((many.Length, many[13]), Is.EqualTo((254, 40)));
         Assert.That(await this.ShowOneAsync<IIllusionTempleHolyItemRelicsViewPlugIn>(x => x.ShowHolyItemRelicsAsync(0x0102, "Somebody12")).ConfigureAwait(false), Is.EqualTo(Hex($"C1 10 BF 08 0201 {Text("Somebody12", 10)}")));
@@ -167,8 +184,8 @@ internal class MiniGameViewTests : ViewTestBase
     [Test]
     public async Task IllusionTempleScoreAsync()
     {
-        Assert.That(await ShowAsync([("First", 45, IllusionTempleTeam.AlliedForces, 25, 258), ("Second", 46, IllusionTempleTeam.IllusionForces, 3, -1)]).ConfigureAwait(false), Is.EqualTo(Hex(
-            $"C1 2F BF 04 07 02 02 {Text("First", 10)} 2D 00 06 000000 02010000 {Text("Second", 10)} 2E 01 00 000000 00000000")));
+        Assert.That(await ShowAsync([("First", 45, IllusionTempleTeam.AlliedForces, 25, 258), ("Second", 46, IllusionTempleTeam.IllusionForces, 23, -1)]).ConfigureAwait(false), Is.EqualTo(Hex(
+            $"C1 2F BF 04 07 02 02 {Text("First", 10)} 2D 00 36 000000 02010000 {Text("Second", 10)} 2E 01 35 000000 00000000")));
         var many = await ShowAsync([.. Enumerable.Repeat(("Name", (byte)45, IllusionTempleTeam.AlliedForces, (byte)0, 1), 13)]).ConfigureAwait(false);
         Assert.That((many.Length, many[6]), Is.EqualTo((247, 12)));
 

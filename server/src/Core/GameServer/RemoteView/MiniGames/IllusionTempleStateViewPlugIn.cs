@@ -11,7 +11,7 @@ using HNMO.GameLogic.Views.MiniGames;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the points and the own team in the Illusion Temple.</summary>
-/// <remarks>Unconfirmed: the numbers of the teams (0 and 1), and what stands for a relic which nobody carries.</remarks>
+/// <remarks>Unconfirmed: the numbers of the teams (0 and 1).</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
 [Guid("0FD01C6D-AEAB-4F06-8CFC-AC0E89C7B526")]
@@ -24,7 +24,7 @@ public class IllusionTempleStateViewPlugIn(RemotePlayer player) : IIllusionTempl
     public ValueTask UpdateStateAsync(TimeSpan remainingTime, byte alliedForcesPoints, byte illusionForcesPoints, IllusionTempleTeam ownTeam, IReadOnlyCollection<(ushort PlayerId, byte MapNumber, byte PositionX, byte PositionY)> teamMates, (ushort PlayerId, byte PositionX, byte PositionY)? relicCarrier)
     {
         var shown = teamMates.Take(MaximumTeamMates).ToArray();
-        var (carrier, x, y) = relicCarrier ?? (CastleStates.NoOwner, 0, 0);
+        var (carrier, x, y) = relicCarrier ?? (CastleStates.NoOwner, byte.MaxValue, byte.MaxValue);
         return player.Connection.SendPacketAsync(IllusionTempleStateRef.GetRequiredSize(shown.Length), data =>
         {
             var packet = new IllusionTempleStateRef(data)

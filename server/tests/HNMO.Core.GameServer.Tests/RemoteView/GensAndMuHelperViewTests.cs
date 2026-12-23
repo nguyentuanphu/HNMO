@@ -54,7 +54,7 @@ internal class GensAndMuHelperViewTests : ViewTestBase
         }
     }
 
-    /// <summary>Who has left its gens gets zeros, and who was never in one isn't shown. The contribution ends at 255.</summary>
+    /// <summary>Who belongs to no gens gets zeros. The contribution ends at 255.</summary>
     [Test]
     public async Task GensOfOthersAsync()
     {
@@ -63,8 +63,8 @@ internal class GensAndMuHelperViewTests : ViewTestBase
         vanert.GensMember = new() { Gens = GensType.Vanert, RankingPosition = 5, Rank = 2, Contribution = 300 };
         former.GensMember = new() { RankingPosition = 5, Rank = 2, Contribution = 3 };
         var packet = await this.ShowOneAsync<IAssignPlayersToGensPlugIn>(x => x.AssignPlayersToGensAsync([vanert, never, former])).ConfigureAwait(false);
-        Assert.That(packet, Is.EqualTo(Hex("C2 0026 F8 05 02 02 1234 00 05000000 02000000 FF000000 00 0102 00 00000000 00000000 00000000")));
-        Assert.That(await this.ShowAsync<IAssignPlayersToGensPlugIn>(x => x.AssignPlayersToGensAsync([never])).ConfigureAwait(false), Is.Empty);
+        Assert.That(packet, Is.EqualTo(Hex("C2 0036 F8 05 03 02 1234 00 05000000 02000000 FF000000 00 0103 00 00000000 00000000 00000000 00 0102 00 00000000 00000000 00000000")));
+        Assert.That(await this.ShowAsync<IAssignPlayersToGensPlugIn>(x => x.AssignPlayersToGensAsync([])).ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>The gens of players who come into sight are shown last. Old clients don't know them.</summary>

@@ -7,9 +7,12 @@ namespace HNMO.GameServer.RemoteView.MiniGames;
 /// <summary>The values in the packet which the Blood Castle and the Chaos Castle share.</summary>
 internal static class CastleStates
 {
-    /// <summary>Unconfirmed: stands for nobody.</summary>
+    /// <summary>Stands for nobody in the Chaos Castle.</summary>
     public const ushort NoOwner = 0xFFFF;
 
-    /// <summary>Unconfirmed: stands for no item.</summary>
+    /// <summary>Stands for nobody in the Blood Castle.</summary>
+    public const ushort NoBloodCastleOwner = 0x00FF;
+
+    /// <summary>Stands for no item.</summary>
     public const byte NoItem = 0xFF;
 }

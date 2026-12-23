@@ -11,7 +11,7 @@ using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows the guilds which want to take part in the siege.</summary>
-/// <remarks>Unconfirmed: the result is always 1. Guilds which have given up aren't in the list, so nobody is marked as such.</remarks>
+/// <remarks>Guilds which have given up aren't in the list, so nobody is marked as such.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
 [Guid("7634BFFD-F6BF-400A-952F-81986A8B8A94")]

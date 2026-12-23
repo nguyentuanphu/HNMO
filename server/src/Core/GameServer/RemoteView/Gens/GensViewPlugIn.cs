@@ -12,7 +12,7 @@ using HNMO.Network.Packets.ServerToClient;
 using GensType = HNMO.DataModel.Entities.GensType;
 
 /// <summary>Shows the own gens, and the results of what the player does there.</summary>
-/// <remarks>The results have the same numbers as in the packets, where some of them have other names. Unconfirmed: who belongs to no gens gets zeros.</remarks>
+/// <remarks>The results have the same numbers as in the packets, where some of them have other names. Who belongs to no gens gets zeros.</remarks>
 /// <param name="player">The player who sees it.</param>
 [PlugIn]
 [Guid("B6E3F1A9-2D47-4C85-9E06-5A8C1D7B4F23")]
