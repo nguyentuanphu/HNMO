@@ -212,6 +212,14 @@ void ReconnectManager::RequestReturnToLogin(LostIn where)
 void ReconnectManager::NoteKicked()
 {
     ClearSession();
+    if (m_active)
+    {
+        // A reconnect is on its way back: there is nothing left to come back to. The packet came over the connection
+        // that ends with it, so Update() ends it.
+        m_notice = LossNotice::Kicked;
+        m_cancelRequested = true;
+        return;
+    }
     m_kicked = true;
 }
 
@@ -269,8 +277,8 @@ void ReconnectManager::Begin()
     // server while this reconnect is active. After a failed login there is none.
     ResetClientToLoginScene();
 
-    // Cancel pressed while probing: stop here at the login screen.
-    if (m_abortAfterTeardown)
+    // Cancel pressed while probing, or a kick just now: stop here at the login screen.
+    if (m_abortAfterTeardown || m_cancelRequested)
     {
         m_abortAfterTeardown = false;
         Abort();

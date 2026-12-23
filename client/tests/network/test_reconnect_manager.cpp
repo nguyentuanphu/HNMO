@@ -734,4 +734,27 @@ TEST_SUITE("Reconnect manager [reconnect]")
         CHECK_FALSE(client.server.TakesClient());
         CHECK(UI::LoginScene::IsShowingMessage(MESSAGE_VERSION));
     }
+
+    TEST_CASE("a kick ends a running reconnect, and the player reads that")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        SUBCASE("while it signs in") {}
+        SUBCASE("on the character list")
+        {
+            client.ReachesCharacterScene();
+        }
+        SUBCASE("while the world loads")
+        {
+            client.ReachesCharacterScene();
+            client.ReachesWorld();
+        }
+
+        client.server.Kick();
+        client.server.CloseClient();
+        CHECK(client.Settles([&client] { return !client.manager.IsActive() && LostClient::ShowsNotice(); }));
+        CHECK(LostClient::ShowsNotice(I18N::Game::DisconnectedByTheHost));
+        CHECK(SceneFlag == LOG_IN_SCENE);
+    }
 }
