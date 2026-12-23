@@ -71,6 +71,9 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <inheritdoc />
     public Point WalkTarget => this._walker.WalkTarget;
 
+    /// <inheritdoc />
+    public IReadOnlyList<WalkingStep> WalkingSteps => this._walker.Steps;
+
     /// <summary>Gets the tile where this life began.</summary>
     public Point Origin { get; private set; }
 

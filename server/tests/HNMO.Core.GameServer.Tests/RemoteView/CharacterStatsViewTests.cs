@@ -233,8 +233,9 @@ internal class CharacterStatsViewTests : ViewTestBase
         Assert.That(x.Success, Is.False);
 
         var packets = await this.ShowAsync<IStatIncreaseResultPlugIn>(v => v.StatIncreaseResultAsync(stat, 2)).ConfigureAwait(false);
-        Assert.That(packets, Has.Count.EqualTo(2));
-        Assert.That(packets[1][..4], Is.EqualTo(Hex("C3 48 F3 03")));
+        Assert.That(packets, Has.Count.EqualTo(3));
+        Assert.That(packets[1], Is.EqualTo(Hex("C1 06 14 01 02 00")), "The old character disappears first.");
+        Assert.That(packets[2][..4], Is.EqualTo(Hex("C3 48 F3 03")));
 
         this.Player.ClientVersion = Extended;
         CharacterStatIncreaseResponseExtendedRef y = await this.ShowOneAsync<IStatIncreaseResultPlugIn>(v => v.StatIncreaseResultAsync(stat, 2)).ConfigureAwait(false);

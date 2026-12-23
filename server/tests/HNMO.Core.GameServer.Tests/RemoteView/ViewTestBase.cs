@@ -55,6 +55,7 @@ internal abstract class ViewTestBase
             typeof(PlugInManager).GetMethod(nameof(PlugInManager.RegisterPlugIn))!.MakeGenericMethod(typeof(Core.PlugIns.IViewPlugIn), type).Invoke(this.World.PlugInManager, null);
         }
 
+        this.World.PlugInManager.RegisterPlugIn<Core.PlugIns.IViewPlugIn, RecordingViews>();
         this.World.Class.FruitCalculation = DataModel.Configuration.FruitCalculationStrategy.Default;
         this.Character = this.World.Character(100, 110);
         this.SetStat(Stats.Level, 1);
@@ -62,6 +63,7 @@ internal abstract class ViewTestBase
         this.Account.Characters.Add(this.Character);
         this.Connection = new();
         this.Player = new(this.World, this.Connection, SeasonSix, this.World.Random) { Account = this.Account };
+        RecordingViews.Connections.Add(this.Player, this.Connection);
     }
 
     /// <summary>Ends the player.</summary>

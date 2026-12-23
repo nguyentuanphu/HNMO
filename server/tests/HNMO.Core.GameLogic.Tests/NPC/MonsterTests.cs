@@ -360,6 +360,7 @@ internal class MonsterTests
         var monster = await this.SpawnAsync(map).ConfigureAwait(false);
         await monster.WalkToAsync(new Point(12, 10), new[] { Step(10, 11), Step(11, 12) }).ConfigureAwait(false);
         Assert.That((monster.IsWalking, monster.WalkTarget, monster.Position), Is.EqualTo((true, new Point(12, 10), new Point(11, 10))));
+        Assert.That(monster.WalkingSteps, Is.EqualTo(new[] { Step(11, 12), Step(10, 11) }), "The last step comes first.");
         await monster.MoveAsync(new Point(11, 14)).ConfigureAwait(false);
         await this.PassAsync(400).ConfigureAwait(false);
         Assert.That((monster.IsWalking, monster.Position), Is.EqualTo((false, new Point(11, 14))));

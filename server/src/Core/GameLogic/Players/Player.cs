@@ -247,7 +247,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <inheritdoc />
     public Point WalkTarget => this._movement.WalkTarget;
 
-    /// <summary>Gets the steps of the current walk, the last one first.</summary>
+    /// <inheritdoc />
     public IReadOnlyList<WalkingStep> WalkingSteps => this._movement.Steps;
 
     /// <summary>Gets a value indicating whether nothing is saved any more.</summary>

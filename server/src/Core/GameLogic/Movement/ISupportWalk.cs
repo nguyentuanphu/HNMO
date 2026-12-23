@@ -17,6 +17,9 @@ public interface ISupportWalk : ILocateable
     /// <summary>Gets the target of the walk; without a walk the default point.</summary>
     Point WalkTarget { get; }
 
+    /// <summary>Gets the steps of the walk, the last one first; empty without a walk.</summary>
+    IReadOnlyList<WalkingStep> WalkingSteps { get; }
+
     /// <summary>Begins a walk, which replaces the one before.</summary>
     /// <param name="target">The target.</param>
     /// <param name="steps">The steps, at most <see cref="Walker.MaximumSteps"/>.</param>
