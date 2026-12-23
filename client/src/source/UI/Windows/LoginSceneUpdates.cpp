@@ -6,6 +6,7 @@
 #include "Character/CharSelMainWin.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Network/Server/ServerListManager.h"
+#include "Scenes/SceneCommon.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Windows/CreditWin.h"
 #include "UI/Windows/LoginMainWin.h"
@@ -70,7 +71,7 @@ bool IsServerListShown()
 
 bool IsLoginScreenUp()
 {
-    return CSceneUICoordinator::Instance().IsLoginScene();
+    return InitLogIn && CSceneUICoordinator::Instance().IsLoginScene();
 }
 
 void ShowMessage(int messageCode)

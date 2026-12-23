@@ -471,6 +471,7 @@ TEST_SUITE("Reconnect manager [reconnect]")
         }
         CHECK(client.logins == MaxReconnectLogins);
         CHECK_FALSE(client.manager.IsActive());
+        CHECK(LostClient::ShowsNotice());
     }
 
     TEST_CASE("a reconnect that may not dial its server any more ends on the login screen")
@@ -501,6 +502,7 @@ TEST_SUITE("Reconnect manager [reconnect]")
         }
         CHECK_FALSE(client.manager.IsActive());
         CHECK(SceneFlag == LOG_IN_SCENE);
+        CHECK(LostClient::ShowsNotice());
     }
 
     TEST_CASE("the player stays on the character list when the reconnect can't enter with the character")
@@ -526,6 +528,29 @@ TEST_SUITE("Reconnect manager [reconnect]")
         CHECK(SceneFlag == CHARACTER_SCENE);
         REQUIRE(SocketClient != nullptr);
         CHECK(SocketClient->State() != Network::ConnectionState::Closed);
+    }
+
+    TEST_CASE("the notice of a reconnect that gave up on the login screen stays on the screen built after it")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        client.ServerDrops();
+        REQUIRE(SceneFlag == LOG_IN_SCENE);
+
+        // The server is gone: every dial fails from here on.
+        client.manager.CacheServer(L"127.0.0.1", 1, GameLogic::SeasonNine::RealmSessionCache::Instance().Generation());
+        for (int dial = 0; dial < 20 && client.manager.IsActive(); ++dial)
+        {
+            client.Frame(RetryIntervalMs + 1.0);
+            client.Settles([&client] { return client.manager.GetPhase() != Phase::Connecting; });
+        }
+        REQUIRE_FALSE(client.manager.IsActive());
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            client.Frame();
+        }
+        CHECK(LostClient::ShowsNotice());
     }
 
     TEST_CASE("the teardown needs no connection object")
