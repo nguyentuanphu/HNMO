@@ -5,7 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
-import { appendSeasonToUrl, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
+import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
@@ -4295,7 +4295,8 @@ function startReconnect(plan: ResumePlan): void {
       location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
       location.reload();
     },
-    cancelled: cancelReconnect,
+    signedOut: () => { void askToSignInAgain(plan); },
+    cancelled: () => cancelReconnect(),
   });
   reconnector = run;
   void run.run(plan);
@@ -4314,12 +4315,16 @@ async function probeGameServer(plan: ResumePlan, signal: AbortSignal): Promise<v
   }, 6000);
 }
 
+/** The website's last answer to a try to come back was a ticket of another account (signed in on another tab). */
+let otherAccountSignedIn = false;
+
 /** A one-time ticket of the website session for the plan's account; a password login signs the website in first. */
 async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
   const revision = websiteSessionRevision;
   // Cancelled, or the website session changed under the request (another tab): this answer is not to be used.
   const stale = (): boolean => signal.aborted || websiteSessionRevision !== revision;
   const gone = (): never => { throw new DOMException('Aborted', 'AbortError'); };
+  otherAccountSignedIn = false;
   let entry = await requestLoginTicket(signal);
   if (signal.aborted) gone();
   if (entry === 'signed-out' && reconnectPassword && reconnectPassword.account.toLowerCase() === plan.account.toLowerCase()) {
@@ -4332,19 +4337,39 @@ async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{
   }
   if (stale()) return 'signed-out';
   // The website signed in as another account: that one's characters aren't these.
-  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) return 'signed-out';
+  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) {
+    otherAccountSignedIn = true;
+    return 'signed-out';
+  }
   return entry;
 }
 
+/**
+ * The server answers but the player's website session is gone (HNMO was restarted, or the session ended by itself): says so, and
+ * the button leads to the website's login. Signed in as another account meanwhile, the button leads to that one's server choice.
+ */
+async function askToSignInAgain(plan: ResumePlan): Promise<void> {
+  closeReconnectBox();
+  const vi = currentLanguage() === 'vi';
+  await showConfirm({
+    lines: otherAccountSignedIn
+      ? [vi ? 'Bạn đang đăng nhập tài khoản khác.' : 'You are signed in as another account.']
+      : (vi ? ['Phiên đăng nhập đã hết.', 'Hãy đăng nhập lại.'] : ['Your sign-in has ended.', 'Please sign in again.']),
+    primaryLabel: vi ? 'Tiếp tục' : (otherAccountSignedIn ? 'Continue' : 'Sign in'),
+    tag: 'reconnect-sign-in',
+  });
+  if (!leavingPage) cancelReconnect(appendSeasonToUrl('/account.html?play=1', parseLaunchSeason(plan.column)));
+}
+
 /** Cancel (the box's button): the box closes at once, the tries are already stopped, and the game goes back to the server choice. */
-function cancelReconnect(): void {
+function cancelReconnect(signedOutUrl?: string): void {
   closeReconnectBox();
   resuming = null;
   clearResumePlan();
   if (returnToChoice) return;
   const controller = new AbortController();
   returnToChoice = controller;
-  void backToServerChoice(controller.signal).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
+  void backToServerChoice(controller.signal, signedOutUrl).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
 }
 
 /**
@@ -4354,7 +4379,7 @@ function cancelReconnect(): void {
  * isn't told they are signed out). A page that logged in with the developers' password form goes to its login. The page
  * leaving (`signal` aborts, or leavingPage) ends it after whatever await it is in.
  */
-async function backToServerChoice(signal: AbortSignal): Promise<void> {
+async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.html?session=ended'): Promise<void> {
   const over = (): boolean => signal.aborted || leavingPage;
   for (;;) {
     let entry: Awaited<ReturnType<typeof requestLoginTicket>>;
@@ -4379,7 +4404,7 @@ async function backToServerChoice(signal: AbortSignal): Promise<void> {
       location.reload();
       return;
     }
-    location.href = reconnectPassword ? '/index.html' : '/index.html?session=ended';
+    location.href = reconnectPassword ? '/index.html' : signedOutUrl;
     return;
   }
 }

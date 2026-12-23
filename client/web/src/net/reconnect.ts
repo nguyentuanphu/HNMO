@@ -3,7 +3,8 @@
 // world, and the game tries again until the player presses Cancel, as the game does, with growing waits (capped at
 // 16 seconds): it looks whether the server is back (the connect server knows it and the game server greets), takes a
 // one-time login ticket of the website session, and reloads the page into the same server and the same character with
-// it (the way the Arena travels). A try that fails after the reload goes on with the next one. Cancel goes back to the
+// it (the way the Arena travels). A try that fails after the reload goes on with the next one. A server that is back but
+// doesn't know the website session any more (HNMO was restarted) ends the tries: the player signs in again. Cancel goes back to the
 // server choice. The plan (server, character, which try) is kept in this tab's session storage; no password, no ticket.
 
 export interface ResumePlan {
@@ -28,6 +29,9 @@ export const RETRY_DELAYS_S = [0, 2, 4, 8, 16];
 export function retryDelay(attempt: number): number {
   return RETRY_DELAYS_S[Math.min(Math.max(attempt, 0), RETRY_DELAYS_S.length - 1)];
 }
+
+/** So many "signed out" answers in a row end the tries: no later try can get in without the player signing in. */
+const SIGNED_OUT_ANSWERS = 3;
 
 const STORAGE_KEY = 'hnmo.reconnect';
 /** A plan not saved again for this long is forgotten (a tab closed on the box, then opened much later). */
@@ -66,6 +70,8 @@ export interface ReconnectDriver {
   ticket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'>;
   /** Goes back in with the ticket (the page reloads). */
   resume(plan: ResumePlan, ticket: { ticket: string; loginName: string }): void;
+  /** The server is back, but the website session is gone: the tries end and the player has to sign in again. */
+  signedOut?(): void;
   /** Cancel was pressed: the tries stop (called once per run). */
   cancelled(): void;
   /** Waits (tests and the page: a timer). It may ignore the signal: the run checks it after every wait. */
@@ -111,6 +117,7 @@ export class Reconnector {
     this.runController = controller;
     const sleep = this.driver.sleep ?? wait;
     const now = this.driver.now ?? (() => performance.now());
+    let signedOut = 0;
     try {
       for (let attempt = plan.attempt; ; attempt++) {
         // The wait before this try, counted to a deadline (a blocked event loop doesn't stretch it) for the box's countdown.
@@ -124,13 +131,18 @@ export class Reconnector {
         }
         if (signal.aborted) return;
         this.driver.show('probing', 0);
-        try { await this.driver.probe(plan, signal); } catch { if (signal.aborted) return; continue; }
+        try { await this.driver.probe(plan, signal); } catch { if (signal.aborted) return; signedOut = 0; continue; }
         if (signal.aborted) return;
         this.driver.show('connecting', 0);
         let entry: { ticket: string; loginName: string } | 'signed-out';
-        try { entry = await this.driver.ticket(plan, signal); } catch { if (signal.aborted) return; continue; }
+        try { entry = await this.driver.ticket(plan, signal); } catch { if (signal.aborted) return; signedOut = 0; continue; }
         if (signal.aborted) return;
-        if (entry === 'signed-out') continue;
+        if (entry === 'signed-out') {
+          if (++signedOut < SIGNED_OUT_ANSWERS || !this.driver.signedOut) continue;
+          controller.abort();
+          this.driver.signedOut();
+          return;
+        }
         const next = { ...plan, attempt };
         saveResumePlan(next);
         this.driver.resume(next, entry);
