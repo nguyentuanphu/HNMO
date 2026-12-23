@@ -17,15 +17,15 @@ public class PartyResponseAction
     /// </remarks>
     public async ValueTask HandleResponseAsync(Player player, bool accepted)
     {
-        if (player.PlayerState.CurrentState != PlayerState.PartyRequest)
+        // The state comes first. Otherwise the one who asks could be noted after the answer, and would stay noted.
+        if (!await player.PlayerState.TryAdvanceFromAsync([PlayerState.PartyRequest], PlayerState.EnteredWorld).ConfigureAwait(false))
         {
             return;
         }
 
         var requester = player.LastPartyRequester;
         player.LastPartyRequester = null;
-        if (!await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false) || !accepted || requester is null
-            || requester.IsInDuel)
+        if (!accepted || requester is null || requester.IsInDuel || player.IsInDuel)
         {
             return;
         }

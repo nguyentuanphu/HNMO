@@ -764,7 +764,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// </returns>
     internal async ValueTask<bool?> WarpForDuelAsync(DuelRoom room, ExitGate gate, bool isLeaving, TimeSpan? limit)
     {
-        bool IsWanted() => (isLeaving ? this._duelPlace : this._duelRoom) == room;
+        // Whoever has come back to the same room meanwhile isn't sent away.
+        bool IsWanted() => isLeaving ? this._duelPlace == room && this._duelRoom != room : this._duelRoom == room;
         var isAsked = this.IsAsked;
         while (!await this.WarpToAsync(gate, isLeaving ? null : room, IsWanted).ConfigureAwait(false))
         {
@@ -799,6 +800,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             var wait = TimeSpan.FromSeconds(1);
             limit -= wait;
             await this.GameContext.Clock.Delay(wait).ConfigureAwait(false);
+        }
+
+        lock (this._lock)
+        {
+            if (isLeaving && IsWanted())
+            {
+                // The exit is on the map of the area.
+                this._duelPlace = null;
+            }
         }
 
         return true;
@@ -1091,8 +1101,10 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             return false;
         }
 
-        var isAlreadyChanging = this.PlayerState.CurrentState == GameLogic.PlayerState.ChangingMap;
-        if (!isAlreadyChanging && !await this.TryAdvanceAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false))
+        // Another warp can already have changed the state. Then only that one, or the arrival, changes it back.
+        var hasChanged = false;
+        await this.RunLoggedAsync(async () => hasChanged = await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false)).ConfigureAwait(false);
+        if (!hasChanged && this.PlayerState.CurrentState != GameLogic.PlayerState.ChangingMap)
         {
             return false;
         }
@@ -1107,6 +1119,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             }
 
             // Another warp can have been faster.
+            hasChanged &= this._destination is null;
             if (isWanted?.Invoke() is not false)
             {
                 leaving = this.LeaveMap();
@@ -1132,9 +1145,10 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
         if (leaving is null)
         {
-            if (!isAlreadyChanging)
+            if (hasChanged)
             {
                 await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+                await this.UpdateStateOfLifeAsync().ConfigureAwait(false);
             }
 
             return false;
@@ -1149,6 +1163,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     private async ValueTask ReturnAsync(Loaded loaded, DeathInformation death)
     {
         var args = new SpawnGateSelectionArgs();
+        var duelRoom = this._duelRoom;
         if (this.GameContext.PlugInManager.GetPlugInPoint<IPlayerSpawnGateSelectionPlugIn>() is { } selection)
         {
             await this.RunLoggedAsync(() => selection.SelectSpawnGateAsync(this, args)).ConfigureAwait(false);
@@ -1173,7 +1188,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             }
 
             leaving = this.LeaveMap();
-            this.GoTo(destination, null);
+            this.GoTo(destination, duelRoom?.IsOn(selected.Map) is true ? duelRoom : null);
             this._place = selected.Map.Definition;
             this.Position = selected.Position;
             loaded.Fight.Revive();
@@ -1183,6 +1198,11 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         destination.IsAnnounced = true;
         await this.InvokeViewPlugInAsync<IRespawnAfterDeathPlugIn>(x => x.RespawnAsync()).ConfigureAwait(false);
         await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        if (duelRoom is not null && this._duelRoom != duelRoom)
+        {
+            // The duel has ended meanwhile, perhaps before the player was on the way to the area.
+            await duelRoom.SendAwayAsync(this).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Selects a free place of a gate.</summary>
