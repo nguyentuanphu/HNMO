@@ -135,8 +135,11 @@ public class PrimaryListenerBindRetryTests
             await server.StartAsync(CancellationToken.None).ConfigureAwait(false);
             Assert.That(server.ServerState, Is.Not.EqualTo(ServerState.Started));
             await Task.Delay(500).ConfigureAwait(false);
+            EndpointSnapshot Entry() => EndpointRegistry.Snapshot().Single(e => e.Role == "ConnectServer" && e.PrimaryPort == port);
+            Assert.That((Entry().PrimaryState, Entry().PrimaryError), Is.EqualTo((EndpointBindState.Stopped, "another program uses the port")), "the launcher can name the closed port");
             blocker.Stop();
             Assert.That(() => server.ServerState, Is.EqualTo(ServerState.Started).After(5000, 20));
+            Assert.That((Entry().PrimaryState, Entry().PrimaryError), Is.EqualTo((EndpointBindState.Bound, (string?)null)));
         }
         finally
         {

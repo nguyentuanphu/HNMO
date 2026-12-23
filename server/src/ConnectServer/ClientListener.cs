@@ -145,6 +145,11 @@ internal class ClientListener
             catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt < delays.Count)
             {
                 listener.Stop();
+                if (attempt == 0)
+                {
+                    this.ReportClosedPort();
+                }
+
                 var delay = delays[attempt];
                 this._logger.LogWarning(
                     ex,
@@ -218,15 +223,38 @@ internal class ClientListener
         return host;
     }
 
+    private string? ClientVariant => this._connectServerSettings.Client is { } client ? $"{client.Season}.{client.Episode} {client.Description}".TrimEnd() : null;
+
+    /// <summary>Shows in <see cref="EndpointRegistry"/> that the players' port is closed, until it opens or the listener is stopped.</summary>
+    private void ReportClosedPort()
+    {
+        var settings = this._connectServerSettings;
+        this._registration?.Dispose();
+        this._registration = EndpointRegistry.Register(() => new EndpointSnapshot(
+            "ConnectServer",
+            settings.ServerId,
+            this.ClientVariant,
+            "0.0.0.0",
+            settings.ClientListenerPort,
+            EndpointBindState.Stopped,
+            null,
+            settings.ClientListenerPort,
+            "127.0.0.1",
+            ProxyHeader.BridgePortFor(settings.ClientListenerPort),
+            ProxyHeader.BridgePortOffset == 0 ? EndpointBindState.Off : EndpointBindState.Stopped,
+            null,
+            0,
+            null,
+            "another program uses the port"));
+    }
+
     private IDisposable RegisterEndpoint(Listener primary, BridgeListenerHost bridge)
     {
         var settings = this._connectServerSettings;
-        var client = settings.Client;
-        var variant = client is null ? null : $"{client.Season}.{client.Episode} {client.Description}".TrimEnd();
         return EndpointRegistry.Register(() => new EndpointSnapshot(
             "ConnectServer",
             settings.ServerId,
-            variant,
+            this.ClientVariant,
             "0.0.0.0",
             settings.ClientListenerPort,
             primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,

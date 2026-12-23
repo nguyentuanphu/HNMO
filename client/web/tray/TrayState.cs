@@ -335,6 +335,18 @@ public static class TrayState
         _ => "HNMO",
     };
 
+    /// <summary>The notice at the end of a start: "ready" only when no season has a closed port.</summary>
+    /// <param name="closedSeasons">The names of the seasons with a closed port.</param>
+    /// <param name="language">The host's language.</param>
+    /// <returns>The text.</returns>
+    public static string ReadyNotice(IReadOnlyList<string> closedSeasons, string? language)
+    {
+        var names = string.Join(", ", closedSeasons);
+        return closedSeasons.Count == 0
+            ? L("HNMO is ready.", "HNMO đã sẵn sàng.", language)
+            : L($"HNMO is running, but a port is closed: {names}. The host window shows which one.", $"HNMO đang chạy, nhưng có cổng đang đóng: {names}. Cửa sổ quản lý cho biết cổng nào.", language);
+    }
+
     public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
     {
         "ready" => L("Running", "Đang chạy", language),

@@ -864,8 +864,8 @@ internal sealed class TrayAppContext : ApplicationContext
                         this._notifyIcon.ShowBalloonTip(
                             5000,
                             "HNMO",
-                            TrayState.L("HNMO is ready.", "HNMO đã sẵn sàng.", this.Settings.Language),
-                            ToolTipIcon.Info);
+                            TrayState.ReadyNotice(this._controlForm.SeasonsWithClosedPorts, this.Settings.Language),
+                            this._controlForm.SeasonsWithClosedPorts.Count == 0 ? ToolTipIcon.Info : ToolTipIcon.Warning);
                     }
                 }
             }

@@ -105,6 +105,7 @@
                         <label class="form-check-label" for="season-six-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.SeasonSix)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.SeasonSix)
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Live) && !string.IsNullOrWhiteSpace(s6Live.LastError))
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-s6-error">@s6Live.LastError</div>
@@ -177,6 +178,7 @@
                         <label class="form-check-label" for="season-nine-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.SeasonNine)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.SeasonNine)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (s9Panel?.Url is { } s9Url)
                         {
@@ -230,6 +232,7 @@
                         <label class="form-check-label" for="arena-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.Arena)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.Arena)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (arenaPanel?.Url is { } arenaUrl)
                         {
@@ -290,6 +293,7 @@
                         <label class="form-check-label" for="classic-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.Classic)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.Classic)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (classicPanel?.Url is { } classicUrl)
                         {
@@ -340,6 +344,14 @@ else
 }
 
 @code {
+    /// <summary>The ports of a season which another program holds.</summary>
+    private RenderFragment ClosedPortsNote(string season) => @<text>
+        @if (this._realmStatuses.TryGetValue(season, out var live) && live.ClosedPortsEn is { } closedPortsEn)
+        {
+            <div class="alert alert-warning py-1 px-2 small mb-2" id="@($"season-{season}-closed-ports")">@L(closedPortsEn, live.ClosedPortsVi ?? closedPortsEn)</div>
+        }
+    </text>;
+
     /// <summary>The progress of a season that is being switched, right below its switch.</summary>
     private RenderFragment SwitchProgress(string season) => @<text>
         @if (this.ProgressText(season) is { } progress)

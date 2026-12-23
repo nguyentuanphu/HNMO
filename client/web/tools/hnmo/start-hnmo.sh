@@ -82,8 +82,8 @@ show_gui_ready_dialog() {
     else
       primary_btn="Open admin panel"
     fi
-    msg="HNMO is ready. Open the admin panel to manage your server? / HNMO đã sẵn sàng. Mở trang quản trị để quản lý máy chủ?"
-    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
+    msg="HNMO is running. Open the admin panel to manage your server? / HNMO đang chạy. Mở trang quản trị để quản lý máy chủ?"
+    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
   else
     token=""
     if [ -r save/host-setup.token ]; then
@@ -99,8 +99,8 @@ show_gui_ready_dialog() {
     else
       primary_btn="Sign up as host"
     fi
-    msg="HNMO is ready. Sign up as host to finish setup (Google or offline account). / HNMO đã sẵn sàng. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
-    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
+    msg="HNMO is running. Sign up as host to finish setup (Google or offline account). / HNMO đang chạy. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
+    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
   fi
 
   local osascript_bin="${HNMO_OSASCRIPT:-}"

@@ -400,6 +400,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <summary>How long a start waits for Season 6.3's web readiness before it says the web game can't connect.</summary>
     internal static TimeSpan WebReadyTimeout { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>How long a start waits for closed ports and for the other seasons: longer than the minute for which Linux keeps the port of a closed connection.</summary>
+    internal static TimeSpan AllSeasonsReadyTimeout { get; set; } = TimeSpan.FromSeconds(90);
+
     /// <summary>Gets or sets the web readiness of the Realms (set by Program.cs; none in tests).</summary>
     internal RealmReadiness? WebReadiness { get; set; }
 
@@ -497,6 +500,40 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     public string? DownReason => this._downReason;
 
     internal ShutdownOutcome? LastShutdown => this._lastShutdown ?? TryReadLastShutdown(this.SaveFullPath);
+
+    /// <summary>The last line of a start: "ready" only when every season is open, else the seasons and ports which are closed.</summary>
+    /// <param name="closed">The seasons which are closed or have a closed port, with these ports (none: another reason).</param>
+    /// <returns>The text in English and Vietnamese.</returns>
+    internal static (string En, string Vi) CompletionText(IReadOnlyList<(string Name, IReadOnlyList<int> Ports)> closed)
+    {
+        if (closed.Count == 0)
+        {
+            return ("HNMO is ready", "HNMO đã sẵn sàng");
+        }
+
+        string List(string one, string many) => string.Join(", ", closed.Select(c => c.Ports.Count == 0 ? c.Name : $"{c.Name} ({(c.Ports.Count == 1 ? one : many)} {string.Join(", ", c.Ports)})"));
+        return ($"HNMO is running, but not everything is open yet: {List("port", "ports")}.", $"HNMO đang chạy, nhưng chưa mở hết: {List("cổng", "cổng")}.");
+    }
+
+    private async Task<IReadOnlyList<(string Name, IReadOnlyList<int> Ports)>> FindClosedSeasonsAsync(string primarySeason, CancellationToken cancellationToken)
+    {
+        if (this.WebReadiness is not { } readiness)
+        {
+            return [];
+        }
+
+        var running = this._secondary.Where(s => s.Process is { HasExited: false }).Select(s => s.Season)
+            .Append(primarySeason).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        // The first season had its own, longer wait: when it still isn't open, waiting on doesn't help.
+        var states = await WithProgressAsync(
+            logger,
+            "Still checking that all seasons are open",
+            () => readiness.WaitAllAsync(running, this.WebIssue is null ? AllSeasonsReadyTimeout : TimeSpan.Zero, cancellationToken)).ConfigureAwait(false);
+        return states.Where(s => !s.WebReady || s.ClosedPorts.Count > 0)
+            .Select(s => (this._secondary.FirstOrDefault(x => string.Equals(x.Season, s.Realm, StringComparison.OrdinalIgnoreCase))?.Name ?? "Season 6.3", s.ClosedPorts))
+            .ToList();
+    }
 
     internal IReadOnlyList<object> SecondaryStatusSnapshots() =>
         this._secondary.Select(s => (object)new
@@ -1319,6 +1356,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var s6ConnectPort = live.ConnectServerPort;
         var s6Online = onlineCounts is not null && onlineCounts.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Cnt) ? s6Cnt : 0;
 
+        var s6Closed = s6Running && s6Readiness is not null ? RealmReadinessState.DescribeClosedPorts(s6Readiness.ClosedPorts) : null;
         var list = new List<object>(1 + this._secondary.Length)
         {
             new
@@ -1336,6 +1374,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 downReason = !s6Enabled || s6Running ? null : this._downReason,
                 lastError = !s6Enabled || s6Running ? null : (this._lastPrimaryError ?? this.LastError),
                 webReason = s6Enabled || s6Running ? s6Readiness?.Reason : null,
+                closedPortsEn = s6Closed?.En,
+                closedPortsVi = s6Closed?.Vi,
                 connectServerPort = s6ConnectPort,
                 adminUrl = this.SeasonSixAdminUrl(),
             },
@@ -1363,6 +1403,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(startedTicks, TimeSpan.Zero)).TotalSeconds)
                 : null;
             var online = onlineCounts is not null && onlineCounts.TryGetValue(s.Season, out var secCnt) ? secCnt : 0;
+            var closed = running && readiness is not null ? RealmReadinessState.DescribeClosedPorts(readiness.ClosedPorts) : null;
             list.Add(new
             {
                 season = s.Season,
@@ -1378,6 +1419,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 downReason = running ? null : s.DownReason,
                 lastError = running ? null : s.LastError,
                 webReason = readiness?.Reason,
+                closedPortsEn = closed?.En,
+                closedPortsVi = closed?.Vi,
                 connectServerPort = s.ConnectPort(),
                 adminUrl = s.AdminUrl(),
             });
@@ -6489,8 +6532,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
+            var closedSeasons = await this.FindClosedSeasonsAsync(primarySeason, cancellationToken).ConfigureAwait(false);
+            var completion = CompletionText(closedSeasons);
+            if (closedSeasons.Count > 0)
+            {
+                logger.LogWarning("{English} HNMO keeps trying. {Vietnamese} HNMO tiếp tục thử.", completion.En, completion.Vi);
+            }
+
             var primaryAdminUrl = this.PrimaryAdminUrl;
-            progress.Complete(this.WebIssue is null ? "HNMO is ready" : "HNMO is running; the web game can't connect yet");
+            progress.Complete(completion.En);
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
@@ -6499,7 +6549,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             // Started as a service there is no address to open in a browser, but there is still one to play at.
             var playUrl = options.OpenBrowserUrl ?? $"http://localhost:{options.WebPort}/";
-            logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", playUrl, adminControlUrl);
+            logger.LogInformation("{State}. Play: {Play}  Admin panel: {Admin} (this computer only)", closedSeasons.Count == 0 ? "HNMO is ready" : "HNMO is running", playUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
             const bool opened = false;
             // The last lines of the window: the exact addresses, with no browser auto-open.

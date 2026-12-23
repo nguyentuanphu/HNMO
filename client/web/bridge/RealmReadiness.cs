@@ -130,7 +130,32 @@ internal sealed record RealmReadinessState(
     int? ProcessId,
     DateTime? ProcessStartedUtc,
     int? ServerBridgePortOffset,
-    string? ServerBridgePortOffsetError);
+    string? ServerBridgePortOffsetError)
+{
+    /// <summary>Gets the players' ports which another program holds. The server goes on trying to open them.</summary>
+    public IReadOnlyList<int> ClosedPorts => this.Endpoints
+        .Where(e => e.PrimaryState is not "Bound" && e.PrimaryError is not null)
+        .Select(e => e.PrimaryPort)
+        .Distinct()
+        .Order()
+        .ToList();
+
+    /// <summary>Says for the host which ports are closed.</summary>
+    /// <param name="ports">The closed ports.</param>
+    /// <returns>The text in English and Vietnamese; <c>null</c> when none is closed.</returns>
+    public static (string En, string Vi)? DescribeClosedPorts(IReadOnlyList<int> ports)
+    {
+        var list = string.Join(", ", ports);
+        return ports.Count switch
+        {
+            0 => null,
+            1 => ($"Port {list} is closed: another program uses it. HNMO keeps trying until it opens.",
+                $"Cổng {list} đang đóng: chương trình khác đang dùng cổng này. HNMO tiếp tục thử cho đến khi mở được."),
+            _ => ($"Ports {list} are closed: another program uses them. HNMO keeps trying until they open.",
+                $"Các cổng {list} đang đóng: chương trình khác đang dùng các cổng này. HNMO tiếp tục thử cho đến khi mở được."),
+        };
+    }
+}
 
 internal static class ReadinessStates
 {
@@ -390,6 +415,27 @@ internal sealed class RealmReadiness
             if (state.WebReady || DateTime.UtcNow >= until)
             {
                 return state;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Waits until all of the Realms are web ready without a closed port, or the deadline passes.</summary>
+    /// <param name="realms">The Realms.</param>
+    /// <param name="deadline">How long to wait at most.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Their states in the same order.</returns>
+    public async Task<IReadOnlyList<RealmReadinessState>> WaitAllAsync(IReadOnlyList<string> realms, TimeSpan deadline, CancellationToken cancellationToken)
+    {
+        var until = DateTime.UtcNow + deadline;
+        while (true)
+        {
+            await this.ProbeAllAsync(cancellationToken).ConfigureAwait(false);
+            var states = realms.Select(this.Get).ToList();
+            if (states.All(s => s.WebReady && s.ClosedPorts.Count == 0) || DateTime.UtcNow >= until)
+            {
+                return states;
             }
 
             await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
