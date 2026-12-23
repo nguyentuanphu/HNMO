@@ -12,8 +12,8 @@ using HNMO.Interfaces;
 using HNMO.Pathfinding;
 
 /// <content>What the client is told about skills.</content>
-internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLevelChangedPlugIn, IShowSkillAnimationPlugIn, IShowSkillStageUpdatePlugIn,
-    IShowAnimationPlugIn, ITeleportPlugIn
+internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLevelChangedPlugIn, IShowSkillAnimationPlugIn, IShowAreaSkillAnimationPlugIn,
+    IShowChainLightningPlugIn, IShowSkillStageUpdatePlugIn, IShowRageAttackRangePlugIn, IShowAnimationPlugIn, ITeleportPlugIn
 {
     /// <inheritdoc />
     public ValueTask AddSkillAsync(Skill skill) => this.Write($"skill +{skill.Number}");
@@ -43,6 +43,17 @@ internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLe
 
     /// <inheritdoc />
     public ValueTask UpdateSkillStageAsync(IAttacker attacker, short skillNumber, byte stageNumber) => this.Write($"{this.NameOf(attacker)} {skillNumber} stage {stageNumber}");
+
+    /// <inheritdoc />
+    public ValueTask ShowAreaSkillAnimationAsync(Player player, Skill skill, Point point, byte rotation)
+        => this.Write($"{this.NameOf(player)} uses {skill.Number} at {point.X}/{point.Y} to {rotation}");
+
+    /// <inheritdoc />
+    public ValueTask ShowLightningChainAnimationAsync(IAttacker attacker, Skill skill, IReadOnlyCollection<IAttackable> targets)
+        => this.Write($"{this.NameOf(attacker)} lightning on {targets.Count}");
+
+    /// <inheritdoc />
+    public ValueTask ShowRageAttackRangeAsync(ushort skillId, IEnumerable<IIdentifiable> targets) => this.Write($"rage {skillId} on {string.Join(' ', targets.Select(x => x.Id))}".TrimEnd());
 
     /// <inheritdoc />
     public ValueTask ShowAnimationAsync(IIdentifiable animatingObj, byte animation, IIdentifiable? targetObj, Direction direction)
