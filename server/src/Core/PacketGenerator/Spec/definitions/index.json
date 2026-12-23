@@ -1,0 +1,390 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "index",
+  "specVersion": "v1.1",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "headersFile": "packet-headers.json",
+  "commonEnumsFile": "common-enums.json",
+  "totals": {
+    "catalogPackets": 705,
+    "rawExtensionPackets": 1,
+    "totalPackets": 706,
+    "headers": 8,
+    "commonEnums": 7,
+    "topLevelStructures": 8,
+    "packetLocalStructures": 62,
+    "totalStructuresIncludingHeaders": 78,
+    "topLevelEnums": 33,
+    "packetLocalEnums": 95,
+    "totalEnumsIncludingCommon": 135
+  },
+  "groups": {
+    "ClientToServer": {
+      "csharpNamespace": "HNMO.Network.Packets.ClientToServer",
+      "files": [
+        "client-to-server.json"
+      ],
+      "catalogPackets": 255,
+      "rawExtensionPackets": 0,
+      "totalPackets": 255,
+      "topLevelStructures": 0,
+      "packetLocalStructures": 3,
+      "topLevelEnums": 9,
+      "packetLocalEnums": 21
+    },
+    "ServerToClient": {
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "sharedTypesFile": "s2c-shared-types.json",
+      "files": [
+        "s2c-auth-and-character.json",
+        "s2c-world-and-movement.json",
+        "s2c-combat-and-skills.json",
+        "s2c-items-and-inventory.json",
+        "s2c-social-party-guild.json",
+        "s2c-events-and-minigames.json",
+        "s2c-shops-and-cashshop.json",
+        "s2c-hnmo-extensions.json"
+      ],
+      "catalogPackets": 432,
+      "rawExtensionPackets": 1,
+      "totalPackets": 433,
+      "topLevelStructures": 8,
+      "packetLocalStructures": 56,
+      "topLevelEnums": 24,
+      "packetLocalEnums": 74
+    },
+    "ConnectServer": {
+      "csharpNamespace": "HNMO.Network.Packets.ConnectServer",
+      "files": [
+        "connect-server.json"
+      ],
+      "catalogPackets": 11,
+      "rawExtensionPackets": 0,
+      "totalPackets": 11,
+      "topLevelStructures": 0,
+      "packetLocalStructures": 2,
+      "topLevelEnums": 0,
+      "packetLocalEnums": 0
+    },
+    "ChatServer": {
+      "csharpNamespace": "HNMO.Network.Packets.ChatServer",
+      "files": [
+        "chat-server.json"
+      ],
+      "catalogPackets": 7,
+      "rawExtensionPackets": 0,
+      "totalPackets": 7,
+      "topLevelStructures": 0,
+      "packetLocalStructures": 1,
+      "topLevelEnums": 0,
+      "packetLocalEnums": 0
+    }
+  },
+  "collisionGroups": {
+    "ClientToServer": {
+      "19": [
+        "TargetedSkill",
+        "TargetedSkill075",
+        "TargetedSkill095"
+      ],
+      "1C": [
+        "EnterGateRequest",
+        "EnterGateRequest075"
+      ],
+      "1D": [
+        "AreaSkillHit075",
+        "AreaSkillHit095"
+      ],
+      "1E": [
+        "AreaSkill",
+        "AreaSkill075",
+        "AreaSkill095"
+      ],
+      "22": [
+        "PickupItemRequest",
+        "PickupItemRequest075"
+      ],
+      "24": [
+        "ItemMoveRequest",
+        "ItemMoveRequestExtended"
+      ],
+      "26": [
+        "ConsumeItemRequest",
+        "ConsumeItemRequest075"
+      ],
+      "34": [
+        "ItemRepair",
+        "RepairItemRequest"
+      ],
+      "55": [
+        "GuildCreateRequest",
+        "GuildCreateRequest075"
+      ],
+      "F1:01": [
+        "Login075",
+        "LoginLongPassword",
+        "LoginShortPassword"
+      ]
+    },
+    "ServerToClient": {
+      "0D": [
+        "ServerMessage",
+        "SlideNotice"
+      ],
+      "11": [
+        "ObjectHit",
+        "ObjectHitExtended"
+      ],
+      "12": [
+        "AddCharacterToScopeExtended",
+        "AddCharactersToScope",
+        "AddCharactersToScope075",
+        "AddCharactersToScope095"
+      ],
+      "13": [
+        "AddNpcsToScope",
+        "AddNpcsToScope075",
+        "AddNpcsToScope095"
+      ],
+      "16": [
+        "ExperienceGained",
+        "ExperienceGainedExtended"
+      ],
+      "19": [
+        "SkillAnimation",
+        "SkillAnimation075",
+        "SkillAnimation095"
+      ],
+      "1B": [
+        "MagicEffectCancelled",
+        "MagicEffectCancelled075"
+      ],
+      "1C:0F": [
+        "MapChanged",
+        "MapChangedExtended"
+      ],
+      "1E": [
+        "AreaSkillAnimation",
+        "AreaSkillAnimation075",
+        "AreaSkillAnimation095"
+      ],
+      "1F": [
+        "AddSummonedMonstersToScope",
+        "AddSummonedMonstersToScope075",
+        "AddSummonedMonstersToScope095"
+      ],
+      "20": [
+        "ItemsDropped",
+        "MoneyDropped",
+        "MoneyDropped075"
+      ],
+      "22": [
+        "ItemAddedToInventory",
+        "ItemPickUpRequestFailed"
+      ],
+      "25": [
+        "AppearanceChanged",
+        "AppearanceChangedExtended"
+      ],
+      "26:FD": [
+        "ItemConsumptionFailed",
+        "ItemConsumptionFailedExtended"
+      ],
+      "26:FE": [
+        "MaximumHealthAndShield",
+        "MaximumStatsExtended"
+      ],
+      "26:FF": [
+        "CurrentHealthAndShield",
+        "CurrentStatsExtended"
+      ],
+      "3F:05": [
+        "PlayerShopItemList",
+        "PlayerShopItemListExtended"
+      ],
+      "3F:06": [
+        "PlayerShopBuyResult",
+        "PlayerShopBuyResultExtended"
+      ],
+      "42:01": [
+        "PartyList",
+        "PartyList075"
+      ],
+      "45": [
+        "AddTransformedCharacterToScopeExtended",
+        "AddTransformedCharactersToScope",
+        "AddTransformedCharactersToScope075"
+      ],
+      "52": [
+        "GuildList",
+        "GuildList075"
+      ],
+      "93": [
+        "BloodCastleScore",
+        "ChaosCastleScore",
+        "MiniGameScoreTable"
+      ],
+      "BF:07": [
+        "IllusionTempleSkillEnd",
+        "IllusionTempleSkillEnded"
+      ],
+      "C7": [
+        "OpenLetter",
+        "OpenLetterExtended"
+      ],
+      "D4": [
+        "ObjectWalked",
+        "ObjectWalkedExtended"
+      ],
+      "F3:00": [
+        "CharacterList",
+        "CharacterList075",
+        "CharacterList095",
+        "CharacterListExtended"
+      ],
+      "F3:01": [
+        "CharacterCreationFailed",
+        "CharacterCreationSuccessful"
+      ],
+      "F3:03": [
+        "CharacterInformation",
+        "CharacterInformation075",
+        "CharacterInformation097",
+        "CharacterInformationExtended"
+      ],
+      "F3:04": [
+        "RespawnAfterDeath",
+        "RespawnAfterDeath075",
+        "RespawnAfterDeath095",
+        "RespawnAfterDeathExtended"
+      ],
+      "F3:05": [
+        "CharacterLevelUpdate",
+        "CharacterLevelUpdateExtended"
+      ],
+      "F3:06": [
+        "CharacterStatIncreaseResponse",
+        "CharacterStatIncreaseResponseExtended"
+      ],
+      "F3:11": [
+        "SkillAdded",
+        "SkillAdded075",
+        "SkillAdded095",
+        "SkillListUpdate",
+        "SkillListUpdate075",
+        "SkillRemoved",
+        "SkillRemoved075",
+        "SkillRemoved095"
+      ],
+      "F3:40": [
+        "PlayFanfareSound",
+        "ServerCommand",
+        "ShowChristmasFireworks",
+        "ShowFireworks",
+        "ShowSwirl"
+      ],
+      "F3:50": [
+        "MasterStatsUpdate",
+        "MasterStatsUpdateExtended"
+      ],
+      "F3:51": [
+        "MasterCharacterLevelUpdate",
+        "MasterCharacterLevelUpdateExtended"
+      ],
+      "F5:62": [
+        "HnmoGremoryCaseList",
+        "SyncSkillCooldowns"
+      ],
+      "F6:0C": [
+        "QuestProgress",
+        "QuestProgressExtended"
+      ],
+      "F6:1B": [
+        "QuestState",
+        "QuestStateExtended"
+      ]
+    },
+    "ConnectServer": {
+      "02": [
+        "PatchCheckRequest",
+        "PatchVersionOkay"
+      ],
+      "F4:02": [
+        "ServerListRequestOld",
+        "ServerListResponseOld"
+      ],
+      "F4:03": [
+        "ConnectionInfo",
+        "ConnectionInfoRequest",
+        "ConnectionInfoRequest075"
+      ],
+      "F4:06": [
+        "ServerListRequest",
+        "ServerListResponse"
+      ]
+    },
+    "ChatServer": {}
+  },
+  "headerByteAliases": [
+    "ChatMessage.Type@2<3",
+    "ObjectHit.HeaderCode@2<3",
+    "ObjectMoved.HeaderCode@2<3",
+    "ObjectWalked.HeaderCode@2<3",
+    "ObjectWalkedExtended.HeaderCode@2<3",
+    "PlayerShopItemList.Action@4<5",
+    "PlayerShopItemListExtended.Action@4<5"
+  ],
+  "bitAliasedOffsets": [
+    "GameServerEntered[7]:VersionString,Version",
+    "GameServerEntered[8]:VersionString,Version",
+    "GameServerEntered[9]:VersionString,Version",
+    "GameServerEntered[10]:VersionString,Version",
+    "GameServerEntered[11]:VersionString,Version",
+    "WeatherStatusUpdate[3]:Weather,Variation",
+    "AddCharacterToScopeExtended[10]:Rotation,HeroState",
+    "AddCharactersToScope.CharacterData[34]:Rotation,HeroState",
+    "AddCharactersToScope075.CharacterData[13]:IsPoisoned,IsIced,IsDamageBuffed,IsDefenseBuffed",
+    "AddCharactersToScope075.CharacterData[26]:Rotation,HeroState",
+    "AddCharactersToScope095.CharacterData[17]:IsPoisoned,IsIced,IsDamageBuffed,IsDefenseBuffed",
+    "AddCharactersToScope095.CharacterData[30]:Rotation,HeroState",
+    "AddNpcsToScope075.NpcData[3]:IsPoisoned,IsIced,IsDamageBuffed,IsDefenseBuffed",
+    "AddNpcsToScope095.NpcData[4]:IsPoisoned,IsIced,IsDamageBuffed,IsDefenseBuffed",
+    "AddSummonedMonstersToScope075.SummonedMonsterData[3]:IsPoisoned,IsIced,IsDamageBuffed,IsDefenseBuffed",
+    "AddSummonedMonstersToScope095.SummonedMonsterData[4]:IsPoisoned,IsIced,IsDamageBuffed,IsDefenseBuffed",
+    "SkillAnimation075[6]:TargetId,EffectApplied",
+    "SkillAnimation095[6]:TargetId,EffectApplied",
+    "PartyHealthUpdate.PartyMemberHealth[0]:Index,Value",
+    "ObjectHit[7]:Kind,IsRageFighterStreakHit,IsRageFighterStreakFinalHit,IsDoubleDamage,IsTripleDamage",
+    "ObjectHitExtended[3]:Kind,IsRageFighterStreakHit,IsRageFighterStreakFinalHit,IsDoubleDamage,IsTripleDamage",
+    "ObjectWalked[7]:TargetRotation,StepCount",
+    "ObjectWalkedExtended[9]:TargetRotation,StepCount",
+    "ItemsDropped.DroppedItem[0]:Id,IsFreshDrop",
+    "MoneyDropped[5]:Id,IsFreshDrop",
+    "MoneyDropped075[5]:Id,IsFreshDrop",
+    "MoneyDropped075[9]:MoneyNumber,MoneyGroup",
+    "AddTransformedCharactersToScope075.CharacterData[5]:IsPoisoned,IsIced,IsDamageBuffed,IsDefenseBuffed",
+    "AddTransformedCharactersToScope075.CharacterData[18]:Rotation,HeroState",
+    "AddTransformedCharactersToScope.CharacterData[18]:Rotation,HeroState",
+    "AddTransformedCharacterToScopeExtended[23]:Rotation,HeroState",
+    "CharacterList.CharacterData[14]:Status,IsItemBlockActive",
+    "CharacterListExtended.CharacterData[14]:Status,IsItemBlockActive",
+    "CharacterList075.CharacterData[13]:Status,IsItemBlockActive",
+    "CharacterList095.CharacterData[14]:Status,IsItemBlockActive",
+    "CharacterStatIncreaseResponse[4]:Success,Attribute",
+    "GuildMemberLeftGuild[3]:PlayerId,IsGuildMaster",
+    "AssignCharacterToGuild.GuildMemberRelation[7]:IsPlayerAppearingNew,PlayerId",
+    "LegacyQuestStateList[4]:ScrollOfEmperorState,ThreeTreasuresOfMuState,GainHeroStatusState,SecretOfDarkStoneState",
+    "LegacyQuestStateList[5]:CertificateOfStrengthState,InfiltrationOfBarrackState,InfiltrationOfRefugeState,UnusedQuestState"
+  ],
+  "fixNowApplied": [
+    "FIX-NOW-1 (492719cae): AddSummonedMonstersToScopeRef custom indexer sizeWithoutEffects = 20 (EffectCount at entry offset 19, Effects at 20).",
+    "FIX-NOW-2 (492719cae): Web RankingWindow.handle checks C2 F5 47 at bytes[3]/bytes[4] with bytes.length >= 5.",
+    "FIX-NOW-3 (492719cae): LogInHandlerPlugIn dispatches F1:01 by exact packet lengths (60 / 50 / 48, dropping < 48) and ClientVersionResolver.Resolve guards version.Length >= 5.",
+    "FIX-NOW-4 (492719cae): ChatServer ChatMessage enforces max UTF-8 payload <= 250 bytes on send and clamps incoming string extraction to MessageLength (packet[4]).",
+    "FIX-NOW-5 (492719cae): All 16 previously mismatched C3-framed C2S handlers enforce IsEncryptionExpected = true (encrypted = true across all 44 C3/C4 C2S packets).",
+    "FIX-NOW-6 (9c94f4c61): S2C C2 F5 62 multiplexed contract documented with explicit JSON top-level key discriminators ('ok' for HnmoGremoryCaseList vs 'c' array for SyncSkillCooldowns).",
+    "FIX-NOW-7 (9c94f4c61): ConnectServer live FtpRequestHandler documented on opcode 0x05 (reading bytes[3..5]) while catalog PatchCheckRequest (0x02) is marked handlerPresent = false."
+  ]
+}

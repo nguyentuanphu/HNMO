@@ -1,0 +1,3805 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "packetGroup",
+  "group": "ServerToClient",
+  "domain": "auth-and-character",
+  "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "counts": {
+    "catalogPackets": 43,
+    "rawExtensionPackets": 0,
+    "totalPackets": 43,
+    "topLevelStructures": 0,
+    "packetLocalStructures": 4,
+    "topLevelEnums": 0,
+    "packetLocalEnums": 2
+  },
+  "structures": [],
+  "enums": [],
+  "packets": [
+    {
+      "id": "S2C-03-ChecksumRequest",
+      "contractName": "ChecksumRequest",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x03",
+      "subcode": null,
+      "wireKey": "03",
+      "lengthMode": "fixed",
+      "fixedLength": 6,
+      "minLength": 6,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Key",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "reservedBytes": [
+        3
+      ]
+    },
+    {
+      "id": "S2C-71-PingRequest",
+      "contractName": "PingRequest",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x71",
+      "subcode": null,
+      "wireKey": "71",
+      "lengthMode": "fixed",
+      "fixedLength": 3,
+      "minLength": 3,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-73-GameGuardAuthRequest",
+      "contractName": "GameGuardAuthRequest",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x73",
+      "subcode": null,
+      "wireKey": "73",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 4,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Data",
+          "offset": 4,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-99-ServerImmigrationResponse",
+      "contractName": "ServerImmigrationResponse",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x99",
+      "subcode": null,
+      "wireKey": "99",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "id": "S2C-B1-00-MapServerChangeInfo",
+      "contractName": "MapServerChangeInfo",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xB1",
+      "subcode": "0x00",
+      "wireKey": "B1:00",
+      "lengthMode": "fixed",
+      "fixedLength": 40,
+      "minLength": 40,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "IpAddress",
+          "offset": 4,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 16
+        },
+        {
+          "name": "Port",
+          "offset": 20,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ServerGroup",
+          "offset": 22,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "AuthenticationCode1",
+          "offset": 24,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "AuthenticationCode2",
+          "offset": 28,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "AuthenticationCode3",
+          "offset": 32,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "AuthenticationCode4",
+          "offset": 36,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-B1-01-MapServerChangeResult",
+      "contractName": "MapServerChangeResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xB1",
+      "subcode": "0x01",
+      "wireKey": "B1:01",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-DE-00-CharacterClassCreationUnlock",
+      "contractName": "CharacterClassCreationUnlock",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xDE",
+      "subcode": "0x00",
+      "wireKey": "DE:00",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "UnlockFlags",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterCreationUnlockFlags"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F1-00-GameServerEntered",
+      "contractName": "GameServerEntered",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF1",
+      "subcode": "0x00",
+      "wireKey": "F1:00",
+      "lengthMode": "fixed",
+      "fixedLength": 12,
+      "minLength": 12,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Success",
+          "offset": 4,
+          "type": "bool",
+          "webWireType": "Boolean",
+          "defaultValue": true
+        },
+        {
+          "name": "PlayerId",
+          "offset": 5,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "VersionString",
+          "offset": 7,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 5
+        },
+        {
+          "name": "Version",
+          "offset": 7,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 5
+        }
+      ]
+    },
+    {
+      "id": "S2C-F1-01-LoginResponse",
+      "contractName": "LoginResponse",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF1",
+      "subcode": "0x01",
+      "wireKey": "F1:01",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Success",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "LoginResult"
+        }
+      ],
+      "enums": [
+        {
+          "name": "LoginResult",
+          "scope": "LoginResponse",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.LoginResponse",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "InvalidPassword",
+              "value": 0
+            },
+            {
+              "name": "Okay",
+              "value": 1
+            },
+            {
+              "name": "AccountInvalid",
+              "value": 2
+            },
+            {
+              "name": "AccountAlreadyConnected",
+              "value": 3
+            },
+            {
+              "name": "ServerIsFull",
+              "value": 4
+            },
+            {
+              "name": "AccountBlocked",
+              "value": 5
+            },
+            {
+              "name": "WrongVersion",
+              "value": 6
+            },
+            {
+              "name": "ConnectionError",
+              "value": 7
+            },
+            {
+              "name": "ConnectionClosed3Fails",
+              "value": 8
+            },
+            {
+              "name": "NoChargeInfo",
+              "value": 9
+            },
+            {
+              "name": "SubscriptionTermOver",
+              "value": 10
+            },
+            {
+              "name": "SubscriptionTimeOver",
+              "value": 11
+            },
+            {
+              "name": "TemporaryBlocked",
+              "value": 14
+            },
+            {
+              "name": "OnlyPlayersOver15Yrs",
+              "value": 17
+            },
+            {
+              "name": "BadCountry",
+              "value": 210
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F1-02-LogoutResponse",
+      "contractName": "LogoutResponse",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF1",
+      "subcode": "0x02",
+      "wireKey": "F1:02",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "LogOutType"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F1-03-AccountPasswordQuestion",
+      "contractName": "AccountPasswordQuestion",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF1",
+      "subcode": "0x03",
+      "wireKey": "F1:03",
+      "lengthMode": "fixed",
+      "fixedLength": 35,
+      "minLength": 35,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Question",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 30
+        }
+      ]
+    },
+    {
+      "id": "S2C-F1-04-AccountPasswordAnswerResult",
+      "contractName": "AccountPasswordAnswerResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF1",
+      "subcode": "0x04",
+      "wireKey": "F1:04",
+      "lengthMode": "fixed",
+      "fixedLength": 25,
+      "minLength": 25,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Text",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 20
+        }
+      ]
+    },
+    {
+      "id": "S2C-F1-05-AccountPasswordChangeResult",
+      "contractName": "AccountPasswordChangeResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF1",
+      "subcode": "0x05",
+      "wireKey": "F1:05",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F1-06-GameServerChannelResult",
+      "contractName": "GameServerChannelResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF1",
+      "subcode": "0x06",
+      "wireKey": "F1:06",
+      "lengthMode": "fixed",
+      "fixedLength": 6,
+      "minLength": 6,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Value",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-00-CharacterList",
+      "contractName": "CharacterList",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x00",
+      "wireKey": "F3:00",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 8,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:00",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "UnlockFlags",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterCreationUnlockFlags"
+        },
+        {
+          "name": "MoveCnt",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CharacterCount",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "IsVaultExtended",
+          "offset": 7,
+          "type": "bool",
+          "webWireType": "Boolean"
+        },
+        {
+          "name": "Characters",
+          "offset": 8,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "CharacterData",
+            "countField": "CharacterCount"
+          }
+        }
+      ],
+      "structures": [
+        {
+          "name": "CharacterData",
+          "scope": "CharacterList",
+          "lengthMode": "fixed",
+          "fixedLength": 34,
+          "fields": [
+            {
+              "name": "SlotIndex",
+              "offset": 0,
+              "type": "u8",
+              "webWireType": "Byte"
+            },
+            {
+              "name": "Name",
+              "offset": 1,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 10
+            },
+            {
+              "name": "Level",
+              "offset": 12,
+              "type": "u16",
+              "webWireType": "ShortLittleEndian",
+              "endian": "le"
+            },
+            {
+              "name": "Status",
+              "offset": 14,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "CharacterStatus",
+              "bitfield": {
+                "bitOffset": 0,
+                "bitWidth": 4
+              }
+            },
+            {
+              "name": "IsItemBlockActive",
+              "offset": 14,
+              "type": "bool",
+              "webWireType": "Boolean",
+              "bitfield": {
+                "bitOffset": 4,
+                "bitWidth": 1
+              },
+              "note": "Wire code reads/writes 1 bit at bitShift=4; source XML lists Length=4."
+            },
+            {
+              "name": "Appearance",
+              "offset": 15,
+              "type": "bytes",
+              "webWireType": "Binary",
+              "lengthBytes": 18
+            },
+            {
+              "name": "GuildPosition",
+              "offset": 33,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "GuildMemberRole"
+            }
+          ],
+          "reservedBytes": [
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-00-CharacterList075",
+      "contractName": "CharacterList075",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x00",
+      "wireKey": "F3:00",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:00",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": false,
+          "arena": false,
+          "classic097d": false
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "CharacterCount",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Characters",
+          "offset": 5,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "CharacterData",
+            "countField": "CharacterCount"
+          }
+        }
+      ],
+      "structures": [
+        {
+          "name": "CharacterData",
+          "scope": "CharacterList075",
+          "lengthMode": "fixed",
+          "fixedLength": 24,
+          "fields": [
+            {
+              "name": "SlotIndex",
+              "offset": 0,
+              "type": "u8",
+              "webWireType": "Byte"
+            },
+            {
+              "name": "Name",
+              "offset": 1,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 10
+            },
+            {
+              "name": "Level",
+              "offset": 11,
+              "type": "u16",
+              "webWireType": "ShortBigEndian",
+              "endian": "be"
+            },
+            {
+              "name": "Status",
+              "offset": 13,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "CharacterStatus",
+              "bitfield": {
+                "bitOffset": 0,
+                "bitWidth": 4
+              }
+            },
+            {
+              "name": "IsItemBlockActive",
+              "offset": 13,
+              "type": "bool",
+              "webWireType": "Boolean",
+              "bitfield": {
+                "bitOffset": 4,
+                "bitWidth": 1
+              },
+              "note": "Wire code reads/writes 1 bit at bitShift=4; source XML lists Length=4."
+            },
+            {
+              "name": "Appearance",
+              "offset": 14,
+              "type": "bytes",
+              "webWireType": "Binary",
+              "lengthBytes": 9
+            }
+          ],
+          "reservedBytes": [
+            23
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-00-CharacterList095",
+      "contractName": "CharacterList095",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x00",
+      "wireKey": "F3:00",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:00",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": false,
+          "arena": false,
+          "classic097d": false
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "CharacterCount",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Characters",
+          "offset": 5,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "CharacterData",
+            "countField": "CharacterCount"
+          }
+        }
+      ],
+      "structures": [
+        {
+          "name": "CharacterData",
+          "scope": "CharacterList095",
+          "lengthMode": "fixed",
+          "fixedLength": 26,
+          "fields": [
+            {
+              "name": "SlotIndex",
+              "offset": 0,
+              "type": "u8",
+              "webWireType": "Byte"
+            },
+            {
+              "name": "Name",
+              "offset": 1,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 10
+            },
+            {
+              "name": "Level",
+              "offset": 12,
+              "type": "u16",
+              "webWireType": "ShortLittleEndian",
+              "endian": "le"
+            },
+            {
+              "name": "Status",
+              "offset": 14,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "CharacterStatus",
+              "bitfield": {
+                "bitOffset": 0,
+                "bitWidth": 4
+              }
+            },
+            {
+              "name": "IsItemBlockActive",
+              "offset": 14,
+              "type": "bool",
+              "webWireType": "Boolean",
+              "bitfield": {
+                "bitOffset": 4,
+                "bitWidth": 1
+              },
+              "note": "Wire code reads/writes 1 bit at bitShift=4; source XML lists Length=4."
+            },
+            {
+              "name": "Appearance",
+              "offset": 15,
+              "type": "bytes",
+              "webWireType": "Binary",
+              "lengthBytes": 11
+            }
+          ],
+          "reservedBytes": [
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-00-CharacterListExtended",
+      "contractName": "CharacterListExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x00",
+      "wireKey": "F3:00",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 8,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:00",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "UnlockFlags",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterCreationUnlockFlags"
+        },
+        {
+          "name": "MoveCnt",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CharacterCount",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "IsVaultExtended",
+          "offset": 7,
+          "type": "bool",
+          "webWireType": "Boolean"
+        },
+        {
+          "name": "Characters",
+          "offset": 8,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "CharacterData",
+            "countField": "CharacterCount"
+          }
+        }
+      ],
+      "structures": [
+        {
+          "name": "CharacterData",
+          "scope": "CharacterListExtended",
+          "lengthMode": "fixed",
+          "fixedLength": 44,
+          "fields": [
+            {
+              "name": "SlotIndex",
+              "offset": 0,
+              "type": "u8",
+              "webWireType": "Byte"
+            },
+            {
+              "name": "Name",
+              "offset": 1,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 10
+            },
+            {
+              "name": "Level",
+              "offset": 12,
+              "type": "u16",
+              "webWireType": "ShortLittleEndian",
+              "endian": "le"
+            },
+            {
+              "name": "Status",
+              "offset": 14,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "CharacterStatus",
+              "bitfield": {
+                "bitOffset": 0,
+                "bitWidth": 4
+              }
+            },
+            {
+              "name": "IsItemBlockActive",
+              "offset": 14,
+              "type": "bool",
+              "webWireType": "Boolean",
+              "bitfield": {
+                "bitOffset": 4,
+                "bitWidth": 1
+              },
+              "note": "Wire code reads/writes 1 bit at bitShift=4; source XML lists Length=4."
+            },
+            {
+              "name": "Appearance",
+              "offset": 15,
+              "type": "bytes",
+              "webWireType": "Binary",
+              "lengthBytes": 27
+            },
+            {
+              "name": "GuildPosition",
+              "offset": 42,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "GuildMemberRole"
+            }
+          ],
+          "reservedBytes": [
+            11,
+            43
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-01-CharacterCreationFailed",
+      "contractName": "CharacterCreationFailed",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x01",
+      "wireKey": "F3:01",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:01",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [],
+      "reservedBytes": [
+        4
+      ]
+    },
+    {
+      "id": "S2C-F3-01-CharacterCreationSuccessful",
+      "contractName": "CharacterCreationSuccessful",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x01",
+      "wireKey": "F3:01",
+      "lengthMode": "fixed",
+      "fixedLength": 42,
+      "minLength": 42,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:01",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Success",
+          "offset": 4,
+          "type": "bool",
+          "webWireType": "Boolean",
+          "defaultValue": true
+        },
+        {
+          "name": "CharacterName",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        },
+        {
+          "name": "CharacterSlot",
+          "offset": 15,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Level",
+          "offset": 16,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Class",
+          "offset": 18,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterClassNumber",
+          "webLengthOmitted": true,
+          "bitfield": {
+            "bitOffset": 3,
+            "bitWidth": 5
+          }
+        },
+        {
+          "name": "CharacterStatus",
+          "offset": 19,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "PreviewData",
+          "offset": 20,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-02-CharacterDeleteResponse",
+      "contractName": "CharacterDeleteResponse",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x02",
+      "wireKey": "F3:02",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterDeleteResult"
+        }
+      ],
+      "enums": [
+        {
+          "name": "CharacterDeleteResult",
+          "scope": "CharacterDeleteResponse",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.CharacterDeleteResponse",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Unsuccessful",
+              "value": 0
+            },
+            {
+              "name": "Successful",
+              "value": 1
+            },
+            {
+              "name": "WrongSecurityCode",
+              "value": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-03-CharacterInformation",
+      "contractName": "CharacterInformation",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x03",
+      "wireKey": "F3:03",
+      "lengthMode": "fixed",
+      "fixedLength": 72,
+      "minLength": 72,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:03",
+      "versions": {
+        "minClient": "5.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "X",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Y",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapId",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Direction",
+          "offset": 7,
+          "type": "u8",
+          "webWireType": "Byte",
+          "defaultValue": 0
+        },
+        {
+          "name": "CurrentExperience",
+          "offset": 8,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "ExperienceForNextLevel",
+          "offset": 16,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "LevelUpPoints",
+          "offset": 24,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Strength",
+          "offset": 26,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Agility",
+          "offset": 28,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Vitality",
+          "offset": 30,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Energy",
+          "offset": 32,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 34,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 36,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 38,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 40,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentShield",
+          "offset": 42,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 44,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentAbility",
+          "offset": 46,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 48,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Money",
+          "offset": 52,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "HeroState",
+          "offset": 56,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterHeroState"
+        },
+        {
+          "name": "Status",
+          "offset": 57,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterStatus"
+        },
+        {
+          "name": "UsedFruitPoints",
+          "offset": 58,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaxFruitPoints",
+          "offset": 60,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Leadership",
+          "offset": 62,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UsedNegativeFruitPoints",
+          "offset": 64,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaxNegativeFruitPoints",
+          "offset": 66,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "InventoryExtensions",
+          "offset": 68,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ],
+      "reservedBytes": [
+        50,
+        51,
+        69,
+        70,
+        71
+      ]
+    },
+    {
+      "id": "S2C-F3-03-CharacterInformation075",
+      "contractName": "CharacterInformation075",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x03",
+      "wireKey": "F3:03",
+      "lengthMode": "fixed",
+      "fixedLength": 42,
+      "minLength": 42,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:03",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": false,
+          "arena": false,
+          "classic097d": false
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "X",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Y",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapId",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CurrentExperience",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ExperienceForNextLevel",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "LevelUpPoints",
+          "offset": 16,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Strength",
+          "offset": 18,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Agility",
+          "offset": 20,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Vitality",
+          "offset": 22,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Energy",
+          "offset": 24,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 26,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 28,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 30,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 32,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Money",
+          "offset": 36,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "HeroState",
+          "offset": 40,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterHeroState"
+        },
+        {
+          "name": "Status",
+          "offset": 41,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterStatus"
+        }
+      ],
+      "reservedBytes": [
+        7,
+        34,
+        35
+      ]
+    },
+    {
+      "id": "S2C-F3-03-CharacterInformation097",
+      "contractName": "CharacterInformation097",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x03",
+      "wireKey": "F3:03",
+      "lengthMode": "fixed",
+      "fixedLength": 52,
+      "minLength": 52,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:03",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": false,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "X",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Y",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapId",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Direction",
+          "offset": 7,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CurrentExperience",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ExperienceForNextLevel",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "LevelUpPoints",
+          "offset": 16,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Strength",
+          "offset": 18,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Agility",
+          "offset": 20,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Vitality",
+          "offset": 22,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Energy",
+          "offset": 24,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 26,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 28,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 30,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 32,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentAbility",
+          "offset": 34,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 36,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Money",
+          "offset": 40,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "HeroState",
+          "offset": 44,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterHeroState"
+        },
+        {
+          "name": "Status",
+          "offset": 45,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterStatus"
+        },
+        {
+          "name": "UsedFruitPoints",
+          "offset": 46,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaxFruitPoints",
+          "offset": 48,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Leadership",
+          "offset": 50,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "reservedBytes": [
+        38,
+        39
+      ]
+    },
+    {
+      "id": "S2C-F3-03-CharacterInformationExtended",
+      "contractName": "CharacterInformationExtended",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x03",
+      "wireKey": "F3:03",
+      "lengthMode": "fixed",
+      "fixedLength": 93,
+      "minLength": 93,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:03",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "X",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Y",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapId",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentExperience",
+          "offset": 8,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "ExperienceForNextLevel",
+          "offset": 16,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "LevelUpPoints",
+          "offset": 24,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Strength",
+          "offset": 26,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Agility",
+          "offset": 28,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Vitality",
+          "offset": 30,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Energy",
+          "offset": 32,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Leadership",
+          "offset": 34,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 36,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 40,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 44,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 48,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentShield",
+          "offset": 52,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 56,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentAbility",
+          "offset": 60,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 64,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Money",
+          "offset": 68,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "HeroState",
+          "offset": 72,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterHeroState"
+        },
+        {
+          "name": "Status",
+          "offset": 73,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterStatus"
+        },
+        {
+          "name": "UsedFruitPoints",
+          "offset": 74,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaxFruitPoints",
+          "offset": 76,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UsedNegativeFruitPoints",
+          "offset": 78,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaxNegativeFruitPoints",
+          "offset": 80,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "AttackSpeed",
+          "offset": 82,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MagicSpeed",
+          "offset": 84,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAttackSpeed",
+          "offset": 86,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "InventoryExtensions",
+          "offset": 88,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Resets",
+          "offset": 90,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MapDiscriminator",
+          "offset": 92,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ],
+      "reservedBytes": [
+        89
+      ]
+    },
+    {
+      "id": "S2C-F3-04-RespawnAfterDeath",
+      "contractName": "RespawnAfterDeath",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x04",
+      "wireKey": "F3:04",
+      "lengthMode": "fixed",
+      "fixedLength": 28,
+      "minLength": 28,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:04",
+      "versions": {
+        "minClient": "2.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "PositionX",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "PositionY",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapNumber",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Direction",
+          "offset": 7,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentShield",
+          "offset": 12,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentAbility",
+          "offset": 14,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Experience",
+          "offset": 16,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "Money",
+          "offset": 24,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-04-RespawnAfterDeath075",
+      "contractName": "RespawnAfterDeath075",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x04",
+      "wireKey": "F3:04",
+      "lengthMode": "fixed",
+      "fixedLength": 20,
+      "minLength": 20,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:04",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": false,
+          "arena": false,
+          "classic097d": false
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "PositionX",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "PositionY",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapNumber",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Direction",
+          "offset": 7,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Experience",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Money",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-04-RespawnAfterDeath095",
+      "contractName": "RespawnAfterDeath095",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x04",
+      "wireKey": "F3:04",
+      "lengthMode": "fixed",
+      "fixedLength": 22,
+      "minLength": 22,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:04",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": false,
+          "arena": false,
+          "classic097d": false
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "PositionX",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "PositionY",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapNumber",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Direction",
+          "offset": 7,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentAbility",
+          "offset": 12,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Experience",
+          "offset": 14,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Money",
+          "offset": 18,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-04-RespawnAfterDeathExtended",
+      "contractName": "RespawnAfterDeathExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x04",
+      "wireKey": "F3:04",
+      "lengthMode": "fixed",
+      "fixedLength": 36,
+      "minLength": 36,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:04",
+      "versions": {
+        "minClient": "106.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "PositionX",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "PositionY",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MapNumber",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Direction",
+          "offset": 7,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "CurrentHealth",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMana",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentShield",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentAbility",
+          "offset": 20,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Experience",
+          "offset": 24,
+          "type": "u64",
+          "webWireType": "LongLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Money",
+          "offset": 32,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-05-CharacterLevelUpdate",
+      "contractName": "CharacterLevelUpdate",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x05",
+      "wireKey": "F3:05",
+      "lengthMode": "fixed",
+      "fixedLength": 24,
+      "minLength": 24,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:05",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Level",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "LevelUpPoints",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 12,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 14,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "FruitPoints",
+          "offset": 16,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumFruitPoints",
+          "offset": 18,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "NegativeFruitPoints",
+          "offset": 20,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumNegativeFruitPoints",
+          "offset": 22,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-05-CharacterLevelUpdateExtended",
+      "contractName": "CharacterLevelUpdateExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x05",
+      "wireKey": "F3:05",
+      "lengthMode": "fixed",
+      "fixedLength": 32,
+      "minLength": 32,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:05",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Level",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "LevelUpPoints",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 20,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "FruitPoints",
+          "offset": 24,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumFruitPoints",
+          "offset": 26,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "NegativeFruitPoints",
+          "offset": 28,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumNegativeFruitPoints",
+          "offset": 30,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-06-CharacterStatIncreaseResponse",
+      "contractName": "CharacterStatIncreaseResponse",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x06",
+      "wireKey": "F3:06",
+      "lengthMode": "fixed",
+      "fixedLength": 12,
+      "minLength": 12,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:06",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Success",
+          "offset": 4,
+          "type": "bool",
+          "webWireType": "Boolean",
+          "bitfield": {
+            "bitOffset": 4,
+            "bitWidth": 1
+          }
+        },
+        {
+          "name": "Attribute",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterStatAttribute",
+          "bitfield": {
+            "bitOffset": 0,
+            "bitWidth": 4
+          }
+        },
+        {
+          "name": "UpdatedDependentMaximumStat",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UpdatedMaximumShield",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UpdatedMaximumAbility",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "reservedBytes": [
+        5
+      ]
+    },
+    {
+      "id": "S2C-F3-06-CharacterStatIncreaseResponseExtended",
+      "contractName": "CharacterStatIncreaseResponseExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x06",
+      "wireKey": "F3:06",
+      "lengthMode": "fixed",
+      "fixedLength": 24,
+      "minLength": 24,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:06",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Attribute",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterStatAttribute"
+        },
+        {
+          "name": "AddedAmount",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UpdatedMaximumHealth",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UpdatedMaximumMana",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UpdatedMaximumShield",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "UpdatedMaximumAbility",
+          "offset": 20,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "reservedBytes": [
+        5
+      ]
+    },
+    {
+      "id": "S2C-F3-08-HeroStateChanged",
+      "contractName": "HeroStateChanged",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x08",
+      "wireKey": "F3:08",
+      "lengthMode": "fixed",
+      "fixedLength": 7,
+      "minLength": 7,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "PlayerId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "NewState",
+          "offset": 6,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterHeroState"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-13-PlayerEquipment",
+      "contractName": "PlayerEquipment",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x13",
+      "wireKey": "F3:13",
+      "lengthMode": "fixed",
+      "fixedLength": 24,
+      "minLength": 24,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "PlayerId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "Appearance",
+          "offset": 6,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 18
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-15-CharacterFocused",
+      "contractName": "CharacterFocused",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x15",
+      "wireKey": "F3:15",
+      "lengthMode": "fixed",
+      "fixedLength": 15,
+      "minLength": 15,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "CharacterName",
+          "offset": 4,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        }
+      ],
+      "reservedBytes": [
+        14
+      ]
+    },
+    {
+      "id": "S2C-F3-16-CharacterRenameResult",
+      "contractName": "CharacterRenameResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x16",
+      "wireKey": "F3:16",
+      "lengthMode": "fixed",
+      "fixedLength": 25,
+      "minLength": 25,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "OldName",
+          "offset": 4,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        },
+        {
+          "name": "NewName",
+          "offset": 14,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        },
+        {
+          "name": "Result",
+          "offset": 24,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-30-ApplyKeyConfiguration",
+      "contractName": "ApplyKeyConfiguration",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x30",
+      "wireKey": "F3:30",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Configuration",
+          "offset": 4,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-32-BaseStatsExtended",
+      "contractName": "BaseStatsExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x32",
+      "wireKey": "F3:32",
+      "lengthMode": "fixed",
+      "fixedLength": 24,
+      "minLength": 24,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Strength",
+          "offset": 4,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Agility",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Vitality",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Energy",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Command",
+          "offset": 20,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-50-MasterStatsUpdate",
+      "contractName": "MasterStatsUpdate",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x50",
+      "wireKey": "F3:50",
+      "lengthMode": "fixed",
+      "fixedLength": 32,
+      "minLength": 32,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:50",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "MasterLevel",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MasterExperience",
+          "offset": 6,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "MasterExperienceOfNextLevel",
+          "offset": 14,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "MasterLevelUpPoints",
+          "offset": 22,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 24,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 26,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 28,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 30,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-50-MasterStatsUpdateExtended",
+      "contractName": "MasterStatsUpdateExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x50",
+      "wireKey": "F3:50",
+      "lengthMode": "fixed",
+      "fixedLength": 40,
+      "minLength": 40,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:50",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "MasterLevel",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MasterExperience",
+          "offset": 6,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "MasterExperienceOfNextLevel",
+          "offset": 14,
+          "type": "u64",
+          "webWireType": "LongBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "MasterLevelUpPoints",
+          "offset": 22,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 24,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 28,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 32,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 36,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-51-MasterCharacterLevelUpdate",
+      "contractName": "MasterCharacterLevelUpdate",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x51",
+      "wireKey": "F3:51",
+      "lengthMode": "fixed",
+      "fixedLength": 20,
+      "minLength": 20,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:51",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "MasterLevel",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "GainedMasterPoints",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMasterPoints",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMasterPoints",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 12,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 14,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 16,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 18,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F3-51-MasterCharacterLevelUpdateExtended",
+      "contractName": "MasterCharacterLevelUpdateExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF3",
+      "subcode": "0x51",
+      "wireKey": "F3:51",
+      "lengthMode": "fixed",
+      "fixedLength": 28,
+      "minLength": 28,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F3:51",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "MasterLevel",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "GainedMasterPoints",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentMasterPoints",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMasterPoints",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumHealth",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumMana",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumShield",
+          "offset": 20,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "MaximumAbility",
+          "offset": 24,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Authors>HNMO</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Clean-room wire packet definitions, span ref structs, and outbound connection extensions for HNMO Core.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Network\HNMO.Network.csproj" />
+  </ItemGroup>
+
+</Project>

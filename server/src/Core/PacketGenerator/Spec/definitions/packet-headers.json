@@ -1,0 +1,306 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "headers",
+  "group": "PacketHeaders",
+  "csharpNamespace": "HNMO.Network.Packets",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "counts": {
+    "headers": 8
+  },
+  "headers": [
+    {
+      "name": "C1Header",
+      "scope": "PacketHeaders",
+      "frame": "C1",
+      "hasSubCode": false,
+      "fixedLength": 3,
+      "frameByte": "0xC1",
+      "defaultWireEncryption": "xor32",
+      "lengthFieldWidth": 1,
+      "lengthFieldEndian": null,
+      "codeOffset": 2,
+      "subCodeOffset": null,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Code",
+          "offset": 2,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "name": "C1HeaderWithSubCode",
+      "scope": "PacketHeaders",
+      "frame": "C1",
+      "hasSubCode": true,
+      "fixedLength": 4,
+      "frameByte": "0xC1",
+      "defaultWireEncryption": "xor32",
+      "lengthFieldWidth": 1,
+      "lengthFieldEndian": null,
+      "codeOffset": 2,
+      "subCodeOffset": 3,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Code",
+          "offset": 2,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "SubCode",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "name": "C2Header",
+      "scope": "PacketHeaders",
+      "frame": "C2",
+      "hasSubCode": false,
+      "fixedLength": 4,
+      "frameByte": "0xC2",
+      "defaultWireEncryption": "xor32",
+      "lengthFieldWidth": 2,
+      "lengthFieldEndian": "be",
+      "codeOffset": 3,
+      "subCodeOffset": null,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "Code",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "name": "C2HeaderWithSubCode",
+      "scope": "PacketHeaders",
+      "frame": "C2",
+      "hasSubCode": true,
+      "fixedLength": 5,
+      "frameByte": "0xC2",
+      "defaultWireEncryption": "xor32",
+      "lengthFieldWidth": 2,
+      "lengthFieldEndian": "be",
+      "codeOffset": 3,
+      "subCodeOffset": 4,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "Code",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "SubCode",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "name": "C3Header",
+      "scope": "PacketHeaders",
+      "frame": "C3",
+      "hasSubCode": false,
+      "fixedLength": 3,
+      "frameByte": "0xC3",
+      "defaultWireEncryption": "xor32+simpleModulus",
+      "lengthFieldWidth": 1,
+      "lengthFieldEndian": null,
+      "codeOffset": 2,
+      "subCodeOffset": null,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Code",
+          "offset": 2,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "name": "C3HeaderWithSubCode",
+      "scope": "PacketHeaders",
+      "frame": "C3",
+      "hasSubCode": true,
+      "fixedLength": 4,
+      "frameByte": "0xC3",
+      "defaultWireEncryption": "xor32+simpleModulus",
+      "lengthFieldWidth": 1,
+      "lengthFieldEndian": null,
+      "codeOffset": 2,
+      "subCodeOffset": 3,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Code",
+          "offset": 2,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "SubCode",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "name": "C4Header",
+      "scope": "PacketHeaders",
+      "frame": "C4",
+      "hasSubCode": false,
+      "fixedLength": 4,
+      "frameByte": "0xC4",
+      "defaultWireEncryption": "xor32+simpleModulus",
+      "lengthFieldWidth": 2,
+      "lengthFieldEndian": "be",
+      "codeOffset": 3,
+      "subCodeOffset": null,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "Code",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "name": "C4HeaderWithSubCode",
+      "scope": "PacketHeaders",
+      "frame": "C4",
+      "hasSubCode": true,
+      "fixedLength": 5,
+      "frameByte": "0xC4",
+      "defaultWireEncryption": "xor32+simpleModulus",
+      "lengthFieldWidth": 2,
+      "lengthFieldEndian": "be",
+      "codeOffset": 3,
+      "subCodeOffset": 4,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Length",
+          "offset": 1,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "Code",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "SubCode",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    }
+  ]
+}

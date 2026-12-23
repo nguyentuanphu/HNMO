@@ -1,0 +1,530 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "testVectors",
+  "suiteName": "c2s-connect-chat-v1.1",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "vectorCount": 18,
+  "vectors": [
+    {
+      "vectorId": "V-C2S-01",
+      "group": "ClientToServer",
+      "packetId": "C2S-0E-00-Ping",
+      "contractName": "Ping",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-5",
+      "description": "C3-framed Ping (12 bytes, LE fields) requires decrypted C3 transport on PingHandlerPlugIn (encrypted=true).",
+      "inputs": {
+        "TickCount": 16909060,
+        "AttackSpeed": 120,
+        "MagicSpeed": 135
+      },
+      "wireHex": "C3 0C 0E 00 04 03 02 01 78 00 87 00",
+      "wireLength": 12,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C3 0C 0E 00 04 03 02 01 78 00 87 00",
+        "wireLength": 12,
+        "decodedFields": {
+          "TickCount": 16909060,
+          "AttackSpeed": 120,
+          "MagicSpeed": 135
+        },
+        "encrypted": true
+      }
+    },
+    {
+      "vectorId": "V-C2S-02",
+      "group": "ClientToServer",
+      "packetId": "C2S-D4-WalkRequest",
+      "contractName": "WalkRequest",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": false
+      },
+      "description": "WalkRequest packs StepCount (low nibble, bits 0..3) and TargetRotation (high nibble, bits 4..7) into byte 5.",
+      "inputs": {
+        "SourceX": 125,
+        "SourceY": 130,
+        "StepCount": 3,
+        "TargetRotation": 5,
+        "DirectionsHex": "12 30"
+      },
+      "wireHex": "C1 08 D4 7D 82 53 12 30",
+      "wireLength": 8,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 08 D4 7D 82 53 12 30",
+        "wireLength": 8,
+        "decodedFields": {
+          "SourceX": 125,
+          "SourceY": 130,
+          "StepCount": 3,
+          "TargetRotation": 5
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-C2S-03",
+      "group": "ClientToServer",
+      "packetId": "C2S-F3-01-CreateCharacter",
+      "contractName": "CreateCharacter",
+      "kind": "deserialize",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "CreateCharacter.Class reads/writes bits 2..7 of byte 14 (DarkKnight=4 -> 0x10) while preserving reserved bits 0..1.",
+      "inputs": {
+        "Name": "TestHero",
+        "Class": "DarkKnight",
+        "PreExistingByte14LowBits": 3
+      },
+      "wireHex": "C1 0F F3 01 54 65 73 74 48 65 72 6F 00 00 13",
+      "wireLength": 15,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 0F F3 01 54 65 73 74 48 65 72 6F 00 00 13",
+        "wireLength": 15,
+        "decodedFields": {
+          "Name": "TestHero",
+          "Class": 4
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-C2S-04",
+      "group": "ClientToServer",
+      "packetId": "C2S-1D-AreaSkillHit095",
+      "contractName": "AreaSkillHit095",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": false,
+        "s9": false,
+        "arena": false,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-5",
+      "description": "Classic 0.97d AreaSkillHit095 (C3 0x1D, 2-byte TargetData elements) enforces C3 encryption (encrypted=true).",
+      "inputs": {
+        "TargetCount": 2,
+        "Targets": [
+          257,
+          258
+        ]
+      },
+      "wireHex": "C3 0C 1D 04 78 79 02 02 01 01 01 02",
+      "wireLength": 12,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C3 0C 1D 04 78 79 02 02 01 01 01 02",
+        "wireLength": 12,
+        "decodedFields": {
+          "TargetCount": 2
+        },
+        "encrypted": true
+      }
+    },
+    {
+      "vectorId": "V-C2S-05",
+      "group": "ClientToServer",
+      "packetId": "C2S-F1-01-LoginLongPassword",
+      "contractName": "LoginLongPassword",
+      "kind": "dispatch",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-3",
+      "description": "60-byte C3 F1:01 frame dispatches to LoginLongPassword (packet.Length >= 60). Synthetic zeroed credential slices used.",
+      "inputs": {
+        "FrameLength": 60,
+        "ClientVersionAscii": "10405"
+      },
+      "wireHex": "C3 3C F1 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 31 30 34 30 35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "wireLength": 60,
+      "expectedOutcome": {
+        "status": "dispatched",
+        "dispatchedPacket": "LoginLongPassword",
+        "wireLength": 60,
+        "encrypted": true
+      }
+    },
+    {
+      "vectorId": "V-C2S-06",
+      "group": "ClientToServer",
+      "packetId": "C2S-F1-01-LoginShortPassword",
+      "contractName": "LoginShortPassword",
+      "kind": "dispatch",
+      "realms": {
+        "s63": false,
+        "s9": false,
+        "arena": false,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-3",
+      "description": "50-byte C3 F1:01 frame dispatches to LoginShortPassword (50 <= packet.Length < 60) instead of overreading LoginLongPassword.",
+      "inputs": {
+        "FrameLength": 50,
+        "ClientVersionAscii": "09704"
+      },
+      "wireHex": "C3 32 F1 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 30 39 37 30 34 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "wireLength": 50,
+      "expectedOutcome": {
+        "status": "dispatched",
+        "dispatchedPacket": "LoginShortPassword",
+        "wireLength": 50,
+        "encrypted": true
+      }
+    },
+    {
+      "vectorId": "V-C2S-07",
+      "group": "ClientToServer",
+      "packetId": "C2S-F1-01-Login075",
+      "contractName": "Login075",
+      "kind": "dispatch",
+      "realms": {
+        "s63": false,
+        "s9": false,
+        "arena": false,
+        "classic097d": false
+      },
+      "fixNowRef": "FIX-NOW-3",
+      "description": "48-byte C3 F1:01 frame dispatches to Login075 (48 <= packet.Length < 50) and ClientVersionResolver.Resolve safely returns DefaultVersion for its 3-byte ClientVersion slice (< 5 bytes).",
+      "inputs": {
+        "FrameLength": 48,
+        "ClientVersionLength": 3
+      },
+      "wireHex": "C3 30 F1 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 30 37 35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "wireLength": 48,
+      "expectedOutcome": {
+        "status": "dispatched",
+        "dispatchedPacket": "Login075",
+        "wireLength": 48,
+        "encrypted": true,
+        "note": "ClientVersionResolver returns DefaultVersion without reading past 3-byte slice."
+      }
+    },
+    {
+      "vectorId": "V-C2S-08",
+      "group": "ClientToServer",
+      "packetId": "C2S-F1-01-Login075",
+      "contractName": "Login075",
+      "kind": "boundary-reject",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-3",
+      "description": "Truncated 47-byte C3 F1:01 frame (< 48 minimum) is dropped cleanly without decoding past packet bounds.",
+      "inputs": {
+        "FrameLength": 47
+      },
+      "wireHex": "C3 2F F1 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "wireLength": 47,
+      "expectedOutcome": {
+        "status": "dropped",
+        "note": "Dropped because packet.Length < Login075.Length (48)."
+      }
+    },
+    {
+      "vectorId": "V-C2S-09",
+      "group": "ClientToServer",
+      "packetId": "C2S-AA-01-DuelStartRequest",
+      "contractName": "DuelStartRequest",
+      "kind": "boundary-reject",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": false
+      },
+      "fixNowRef": "FIX-NOW-5",
+      "description": "Unencrypted C1 frame targeting C3-only DuelStartRequest (AA:01) is rejected because all 16 fixed C3 handlers require encrypted=true.",
+      "inputs": {
+        "FrameHeader": "0xC1",
+        "ExpectedFrameHeader": "0xC3"
+      },
+      "wireHex": "C1 10 AA 01 12 34 4F 70 70 6F 6E 65 6E 74 00 00",
+      "wireLength": 16,
+      "expectedOutcome": {
+        "status": "rejected",
+        "encrypted": true,
+        "errorKind": "EncryptionRequired"
+      }
+    },
+    {
+      "vectorId": "V-C2S-10",
+      "group": "ClientToServer",
+      "packetId": "C2S-F5-52-HnmoArenaTravelRequest",
+      "contractName": "HnmoArenaTravelRequest",
+      "kind": "dispatch",
+      "realms": {
+        "s63": false,
+        "s9": false,
+        "arena": true,
+        "classic097d": false
+      },
+      "description": "On the Arena realm, 0xF5:0x52 (HnmoArenaTravelRequest) is the sole permitted 0xF5 >= 0x02 command; other 0xF5 >= 0x02 subcodes are dropped.",
+      "inputs": {
+        "SubCode": "0x52",
+        "Realm": "arena"
+      },
+      "wireHex": "C1 06 F5 52 01 00",
+      "wireLength": 6,
+      "expectedOutcome": {
+        "status": "dispatched",
+        "dispatchedPacket": "HnmoArenaTravelRequest",
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-CS-01",
+      "group": "ConnectServer",
+      "packetId": "CS-00-01-Hello",
+      "contractName": "Hello",
+      "kind": "serialize",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "ConnectServer greeting packet Hello (C1 04 00 01).",
+      "inputs": {},
+      "wireHex": "C1 04 00 01",
+      "wireLength": 4,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 04 00 01",
+        "wireLength": 4,
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-CS-02",
+      "group": "ConnectServer",
+      "packetId": "CS-F4-06-ServerListResponse",
+      "contractName": "ServerListResponse",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": false
+      },
+      "description": "Modern ConnectServer ServerListResponse (C2 F4 06) encodes BE16 ServerCount=1 and 4-byte ServerLoadInfo (LE16 ServerId=1, u8 LoadPercentage=25, pad byte 0).",
+      "inputs": {
+        "ServerCount": 1,
+        "Servers": [
+          {
+            "ServerId": 1,
+            "LoadPercentage": 25
+          }
+        ]
+      },
+      "wireHex": "C2 00 0B F4 06 00 01 01 00 19 00",
+      "wireLength": 11,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C2 00 0B F4 06 00 01 01 00 19 00",
+        "wireLength": 11,
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-CS-03",
+      "group": "ConnectServer",
+      "packetId": "CS-F4-02-ServerListResponseOld",
+      "contractName": "ServerListResponseOld",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": false,
+        "s9": false,
+        "arena": false,
+        "classic097d": true
+      },
+      "description": "Classic 0.97d ConnectServer ServerListResponseOld (C2 F4 02, Season==0) encodes u8 ServerCount=1 and 2-byte ServerLoadInfo.",
+      "inputs": {
+        "ServerCount": 1,
+        "Servers": [
+          {
+            "ServerId": 1,
+            "LoadPercentage": 25
+          }
+        ]
+      },
+      "wireHex": "C2 00 08 F4 02 01 01 19",
+      "wireLength": 8,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C2 00 08 F4 02 01 01 19",
+        "wireLength": 8,
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-CS-04",
+      "group": "ConnectServer",
+      "packetId": "CS-02-PatchCheckRequest",
+      "contractName": "PatchCheckRequest",
+      "kind": "boundary-reject",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-7",
+      "description": "Catalog PatchCheckRequest (opcode 0x02) has no registered ConnectServer handler; ClientPacketHandler treats 0x02 as unknown and disconnects when DisconnectOnUnknownPacket is enabled.",
+      "inputs": {
+        "MajorVersion": 1,
+        "MinorVersion": 0,
+        "PatchVersion": 8
+      },
+      "wireHex": "C1 06 02 01 00 08",
+      "wireLength": 6,
+      "expectedOutcome": {
+        "status": "rejected",
+        "errorKind": "UnknownOpcode0x02",
+        "note": "Live FtpRequestHandler listens on opcode 0x05 instead of 0x02."
+      }
+    },
+    {
+      "vectorId": "V-CS-05",
+      "group": "ConnectServer",
+      "packetId": "CS-02-PatchVersionOkay",
+      "contractName": "PatchVersionOkay",
+      "kind": "dispatch",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-7",
+      "description": "Inbound ConnectServer opcode 0x05 (6 bytes, client version [1,0,8] >= CurrentPatchVersion) is handled by live FtpRequestHandler and replies with PatchVersionOkay (C1 04 02 00).",
+      "inputs": {
+        "InboundOpcode": "0x05",
+        "ClientVersion": [
+          1,
+          0,
+          8
+        ]
+      },
+      "wireHex": "C1 06 05 01 00 08",
+      "wireLength": 6,
+      "expectedOutcome": {
+        "status": "dispatched",
+        "dispatchedPacket": "FtpRequestHandler->PatchVersionOkay",
+        "wireHex": "C1 04 02 00",
+        "wireLength": 4,
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-CH-01",
+      "group": "ChatServer",
+      "packetId": "CH-04-ChatMessage",
+      "contractName": "ChatMessage",
+      "kind": "serialize",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-4",
+      "description": "Boundary valid ChatMessage with 250 UTF-8 payload bytes produces maximum 255-byte C1 frame (5-byte prefix + 250 payload bytes; shown pre-XOR3 transform).",
+      "inputs": {
+        "SenderIndex": 2,
+        "MessageUtf8Length": 250
+      },
+      "wireHex": "C1 FF 04 02 FA 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41",
+      "wireLength": 255,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireLength": 255,
+        "decodedFields": {
+          "SenderIndex": 2,
+          "MessageLength": 250
+        },
+        "encrypted": false,
+        "note": "Wire payload bytes [5..254] undergo repeating 3-byte XOR3 transform in Network core."
+      }
+    },
+    {
+      "vectorId": "V-CH-02",
+      "group": "ChatServer",
+      "packetId": "CH-04-ChatMessage",
+      "contractName": "ChatMessage",
+      "kind": "boundary-reject",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-4",
+      "description": "Outbound ChatMessage with 251 UTF-8 bytes (> 250 max) throws ArgumentOutOfRangeException instead of wrapping C1 length byte modulo 256.",
+      "inputs": {
+        "SenderIndex": 2,
+        "MessageUtf8Length": 251
+      },
+      "expectedOutcome": {
+        "status": "rejected",
+        "errorKind": "ArgumentOutOfRangeException",
+        "note": "MaxMessageLength = 255 - 5 = 250 UTF-8 bytes."
+      }
+    },
+    {
+      "vectorId": "V-CH-03",
+      "group": "ChatServer",
+      "packetId": "CH-04-ChatMessage",
+      "contractName": "ChatMessage",
+      "kind": "deserialize",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-4",
+      "description": "Inbound ChatMessage frame with trailing bytes beyond 5 + MessageLength clamps UTF-8 extraction strictly to packet[4] (4 bytes -> 'Chat', ignoring 'XYZ'; shown post-XOR3).",
+      "inputs": {
+        "FrameLength": 12,
+        "MessageLengthByte": 4,
+        "PostXorPayloadAscii": "ChatXYZ"
+      },
+      "wireHex": "C1 0C 04 01 04 43 68 61 74 58 59 5A",
+      "wireLength": 12,
+      "expectedOutcome": {
+        "status": "valid",
+        "decodedFields": {
+          "SenderIndex": 1,
+          "MessageLength": 4,
+          "Message": "Chat"
+        },
+        "encrypted": false
+      }
+    }
+  ]
+}

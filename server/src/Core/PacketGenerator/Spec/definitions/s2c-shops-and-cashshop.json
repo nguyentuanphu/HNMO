@@ -1,0 +1,2521 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "packetGroup",
+  "group": "ServerToClient",
+  "domain": "shops-and-cashshop",
+  "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "counts": {
+    "catalogPackets": 35,
+    "rawExtensionPackets": 0,
+    "totalPackets": 35,
+    "topLevelStructures": 0,
+    "packetLocalStructures": 2,
+    "topLevelEnums": 0,
+    "packetLocalEnums": 12
+  },
+  "structures": [],
+  "enums": [],
+  "packets": [
+    {
+      "id": "S2C-30-NpcWindowResponse",
+      "contractName": "NpcWindowResponse",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x30",
+      "subcode": null,
+      "wireKey": "30",
+      "lengthMode": "fixed",
+      "fixedLength": 11,
+      "minLength": 11,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Window",
+          "offset": 3,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "NpcWindow"
+        }
+      ],
+      "reservedBytes": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "enums": [
+        {
+          "name": "NpcWindow",
+          "scope": "NpcWindowResponse",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.NpcWindowResponse",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Merchant",
+              "value": 0
+            },
+            {
+              "name": "Merchant1",
+              "value": 1
+            },
+            {
+              "name": "VaultStorage",
+              "value": 2
+            },
+            {
+              "name": "ChaosMachine",
+              "value": 3
+            },
+            {
+              "name": "DevilSquare",
+              "value": 4
+            },
+            {
+              "name": "BloodCastle",
+              "value": 6
+            },
+            {
+              "name": "PetTrainer",
+              "value": 7
+            },
+            {
+              "name": "Lahap",
+              "value": 9
+            },
+            {
+              "name": "CastleSeniorNPC",
+              "value": 12
+            },
+            {
+              "name": "CastleSiegeGuardsman",
+              "value": 13
+            },
+            {
+              "name": "ElphisRefinery",
+              "value": 17
+            },
+            {
+              "name": "RefineStoneMaking",
+              "value": 18
+            },
+            {
+              "name": "RemoveJohOption",
+              "value": 19
+            },
+            {
+              "name": "IllusionTemple",
+              "value": 20
+            },
+            {
+              "name": "ChaosCardCombination",
+              "value": 21
+            },
+            {
+              "name": "CherryBlossomBranchesAssembly",
+              "value": 22
+            },
+            {
+              "name": "SeedMaster",
+              "value": 23
+            },
+            {
+              "name": "SeedResearcher",
+              "value": 24
+            },
+            {
+              "name": "StatReInitializer",
+              "value": 25
+            },
+            {
+              "name": "DelgadoLuckyCoinRegistration",
+              "value": 32
+            },
+            {
+              "name": "DoorkeeperTitusDuelWatch",
+              "value": 33
+            },
+            {
+              "name": "LugardDoppelgangerEntry",
+              "value": 35
+            },
+            {
+              "name": "JerintGaionEvententry",
+              "value": 36
+            },
+            {
+              "name": "JuliaWarpMarketServer",
+              "value": 37
+            },
+            {
+              "name": "CombineLuckyItem",
+              "value": 38
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-31-StoreItemList",
+      "contractName": "StoreItemList",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2Header",
+      "hasSubCode": false,
+      "headerBytes": 4,
+      "opcode": "0x31",
+      "subcode": null,
+      "wireKey": "31",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 6,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ItemWindow"
+        },
+        {
+          "name": "ItemCount",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Items",
+          "offset": 6,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "StoredItem",
+            "countField": "ItemCount"
+          }
+        }
+      ],
+      "enums": [
+        {
+          "name": "ItemWindow",
+          "scope": "StoreItemList",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.StoreItemList",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Normal",
+              "value": 0
+            },
+            {
+              "name": "ChaosMachine",
+              "value": 3
+            },
+            {
+              "name": "ResurrectionFailed",
+              "value": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-32-ItemBought",
+      "contractName": "ItemBought",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x32",
+      "subcode": null,
+      "wireKey": "32",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "InventorySlot",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "ItemData",
+          "offset": 4,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-32-FF-NpcItemBuyFailed",
+      "contractName": "NpcItemBuyFailed",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x32",
+      "subcode": "0xFF",
+      "wireKey": "32:FF",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-33-NpcItemSellResult",
+      "contractName": "NpcItemSellResult",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x33",
+      "subcode": null,
+      "wireKey": "33",
+      "lengthMode": "fixed",
+      "fixedLength": 8,
+      "minLength": 8,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Success",
+          "offset": 3,
+          "type": "bool",
+          "webWireType": "Boolean"
+        },
+        {
+          "name": "Money",
+          "offset": 4,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-00-PlayerShops",
+      "contractName": "PlayerShops",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0x3F",
+      "subcode": "0x00",
+      "wireKey": "3F:00",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 6,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "ShopCount",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Shops",
+          "offset": 6,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "PlayerShop",
+            "countField": "ShopCount"
+          }
+        }
+      ],
+      "structures": [
+        {
+          "name": "PlayerShop",
+          "scope": "PlayerShops",
+          "lengthMode": "fixed",
+          "fixedLength": 38,
+          "fields": [
+            {
+              "name": "PlayerId",
+              "offset": 0,
+              "type": "u16",
+              "webWireType": "ShortBigEndian",
+              "endian": "be"
+            },
+            {
+              "name": "StoreName",
+              "offset": 2,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 36
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-01-PlayerShopSetItemPriceResponse",
+      "contractName": "PlayerShopSetItemPriceResponse",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x01",
+      "wireKey": "3F:01",
+      "lengthMode": "fixed",
+      "fixedLength": 6,
+      "minLength": 6,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "InventorySlot",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ItemPriceSetResult"
+        }
+      ],
+      "enums": [
+        {
+          "name": "ItemPriceSetResult",
+          "scope": "PlayerShopSetItemPriceResponse",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.PlayerShopSetItemPriceResponse",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Failed",
+              "value": 0
+            },
+            {
+              "name": "Success",
+              "value": 1
+            },
+            {
+              "name": "ItemSlotOutOfRange",
+              "value": 2
+            },
+            {
+              "name": "ItemNotFound",
+              "value": 3
+            },
+            {
+              "name": "PriceNegative",
+              "value": 4
+            },
+            {
+              "name": "ItemIsBlocked",
+              "value": 5
+            },
+            {
+              "name": "CharacterLevelTooLow",
+              "value": 6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-02-PlayerShopOpenSuccessful",
+      "contractName": "PlayerShopOpenSuccessful",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x02",
+      "wireKey": "3F:02",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Success",
+          "offset": 4,
+          "type": "bool",
+          "webWireType": "Boolean",
+          "defaultValue": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-03-PlayerShopClosed",
+      "contractName": "PlayerShopClosed",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x03",
+      "wireKey": "3F:03",
+      "lengthMode": "fixed",
+      "fixedLength": 7,
+      "minLength": 7,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Success",
+          "offset": 4,
+          "type": "bool",
+          "webWireType": "Boolean",
+          "defaultValue": true
+        },
+        {
+          "name": "PlayerId",
+          "offset": 5,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-05-PlayerShopItemList",
+      "contractName": "PlayerShopItemList",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0x3F",
+      "subcode": "0x05",
+      "wireKey": "3F:05",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 55,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "3F:05",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Action",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ActionKind"
+        },
+        {
+          "name": "Success",
+          "offset": 5,
+          "type": "bool",
+          "webWireType": "Boolean",
+          "defaultValue": true
+        },
+        {
+          "name": "PlayerId",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "PlayerName",
+          "offset": 8,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        },
+        {
+          "name": "ShopName",
+          "offset": 18,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 36
+        },
+        {
+          "name": "ItemCount",
+          "offset": 54,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Items",
+          "offset": 55,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "PlayerShopItem",
+            "countField": "ItemCount"
+          }
+        }
+      ],
+      "enums": [
+        {
+          "name": "ActionKind",
+          "scope": "PlayerShopItemList",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.PlayerShopItemList",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "ByRequest",
+              "value": 5
+            },
+            {
+              "name": "UpdateAfterItemChange",
+              "value": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-05-PlayerShopItemListExtended",
+      "contractName": "PlayerShopItemListExtended",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0x3F",
+      "subcode": "0x05",
+      "wireKey": "3F:05",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 55,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "3F:05",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Action",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ActionKind"
+        },
+        {
+          "name": "Success",
+          "offset": 5,
+          "type": "bool",
+          "webWireType": "Boolean",
+          "defaultValue": true
+        },
+        {
+          "name": "PlayerId",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "PlayerName",
+          "offset": 8,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        },
+        {
+          "name": "ShopName",
+          "offset": 18,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 36
+        },
+        {
+          "name": "ItemCount",
+          "offset": 54,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Items",
+          "offset": 55,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "PlayerShopItemExtended",
+            "countField": "ItemCount"
+          }
+        }
+      ],
+      "enums": [
+        {
+          "name": "ActionKind",
+          "scope": "PlayerShopItemListExtended",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.PlayerShopItemListExtended",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "ByRequest",
+              "value": 5
+            },
+            {
+              "name": "UpdateAfterItemChange",
+              "value": 19
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-06-PlayerShopBuyResult",
+      "contractName": "PlayerShopBuyResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x06",
+      "wireKey": "3F:06",
+      "lengthMode": "fixed",
+      "fixedLength": 21,
+      "minLength": 21,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "3F:06",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ResultKind"
+        },
+        {
+          "name": "SellerId",
+          "offset": 5,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "ItemData",
+          "offset": 7,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 13
+        },
+        {
+          "name": "ItemSlot",
+          "offset": 20,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ],
+      "enums": [
+        {
+          "name": "ResultKind",
+          "scope": "PlayerShopBuyResult",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.PlayerShopBuyResult",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Undefined",
+              "value": 0
+            },
+            {
+              "name": "Success",
+              "value": 1
+            },
+            {
+              "name": "NotAvailable",
+              "value": 2
+            },
+            {
+              "name": "ShopNotOpened",
+              "value": 3
+            },
+            {
+              "name": "InTransaction",
+              "value": 4
+            },
+            {
+              "name": "InvalidShopSlot",
+              "value": 5
+            },
+            {
+              "name": "NameMismatchOrPriceMissing",
+              "value": 6
+            },
+            {
+              "name": "LackOfMoney",
+              "value": 7
+            },
+            {
+              "name": "MoneyOverflowOrNotEnoughSpace",
+              "value": 8
+            },
+            {
+              "name": "ItemBlock",
+              "value": 9
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-06-PlayerShopBuyResultExtended",
+      "contractName": "PlayerShopBuyResultExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x06",
+      "wireKey": "3F:06",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 8,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "3F:06",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "SellerId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Result",
+          "offset": 6,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ResultKind"
+        },
+        {
+          "name": "ItemSlot",
+          "offset": 7,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "ItemData",
+          "offset": 8,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true
+        }
+      ],
+      "enums": [
+        {
+          "name": "ResultKind",
+          "scope": "PlayerShopBuyResultExtended",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.PlayerShopBuyResultExtended",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Undefined",
+              "value": 0
+            },
+            {
+              "name": "Success",
+              "value": 1
+            },
+            {
+              "name": "NotAvailable",
+              "value": 2
+            },
+            {
+              "name": "ShopNotOpened",
+              "value": 3
+            },
+            {
+              "name": "InTransaction",
+              "value": 4
+            },
+            {
+              "name": "InvalidShopSlot",
+              "value": 5
+            },
+            {
+              "name": "NameMismatchOrPriceMissing",
+              "value": 6
+            },
+            {
+              "name": "LackOfMoney",
+              "value": 7
+            },
+            {
+              "name": "MoneyOverflowOrNotEnoughSpace",
+              "value": 8
+            },
+            {
+              "name": "ItemBlock",
+              "value": 9
+            },
+            {
+              "name": "LackOfPriceCurrency",
+              "value": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-08-PlayerShopItemSoldToPlayer",
+      "contractName": "PlayerShopItemSoldToPlayer",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x08",
+      "wireKey": "3F:08",
+      "lengthMode": "fixed",
+      "fixedLength": 15,
+      "minLength": 15,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "InventorySlot",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "BuyerName",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-0A-PlayerShopPriceTypesExtended",
+      "contractName": "PlayerShopPriceTypesExtended",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x0A",
+      "wireKey": "3F:0A",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Count",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "PriceTypes",
+          "offset": 5,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "PlayerShopPriceType",
+            "countField": "Count"
+          }
+        }
+      ],
+      "structures": [
+        {
+          "name": "PlayerShopPriceType",
+          "scope": "PlayerShopPriceTypesExtended",
+          "lengthMode": "fixed",
+          "fixedLength": 2,
+          "fields": [
+            {
+              "name": "PriceItemType",
+              "offset": 0,
+              "type": "u16",
+              "webWireType": "ShortLittleEndian",
+              "endian": "le"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-10-PlayerShopTitleChanged",
+      "contractName": "PlayerShopTitleChanged",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x10",
+      "wireKey": "3F:10",
+      "lengthMode": "fixed",
+      "fixedLength": 52,
+      "minLength": 52,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "PlayerId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "ShopTitle",
+          "offset": 6,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 36
+        },
+        {
+          "name": "PlayerName",
+          "offset": 42,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        }
+      ]
+    },
+    {
+      "id": "S2C-3F-12-ClosePlayerShopDialog",
+      "contractName": "ClosePlayerShopDialog",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x3F",
+      "subcode": "0x12",
+      "wireKey": "3F:12",
+      "lengthMode": "fixed",
+      "fixedLength": 6,
+      "minLength": 6,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "PlayerId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-01-CashShopPointInfo",
+      "contractName": "CashShopPointInfo",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x01",
+      "wireKey": "D2:01",
+      "lengthMode": "fixed",
+      "fixedLength": 45,
+      "minLength": 45,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "ViewType",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "TotalCash",
+          "offset": 5,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        },
+        {
+          "name": "WCoinC",
+          "offset": 13,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        },
+        {
+          "name": "WCoinP",
+          "offset": 21,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        },
+        {
+          "name": "TotalPoints",
+          "offset": 29,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        },
+        {
+          "name": "GoblinPoints",
+          "offset": 37,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-02-CashShopOpenStateResponse",
+      "contractName": "CashShopOpenStateResponse",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x02",
+      "wireKey": "D2:02",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "IsAllowed",
+          "offset": 4,
+          "type": "bool",
+          "webWireType": "Boolean"
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-03-CashShopItemBuyResult",
+      "contractName": "CashShopItemBuyResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x03",
+      "wireKey": "D2:03",
+      "lengthMode": "fixed",
+      "fixedLength": 9,
+      "minLength": 9,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CashShopBuyResult"
+        },
+        {
+          "name": "LeftCount",
+          "offset": 5,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "enums": [
+        {
+          "name": "CashShopBuyResult",
+          "scope": "CashShopItemBuyResult",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.CashShopItemBuyResult",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Success",
+              "value": 0
+            },
+            {
+              "name": "NotEnoughCoins",
+              "value": 1
+            },
+            {
+              "name": "StorageFull",
+              "value": 2
+            },
+            {
+              "name": "SoldOut",
+              "value": 3
+            },
+            {
+              "name": "NotAvailableCurrently",
+              "value": 4
+            },
+            {
+              "name": "NoLongerAvailable",
+              "value": 5
+            },
+            {
+              "name": "CannotBeBought",
+              "value": 6
+            },
+            {
+              "name": "EventItemCannotBeBought",
+              "value": 7
+            },
+            {
+              "name": "EventItemLimitExceeded",
+              "value": 8
+            },
+            {
+              "name": "WrongCoinType",
+              "value": 9
+            },
+            {
+              "name": "DatabaseAccessFailed",
+              "value": 254
+            },
+            {
+              "name": "DatabaseError",
+              "value": 255
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-04-CashShopItemGiftResult",
+      "contractName": "CashShopItemGiftResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x04",
+      "wireKey": "D2:04",
+      "lengthMode": "fixed",
+      "fixedLength": 17,
+      "minLength": 17,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CashShopGiftResult"
+        },
+        {
+          "name": "LeftCount",
+          "offset": 5,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "LimitedCash",
+          "offset": 9,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        }
+      ],
+      "enums": [
+        {
+          "name": "CashShopGiftResult",
+          "scope": "CashShopItemGiftResult",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.CashShopItemGiftResult",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Success",
+              "value": 0
+            },
+            {
+              "name": "NotEnoughCoins",
+              "value": 1
+            },
+            {
+              "name": "RecipientStorageFull",
+              "value": 2
+            },
+            {
+              "name": "RecipientNotFound",
+              "value": 3
+            },
+            {
+              "name": "SoldOut",
+              "value": 4
+            },
+            {
+              "name": "NoLongerAvailable",
+              "value": 5
+            },
+            {
+              "name": "NoLongerAvailable2",
+              "value": 6
+            },
+            {
+              "name": "CannotBeGifted",
+              "value": 7
+            },
+            {
+              "name": "EventItemCannotBeGifted",
+              "value": 8
+            },
+            {
+              "name": "EventItemGiftLimitExceeded",
+              "value": 9
+            },
+            {
+              "name": "WrongCoinType",
+              "value": 10
+            },
+            {
+              "name": "IdDoesNotExist",
+              "value": 20
+            },
+            {
+              "name": "DatabaseAccessFailed",
+              "value": 254
+            },
+            {
+              "name": "DatabaseError",
+              "value": 255
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-06-CashShopStorageListResponse",
+      "contractName": "CashShopStorageListResponse",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x06",
+      "wireKey": "D2:06",
+      "lengthMode": "fixed",
+      "fixedLength": 12,
+      "minLength": 12,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "TotalItemCount",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "PageItemCount",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "PageIndex",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "TotalPages",
+          "offset": 10,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-07-CashShopSendCashGiftResult",
+      "contractName": "CashShopSendCashGiftResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x07",
+      "wireKey": "D2:07",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-D2-08-CashShopBuyPossibilityResult",
+      "contractName": "CashShopBuyPossibilityResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x08",
+      "wireKey": "D2:08",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-D2-09-CashShopItemLeftCount",
+      "contractName": "CashShopItemLeftCount",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x09",
+      "wireKey": "D2:09",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-D2-0B-CashShopStorageItemConsumeResult",
+      "contractName": "CashShopStorageItemConsumeResult",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x0B",
+      "wireKey": "D2:0B",
+      "lengthMode": "fixed",
+      "fixedLength": 5,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CashShopConsumeResult"
+        }
+      ],
+      "enums": [
+        {
+          "name": "CashShopConsumeResult",
+          "scope": "CashShopStorageItemConsumeResult",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.CashShopStorageItemConsumeResult",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Success",
+              "value": 0
+            },
+            {
+              "name": "ItemNotFound",
+              "value": 1
+            },
+            {
+              "name": "PcCafeOnly",
+              "value": 2
+            },
+            {
+              "name": "ColorPlanActive",
+              "value": 3
+            },
+            {
+              "name": "PersonalFixedPlanActive",
+              "value": 4
+            },
+            {
+              "name": "InventoryFull",
+              "value": 21
+            },
+            {
+              "name": "CannotUse",
+              "value": 22
+            },
+            {
+              "name": "ConflictingItemActive",
+              "value": 24
+            },
+            {
+              "name": "DatabaseAccessFailed",
+              "value": 254
+            },
+            {
+              "name": "Error",
+              "value": 255
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-0C-CashShopScriptVersion",
+      "contractName": "CashShopScriptVersion",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x0C",
+      "wireKey": "D2:0C",
+      "lengthMode": "fixed",
+      "fixedLength": 10,
+      "minLength": 10,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "SaleZone",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Year",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "YearId",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-0D-CashShopStorageItem",
+      "contractName": "CashShopStorageItem",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x0D",
+      "wireKey": "D2:0D",
+      "lengthMode": "fixed",
+      "fixedLength": 33,
+      "minLength": 33,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "StorageIndex",
+          "offset": 4,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ItemSequence",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "StorageGroupCode",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ProductSequence",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "PriceSequence",
+          "offset": 20,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CashPoints",
+          "offset": 24,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        },
+        {
+          "name": "ItemType",
+          "offset": 32,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CashShopStorageItemType"
+        }
+      ],
+      "enums": [
+        {
+          "name": "CashShopStorageItemType",
+          "scope": "CashShopStorageItem",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.CashShopStorageItem",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Cash",
+              "value": 67
+            },
+            {
+              "name": "Product",
+              "value": 80
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-0E-CashShopGiftStorageItem",
+      "contractName": "CashShopGiftStorageItem",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x0E",
+      "wireKey": "D2:0E",
+      "lengthMode": "fixed",
+      "fixedLength": 244,
+      "minLength": 244,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "StorageIndex",
+          "offset": 4,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ItemSequence",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "StorageGroupCode",
+          "offset": 12,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ProductSequence",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "PriceSequence",
+          "offset": 20,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CashPoints",
+          "offset": 24,
+          "type": "f64",
+          "webWireType": "Double",
+          "endian": "le"
+        },
+        {
+          "name": "ItemType",
+          "offset": 32,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CashShopStorageItemType"
+        },
+        {
+          "name": "SenderName",
+          "offset": 33,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 11
+        },
+        {
+          "name": "Message",
+          "offset": 44,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 200
+        }
+      ],
+      "enums": [
+        {
+          "name": "CashShopStorageItemType",
+          "scope": "CashShopGiftStorageItem",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.CashShopGiftStorageItem",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Cash",
+              "value": 67
+            },
+            {
+              "name": "Product",
+              "value": 80
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-11-PeriodItemListCount",
+      "contractName": "PeriodItemListCount",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x11",
+      "wireKey": "D2:11",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-D2-12-PeriodItemInfo",
+      "contractName": "PeriodItemInfo",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x12",
+      "wireKey": "D2:12",
+      "lengthMode": "fixed",
+      "fixedLength": 12,
+      "minLength": 12,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "ItemSlot",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ExpirationDate",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "reservedBytes": [
+        4,
+        5
+      ]
+    },
+    {
+      "id": "S2C-D2-13-CashShopEventItemListCount",
+      "contractName": "CashShopEventItemListCount",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x13",
+      "wireKey": "D2:13",
+      "lengthMode": "fixed",
+      "fixedLength": 6,
+      "minLength": 6,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "Count",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-D2-14-CashShopEventItemList",
+      "contractName": "CashShopEventItemList",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x14",
+      "wireKey": "D2:14",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "minLength": 4,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": []
+    },
+    {
+      "id": "S2C-D2-15-CashShopBannerVersion",
+      "contractName": "CashShopBannerVersion",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xD2",
+      "subcode": "0x15",
+      "wireKey": "D2:15",
+      "lengthMode": "fixed",
+      "fixedLength": 10,
+      "minLength": 10,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "6.0",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "SaleZone",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Year",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "YearId",
+          "offset": 8,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F9-01-OpenNpcDialog",
+      "contractName": "OpenNpcDialog",
+      "direction": "s2c",
+      "frame": "C3",
+      "headerType": "C3HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF9",
+      "subcode": "0x01",
+      "wireKey": "F9:01",
+      "lengthMode": "fixed",
+      "fixedLength": 12,
+      "minLength": 12,
+      "encrypted": true,
+      "wireEncryption": "xor32+simpleModulus",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": true
+      },
+      "fields": [
+        {
+          "name": "NpcNumber",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "GensContributionPoints",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "reservedBytes": [
+        6,
+        7
+      ]
+    }
+  ]
+}
