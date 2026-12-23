@@ -88,6 +88,12 @@ the theme's `main_frame.rcss` with its contents laid out from its own corner, so
 or hides a part without touching the others. The skill list's grid fans out from its part's box,
 the first cell's position, so it docks wherever the theme puts that box.
 
+HNMO's own windows (VIP, jewel bank, market, guide and the others) have one look for all themes: the template
+`hnmo_window` (`themes/legacy/hnmo_window.rml` and `.rcss`) carries the message box frame, the title, the close
+button, the buttons, the fields and the scrollbar, all cut from the game's own pictures. `modern` has a copy of the
+template only, which links the legacy sheets by their folder (`../legacy/hnmo_window.rcss`), so they load with the legacy
+tokens. A new window of this kind needs `<body template="hnmo_window">` and no sheet of its own.
+
 **Fork the RML only when a theme needs markup the shared file cannot reasonably carry** — prefer
 adding the element to the shared file and letting the other theme hide it. A fork's
 ids/classes/bindings have to be kept in step with the shared file by hand;
@@ -116,7 +122,7 @@ RML, templates, RCSS and theme-local images use the first matching whole file. A
 stylesheet replaces its ancestor's file; rules are not automatically combined. Paths to common
 assets outside the theme folder keep their ordinary meaning.
 
-`[Tokens]`, `[Capabilities]`, `[Fonts]` and `[Stacking]` inherit individual keys. A child value wins, including
+`[Tokens]`, `[Capabilities]`, `[Fonts]`, `[Stacking]` and `[Looks]` inherit individual keys. A child value wins, including
 `NativeTextSize=0` or an empty font entry. Display names stay specific to the child. Names use
 letters, digits, `_` and `-` and are normalized to lowercase. Missing ancestors, invalid names
 and inheritance cycles make a theme unavailable for selection.
@@ -130,6 +136,12 @@ are the original windows' layer depths, listed in `UI/RmlBridge/RmlStackingOrder
 the theme does not list keeps its own. For a document shown in every scene (`option_window.rml`),
 the entry applies in the main scene only: outside it the document takes its depth for the other
 scenes from that table.
+
+`[Looks]` draws one of the theme's documents with another theme's whole look: its markup, stylesheets,
+tokens, fonts and native text size (`chat_room.rml=legacy`). Window places (`workspace.rcss`) and
+`[Stacking]` stay the active theme's. The Season 9 theme uses it for the windows that have no Season 9
+frame here, so they show the game's 6.3 pictures and not `modern`'s drawn ones. A theme that does not
+exist is written to the error report and the document keeps the active look.
 
 1. Create `src/bin/Data/Interface/RmlUi/themes/<your-theme-name>/`.
 2. Declare `Base=legacy` or `Base=modern` in `[Theme]`, or supply your own complete stylesheets.

@@ -13,11 +13,33 @@
 #include "UI/RmlBridge/RmlPanelGeometry.h"
 #include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlSyncField.h"
+#include "UI/Hnmo/HnmoWindowCommon.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
 namespace mu::ui::window
 {
+using hnmo::Tx;
+
+namespace
+{
+Rml::String ElementText(int element)
+{
+    static constexpr const char* Vietnamese[] = {"Không", "Lửa", "Nước", "Đất", "Gió", "Bóng tối"};
+    const bool known = element >= 1 && element <= 5;
+    return Tx(GameLogic::SeasonNine::SeasonNineClientState::ElementName(element), Vietnamese[known ? element : 0]);
+}
+
+// The errtel's element and options; the shared summary starts with the element's English name.
+template <typename Errtel>
+Rml::String ErrtelText(const Errtel& errtel)
+{
+    const Rml::String summary = GameLogic::SeasonNine::SeasonNineClientState::FormatErrtelSummary(errtel);
+    const Rml::String english = GameLogic::SeasonNine::SeasonNineClientState::ElementName(errtel.element);
+    return ElementText(errtel.element) + summary.substr(english.size());
+}
+} // namespace
+
 CPentagramWindow::CPentagramWindow() = default;
 
 CPentagramWindow::~CPentagramWindow()
@@ -130,6 +152,13 @@ void CPentagramWindow::BindRmlModel(Rml::DataModelConstructor& c, PentagramRmlMo
     c.Bind("status_note", &model.statusNote);
     c.Bind("costs_summary", &model.costsSummary);
     c.Bind("exit_tooltip", &model.exitTooltip);
+    c.Bind("take_off_label", &model.takeOffLabel);
+    c.Bind("target_label", &model.targetLabel);
+    c.Bind("remove_label", &model.removeLabel);
+    c.Bind("wear_label", &model.wearLabel);
+    c.Bind("attach_label", &model.attachLabel);
+    c.Bind("level_label", &model.levelLabel);
+    c.Bind("rank_label", &model.rankLabel);
     c.Bind("has_worn", &model.hasWorn);
     c.Bind("worn_summary", &model.wornSummary);
 
@@ -222,12 +251,19 @@ void CPentagramWindow::SyncRmlModel()
     const auto& s = GameLogic::SeasonNine::ClientState().Pentagram();
 
     SyncField(binder, &PentagramRmlModel::title, "title", Rml::String("Pentagram (Ctrl+P)"));
+    SyncField(binder, &PentagramRmlModel::takeOffLabel, "take_off_label", Tx("Take off", "Tháo"));
+    SyncField(binder, &PentagramRmlModel::targetLabel, "target_label", Tx("Target", "Chọn"));
+    SyncField(binder, &PentagramRmlModel::removeLabel, "remove_label", Tx("Remove", "Gỡ"));
+    SyncField(binder, &PentagramRmlModel::wearLabel, "wear_label", Tx("Wear", "Đeo"));
+    SyncField(binder, &PentagramRmlModel::attachLabel, "attach_label", Tx("Attach", "Gắn"));
+    SyncField(binder, &PentagramRmlModel::levelLabel, "level_label", Tx("Lv+", "Cấp+"));
+    SyncField(binder, &PentagramRmlModel::rankLabel, "rank_label", Tx("Rank+", "Hạng+"));
     SyncField(binder, &PentagramRmlModel::exitTooltip, "exit_tooltip",
               StringUtils::WideToNarrow(I18N::Game::Close388));
 
     if (!s.loaded)
     {
-        SyncField(binder, &PentagramRmlModel::statusNote, "status_note", Rml::String("Loading Pentagram..."));
+        SyncField(binder, &PentagramRmlModel::statusNote, "status_note", Tx("Loading Pentagram...", "Đang tải Pentagram..."));
         SyncField(binder, &PentagramRmlModel::costsSummary, "costs_summary", Rml::String{});
         SyncField(binder, &PentagramRmlModel::hasWorn, "has_worn", false);
         SyncField(binder, &PentagramRmlModel::slots, "slots", std::vector<PentagramSlotUiRow>{});
@@ -238,7 +274,7 @@ void CPentagramWindow::SyncRmlModel()
     if (!s.enabled)
     {
         SyncField(binder, &PentagramRmlModel::statusNote, "status_note",
-                  Rml::String("Pentagram is disabled outside Season 9."));
+                  Tx("Pentagram is disabled outside Season 9.", "Pentagram chỉ có ở Season 9."));
         SyncField(binder, &PentagramRmlModel::costsSummary, "costs_summary", Rml::String{});
         SyncField(binder, &PentagramRmlModel::hasWorn, "has_worn", false);
         SyncField(binder, &PentagramRmlModel::slots, "slots", std::vector<PentagramSlotUiRow>{});
@@ -249,7 +285,7 @@ void CPentagramWindow::SyncRmlModel()
     SyncField(binder, &PentagramRmlModel::statusNote, "status_note", s.lastMessage);
     SyncField(
         binder, &PentagramRmlModel::costsSummary, "costs_summary",
-        "Rank+ " + std::to_string(s.rankUpZen / 1000) + "k | Ext " + std::to_string(s.extractZen / 1000) + "k");
+        Tx("Rank+ ", "Hạng+ ") + std::to_string(s.rankUpZen / 1000) + Tx("k | Ext ", "k | Gỡ ") + std::to_string(s.extractZen / 1000) + "k");
     SyncField(binder, &PentagramRmlModel::hasWorn, "has_worn", s.hasWorn);
 
     std::vector<PentagramSlotUiRow> slotRows;
@@ -258,7 +294,7 @@ void CPentagramWindow::SyncRmlModel()
         SyncField(
             binder, &PentagramRmlModel::wornSummary, "worn_summary",
             "Pentagram #12:" + std::to_string(s.worn.number) + " ["
-                + GameLogic::SeasonNine::SeasonNineClientState::ElementName(s.worn.element) + "]");
+                + ElementText(s.worn.element) + "]");
         const int usable = std::clamp(s.worn.usable, 1, 5);
         if (m_SelectedSlot >= usable)
         {
@@ -274,12 +310,12 @@ void CPentagramWindow::SyncRmlModel()
             row.occupied = i < static_cast<int>(s.worn.hasErrtel.size()) && s.worn.hasErrtel[i];
             if (row.occupied)
             {
-                row.label = "Slot " + std::to_string(i + 1) + ": "
-                    + GameLogic::SeasonNine::SeasonNineClientState::FormatErrtelSummary(s.worn.errtels[i]);
+                row.label = Tx("Slot ", "Ô ") + std::to_string(i + 1) + ": "
+                    + ErrtelText(s.worn.errtels[i]);
             }
             else
             {
-                row.label = "Slot " + std::to_string(i + 1) + ": [Empty]";
+                row.label = Tx("Slot ", "Ô ") + std::to_string(i + 1) + Tx(": [Empty]", ": [Trống]");
             }
             slotRows.push_back(std::move(row));
         }
@@ -297,14 +333,14 @@ void CPentagramWindow::SyncRmlModel()
         if (item.isPentagram)
         {
             row.title = "#" + std::to_string(item.slot) + " 12:" + std::to_string(item.number) + " ["
-                + GameLogic::SeasonNine::SeasonNineClientState::ElementName(item.element) + "] ("
-                + std::to_string(item.usable) + " slots)";
+                + ElementText(item.element) + "] ("
+                + std::to_string(item.usable) + Tx(" slots)", " ô)");
             row.canRankUp = false;
         }
         else
         {
             row.title = "#" + std::to_string(item.slot) + " Errtel 12:" + std::to_string(item.number) + " "
-                + GameLogic::SeasonNine::SeasonNineClientState::FormatErrtelSummary(item.errtel);
+                + ErrtelText(item.errtel);
             row.canRankUp = !item.errtel.options.empty() && item.errtel.options.size() < 5;
         }
         bagRows.push_back(std::move(row));

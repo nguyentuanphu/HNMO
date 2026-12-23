@@ -241,4 +241,7 @@
   <data name="LoginServerBusy" xml:space="preserve">
     <value>Máy chủ đang bận. Vui lòng thử lại sau.</value>
   </data>
+  <data name="Quest" xml:space="preserve">
+    <value>Nhiệm vụ</value>
+  </data>
 </root>

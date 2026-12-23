@@ -1,0 +1,139 @@
+/* Season 9 character screen's button bar (CCharSelMainWin): the original pre-game art in place of modern's drawn
+   buttons, sized in dp (the bar's layout, CharacterSelection::CalculateFixedAnchorLayout).
+   The blank button frame (op1_b_all.tga: idle, hover, pressed, orange) carries the
+   translated caption. Its ends keep their size and only its even middle stretches, so the 108 px frame is not
+   squeezed into a narrower button. */
+
+@spritesheet s9-charsel-btn-sheet
+{
+	src: "../../../op1_b_all.tga";
+	s9-charsel-btn-idle-left:  0px 0px 26px 30px;
+	s9-charsel-btn-idle-mid:   54px 0px 1px 30px;
+	s9-charsel-btn-idle-right: 82px 0px 26px 30px;
+	s9-charsel-btn-hover-left:  0px 30px 26px 30px;
+	s9-charsel-btn-hover-mid:   54px 30px 1px 30px;
+	s9-charsel-btn-hover-right: 82px 30px 26px 30px;
+	s9-charsel-btn-active-left:  0px 60px 26px 30px;
+	s9-charsel-btn-active-mid:   54px 60px 1px 30px;
+	s9-charsel-btn-active-right: 82px 60px 26px 30px;
+	s9-charsel-btn-orange-left:  0px 90px 26px 30px;
+	s9-charsel-btn-orange-mid:   54px 90px 1px 30px;
+	s9-charsel-btn-orange-right: 82px 90px 26px 30px;
+}
+@spritesheet s9-charsel-deco-sheet
+{
+	src: "../../../deco.tga";
+	s9-charsel-deco-image: 0px 0px 189px 103px;
+}
+
+/* The whole screen: every child anchors to its bottom edge or a corner. */
+#panel {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	font-family: "token(font-body)";
+}
+
+#panel .btn-icon {
+	position: absolute;
+	width: 54dp;
+	height: 30dp;
+	bottom: 11dp;
+	padding: 0;
+	border-width: 0;
+	border-radius: 0;
+	background-color: transparent;
+	box-shadow: none;
+	transform: none;
+	decorator: tiled-horizontal(s9-charsel-btn-idle-left, s9-charsel-btn-idle-mid, s9-charsel-btn-idle-right);
+	cursor: pointer;
+	pointer-events: auto;
+}
+#btn_create  { left: 22dp; }
+#btn_menu    { left: 77dp; }
+#btn_connect { right: 77dp; }
+#btn_delete  { right: 22dp; }
+#panel #btn_create, #panel #btn_connect { decorator: tiled-horizontal(s9-charsel-btn-orange-left, s9-charsel-btn-orange-mid, s9-charsel-btn-orange-right); }
+#panel #btn_create.disabled, #panel #btn_connect.disabled { decorator: tiled-horizontal(s9-charsel-btn-idle-left, s9-charsel-btn-idle-mid, s9-charsel-btn-idle-right); }
+#panel .btn-icon.disabled { opacity: 1; cursor: default; pointer-events: none; }
+#panel .btn-icon:hover, #panel #btn_create:hover, #panel #btn_connect:hover { decorator: tiled-horizontal(s9-charsel-btn-hover-left, s9-charsel-btn-hover-mid, s9-charsel-btn-hover-right); }
+#panel .btn-icon:active, #panel #btn_create:active, #panel #btn_connect:active { decorator: tiled-horizontal(s9-charsel-btn-active-left, s9-charsel-btn-active-mid, s9-charsel-btn-active-right); }
+
+/* Modern's glyph icons: the caption stands on the frame instead. */
+.btn-icon-label { display: none; }
+
+/* The caption lies over its button without taking its clicks. */
+.btn-icon-item { font-family: "token(font-body)"; font-size: 12dp; }
+.btn-icon-caption {
+	position: absolute;
+	display: block;
+	width: 54dp;
+	height: 30dp;
+	bottom: 11dp;
+	line-height: 30dp;
+	text-align: center;
+	white-space: nowrap;
+	font-size: 1em;
+	color: #ffe273;
+	font-weight: bold;
+	font-effect: outline(1px black);
+	pointer-events: none;
+}
+#btn_create_item .btn-icon-caption  { left: 22dp; }
+#btn_menu_item .btn-icon-caption    { left: 77dp; color: #ffd063; }
+#btn_connect_item .btn-icon-caption { right: 77dp; }
+#btn_delete_item .btn-icon-caption  { right: 22dp; color: #ffc741; }
+#btn_create_item .btn-icon-caption.disabled,
+#btn_connect_item .btn-icon-caption.disabled,
+#btn_delete_item .btn-icon-caption.disabled { color: #d6d6d6; }
+
+/* The flourish behind Connect and Delete. */
+.deco {
+	display: block;
+	position: absolute;
+	width: 189dp;
+	height: 103dp;
+	right: 0;
+	bottom: -3dp;
+	pointer-events: none;
+	decorator: image(s9-charsel-deco-image);
+}
+
+/* The blocked account's strip and message are flat fills in the original too: its data has no picture for them. */
+.info-bar {
+	position: absolute;
+	left: 133dp;
+	right: 133dp;
+	bottom: 15dp;
+	height: 21dp;
+	background-color: rgba(0, 0, 0, 143);
+	pointer-events: none;
+}
+#account_block_message {
+	position: absolute;
+	left: 0;
+	top: 330dp;
+	width: 640dp;
+	font-family: "token(font-body)";
+	font-size: 12dp;
+	pointer-events: none;
+}
+.line-row {
+	line-height: 18dp;
+	text-align: center;
+}
+.line {
+	display: inline-block;
+	color: #000000;
+	background-color: rgba(255, 255, 0, 128);
+	white-space: nowrap;
+	padding: 0 2dp;
+}
+
+/* The buttons' click kinds (click-sound, UI/RmlBridge/RmlClickSounds.h): the Sound
+   Editor's Events tab gives each kind its sound (interfaceClick). */
+#btn_create, #btn_menu, #btn_delete { click-sound: menu; }
+#btn_connect { click-sound: confirm; }

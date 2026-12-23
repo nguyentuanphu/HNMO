@@ -15,6 +15,7 @@
 #include <RmlUi/Core/StyleSheetContainer.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -396,6 +397,9 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
 
     const Unit unit{config->dp ? "dp" : "px", config->scale};
     frame->SetClass("s9-frame", true);
+    frame->SetClass("s9w-" + documentName.substr(0, documentName.find('.')), true);
+    // Its text no longer takes the native size ([S9Static] "*="): it is drawn at the frame's scale.
+    frame->SetClass("s9-canvas-text", ThemeValue("S9Static " + documentName, "*").has_value());
     frame->SetProperty("width", Length(rootRect->width, unit));
     frame->SetProperty("height", Length(rootRect->height, unit));
 
@@ -641,7 +645,10 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         if (!fits)
             continue;
         decorated[a] = true;
-        const std::string selector = ".s9-frame .s9-button.s9btn-" + std::to_string(a);
+        // By its id too, where it has one: the inherited themes style the close button as #btn_exit, which would win.
+        const Rml::String& id = anchor.target->GetId();
+        const std::string selector =
+            ".s9-frame " + (id.empty() ? std::string() : "#" + id) + ".s9-button.s9btn-" + std::to_string(a);
         buttonRules += selector + " { decorator: " + ArtDecorator(pieces[first["up"]], first["up"]) + "; }\n";
         buttonRules += selector + ":hover { decorator: " + ArtDecorator(pieces[first["over"]], first["over"]) + "; }\n";
         buttonRules += selector + ":active { decorator: " + ArtDecorator(pieces[first["down"]], first["down"]) + "; }\n";
@@ -863,6 +870,27 @@ std::string StripElementAttribute(std::string markup, std::string_view id, std::
     return markup;
 }
 
+std::string StripAttributeEverywhere(std::string markup, std::string_view attribute)
+{
+    const std::string name = std::string(attribute) + "=\"";
+    size_t at = 0;
+    while ((at = markup.find(name, at)) != std::string::npos)
+    {
+        // The whole name only: preceded by white space, inside a tag.
+        const size_t open = markup.rfind('<', at);
+        const size_t closed = markup.rfind('>', at);
+        const bool inTag = open != std::string::npos && (closed == std::string::npos || closed < open);
+        const size_t end = markup.find('"', at + name.size());
+        if (!inTag || end == std::string::npos || std::isspace(static_cast<unsigned char>(markup[at - 1])) == 0)
+        {
+            at += name.size();
+            continue;
+        }
+        markup.erase(at, end + 1 - at);
+    }
+    return markup;
+}
+
 std::string PrepareS9Markup(const std::string& documentName, std::string markup)
 {
     if (GetActiveThemeName() != S9Theme)
@@ -871,7 +899,8 @@ std::string PrepareS9Markup(const std::string& documentName, std::string markup)
     {
         std::istringstream words(attributes);
         for (std::string attribute; words >> attribute;)
-            markup = StripElementAttribute(std::move(markup), id, attribute);
+            markup = id == "*" ? StripAttributeEverywhere(std::move(markup), attribute)
+                               : StripElementAttribute(std::move(markup), id, attribute);
     }
     return markup;
 }

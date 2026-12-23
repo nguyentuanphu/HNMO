@@ -1,27 +1,23 @@
 <rml>
 <head>
 	<title>HNMO Arena</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="arena_window.rcss"/>
+	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body class="native-text" data-model="arena_window">
-	<div id="panel" class="hnmo-panel">
-		<div class="hnmo-header">
-			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="ar_close">×</div>
-		</div>
-		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-		<div class="hnmo-scroll" data-if="loading == false">
-			<div class="hnmo-section">{{status_text}}</div>
-			<div class="hnmo-row" data-for="q : queues">
+<body template="hnmo_window" data-model="arena_window">
+	<div class="hnmo-close" data-event-click="ar_close"></div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
+		<div class="hnmo-section">{{status_text}}</div>
+		<div class="hnmo-row" data-for="q : queues">
+			<div class="hnmo-row-text">
 				<span class="hnmo-row-title">{{q.name}}</span>
 				<span class="hnmo-row-sub">{{q.waiting}}</span>
-				<div class="hnmo-btn" data-event-click="ar_join(q.mode)">{{join_label}}</div>
 			</div>
+			<div class="hnmo-btn" data-event-click="ar_join(q.mode)">{{join_label}}</div>
 		</div>
-		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="ar_close">{{close_label}}</div>
-		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="ar_close">{{close_label}}</div>
 	</div>
 </body>
 </rml>
