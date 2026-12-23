@@ -174,6 +174,9 @@ const NARROW_WIDTH = 256;
 /** One original pixel of the window, as rml.ts writes the documents' rem. */
 const rem = (px: number) => `calc(${px} * var(--rml-rem, 12px))`;
 
+/** Room left on each side of the widest group buttons on a phone, in screen pixels. */
+const SCREEN_MARGIN = 6;
+
 /** The stacked layout: the groups over the servers, each column as tall as it needs up to a height, then scrolling. */
 const NARROW_CSS = `
 .narrow #panel { width: ${rem(236)}; }
@@ -184,8 +187,10 @@ const NARROW_CSS = `
 .server-group-btn { white-space: nowrap; }
 .server-group-btn .button-label { white-space: nowrap; }
 #group_col { min-width: max-content; }
-.narrow #group_col { min-width: 0; max-width: 100%; }
+/* A long world's text may take the whole screen, past the panel. */
+.narrow #group_col { min-width: 0; max-width: calc(100vw - ${2 * SCREEN_MARGIN}px); }
 .groups-wide .server-group-btn { width: var(--group-btn-width); }
+.groups-wide .server-group-btn .button-label { font-size: calc(1em * var(--group-text-scale, 1)); }
 `;
 
 /** Room left on each side of a world's text that is longer than the theme's button, in original pixels. */
@@ -279,6 +284,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     const root = document.root;
     root.classList.remove('groups-wide');
     root.style.removeProperty('--group-btn-width');
+    root.style.removeProperty('--group-text-scale');
     const one = parseFloat(getComputedStyle(root).getPropertyValue('--rml-rem')) || 1;
     const sizes = [...root.querySelectorAll<HTMLElement>('.server-group-btn')].map((button) => {
       const label = button.querySelector<HTMLElement>('.button-label') ?? button;
@@ -290,7 +296,11 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     });
     const width = groupButtonWidth(sizes, GROUP_TEXT_PAD * one);
     if (width === null) return;
-    root.style.setProperty('--group-btn-width', `${width}px`);
+    // A text wider than the phone is written smaller instead of cut off.
+    const most = narrowScreen() ? window.innerWidth - 2 * SCREEN_MARGIN : Infinity;
+    const pads = 2 * GROUP_TEXT_PAD * one;
+    if (width > most) root.style.setProperty('--group-text-scale', String((most - pads) / (width - pads)));
+    root.style.setProperty('--group-btn-width', `${Math.min(width, most)}px`);
     root.classList.add('groups-wide');
   }
   const fitLater = () => requestAnimationFrame(fitGroupButtons);
