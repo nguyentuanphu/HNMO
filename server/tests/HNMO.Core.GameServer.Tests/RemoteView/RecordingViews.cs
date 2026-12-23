@@ -21,7 +21,7 @@ using HNMO.Network;
 [PlugIn]
 [Guid("B0C8C2B0-0F2E-4B65-93B5-5A6A4B7E0C11")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
-public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn, IAssignPlayersToGuildPlugIn, IShowSkillAnimationPlugIn
+public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn, IAssignPlayersToGuildPlugIn
 {
     private const byte Mark = 0xFF;
 
@@ -41,19 +41,6 @@ public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn, IA
 
     /// <inheritdoc />
     public ValueTask AssignPlayersToGuildAsync(ICollection<Player> guildPlayers, bool appearsNew) => this.WriteAsync($"guild {Names(guildPlayers)} {appearsNew}");
-
-    /// <inheritdoc />
-    public ValueTask ShowSkillAnimationAsync(IAttacker attacker, IAttackable? target, Skill skill, bool effectApplied) => throw new NotSupportedException();
-
-    /// <inheritdoc />
-    public ValueTask ShowSkillAnimationAsync(IAttacker attacker, IAttackable? target, short skillNumber, bool effectApplied)
-        => this.WriteAsync($"skill {skillNumber} {ReferenceEquals(attacker, target)} {effectApplied}");
-
-    /// <inheritdoc />
-    public ValueTask ShowComboAnimationAsync(IAttacker attacker, IAttackable? target) => throw new NotSupportedException();
-
-    /// <inheritdoc />
-    public ValueTask ShowNovaStartAsync(IAttacker attacker) => throw new NotSupportedException();
 
     private static string Names(IEnumerable<Player> players) => string.Join(',', players.Select(x => x.Name));
 

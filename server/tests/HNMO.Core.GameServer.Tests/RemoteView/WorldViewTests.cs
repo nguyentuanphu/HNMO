@@ -129,9 +129,12 @@ internal class WorldViewTests : ViewTestBase
         {
             this.Player.ClientVersion = version;
             var packets = await this.ShowAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(other, MoveType.Teleport)).ConfigureAwait(false);
-            Assert.That(packets.Select(RecordingViews.Read), Is.EqualTo((string[])["12", "skill 15 True True"]));
+            Assert.That(packets.Select(RecordingViews.Read), Is.EqualTo((string[])["12", "19"]));
+            var id = Convert.ToHexString([(byte)(other.Id >> 8), (byte)other.Id]);
+            var target = Convert.ToHexString([(byte)((other.Id >> 8) | 0x80), (byte)other.Id]);
+            Assert.That(packets[1], Is.EqualTo(Hex(version == Classic ? $"C3 08 19 0F {id} {target}" : $"C3 09 19 00 0F {id} {target}")));
             packets = await this.ShowAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(this.Npc<Monster>(5, 0x0102, new(9, 10)), MoveType.Teleport)).ConfigureAwait(false);
-            Assert.That(packets.Select(RecordingViews.Read), Is.EqualTo((string[])["13", "skill 15 True True"]));
+            Assert.That(packets.Select(RecordingViews.Read), Is.EqualTo((string[])["13", "19"]));
             Assert.That(packets[0][5..7], Is.EqualTo(Hex("01 02")), "It hasn't just come to the map.");
             packets = await this.ShowAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(this.Npc<NonPlayerCharacter>(5, 0x0102, new(9, 10)), MoveType.Teleport)).ConfigureAwait(false);
             Assert.That(packets.Select(RecordingViews.Read), Is.EqualTo((string[])["13"]));
