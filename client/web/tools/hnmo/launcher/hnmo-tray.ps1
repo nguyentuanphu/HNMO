@@ -37,6 +37,9 @@ function Get-Ports {
       if ($s.AdminPort) { $ap = [int]$s.AdminPort }
     } catch { }
   }
+  # HNMO writes which season runs and its admin port there ("s9 8096").
+  $pf = Join-Path $root 'save\primary-season'
+  if ((Test-Path $pf) -and ((Get-Content $pf -Raw) -match '^[a-z0-9]+ ([0-9]{1,5})\s*$')) { $ap = [int]$Matches[1] }
   return @{ Web = $wp; Admin = $ap }
 }
 
