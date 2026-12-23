@@ -483,11 +483,13 @@ class StylesheetConverter:
             warn(f"unsupported tiled-horizontal: {arguments}")
             return []
         left, right = (self.sprites[name][1][2] * self.ratio * self.sprites[name][2] for name in (names[0], names[2]))
-        places = [(f"{left:.3f}px", "left 0 top 0"),
-                  (f"calc(100% - {left + right:.3f}px)", f"left {left:.3f}px top 0"),
-                  (f"{right:.3f}px", "right 0 top 0")]
+        # The center reaches 1px under the ends: a browser leaves a hairline between two layers that only touch, RmlUi
+        # does not.
+        places = {names[0]: (f"{left:.3f}px", "left 0 top 0"),
+                  names[2]: (f"{right:.3f}px", "right 0 top 0"),
+                  names[1]: (f"calc(100% - {left + right - 2:.3f}px)", f"left {left - 1:.3f}px top 0")}
         layers = []
-        for name, (width, position) in zip(names, places):
+        for name, (width, position) in places.items():
             sheet, rect, _ = self.sprites[name]
             url = self.textures.crop(sheet, rect)
             if url:

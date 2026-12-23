@@ -112,9 +112,9 @@ class StylesheetTest(unittest.TestCase):
                                      "m: 0px 0px 1px 3px; r: 0px 0px 4px 3px; } "
                                      ".a { decorator: tiled-horizontal(l, m, r); }", ROOT)
         self.assertEqual(css.count("url("), 3)
-        # Sizes at the converter's dp ratio of 2: the ends 4px and 8px wide, the centre between them.
-        self.assertIn("4.000px 100%, calc(100% - 12.000px) 100%, 8.000px 100%", css)
-        self.assertIn("left 0 top 0, left 4.000px top 0, right 0 top 0", css)
+        # Sizes at the converter's dp ratio of 2: the ends 4px and 8px wide, the center from 1px under each.
+        self.assertIn("4.000px 100%, 8.000px 100%, calc(100% - 10.000px) 100%", css)
+        self.assertIn("left 0 top 0, right 0 top 0, left 3.000px top 0", css)
 
 
 def tga(rgba):

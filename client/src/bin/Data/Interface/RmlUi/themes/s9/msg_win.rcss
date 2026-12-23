@@ -7,15 +7,18 @@
 @spritesheet s9-msgwin-btn-sheet
 {
 	src: "../../../op1_b_all.tga";
-	s9-msgwin-btn-idle-left:  0px 0px 20px 30px;
+	s9-msgwin-btn-idle: 0px 0px 108px 30px;
+	s9-msgwin-btn-idle-left:  0px 0px 26px 30px;
 	s9-msgwin-btn-idle-mid:   54px 0px 1px 30px;
-	s9-msgwin-btn-idle-right: 88px 0px 20px 30px;
-	s9-msgwin-btn-hover-left:  0px 30px 20px 30px;
+	s9-msgwin-btn-idle-right: 82px 0px 26px 30px;
+	s9-msgwin-btn-hover: 0px 30px 108px 30px;
+	s9-msgwin-btn-hover-left:  0px 30px 26px 30px;
 	s9-msgwin-btn-hover-mid:   54px 30px 1px 30px;
-	s9-msgwin-btn-hover-right: 88px 30px 20px 30px;
-	s9-msgwin-btn-active-left:  0px 60px 20px 30px;
+	s9-msgwin-btn-hover-right: 82px 30px 26px 30px;
+	s9-msgwin-btn-active: 0px 60px 108px 30px;
+	s9-msgwin-btn-active-left:  0px 60px 26px 30px;
 	s9-msgwin-btn-active-mid:   54px 60px 1px 30px;
-	s9-msgwin-btn-active-right: 88px 60px 20px 30px;
+	s9-msgwin-btn-active-right: 82px 60px 26px 30px;
 }
 @spritesheet s9-msgwin-back-sheet
 {
@@ -139,6 +142,8 @@
 .mode-input #btn_cancel { left: 264dp; }
 
 /* Longer captions (the login screen's Reconnect/Exit) take the frame at its full width, as a centred pair. */
-.own-captions #btn_ok, .own-captions #btn_cancel { width: 108dp; }
+.own-captions #btn_ok, .own-captions #btn_cancel { width: 108dp; decorator: image(s9-msgwin-btn-idle); }
+.own-captions #btn_ok:hover, .own-captions #btn_cancel:hover { decorator: image(s9-msgwin-btn-hover); }
+.own-captions #btn_ok:active, .own-captions #btn_cancel:active { decorator: image(s9-msgwin-btn-active); }
 .own-captions.mode-both #btn_ok { left: 60dp; }
 .own-captions.mode-both #btn_cancel { left: 184dp; }

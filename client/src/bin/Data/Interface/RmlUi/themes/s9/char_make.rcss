@@ -6,15 +6,15 @@
 @spritesheet s9-charmake-btn-sheet
 {
 	src: "../../../op1_b_all.tga";
-	s9-charmake-btn-idle-left:  0px 0px 20px 30px;
+	s9-charmake-btn-idle-left:  0px 0px 26px 30px;
 	s9-charmake-btn-idle-mid:   54px 0px 1px 30px;
-	s9-charmake-btn-idle-right: 88px 0px 20px 30px;
-	s9-charmake-btn-hover-left:  0px 30px 20px 30px;
+	s9-charmake-btn-idle-right: 82px 0px 26px 30px;
+	s9-charmake-btn-hover-left:  0px 30px 26px 30px;
 	s9-charmake-btn-hover-mid:   54px 30px 1px 30px;
-	s9-charmake-btn-hover-right: 88px 30px 20px 30px;
-	s9-charmake-btn-active-left:  0px 60px 20px 30px;
+	s9-charmake-btn-hover-right: 82px 30px 26px 30px;
+	s9-charmake-btn-active-left:  0px 60px 26px 30px;
 	s9-charmake-btn-active-mid:   54px 60px 1px 30px;
-	s9-charmake-btn-active-right: 88px 60px 20px 30px;
+	s9-charmake-btn-active-right: 82px 60px 26px 30px;
 }
 @spritesheet s9-charmake-input-sheet
 {
