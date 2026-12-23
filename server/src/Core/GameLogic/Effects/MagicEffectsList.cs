@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 /// the dead take no new effects; when an effect on the maximum of health ends, the health stays as it is.
 /// <para>
 /// Whoever leaves the map keeps its effects until their time is over. Not here yet: those who come later don't get to know which
-/// effects are active. The caller must not begin an effect of less than a second (gamelogic-core 5.5).
+/// effects are active, but they are told when one ends. The caller must not begin an effect of less than a second (gamelogic-core 5.5).
 /// </para>
 /// </remarks>
 /// <param name="owner">Who has the effects.</param>
@@ -34,8 +34,8 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
     private readonly Lock _lock = new();
     private readonly SortedDictionary<short, (MagicEffect Effect, CancellationTokenSource End)> _effects = [];
 
-    // It's taken before the lock, so that everything is shown in the order in which it happened, and only while the owner is on
-    // the map.
+    // It's taken before the lock, so that everything is shown in the order in which it happened, and to others only while the
+    // owner is on the map.
     private readonly MapPresence _presence = MapPresence.Of(owner);
     private bool _isDisposed;
 
