@@ -551,6 +551,25 @@ internal class StoreTests : ActionTestBase
         Assert.That((this._buyer.Money, this._buyer.Inventory.Items.Single()), Is.EqualTo((isItem ? 499 : 1, (Item)item)));
     }
 
+    /// <summary>What the buyer saw in the store of somebody else doesn't count here.</summary>
+    [Test]
+    public async Task AfterTheListOfAnotherAsync()
+    {
+        var item = await this.OfferAsync(Slot, 1).ConfigureAwait(false);
+        await this.OpenAsync("Shop").ConfigureAwait(false);
+        var (other, _) = await this.EnterAsync("C").ConfigureAwait(false);
+        await using (other.ConfigureAwait(false))
+        {
+            other.Attributes!.AddElement(new HNMO.AttributeSystem.SimpleElement(6, HNMO.AttributeSystem.AggregateType.AddRaw), Stats.Level);
+            await this.OfferAsync(Slot, 1, seller: other).ConfigureAwait(false);
+            await new OpenStoreAction().OpenStoreAsync(other, "Other").ConfigureAwait(false);
+            await new StoreItemListRequestAction().RequestStoreItemListAsync(this._buyer, other).ConfigureAwait(false);
+            Assert.That(this._buyerViews.TakeLog(), Has.One.StartsWith("items of C"));
+            await this.BuyAsync(Slot).ConfigureAwait(false);
+            Assert.That(this._buyer.Inventory!.Items, Is.EqualTo(new[] { item }));
+        }
+    }
+
     /// <summary>Without a list, the price at the moment of the request counts.</summary>
     [Test]
     public async Task ChangedAfterTheRequestAsync()
