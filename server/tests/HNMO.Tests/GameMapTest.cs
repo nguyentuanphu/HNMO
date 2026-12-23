@@ -9,6 +9,7 @@ namespace HNMO.Tests;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -258,6 +259,90 @@ public class GameMapTest
 
         Assert.That(seen, Does.Contain(other.Object));
         Assert.That(player.Object.ObservingBuckets, Is.Empty);
+    }
+
+    /// <summary>
+    /// A step which comes after the player left the map changes nothing there: no copy of the player stays behind.
+    /// </summary>
+    /// <param name="entersNextMap">If the player is already on the next map.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask LateMoveLeavesNoCopyBehindAsync(bool entersNextMap)
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var nextMap = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var player = this.GetPlayerWithBuckets();
+        player.Object.Position = new Point(100, 100);
+        await map.AddAsync(player.Object).ConfigureAwait(false);
+        await map.RemoveAsync(player.Object).ConfigureAwait(false);
+        if (entersNextMap)
+        {
+            player.Object.Position = new Point(50, 50);
+            await nextMap.AddAsync(player.Object).ConfigureAwait(false);
+        }
+
+        var position = player.Object.Position;
+        var observed = player.Object.ObservingBuckets.ToList();
+        await map.MoveAsync(player.Object, new Point(120, 120), new AsyncLock(), MoveType.Instant).ConfigureAwait(false);
+
+        Assert.That(player.Object.Position, Is.EqualTo(position));
+        Assert.That(player.Object.ObservingBuckets, Is.EqualTo(observed));
+        Assert.That(await this.SeenByNewcomerAsync(map, new Point(120, 120)).ConfigureAwait(false), Does.Not.Contain(player.Object));
+        if (entersNextMap)
+        {
+            Assert.That(await this.SeenByNewcomerAsync(nextMap, position).ConfigureAwait(false), Does.Contain(player.Object));
+        }
+    }
+
+    /// <summary>
+    /// The player leaves the map while its step to another zone is under way: no copy of the player stays behind.
+    /// </summary>
+    [Test]
+    public async ValueTask LeavingDuringAMoveLeavesNoCopyBehindAsync()
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var player = this.GetPlayerWithBuckets();
+        player.Object.Position = new Point(100, 100);
+        await map.AddAsync(player.Object).ConfigureAwait(false);
+        var other = this.GetPlayer();
+        other.Object.Position = new Point(100, 100);
+        await map.AddAsync(other.Object).ConfigureAwait(false);
+
+        // The other player is told between the two zones that the player left the first one.
+        var left = false;
+        other.Setup(o => o.LocateableRemovedAsync(player.Object)).Returns(async () =>
+        {
+            if (!left)
+            {
+                left = true;
+                await map.RemoveAsync(player.Object).ConfigureAwait(false);
+            }
+        });
+
+        await map.MoveAsync(player.Object, new Point(110, 110), new AsyncLock(), MoveType.Instant).ConfigureAwait(false);
+
+        Assert.That(left, "left during the move");
+        Assert.That(await this.SeenByNewcomerAsync(map, new Point(110, 110)).ConfigureAwait(false), Does.Not.Contain(player.Object));
+        Assert.That(player.Object.ObservingBuckets, Is.Empty);
+    }
+
+    private Mock<ITestPlayer> GetPlayerWithBuckets()
+    {
+        var player = this.GetPlayer();
+        player.As<IHasBucketInformation>().SetupProperty(p => p.NewBucket);
+        player.As<IHasBucketInformation>().SetupProperty(p => p.OldBucket);
+        return player;
+    }
+
+    private async ValueTask<List<ILocateable>> SeenByNewcomerAsync(GameMap map, Point position)
+    {
+        var seen = new List<ILocateable>();
+        var newcomer = this.GetPlayer();
+        newcomer.Object.Position = position;
+        newcomer.Setup(p => p.NewLocateablesInScopeAsync(It.IsAny<IEnumerable<ILocateable>>()))
+            .Callback((IEnumerable<ILocateable> objects) => seen.AddRange(objects));
+        await map.AddAsync(newcomer.Object).ConfigureAwait(false);
+        return seen;
     }
 
     private Mock<ITestPlayer> GetPlayer()

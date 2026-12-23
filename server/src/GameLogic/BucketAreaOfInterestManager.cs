@@ -103,6 +103,12 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
     /// <inheritdoc/>
     public async ValueTask MoveObjectAsync(ILocateable obj, Point target, AsyncLock moveLock, MoveType moveType, bool notifyMovedObject = true, bool notifyObservers = true)
     {
+        if (!this.IsOnThisMap(obj))
+        {
+            // The object left this map just before, e.g. a player went through a gate while a walk request was under way.
+            return;
+        }
+
         var differentBucket = await this.MoveObjectOnMapAsync(obj, target, moveLock, moveType).ConfigureAwait(false);
 
         if (notifyObservers && obj is IObservable observable)
@@ -135,6 +141,11 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
         List<Bucket<ILocateable>> newbuckets; // New buckets for observation
         lock (player.ObservingBuckets)
         {
+            if (!this.IsOnThisMap(player))
+            {
+                return;
+            }
+
             oldbuckets = player.ObservingBuckets.Where(i => !curbuckets.Contains(i)).ToList();
             newbuckets = curbuckets.Where(i => !player.ObservingBuckets.Contains(i)).ToList();
 
@@ -164,6 +175,13 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
         }
     }
 
+    /// <summary>
+    /// Determines whether the object is on this map. Objects which don't tell their bucket are always assumed to be.
+    /// </summary>
+    /// <param name="obj">The object.</param>
+    /// <returns><c>true</c>, if it's on this map.</returns>
+    private bool IsOnThisMap(object obj) => obj is not IHasBucketInformation bucketInfo || ReferenceEquals(bucketInfo.NewBucket?.Owner, this.Map);
+
     private async ValueTask<bool> MoveObjectOnMapAsync(ILocateable obj, Point target, AsyncLock moveLock, MoveType moveType)
     {
         if (moveType == MoveType.Walk)
@@ -192,9 +210,15 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
             var oldPosition = obj.Position;
             Bucket<ILocateable>? oldBucket;
             Bucket<ILocateable> newBucket = this.Map[target];
-            if (obj is IHasBucketInformation bucketInfo)
+            var bucketInfo = obj as IHasBucketInformation;
+            if (bucketInfo is not null)
             {
                 oldBucket = bucketInfo.NewBucket;
+                if (oldBucket is null || !ReferenceEquals(oldBucket.Owner, this.Map))
+                {
+                    return false;
+                }
+
                 bucketInfo.NewBucket = newBucket;
                 bucketInfo.OldBucket = oldBucket;
             }
@@ -215,6 +239,12 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
             }
 
             await newBucket.AddAsync(obj).ConfigureAwait(false);
+            if (bucketInfo is not null && !ReferenceEquals(bucketInfo.NewBucket, newBucket))
+            {
+                // The object left the map meanwhile, and its removal couldn't find it in the new bucket yet.
+                await newBucket.RemoveAsync(obj).ConfigureAwait(false);
+                return false;
+            }
         }
 
         return true;

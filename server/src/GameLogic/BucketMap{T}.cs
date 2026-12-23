@@ -123,7 +123,7 @@ internal class BucketMap<T>
     {
         for (int i = 0; i < this._list.Length; ++i)
         {
-            this._list[i] = new Bucket<T>(listCapacity);
+            this._list[i] = new Bucket<T>(listCapacity) { Owner = this };
         }
     }
 }

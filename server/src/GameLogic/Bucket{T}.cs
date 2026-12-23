@@ -43,6 +43,11 @@ public sealed class Bucket<T> : IEnumerable<T>
     public int Count => this._innerList.Count;
 
     /// <summary>
+    /// Gets the map of buckets to which this bucket belongs.
+    /// </summary>
+    internal object? Owner { get; init; }
+
+    /// <summary>
     /// Adds the specified item.
     /// </summary>
     /// <param name="item">The item.</param>
