@@ -823,6 +823,55 @@ public sealed class UpnpPortForwardingTests
         Assert.That((closed.Enabled, closed.State, closed.Mappings.Count), Is.EqualTo((false, UpnpServiceState.Disabled, 0)));
     }
 
+    /// <summary>
+    /// A router which refuses to close a port is asked again every five minutes, by itself: after switching off, after clearing the
+    /// ports, and for a season which stopped. Once the port's time in the router is over there is nothing left to ask for.
+    /// </summary>
+    [TestCase("off")]
+    [TestCase("clear")]
+    [TestCase("stopped")]
+    [TestCase("expired")]
+    public async Task ARefusedPortIsClosedLaterByItselfAsync(string way)
+    {
+        var settings = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true };
+        var transport = new FakeGatewayTransport(UpnpProtocolKind.UpnpIgdV2, GatewayIp, PublicWanIp, LocalLanIp);
+        var clock = new SettableClock();
+        IReadOnlyList<RealmEndpointSnapshot> running = [BuildRealmSnapshot("s6", 44406, 55901, 55980)];
+        using var engine = new UpnpPortForwardingEngine(
+            () => settings, _ => { }, () => 8080, () => running, transport, NullLogger.Instance, clock, () => 19999);
+        await engine.ApplyAsync(new UpnpApplyOptions(true, false, true, 3600, AcknowledgeIpExposure: true));
+        transport.AddCalls.Clear();
+
+        transport.FailDeletes = true;
+        switch (way)
+        {
+            case "clear":
+                await engine.ClearMappingsAsync();
+                break;
+            case "stopped":
+                running = [];
+                await engine.CheckAsync(default);
+                break;
+            default:
+                await engine.ApplyAsync(new UpnpApplyOptions(false, false, true, 3600, AcknowledgeIpExposure: false));
+                break;
+        }
+
+        Assert.That(engine.OwnedMappingCount, Is.EqualTo(3), "the router refused");
+        transport.DeleteCalls.Clear();
+        Assert.That(await engine.CheckAsync(default), Is.False, "not each minute");
+        Assert.That(transport.DeleteCalls, Is.Empty);
+
+        transport.FailDeletes = way == "expired";
+        clock.Now += way == "expired" ? TimeSpan.FromMinutes(61) : TimeSpan.FromMinutes(5);
+        Assert.That(await engine.CheckAsync(default), Is.True);
+        Assert.That(transport.DeleteCalls, Has.Count.EqualTo(way == "expired" ? 0 : 3));
+        Assert.That(engine.OwnedMappingCount, Is.Zero);
+        Assert.That(transport.AddCalls, Is.Empty, "closing opens nothing");
+        Assert.That((await engine.GetStatusAsync()).Mappings, Is.Empty);
+        Assert.That(settings.UpnpEnabled, Is.EqualTo(way is "clear" or "stopped"));
+    }
+
     private static UpnpPortForwardingEngine CreateEngine(
         HostSettings settings,
         Action<HostSettings> save,
