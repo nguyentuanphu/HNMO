@@ -16,8 +16,8 @@ using HNMO.Pathfinding;
 /// <summary>Shows how objects move.</summary>
 /// <param name="player">The player who sees it.</param>
 /// <remarks>
-/// Unconfirmed: the packet doesn't contain the directions of a walk by default; and after a teleport, the object itself is
-/// the target of the shown skill, whose effect is applied.
+/// The packet doesn't contain the directions of a walk by default. Unconfirmed: after a teleport, the object itself is the
+/// target of the shown skill, whose effect is applied.
 /// </remarks>
 public abstract class ObjectMovedPlugInBase(RemotePlayer player) : IObjectMovedPlugIn
 {

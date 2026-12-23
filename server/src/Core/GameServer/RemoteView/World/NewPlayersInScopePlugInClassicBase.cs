@@ -38,6 +38,8 @@ public abstract class NewPlayersInScopePlugInClassicBase(RemotePlayer player) : 
             entry.Name = shown.Name;
             entry.IsPoisoned = shown.Effects.Contains((byte)EffectNumbers.Poisoned);
             entry.IsIced = shown.Effects.Contains((byte)EffectNumbers.Iced);
+            entry.IsDamageBuffed = shown.Effects.Contains((byte)EffectNumbers.GreaterDamage);
+            entry.IsDefenseBuffed = shown.Effects.Contains((byte)EffectNumbers.GreaterDefense);
             entry.Skin = (byte)shown.Skin;
         });
 }

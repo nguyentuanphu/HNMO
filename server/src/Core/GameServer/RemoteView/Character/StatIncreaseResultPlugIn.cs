@@ -17,7 +17,7 @@ using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows that points were added to a stat.</summary>
 /// <param name="player">The player.</param>
-/// <remarks>Unconfirmed: the packet has no number of points, so that the client gets the whole character anew when it was more than one.</remarks>
+/// <remarks>The packet has no number of points. If it was more than one, the client gets the whole character anew, and the player comes to the own place again.</remarks>
 [PlugIn]
 [Guid("CE603B3C-CF25-426F-9CB9-5CC367843DE8")]
 public class StatIncreaseResultPlugIn(RemotePlayer player) : IStatIncreaseResultPlugIn
@@ -30,20 +30,27 @@ public class StatIncreaseResultPlugIn(RemotePlayer player) : IStatIncreaseResult
             return;
         }
 
-        var type = statType.GetCharacterStatAttribute();
-        var dependent = type switch
-        {
-            CharacterStatAttribute.Vitality => attributes.GetShort(Stats.MaximumHealth),
-            CharacterStatAttribute.Energy => attributes.GetShort(Stats.MaximumMana),
-            CharacterStatAttribute.Leadership => attributes.GetShort(Stats.MaximumAbility),
-            _ => (ushort)0,
-        };
-        await player.Connection.SendCharacterStatIncreaseResponseAsync(addedPoints > 0, type, dependent, attributes.GetShort(Stats.MaximumShield), attributes.GetShort(Stats.MaximumAbility)).ConfigureAwait(false);
         if (addedPoints > 1)
         {
             await player.InvokeViewPlugInAsync<IObjectsOutOfScopePlugIn>(x => x.ObjectsOutOfScopeAsync([player])).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
             await player.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
+            if (player.CurrentMap?.Definition is { } map)
+            {
+                var place = player.Position;
+                await player.WarpToAsync(new() { Map = map, X1 = place.X, Y1 = place.Y, X2 = place.X, Y2 = place.Y, Direction = player.Rotation }).ConfigureAwait(false);
+            }
+
+            return;
         }
+
+        var type = statType.GetCharacterStatAttribute();
+        var dependent = type switch
+        {
+            CharacterStatAttribute.Vitality => attributes.GetShort(Stats.MaximumHealth),
+            CharacterStatAttribute.Energy => attributes.GetShort(Stats.MaximumMana),
+            _ => (ushort)0,
+        };
+        await player.Connection.SendCharacterStatIncreaseResponseAsync(addedPoints > 0, type, dependent, attributes.GetShort(Stats.MaximumShield), attributes.GetShort(Stats.MaximumAbility)).ConfigureAwait(false);
     }
 }

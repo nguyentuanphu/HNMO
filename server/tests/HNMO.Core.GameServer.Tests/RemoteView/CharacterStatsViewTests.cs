@@ -13,8 +13,10 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameServer.RemoteView;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ServerToClient;
+using HNMO.Pathfinding;
 using CharacterStatus = HNMO.Network.Packets.ServerToClient.CharacterStatus;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -215,6 +217,29 @@ internal class CharacterStatsViewTests : ViewTestBase
         Assert.That(new[] { x.Header.Length, x.Strength, x.Agility, x.Vitality, x.Energy, x.Command }, Is.EqualTo(new[] { 24, 101, 102, 103, 104, 105 }));
     }
 
+    /// <summary>The places of master skills depend on the class.</summary>
+    /// <param name="classNumber">The number of the class.</param>
+    /// <param name="count">How many of its skills have a place.</param>
+    /// <param name="examples">Some skills with their places.</param>
+    [TestCase(3, 70, "300:1 362:92 334:51 374:29 495:66 497:70 366:96")]
+    [TestCase(7, 71, "300:1 321:29 345:65 346:70 372:103")]
+    [TestCase(11, 72, "300:1 334:52 371:106 409:29 432:68 443:94")]
+    [TestCase(13, 72, "300:1 334:52 344:66 478:34 497:71 407:93")]
+    [TestCase(17, 72, "300:1 361:91 371:107 505:30 520:59 539:101")]
+    [TestCase(23, 64, "300:1 372:103 446:30 473:94")]
+    [TestCase(25, 63, "325:37 599:37 578:1 616:103 548:29 300:0")]
+    [TestCase(2, 0, "300:0")]
+    public void MasterSkillPlaces(int classNumber, int count, string examples)
+    {
+        var characterClass = new Model.CharacterClass { Id = Guid.NewGuid(), Number = (byte)classNumber };
+        byte Place(int number, bool isMaster = true) => new Model.Skill { Id = Guid.NewGuid(), Number = (short)number, MasterDefinition = isMaster ? new Model.MasterSkillDefinition { Id = Guid.NewGuid() } : null }.GetMasterSkillIndex(characterClass);
+        Assert.That(string.Join(' ', examples.Split(' ').Select(x => $"{x.Split(':')[0]}:{Place(int.Parse(x.Split(':')[0], null))}")), Is.EqualTo(examples));
+        var places = Enumerable.Range(0, 1000).Select(x => Place(x)).Where(x => x != 0).ToList();
+        Assert.That(places, Has.Count.EqualTo(count).And.All.InRange(1, 108));
+        Assert.That(places.Distinct().Count(), Is.EqualTo(classNumber == 25 ? count - 1 : count));
+        Assert.That(Place(300, false), Is.Zero);
+    }
+
     /// <summary>The client gets the limit which depends on the stat.</summary>
     /// <param name="number">The number of the stat.</param>
     /// <param name="expected">The expected limit.</param>
@@ -222,7 +247,7 @@ internal class CharacterStatsViewTests : ViewTestBase
     [TestCase(1, 0)]
     [TestCase(2, 65535)]
     [TestCase(3, 204)]
-    [TestCase(4, 208)]
+    [TestCase(4, 0)]
     public async Task StatIncreaseAsync(int number, int expected)
     {
         var stat = GameServer.RemoteView.CharacterStatTypeExtensions.GetAttributeDefinition((Network.Packets.CharacterStatAttribute)number);
@@ -233,9 +258,15 @@ internal class CharacterStatsViewTests : ViewTestBase
         Assert.That(x.Success, Is.False);
 
         var packets = await this.ShowAsync<IStatIncreaseResultPlugIn>(v => v.StatIncreaseResultAsync(stat, 2)).ConfigureAwait(false);
-        Assert.That(packets, Has.Count.EqualTo(3));
-        Assert.That(packets[1], Is.EqualTo(Hex("C1 06 14 01 02 00")), "The old character disappears first.");
-        Assert.That(packets[2][..4], Is.EqualTo(Hex("C3 48 F3 03")));
+        Assert.That(packets[0], Is.EqualTo(Hex("C1 06 14 01 02 00")), "The old character disappears first.");
+        Assert.That(packets[1][..4], Is.EqualTo(Hex("C3 48 F3 03")));
+        Assert.That(packets[2], Is.EqualTo(Hex("C4 00 06 F3 10 00")));
+        Assert.That(packets[^1], Is.EqualTo(Hex("C3 0F 1C 0F 01 00 00 64 6E 00 00 00 00 00 00")));
+        Assert.That((this.Player.PlayerState.CurrentState, this.Player.CurrentMap), Is.EqualTo((PlayerState.ChangingMap, default(GameMap))));
+        await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((this.Player.CurrentMap, this.Player.Position), Is.EqualTo((this.World.FirstMap, new Point(100, 110))));
+        await this.WaitAsync().ConfigureAwait(false);
+        this.Connection.TakePackets();
 
         this.Player.ClientVersion = Extended;
         CharacterStatIncreaseResponseExtendedRef y = await this.ShowOneAsync<IStatIncreaseResultPlugIn>(v => v.StatIncreaseResultAsync(stat, 2)).ConfigureAwait(false);
@@ -343,6 +374,37 @@ internal class CharacterStatsViewTests : ViewTestBase
         await this.CheckAsync(v => v.AddSkillAsync(skills[1]), "C1 0A F3 11 FE 00 00 1F 00 00").ConfigureAwait(false);
         await this.CheckAsync(v => v.AddSkillAsync(skills[2]), "C1 0A F3 11 FE 00 02 20 00 00").ConfigureAwait(false);
         await this.CheckAsync(v => v.AddSkillAsync(skills[0]), "C1 0A F3 11 FE 00 03 1E 00 00").ConfigureAwait(false);
+    }
+
+    /// <summary>A free place is only used again when its number is below 255. After that, new skills come at the end.</summary>
+    [Test]
+    public async Task ManySkillsAsync()
+    {
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        var skills = Enumerable.Range(0, 258).Select(x => new Model.Skill { Id = Guid.NewGuid(), Number = (short)x }).ToArray();
+        foreach (var skill in skills[..256])
+        {
+            _ = await this.ShowOneAsync<ISkillListViewPlugIn>(v => v.AddSkillAsync(skill)).ConfigureAwait(false);
+        }
+
+        await this.CheckAsync(v => v.RemoveSkillAsync(skills[255]), "C1 0A F3 11 FF 00 FF FF 00 00").ConfigureAwait(false);
+        await this.CheckAsync(v => v.AddSkillAsync(skills[256]), "C1 0A F3 11 FE 00 00 00 01 00").ConfigureAwait(false);
+        await this.CheckAsync(v => v.RemoveSkillAsync(skills[254]), "C1 0A F3 11 FF 00 FE FE 00 00").ConfigureAwait(false);
+        await this.CheckAsync(v => v.AddSkillAsync(skills[257]), "C1 0A F3 11 FE 00 FE 01 01 00").ConfigureAwait(false);
+    }
+
+    /// <summary>Nothing comes any more once the view has ended.</summary>
+    /// <param name="isExtended">Whether it's an extended client.</param>
+    [Test]
+    public async Task ChangesAfterTheEndAsync([Values] bool isExtended)
+    {
+        await this.EnterAsync(isExtended ? Extended : SeasonSix).ConfigureAwait(false);
+        var view = this.Player.ViewPlugIns.GetPlugIn<IUpdateStatsPlugIn>()!;
+        await view.UpdateStatsAsync(Stats.CurrentHealth, 1).ConfigureAwait(false);
+        await view.UpdateStatsAsync(Stats.MaximumHealth, 1).ConfigureAwait(false);
+        ((IDisposable)view).Dispose();
+        await this.WaitAsync().ConfigureAwait(false);
+        Assert.That(this.Connection.TakePackets(), Is.Empty);
     }
 
     /// <summary>Older clients get the number of a skill in one byte.</summary>

@@ -10,7 +10,7 @@ using HNMO.GameLogic.Views.World;
 
 /// <summary>Shows the map where the character is now.</summary>
 /// <param name="player">The player who sees it.</param>
-/// <remarks>Unconfirmed: after a failed change the client gets the current place, without having to load a map. Missing: when this view also shows a message.</remarks>
+/// <remarks>After a failed change the client gets the place without having to load a map. This view never shows a message, although the specification names one.</remarks>
 [PlugIn]
 [Guid("4ECDF254-172C-4222-B66F-0DDCB1F731E8")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]

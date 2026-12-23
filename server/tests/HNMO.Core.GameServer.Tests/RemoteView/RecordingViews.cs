@@ -11,8 +11,6 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Guild;
-using HNMO.GameLogic.Views.PlayerShop;
-using HNMO.GameLogic.Views.World;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network;
 
@@ -21,7 +19,7 @@ using HNMO.Network;
 [PlugIn]
 [Guid("B0C8C2B0-0F2E-4B65-93B5-5A6A4B7E0C11")]
 [MinimumClient(0, 90, ClientLanguage.Invariant)]
-public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn, IAssignPlayersToGuildPlugIn
+public class RecordingViews(RemotePlayer player) : IAssignPlayersToGuildPlugIn
 {
     private const byte Mark = 0xFF;
 
@@ -32,9 +30,6 @@ public class RecordingViews(RemotePlayer player) : IShowShopsOfPlayersPlugIn, IA
     /// <param name="packet">The packet.</param>
     /// <returns>The text, or the code of a real packet.</returns>
     public static string Read(byte[] packet) => packet[0] == 0xC1 && packet[2] == Mark ? Encoding.UTF8.GetString(packet[3..]) : $"{packet[packet[0] == 0xC2 ? 3 : 2]:X2}";
-
-    /// <inheritdoc />
-    public ValueTask ShowShopsOfPlayersAsync(ICollection<Player> playersWithShop) => this.WriteAsync($"shops {Names(playersWithShop)}");
 
     /// <inheritdoc />
     public ValueTask AssignPlayerToGuildAsync(Player guildPlayer, bool appearsNew) => throw new NotSupportedException();
