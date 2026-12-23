@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO.Pipelines;
 using System.Net;
 using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
 using HNMO.Network.Properties;

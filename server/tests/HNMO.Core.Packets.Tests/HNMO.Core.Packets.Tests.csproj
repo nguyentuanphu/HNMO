@@ -16,7 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\PacketGenerator\HNMO.Core.PacketGenerator.csproj" />
     <ProjectReference Include="..\..\src\Core\Packets\HNMO.Core.Packets.csproj" />
-    <ProjectReference Include="..\..\src\Network\HNMO.Network.csproj" />
+    <ProjectReference Include="..\..\src\Core\Network\HNMO.Core.Network.csproj" />
   </ItemGroup>
 
   <ItemGroup>

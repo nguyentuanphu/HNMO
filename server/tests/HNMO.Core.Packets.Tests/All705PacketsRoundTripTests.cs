@@ -19,7 +19,7 @@ using HNMO.Core.PacketGenerator;
 using HNMO.Network;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ServerToClient;
-using HNMO.PlugIns;
+using HNMO.Core.PlugIns;
 using Nito.AsyncEx;
 using NUnit.Framework;
 
@@ -1206,10 +1206,10 @@ public sealed class All705PacketsRoundTripTests
 
         public Task BeginReceiveAsync() => Task.CompletedTask;
 
-        public ValueTask DisconnectAsync()
+        public Task DisconnectAsync()
         {
             this.Connected = false;
-            return ValueTask.CompletedTask;
+            return Task.CompletedTask;
         }
 
         public void AddCaptureSink(IPacketCaptureSink sink)

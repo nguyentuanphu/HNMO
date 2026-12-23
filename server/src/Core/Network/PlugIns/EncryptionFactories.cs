@@ -7,10 +7,10 @@ namespace HNMO.Network.PlugIns;
 using System.ComponentModel.DataAnnotations;
 using System.IO.Pipelines;
 using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
 using HNMO.Network.Properties;
 using HNMO.Network.SimpleModulus;
 using HNMO.Network.Xor;
-using HNMO.PlugIns;
 
 /// <summary>
 /// Encryption pipeline factory for open-source client version <c>(106, 3, English)</c>.

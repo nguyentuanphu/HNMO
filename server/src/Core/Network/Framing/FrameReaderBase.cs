@@ -28,6 +28,27 @@ public abstract class PacketPipeReaderBase
     protected virtual ILogger? ReaderLogger => null;
 
     /// <summary>
+    /// Continuously reads complete frames from <see cref="Source"/> until completed, canceled, or faulted.
+    /// </summary>
+    /// <returns>A task representing the receive loop lifetime.</returns>
+    public virtual async Task BeginReceiveAsync()
+    {
+        Exception? completionError = null;
+        try
+        {
+            await this.ReadFramesLoopAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            completionError = ex;
+        }
+        finally
+        {
+            await this.OnCompleteAsync(completionError).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Validates framing rules on a buffered header of at least 3 bytes.
     /// </summary>
     /// <param name="header">First 3 bytes of the candidate frame.</param>
@@ -55,27 +76,6 @@ public abstract class PacketPipeReaderBase
     }
 
     /// <summary>
-    /// Continuously reads complete frames from <see cref="Source"/> until completed, canceled, or faulted.
-    /// </summary>
-    /// <returns>A task representing the receive loop lifetime.</returns>
-    public virtual async Task BeginReceiveAsync()
-    {
-        Exception? completionError = null;
-        try
-        {
-            await this.ReadFramesLoopAsync().ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            completionError = ex;
-        }
-        finally
-        {
-            await this.OnCompleteAsync(completionError).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
     /// Handles a single complete validated frame.
     /// </summary>
     /// <param name="packet">The sliced frame sequence.</param>
@@ -100,6 +100,7 @@ public abstract class PacketPipeReaderBase
     private async Task ReadFramesLoopAsync()
     {
         var reader = this.Source;
+        var header = new byte[3];
         while (true)
         {
             var result = await reader.ReadAsync().ConfigureAwait(false);
@@ -110,19 +111,18 @@ public abstract class PacketPipeReaderBase
             {
                 while (buffer.Length > 2)
                 {
-                    Span<byte> header = stackalloc byte[3];
                     buffer.Slice(0, 3).CopyTo(header);
 
                     if (!TryParseFrameHeader(header, this.MaxPacketSize, out var packetSize))
                     {
-                        if (header.SequenceEqual(RdpProbePrefix))
+                        if (header.AsSpan().SequenceEqual(RdpProbePrefix))
                         {
                             this.ReaderLogger?.LogWarning("Rejected RDP handshake probe (03 00 00) on packet reader.");
                         }
 
                         var snapshot = buffer.ToArray();
                         var position = (int)buffer.Start.GetInteger();
-                        throw new InvalidPacketHeaderException(header.ToArray(), snapshot, position);
+                        throw new InvalidPacketHeaderException([.. header], snapshot, position);
                     }
 
                     if (buffer.Length < packetSize)

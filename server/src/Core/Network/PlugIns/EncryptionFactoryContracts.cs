@@ -6,7 +6,7 @@ namespace HNMO.Network.PlugIns;
 
 using System.IO.Pipelines;
 using System.Runtime.InteropServices;
-using HNMO.PlugIns;
+using HNMO.Core.PlugIns;
 
 /// <summary>
 /// Strategy plug-in point constructing wire-level decryptors and encryptors per <see cref="ClientVersion"/>.

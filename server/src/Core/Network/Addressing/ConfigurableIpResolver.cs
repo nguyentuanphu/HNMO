@@ -174,6 +174,12 @@ public sealed class ConfigurableIpResolver : IIpAddressResolver
         this.ConfigurationChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private static (IIpAddressResolver Resolver, bool Refreshable) BuildCustom(string? parameter)
+    {
+        var custom = new CustomIpResolver(parameter ?? IPAddress.Loopback.ToString());
+        return (custom, custom.IsRefreshable);
+    }
+
     private (IIpAddressResolver Resolver, bool Refreshable) BuildInner(IpResolverType type, string? parameter)
     {
         if (this.resolverBuilder is not null)
@@ -193,12 +199,6 @@ public sealed class ConfigurableIpResolver : IIpAddressResolver
                 ? (new LoopbackIpResolver(), false)
                 : (new PublicIpResolver(this.logger), true),
         };
-    }
-
-    private static (IIpAddressResolver Resolver, bool Refreshable) BuildCustom(string? parameter)
-    {
-        var custom = new CustomIpResolver(parameter ?? IPAddress.Loopback.ToString());
-        return (custom, custom.IsRefreshable);
     }
 
     private async Task<IPAddress> ResolveCoreAsync(bool preferFresh, CancellationToken cancellationToken)

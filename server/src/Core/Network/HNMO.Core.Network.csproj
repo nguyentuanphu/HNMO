@@ -5,6 +5,7 @@
     <AssemblyName>HNMO.Core.Network</AssemblyName>
     <RootNamespace>HNMO.Network</RootNamespace>
     <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);SA1201;SA1402;SA1649</NoWarn>
     <ImplicitUsings>enable</ImplicitUsings>
     <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
@@ -16,7 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\PlugIns\HNMO.PlugIns.csproj" />
+    <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
   </ItemGroup>
 
   <ItemGroup>

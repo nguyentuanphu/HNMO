@@ -7,6 +7,7 @@ namespace HNMO.Core.Network.Tests;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using HNMO.Core.PlugIns;
 using HNMO.Network;
 using HNMO.Network.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;

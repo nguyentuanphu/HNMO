@@ -7,7 +7,7 @@ namespace HNMO.Network;
 using System.Buffers;
 using System.IO.Pipelines;
 using System.Net;
-using HNMO.PlugIns;
+using HNMO.Core.PlugIns;
 using Nito.AsyncEx;
 
 /// <summary>

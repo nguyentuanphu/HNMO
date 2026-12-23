@@ -11,8 +11,8 @@ using System.IO;
 using System.IO.Pipelines;
 using System.Net;
 using System.Threading;
+using HNMO.Core.PlugIns;
 using HNMO.Network.SimpleModulus;
-using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 using Nito.AsyncEx;
 
@@ -48,7 +48,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     private Pipe? capturePipe;
     private CaptureFrameReader? captureReader;
     private Task? captureReaderTask;
-    private Timer? idleWatchdogTimer;
+    private ITimer? idleWatchdogTimer;
     private long lastReceiveTimestamp;
     private int idleProbeSent;
     private int receiveStarted;
@@ -64,6 +64,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     /// <param name="remoteEndPoint">Optional resolved remote endpoint override.</param>
     /// <param name="idleTimeout">Optional idle disconnect timeout.</param>
     /// <param name="localEndPoint">Optional local endpoint.</param>
+    /// <param name="timeProvider">Measures the time without packets and the time of a send; by default the one of the system.</param>
     public Connection(
         IDuplexPipe duplexPipe,
         IPipelinedDecryptor? decryptor,
@@ -71,7 +72,8 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         ILogger<Connection> logger,
         EndPoint? remoteEndPoint = null,
         TimeSpan? idleTimeout = null,
-        EndPoint? localEndPoint = null)
+        EndPoint? localEndPoint = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(duplexPipe);
         ArgumentNullException.ThrowIfNull(logger);
@@ -83,10 +85,11 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         this.remoteEndPoint = remoteEndPoint;
         this.localEndPoint = localEndPoint;
         this.idleTimeout = idleTimeout;
+        this.TimeProvider = timeProvider ?? TimeProvider.System;
         this.Id = Guid.NewGuid();
         this.Source = decryptor?.Reader ?? duplexPipe.Input;
         this.outputWriter = new ExtendedPipeWriter(encryptor?.Writer ?? duplexPipe.Output, OutgoingBytesCounter);
-        this.lastReceiveTimestamp = Stopwatch.GetTimestamp();
+        this.lastReceiveTimestamp = this.TimeProvider.GetTimestamp();
     }
 
     /// <inheritdoc />
@@ -122,6 +125,9 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     /// <summary>Gets or sets an optional predicate gating whether incoming packets continue to be accepted.</summary>
     public Func<bool>? ShouldAcceptPacket { get; set; }
 
+    /// <summary>Gets what measures the time.</summary>
+    internal TimeProvider TimeProvider { get; }
+
     /// <inheritdoc />
     protected override ILogger? ReaderLogger => this.logger;
 
@@ -138,7 +144,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
             ConnectionCountCounter.Add(1);
         }
 
-        this.lastReceiveTimestamp = Stopwatch.GetTimestamp();
+        this.lastReceiveTimestamp = this.TimeProvider.GetTimestamp();
         this.StartIdleWatchdog();
         return base.BeginReceiveAsync();
     }
@@ -153,7 +159,9 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
 
         if (Interlocked.Exchange(ref this.disconnectStarted, 1) != 0)
         {
+#pragma warning disable VSTHRD003 // The first caller completes it, and it doesn't need this one.
             await this.disconnectCompleted.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
             return;
         }
 
@@ -314,7 +322,9 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         this.StopIdleWatchdog();
         try
         {
+#pragma warning disable VSTHRD002 // The specification says that it waits.
             this.DisconnectAsync().GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         }
         catch
         {
@@ -331,7 +341,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
     /// <inheritdoc />
     protected override async ValueTask ReadPacketAsync(ReadOnlySequence<byte> packet)
     {
-        Interlocked.Exchange(ref this.lastReceiveTimestamp, Stopwatch.GetTimestamp());
+        Interlocked.Exchange(ref this.lastReceiveTimestamp, this.TimeProvider.GetTimestamp());
         Interlocked.Exchange(ref this.idleProbeSent, 0);
         IncomingBytesCounter.Add(packet.Length);
 
@@ -415,7 +425,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
 
         var intervalMs = Math.Clamp(timeout.TotalMilliseconds / 4.0, 50.0, 2000.0);
         var interval = TimeSpan.FromMilliseconds(intervalMs);
-        this.idleWatchdogTimer = new Timer(this.OnIdleWatchdogTick, timeout, interval, interval);
+        this.idleWatchdogTimer = this.TimeProvider.CreateTimer(this.OnIdleWatchdogTick, timeout, interval, interval);
     }
 
     private void StopIdleWatchdog()
@@ -430,7 +440,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
             return;
         }
 
-        var elapsed = Stopwatch.GetElapsedTime(Interlocked.Read(ref this.lastReceiveTimestamp));
+        var elapsed = this.TimeProvider.GetElapsedTime(Interlocked.Read(ref this.lastReceiveTimestamp));
         if (elapsed >= timeout / 2 && Interlocked.CompareExchange(ref this.idleProbeSent, 1, 0) == 0)
         {
             ThreadPool.QueueUserWorkItem(

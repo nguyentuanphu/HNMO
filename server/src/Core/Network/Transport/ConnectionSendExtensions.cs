@@ -5,7 +5,7 @@
 namespace HNMO.Network;
 
 using System.Threading;
-using HNMO.PlugIns;
+using HNMO.Core.PlugIns;
 
 /// <summary>
 /// Thread-safe outbound send helpers for <see cref="IConnection"/>.
@@ -42,7 +42,8 @@ public static class ConnectionExtensions
             return;
         }
 
-        using var lockReleaser = await connection.OutputLock.LockAsync(flushTimeout).ConfigureAwait(false);
+        var timeProvider = (connection as Connection)?.TimeProvider ?? TimeProvider.System;
+        using var lockReleaser = await connection.OutputLock.TryLockAsync(flushTimeout, timeProvider).ConfigureAwait(false);
         if (lockReleaser is null)
         {
             QueueDisconnect(connection);
@@ -59,7 +60,7 @@ public static class ConnectionExtensions
             var written = packetBuilder();
             connection.Output.AdvanceSafely(written);
 
-            using var cts = new CancellationTokenSource(flushTimeout);
+            using var cts = new CancellationTokenSource(flushTimeout, timeProvider);
             var flushResult = await connection.Output.FlushAsync(cts.Token).ConfigureAwait(false);
             if (flushResult.IsCanceled || flushResult.IsCompleted)
             {

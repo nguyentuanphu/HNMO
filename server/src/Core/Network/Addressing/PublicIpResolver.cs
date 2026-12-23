@@ -86,6 +86,46 @@ public sealed class PublicIpResolver : IIpAddressResolver
         this.logger = logger;
     }
 
+    /// <inheritdoc />
+    public async ValueTask<IPAddress> ResolveIPv4Async()
+    {
+        if (this.TryGetCached(out var cached))
+        {
+            return cached;
+        }
+
+        await this.lookupGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (this.TryGetCached(out cached))
+            {
+                return cached;
+            }
+
+            return await this.QueryProvidersAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            this.lookupGate.Release();
+        }
+    }
+
+    /// <summary>Bypasses the cache and queries providers fresh.</summary>
+    /// <param name="cancellationToken">Caller cancellation token (rethrows without counting as provider failure).</param>
+    /// <returns>Newly discovered public IPv4 address.</returns>
+    public async Task<IPAddress> ResolveFreshIPv4Async(CancellationToken cancellationToken = default)
+    {
+        await this.lookupGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await this.QueryProvidersAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            this.lookupGate.Release();
+        }
+    }
+
     /// <summary>
     /// Strictly extracts exactly one IPv4 address from a provider response body, rejecting HTML/XML/JSON,
     /// multi-line responses, IPv6 syntax, and multi-IP payloads.
@@ -158,46 +198,6 @@ public sealed class PublicIpResolver : IIpAddressResolver
         }
 
         return list.Count > 0 ? list : DefaultProviderUrls;
-    }
-
-    /// <inheritdoc />
-    public async ValueTask<IPAddress> ResolveIPv4Async()
-    {
-        if (this.TryGetCached(out var cached))
-        {
-            return cached;
-        }
-
-        await this.lookupGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            if (this.TryGetCached(out cached))
-            {
-                return cached;
-            }
-
-            return await this.QueryProvidersAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-        finally
-        {
-            this.lookupGate.Release();
-        }
-    }
-
-    /// <summary>Bypasses the cache and queries providers fresh.</summary>
-    /// <param name="cancellationToken">Caller cancellation token (rethrows without counting as provider failure).</param>
-    /// <returns>Newly discovered public IPv4 address.</returns>
-    public async Task<IPAddress> ResolveFreshIPv4Async(CancellationToken cancellationToken = default)
-    {
-        await this.lookupGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await this.QueryProvidersAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            this.lookupGate.Release();
-        }
     }
 
     private static IReadOnlyList<string> ResolveProviderUrls()

@@ -223,6 +223,7 @@ public static class ProxyHeader
 
         using var deadlineCts = new CancellationTokenSource(deadline);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadlineCts.Token);
+        var window = new byte[MaximumLength];
         var observedBytes = 0;
 
         try
@@ -234,9 +235,8 @@ public static class ProxyHeader
                 observedBytes = (int)Math.Min(buffer.Length, MaximumLength);
 
                 var inspectLength = (int)Math.Min(buffer.Length, MaximumLength);
-                Span<byte> window = stackalloc byte[MaximumLength];
                 buffer.Slice(0, inspectLength).CopyTo(window);
-                var slice = window[..inspectLength];
+                var slice = window.AsSpan(0, inspectLength);
 
                 var prefixCheckLength = Math.Min(slice.Length, PrefixBytes.Length);
                 for (var i = 0; i < prefixCheckLength; i++)

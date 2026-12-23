@@ -573,6 +573,26 @@ public sealed class PreAuthIpGate
         return rules;
     }
 
+    private static List<IConnection>? DrainLiveConnections(IpEntry entry)
+    {
+        if (entry.TrackedConnections.Count == 0)
+        {
+            return null;
+        }
+
+        var live = new List<IConnection>(entry.TrackedConnections.Count);
+        foreach (var weak in entry.TrackedConnections)
+        {
+            if (weak.TryGetTarget(out var target) && target.Connected)
+            {
+                live.Add(target);
+            }
+        }
+
+        entry.TrackedConnections.Clear();
+        return live.Count > 0 ? live : null;
+    }
+
     private long NowMs() => this.timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 
     private void Release(string key)
@@ -686,26 +706,6 @@ public sealed class PreAuthIpGate
         }
 
         return null;
-    }
-
-    private static List<IConnection>? DrainLiveConnections(IpEntry entry)
-    {
-        if (entry.TrackedConnections.Count == 0)
-        {
-            return null;
-        }
-
-        var live = new List<IConnection>(entry.TrackedConnections.Count);
-        foreach (var weak in entry.TrackedConnections)
-        {
-            if (weak.TryGetTarget(out var target) && target.Connected)
-            {
-                live.Add(target);
-            }
-        }
-
-        entry.TrackedConnections.Clear();
-        return live.Count > 0 ? live : null;
     }
 
     private void EvictIpEntriesLocked(long now)
@@ -822,6 +822,7 @@ public sealed class PreAuthIpGate
         }
     }
 
+#pragma warning disable SA1401 // Only the gate itself uses these fields, and it changes them by reference.
     private sealed class IpEntry(int burst, long now)
     {
         public int Concurrent;
@@ -845,6 +846,7 @@ public sealed class PreAuthIpGate
         public long FirstStrikeMs;
         public long BlockedUntilMs;
     }
+#pragma warning restore SA1401
 
     private readonly struct CidrRule
     {
