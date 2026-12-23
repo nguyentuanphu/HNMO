@@ -15,6 +15,19 @@ public sealed class LaterStart
 {
     private readonly Lock _lock = new();
     private CancellationTokenSource? _current;
+    private bool _isPlanned;
+
+    /// <summary>Gets a value indicating whether a start waits for its turn.</summary>
+    public bool IsPlanned
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._isPlanned;
+            }
+        }
+    }
 
     /// <summary>
     /// Determines whether a start failed because something else has the port: another program, or on Windows the system
@@ -52,6 +65,7 @@ public sealed class LaterStart
             }
 
             this._current = source;
+            this._isPlanned = false;
             return true;
         }
     }
@@ -78,7 +92,14 @@ public sealed class LaterStart
     /// <param name="start">The start. It handles its own exceptions and calls this method again when the port is still taken.</param>
     /// <param name="token">The token of the failed start (see <see cref="Begin"/>).</param>
     public void Schedule(TimeSpan delay, Func<ValueTask> start, CancellationToken token)
-        => _ = RunAsync(delay, start, token);
+    {
+        lock (this._lock)
+        {
+            this._isPlanned = this._current is not null && this._current.Token == token;
+        }
+
+        _ = RunAsync(delay, start, token);
+    }
 
     private static async Task RunAsync(TimeSpan delay, Func<ValueTask> start, CancellationToken token)
     {
@@ -100,6 +121,7 @@ public sealed class LaterStart
         lock (this._lock)
         {
             (previous, this._current) = (this._current, next);
+            this._isPlanned = false;
         }
 
         previous?.Cancel();

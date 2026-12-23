@@ -522,10 +522,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         var en = new List<string>();
         var vi = new List<string>();
-        if (closed.Any(c => c.Running))
+        if (closed.Any(c => c.Running && c.Ports.Count > 0))
         {
             en.Add("HNMO keeps trying to open the closed ports.");
             vi.Add("HNMO tiếp tục thử mở các cổng đang đóng.");
+        }
+
+        var opening = string.Join(", ", closed.Where(c => c.Running && c.Ports.Count == 0).Select(c => c.Name));
+        if (opening.Length > 0)
+        {
+            en.Add($"Still opening: {opening}. The Server control page of the admin panel shows when web players can enter.");
+            vi.Add($"Đang mở tiếp: {opening}. Trang Điều khiển máy chủ của trang quản trị cho biết khi nào người chơi web vào được.");
         }
 
         var notStarted = string.Join(", ", closed.Where(c => !c.Running).Select(c => c.Name));
@@ -541,24 +548,33 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     // A season which is off on purpose: the host stopped it, or it isn't allowed to run.
     private static bool IsOffOnPurpose(string? downReason) =>
         downReason is "stopped"
+            or "stop-failed"
             or SeasonAdmissionRules.HubLinkRequiredDownReason
             or SeasonSwitchEvaluator.SwitchedOffReasonKey
             or SeasonSwitchEvaluator.ArenaDependencyReasonKey;
 
     // It is on and should run, but its program doesn't.
+    internal static bool HasNotStarted(bool enabled, bool restarting, bool running, string? downReason) =>
+        enabled && !restarting && !running && !IsOffOnPurpose(downReason);
+
     private static bool HasNotStarted(SecondaryProgram secondary) =>
-        secondary.Enabled() && !secondary.Restarting && secondary.Process is not { HasExited: false } && !IsOffOnPurpose(secondary.DownReason);
+        HasNotStarted(secondary.Enabled(), secondary.Restarting, secondary.Process is { HasExited: false }, secondary.DownReason);
 
     private static (string En, string Vi) DescribeTakenPort(int port) =>
         ($"Not started: another program uses port {port}. Close that program, then start this season again.",
             $"Chưa khởi động: chương trình khác đang dùng cổng {port}. Hãy đóng chương trình đó rồi bật lại season này.");
 
-    private async Task<IReadOnlyList<ClosedSeason>> FindClosedSeasonsAsync(CancellationToken cancellationToken)
+    internal async Task<IReadOnlyList<ClosedSeason>> FindClosedSeasonsAsync(CancellationToken cancellationToken)
     {
         // A season which is on but didn't start: there is nothing to wait for.
         var notStarted = this._secondary.Where(HasNotStarted)
             .Select(s => new ClosedSeason(s.Name, s.DownReason == "port-in-use" && s.TakenPort > 0 ? [s.TakenPort] : [], false))
             .ToList();
+        if (HasNotStarted(this.IsSeasonSixEnabled(), this._serverRestarting, this._server is { HasExited: false }, this._downReason))
+        {
+            notStarted.Insert(0, new ClosedSeason("Season 6.3", [], false));
+        }
+
         if (this.WebReadiness is not { } readiness)
         {
             return notStarted;
@@ -1417,7 +1433,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 webReason = s6Enabled || s6Running ? s6Readiness?.Reason : null,
                 closedPortsEn = s6Closed?.En,
                 closedPortsVi = s6Closed?.Vi,
-                notOpen = s6Closed is not null || s6State == "failed",
+                notOpen = s6Closed is not null || (s6State == "failed" && !IsOffOnPurpose(this._downReason)),
                 connectServerPort = s6ConnectPort,
                 adminUrl = this.SeasonSixAdminUrl(),
             },

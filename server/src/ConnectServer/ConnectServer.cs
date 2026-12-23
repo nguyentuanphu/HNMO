@@ -69,6 +69,9 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         }
     }
 
+    /// <inheritdoc />
+    public bool WaitsForPort => this._laterStart.IsPlanned;
+
     /// <summary>Gets or sets after how long a start is tried again whose port was still taken.</summary>
     internal TimeSpan StartAgainDelay { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -202,6 +205,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             {
                 this._logger.LogInformation("ConnectServer goes on trying to open port {Port}. Another program uses it; players can't connect until it is free.", this.Settings.ClientListenerPort);
                 this._laterStart.Schedule(this.StartAgainDelay, () => this.StartAsyncCore(CancellationToken.None, stopped), stopped);
+                this.RaisePropertyChanged(nameof(this.WaitsForPort));
             }
         }
     }

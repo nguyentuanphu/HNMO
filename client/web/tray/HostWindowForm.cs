@@ -1776,6 +1776,9 @@ internal sealed class HostWindowForm : Form
             "stopped" => this.T("Stopped.", "Đã dừng."),
             "missing-data" => this.T("Its game data is missing in this folder.", "Thư mục này thiếu dữ liệu game của season này."),
             "missing-binary" => this.T("The game server program is missing in this folder.", "Thư mục này thiếu chương trình máy chủ game."),
+            "stop-failed" => this.T("Stopped, but HNMO could not confirm that everything was saved. The admin panel's Server control page shows more.", "Đã dừng, nhưng HNMO chưa xác nhận được mọi thứ đã lưu. Trang Điều khiển máy chủ của trang quản trị cho biết thêm."),
+            "seasonswitchedoffbyhub" => this.T("Switched off for now by HNMO.", "Hiện đang được HNMO tắt."),
+            "arenadependencyturnedoff" => this.T("Arena is off, because a season it needs is switched off for now.", "Đấu trường (Arena) đang tắt vì một season nó cần hiện đang bị tắt."),
             "arena-requires-running-realms" => this.T("Arena needs one other running season.", "Đấu trường (Arena) cần ít nhất một season khác đang chạy."),
             _ => downReason,
         };

@@ -169,6 +169,27 @@ public class RealmReadinessTests
         var down = GameLauncher.NextStepText([new("Classic", [44706], false)]);
         Assert.That(down.En, Does.Contain("Not started: Classic").And.Not.Contain("keeps trying"));
         Assert.That(down.Vi, Does.Contain("Chưa khởi động: Classic").And.Not.Contain("tiếp tục thử"));
+        var slow = GameLauncher.NextStepText([new("Season 9", [], true)]);
+        Assert.That(slow.En, Does.Contain("Still opening: Season 9").And.Not.Contain("port").And.Not.Contain("Not started"));
+        Assert.That(slow.Vi, Does.Contain("Đang mở tiếp: Season 9").And.Not.Contain("cổng").And.Not.Contain("Chưa khởi động"));
+    }
+
+    /// <summary>A season is only missing when it should run: not when it is off, stopped by the host or switched off.</summary>
+    [TestCase("grandfather-probe-failed", true)]
+    [TestCase("port-in-use", true)]
+    [TestCase("failed", true)]
+    [TestCase(null, true)]
+    [TestCase("stopped", false)]
+    [TestCase("stop-failed", false)]
+    [TestCase("hub-link-required", false)]
+    [TestCase(HNMO.Integrity.SeasonSwitchEvaluator.SwitchedOffReasonKey, false)]
+    [TestCase(HNMO.Integrity.SeasonSwitchEvaluator.ArenaDependencyReasonKey, false)]
+    public void OnlyASeasonWhichShouldRunIsMissing(string? downReason, bool missing)
+    {
+        Assert.That(GameLauncher.HasNotStarted(enabled: true, restarting: false, running: false, downReason), Is.EqualTo(missing));
+        Assert.That(GameLauncher.HasNotStarted(enabled: false, restarting: false, running: false, downReason), Is.False);
+        Assert.That(GameLauncher.HasNotStarted(enabled: true, restarting: true, running: false, downReason), Is.False);
+        Assert.That(GameLauncher.HasNotStarted(enabled: true, restarting: false, running: true, downReason), Is.False);
     }
 
     [Test]

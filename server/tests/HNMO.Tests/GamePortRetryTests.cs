@@ -211,6 +211,48 @@ public class GamePortRetryTests
         int[] ClosedPorts() => EndpointRegistry.Snapshot().Where(e => e.PrimaryPort == takenPort || e.PrimaryPort == freePort).Where(e => e.PrimaryError is not null).Select(e => e.PrimaryPort).ToArray();
     }
 
+    /// <summary>The admin panel offers "Stop" for a server which goes on trying to open its port.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AServerWhichWaitsForItsPortSaysSoAsync()
+    {
+        DefaultTcpGameServerListener.BindRetries = 1;
+        await using var server = TestGameServers.Create(TestGameServers.CreateStartableConfiguration());
+        server.StartAgainDelay = TimeSpan.FromMinutes(1);
+        server.AddListener(this._listener);
+        var seen = new List<bool>();
+        ((IManageableServer)server).PropertyChanged += (_, _) => seen.Add(((IManageableServer)server).WaitsForPort);
+
+        await server.StartAsync().ConfigureAwait(false);
+        Assert.That((server.ServerState, ((IManageableServer)server).WaitsForPort), Is.EqualTo((ServerState.Stopped, true)));
+        Assert.That(seen.LastOrDefault(), Is.True, "the panel hears of it");
+
+        await server.ShutdownAsync().ConfigureAwait(false);
+        Assert.That(((IManageableServer)server).WaitsForPort, Is.False);
+        Assert.That(seen.Last(), Is.False);
+    }
+
+    /// <summary>One listener fails for another reason: the one whose port is taken is still tried again.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnotherFaultOfTheFirstListenerDoesNotEndTheTryingAsync()
+    {
+        DefaultTcpGameServerListener.BindRetries = 1;
+        var broken = new Mock<IGameServerListener>();
+        broken.Setup(l => l.StartAsync()).Returns(() => ValueTask.FromException(new InvalidOperationException("broken")));
+        await using var server = TestGameServers.Create(TestGameServers.CreateStartableConfiguration());
+        server.StartAgainDelay = TimeSpan.FromMilliseconds(50);
+        server.AddListener(broken.Object);
+        server.AddListener(this._listener);
+
+        await server.StartAsync().ConfigureAwait(false);
+        Assert.That(server.ServerState, Is.Not.EqualTo(ServerState.Started));
+        this._blocker.Stop();
+        Assert.That(() => server.ServerState, Is.EqualTo(ServerState.Started).After(5000, 20));
+        Assert.That(this._listener.IsListening(), Is.True);
+        await server.ShutdownAsync().ConfigureAwait(false);
+    }
+
     /// <summary>A stop which comes in the last moment before a planned start wins.</summary>
     [Test]
     public void APlannedStartDoesNotBeginAfterAStop()

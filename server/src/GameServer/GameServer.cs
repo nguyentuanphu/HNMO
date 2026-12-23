@@ -138,6 +138,9 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         }
     }
 
+    /// <inheritdoc />
+    public bool WaitsForPort => this._laterStart.IsPlanned;
+
     /// <summary>Gets or sets after how long a start is tried again whose port was still taken.</summary>
     internal TimeSpan StartAgainDelay { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -276,7 +279,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
             }
 
             this.ServerState = ServerState.Stopped;
-            if (LaterStart.IsPortTaken(e))
+            if (taken.Count > 0)
             {
                 // Their ports stay reported as closed until the next try, without a gap.
                 this._logger.LogInformation("The server goes on trying to open its port. Another program uses it; players can't enter this server until it is free.");
@@ -286,6 +289,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
                 }
 
                 this._laterStart.Schedule(this.StartAgainDelay, () => this.StartAgainAsync(stopped), stopped);
+                this.OnPropertyChanged(nameof(this.WaitsForPort));
             }
         }
     }
@@ -745,6 +749,11 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
                 await Task.Delay(this.StartAgainDelay, stopped).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (stopped.IsCancellationRequested)
             {
                 return;
             }

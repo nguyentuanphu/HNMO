@@ -850,6 +850,9 @@ public sealed class SeasonAdmissionIntegrationTests
             _ = await launcher.StartGameOutcomeAsync().ConfigureAwait(false);
             Assert.That(launcher.DownReason, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
 
+            // It is on and should run: it is named at the end of a start, and in the host window.
+            Assert.That((await launcher.FindClosedSeasonsAsync(CancellationToken.None).ConfigureAwait(false)).Select(c => c.Name), Does.Contain("Season 6.3"));
+
             // RestartGameCoreAsync (returns serverProgramMissing right after ApplyUnpermittedBootDownReasons):
             var restartOutcome = await launcher.RestartGameOutcomeAsync().ConfigureAwait(false);
             Assert.That(restartOutcome.State, Is.EqualTo(RealmOperationState.Failed));

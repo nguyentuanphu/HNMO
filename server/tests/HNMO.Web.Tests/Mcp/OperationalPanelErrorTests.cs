@@ -32,8 +32,11 @@ public sealed class OperationalPanelErrorTests
     /// <summary>Audit failures in start, stop and confirmed delete handlers show a toast without losing the circuit.</summary>
     [TestCase(ServerState.Stopped, "btn-success")]
     [TestCase(ServerState.Started, "btn-warning")]
+    [TestCase(ServerState.Starting, "btn-warning")]
+    [TestCase(ServerState.Stopped, "btn-warning", true)]
+    [TestCase(ServerState.Stopped, "btn-success", true)]
     [TestCase(ServerState.Stopped, "btn-danger")]
-    public async Task ServerControlsContainAuditFailuresAsync(ServerState state, string buttonClass)
+    public async Task ServerControlsContainAuditFailuresAsync(ServerState state, string buttonClass, bool waitsForPort = false)
     {
         using var context = new BunitContext();
         context.AddAdministratorAuthorization();
@@ -41,6 +44,7 @@ public sealed class OperationalPanelErrorTests
         server.SetupGet(s => s.Id).Returns(4);
         server.SetupGet(s => s.Type).Returns(ServerType.GameServer);
         server.SetupGet(s => s.ServerState).Returns(state);
+        server.SetupGet(s => s.WaitsForPort).Returns(waitsForPort);
         var provider = new Mock<IServerProvider>();
         provider.SetupGet(p => p.Servers).Returns(new List<IManageableServer> { server.Object });
         var toast = new Mock<IToastService>();
