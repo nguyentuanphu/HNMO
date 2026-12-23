@@ -559,6 +559,41 @@ internal class DuelTests
         Assert.That(this[going].Position, Is.EqualTo(new Point(30, 30)));
     }
 
+    /// <summary>If the duel ends when somebody has just begun to go to it, the player stays where it is, and can go on.</summary>
+    [Test]
+    public async Task EndsWhenTheWayBeginsAsync()
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        this[2].PlayerState.StateChanged += (_, e) =>
+        {
+            for (var i = 0; i < 400 && e.Current == PlayerState.ChangingMap && this[2].DuelRoom is not null; i++)
+            {
+                _ = this._actions.HandleStopDuelRequestAsync(this[1]).AsTask();
+                this._world.Clock.Advance(1000);
+                Thread.Sleep(5);
+            }
+        };
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(this[2].DuelRoom, Is.Null);
+        Assert.That((this[2].CurrentMap, this[2].PlayerState.CurrentState), Is.EqualTo((this._world.FirstMap, PlayerState.EnteredWorld)));
+    }
+
+    /// <summary>The next character of a player doesn't come from the area any more.</summary>
+    [Test]
+    public async Task NextCharacterAsync()
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        await this[0].RemoveFromGameAsync().ConfigureAwait(false);
+        var next = this._world.Character();
+        next.CurrentMap = this._world.SecondMap.Definition;
+        await this[0].PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        Assert.That(await this[0].EnterWorldAsync(next).ConfigureAwait(false), Is.True);
+        await this[0].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(this[0].CurrentMap, Is.EqualTo(this._world.SecondMap));
+        await this[0].RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That(next.CurrentMap, Is.EqualTo(this._world.SecondMap.Definition));
+    }
+
     /// <summary>Somebody asks a player for a trade or for a party just before everybody is sent away. The player still leaves the area.</summary>
     /// <param name="question">The question.</param>
     /// <param name="isSpectator">Whether somebody is asked who only watches.</param>
