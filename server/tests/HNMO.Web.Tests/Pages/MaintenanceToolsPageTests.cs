@@ -117,16 +117,16 @@ public sealed class MaintenanceToolsPageTests
         Assert.That(cut.Markup, Contains.Substring("href=\"server-control\""));
 
         cut.Find("#mt-inactive-preview").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#mt-inactive-table").TextContent, Contains.Substring("staleuser")), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-inactive-table").Any(table => table.TextContent.Contains("staleuser", StringComparison.Ordinal)), LoadTimeout);
         cut.Find("#mt-inactive-apply").Click();
         cut.Find("#mt-confirm-yes").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#mt-inactive-none"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-inactive-none").Count == 1, LoadTimeout);
 
         cut.Find("#mt-exp-preview").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.Find("#mt-exp-table").TextContent, Contains.Substring("HeroOne")), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-exp-table").Any(table => table.TextContent.Contains("HeroOne", StringComparison.Ordinal)), LoadTimeout);
         cut.Find("#mt-exp-apply").Click();
         cut.Find("#mt-confirm-yes").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#mt-exp-none"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-exp-none").Count == 1, LoadTimeout);
 
         var (entries, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(entries, Has.Count.EqualTo(2));
@@ -161,7 +161,7 @@ public sealed class MaintenanceToolsPageTests
 
         cut.Find("#mt-exp-apply").Click();
         cut.Find("#mt-exp-preview").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#mt-confirm"), Is.Empty, "a new preview takes the question back"), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-confirm").Count == 0, LoadTimeout); // A new preview takes the question back.
     }
 
     /// <summary>The list shows each copy; one copy or all marked ones are removed after a yes.</summary>
@@ -171,7 +171,7 @@ public sealed class MaintenanceToolsPageTests
     {
         var cut = this._context.Render<MaintenanceTools>();
         cut.Find("#mt-dupe-preview").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#mt-dupe-table tbody tr"), Has.Count.EqualTo(2)), LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#mt-dupe-table tbody tr").Count == 2, LoadTimeout);
         Assert.That(cut.Find("#mt-dupe-table").TextContent, Contains.Substring("Bag of HeroOne").And.Contains("Stays").And.Contains("Copy"));
         if (all)
         {
