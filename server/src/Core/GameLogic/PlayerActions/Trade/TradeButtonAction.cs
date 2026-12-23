@@ -133,6 +133,7 @@ public class TradeButtonAction : BaseTradeAction
         }
 
         var (toFirst, toSecond) = (secondOffer.Items, firstOffer.Items);
+        var prices = toFirst.Concat(toSecond).Select(x => (Item: x, Price: ShopPrice.Of(x))).ToList();
         var (firstGot, secondGot) = (0, 0);
         var isKept = false;
         try
@@ -154,18 +155,15 @@ public class TradeButtonAction : BaseTradeAction
             }
 
             secondGot = firstMoney;
+
+            // It was the price in the store of the other one.
+            prices.ForEach(x => ShopPrice.Set(x.Item, null));
             var saved = await PersistenceTurns.SaveAsync(first, second, toFirst, toSecond).ConfigureAwait(false);
             isKept = saved != TradeSaveResult.NotSaved;
             if (saved == TradeSaveResult.Saved)
             {
                 first.ForgetOffer();
                 second.ForgetOffer();
-                foreach (var item in toFirst.Concat(toSecond))
-                {
-                    // It was the price in the store of the other one.
-                    ShopPrice.Set(item, null);
-                }
-
                 return Outcome.Success;
             }
 
@@ -176,6 +174,7 @@ public class TradeButtonAction : BaseTradeAction
             if (!isKept)
             {
                 // What each one had before comes back at the end of the trade.
+                prices.ForEach(x => ShopPrice.Set(x.Item, x.Price));
                 first.TryRemoveMoney(firstGot);
                 second.TryRemoveMoney(secondGot);
                 await RemoveAsync(firstBag, toFirst).ConfigureAwait(false);
