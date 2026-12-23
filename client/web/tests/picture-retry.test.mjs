@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { retryQuickFailures } from '../public/js/ui/pictureRetry.js';
+import { completeLater, retryQuickFailures } from '../public/js/ui/pictureRetry.js';
 import { syncImages } from '../public/js/ui/fieldEventDocs.js';
 import { pictureOf } from '../public/js/ui/miniMap.js';
 import { syncTouchSkillIcon } from '../public/js/ui/mobileHud.js';
@@ -239,4 +239,30 @@ test('a mini map picture that failed is asked for again the next time, a missing
   const before = page.asked.length;
   assert.equal(await ask('/data/map2.tga'), null);
   assert.equal(page.asked.length, before);
+});
+
+test('an open window is prepared again until all its pictures are there', async () => {
+  const c = clock();
+  const answers = [{ complete: false, css: 'a' }, new Error('no connection'), { complete: true, css: 'b' }];
+  const shown = [];
+  await completeLater(async () => { const next = answers.shift(); if (next instanceof Error) throw next; return next; },
+    () => true, (result) => shown.push(result.css), c);
+  assert.deepEqual(shown, ['a', 'b']);
+  assert.deepEqual(c.waited, [3000, 6000, 12000]);
+});
+
+test('a closed window is not prepared again', async () => {
+  let asked = 0;
+  await completeLater(async () => { asked++; return { complete: false }; }, () => false, () => assert.fail('shown'), clock());
+  assert.equal(asked, 0);
+
+  let open = true;
+  await completeLater(async () => { open = false; return { complete: true }; }, () => open, () => assert.fail('shown'), clock());
+});
+
+test('the wait between two attempts stays within its limit', async () => {
+  const c = clock();
+  let left = 7;
+  await completeLater(async () => ({ complete: --left === 0 }), () => true, () => undefined, c);
+  assert.equal(Math.max(...c.waited), 60_000);
 });

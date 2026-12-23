@@ -9,7 +9,7 @@ import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { remToDocumentRem } from './rcssUnits.js';
-import { createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
+import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
 const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
@@ -885,7 +885,7 @@ export async function openDocument(
   model: RmlModel,
   { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false }: OpenDocumentOptions = {},
 ): Promise<RmlDocument> {
-  const { xml, css } = await prepareDocument(name, true);
+  const { xml, css, complete } = await prepareDocument(name, true);
   ensureBodyClassObserver();
 
   const host = document.createElement('div');
@@ -957,6 +957,8 @@ export async function openDocument(
   model.__update = update;
   update();
   parent.append(host);
+  // The bottom bar is never closed, so a window that is open gets its missing pictures as well.
+  if (!complete) void completeLater(() => prepareDocument(name), () => host.isConnected, (prepared) => { style.textContent = prepared.css; });
   const tracksOverlay = !passive && !PASSIVE_DOCUMENTS.has(name);
   if (!tracksOverlay) host.dataset.passive = 'true';
   if (tracksOverlay) {

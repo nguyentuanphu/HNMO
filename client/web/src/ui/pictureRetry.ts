@@ -87,3 +87,30 @@ export function createFailureWaits(firstMs = 2000, longestMs = 60_000, now: () =
     mustWait: (url) => now() < (failures.get(url)?.until ?? 0),
   };
 }
+
+/**
+ * Prepares something again whose pictures were missing, after a wait that doubles each time, until it is complete or no
+ * longer wanted (e.g. its window was closed). Every result is handed over, as it may have more pictures than the last.
+ */
+export async function completeLater<T extends { complete: boolean }>(
+  prepare: () => Promise<T>,
+  wanted: () => boolean,
+  apply: (result: T) => void,
+  options: { firstMs?: number; longestMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<void> {
+  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const longestMs = options.longestMs ?? 60_000;
+  for (let waitMs = options.firstMs ?? 3000; ; waitMs = Math.min(waitMs * 2, longestMs)) {
+    await sleep(waitMs);
+    if (!wanted()) return;
+    let result: T;
+    try {
+      result = await prepare();
+    } catch {
+      continue; // e.g. still no connection
+    }
+    if (!wanted()) return;
+    apply(result);
+    if (result.complete) return;
+  }
+}
