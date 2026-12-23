@@ -6,7 +6,9 @@
 /// Takes away what a finished update leaves in save/updates (about 2.6 GB). The installer can't do it: it is the program of
 /// the old version, and it runs from there. So the version which runs cleans, also what an earlier version left:
 /// <list type="bullet">
-/// <item>the downloaded files (&lt;version&gt;/files) and the installer (runner) as soon as no update is unsettled;</item>
+/// <item>the downloaded files (&lt;version&gt;/files) as soon as no update is unsettled;</item>
+/// <item>the installer (runner) <see cref="KeepInstaller"/> after the update, while the new version answers: the installer of
+/// 1.0.5 and older leaves neither a lock nor a marker while it waits for the new version, and may still go back;</item>
 /// <item>the version from before (&lt;version&gt;/backup) <see cref="KeepOldVersion"/> after the update, while the new version
 /// answers. HNMO itself never goes back after an update is confirmed; until then a host can still do it by hand.</item>
 /// </list>
@@ -17,6 +19,9 @@ internal static class UpdateLeftovers
 {
     /// <summary>How long the version from before a confirmed update stays.</summary>
     internal static readonly TimeSpan KeepOldVersion = TimeSpan.FromDays(7);
+
+    /// <summary>How long the installer of the last update stays (it waits up to 10 minutes for the new version).</summary>
+    internal static readonly TimeSpan KeepInstaller = TimeSpan.FromHours(1);
 
     private const string FilesFolderName = "files";
     private const string BackupFolderName = "backup";
@@ -66,7 +71,16 @@ internal static class UpdateLeftovers
                 await Task.Delay(wait ?? TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
                 if (!HasUnsettledUpdate(root))
                 {
-                    Clean(root, await runsWell().ConfigureAwait(false), DateTime.UtcNow);
+                    try
+                    {
+                        Clean(root, await runsWell().ConfigureAwait(false), DateTime.UtcNow);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // nothing here is urgent: the next look tries again
+                        UpdateApplier.AppendUpdateLog(Path.Combine(root, "save"), $"The leftovers of finished updates couldn't be taken away now: {ex.Message}");
+                    }
+
                     await Task.Delay(wait ?? TimeSpan.FromHours(1), cancellationToken).ConfigureAwait(false);
                 }
             }
@@ -117,9 +131,11 @@ internal static class UpdateLeftovers
                 SetAside(backup, superseded || (runsWell && nowUtc - InstalledUtc(folder) >= KeepOldVersion));
             }
 
+            var lastUpdate = Path.Combine(updates, installed);
+            var installerDone = runsWell && (!Directory.Exists(lastUpdate) || nowUtc - InstalledUtc(lastUpdate) >= KeepInstaller);
             lock (InstallerGate)
             {
-                SetAside(Path.Combine(updates, UpdateApplier.RunnerFolderName), !_installerStarted && !UpdateApplier.IsRunnerInUse(root));
+                SetAside(Path.Combine(updates, UpdateApplier.RunnerFolderName), installerDone && !_installerStarted && !UpdateApplier.IsRunnerInUse(root));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -42,13 +42,17 @@ public class UpdateLeftoversTests
         Assert.That(cleaned.Bytes, Is.GreaterThan(0));
         Assert.That(this.Has("1.0.7", "files"), Is.False);
         Assert.That(this.Has("1.0.8", "files"), Is.False);
-        Assert.That(this.Has("runner"), Is.False);
+        Assert.That(this.Has("runner"), Is.True, "an old version's installer may still wait for this one, and it holds no lock");
         Assert.That(this.Has("1.0.8", "backup", "server", "app.dll"), Is.True, "the version from before stays for a week");
         Assert.That(this.Has("1.0.8", "plan.json") && this.Has("host-update.json") && this.Has("last.json"), Is.True);
         Assert.That(File.Exists(backups), Is.True);
         Assert.That(File.ReadAllText(Path.Combine(this._root, "save", "logs", "update.log")), Does.Contain("MB"));
 
         Assert.That(UpdateLeftovers.Clean(this._root, runsWell: true, Now), Is.EqualTo((0, 0L)), "nothing left to do");
+        UpdateLeftovers.Clean(this._root, runsWell: false, Now.AddHours(1));
+        Assert.That(this.Has("runner"), Is.True, "a version which doesn't answer may still be replaced by the one before");
+        UpdateLeftovers.Clean(this._root, runsWell: true, Now.AddHours(1));
+        Assert.That(this.Has("runner"), Is.False);
         UpdateLeftovers.Clean(this._root, runsWell: true, Now.AddDays(6));
         Assert.That(this.Has("1.0.8", "backup"), Is.True);
         UpdateLeftovers.Clean(this._root, runsWell: false, Now.AddDays(8));
@@ -169,7 +173,7 @@ public class UpdateLeftoversTests
     [Test]
     public async Task TheRunningVersionCleansOnceItsInstallerEndedAsync()
     {
-        this.MakeUpdate("1.0.8", DateTime.UtcNow);
+        this.MakeUpdate("1.0.8", DateTime.UtcNow.AddHours(-2));
         this.MakeRunner();
         var installer = UpdateApplier.HoldRunnerLock(Path.Combine(this._updates, "runner"))!;
         using var stop = new CancellationTokenSource();
@@ -187,6 +191,25 @@ public class UpdateLeftoversTests
         await loop;
         Assert.That(this.Has("1.0.8", "files") || this.Has("runner"), Is.False);
         Assert.That(this.Has("1.0.8", "backup"), Is.True);
+    }
+
+    [Test]
+    public async Task AFaultInOneLookDoesNotEndTheCleaningAsync()
+    {
+        this.MakeUpdate("1.0.8", DateTime.UtcNow.AddHours(-2));
+        using var stop = new CancellationTokenSource();
+        var looks = 0;
+        var loop = UpdateLeftovers.KeepCleanAsync(this._root, () => ++looks == 1 ? throw new InvalidOperationException("the look failed") : Task.FromResult(true), stop.Token, TimeSpan.FromMilliseconds(50));
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (this.Has("1.0.8", "files") && DateTime.UtcNow < until && !loop.IsFaulted)
+        {
+            await Task.Delay(50);
+        }
+
+        await stop.CancelAsync();
+        Assert.That(this.Has("1.0.8", "files"), Is.False);
+        await loop;
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "save", "logs", "update.log")), Does.Contain("the look failed"));
     }
 
     private void SetInstalledVersion(string version) => File.WriteAllText(Path.Combine(this._root, "version.json"), JsonSerializer.Serialize(new { version }));
