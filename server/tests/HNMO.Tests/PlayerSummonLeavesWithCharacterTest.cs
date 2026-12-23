@@ -90,7 +90,9 @@ public class PlayerSummonLeavesWithCharacterTest
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var movement = new PlayerSummon(player);
-        await movement.CreateAsync(CreateMonsterDefinition()).ConfigureAwait(false);
+        var definition = CreateMonsterDefinition();
+        definition.MoveDelay = TimeSpan.FromMinutes(1); // otherwise the walk may be over before we look at it
+        await movement.CreateAsync(definition).ConfigureAwait(false);
         var summon = movement.Current!.Value.Monster;
         var start = summon.Position;
         var next = new Point((byte)(start.X + 1), start.Y);
