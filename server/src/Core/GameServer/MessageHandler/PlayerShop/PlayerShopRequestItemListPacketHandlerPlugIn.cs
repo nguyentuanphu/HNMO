@@ -1,0 +1,48 @@
+// <copyright file="PlayerShopRequestItemListPacketHandlerPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameServer.MessageHandler.PlayerShop;
+
+using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.PlayerStore;
+using HNMO.GameLogic.Properties;
+using HNMO.Network.Packets.ClientToServer;
+
+/// <summary>Shows what another player sells.</summary>
+[PlugIn]
+[Guid("5A87AD36-1778-4CA4-AE08-B7BC12135C1B")]
+[BelongsToGroup(StoreHandlerGroupPlugIn.GroupKey)]
+public class PlayerShopRequestItemListPacketHandlerPlugIn : PlayerPacketHandler, ISubPacketHandlerPlugIn
+{
+    private readonly StoreItemListRequestAction _action = new();
+
+    /// <inheritdoc />
+    public override byte Key => PlayerShopItemListRequest.SubCode;
+
+    /// <inheritdoc />
+    public override bool IsEncryptionExpected => true;
+
+    /// <inheritdoc />
+    protected override int MinimumLength => PlayerShopItemListRequest.Length;
+
+    /// <inheritdoc />
+    protected override async ValueTask HandleAsync(Player player, Memory<byte> packet)
+    {
+        PlayerShopItemListRequest message = packet;
+        if (player.CurrentMap?.GetObject(message.PlayerId) is not Player seller)
+        {
+            await player.ShowBlueMessageAsync(PlayerMessage.OpenStorePlayerNotFound).ConfigureAwait(false);
+        }
+        else if (seller.SelectedCharacter?.Name != message.PlayerName)
+        {
+            await player.ShowBlueMessageAsync(PlayerMessage.PlayerNamesDontMatch).ConfigureAwait(false);
+        }
+        else
+        {
+            await this._action.RequestStoreItemListAsync(player, seller).ConfigureAwait(false);
+        }
+    }
+}

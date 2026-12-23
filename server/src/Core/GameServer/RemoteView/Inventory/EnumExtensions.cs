@@ -26,6 +26,19 @@ public static class EnumExtensions
         _ => throw new ArgumentOutOfRangeException(nameof(storage), storage, null),
     };
 
+    /// <summary>Gets the storage of the server.</summary>
+    /// <param name="storage">The storage of the client.</param>
+    /// <returns>The storage; <c>null</c> if there is no such one. All windows in which items are combined are the same one.</returns>
+    public static Storages? Convert(this ItemStorageKind storage) => storage switch
+    {
+        ItemStorageKind.Inventory => Storages.Inventory,
+        ItemStorageKind.PlayerShop => Storages.PersonalStore,
+        ItemStorageKind.Vault => Storages.Vault,
+        ItemStorageKind.Trade => Storages.Trade,
+        ItemStorageKind.ChaosMachine or (>= ItemStorageKind.PetTrainer and <= ItemStorageKind.LuckyItemRefinery) => Storages.ChaosMachine,
+        _ => null,
+    };
+
     /// <summary>Gets the reason of the client why an item stays on the ground.</summary>
     /// <param name="reason">The reason of the server.</param>
     /// <returns>The reason.</returns>

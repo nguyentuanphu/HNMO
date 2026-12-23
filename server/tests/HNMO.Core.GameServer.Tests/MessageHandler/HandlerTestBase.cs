@@ -10,7 +10,7 @@ using HNMO.GameServer.RemoteView;
 using HNMO.GameServer.Tests.RemoteView;
 
 /// <summary>Base class for the tests of the packet handlers: the client sends packets, and all handlers are there.</summary>
-internal abstract class HandlerTestBase : ViewTestBase
+internal abstract class HandlerTestBase : ItemViewTestBase
 {
     /// <summary>Gets the errors and warnings.</summary>
     protected List<Exception?> Problems => this.World.Logger.Errors;
@@ -44,6 +44,32 @@ internal abstract class HandlerTestBase : ViewTestBase
         await this.Connection.ReceiveAsync(packet).ConfigureAwait(false);
         await this.WaitAsync().ConfigureAwait(false);
         return this.Connection.TakePackets();
+    }
+
+    /// <summary>Sends a packet as the client more often than it's allowed.</summary>
+    /// <param name="digits">The packet as hexadecimal digits, without its length.</param>
+    /// <param name="burst">How often it's allowed at once.</param>
+    /// <returns>What the client gets for the last one, which isn't handled.</returns>
+    protected async Task<List<byte[]>> SendTooOftenAsync(string digits, int burst)
+    {
+        var bytes = Hex(digits);
+        byte[] packet = [bytes[0], (byte)(bytes.Length + 1), .. bytes[1..]];
+        await SendTimesAsync(burst).ConfigureAwait(false);
+        await this.WaitAsync().ConfigureAwait(false);
+
+        // Some time has passed, so a few are allowed again.
+        await SendTimesAsync(burst).ConfigureAwait(false);
+        this.Connection.TakePackets();
+        await SendTimesAsync(1).ConfigureAwait(false);
+        return this.Connection.TakePackets();
+
+        async Task SendTimesAsync(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                await this.Connection.ReceiveAsync((byte[])packet.Clone()).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>Checks that there was one problem, and forgets it.</summary>

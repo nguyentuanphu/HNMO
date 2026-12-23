@@ -4,15 +4,11 @@
 
 namespace HNMO.GameServer.MessageHandler.Character;
 
-using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Character;
-using HNMO.GameLogic.Properties;
-using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
-using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Shows a player its characters.</summary>
@@ -42,9 +38,9 @@ public class CharacterListRequestPacketHandlerPlugIn : PlayerPacketHandler, ISub
         }
         else
         {
-            var isVietnamese = (PlayerMessage.Culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName == "vi";
-            var text = isVietnamese ? "Bạn mở danh sách nhân vật quá nhanh. Hãy chờ một chút." : "You open the list of characters too often. Please wait a moment.";
-            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(
+                "You open the list of characters too often. Please wait a moment.",
+                "Bạn mở danh sách nhân vật quá nhanh. Hãy chờ một chút.").ConfigureAwait(false);
         }
     }
 }

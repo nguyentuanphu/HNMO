@@ -10,8 +10,6 @@ using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Properties;
-using HNMO.GameLogic.Views;
-using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Lets a player warp to a place of the list.</summary>
@@ -37,8 +35,7 @@ public class WarpHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
         }
         else
         {
-            var text = string.Format(CultureInfo.InvariantCulture, PlayerMessage.UnknownWarpIndex, index);
-            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(string.Format(CultureInfo.InvariantCulture, PlayerMessage.UnknownWarpIndex, index)).ConfigureAwait(false);
         }
     }
 }

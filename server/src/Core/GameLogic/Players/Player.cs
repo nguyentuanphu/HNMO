@@ -565,6 +565,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns>The other player, or <c>null</c>.</returns>
     public Player? GetDuelOpponent() => this._duelRoom is { State: DuelState.DuelStarted } room ? room.GetOpponent(this) : null;
 
+    /// <summary>Gets a player who sees this one at this moment.</summary>
+    /// <param name="objectId">The number of the player.</param>
+    /// <returns>The player, or <c>null</c>.</returns>
+    public async ValueTask<Player?> GetObservingPlayerWithIdAsync(ushort objectId)
+        => (await this.GetObserversAsync().ConfigureAwait(false)).OfType<Player>().FirstOrDefault(x => x.Id == objectId);
+
     /// <inheritdoc />
     public ValueTask WalkToAsync(Point target, ReadOnlyMemory<WalkingStep> steps) => this._movement.WalkToAsync(target, steps);
 
