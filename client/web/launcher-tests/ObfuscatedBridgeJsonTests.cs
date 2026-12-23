@@ -97,10 +97,12 @@ public sealed class ObfuscatedBridgeJsonTests
                 $"BridgeJsonContext is missing [JsonSerializable(typeof({type.FullName}))].");
         }
 
-        var sw = new HostWindowRealmSwitch("s6", true, true, null, null, null);
+        var sw = new HostWindowRealmSwitch("s6", true, true, null, null, null, ["s9", "arena"]);
         var json = JsonSerializer.Serialize(sw, BridgeJsonContext.Default.HostWindowRealmSwitch);
         var roundTripped = JsonSerializer.Deserialize(json, BridgeJsonContext.Default.HostWindowRealmSwitch);
-        Assert.That(roundTripped, Is.EqualTo(sw));
+        Assert.That(json, Does.Contain("\"restarts\":[\"s9\",\"arena\"]"));
+        Assert.That(roundTripped! with { Restarts = sw.Restarts }, Is.EqualTo(sw));
+        Assert.That(roundTripped.Restarts, Is.EqualTo(sw.Restarts));
 
         var toggle = JsonSerializer.Deserialize("{\"enabled\":true}", BridgeJsonContext.Default.HostWindowToggleDto);
         Assert.That(toggle?.Enabled, Is.True);
