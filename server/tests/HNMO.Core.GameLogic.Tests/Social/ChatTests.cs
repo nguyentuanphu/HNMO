@@ -220,6 +220,19 @@ internal class ChatTests
         Assert.That(rules.Log, Is.EqualTo(new[] { "refused A /master /master 1", "use A /master /master 2", "use A /master /master 3" }));
     }
 
+    /// <summary>Only the refusal of a command for game masters is noted, but not that of one which asks for less.</summary>
+    [Test]
+    public async Task RefusedCommandAsync()
+    {
+        var rules = new TestChatRules();
+        this._world.ChatRules = rules;
+        this._world.PlugInManager.RegisterPlugIn<IChatCommandPlugIn, HelperCommand>();
+        await this.WriteAsync("/helper").ConfigureAwait(false);
+        this.AssertLogs();
+        Assert.That((this._world.Logger.Errors.Count, rules.Log.Count), Is.EqualTo((1, 0)));
+        this._world.Logger.Errors.Clear();
+    }
+
     /// <summary>In the Arena, and during a trade, only the commands of game masters work.</summary>
     [Test]
     public async Task NoCommandAsync()
@@ -310,6 +323,17 @@ internal class ChatTests
 
         public ValueTask HandleCommandAsync(Player player, string command)
             => player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(command, MessageType.BlueNormal));
+    }
+
+    [PlugIn]
+    [Guid("5D7E41E5-6E0B-4B8E-9D58-3A0C7C6B0D14")]
+    private sealed class HelperCommand : IChatCommandPlugIn
+    {
+        public string Key => "/helper";
+
+        public CharacterStatus MinCharacterStatusRequirement => (CharacterStatus)2;
+
+        public ValueTask HandleCommandAsync(Player player, string command) => throw new InvalidOperationException("Nobody may use it.");
     }
 
     [PlugIn]

@@ -16,6 +16,8 @@ internal class FailingProvider : DispatchProxy
 
     public bool IsFailing { get; set; }
 
+    public bool IsRefusingLetters { get; set; }
+
     public Action? Saving { get; set; }
 
     public List<string> Log { get; } = [];
@@ -30,6 +32,11 @@ internal class FailingProvider : DispatchProxy
             {
                 return new ValueTask<bool>(false);
             }
+        }
+
+        if (this.Root.IsRefusingLetters && targetMethod.Name == nameof(IPlayerContext.CanSaveLetterAsync))
+        {
+            return new ValueTask<bool>(false);
         }
 
         var result = targetMethod.Invoke(this.Inner, args);

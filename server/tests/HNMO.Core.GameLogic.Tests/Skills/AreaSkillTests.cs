@@ -259,10 +259,22 @@ internal sealed class AreaSkillTests : SkillUseTestBase
         var target = await this.SpawnAsync(107, 100, 1000000).ConfigureAwait(false);
         var rotation = FrustumBasedTargetFilter.GetRotation(new(100, 100), target.Position);
         var filter = new FrustumBasedTargetFilter(2, 4, 8, 3);
-        var lanes = Enumerable.Range(0, 3 + extra).Count(x => filter.IsTargetWithinBounds(new(100, 100), target.Position, rotation, x, extra));
+        var lanes = CountLanes(target.Position, extra);
+
+        // The additional projectiles make each lane narrower.
+        for (byte y = 90; extra > 0 && lanes == CountLanes(target.Position, 0) && y < 110; y++)
+        {
+            await target.MoveAsync(new(107, y)).ConfigureAwait(false);
+            lanes = CountLanes(target.Position, extra);
+        }
+
+        Assert.That(extra == 0 || lanes != CountLanes(target.Position, 0), Is.True);
         Assert.That(lanes, Is.InRange(1, 2 + extra));
         await Action.AttackAsync(this.Player, isNamed ? target.Id : (ushort)0, 9, new(107, 100), rotation).ConfigureAwait(false);
         Assert.That(Hits(target), Is.EqualTo(isNamed ? 3 + extra : lanes));
+
+        int CountLanes(Point place, int additional)
+            => Enumerable.Range(0, 3 + additional).Count(x => filter.IsTargetWithinBounds(new(100, 100), place, rotation, x, additional));
     }
 
     /// <summary>An area skill can be the last step of a combo, and the list of the rage fighter a step before.</summary>
