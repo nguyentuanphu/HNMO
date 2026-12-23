@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests.Operations;
 
+using System.IO;
 using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
@@ -135,7 +136,7 @@ public sealed class MaintenanceToolsPostgresTests(string openSeason)
         var inSix = openSeason == HnmoSeasonInstance.SeasonSix;
         var preview = await operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false);
         Assert.That(preview.Select(i => i.CharacterName), Is.EqualTo(new[] { inSix ? "InSix" : "InOther" }));
-        Assert.That(await operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await operations.FixExperienceIssuesAsync(preview.Select(i => i.CharacterId).ToList(), default).ConfigureAwait(false), Is.EqualTo(1));
 
         const string Experience = "SELECT \"Experience\" FROM data.\"Character\"";
         var other = this.NameOf(inSix ? HnmoSeasonInstance.Classic : openSeason);
@@ -154,17 +155,26 @@ public sealed class MaintenanceToolsPostgresTests(string openSeason)
         await AddAccountAsync(this._open, "copies", null, 2).ConfigureAwait(false);
         const string OfCopies = "\"ItemStorageId\" = (SELECT \"VaultId\" FROM data.\"Account\" WHERE \"LoginName\" = 'copies')";
         await this.ReadNumberAsync(name, $"UPDATE data.\"Item\" SET \"Serial\" = '5e000000-0000-7000-8000-000000000001' WHERE {OfCopies} RETURNING 1").ConfigureAwait(false);
+        if (openSeason != HnmoSeasonInstance.SeasonSix)
+        {
+            // The copies of another season belong to its own panel.
+            await this.ReadNumberAsync(this.NameOf(HnmoSeasonInstance.SeasonSix), "UPDATE data.\"Item\" SET \"Serial\" = '5e000000-0000-7000-8000-000000000002' RETURNING 1").ConfigureAwait(false);
+        }
+
         var items = await this.ReadNumberAsync(name, "SELECT count(*) FROM data.\"Item\"").ConfigureAwait(false);
 
+        // An option must go with its item.
+        await this.ReadNumberAsync(name, $"INSERT INTO data.\"ItemOptionLink\" (\"Id\", \"ItemId\", \"Level\", \"Index\") SELECT gen_random_uuid(), \"Id\", 1, 0 FROM data.\"Item\" WHERE {OfCopies} RETURNING 1").ConfigureAwait(false);
         var stateFile = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"duplicates-{Guid.NewGuid():N}.json");
         var operations = this.CreateOperations();
         var preview = await operations.PreviewDuplicateItemsAsync(stateFile, default).ConfigureAwait(false);
         Assert.That(preview.Select(i => (i.AccountLogin, i.Place, i.IsSuspicious)), Is.EqualTo(new[] { ("copies", "vault", false), ("copies", "vault", true) }));
-        Assert.That(await operations.RemoveDuplicateItemsAsync([preview[1].ItemId], stateFile, default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await operations.RemoveDuplicateItemsAsync([preview[1].ItemId], stateFile, default).ConfigureAwait(false), Has.Property("Removed").EqualTo(1).And.Property("Errors").Empty);
 
         Assert.That(await operations.PreviewDuplicateItemsAsync(stateFile, default).ConfigureAwait(false), Is.Empty);
         Assert.That(await this.ReadNumberAsync(name, $"SELECT count(*) FROM data.\"Item\" WHERE \"Id\" = '{preview[0].ItemId}' AND {OfCopies}").ConfigureAwait(false), Is.EqualTo(1));
         Assert.That(await this.ReadNumberAsync(name, "SELECT count(*) FROM data.\"Item\"").ConfigureAwait(false), Is.EqualTo(items - 1));
+        Assert.That(await this.ReadNumberAsync(name, "SELECT count(*) FROM data.\"ItemOptionLink\"").ConfigureAwait(false), Is.EqualTo(1));
         await this.ReadNumberAsync(name, "DELETE FROM data.\"Account\" WHERE \"LoginName\" = 'copies' RETURNING 1").ConfigureAwait(false);
     }
 

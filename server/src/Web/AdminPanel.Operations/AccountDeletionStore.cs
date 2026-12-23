@@ -64,6 +64,12 @@ public sealed class AccountDeletionStore
         /// this note. Notes of earlier versions don't have it; they also stand for real players.
         /// </summary>
         public bool AllSeasonsChecked { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a ban locked the account, because it wasn't locked when it was marked.
+        /// Lifting that ban unlocks it again.
+        /// </summary>
+        public bool IsLockedByBan { get; set; }
     }
 
     private sealed class DeletionSettings
@@ -177,8 +183,9 @@ public sealed class AccountDeletionStore
     /// <summary>Changes the state which a deleted account gets when it is restored, for example after the host banned it.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="state">The state after a restore.</param>
+    /// <param name="lockedByBan">Whether a ban locks the account, and not the deletion.</param>
     /// <returns><c>true</c> if the account is marked as deleted.</returns>
-    public static bool TryChangePreviousState(string loginName, AccountState state)
+    public static bool TryChangePreviousState(string loginName, AccountState state, bool lockedByBan = false)
     {
         lock (Gate)
         {
@@ -188,6 +195,7 @@ public sealed class AccountDeletionStore
             }
 
             record.PreviousState = state;
+            record.IsLockedByBan = lockedByBan;
             Upsert(record);
             return true;
         }

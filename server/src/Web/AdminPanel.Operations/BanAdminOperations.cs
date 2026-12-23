@@ -150,9 +150,12 @@ public sealed class BanAdminOperations(
                             async () =>
                             {
                                 var bannedState = expiresAtUtc.HasValue ? AccountState.TemporarilyBanned : AccountState.Banned;
-                                if (kind == BanTargetKind.AccountBan && AccountDeletionStore.TryChangePreviousState(account.LoginName, bannedState))
+                                var lockedByDeletion = account.State == AccountState.Banned && AccountDeletionStore.FindByLogin(account.LoginName) is not { IsLockedByBan: true };
+                                if (kind == BanTargetKind.AccountBan
+                                    && AccountDeletionStore.TryChangePreviousState(account.LoginName, bannedState, !lockedByDeletion)
+                                    && lockedByDeletion)
                                 {
-                                    // A deleted account is locked already. Restoring it mustn't lift this ban.
+                                    // The deleted account is locked already. Restoring it mustn't lift this ban.
                                     return;
                                 }
 
@@ -272,11 +275,17 @@ public sealed class BanAdminOperations(
                                         if (note.PreviousState is AccountState.Banned or AccountState.TemporarilyBanned)
                                         {
                                             // It stays deleted, but is free again once the host restores it.
+                                            var lockedByBan = note.IsLockedByBan;
                                             AccountDeletionStore.TryChangePreviousState(account.LoginName, AccountState.Normal);
-                                            return;
+                                            if (!lockedByBan)
+                                            {
+                                                return;
+                                            }
                                         }
-
-                                        throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                                        else
+                                        {
+                                            throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                                        }
                                     }
 
                                     account.State = AccountState.Normal;

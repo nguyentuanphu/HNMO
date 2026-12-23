@@ -158,6 +158,10 @@ public sealed class MaintenanceToolsPageTests
         cut.WaitForAssertion(() => this._toasts.Verify(t => t.ShowError(It.Is<string>(text => text.StartsWith(message, StringComparison.Ordinal))), Times.Once), LoadTimeout);
         var (entries, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(entries, Is.Empty);
+
+        cut.Find("#mt-exp-apply").Click();
+        cut.Find("#mt-exp-preview").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#mt-confirm"), Is.Empty, "a new preview takes the question back"), LoadTimeout);
     }
 
     /// <summary>The list shows each copy; one copy or all marked ones are removed after a yes.</summary>
@@ -175,7 +179,12 @@ public sealed class MaintenanceToolsPageTests
         }
         else
         {
-            cut.FindAll(".mt-dupe-remove")[0].Click();
+            cut.FindAll(".mt-dupe-pick")[0].Change(true);
+            cut.FindAll(".mt-dupe-pick")[1].Change(true);
+            cut.Find("#mt-dupe-apply-picked").Click();
+            Assert.That(cut.FindAll("#mt-confirm"), Is.Empty, "one copy must stay");
+            cut.FindAll(".mt-dupe-pick")[1].Change(false);
+            cut.Find("#mt-dupe-apply-picked").Click();
         }
 
         Assert.That(this._serials.Rows, Has.Count.EqualTo(2));

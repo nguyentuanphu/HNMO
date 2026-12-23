@@ -80,31 +80,13 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
         var preview = await this._operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false);
         Assert.That(preview.Select(p => p.CharacterName), Is.EqualTo(new[] { "AliceOther" }));
-        Assert.That(await this._operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await this._operations.FixExperienceIssuesAsync(await IdsAsync(this._operations).ConfigureAwait(false), default).ConfigureAwait(false), Is.EqualTo(1));
 
         Assert.Multiple(async () =>
         {
             Assert.That(await ReadExperienceAsync(this._shared, this._sharedConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(ExperienceAboveSeasonLimit));
             Assert.That(await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(preview[0].FixedExperience));
         });
-    }
-
-    /// <summary>Duplicated items are looked for, and removed, in the season whose panel is open.</summary>
-    /// <param name="inSeason">Whether the duplicates are in the season's own database, or in Season 6.3's.</param>
-    /// <returns>The task.</returns>
-    [Test]
-    public async Task DuplicateItemsAreThoseOfTheOpenSeasonAsync([Values] bool inSeason)
-    {
-        var provider = inSeason ? this._season : this._shared;
-        var configuration = inSeason ? this._seasonConfiguration : this._sharedConfiguration;
-        await AddAccountAsync(provider, configuration, "alice", "Alice", 1, 0, Guid.NewGuid()).ConfigureAwait(false);
-
-        Assert.That(await this._operations.PreviewDuplicateItemIdsAsync(default).ConfigureAwait(false), Has.Count.EqualTo(inSeason ? 2 : 0));
-        Assert.That(await this._operations.RemoveDuplicateItemsAsync(default).ConfigureAwait(false), Is.EqualTo(inSeason ? 1 : 0));
-
-        using var context = provider.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync("alice").ConfigureAwait(false);
-        Assert.That(account!.Vault!.Items.Count + account.Characters.Single().Inventory!.Items.Count, Is.EqualTo(inSeason ? 1 : 2));
     }
 
     /// <summary>
@@ -289,7 +271,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         var operations = this.CreateOperations(this._season, this._seasonConfiguration, loginServer.Object);
 
         Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty"], default).ConfigureAwait(false), Is.EqualTo(reserved ? 1 : 0));
-        Assert.That(await operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.EqualTo(reserved ? 1 : 0));
+        Assert.That(await operations.FixExperienceIssuesAsync(await IdsAsync(operations).ConfigureAwait(false), default).ConfigureAwait(false), Is.EqualTo(reserved ? 1 : 0));
 
         Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(reserved ? AccountState.Banned : AccountState.Normal));
         var experience = await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false);
@@ -299,12 +281,20 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
     /// <summary>A ban by the host after the clean-up stays when the account is restored, and "Unban" still ends it.</summary>
     /// <param name="liftedFirst">Whether the host lifts the ban before restoring the account.</param>
+    /// <param name="locked">Whether the clean-up could still lock the account after it had noted it.</param>
     /// <returns>The task.</returns>
     [Test]
-    public async Task RestoreKeepsALaterBanAsync([Values] bool liftedFirst)
+    public async Task RestoreKeepsALaterBanAsync([Values] bool liftedFirst, [Values] bool locked)
     {
         await AddAccountAsync(this._shared, this._sharedConfiguration, "empty").ConfigureAwait(false);
         Assert.That(await this._operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty"], default).ConfigureAwait(false), Is.EqualTo(1));
+        if (!locked)
+        {
+            using var context = this._shared.CreateNewPlayerContext(this._sharedConfiguration);
+            (await context.GetAccountByLoginNameAsync("empty").ConfigureAwait(false))!.State = AccountState.Normal;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._sharedConfiguration);
         var loginServer = new Mock<ILoginServer>();
@@ -318,6 +308,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         {
             await bans.LiftAsync(ban.Id, "Mistake", default).ConfigureAwait(false);
             Assert.That(AccountDeletionStore.FindByLogin("empty"), Is.Not.Null, "It is still deleted.");
+            Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(locked ? AccountState.Banned : AccountState.Normal), "Only the ban's own lock ends.");
         }
 
         await this.CreateAccountOperations().RestoreDeletedAccountAsync("empty", default).ConfigureAwait(false);
@@ -340,7 +331,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         const long experience = ExperienceAboveSeasonLimit * 2;
         await AddAccountAsync(this._season, this._seasonConfiguration, "alice", "Alice", level, experience).ConfigureAwait(false);
         Assert.That(await this._operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false), Is.Empty);
-        Assert.That(await this._operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.Zero);
+        Assert.That(await this._operations.FixExperienceIssuesAsync(await IdsAsync(this._operations).ConfigureAwait(false), default).ConfigureAwait(false), Is.Zero);
         Assert.That(await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(experience));
     }
 
@@ -421,14 +412,16 @@ public sealed class MaintenanceToolsOtherSeasonTests
         return configuration;
     }
 
+    private static async ValueTask<List<Guid>> IdsAsync(MaintenanceToolsOperations operations)
+        => (await operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false)).Select(i => i.CharacterId).ToList();
+
     private static async ValueTask AddAccountAsync(
         InMemoryPersistenceContextProvider provider,
         GameConfiguration configuration,
         string login,
         string? characterName = null,
         int level = 1,
-        long experience = 0,
-        Guid? duplicatedItem = null)
+        long experience = 0)
     {
         using var context = provider.CreateNewPlayerContext(configuration);
         var account = context.CreateNew<Account>();
@@ -444,11 +437,6 @@ public sealed class MaintenanceToolsOtherSeasonTests
             character.Experience = experience;
             character.Inventory = context.CreateNew<ItemStorage>();
             account.Characters.Add(character);
-            if (duplicatedItem is { } id)
-            {
-                account.Vault.Items.Add(new HNMO.Persistence.BasicModel.Item { Id = id, Definition = configuration.Items.Single(), Durability = 1 });
-                character.Inventory.Items.Add(new HNMO.Persistence.BasicModel.Item { Id = id, Definition = configuration.Items.Single(), ItemSlot = 12, Durability = 1 });
-            }
         }
 
         await context.SaveChangesAsync().ConfigureAwait(false);

@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests.Operations;
 
+using System.IO;
 using System.Threading;
 using Moq;
 using HNMO.AttributeSystem;
@@ -36,6 +37,7 @@ public sealed class MaintenanceToolsTests
     private static readonly Guid Serial = new("5e000000-0000-7000-8000-000000000001");
     private static readonly Guid VaultCopy = new("01000000-0000-7000-8000-000000000001");
     private static readonly Guid BagCopy = new("02000000-0000-7000-8000-000000000001");
+    private static readonly Guid BobsCopy = new("00000000-0000-7000-8000-000000000001");
     private readonly List<Guid> _held = [];
     private string _stateFile = string.Empty;
     private DateTimeOffset _now = new(2026, 11, 16, 12, 0, 0, TimeSpan.Zero);
@@ -130,7 +132,7 @@ public sealed class MaintenanceToolsTests
         var preview = await this._ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false);
         Assert.That(preview.Select(i => (i.ItemId, i.IsSuspicious, i.IsRemovable)), Is.EqualTo(new[] { (VaultCopy, false, true), (BagCopy, true, true) }));
 
-        Assert.That(await this._ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.EqualTo(1));
         Assert.That(await this._ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false), Is.Empty);
         var (audit, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(audit.Any(e => e.Operation == "maintenance_remove_duplicate_items"), Is.True);
@@ -148,27 +150,128 @@ public sealed class MaintenanceToolsTests
     [Test]
     public async Task HostChoosesButOneCopyStaysAsync()
     {
-        Assert.That(() => this._ops.RemoveDuplicateItemsAsync([VaultCopy, BagCopy], this._stateFile, default).AsTask(), Throws.TypeOf<AdminOperationException>());
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([VaultCopy, BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
         Assert.That(await this._ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false), Has.Count.EqualTo(2));
-        Assert.That(await this._ops.RemoveDuplicateItemsAsync([Guid.NewGuid()], this._stateFile, default).ConfigureAwait(false), Is.Zero);
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([Guid.NewGuid()], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
 
-        Assert.That(await this._ops.RemoveDuplicateItemsAsync([VaultCopy], this._stateFile, default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([VaultCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.EqualTo(1));
         using var context = this._provider.CreateNewPlayerContext(this._config);
         var account = (await context.GetAccountByLoginNameAsync("alice").ConfigureAwait(false))!;
         Assert.That(account.Vault!.Items, Is.Empty);
         Assert.That(account.Characters.Single().Inventory!.Items, Has.Count.EqualTo(1));
     }
 
-    /// <summary>A copy in the market or the escrow stays, so both other ones are marked.</summary>
+    /// <summary>
+    /// An item in the market, on a vault page or on the ground may belong to nobody, so it isn't a copy which stays.
+    /// </summary>
+    /// <param name="loose">Whether the third copy is in no storage.</param>
     /// <returns>The task.</returns>
     [Test]
-    public async Task HeldCopyStaysAsync()
+    public async Task OnlyTheCopyOfAPlayerCanStayAsync([Values] bool loose)
     {
         this._held.Add(Guid.NewGuid());
+        var ops = this.CreateOperations(null, new Serials(this._provider, this._config, this._held, loose));
+        var preview = await ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false);
+        Assert.That(preview.Select(i => (i.IsSuspicious, i.IsRemovable, i.CanStay)), Is.EqualTo(new[] { (false, true, true), (true, true, true), (false, false, false) }));
+        Assert.That(preview[2].Place, Is.EqualTo(loose ? "loose" : "held"));
+        Assert.That((await ops.RemoveDuplicateItemsAsync([VaultCopy, BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
+    }
+
+    /// <summary>The copy of a banned player goes, even if it is the oldest.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CopyOfABannedPlayerIsNotTheOneWhichStaysAsync()
+    {
+        await this.GiveBobACopyAsync(AccountState.Banned).ConfigureAwait(false);
         var preview = await this._ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false);
-        Assert.That(preview.Where(i => i.IsSuspicious).Select(i => i.ItemId), Is.EquivalentTo(new[] { VaultCopy, BagCopy }));
-        Assert.That(preview.Single(i => !i.IsSuspicious).IsRemovable, Is.False);
-        Assert.That(await this._ops.RemoveDuplicateItemsAsync([VaultCopy, BagCopy], this._stateFile, default).ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(preview.Select(i => (i.AccountLogin, i.IsSuspicious, i.IsRemovable)), Is.EqualTo(new[] { ("alice", false, false), ("bob", true, true) }));
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([BobsCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.EqualTo(1));
+    }
+
+    /// <summary>An error with one account is reported; the rest is still done and every other account released.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ErrorAfterARemovalIsReportedAsync()
+    {
+        this.Scan();
+        await this.GiveBobACopyAsync(AccountState.Normal).ConfigureAwait(false);
+        var released = new List<string>();
+        var login = OnlineAs("carol");
+        login.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>())).Returns((string name, int _) =>
+        {
+            released.Add(name);
+            return name == "alice" ? throw new TimeoutException() : ValueTask.CompletedTask;
+        });
+        var ops = this.CreateOperations(login.Object, new Serials(this._provider, this._config, this._held));
+        var result = await ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false);
+        Assert.That(result.Removed, Is.EqualTo(1));
+        Assert.That(result.Errors.Single(), Is.TypeOf<TimeoutException>());
+        Assert.That(released, Is.EquivalentTo(new[] { "alice", "bob" }));
+        Assert.That(this.ReadCases(DuplicateItemsEngine.FrozenSerials), Is.Empty);
+    }
+
+    /// <summary>Two hosts who remove one copy each at the same time leave one.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TwoRemovalsAtOnceLeaveOneCopyAsync()
+    {
+        var results = await Task.WhenAll(new[] { VaultCopy, BagCopy }.Select(id => Task.Run(() => this._ops.RemoveDuplicateItemsAsync([id], this._stateFile, default).AsTask()))).ConfigureAwait(false);
+        Assert.That(results.Sum(r => r.Removed), Is.EqualTo(1));
+    }
+
+    /// <summary>A long list doesn't exceed what the audit log takes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LongListIsAcceptedAsync()
+    {
+        var ids = Enumerable.Range(0, 5000).Select(_ => Guid.NewGuid()).Append(BagCopy).ToList();
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync(ids, this._stateFile, default).ConfigureAwait(false)).Removed, Is.EqualTo(1));
+    }
+
+    /// <summary>The items of a bot stay, and don't count as the copy which stays.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ItemsOfABotStayAsync()
+    {
+        using (var context = this._provider.CreateNewPlayerContext(this._config))
+        {
+            (await context.GetAccountByLoginNameAsync("alice").ConfigureAwait(false))!.IsBot = true;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var preview = await this._ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false);
+        Assert.That(preview.Select(i => i.IsSuspicious || i.IsRemovable || i.CanStay), Is.EqualTo(new[] { false, false }));
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
+    }
+
+    /// <summary>When the player with the copy which stays is online, that copy may be gone already, so nothing is removed.</summary>
+    /// <param name="online">The player who is online.</param>
+    /// <param name="expected">The number of removed copies.</param>
+    /// <returns>The task.</returns>
+    [TestCase("bob", 0)]
+    [TestCase("carol", 1)]
+    public async Task NothingIsRemovedWhileTheOwnerOfTheOtherCopyPlaysAsync(string online, int expected)
+    {
+        await this.GiveBobACopyAsync(AccountState.Normal).ConfigureAwait(false);
+        var released = new List<string>();
+        var login = OnlineAs(online);
+        login.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>())).Callback((string name, int _) => released.Add(name));
+        var ops = this.CreateOperations(login.Object, new Serials(this._provider, this._config, this._held));
+        Assert.That((await ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.EqualTo(expected));
+        Assert.That(released, Is.EquivalentTo(expected == 0 ? new[] { "alice" } : ["alice", "bob"]));
+    }
+
+    /// <summary>A copy which the host allowed after the preview stays.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CopyAllowedAfterThePreviewStaysAsync()
+    {
+        this.Scan();
+        DuplicateItemsStore.Open(this._stateFile).Mutate(data => (true, DuplicateItemsEngine.Resolve(data, Serial, "host", "fine", DateTime.UtcNow)));
+        Assert.That((await this._ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
     }
 
     /// <summary>Copies which the host allowed aren't listed.</summary>
@@ -186,12 +289,8 @@ public sealed class MaintenanceToolsTests
     [Test]
     public async Task ItemsOfAnOnlinePlayerStayAsync()
     {
-        var source = new Mock<IDataSource<GameConfiguration>>();
-        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._config);
-        var login = new Mock<HNMO.Interfaces.ILoginServer>();
-        login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte> { ["alice"] = 0 });
-        var ops = new MaintenanceToolsOperations(this._provider, source.Object, AdminOperationTestServices.CreateExecutor(), TimeProvider.System, null, login.Object, new Serials(this._provider, this._config, this._held));
-        Assert.That(await ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false), Is.Zero);
+        var ops = this.CreateOperations(OnlineAs("alice").Object, new Serials(this._provider, this._config, this._held));
+        Assert.That((await ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
         Assert.That(await ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false), Has.Count.EqualTo(2));
     }
 
@@ -205,7 +304,8 @@ public sealed class MaintenanceToolsTests
         Assert.That(preview[0].CharacterName, Is.EqualTo("AliceBM"));
         Assert.That(preview[0].FixedExperience, Is.EqualTo(14580));
 
-        var fixedCount = await this._ops.FixExperienceIssuesAsync(default).ConfigureAwait(false);
+        Assert.That(await this._ops.FixExperienceIssuesAsync([Guid.NewGuid()], default).ConfigureAwait(false), Is.Zero, "a character which wasn't previewed");
+        var fixedCount = await this._ops.FixExperienceIssuesAsync([preview[0].CharacterId], default).ConfigureAwait(false);
         Assert.That(fixedCount, Is.EqualTo(1));
         var (expAudit, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(expAudit.Any(e => e.Operation == "maintenance_fix_experience"), Is.True);
@@ -214,29 +314,58 @@ public sealed class MaintenanceToolsTests
         Assert.That(after, Is.Empty);
     }
 
+    private static Mock<ILoginServer> OnlineAs(string name)
+    {
+        var login = new Mock<ILoginServer>();
+        login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte> { [name] = 0 });
+        return login;
+    }
+
+    private MaintenanceToolsOperations CreateOperations(ILoginServer? loginServer, IItemSerialDatabase serials)
+    {
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._config);
+        return new MaintenanceToolsOperations(this._provider, source.Object, AdminOperationTestServices.CreateExecutor(), TimeProvider.System, null, loginServer, serials);
+    }
+
+    /// <summary>Moves the copy from Alice's vault to another player.</summary>
+    private async Task GiveBobACopyAsync(AccountState state)
+    {
+        using var context = this._provider.CreateNewPlayerContext(this._config);
+        (await context.GetAccountByLoginNameAsync("alice").ConfigureAwait(false))!.Vault!.Items.Clear();
+        var bob = context.CreateNew<Account>();
+        bob.LoginName = "bob";
+        bob.State = state;
+        bob.Vault = context.CreateNew<ItemStorage>();
+        bob.Vault.Items.Add(new HNMO.Persistence.BasicModel.Item { Id = BobsCopy, Serial = Serial, ItemSlot = 1 });
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
     private void Scan() => DuplicateItemsStore.Open(this._stateFile).Mutate(data =>
         (true, DuplicateItemsEngine.Record(data, new Serials(this._provider, this._config, this._held).FindDuplicates(), DateTime.UtcNow)));
 
     private TResult ReadCases<TResult>(Func<DuplicateItemsData, TResult> read) => DuplicateItemsStore.Open(this._stateFile).Read(read);
 
     /// <summary>Searches the accounts in memory as the database does.</summary>
-    private sealed class Serials(InMemoryPersistenceContextProvider provider, GameConfiguration configuration, List<Guid> held) : IItemSerialDatabase
+    private sealed class Serials(InMemoryPersistenceContextProvider provider, GameConfiguration configuration, List<Guid> held, bool looseItems = false) : IItemSerialDatabase
     {
         public int AssignMissing() => 0;
 
         public IReadOnlyList<DuplicateItemRow> FindDuplicates()
         {
             using var context = provider.CreateNewPlayerContext(configuration);
-            var account = context.GetAccountByLoginNameAsync("alice").AsTask().GetAwaiter().GetResult()!;
-            var rows = account.Vault!.Items.Select(i => Row(i, "vault", null))
-                .Concat(account.Characters.SelectMany(c => c.Inventory!.Items.Select(i => Row(i, "inventory", c.Name))))
-                .Concat(held.Select(id => new DuplicateItemRow(Serial, id, null, "held", null, null, "Blade", 9)))
+            var rows = new[] { "alice", "bob" }
+                .Select(name => context.GetAccountByLoginNameAsync(name).AsTask().GetAwaiter().GetResult())
+                .OfType<Account>()
+                .SelectMany(account => account.Vault!.Items.Select(i => Row(i, "vault", account, null))
+                    .Concat(account.Characters.SelectMany(c => c.Inventory!.Items.Select(i => Row(i, "inventory", account, c.Name)))))
+                .Concat(held.Select(id => new DuplicateItemRow(Serial, id, looseItems ? null : Guid.NewGuid(), "held", null, null, "Blade", 9)))
                 .OrderBy(row => row.ItemId)
                 .ToList();
             return rows.Count > 1 ? rows : [];
 
-            static DuplicateItemRow Row(Item item, string place, string? character)
-                => new(item.Serial!.Value, ((HNMO.Persistence.IIdentifiable)item).Id, null, place, character, "alice", "Blade", item.Level);
+            static DuplicateItemRow Row(Item item, string place, Account account, string? character)
+                => new(item.Serial!.Value, ((HNMO.Persistence.IIdentifiable)item).Id, null, place, character, account.LoginName, "Blade", item.Level);
         }
     }
 

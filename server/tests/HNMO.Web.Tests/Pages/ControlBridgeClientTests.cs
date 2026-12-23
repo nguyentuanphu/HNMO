@@ -281,6 +281,29 @@ public sealed class ControlBridgeClientTests
         Assert.That(error, Is.EqualTo(TunnelValidationError.InvalidPublicUrl));
     }
 
+    /// <summary>A backup without the databases isn't taken for one with them; the launcher is told to keep it.</summary>
+    /// <param name="answer">The answer of the launcher.</param>
+    /// <param name="databases">Whether it holds the databases.</param>
+    /// <returns>The task.</returns>
+    [TestCase("{\"backup\":{\"fileName\":\"a.zip\"},\"summary\":{},\"databaseDump\":true}", true)]
+    [TestCase("{\"backup\":{\"fileName\":\"a.zip\"},\"summary\":{},\"databaseDump\":false}", false)]
+    [TestCase("{}", false)]
+    public async Task BackupTellsWhetherItHoldsTheDatabasesAsync(string answer, bool databases)
+    {
+        var body = string.Empty;
+        using var http = new HttpClient(new StubHandler(request =>
+        {
+            Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo("/api/control/backup"));
+            body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, System.Text.Encoding.UTF8, "application/json") };
+        }));
+        var client = new ControlBridgeClient(http, () => "http://127.0.0.1:1", () => "test");
+        var result = await client.CreateBackupAsync().ConfigureAwait(false);
+        Assert.That(result.Ok, Is.True);
+        Assert.That(result.Value!.DatabaseDump, Is.EqualTo(databases));
+        Assert.That(body, Is.EqualTo("{\"manual\":true}"));
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

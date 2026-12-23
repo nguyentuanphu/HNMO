@@ -90,9 +90,10 @@
 <section class="card mb-3" id="mt-dupe-card">
     <div class="card-body">
         <h2 class="h5">@L("2. Duplicate items", "2. Vật phẩm trùng")</h2>
-        <p class="text-muted small mb-2">@this.OnlyThisSeason @L("Every item has its own serial; two items with the same one are suspicious. Decide about each copy, or remove all marked ones. Of each item one copy always stays.", "Mỗi vật phẩm có số serial riêng; hai món trùng serial là đáng ngờ. Hãy quyết định từng bản, hoặc xóa tất cả bản được đánh dấu. Mỗi món luôn giữ lại một bản.")</p>
+        <p class="text-muted small mb-2">@this.OnlyThisSeason @L("Every item has its own serial; two items with the same one are suspicious. Tick the copies which shall go, or remove all marked ones. Of each item one copy always stays.", "Mỗi vật phẩm có số serial riêng; hai món trùng serial là đáng ngờ. Hãy chọn từng bản cần xóa, hoặc xóa tất cả bản được đánh dấu. Mỗi món luôn giữ lại một bản.")</p>
         <div class="d-flex flex-wrap gap-2 mb-2">
             <button type="button" class="btn btn-sm btn-outline-primary" id="mt-dupe-preview" disabled="@this._isBusy" title="@L("Search the bags and vaults for items with the same serial", "Tìm vật phẩm trùng serial trong túi đồ và rương")" @onclick="this.PreviewDuplicatesAsync">@L("Preview dry-run", "Xem trước")</button>
+            <button type="button" class="btn btn-sm btn-outline-danger" id="mt-dupe-apply-picked" disabled="@(this._isBusy || this._pickedItems.Count == 0)" title="@L("Remove the ticked items (audited)", "Xóa các món đã chọn (có ghi kiểm toán)")" @onclick="this.AskRemovePicked">@L($"Remove ticked ({this._pickedItems.Count})", $"Xóa món đã chọn ({this._pickedItems.Count})")</button>
             <button type="button" class="btn btn-sm btn-danger" id="mt-dupe-apply" disabled="@(this._isBusy || !this._duplicateItems.Any(i => i.IsSuspicious))" title="@L("Remove every item marked as a copy (audited)", "Xóa mọi món được đánh dấu là bản sao (có ghi kiểm toán)")" @onclick="this.AskRemoveAllDuplicates">@L($"Remove all copies ({this._duplicateItems.Count(i => i.IsSuspicious)})", $"Xóa tất cả bản sao ({this._duplicateItems.Count(i => i.IsSuspicious)})")</button>
             <a class="btn btn-sm btn-outline-secondary" href="duplicate-items" title="@L("Allow copies which are fine", "Cho phép các bản sao hợp lệ")">@L("Allow copies", "Cho phép bản sao")</a>
         </div>
@@ -114,7 +115,7 @@
                                 <th>@L("Location", "Vị trí")</th>
                                 <th>@L("Mark", "Đánh dấu")</th>
                                 <th>@L("Serial", "Serial")</th>
-                                <th></th>
+                                <th>@L("Remove", "Xóa")</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -124,13 +125,10 @@
                                     <td>@item.ItemName +@item.Level</td>
                                     <td>@item.AccountLogin</td>
                                     <td>@PlaceLabel(item)</td>
-                                    <td>@(item.IsSuspicious ? L("Copy", "Bản sao") : L("Stays", "Giữ lại"))</td>
+                                    <td>@MarkLabel(item)</td>
                                     <td class="small"><code>@item.Serial.ToString("N")</code></td>
                                     <td>
-                                        @if (item.IsRemovable)
-                                        {
-                                            <button type="button" class="btn btn-sm btn-outline-danger mt-dupe-remove" disabled="@this._isBusy" title="@L("Remove only this one (audited)", "Chỉ xóa món này (có ghi kiểm toán)")" @onclick="() => this.AskRemoveDuplicate(item)">@L("Remove", "Xóa")</button>
-                                        }
+                                        <input type="checkbox" class="form-check-input mt-dupe-pick" checked="@this._pickedItems.Contains(item.ItemId)" disabled="@(this._isBusy || !item.IsRemovable)" title="@L("Tick this one for removal", "Chọn món này để xóa")" aria-label="@L("Tick this one for removal", "Chọn món này để xóa")" @onchange="e => this.Pick(item.ItemId, e.Value is true)" />
                                     </td>
                                 </tr>
                             }
@@ -180,7 +178,7 @@
                                     <td>@item.Level</td>
                                     <td>@item.CurrentExperience</td>
                                     <td>@item.FixedExperience</td>
-                                    <td>@item.Reason</td>
+                                    <td>@(item.CurrentExperience < item.FixedExperience ? L("Too low for the level", "Thấp hơn mức của cấp") : L("Too high for the level", "Cao hơn mức của cấp"))</td>
                                 </tr>
                             }
                         </tbody>

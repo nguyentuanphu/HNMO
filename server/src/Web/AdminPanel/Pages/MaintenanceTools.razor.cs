@@ -24,6 +24,7 @@ public partial class MaintenanceTools : ComponentBase
     private IReadOnlyList<MaintenanceAccountCandidate> _inactiveCandidates = [];
     private IReadOnlyList<MaintenanceDuplicateItemOccurrence> _duplicateItems = [];
     private IReadOnlyList<MaintenanceExperienceIssue> _expIssues = [];
+    private readonly HashSet<Guid> _pickedItems = [];
     private int _minInactiveDays = 90;
     private bool _emptyOnly = true;
     private bool _inactivePreviewed;
@@ -60,7 +61,17 @@ public partial class MaintenanceTools : ComponentBase
     {
         "inventory" => L($"Bag of {item.CharacterName}", $"Túi đồ của {item.CharacterName}"),
         "vault" => L("Vault", "Rương"),
+        "loose" => L("In no storage (on the ground or left over)", "Không nằm trong kho nào (trên mặt đất hoặc còn sót lại)"),
         _ => L("Market, escrow or another vault page", "Chợ, ký gửi hoặc trang rương khác"),
+    };
+
+    private static string MarkLabel(MaintenanceDuplicateItemOccurrence item) => item switch
+    {
+        { IsSuspicious: true, IsOwnerBanned: true } => L("Copy (account banned)", "Bản sao (tài khoản bị khóa)"),
+        { IsSuspicious: true } => L("Copy", "Bản sao"),
+        { IsInAccount: true, IsOwnerBanned: true } => L("Account banned", "Tài khoản bị khóa"),
+        { IsInAccount: true } => L("Stays", "Giữ lại"),
+        _ => L("Can't be removed here", "Không thể xóa tại đây"),
     };
 
     private static string SydneyTime(DateTime utc) =>
@@ -79,46 +90,84 @@ public partial class MaintenanceTools : ComponentBase
         }).ConfigureAwait(true);
     }
 
-    private void AskPurgeInactive() => this.Ask(
-        "inactive",
-        L($"Delete these {this._inactiveCandidates.Count} account(s)? They can be restored on the accounts page for 30 days.", $"Xóa {this._inactiveCandidates.Count} tài khoản này? Có thể khôi phục ở trang tài khoản trong 30 ngày."),
-        async () =>
-        {
-            var removed = await this.Operations.PurgeInactiveAccountsAsync(this._minInactiveDays, this._emptyOnly, this._inactiveCandidates.Select(a => a.LoginName).ToList(), default).ConfigureAwait(true);
-            this._inactiveCandidates = await this.Operations.PreviewInactiveAccountsAsync(this._minInactiveDays, this._emptyOnly, default).ConfigureAwait(true);
-            this.ToastService.ShowSuccess(L($"Deleted {removed} inactive account(s).", $"Đã xóa {removed} tài khoản không hoạt động."));
-        });
+    private void AskPurgeInactive()
+    {
+        // The question names these accounts, so later changes of the fields or the list don't count.
+        var (days, emptyOnly) = (this._minInactiveDays, this._emptyOnly);
+        var logins = this._inactiveCandidates.Select(a => a.LoginName).ToList();
+        var retention = AccountDeletionStore.GetRetentionDays();
+        this.Ask(
+            "inactive",
+            L($"Delete these {logins.Count} account(s)? They can be restored on the accounts page for {retention} days.", $"Xóa {logins.Count} tài khoản này? Có thể khôi phục ở trang tài khoản trong {retention} ngày."),
+            async () =>
+            {
+                var removed = await this.Operations.PurgeInactiveAccountsAsync(days, emptyOnly, logins, default).ConfigureAwait(true);
+                this._inactiveCandidates = await this.Operations.PreviewInactiveAccountsAsync(days, emptyOnly, default).ConfigureAwait(true);
+                this.ToastService.ShowSuccess(L($"Deleted {removed} inactive account(s).", $"Đã xóa {removed} tài khoản không hoạt động."));
+            });
+    }
 
     private Task PreviewDuplicatesAsync() => this.RunAsync(async () =>
     {
         this._duplicateItems = [];
+        this._pickedItems.Clear();
         this._duplicateItems = await this.Operations.PreviewDuplicateItemsAsync((await this.ReadDuplicateSettingsAsync().ConfigureAwait(true)).FileName, default).ConfigureAwait(true);
         this._dupePreviewed = true;
     });
 
-    private void AskRemoveDuplicate(MaintenanceDuplicateItemOccurrence item) => this.Ask(
-        "dupe",
-        L($"Remove \"{item.ItemName} +{item.Level}\" of account {item.AccountLogin} ({PlaceLabel(item)})? The other copies stay.", $"Xóa \"{item.ItemName} +{item.Level}\" của tài khoản {item.AccountLogin} ({PlaceLabel(item)})? Các bản khác được giữ lại."),
-        () => this.RemoveDuplicatesAsync([item.ItemId]));
+    private void Pick(Guid itemId, bool picked)
+    {
+        if (picked)
+        {
+            this._pickedItems.Add(itemId);
+        }
+        else
+        {
+            this._pickedItems.Remove(itemId);
+        }
+
+        this._pending = null;
+    }
+
+    private void AskRemovePicked()
+    {
+        var ids = this._pickedItems.ToList();
+        if (this._duplicateItems.GroupBy(i => i.Serial).Any(copies => copies.Any(i => ids.Contains(i.ItemId)) && !copies.Any(i => i.CanStay && !ids.Contains(i.ItemId))))
+        {
+            this.ToastService.ShowWarning(L("One copy of each item must stay with a player who isn't banned. Untick one of them.", "Mỗi món phải giữ lại một bản ở người chơi không bị khóa. Hãy bỏ chọn một bản."));
+            return;
+        }
+
+        this.Ask(
+            "dupe",
+            L($"Remove the {ids.Count} ticked item(s)? A player who got a copy in good faith loses it.", $"Xóa {ids.Count} món đã chọn? Người chơi nhận bản sao mà không biết cũng sẽ mất món đó."),
+            () => this.RemoveDuplicatesAsync(ids));
+    }
 
     private void AskRemoveAllDuplicates()
     {
         var ids = this._duplicateItems.Where(i => i.IsSuspicious).Select(i => i.ItemId).ToList();
         this.Ask(
             "dupe",
-            L($"Remove all {ids.Count} items marked as copies? Of each item the oldest copy stays. A player who got a copy in good faith loses it.", $"Xóa tất cả {ids.Count} món được đánh dấu là bản sao? Mỗi món giữ lại bản cũ nhất. Người chơi nhận bản sao mà không biết cũng sẽ mất món đó."),
+            L($"Remove all {ids.Count} items marked as copies? Of each item the oldest copy of a player who isn't banned stays. A player who got a copy in good faith loses it.", $"Xóa tất cả {ids.Count} món được đánh dấu là bản sao? Mỗi món giữ lại bản cũ nhất của người chơi không bị khóa. Người chơi nhận bản sao mà không biết cũng sẽ mất món đó."),
             () => this.RemoveDuplicatesAsync(ids));
     }
 
     private async Task RemoveDuplicatesAsync(IReadOnlyCollection<Guid> itemIds)
     {
         var settings = await this.ReadDuplicateSettingsAsync().ConfigureAwait(true);
-        var removed = await this.Operations.RemoveDuplicateItemsAsync(itemIds, settings.FileName, default).ConfigureAwait(true);
+        var (removed, errors) = await this.Operations.RemoveDuplicateItemsAsync(itemIds, settings.FileName, default).ConfigureAwait(true);
         DuplicateItemsPlugIn.Refresh(settings.FileName, settings.FreezeDuplicates);
+        this._pickedItems.Clear();
         this._duplicateItems = await this.Operations.PreviewDuplicateItemsAsync(settings.FileName, default).ConfigureAwait(true);
-        if (removed < itemIds.Count)
+        if (errors.Count > 0)
         {
-            this.ToastService.ShowWarning(L($"Removed {removed} of {itemIds.Count}. The items of players who are online stay; try again when they are offline.", $"Đã xóa {removed} trên {itemIds.Count}. Đồ của người chơi đang online được giữ lại; hãy thử lại khi họ thoát game."));
+            this.Logger.LogError(new AggregateException(errors), "Errors occurred while duplicate items were removed.");
+            this.ToastService.ShowError(L($"Removed {removed} of {itemIds.Count}. {errors.Count} error(s) occurred; the log has the details. The list shows what is left.", $"Đã xóa {removed} trên {itemIds.Count}. Có {errors.Count} lỗi; xem chi tiết trong nhật ký. Danh sách cho thấy những gì còn lại."));
+        }
+        else if (removed < itemIds.Count)
+        {
+            this.ToastService.ShowWarning(L($"Removed {removed} of {itemIds.Count}. The others were left alone, because a player who has one of the copies is online, or something has changed or could not be saved. Look at the list and try again when the players are offline.", $"Đã xóa {removed} trên {itemIds.Count}. Các món khác được giữ nguyên vì người chơi có một trong các bản đang online, hoặc có gì đó đã thay đổi hay không lưu được. Hãy xem lại danh sách và thử lại khi người chơi thoát game."));
         }
         else
         {
@@ -139,15 +188,19 @@ public partial class MaintenanceTools : ComponentBase
         }).ConfigureAwait(true);
     }
 
-    private void AskFixExp() => this.Ask(
-        "exp",
-        L($"Correct the experience of these {this._expIssues.Count} character(s)?", $"Sửa kinh nghiệm của {this._expIssues.Count} nhân vật này?"),
-        async () =>
-        {
-            var fixedCount = await this.Operations.FixExperienceIssuesAsync(default).ConfigureAwait(true);
-            this._expIssues = await this.Operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(true);
-            this.ToastService.ShowSuccess(L($"Fixed experience on {fixedCount} character(s).", $"Đã sửa kinh nghiệm cho {fixedCount} nhân vật."));
-        });
+    private void AskFixExp()
+    {
+        var ids = this._expIssues.Select(i => i.CharacterId).ToList();
+        this.Ask(
+            "exp",
+            L($"Correct the experience of these {ids.Count} character(s)?", $"Sửa kinh nghiệm của {ids.Count} nhân vật này?"),
+            async () =>
+            {
+                var fixedCount = await this.Operations.FixExperienceIssuesAsync(ids, default).ConfigureAwait(true);
+                this._expIssues = await this.Operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(true);
+                this.ToastService.ShowSuccess(L($"Fixed experience on {fixedCount} character(s).", $"Đã sửa kinh nghiệm cho {fixedCount} nhân vật."));
+            });
+    }
 
     private void Ask(string tool, string question, Func<Task> action) => this._pending = new PendingAction(tool, question, action);
 
@@ -175,6 +228,9 @@ public partial class MaintenanceTools : ComponentBase
     private async Task RunAsync(Func<Task> action)
     {
         this._isBusy = true;
+
+        // A question about an older list must not be answered any more.
+        this._pending = null;
         try
         {
             await action().ConfigureAwait(true);
