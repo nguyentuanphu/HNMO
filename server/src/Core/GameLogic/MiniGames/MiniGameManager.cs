@@ -43,7 +43,7 @@ public class MiniGameManager(GameContext gameContext) : IMiniGameManager, IAsync
 
     /// <inheritdoc />
     /// <remarks>Unconfirmed: a game which has ended, but whose players are still there, isn't replaced.</remarks>
-    public async ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player requester)
+    public async ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player? requester)
     {
         if (MiniGameMapKey.Create(miniGameDefinition, requester) is not { } key)
         {
@@ -144,6 +144,10 @@ public class MiniGameManager(GameContext gameContext) : IMiniGameManager, IAsync
     /// <summary>Makes the game which fits to the type.</summary>
     /// <param name="definition">The mini game.</param>
     /// <returns>The game.</returns>
-    /// <remarks>Missing: what is special in the single types.</remarks>
-    protected virtual MiniGameContext CreateGame(MiniGameDefinition definition) => new HostedMiniGame(definition, gameContext);
+    /// <remarks>Missing: what is special in the other types.</remarks>
+    protected virtual MiniGameContext CreateGame(MiniGameDefinition definition) => definition.Type switch
+    {
+        MiniGameType.DevilSquare => new DevilSquareGame(definition, gameContext),
+        _ => new HostedMiniGame(definition, gameContext),
+    };
 }

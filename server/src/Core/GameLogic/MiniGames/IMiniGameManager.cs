@@ -20,9 +20,9 @@ public interface IMiniGameManager
 
     /// <summary>Gets the running game of a mini game, or makes it.</summary>
     /// <param name="miniGameDefinition">The mini game.</param>
-    /// <param name="requester">Who wants to enter.</param>
+    /// <param name="requester">Who wants to enter; <c>null</c> if the game opens for everybody.</param>
     /// <returns>The running game; <c>null</c> if there can't be one.</returns>
-    ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player requester);
+    ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player? requester);
 
     /// <summary>Gets the running game of a mini game.</summary>
     /// <param name="miniGameDefinition">The mini game.</param>

@@ -10,7 +10,7 @@ using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
 
 /// <content>What the client is told about mini games.</content>
-internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IChangeTerrainAttributesViewPlugin
+internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IChangeTerrainAttributesViewPlugin
 {
     /// <inheritdoc />
     public ValueTask ShowResultAsync(MiniGameType miniGameType, EnterResult enterResult) => this.Write($"{miniGameType} {enterResult}");
@@ -25,4 +25,8 @@ internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, ISho
     /// <inheritdoc />
     public ValueTask ChangeAttributesAsync(TerrainAttributeType attribute, bool setAttribute, IReadOnlyCollection<(byte StartX, byte StartY, byte EndX, byte EndY)> areas)
         => this.Write($"{(setAttribute ? "+" : "-")}{attribute} {string.Join(' ', areas)}");
+
+    /// <inheritdoc />
+    public ValueTask ShowScoreTableAsync(byte playerRank, IReadOnlyCollection<(string Player, int Score, int BonusExp, int BonusMoney)> scores)
+        => this.Write($"rank {playerRank}: {string.Join(", ", scores.Select(x => $"{x.Player} {x.Score} {x.BonusExp} {x.BonusMoney}"))}");
 }

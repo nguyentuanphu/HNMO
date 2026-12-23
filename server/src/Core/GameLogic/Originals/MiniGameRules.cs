@@ -27,4 +27,8 @@ public sealed class MiniGameRules : IMiniGameRules
     /// <inheritdoc />
     public Item? FindFreeTicket(Player player, MiniGameDefinition miniGameDefinition, byte ticketInventoryIndex)
         => FreeTicketItems.Find(player, miniGameDefinition, ticketInventoryIndex);
+
+    /// <inheritdoc />
+    /// <remarks>Missing: the case itself, which only Season 9 has.</remarks>
+    public ValueTask<RewardCaseResult> KeepRewardAsync(Player player, Item item, MiniGameType source, int days) => new(RewardCaseResult.Refused);
 }

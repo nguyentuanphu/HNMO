@@ -98,10 +98,15 @@ public sealed class DefaultDropGenerator
             return new DropResult([], box?.MoneyAmount ?? 0, box?.DropEffect);
         }
 
-        var ownItems = selected.ItemType == SpecialItemType.Ancient ? [] : selected.PossibleItems;
-        var item = this.CreateItem(selected, ownItems, null);
+        var item = this.GenerateItem(selected);
         return new DropResult(item is null ? [] : [item], 0, box?.DropEffect);
     }
+
+    /// <summary>Generates an item of a group, whatever the chance of the group is.</summary>
+    /// <param name="group">The group.</param>
+    /// <returns>The item; <c>null</c> if the group has none.</returns>
+    public GeneratedItem? GenerateItem(DropGroupRule group)
+        => this.CreateItem(group, group.ItemType == SpecialItemType.Ancient ? [] : group.PossibleItems, null);
 
     private static List<DropGroupRule> CollectGroups(MonsterKill kill)
     {

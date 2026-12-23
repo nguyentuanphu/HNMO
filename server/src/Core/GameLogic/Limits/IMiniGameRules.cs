@@ -23,4 +23,12 @@ public interface IMiniGameRules
     /// <param name="ticketInventoryIndex">The slot which the client has named; 0xFF for none.</param>
     /// <returns>The ticket; <c>null</c> if there is none.</returns>
     Item? FindFreeTicket(Player player, MiniGameDefinition miniGameDefinition, byte ticketInventoryIndex);
+
+    /// <summary>Puts a reward for which the inventory has no place into the case for rewards.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="source">The type of the mini game.</param>
+    /// <param name="days">The number of days for which the case keeps it.</param>
+    /// <returns>Whether the item is there.</returns>
+    ValueTask<RewardCaseResult> KeepRewardAsync(Player player, Item item, MiniGameType source, int days);
 }

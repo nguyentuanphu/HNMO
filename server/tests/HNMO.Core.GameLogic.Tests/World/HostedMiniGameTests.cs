@@ -17,19 +17,14 @@ using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests the course of a mini game.</summary>
 [TestFixture]
-internal class HostedMiniGameTests : GameContextTestBase
+internal class HostedMiniGameTests : MiniGameRunTestBase
 {
-    private const double Minute = 60_000;
-    private Model.GameMapDefinition _map = null!;
     private Recorder _recorder = null!;
 
     /// <summary>Makes the map, and the way back.</summary>
     [SetUp]
-    public void SetUpMap()
+    public void SetUpRecorder()
     {
-        this._map = Map(11);
-        this._map.SafezoneMap = this.World.SecondMap.Definition;
-        this.World.SecondMap.Definition.ExitGates.Add(new Model.ExitGate { Id = Guid.NewGuid(), Map = this.World.SecondMap.Definition, X1 = 20, X2 = 20, Y1 = 30, Y2 = 30, IsSpawnGate = true });
         this._recorder = new();
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IMiniGameEntranceOpenedPlugIn>(this._recorder);
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IMiniGameStartedPlugIn>(this._recorder);
@@ -362,11 +357,6 @@ internal class HostedMiniGameTests : GameContextTestBase
         Assert.That(MiniGameMapKey.Create(definition, null), Is.EqualTo(new MiniGameMapKey(11, 3, string.Empty)));
     }
 
-    private static async Task KillAsync(AttackableNpcBase target, Player player)
-        => await target.TakeHitAsync(new HitResult(new HitInfo(100_000, 0, 0)), player).ConfigureAwait(false);
-
-    private static int[] Numbers(MiniGameContext game) => [.. game.Map.GetObjects().OfType<NonPlayerCharacter>().Select(x => (int)x.Definition.Number).Order()];
-
     private static int[] Alive(MiniGameContext game) => [.. game.Map.GetObjects().OfType<AttackableNpcBase>().Where(x => x.IsAlive).Select(x => (int)x.Definition.Number).Order()];
 
     private static string[] Relevant(PlayerViews views)
@@ -385,66 +375,6 @@ internal class HostedMiniGameTests : GameContextTestBase
         return result;
     }
 
-    private void Spawn(short number, SpawnTrigger trigger, byte wave = 0, short quantity = 1)
-    {
-        var definition = Npc(number);
-        definition.ObjectKind = NpcObjectKind.Monster;
-        definition.RespawnDelay = TimeSpan.FromSeconds(5);
-        this._map.MonsterSpawns.Add(new Model.MonsterSpawnArea
-        {
-            Id = Guid.NewGuid(), GameMap = this._map, MonsterDefinition = definition, X1 = 60, X2 = 80, Y1 = 60, Y2 = 80, Quantity = quantity, SpawnTrigger = trigger, WaveNumber = wave,
-        });
-    }
-
-    private Model.MiniGameDefinition Define(MiniGameType type, Action<Model.MiniGameDefinition>? change = null)
-    {
-        var result = new Model.MiniGameDefinition
-        {
-            Id = Guid.NewGuid(),
-            Name = "Castle",
-            Type = type,
-            GameLevel = 1,
-            MapCreationPolicy = MiniGameMapCreationPolicy.OnePerPlayer,
-            MaximumPlayerCount = 10,
-            MaximumCharacterLevel = 400,
-            MaximumSpecialCharacterLevel = 400,
-            EnterDuration = TimeSpan.FromMinutes(1),
-            GameDuration = TimeSpan.FromMinutes(20),
-            Entrance = new Model.ExitGate { Id = Guid.NewGuid(), Map = this._map, X1 = 10, X2 = 10, Y1 = 12, Y2 = 12 },
-        };
-        change?.Invoke(result);
-        return result;
-    }
-
-    private async Task<(Player Player, PlayerViews Views, HostedMiniGame Game)> JoinAsync(MiniGameDefinition definition)
-    {
-        var player = await this.EnterAsync().ConfigureAwait(false);
-        var views = (PlayerViews)player.ViewPlugIns;
-        var game = (HostedMiniGame)(await this.Game.MiniGames.GetOrCreateAsync(definition, player).ConfigureAwait(false))!;
-        Assert.That(await game.TryEnterAsync(player).ConfigureAwait(false), Is.EqualTo(GameLogic.PlayerActions.MiniGames.EnterResult.Success));
-        Assert.That(await player.WarpToAsync(definition.Entrance!).ConfigureAwait(false), Is.True);
-        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
-        Assert.That(player.CurrentMap, Is.SameAs(game.Map));
-        await this.UntilWaitingAsync(Math.Min(Minute, definition.EnterDuration.TotalMilliseconds < 30_000 ? 30_000 : definition.EnterDuration.TotalMilliseconds)).ConfigureAwait(false);
-        views.TakeLog();
-        return (player, views, game);
-    }
-
-    private async Task<(Player Player, PlayerViews Views, HostedMiniGame Game)> PlayAsync(MiniGameDefinition definition)
-    {
-        var result = await this.JoinAsync(definition).ConfigureAwait(false);
-        await this.BeginAsync(result.Game).ConfigureAwait(false);
-        return result;
-    }
-
-    private async Task BeginAsync(HostedMiniGame game)
-    {
-        await this.PassAsync(Minute).ConfigureAwait(false);
-        await this.PassAsync(30_000).ConfigureAwait(false);
-        await this.UntilWaitingAsync(20 * Minute).ConfigureAwait(false);
-        Assert.That(game.State, Is.EqualTo(MiniGameState.Playing));
-    }
-
     private async Task<(Player Player, IReadOnlyList<string> Log)> EnterWithAsync(Character character)
     {
         var views = new PlayerViews();
@@ -461,25 +391,6 @@ internal class HostedMiniGameTests : GameContextTestBase
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         await Task.Delay(50).ConfigureAwait(false);
         return (player, views.TakeLog());
-    }
-
-    /// <summary>Lets the time pass for which the game waits.</summary>
-    private async Task PassAsync(double milliseconds)
-    {
-        await this.UntilWaitingAsync(milliseconds).ConfigureAwait(false);
-        this.World.Clock.Advance(milliseconds);
-    }
-
-    private Task UntilWaitingAsync(double milliseconds) => this.UntilAsync(() => this.World.Clock.IsWaiting(milliseconds));
-
-    private async Task UntilAsync(Func<bool> condition)
-    {
-        using var limit = new CancellationTokenSource(Limit);
-        while (!condition())
-        {
-            Assert.That(limit.IsCancellationRequested, Is.False, "It didn't happen. Errors: " + string.Join(", ", this.World.Logger.Errors));
-            await Task.Delay(5).ConfigureAwait(false);
-        }
     }
 
     [Guid("CF720568-9342-4745-B710-E1C3813C661D")]

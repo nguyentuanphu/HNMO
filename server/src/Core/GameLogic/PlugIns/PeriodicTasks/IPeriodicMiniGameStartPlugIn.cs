@@ -29,4 +29,19 @@ public interface IPeriodicMiniGameStartPlugIn : IStrategyPlugIn<MiniGameType>, I
     /// <param name="miniGameDefinition">The mini game.</param>
     /// <returns>The game; <c>null</c> if there is none.</returns>
     ValueTask<MiniGameContext?> GetMiniGameContextAsync(IGameContext gameContext, MiniGameDefinition miniGameDefinition);
+
+    /// <summary>Checks whether one of the mini games runs which are open for everybody.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <returns><c>true</c> if one does.</returns>
+    bool IsEventActive(IGameContext gameContext);
+
+    /// <summary>Checks whether the mini games open on a server.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <returns><c>false</c> if the settings leave it out.</returns>
+    bool IsEnabledOn(IGameContext gameContext);
+
+    /// <summary>Ends all of them at once.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <returns>The task.</returns>
+    ValueTask DisposeRunningGamesAsync(IGameContext gameContext);
 }

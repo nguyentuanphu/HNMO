@@ -27,4 +27,10 @@ internal sealed class TestStart(MiniGameType type, TestGames games) : IPeriodicM
     public void ForceStart() => throw new NotSupportedException();
 
     public DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone) => throw new NotSupportedException();
+
+    public bool IsEventActive(IGameContext gameContext) => throw new NotSupportedException();
+
+    public bool IsEnabledOn(IGameContext gameContext) => throw new NotSupportedException();
+
+    public ValueTask DisposeRunningGamesAsync(IGameContext gameContext) => throw new NotSupportedException();
 }

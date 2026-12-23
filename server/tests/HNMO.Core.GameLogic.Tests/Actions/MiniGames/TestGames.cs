@@ -34,7 +34,7 @@ internal sealed class TestGames : IMiniGameManager
 
     public static TestGame Make(MiniGameDefinition definition) => new(definition, new GameMap(definition.Entrance!.Map!));
 
-    public ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player requester)
+    public ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player? requester)
     {
         this.Requests++;
         this.WhenRequested?.Invoke();

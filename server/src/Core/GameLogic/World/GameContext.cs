@@ -230,6 +230,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public IDuelRules DuelRules { get; init; } = GameLogic.DuelRules.Instance;
 
+    /// <summary>Gets or sets the time zone of all timetables.</summary>
+    public TimeZoneInfo ServerTimeZone { get; set; } = TimeZoneInfo.Local;
+
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }
 

@@ -22,7 +22,7 @@ internal abstract class GameContextTestBase
     protected PlayerWorld World { get; private set; } = null!;
 
     /// <summary>Gets the game.</summary>
-    protected GameContext Game { get; private set; } = null!;
+    protected GameContext Game { get; set; } = null!;
 
     /// <summary>Makes a game.</summary>
     [SetUp]
@@ -56,7 +56,7 @@ internal abstract class GameContextTestBase
             ? new(this.World.Configuration, this.World.PersistenceContextProvider, this.World.PlugInManager, this.World, realm, this.World.Clock)
             : new(this.World.Configuration, this.World.PersistenceContextProvider, this.World.PlugInManager, this.World, realm, this.World.Clock) { MapInitializer = maps };
 
-    protected async Task<Player> EnterAsync()
+    protected async Task<Player> EnterAsync(string name = "Tester")
     {
         var views = new PlayerViews();
         var player = new Player(this.Game, views);
@@ -68,7 +68,9 @@ internal abstract class GameContextTestBase
         }
 
         player.Account = new Model.Account { Id = Guid.NewGuid(), LoginName = "login" };
-        Assert.That(await player.EnterWorldAsync(this.World.Character()).ConfigureAwait(false), Is.True);
+        var character = this.World.Character();
+        character.Name = name;
+        Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.True);
         return player;
     }
 

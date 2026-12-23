@@ -30,7 +30,7 @@ public sealed class NoMiniGames : IMiniGameManager
     public IReadOnlyList<GameMap> Maps => [];
 
     /// <inheritdoc />
-    public ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player requester) => default;
+    public ValueTask<MiniGameContext?> GetOrCreateAsync(MiniGameDefinition miniGameDefinition, Player? requester) => default;
 
     /// <inheritdoc />
     public MiniGameContext? TryGetRunningMiniGame(MiniGameDefinition miniGameDefinition, Player? requester) => null;
