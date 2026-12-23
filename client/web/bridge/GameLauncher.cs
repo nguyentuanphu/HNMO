@@ -374,6 +374,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private int _lastPercent;
     private int _stopped;
     private volatile bool _intentionalStop;
+
+    /// <summary>Whether HNMO starts again after the current stop, although it isn't a restart (a restore, an update).</summary>
+    private volatile bool _startsAgainAfterStop;
+
     private volatile bool _primaryIntentionalStop;
     private volatile string? _downReason;
 
@@ -3832,7 +3836,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     Error: ex.Message);
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 var err = stopReport.Error
@@ -3996,7 +4000,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 return new RestoreExecutionOutcome(
@@ -4278,7 +4282,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private string? _postgresBin;
 
-    private string PostgresTool(string name) => Path.Combine(this._postgresBin ??= this.FindPostgres(), OperatingSystem.IsWindows() ? name + ".exe" : name);
+    // Asked for at each use, so that a folder link which was removed meanwhile is made again.
+    private string PostgresTool(string name) => DatabasePath.For(this.PostgresToolFile(name));
+
+    private string PostgresToolFile(string name) => Path.Combine(this._postgresBin ??= this.FindPostgres(), OperatingSystem.IsWindows() ? name + ".exe" : name);
 
     // Use a configured PostgreSQL or the portable copy for this platform. Older
     // packages and saves from other PostgreSQL versions can use the system tools.
@@ -4760,6 +4767,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public void RequestShutdownStop() => this.StopNowSync();
 
+    /// <summary>The next stop is for an update, which starts HNMO again.</summary>
+    internal void MarkStopForUpdate() => this._startsAgainAfterStop = true;
+
     internal Task<ShutdownOutcome> RequestShutdownStopAsync(CancellationToken cancellationToken = default)
     {
         lock (this._shutdownSyncGate)
@@ -5004,7 +5014,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                     failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
                 }
-                else if (File.Exists(this.PostgresTool("pg_ctl")))
+                else if (File.Exists(this.PostgresToolFile("pg_ctl")))
                 {
                     logger.LogInformation("Stopping the database...");
                     var (dbOk, dbErr) = this.StopDatabase("fast");
@@ -5062,6 +5072,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         var report = await this.StopNowWithReportUnlockedAsync(stopDatabase, forRestart, cancellationToken).ConfigureAwait(false);
         return (report.Ok, report.Error);
+    }
+
+    /// <summary>Stops everything for a restore, which starts HNMO again afterwards.</summary>
+    private async Task<StopAllReport> StopForRestoreUnlockedAsync()
+    {
+        this._startsAgainAfterStop = true;
+        try
+        {
+            return await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._startsAgainAfterStop = false;
+        }
     }
 
     private async Task<StopAllReport> StopNowWithReportUnlockedAsync(bool stopDatabase, bool forRestart, CancellationToken cancellationToken)
@@ -5147,7 +5171,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                 failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
             }
-            else if (File.Exists(this.PostgresTool("pg_ctl")))
+            else if (File.Exists(this.PostgresToolFile("pg_ctl")))
             {
                 logger.LogInformation("Stopping the database...");
                 var (dbOk, dbErr) = this.StopDatabase("fast");
@@ -5336,6 +5360,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             "Season 6.3",
             this.SeasonSixAdminUrl(),
             this._serverShutdownToken,
+            forRestart || this._startsAgainAfterStop,
             () => this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, forRestart ? "restarting" : "stopping"),
             cancellationToken,
             allowForceKill,
@@ -5397,6 +5422,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             secondary.Name,
             secondary.AdminUrl(),
             secondary.ShutdownToken,
+            forRestart || this._startsAgainAfterStop,
             () => this.WebReadiness?.Reset(secondary.Season, forRestart ? "restarting" : "stopping"),
             cancellationToken,
             allowForceKill,
@@ -5444,6 +5470,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         string name,
         string adminUrl,
         string? shutdownToken,
+        bool startsAgain,
         Action resetReadiness,
         CancellationToken cancellationToken,
         bool allowForceKill = true,
@@ -5630,6 +5657,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
                         req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                        if (startsAgain)
+                        {
+                            // The server then keeps this folder's place on the computer (AdminPanelEdgeProtection.StartsAgainHeader).
+                            req.Headers.TryAddWithoutValidation("X-HNMO-Starts-Again", "1");
+                        }
+
                         return req;
                     },
                     process,
@@ -6057,7 +6090,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
             var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
-            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
+            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", DatabasePath.For(this.DatabaseDirectory), "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
             });
@@ -6120,7 +6153,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return true;
         }
 
-        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory])
+        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", DatabasePath.For(this.DatabaseDirectory)])
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
         });
@@ -6707,6 +6740,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
     {
+        DatabasePath.RemoveLeftOverLinks(logger);
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
             if (IsNonEmptyDirectory(this.DatabaseDirectory))
@@ -6729,7 +6763,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 await WithProgressAsync(
                     logger,
                     "Still creating the save game database (the first time can take a few minutes on Windows)",
-                    () => RunAsync(this.PostgresTool("initdb"), ["-D", stagingDir, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+                    () => RunAsync(this.PostgresTool("initdb"), ["-D", DatabasePath.For(stagingDir), "-U", "postgres", "--pwfile", DatabasePath.For(passwordFile), "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
 
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -6785,7 +6819,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections);
             // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
+            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(
@@ -7103,7 +7137,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         try
         {
-            await RunAsync(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory], cancellationToken).ConfigureAwait(false);
+            await RunAsync(this.PostgresTool("pg_ctl"), ["status", "-D", DatabasePath.For(this.DatabaseDirectory)], cancellationToken).ConfigureAwait(false);
             return true; // exit code 0: running
         }
         catch (InvalidOperationException)

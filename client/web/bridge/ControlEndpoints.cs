@@ -1190,6 +1190,11 @@ internal static class ControlEndpoints
 
             logger.LogInformation("Stopping HNMO (asked from {Page}).", ctx.Request.Headers.Referer.ToString());
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+            if (ctx.Request.Query["update"] == "1")
+            {
+                launcher?.MarkStopForUpdate();
+            }
+
             var outcome = launcher is not null
                 ? await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false)
                 : GameLauncher.CreateNoLauncherShutdownOutcome();
@@ -1292,6 +1297,7 @@ internal static class ControlEndpoints
             var (ok, message) = updater.Start(() =>
             {
                 logger.LogInformation("Stopping HNMO for the update.");
+                launcher?.MarkStopForUpdate();
                 app.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
                 return Task.CompletedTask;
             });
@@ -2523,7 +2529,7 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add("-U");
         psi.ArgumentList.Add("postgres");
         psi.ArgumentList.Add("-f");
-        psi.ArgumentList.Add(outFile);
+        psi.ArgumentList.Add(DatabasePath.For(outFile));
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");

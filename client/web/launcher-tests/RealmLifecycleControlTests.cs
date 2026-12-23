@@ -1191,7 +1191,7 @@ public sealed class RealmLifecycleControlTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         return (Task<StopOutcome>)method.Invoke(
             launcher,
-            [process, name, adminUrl, shutdownToken, (Action)(() => { }), CancellationToken.None, true, null, true])!;
+            [process, name, adminUrl, shutdownToken, false, (Action)(() => { }), CancellationToken.None, true, null, true])!;
     }
 
     private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
