@@ -82,6 +82,9 @@ public class TrayStateTests
         Assert.That(TrayState.TimeZoneText("(UTC+10:00) Sydney"), Is.EqualTo("(UTC+10:00) Sydney"));
         Assert.That(TrayState.DownReasonText("stopped", "vi"), Is.Null);
         Assert.That(TrayState.DownReasonText("port-in-use", "vi"), Does.Contain("cổng"));
+        Assert.That(TrayState.BackupResult("a.zip", true, "en"), Is.EqualTo((true, "Backup created (a.zip) with the players' data.")));
+        Assert.That(TrayState.BackupResult("a.zip", false, "en").Ok, Is.False, "settings only is no success");
+        Assert.That(TrayState.BackupResult("a.zip", false, "vi").Text, Does.StartWith("Dữ liệu người chơi chưa được lưu"));
         Assert.That(TrayState.FormatOrDash(42), Is.EqualTo("42"));
         Assert.That(TrayState.FormatDuration(null), Is.EqualTo("—"));
         Assert.That(TrayState.FormatDuration(65), Is.EqualTo("1m 05s"));

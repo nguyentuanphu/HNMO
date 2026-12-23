@@ -99,6 +99,21 @@ public sealed class HostWindowTests
         }
     });
 
+    /// <summary>A backup without the players' data isn't told as a success.</summary>
+    [Test]
+    public Task ABackupWithoutPlayerDataIsAFailure() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        window.AnswerForTest = _ => true;
+        hnmo.Answers["/api/control/backup"] = (200, """{"backup":{"fileName":"a.zip"},"databaseDump":false}""");
+        Click(window.Buttons["backup-now"][0]);
+        await UntilAsync(() => window.ResultText.StartsWith("The players' data was not saved: a.zip", StringComparison.Ordinal), "the failure is told");
+        hnmo.Answers["/api/control/backup"] = (200, """{"backup":{"fileName":"b.zip"},"databaseDump":true}""");
+        await UntilAsync(() => window.Buttons["backup-now"][0].IsEnabled, "ready again");
+        Click(window.Buttons["backup-now"][0]);
+        await UntilAsync(() => window.ResultText.Contains("b.zip", StringComparison.Ordinal) && window.ResultText.StartsWith("Backup created", StringComparison.Ordinal), "the success is told");
+    });
+
     [Test]
     public Task ANoAnswerChangesNothing() => this.RunAsync("en", async (hnmo, session, window) =>
     {

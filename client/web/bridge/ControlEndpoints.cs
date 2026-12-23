@@ -1506,7 +1506,7 @@ internal static class ControlEndpoints
                 }
 
                 var backupKind = isManual ? "Manual backup" : "Backup";
-                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
+                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} without the players' data ({backup.FileName}): the database could not be saved.", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)

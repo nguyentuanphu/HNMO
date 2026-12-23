@@ -562,10 +562,7 @@ internal sealed partial class HostWindow
                     return (answer.Ok, answer.Error);
                 }
 
-                var file = HostData.Text(backup, "fileName");
-                return (true, HostData.Flag(doc, "databaseDump") == true
-                    ? this.T($"Backup created ({file}) with the PostgreSQL dump.", $"Đã tạo bản sao lưu ({file}) kèm CSDL PostgreSQL.")
-                    : this.T($"Backup created ({file}) — configuration only (database offline).", $"Đã tạo bản sao lưu ({file}) — chỉ cấu hình (CSDL ngoại tuyến)."));
+                return TrayState.BackupResult(HostData.Text(backup, "fileName"), HostData.Flag(doc, "databaseDump") == true, this.Language);
             },
             this.T("Backup created.", "Đã tạo bản sao lưu.")).ConfigureAwait(true);
         await this._session.RefreshAsync().ConfigureAwait(true);

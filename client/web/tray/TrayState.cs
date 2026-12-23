@@ -93,6 +93,15 @@ public static class TrayState
     public static string TimeZoneText(string? timeZone) =>
         timeZone?.TrimStart().StartsWith('(') == true ? timeZone.Trim() : $"({FormatOrDash(timeZone)})";
 
+    /// <summary>The result of a backup made by hand. One without the players' data is no success, whatever else it holds.</summary>
+    /// <param name="fileName">The file.</param>
+    /// <param name="hasPlayerData">Whether it holds the players' data.</param>
+    /// <param name="language">The language of the window.</param>
+    /// <returns>Whether it counts as a success, and the text.</returns>
+    public static (bool Ok, string Text) BackupResult(string? fileName, bool hasPlayerData, string language) => hasPlayerData
+        ? (true, L($"Backup created ({fileName}) with the players' data.", $"Đã tạo bản sao lưu ({fileName}) kèm dữ liệu người chơi.", language))
+        : (false, L($"The players' data was not saved: {fileName} holds the settings only. launcher.log says why.", $"Dữ liệu người chơi chưa được lưu: {fileName} chỉ có cài đặt. Xem lý do trong launcher.log.", language));
+
     /// <summary>Says why a season doesn't run. Nothing for a season which was simply stopped: its state says so already.</summary>
     /// <param name="reason">The reason key of the launcher.</param>
     /// <param name="language">The language of the window.</param>

@@ -2521,9 +2521,7 @@ internal sealed class HostWindowForm : Form
                 if (result.Body is { } doc && doc.TryGetProperty("backup", out var bEl) && bEl.TryGetProperty("fileName", out var fn))
                 {
                     var hasDb = doc.TryGetProperty("databaseDump", out var dd) && dd.ValueKind == JsonValueKind.True;
-                    return (true, hasDb
-                        ? this.T($"Backup created ({fn.GetString()}) with the PostgreSQL dump.", $"Đã tạo bản sao lưu ({fn.GetString()}) kèm CSDL PostgreSQL.")
-                        : this.T($"Backup created ({fn.GetString()}) — configuration only (database offline).", $"Đã tạo bản sao lưu ({fn.GetString()}) — chỉ cấu hình (CSDL ngoại tuyến)."));
+                    return TrayState.BackupResult(fn.GetString(), hasDb, this._tray.Settings.Language);
                 }
 
                 return (true, null);
