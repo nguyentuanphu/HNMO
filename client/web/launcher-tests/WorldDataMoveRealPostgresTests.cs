@@ -88,8 +88,8 @@ public sealed class WorldDataMoveRealPostgresTests
                     foreach (int offset in offsets) new TcpListener(IPAddress.Loopback, connect + offset).Start();
                 }
                 var listener = new TcpListener(IPAddress.Loopback, admin);
+                Event("START " + season); // Before the port opens: then the launcher goes on, and the test reads it.
                 listener.Start();
-                Event("START " + season);
                 while (true) {
                     using (var client = listener.AcceptTcpClient()) {
                         try {
@@ -283,7 +283,7 @@ public sealed class WorldDataMoveRealPostgresTests
         await host.StopAsync().ConfigureAwait(false);
 
         // An update doesn't undo the host's choice either.
-        File.WriteAllText(Path.Combine(host.SaveDir, WorldDataMoveState.FileName), File.ReadAllText(Path.Combine(host.SaveDir, WorldDataMoveState.FileName)).Replace(WorldDataMoveState.Read(host.SaveDir)!.Version!, "0.0.1", StringComparison.Ordinal));
+        (WorldDataMoveState.Read(host.SaveDir)! with { Version = "0.0.1" }).Write(host.SaveDir);
         Assert.That(WorldDataMoveState.Read(host.SaveDir)!.Version, Is.EqualTo("0.0.1"));
         host.ClearEvents();
         await host.StartAsync().ConfigureAwait(false);
