@@ -5,7 +5,9 @@
 namespace HNMO.GameLogic.Tests.Players;
 
 using System.Collections.Concurrent;
+using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.World;
@@ -14,7 +16,9 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 
 /// <summary>Writes down what the client of a player is told.</summary>
 internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObjectMovedPlugIn, IMapChangePlugIn, IUpdateMoneyPlugIn,
-    INewPlayersInScopePlugIn, IObjectsOutOfScopePlugIn, GameLogic.Views.IShowMessagePlugIn, IUpdateCharacterStatsPlugIn, IUpdateInventoryListPlugIn
+    INewPlayersInScopePlugIn, IObjectsOutOfScopePlugIn, GameLogic.Views.IShowMessagePlugIn, IUpdateCharacterStatsPlugIn, IUpdateInventoryListPlugIn,
+    IShowHitPlugIn, IObjectGotKilledPlugIn, IRespawnAfterDeathPlugIn, IUpdateStatsPlugIn, IShowEffectPlugIn, IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn,
+    IItemDurabilityChangedPlugIn
 {
     private readonly ConcurrentQueue<string> _log = new();
 
@@ -23,6 +27,9 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
 
     /// <summary>Gets or sets what happens when the client gets its stats.</summary>
     public Func<ValueTask>? OnStats { get; set; }
+
+    /// <summary>Gets or sets what happens when the client gets a hit.</summary>
+    public Func<ValueTask>? OnHit { get; set; }
 
     /// <summary>Returns the entries since the last call.</summary>
     /// <returns>The entries.</returns>
@@ -73,6 +80,35 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
 
     /// <inheritdoc />
     public ValueTask UpdateInventoryListAsync() => this.Write("items");
+
+    /// <inheritdoc />
+    public async ValueTask ShowHitAsync(IAttackable target, HitInfo hitInfo)
+    {
+        await this.Write($"{this.NameOf(target)} hit {hitInfo.HealthDamage}+{hitInfo.ShieldDamage}").ConfigureAwait(false);
+        await (this.OnHit?.Invoke() ?? default).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public ValueTask ObjectGotKilledAsync(IAttackable killedObject, IAttacker? killerObject)
+        => this.Write($"{this.NameOf(killedObject)} dead by {(killerObject is null ? "nobody" : this.NameOf(killerObject))}");
+
+    /// <inheritdoc />
+    public ValueTask RespawnAsync() => this.Write($"back {this.Player.Position.X}/{this.Player.Position.Y}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateStatsAsync(AttributeDefinition attribute, float value) => this.Write($"{attribute.Designation} {value}");
+
+    /// <inheritdoc />
+    public ValueTask ShowEffectAsync(IIdentifiable target, EffectType effectType) => this.Write($"{this.NameOf(target)} {effectType}");
+
+    /// <inheritdoc />
+    public ValueTask ActivateMagicEffectAsync(MagicEffect effect, IAttackable affectedObject) => this.Write($"{this.NameOf(affectedObject)} effect {effect.Id}");
+
+    /// <inheritdoc />
+    public ValueTask DeactivateMagicEffectAsync(MagicEffect effect, IAttackable affectedObject) => this.Write($"{this.NameOf(affectedObject)} effect {effect.Id} off");
+
+    /// <inheritdoc />
+    public ValueTask ItemDurabilityChangedAsync(Item item, bool causedByConsumption) => this.Write($"durability {item.Durability:0}");
 
     private string NameOf(IIdentifiable obj) => obj == this.Player ? "me" : "other";
 

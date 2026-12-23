@@ -1,0 +1,320 @@
+// <copyright file="PlayerFight.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Threading;
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views.Character;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
+using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
+
+/// <summary>What happens to the health, the mana and the shield of a character in the world.</summary>
+/// <remarks>
+/// Unconfirmed: every hit wears off the armor, also a miss, after the draw for the reflection; the client is told each value
+/// which changes, except for what it sees by the hit itself; a hit is shown to everybody who sees the player.
+/// </remarks>
+internal sealed class PlayerFight : IDisposable
+{
+    /// <summary>The effect of the spell of protection. Unconfirmed: another spec only lets it lower the damage.</summary>
+    private const short SpellOfProtection = 0x22;
+
+    private static readonly (RegenerationRule Rule, AttributeDefinition Current, AttributeDefinition Maximum, AttributeDefinition Multiplier, AttributeDefinition Absolute)[] Recoveries =
+    [
+        (RegenerationRule.Mana, Stats.CurrentMana, Stats.MaximumMana, Stats.ManaRecoveryMultiplier, Stats.ManaRecoveryAbsolute),
+        (RegenerationRule.Health, Stats.CurrentHealth, Stats.MaximumHealth, Stats.HealthRecoveryMultiplier, Stats.HealthRecoveryAbsolute),
+        (RegenerationRule.Ability, Stats.CurrentAbility, Stats.MaximumAbility, Stats.AbilityRecoveryMultiplier, Stats.AbilityRecoveryAbsolute),
+        (RegenerationRule.Shield, Stats.CurrentShield, Stats.MaximumShield, Stats.ShieldRecoveryMultiplier, Stats.ShieldRecoveryAbsolute),
+    ];
+
+    // It's taken after the gate, and never held while something is awaited.
+    private readonly Lock _lock = new();
+    private readonly Player _player;
+    private readonly ItemAwareAttributeSystem _attributes;
+    private readonly IInventoryStorage _inventory;
+    private readonly IRandomizer _random;
+    private readonly LateDamage _lateDamage;
+    private readonly MapPresence _presence;
+    private readonly RegenerationTimer _timer;
+    private readonly ShieldRecoveryCounter _shieldRecovery;
+    private readonly SimpleElement _hiatus = new();
+    private readonly SimpleElement _isInSafezone = new();
+    private volatile DeathInformation? _lastDeath;
+
+    /// <summary>Initializes a new instance of the <see cref="PlayerFight"/> class.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="attributes">The attributes of the character.</param>
+    /// <param name="inventory">The bag and the worn items.</param>
+    /// <param name="random">The random source.</param>
+    public PlayerFight(Player player, ItemAwareAttributeSystem attributes, IInventoryStorage inventory, IRandomizer random)
+    {
+        var clock = player.GameContext.Clock;
+        this._player = player;
+        this._attributes = attributes;
+        this._inventory = inventory;
+        this._random = random;
+        this._lateDamage = new(clock, random);
+        this._presence = MapPresence.Of(player);
+        this._timer = new(clock);
+        this.CombatAttributes = new RealmAttributes(player.GameContext.Realm, new CombatAttributes(attributes));
+        this.MagicEffects = new(player, attributes, clock, player.Logger);
+        attributes.AddElement(this._isInSafezone, Stats.IsInSafezone);
+        attributes.AddElement(this._hiatus, Stats.ShieldRecoveryHiatus);
+        this._shieldRecovery = new(clock, this.CombatAttributes[CombatAttribute.MaximumShield]);
+
+        // Unconfirmed: a character which was stored without health lives again.
+        if (attributes[Stats.CurrentHealth] < 1)
+        {
+            this.Revive();
+        }
+    }
+
+    /// <summary>Gets the attributes for the formulas of a fight.</summary>
+    public ICombatAttributes CombatAttributes { get; }
+
+    /// <summary>Gets the magic effects.</summary>
+    public MagicEffectsList MagicEffects { get; }
+
+    /// <summary>Gets what is known about the death, until the player lives again.</summary>
+    public DeathInformation? LastDeath => this._lastDeath;
+
+    /// <summary>Gets a value indicating whether the character lives.</summary>
+    public bool IsAlive => this._lastDeath is null && this._attributes[Stats.CurrentHealth] >= 1;
+
+    /// <summary>Takes a hit.</summary>
+    /// <param name="hit">The hit.</param>
+    /// <param name="attacker">Who caused it.</param>
+    /// <returns>A task which ends when the hit was shown. What follows a death isn't awaited.</returns>
+    public async ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
+    {
+        var responsible = attacker.Kind is CombatantKind.Pet or CombatantKind.SummonedMonster ? attacker.Owner ?? attacker : attacker;
+        var killer = (attacker.Kind == CombatantKind.Pet ? responsible : attacker) as IAttacker;
+        DeathInformation? death = null;
+        PlayerHitResult result;
+        AreaChange? change;
+
+        // Under the gate the player can neither leave the map nor get an effect in between.
+        lock (this._presence.Gate)
+        {
+            if (this._presence.Map is not { } map || map != this._player.CurrentMap)
+            {
+                return;
+            }
+
+            lock (this._lock)
+            {
+                if (!this.IsAlive)
+                {
+                    return;
+                }
+
+                result = this.Apply(hit.Hit);
+                if (this._attributes[Stats.CurrentHealth] < 1)
+                {
+                    this._attributes[Stats.CurrentHealth] = 0;
+                    death = new(responsible, hit.Hit, [], this._player.Position);
+                    this._lastDeath = death;
+                }
+            }
+
+            change = map.QueueNotice(this._player, ShowAsync);
+            this._presence.Views.Add(() => ShowAsync(this._player));
+            if (hit.Hit.ManaToll > 0)
+            {
+                this.QueueValue(Stats.CurrentMana);
+            }
+        }
+
+        if (responsible != this._player)
+        {
+            this._shieldRecovery.OnHit(hit.Hit.ShieldDamage, attacker.Kind);
+            this._hiatus.Value = this._shieldRecovery.Hiatus;
+        }
+
+        _ = this._player.RunLoggedAsync(async () => await this._lateDamage.ReflectAsync(hit.Hit, attacker, this._player).ConfigureAwait(false));
+        this.WearOff(ItemWear.SelectArmorSlot(this._random), ItemWear.GetArmorLoss(this.CombatAttributes[CombatAttribute.DurabilityReductionFactor]));
+        this._presence.Views.Start();
+        var hitNotice = this._player.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotHitPlugIn>() is { } plugIn
+            ? this._player.RunLoggedAsync(() => plugIn.AttackableGotHitAsync(this._player, attacker, hit.Hit))
+            : Task.CompletedTask;
+        if (death is not null)
+        {
+            // It doesn't wait for the clients of the others.
+            this._player.BeginDeath(death, hitNotice);
+        }
+
+        await hitNotice.ConfigureAwait(false);
+        if (change is not null)
+        {
+            await change.ShowAsync().ConfigureAwait(false);
+        }
+
+        async ValueTask ShowAsync(IWorldObserver observer)
+        {
+            await observer.ShowAsync<IShowHitPlugIn>(x => x.ShowHitAsync(this._player, hit.Hit)).ConfigureAwait(false);
+            if (result.ShowsShieldBurst)
+            {
+                await observer.ShowAsync<IShowEffectPlugIn>(x => x.ShowEffectAsync(this._player, EffectType.ShieldBurst)).ConfigureAwait(false);
+            }
+
+            if (death is not null)
+            {
+                await observer.ShowAsync<IObjectGotKilledPlugIn>(x => x.ObjectGotKilledAsync(this._player, killer)).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Gives health, up to the maximum. The dead stay dead.</summary>
+    /// <param name="amount">The health.</param>
+    public void Heal(uint amount)
+    {
+        lock (this._lock)
+        {
+            var health = this._attributes[Stats.CurrentHealth];
+            if (this.IsAlive)
+            {
+                this.Change(Stats.CurrentHealth, Math.Max(health, Math.Min(this._attributes[Stats.MaximumHealth], health + amount)));
+            }
+        }
+
+        this._presence.Views.Start();
+    }
+
+    /// <summary>Takes a part of the shield, by the shield burn of Season 9.</summary>
+    /// <param name="percent">The percentage.</param>
+    public void BurnShield(int percent)
+    {
+        lock (this._lock)
+        {
+            var shield = this._attributes[Stats.CurrentShield];
+            if (this.IsAlive)
+            {
+                this.Change(Stats.CurrentShield, shield - PlayerHit.GetShieldBurn(shield, percent));
+            }
+        }
+
+        this._presence.Views.Start();
+    }
+
+    /// <summary>Lets mana, health, ability and shield recover for the time since the last call. The dead recover too, but stay dead.</summary>
+    /// <returns>The task.</returns>
+    public ValueTask RegenerateAsync() => this._timer.RunAsync(this.RecoverAsync);
+
+    /// <summary>Counts the time without a disturbance of the shield.</summary>
+    public void UpdateShieldRecovery()
+    {
+        this._shieldRecovery.Update();
+        this._hiatus.Value = this._shieldRecovery.Hiatus;
+    }
+
+    /// <summary>The player is at another place now.</summary>
+    /// <param name="isInSafezone">Whether the place is safe.</param>
+    public void OnMoved(bool isInSafezone)
+    {
+        this._shieldRecovery.OnMoved(
+            this._attributes[Stats.IsShieldRecoveryActive],
+            this.CombatAttributes[CombatAttribute.CurrentShield],
+            this.CombatAttributes[CombatAttribute.MaximumShield]);
+        this._hiatus.Value = this._shieldRecovery.Hiatus;
+        this._isInSafezone.Value = isInSafezone ? 1 : 0;
+    }
+
+    /// <summary>Lets the character live again. Unconfirmed: with everything at its maximum.</summary>
+    public void Revive()
+    {
+        lock (this._lock)
+        {
+            foreach (var recovery in Recoveries)
+            {
+                this._attributes[recovery.Current] = this._attributes[recovery.Maximum];
+            }
+
+            this._lastDeath = null;
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose() => this.MagicEffects.Dispose();
+
+    private PlayerHitResult Apply(HitInfo hit)
+    {
+        var realm = this._player.GameContext.Realm;
+        var result = PlayerHit.Apply(realm, hit, PlayerVitals.From(this.CombatAttributes), new(this.MagicEffects.HasEffect(SpellOfProtection), null));
+        this._attributes[Stats.CurrentHealth] = Math.Max(0, this._attributes[Stats.CurrentHealth] - result.HealthLoss);
+        if (realm != RealmKind.Classic)
+        {
+            this._attributes[Stats.CurrentShield] = result.Shield;
+        }
+
+        if (hit.ManaToll > 0)
+        {
+            this._attributes[Stats.CurrentMana] = result.Mana;
+        }
+
+        return result;
+    }
+
+    private ValueTask RecoverAsync(TimeSpan elapsed)
+    {
+        lock (this._lock)
+        {
+            var conditions = new RegenerationConditions(this._attributes[Stats.IsResting], this._attributes[Stats.IsShieldRecoveryActive], this._attributes[Stats.ShieldRecoveryHiatus]);
+            foreach (var recovery in Recoveries)
+            {
+                var state = new ResourceState(
+                    this._attributes[recovery.Current],
+                    this._attributes[recovery.Maximum],
+                    this._attributes[recovery.Multiplier],
+                    this._attributes[recovery.Absolute]);
+                this.Change(recovery.Current, recovery.Rule.Regenerate(state, conditions, elapsed));
+            }
+        }
+
+        this._presence.Views.Start();
+        return default;
+    }
+
+    private void Change(AttributeDefinition attribute, float value)
+    {
+        var old = this._attributes[attribute];
+        this._attributes[attribute] = value;
+        if (old != this._attributes[attribute])
+        {
+            this.QueueValue(attribute);
+        }
+    }
+
+    private void QueueValue(AttributeDefinition attribute)
+    {
+        var value = this._attributes[attribute];
+        this._presence.Views.Add(() => this._player.ShowAsync<IUpdateStatsPlugIn>(x => x.UpdateStatsAsync(attribute, value)));
+    }
+
+    private void WearOff(byte slot, double loss)
+    {
+        if (loss <= 0 || this._inventory.GetItem(slot) is not { } item)
+        {
+            return;
+        }
+
+        // Unconfirmed: a part of a point counts at once. The client is told when the whole number changes.
+        double old;
+        lock (this._inventory.ItemStorage)
+        {
+            old = item.Durability;
+            item.Durability = Math.Max(0, old - loss);
+        }
+
+        if ((int)old != (int)item.Durability)
+        {
+            this._attributes.Refresh(item);
+            this._presence.Views.Add(() => this._player.ShowAsync<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false)));
+        }
+    }
+}

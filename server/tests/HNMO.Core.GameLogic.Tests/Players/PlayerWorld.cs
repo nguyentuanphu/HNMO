@@ -58,6 +58,12 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     /// <inheritdoc />
     IClock IGameContext.Clock => this.Clock;
 
+    /// <inheritdoc />
+    public RealmKind Realm { get; set; }
+
+    /// <summary>Gets or sets the random source of the next players.</summary>
+    public IRandomizer Random { get; set; } = new RecordingRandomSource(1);
+
     /// <summary>Gets the errors.</summary>
     public TestLogger Logger { get; } = new();
 
@@ -119,7 +125,7 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     public async Task<(Player Player, PlayerViews Views)> LogInAsync()
     {
         var views = new PlayerViews();
-        var player = new Player(this, views);
+        var player = new Player(this, views, this.Random);
         views.Player = player;
         await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);

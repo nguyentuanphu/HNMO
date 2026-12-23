@@ -30,6 +30,9 @@ public interface IGameContext
     /// <summary>Gets the clock.</summary>
     IClock Clock { get; }
 
+    /// <summary>Gets the realm, whose rules can differ.</summary>
+    RealmKind Realm { get; }
+
     /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
     /// <param name="definition">The definition of the map.</param>
     /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>

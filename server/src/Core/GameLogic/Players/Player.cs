@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
@@ -25,22 +26,30 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// The lock protects which character is on which map. It's never held while something is awaited. Changes of the stored data
 /// belong into <see cref="RunPersistenceExclusiveAsync"/>.
 /// </remarks>
-public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAsyncDisposable
+public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAttackable, IAttacker, IOutlaw, IAsyncDisposable
 {
+    /// <summary>The time between the death and the return. Unconfirmed: the spec has no value.</summary>
+    public static readonly TimeSpan ReturnDelay = TimeSpan.FromSeconds(5);
+
     private readonly Lock _lock = new();
     private readonly PlayerPersistence _persistence;
     private readonly PlayerMovement _movement;
+    private readonly IRandomizer _random;
     private volatile Loaded? _loaded;
+    private volatile PlayerFight? _fight;
     private volatile GameMap? _currentMap;
     private GameMap? _destination;
     private GameMapDefinition? _place;
     private int _isDisconnected;
+    private Point _position;
 
     /// <summary>Initializes a new instance of the <see cref="Player"/> class.</summary>
     /// <param name="gameContext">The running game.</param>
     /// <param name="viewPlugIns">The views of the client.</param>
-    public Player(IGameContext gameContext, ICustomPlugInContainer<IViewPlugIn> viewPlugIns)
+    /// <param name="random">The random source; by default the static one.</param>
+    public Player(IGameContext gameContext, ICustomPlugInContainer<IViewPlugIn> viewPlugIns, IRandomizer? random = null)
     {
+        this._random = random ?? Rand.GetRandomizer();
         this.GameContext = gameContext;
         this.ViewPlugIns = viewPlugIns;
         this.Logger = gameContext.LoggerFactory.CreateLogger<Player>();
@@ -102,7 +111,19 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     public GameMap? CurrentMap => this._currentMap;
 
     /// <inheritdoc />
-    public Point Position { get; set; }
+    public Point Position
+    {
+        get => this._position;
+        set
+        {
+            var isMoved = this._position != value;
+            this._position = value;
+            if (isMoved)
+            {
+                this._loaded?.Fight.OnMoved(this.IsInSafezone);
+            }
+        }
+    }
 
     /// <inheritdoc />
     public Direction Rotation { get; set; }
@@ -114,7 +135,33 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     public IList<Bucket<ILocateable>> ObservingBuckets { get; } = [];
 
     /// <summary>Gets a value indicating whether the character lives.</summary>
-    public bool IsAlive => this.Attributes is { } attributes && attributes[Stats.CurrentHealth] >= 1;
+    public bool IsAlive => this._loaded?.Fight.IsAlive is true;
+
+    /// <inheritdoc />
+    public DeathInformation? LastDeath => this._loaded?.Fight.LastDeath;
+
+    /// <inheritdoc />
+    public bool IsInSafezone => this.CurrentMap?.Terrain.SafezoneMap[this.Position.X, this.Position.Y] is true;
+
+    /// <inheritdoc />
+    public bool IsInvisible => this.Attributes is { } attributes && attributes[Stats.IsInvisible] > 0;
+
+    /// <inheritdoc />
+    public bool IsOutlaw => this.SelectedCharacter?.State >= HeroState.PlayerKiller1stStage;
+
+    /// <inheritdoc />
+    /// <remarks>It's the list of the last character when the player has none in the world.</remarks>
+    /// <exception cref="InvalidOperationException">No character was in the world yet.</exception>
+    public MagicEffectsList MagicEffectList => this.Fight.MagicEffects;
+
+    /// <inheritdoc />
+    CombatantKind ICombatant.Kind => CombatantKind.Player;
+
+    /// <inheritdoc />
+    ICombatAttributes ICombatant.Attributes => this.Fight.CombatAttributes;
+
+    /// <inheritdoc />
+    ICombatant? ICombatant.Owner => null;
 
     /// <summary>Gets a value indicating whether the character is between two places.</summary>
     public bool IsTeleporting { get; internal set; }
@@ -133,6 +180,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
     /// <summary>Gets a value indicating whether the packets of the client are ignored.</summary>
     public bool IsDroppingPackets => this.SavesDisabled;
+
+    // Late damage can arrive when the player has already left the world.
+    private PlayerFight Fight => this._fight ?? throw new InvalidOperationException("No character was in the world yet.");
 
     /// <summary>Changes stored data while nothing else changes or saves it.</summary>
     /// <param name="work">The change.</param>
@@ -238,6 +288,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this._destination = map;
             this._place = map.Definition;
             this.Position = target;
+            this.ReviveIfDead();
             if (gate.Direction != Direction.Undefined)
             {
                 this.Rotation = gate.Direction;
@@ -276,6 +327,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     {
         Loaded loaded;
         ValueTask<bool> leaving;
+        var returnPlace = this.LastDeath is null ? null : await this.SelectReturnPlaceAsync().ConfigureAwait(false);
         lock (this._lock)
         {
             if (this._loaded is not { } current)
@@ -286,6 +338,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             loaded = current;
             leaving = this.LeaveMapAsync();
             this._destination = null;
+
+            // Whoever leaves while dead is stored where it would have returned.
+            if (loaded.Fight.LastDeath is not null && returnPlace is { } place)
+            {
+                this._place = place.Map.Definition;
+                this.Position = place.Position;
+            }
+
+            this.ReviveIfDead();
         }
 
         await this.RunLoggedAsync(async () => await leaving.ConfigureAwait(false)).ConfigureAwait(false);
@@ -380,6 +441,26 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     public ValueTask MoveByClientRequestAsync(Point target) => this._movement.MoveByClientRequestAsync(target);
 
     /// <inheritdoc />
+    public bool HasEffect(short number) => this._loaded?.Fight.MagicEffects.HasEffect(number) is true;
+
+    /// <inheritdoc />
+    public ValueTask TakeHitAsync(HitResult hit, ICombatant attacker) => this._loaded?.Fight.TakeHitAsync(hit, attacker) ?? default;
+
+    /// <inheritdoc />
+    public void Heal(uint amount) => this._loaded?.Fight.Heal(amount);
+
+    /// <summary>Takes a part of the shield, by the shield burn of Season 9.</summary>
+    /// <param name="percent">The percentage.</param>
+    public void BurnShield(int percent) => this._loaded?.Fight.BurnShield(percent);
+
+    /// <summary>Lets mana, health, ability and shield recover for the time since the last call. Don't call it twice at the same time.</summary>
+    /// <returns>The task.</returns>
+    public ValueTask RegenerateAsync() => this._loaded?.Fight.RegenerateAsync() ?? default;
+
+    /// <summary>Counts the time without a disturbance of the shield. Call it once per second.</summary>
+    public void UpdateShieldRecovery() => this._loaded?.Fight.UpdateShieldRecovery();
+
+    /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         await this.DisconnectAsync().ConfigureAwait(false);
@@ -388,15 +469,10 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         GC.SuppressFinalize(this);
     }
 
-    private Loaded Load(Character character)
-    {
-        character.Inventory ??= this.PersistenceContext.CreateNew<ItemStorage>();
-        var inventory = new InventoryStorage(character.Inventory, character.InventoryExtensions);
-        var attributes = new ItemAwareAttributeSystem(this.Account, character, this.GameContext.Configuration, inventory, this.GameContext.ItemPowerUpFactory, this.Logger);
-        return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()));
-    }
-
-    private async ValueTask RunLoggedAsync(Func<ValueTask> action)
+    /// <summary>Does something whose failure is only logged.</summary>
+    /// <param name="action">What has to be done.</param>
+    /// <returns>The task.</returns>
+    internal async Task RunLoggedAsync(Func<ValueTask> action)
     {
         try
         {
@@ -406,8 +482,106 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            this.Logger.LogError(ex, "Something failed while a player left the world.");
+            this.Logger.LogError(ex, "Something failed for a player.");
         }
+    }
+
+    /// <summary>Does what follows a death, without letting the attacker wait.</summary>
+    /// <param name="death">The death.</param>
+    /// <param name="hitNotice">Tells the plug-ins of the deadly hit. They hear of the death afterwards.</param>
+    internal void BeginDeath(DeathInformation death, Task hitNotice)
+    {
+        if (this._loaded is not { } loaded)
+        {
+            return;
+        }
+
+        // The time counts from the death. What the attacker holds, such as its turn to change stored data, isn't passed on:
+        // two players who kill each other would otherwise wait for each other.
+        var time = this.GameContext.Clock.Delay(ReturnDelay);
+        ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.RunLoggedAsync(() => this.DieAsync(loaded, death, hitNotice, time)), null);
+    }
+
+    private Loaded Load(Character character)
+    {
+        character.Inventory ??= this.PersistenceContext.CreateNew<ItemStorage>();
+        var inventory = new InventoryStorage(character.Inventory, character.InventoryExtensions);
+        var attributes = new ItemAwareAttributeSystem(this.Account, character, this.GameContext.Configuration, inventory, this.GameContext.ItemPowerUpFactory, this.Logger);
+        this._fight = new(this, attributes, inventory, this._random);
+        return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()), this._fight);
+    }
+
+#pragma warning disable VSTHRD003 // The notice is already running, and the time of the clock doesn't need any thread.
+    private async ValueTask DieAsync(Loaded loaded, DeathInformation death, Task hitNotice, Task time)
+    {
+        // Only from these two states somebody can die, so everything else ends before.
+        if (!await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false)
+            && this._loaded == loaded
+            && await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
+        {
+            await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false);
+        }
+
+        this.CloseVault();
+        await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this._loaded == loaded ? this.PutBackItemsAsync(loaded) : default)).ConfigureAwait(false);
+        await this.RunLoggedAsync(loaded.Fight.MagicEffects.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
+        await hitNotice.ConfigureAwait(false);
+        if (this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotKilledPlugIn>() is { } plugIn)
+        {
+            await this.RunLoggedAsync(() => plugIn.AttackableGotKilledAsync(this, death.Killer)).ConfigureAwait(false);
+        }
+
+        await time.ConfigureAwait(false);
+        await this.ReturnAsync(loaded, death).ConfigureAwait(false);
+    }
+#pragma warning restore VSTHRD003
+
+    private async ValueTask ReturnAsync(Loaded loaded, DeathInformation death)
+    {
+        var place = await this.SelectReturnPlaceAsync().ConfigureAwait(false);
+        ValueTask<bool> leaving;
+        lock (this._lock)
+        {
+            // The player can have left meanwhile, or something else has brought it back.
+            if (this._loaded != loaded || loaded.Fight.LastDeath != death || place is not { } selected)
+            {
+                return;
+            }
+
+            leaving = this.LeaveMapAsync();
+            this._destination = selected.Map;
+            this._place = selected.Map.Definition;
+            this.Position = selected.Position;
+            loaded.Fight.Revive();
+        }
+
+        await leaving.ConfigureAwait(false);
+        await this.InvokeViewPlugInAsync<IRespawnAfterDeathPlugIn>(x => x.RespawnAsync()).ConfigureAwait(false);
+        await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Selects where the dead come back.</summary>
+    /// <remarks>
+    /// Unconfirmed: at a random spawn gate of the safe map, which is the current one if none is configured. Two draws select the
+    /// gate and its tile. Without any, it's the place of the death.
+    /// </remarks>
+    private async ValueTask<(GameMap Map, Point Position)?> SelectReturnPlaceAsync()
+    {
+        if (this.CurrentMap is not { } current)
+        {
+            return null;
+        }
+
+        var map = current;
+        if (current.Definition.SafezoneMap is { } safe)
+        {
+            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapAsync(safe).ConfigureAwait(false) ?? current).ConfigureAwait(false);
+        }
+
+        var gate = map.Definition.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random);
+        return gate is not null && map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position
+            ? (map, position)
+            : (current, this.Position);
     }
 
     /// <summary>Takes care that no item which was put aside gets lost.</summary>
@@ -450,12 +624,14 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this.Vault = null;
         }
 
+        loaded.Fight.Dispose();
         loaded.Attributes.Dispose();
     }
 
     private ValueTask ComeToAsync(GameMap map)
     {
         this._currentMap = map;
+        this._loaded?.Fight.OnMoved(this.IsInSafezone);
         return map.AddAsync(this);
     }
 
@@ -465,6 +641,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         var leaving = this._currentMap?.RemoveAsync(this) ?? default;
         this._currentMap = null;
         return leaving;
+    }
+
+    /// <summary>Unconfirmed: whoever is brought away while dead lives again.</summary>
+    private void ReviveIfDead()
+    {
+        if (this._loaded?.Fight is { LastDeath: not null } fight)
+        {
+            fight.Revive();
+        }
     }
 
     private void WritePlace()
@@ -504,5 +689,5 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         return true;
     }
 
-    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary);
+    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight);
 }
