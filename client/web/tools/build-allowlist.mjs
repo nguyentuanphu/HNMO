@@ -162,11 +162,11 @@ for (const file of sourceFiles) {
   for (const m of text.matchAll(/['"`]\/data\/([^'"`${}\r\n]+)['"`]/g)) {
     addLogical(m[1]);
   }
-  for (const m of text.matchAll(/['"`](Effect|Skill|Player|Monster|NPC|Item|Interface|Local)\/([^'"`${}\r\n]+)['"`]/g)) {
+  for (const m of text.matchAll(/['"`](Effect|Skill|Player|Monster|NPC|Item|Interface|Local|Object\d+)\/([^'"`${}\r\n]+)['"`]/g)) {
     addLogical(`${m[1]}/${m[2]}`);
   }
   // Tuple patterns like ['Effect', 'wind_foce.bmd']
-  for (const m of text.matchAll(/\[\s*['"`](Effect|Skill|Player|Monster|NPC|Item)['"`]\s*,\s*['"`]([^'"`${}\r\n]+)['"`]\s*\]/g)) {
+  for (const m of text.matchAll(/\[\s*['"`](Effect|Skill|Player|Monster|NPC|Item|Object\d+)['"`]\s*,\s*['"`]([^'"`${}\r\n]+)['"`]\s*\]/g)) {
     addLogical(`${m[1]}/${m[2]}`);
   }
   // Audio filenames referenced in TS (e.g. monsterSounds.ts)
@@ -195,6 +195,27 @@ if (effectTypesRel) {
   }
 }
 
+/**
+ * The pictures of a monster or NPC model of the tables, which game/monsterData.ts looks for in the folders the table
+ * names (the first that has it) and partly under a name of the table's own: neither stands in the model's file.
+ */
+function addTablePictures(entry) {
+  const actual = resolvePath(entry.file);
+  if (!actual?.toLowerCase().endsWith('.bmd')) return;
+  let names;
+  try {
+    names = (parseBMD(new Uint8Array(fs.readFileSync(path.join(dataDir, actual)))).meshes ?? []).map((mesh) => mesh.textureName);
+  } catch {
+    return;
+  }
+  names.push(...Object.values(entry.textureNames ?? {}));
+  const places = [entry.textureFolders?.length ? entry.textureFolders : [path.posix.dirname(actual)],
+    ...(entry.mapTextureFolders ?? []).map((row) => row.folders)];
+  for (const name of new Set(names.filter(Boolean).map((n) => path.posix.basename(n.replace(/\\/g, '/'))))) {
+    for (const folders of places) folders.some((folder) => addLogical(`${folder}/${name}`));
+  }
+}
+
 // 4. Monsters.json and Models.json
 for (const mRel of ['Monsters/Monsters.json', 'Monsters/Models.json']) {
   const actual = resolvePath(mRel);
@@ -204,6 +225,7 @@ for (const mRel of ['Monsters/Monsters.json', 'Monsters/Models.json']) {
     if (!obj || typeof obj !== 'object') return;
     if (typeof obj.file === 'string') {
       addLogical(obj.file);
+      addTablePictures(obj);
     }
     if (typeof obj.model === 'string') {
       const dir = typeof obj.dir === 'string' ? obj.dir : 'Monster';
