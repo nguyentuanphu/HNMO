@@ -637,6 +637,110 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
+    // The character choice and the server list send nothing by themselves: a player who reads there for longer than the
+    // relay waits for the rest of a packet keeps the connection. The page also hears that the link is there, if it asks.
+    [Test]
+    public async Task RelayKeepsAQuietPlayerAndBeatsWhenAskedAsync()
+    {
+        var (fake, gamePort) = ListenAsGameServer();
+        try
+        {
+            await using var bridge = await StartBridgeProcessAsync(classicEnabled: false, trustLoopbackExplicitly: false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(70));
+
+            using var asking = new System.Net.WebSockets.ClientWebSocket();
+            await asking.ConnectAsync(new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}&beat=1"), timeout.Token);
+            using var askingServer = await fake.AcceptSocketAsync(timeout.Token);
+            Assert.That((await ProxyHeader.ReadRequiredAsync(askingServer, TimeSpan.FromSeconds(5), timeout.Token)).Failure, Is.EqualTo(ProxyHeader.Failure.None));
+
+            using var silent = new System.Net.WebSockets.ClientWebSocket();
+            await silent.ConnectAsync(new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}"), timeout.Token);
+            using var silentServer = await fake.AcceptSocketAsync(timeout.Token);
+            Assert.That((await ProxyHeader.ReadRequiredAsync(silentServer, TimeSpan.FromSeconds(5), timeout.Token)).Failure, Is.EqualTo(ProxyHeader.Failure.None));
+
+            // 33 seconds without a word: the one that asked hears beats, the other (an older page) nothing.
+            var buffer = new byte[64];
+            using var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(33));
+            var older = silent.ReceiveAsync(new byte[64], timeout.Token);
+            var beats = 0;
+            while (!quiet.IsCancellationRequested)
+            {
+                var frame = await asking.ReceiveAsync(buffer, timeout.Token);
+                Assert.That(frame.MessageType, Is.EqualTo(System.Net.WebSockets.WebSocketMessageType.Text), "the relay closed a quiet player's connection");
+                Assert.That(System.Text.Encoding.UTF8.GetString(buffer, 0, frame.Count), Is.EqualTo("beat"));
+                beats++;
+            }
+
+            Assert.That(beats, Is.InRange(5, 9));
+            Assert.That(older.IsCompleted, Is.False, "nothing, and no close, for a page that didn't ask for beats");
+
+            // Both still reach the game server.
+            foreach (var (ws, server) in new[] { (asking, askingServer), (silent, silentServer) })
+            {
+                await ws.SendAsync(new byte[] { 0xC1, 0x03, 0x71 }, System.Net.WebSockets.WebSocketMessageType.Binary, true, timeout.Token);
+                var got = new byte[3];
+                var length = await server.ReceiveAsync(got, SocketFlags.None, timeout.Token);
+                Assert.That(got[..length], Is.EqualTo(new byte[] { 0xC1, 0x03, 0x71 }));
+            }
+        }
+        finally
+        {
+            fake.Stop();
+        }
+    }
+
+    // A packet that starts and never ends doesn't hold its connection for ever.
+    [Test]
+    public async Task RelayEndsAPacketThatNeverCompletesAsync()
+    {
+        var (fake, gamePort) = ListenAsGameServer();
+        try
+        {
+            await using var bridge = await StartBridgeProcessAsync(classicEnabled: false, trustLoopbackExplicitly: false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            using var ws = new System.Net.WebSockets.ClientWebSocket();
+            await ws.ConnectAsync(new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}"), timeout.Token);
+            using var server = await fake.AcceptSocketAsync(timeout.Token);
+            await ws.SendAsync(new byte[] { 0xC1 }, System.Net.WebSockets.WebSocketMessageType.Binary, false, timeout.Token);
+            var ended = false;
+            try
+            {
+                ended = (await ws.ReceiveAsync(new byte[64], timeout.Token)).MessageType == System.Net.WebSockets.WebSocketMessageType.Close;
+            }
+            catch (System.Net.WebSockets.WebSocketException)
+            {
+                ended = true;
+            }
+
+            Assert.That(ended, Is.True);
+        }
+        finally
+        {
+            fake.Stop();
+        }
+    }
+
+    /// <summary>A listener at a game port's bridge port (the port plus the default offset), and that game port.</summary>
+    private static (TcpListener Listener, int GamePort) ListenAsGameServer()
+    {
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var candidate = Random.Shared.Next(20_000, 40_000);
+            var listener = new TcpListener(IPAddress.Loopback, candidate + ProxyHeader.DefaultBridgePortOffset);
+            try
+            {
+                listener.Start();
+                return (listener, candidate);
+            }
+            catch (SocketException)
+            {
+                // Taken: another one.
+            }
+        }
+
+        throw new InvalidOperationException("No free port for the fake game server.");
+    }
+
     [Test]
     public async Task ShouldFix4_SharedNatAddressesAreNotBlockedByRelayUpgradeLimitAsync()
     {
