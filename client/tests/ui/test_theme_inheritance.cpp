@@ -408,6 +408,8 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/GameConfig/ClientConfigPath.cpp", "CreateFileW", "writes unique exclusive temp file for client.ini migration"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::is_regular_file(", "checks legacy config.ini beside client"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(targetPath, existsError)", "checks user client.ini before migration"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(targetPath, postReadTargetError)", "checks user client.ini after a failed read of the legacy config.ini"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "!std::filesystem::exists(legacyPath, postReadLegacyError)", "checks user's legacy config.ini after a failed read"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(quarantinePath, qExistsError)", "avoids overwriting existing file when quarantining corrupt client.ini"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(targetPath, postReadTargetError)", "another client migrated client.ini meanwhile"},
         {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(legacyPath, postReadLegacyError)", "another client moved config.ini meanwhile"},
