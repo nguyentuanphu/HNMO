@@ -652,11 +652,12 @@ public class SeasonsPageTests
             // The launcher's answer has arrived once the closed port is shown.
             cut.WaitForState(() => cut.FindAll("#season-arena-closed-ports").Count > 0, TimeSpan.FromSeconds(5));
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "nothing changed");
-            cut.Find("#classic-enabled").Change(true);
+            // The page may still be drawing the launcher's answer; a change is queued behind it, so it has to be awaited.
+            await cut.Find("#classic-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
             Assert.That(cut.Find("#seasons-restarts-others").TextContent, Does.StartWith(expected));
-            cut.Find("#classic-enabled").Change(false);
+            await cut.Find("#classic-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "taken back");
-            cut.Find("#arena-enabled").Change(false);
+            await cut.Find("#arena-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);
             Assert.That(cut.FindAll("#seasons-restarts-others"), Is.Empty, "three to two restarts none");
         }
         finally
