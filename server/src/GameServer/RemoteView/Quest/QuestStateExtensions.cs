@@ -78,15 +78,18 @@ internal static class QuestStateExtensions
     }
 
     /// <summary>
-    /// Gets the next legacy quest of the currently opened NPC.
+    /// Gets the next legacy quest of the currently opened NPC. These quests follow each other: while the next one is
+    /// switched off by the host, none is offered. Otherwise the player would skip it, and never get it (and its reward) again.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns>The next legacy quest of the currently opened NPC.</returns>
     public static QuestDefinition? GetNextLegacyQuest(this Player player)
     {
         var legacyQuestState = player.GetQuestState(QuestConstants.LegacyQuestGroup);
-        return player.GetAvailableQuestsOfOpenedNpc()
+        var next = player.GetQuestsOfOpenedNpcForClass()
+            .Where(quest => quest.Group == QuestConstants.LegacyQuestGroup)
             .OrderBy(quest => quest.Number)
             .FirstOrDefault(quest => quest.Number > (legacyQuestState?.LastFinishedQuest?.Number ?? -1));
+        return next is not null && player.IsSwitchedOff(next) ? null : next;
     }
 }

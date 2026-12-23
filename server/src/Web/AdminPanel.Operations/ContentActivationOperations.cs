@@ -29,6 +29,7 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
     internal const int MaximumIdentifiers = 5000;
 
     /// <summary>The maximum length of the keys of the changed entries in the diff, so that it fits into the audit.</summary>
+    private const short NovaStartNumber = 58;
     private const int MaximumKeysLength = 8000;
 
     /// <summary>Lists the content of one type with its active state and the version which introduced it.</summary>
@@ -166,7 +167,8 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         }
 
         // A skill of the master tree goes with the skill it strengthens; a passive one isn't used by the player.
-        foreach (var skill in configuration.Skills.Where(s => s.SkillType != SkillType.PassiveBoost && s.MasterDefinition?.ReplacedSkill is null).OrderBy(s => s.Number))
+        // Nova has two entries: its start goes with the skill itself.
+        foreach (var skill in configuration.Skills.Where(s => s.Number != NovaStartNumber && s.SkillType != SkillType.PassiveBoost && s.MasterDefinition?.ReplacedSkill is null).OrderBy(s => s.Number))
         {
             yield return new(new(ContentActivationType.Skills, skill.GetId(), $"{skill.Number}", skill.Name.ToString() ?? string.Empty, GameVersion.Unknown, !rules.Settings.DisabledSkills.Contains(skill.Number)), value => rules.SetSkill(skill.Number, value));
         }
@@ -176,7 +178,8 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         {
             var quest = quests.MinBy(q => q.GetId())!;
             var key = quests.Key;
-            yield return new(new(ContentActivationType.Quests, quest.GetId(), $"{key.Group}/{key.Number}", quest.Name.ToString() ?? string.Empty, GameVersion.Unknown, !rules.Settings.DisabledQuests.Contains(key)), value => rules.SetQuest(key, value));
+            var name = string.Join(" / ", quests.Select(q => q.Name.ToString()).Where(n => !string.IsNullOrEmpty(n)).Distinct().Order(StringComparer.Ordinal));
+            yield return new(new(ContentActivationType.Quests, quest.GetId(), $"{key.Group}/{key.Number}", name, GameVersion.Unknown, !rules.Settings.DisabledQuests.Contains(key)), value => rules.SetQuest(key, value));
         }
     }
 
@@ -292,7 +295,7 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
             this._stored = configuration.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(PlayerRulesPlugIn).GUID);
 
             // While the plug-in is switched off, nothing is switched off by it.
-            this.Settings = (this._stored is { IsActive: true } ? this._stored.GetConfiguration<PlayerRulesConfiguration>(null) : null) ?? new PlayerRulesConfiguration();
+            this.Settings = (this._stored is { IsActive: true } ? StoredPlugInSettings.Read<PlayerRulesConfiguration>(this._stored) : null) ?? new PlayerRulesConfiguration();
         }
 
         /// <summary>Gets the settings.</summary>

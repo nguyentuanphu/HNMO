@@ -72,10 +72,10 @@ public class AbsentGuildMasterTest
     [Test]
     public async Task GuildPassesAfterTheDaysAsync()
     {
-        await this.RunDaysAsync(0, 9).ConfigureAwait(false);
+        await this.RunDaysAsync(0, 10).ConfigureAwait(false);
         this.VerifyPassed(null);
 
-        await this.RunDaysAsync(10, 10).ConfigureAwait(false);
+        await this.RunDaysAsync(11, 11).ConfigureAwait(false);
         this.VerifyPassed("Strong");
         Assert.That(this._store.Data.Notices.Keys, Is.EquivalentTo(new[] { "Master", "Assistant" }), "The members in the game have read it.");
         Assert.That(this._store.Data.Notices["Master"], Is.EqualTo(new AbsentGuildMasterData.Notice("Master", "Strong", 10)));
@@ -89,9 +89,23 @@ public class AbsentGuildMasterTest
         this._members[0].ServerId = 3;
         await this.RunDaysAsync(9, 9).ConfigureAwait(false);
         this._members[0].ServerId = IGuildServer.OfflineServerId;
-        await this.RunDaysAsync(10, 18).ConfigureAwait(false);
+        await this.RunDaysAsync(10, 19).ConfigureAwait(false);
         this.VerifyPassed(null);
-        await this.RunDaysAsync(19, 19).ConfigureAwait(false);
+        await this.RunDaysAsync(20, 20).ConfigureAwait(false);
+        this.VerifyPassed("Strong");
+    }
+
+    /// <summary>With one day, a master who left just before midnight still has the whole next day.</summary>
+    [Test]
+    public async Task OneDayIsAWholeDayAsync()
+    {
+        this._limits.Configuration = new GuildLimitsConfiguration { AbsentMasterDays = 1 };
+        var beforeMidnight = new DateTime(2026, 12, 23, 12, 59, 0, DateTimeKind.Utc); // 23:59 in Sydney
+        await this._plugIn.CheckAsync(this._context, beforeMidnight).ConfigureAwait(false);
+        await this._plugIn.CheckAsync(this._context, beforeMidnight.AddMinutes(2)).ConfigureAwait(false);
+        await this._plugIn.CheckAsync(this._context, beforeMidnight.AddHours(24)).ConfigureAwait(false);
+        this.VerifyPassed(null);
+        await this._plugIn.CheckAsync(this._context, beforeMidnight.AddHours(24).AddMinutes(2)).ConfigureAwait(false);
         this.VerifyPassed("Strong");
     }
 
@@ -110,7 +124,7 @@ public class AbsentGuildMasterTest
     {
         await this.RunDaysAsync(0, 4).ConfigureAwait(false);
         this._store.Seen(this._persistentId, "Assistant", 300);
-        await this.RunDaysAsync(5, 10).ConfigureAwait(false);
+        await this.RunDaysAsync(5, 11).ConfigureAwait(false);
         this.VerifyPassed("Assistant");
     }
 

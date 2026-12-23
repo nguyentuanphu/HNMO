@@ -139,8 +139,9 @@ public sealed class AbsentGuildMasterPlugIn : IPeriodicTaskPlugIn
                 return;
             }
 
+            // The day on which it was last in the game, and today, aren't full days.
             absentDays = today - seenMaster.LastDay;
-            if (absentDays < limits.AbsentMasterDays)
+            if (absentDays <= limits.AbsentMasterDays)
             {
                 return;
             }
@@ -148,7 +149,7 @@ public sealed class AbsentGuildMasterPlugIn : IPeriodicTaskPlugIn
             successor = members
                 .Where(m => m != master
                             && known.TryGetValue(m.PlayerName!, out var seen)
-                            && today - seen.LastDay < limits.AbsentMasterDays
+                            && today - seen.LastDay <= limits.AbsentMasterDays
                             && seen.Level > 0
                             && seen.Level >= limits.MinimumCreateLevel)
                 .OrderBy(m => m.PlayerPosition switch
@@ -173,7 +174,7 @@ public sealed class AbsentGuildMasterPlugIn : IPeriodicTaskPlugIn
             "Guild {GuildId}: {NewMaster} is the new guild master, because {OldMaster} was away for {Days} days.", persistentId, successor, masterName, absentDays);
         lock (this.Store.Lock)
         {
-            this.Store.Tell(members.Select(m => m.PlayerName!), new AbsentGuildMasterData.Notice(masterName, successor, absentDays));
+            this.Store.Tell(members.Select(m => m.PlayerName!), new AbsentGuildMasterData.Notice(masterName, successor, limits.AbsentMasterDays));
         }
 
         await this.DeliverNoticesAsync(players).ConfigureAwait(false);
@@ -181,14 +182,14 @@ public sealed class AbsentGuildMasterPlugIn : IPeriodicTaskPlugIn
 
     private async ValueTask DeliverNoticesAsync(IEnumerable<Player> players)
     {
-        foreach (var player in players)
+        // A character which plays on without its player can't read a message.
+        foreach (var player in players.Where(p => p is not Offline.OfflinePlayer))
         {
             var name = player.SelectedCharacter!.Name;
             AbsentGuildMasterData.Notice? notice;
             lock (this.Store.Lock)
             {
-                notice = this.Store.TakeNotice(name);
-                this.Store.SaveIfChanged();
+                notice = this.Store.GetNotice(name);
             }
 
             if (notice is null)
@@ -207,6 +208,12 @@ public sealed class AbsentGuildMasterPlugIn : IPeriodicTaskPlugIn
             else
             {
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.GuildPassed), notice.NewMaster, notice.OldMaster, notice.Days).ConfigureAwait(false);
+            }
+
+            lock (this.Store.Lock)
+            {
+                this.Store.RemoveNotice(name);
+                this.Store.SaveIfChanged();
             }
         }
     }
