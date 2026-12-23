@@ -102,7 +102,7 @@ internal sealed class PlayerFight : IDisposable
         // Under the gate the player can neither leave the map nor get an effect in between.
         lock (this._presence.Gate)
         {
-            if (this._presence.Map is not { } map || map != this._player.CurrentMap)
+            if (this._presence.Map is not { } map)
             {
                 return;
             }

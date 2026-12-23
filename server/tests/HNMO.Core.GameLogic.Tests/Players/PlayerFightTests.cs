@@ -526,6 +526,51 @@ internal class PlayerFightTests
         Assert.That(() => this._world.Clock.RunningDelays, Is.Zero.After(2000, 5));
     }
 
+    /// <summary>Who was brought back and dies again returns after the time of the second death.</summary>
+    [Test]
+    public async Task DiesAgainAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        await this.DieAsync().ConfigureAwait(false);
+        this._world.Clock.Advance(2000);
+        await this._player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        await this._player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await this.DieAsync().ConfigureAwait(false);
+        this._world.Clock.Advance(Player.ReturnDelay.TotalMilliseconds - 1);
+        await Task.Delay(30).ConfigureAwait(false);
+        Assert.That(this._player.IsAlive, Is.False);
+        this._world.Clock.Advance(1);
+        Assert.That(() => this._player.IsAlive, Is.True.After(2000, 5));
+    }
+
+    /// <summary>Whoever arrives in a safezone is safe at once.</summary>
+    [Test]
+    public async Task ArrivesInASafezoneAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        Assert.That(this._player.Attributes![Stats.IsInSafezone], Is.Zero);
+        await this._player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 5, 5, 5, 5)).ConfigureAwait(false);
+        await this._player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(this._player.Attributes[Stats.IsInSafezone], Is.EqualTo(1));
+    }
+
+    /// <summary>Plug-ins hear of the death after they are done with the hit.</summary>
+    [Test]
+    public async Task SlowHitPlugInAsync()
+    {
+        var goOn = new TaskCompletionSource();
+        var plugIn = new FightPlugIn { OnHit = () => new(goOn.Task) };
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IAttackableGotHitPlugIn>(plugIn);
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(plugIn);
+        await this.EnterAsync().ConfigureAwait(false);
+        var hit = this._player.TakeHitAsync(Hit(500), Attacker()).AsTask();
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(plugIn.Log, Is.EqualTo(new[] { "hit 500" }));
+        goOn.SetResult();
+        await hit.ConfigureAwait(false);
+        Assert.That(() => plugIn.Log, Is.EqualTo(new[] { "hit 500", "killed" }).After(2000, 5));
+    }
+
     /// <summary>Less than one point of health isn't enough to live.</summary>
     [Test]
     public async Task FractionOfHealthAsync()
@@ -605,10 +650,12 @@ internal class PlayerFightTests
     {
         public List<string> Log { get; } = [];
 
+        public Func<ValueTask>? OnHit { get; init; }
+
         public ValueTask AttackableGotHitAsync(IAttackable attackable, ICombatant attacker, HitInfo hitInfo)
         {
             this.Log.Add($"hit {hitInfo.HealthDamage}");
-            return default;
+            return this.OnHit?.Invoke() ?? default;
         }
 
         public ValueTask AttackableGotKilledAsync(IAttackable killed, ICombatant killer)

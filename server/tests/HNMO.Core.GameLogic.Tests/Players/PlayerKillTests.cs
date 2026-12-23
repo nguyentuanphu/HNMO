@@ -62,6 +62,21 @@ internal class PlayerKillTests
         Assert.That(monster.Damages.Single().Attacker, Is.EqualTo(this._player));
     }
 
+    /// <summary>The factor and a completed combo make a skill stronger.</summary>
+    [Test]
+    public async Task SkillAsync()
+    {
+        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1, ModelBuilder.Stored(Stats.SkillMultiplier)) { Id = Guid.NewGuid() });
+        await this.EnterAsync().ConfigureAwait(false);
+        var monster = await this.SpawnAsync(1).ConfigureAwait(false);
+        var skill = new AttackSkill(DamageType.Physical, 0);
+        var plain = await this._player.AttackAsync(monster, skill).ConfigureAwait(false);
+        var stronger = await this._player.AttackAsync(monster, skill, damageFactor: 3).ConfigureAwait(false);
+        var combo = await this._player.AttackAsync(monster, skill, true).ConfigureAwait(false);
+        Assert.That(new[] { plain, stronger }.Select(x => x!.Value.Hit.HealthDamage), Is.EqualTo(new[] { 10u, 30u }));
+        Assert.That((combo!.Value.Hit.Attributes & DamageAttributes.Combo) != 0, Is.True);
+    }
+
     /// <summary>The dead don't attack, and nobody attacks the dead or somebody on another map.</summary>
     [Test]
     public async Task NoAttackAsync()
