@@ -97,6 +97,8 @@ public:
 
     // Read by ReconnectDialog.
     bool IsActive() const { return m_active || m_beginPending; }
+    // The login scene connects for the reconnect when it is created; otherwise the next try comes after its interval.
+    bool ConnectsWithLoginScene() const { return m_phase == Phase::Connecting; }
     bool CanDialCachedSession() const;
     // The cached game server was learned in a Realm session that is over (the Realm switched since): the reconnect
     // has nothing to come back to and must end instead of retrying for ever.
@@ -151,6 +153,7 @@ private:
     bool m_hasSession = false;
     bool m_kicked = false;             // the host ended the session; until the login screen said so
     int m_loginsSent = 0;              // logins of this reconnect (MaxReconnectLogins)
+    std::optional<double> m_joinedAt;  // when it came back into the world; soon after that a loss still counts for it
     std::optional<LossNotice> m_notice; // for the login screen, once this reconnect ended there
     bool m_muHelperWasActive = false; // MU Helper state to restore after reconnect
     Phase m_phase = Phase::Idle;

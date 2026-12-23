@@ -32,6 +32,8 @@ constexpr double PROBE_TIMEOUT_MS = 2000.0;    // allow a background connect thi
 constexpr double CONNECT_TIMEOUT_MS = 10000.0; // wait for the server hello
 constexpr double LOGIN_TIMEOUT_MS = 10000.0;   // login -> character list
 constexpr double RETRY_INTERVAL_MS = 5000.0;   // gap between re-login retries
+constexpr double JOIN_TIMEOUT_MS = 30000.0;    // join request -> join answer
+constexpr double SETTLED_MS = 30000.0;         // played on for this long, the next loss is a new one
 constexpr int STEP_COUNT = 4;                  // progress-bar steps
 }
 
@@ -122,6 +124,7 @@ void ReconnectManager::CacheCredentials(const wchar_t* username, const wchar_t* 
         return;
     }
 
+    m_joinedAt.reset(); // the player signed in by hand
     wcscpy_s(m_username, _countof(m_username), username);
     wcscpy_s(m_password, _countof(m_password), password);
 }
@@ -169,13 +172,25 @@ void ReconnectManager::RequestBegin()
     // that connection opens do we tear down and re-login over it. This just sets state, so it's safe
     // to call from the render path.
     m_active = true;
-    m_loginsSent = 0;
     m_notice.reset();
-    m_budget.Reset();
+    const bool isNewLoss = !m_joinedAt.has_value() || WorldTime - *m_joinedAt >= SETTLED_MS;
+    m_joinedAt.reset();
     EnterPhase(Phase::Probing);
-    // Connect straight away instead of waiting out the first interval, so a brief
-    // blip recovers quickly.
-    m_phaseStartTime = WorldTime - PROBE_INTERVAL_MS;
+    if (isNewLoss)
+    {
+        m_loginsSent = 0;
+        m_budget.Reset();
+        // Connect straight away instead of waiting out the first interval, so a brief
+        // blip recovers quickly.
+        m_phaseStartTime = WorldTime - PROBE_INTERVAL_MS;
+        return;
+    }
+
+    // The server let the player in and dropped them again: the same reconnect goes on, with what it has left.
+    if (m_loginsSent >= MaxReconnectLogins)
+    {
+        GiveUp();
+    }
 }
 
 void ReconnectManager::RequestReturnToLogin(LostIn where)
@@ -240,7 +255,7 @@ void ReconnectManager::Begin()
     // Tear the live session down to a clean login state.
     // ResetClientToLoginScene() switches to LOG_IN_SCENE, and this frame's
     // CreateLogInScene() takes over the background connection to the cached game
-    // server while this reconnect is active.
+    // server while this reconnect is active. After a failed login there is none.
     ResetClientToLoginScene();
 
     // Cancel pressed while probing: stop here at the login screen.
@@ -251,7 +266,7 @@ void ReconnectManager::Begin()
         return;
     }
 
-    EnterPhase(Phase::Connecting);
+    EnterPhase(m_standby ? Phase::Connecting : Phase::Retrying);
 }
 
 void ReconnectManager::RequestCancel()
@@ -464,8 +479,8 @@ void ReconnectManager::OnFailedLogin()
 
     if (SceneFlag != LOG_IN_SCENE)
     {
-        // The login got as far as another scene. Begin() tears that down between frames, and the login scene it
-        // creates dials again. The connection stays until then: the teardown closes it.
+        // The login got as far as another scene. Begin() tears that down between frames, and the next try follows.
+        // The connection stays until then: the teardown closes it.
         m_beginPending = true;
         return;
     }
@@ -526,7 +541,8 @@ void ReconnectManager::UpdateSelectingChar()
 
 void ReconnectManager::UpdateJoining()
 {
-    if (SceneFlag == MAIN_SCENE)
+    // The world is on screen before the server let the character in.
+    if (SceneFlag == MAIN_SCENE && CurrentProtocolState == RECEIVE_JOIN_MAP_SERVER)
     {
         // Back in the world exactly where we left off.
         if (m_muHelperWasActive)
@@ -541,11 +557,15 @@ void ReconnectManager::UpdateJoining()
         UI::Chat::PostSystem(I18N::Game::ReconnectedAfterConnectionLost, mu::ui::window::TYPE_SYSTEM_MESSAGE);
         m_active = false;
         m_phase = Phase::Idle;
+        m_joinedAt = WorldTime;
         return;
     }
 
-    // Loading can be slow, so only retry if the socket actually died.
-    if (!IsSocketAlive())
+    if (CurrentProtocolState != REQUEST_JOIN_MAP_SERVER)
+    {
+        m_phaseStartTime = WorldTime; // the world still loads, however long that takes; the request follows it
+    }
+    if (!IsSocketAlive() || ElapsedMs() > JOIN_TIMEOUT_MS)
     {
         OnFailedLogin();
     }
@@ -835,6 +855,7 @@ void ReconnectManager::End()
     m_beginPending = false;
     m_cancelRequested = false;
     m_abortAfterTeardown = false;
+    m_joinedAt.reset();
     m_phase = Phase::Idle;
     m_standby.reset();
     m_rediscovery.reset();

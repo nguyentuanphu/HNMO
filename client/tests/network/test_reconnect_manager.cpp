@@ -13,6 +13,8 @@
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzOpenData.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "I18N/All.h"
+#include "MUHelper/MuHelper.h"
 #include "Network/IncomingPacketQueue.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h"
@@ -33,6 +35,8 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -58,9 +62,11 @@ using Phase = ReconnectManager::Phase;
 constexpr double LoginTimeoutMs = 10000.0; // ReconnectManager.cpp
 constexpr double RetryIntervalMs = 5000.0; // ReconnectManager.cpp
 constexpr double FrameMs = 16.0;
+constexpr double SettledMs = 30000.0; // ReconnectManager.cpp
 constexpr BYTE AlreadyConnected = 0x03;
 constexpr BYTE ServerFull = 0x04;
 constexpr BYTE ServerBusy = 0x07;
+constexpr BYTE TemporarilyBlocked = 0x0E;
 
 #ifdef _WIN32
 using Socket = SOCKET;
@@ -134,7 +140,8 @@ public:
         return m_client != NoSocket && IsReadable(m_client) && recv(m_client, bytes, sizeof(bytes), 0) > 0;
     }
 
-    void Greet()
+    // `newer`: how many versions the server is ahead of this client.
+    void Greet(BYTE newer = 0)
     {
         PRECEIVE_JOIN_SERVER greeting{};
         greeting.Header.Code = 0xC1;
@@ -142,6 +149,7 @@ public:
         greeting.Header.HeadCode = 0xF1;
         greeting.Result = 0x01;
         std::memcpy(greeting.Version, Version, SIZE_PROTOCOLVERSION);
+        greeting.Version[SIZE_PROTOCOLVERSION - 1] += newer;
         Send(&greeting, sizeof(greeting));
     }
 
@@ -149,6 +157,12 @@ public:
     {
         const BYTE answer[] = {0xC1, 0x05, 0xF1, 0x01, result};
         Send(answer, sizeof(answer));
+    }
+
+    void Kick()
+    {
+        const BYTE notice[] = {0xC1, 0x04, 0xF5, 0x2B};
+        Send(notice, sizeof(notice));
     }
 
     void CloseClient()
@@ -225,6 +239,18 @@ void CreateGameWindows()
     REQUIRE(isCreated);
 }
 
+std::wstring WithoutSpaces(std::wstring text)
+{
+    std::erase(text, L' ');
+    return text;
+}
+
+// Whether the message box shows `text`, which it may have broken into two lines.
+bool MessageReads(const wchar_t* text)
+{
+    return WithoutSpaces(std::wstring(g_MsgWin.MessageLine(0)) + g_MsgWin.MessageLine(1)) == WithoutSpaces(text);
+}
+
 // A client that played on `server` and lost the connection. It stands on the character list instead of in the world:
 // the teardown is the same but for the world's own data, which a test has none of.
 class LostClient
@@ -251,9 +277,17 @@ public:
     }
     ~LostClient()
     {
-        manager.RequestCancel();
-        Frame();
-        Frame();
+        if (SocketClient != nullptr)
+        {
+            SocketClient->Close();
+        }
+        // The world notices the loss and starts a reconnect, which the cancel ends.
+        Settles(
+            [this]
+            {
+                manager.RequestCancel();
+                return !manager.IsActive() && SceneFlag != MAIN_SCENE;
+            });
         DeleteSocket();
         manager.ClearSession();
         LoginSceneReconnect::Instance().Reset();
@@ -288,6 +322,7 @@ public:
         {
             LoginSceneReconnect::Instance().Update();
         }
+        NoticeLossInWorld();
     }
 
     // Frames in which no game time passes, until the network has done its part.
@@ -342,12 +377,52 @@ public:
         REQUIRE(LogIn == 2);
     }
 
+    // Picks the character and loads the world; the server has not answered the join yet.
+    void ReachesWorld()
+    {
+        wcscpy_s(CharactersClient[0].ID, L"Hero");
+        CharactersClient[0].CtlCode = 0;
+        CurrentProtocolState = RECEIVE_CHARACTERS_LIST;
+        REQUIRE(Settles([] { return SceneFlag == LOADING_SCENE; }));
+        Frame(60000.0); // a slow disk
+        SceneFlag = MAIN_SCENE;
+        CurrentProtocolState = REQUEST_JOIN_MAP_SERVER;
+        Frame();
+    }
+
+    // ReceiveJoinMapServer(), without the world it fills.
+    void ServerAnswersJoin()
+    {
+        CurrentProtocolState = RECEIVE_JOIN_MAP_SERVER;
+        Frame();
+    }
+
+    bool WaitsForNextTry() const
+    {
+        return manager.IsActive() && (manager.GetPhase() == Phase::Retrying || manager.GetPhase() == Phase::Probing);
+    }
+
     static bool ShowsNotice()
     {
         return UI::LoginScene::IsShowingMessage(MESSAGE_SERVER_LOST_RECONNECT);
     }
 
+    static bool ShowsNotice(const wchar_t* text)
+    {
+        return ShowsNotice() && MessageReads(text);
+    }
+
 private:
+    // CheckServerConnection(), in the world.
+    void NoticeLossInWorld()
+    {
+        const bool isLost = SocketClient == nullptr || SocketClient->State() == Network::ConnectionState::Closed;
+        if (isLost && SceneFlag == MAIN_SCENE && !manager.IsActive())
+        {
+            manager.RequestBegin();
+        }
+    }
+
     // PrepareSceneBeforeFrame() and CreateLogInScene(), without the world behind the windows.
     void CreateLoginScene()
     {
@@ -358,7 +433,7 @@ private:
         InitLogIn = true;
         OpenLogoSceneData();
         CSceneUICoordinator::Instance().CreateLoginScene();
-        if (!manager.IsActive() || !manager.CanDialCachedSession())
+        if (!manager.IsActive() || !manager.ConnectsWithLoginScene() || !manager.CanDialCachedSession())
         {
             return;
         }
@@ -563,5 +638,85 @@ TEST_SUITE("Reconnect manager [reconnect]")
         client.Frame();
         CHECK(SceneFlag == LOG_IN_SCENE);
         CHECK(LostClient::ShowsNotice());
+    }
+
+    TEST_CASE("a server that drops the client in every try to enter the world ends the reconnect")
+    {
+        LostClient client;
+        double playedMs = 0.0;
+        bool isJoinAnswered = false;
+        SUBCASE("before it answers the join") {}
+        SUBCASE("right after the join")
+        {
+            isJoinAnswered = true;
+        }
+        SUBCASE("some seconds after the join")
+        {
+            isJoinAnswered = true;
+            playedMs = SettledMs / 2;
+        }
+
+        client.StartReconnect();
+        constexpr int MoreThanAllowed = MaxReconnectLogins + 3;
+        while (client.logins < MoreThanAllowed && client.SendsLogin())
+        {
+            client.ReachesCharacterScene();
+            client.ReachesWorld();
+            if (isJoinAnswered)
+            {
+                client.ServerAnswersJoin();
+                CHECK_FALSE(client.manager.IsActive());
+                client.Frame(playedMs);
+            }
+            client.server.CloseClient();
+            REQUIRE(client.Settles([&client] { return client.WaitsForNextTry() || SceneFlag == LOG_IN_SCENE; }));
+            if (client.logins < MaxReconnectLogins)
+            {
+                CHECK(client.manager.GetCountdownSeconds() == 5); // no try without a pause
+            }
+            client.Frame(RetryIntervalMs + 1.0);
+        }
+        CHECK(client.logins == MaxReconnectLogins);
+        CHECK_FALSE(client.manager.IsActive());
+        CHECK(SceneFlag == LOG_IN_SCENE);
+        CHECK(LostClient::ShowsNotice(I18N::Game::YouAreDisconnectedFromTheServer));
+    }
+
+    TEST_CASE("the reconnect goes on until the server answered the join")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        client.ReachesCharacterScene();
+        client.ReachesWorld();
+        CHECK(client.manager.GetPhase() == Phase::Joining);
+
+        SUBCASE("which it does")
+        {
+            client.ServerAnswersJoin();
+            CHECK_FALSE(client.manager.IsActive());
+        }
+        SUBCASE("which it never does")
+        {
+            client.Frame(60000.0);
+            REQUIRE(client.Settles([&client] { return client.WaitsForNextTry(); }));
+            client.Frame(RetryIntervalMs + 1.0);
+            CHECK(client.SendsLogin());
+        }
+    }
+
+    TEST_CASE("a connection lost after a while of play starts a reconnect of its own")
+    {
+        LostClient client;
+        client.StartReconnect();
+        for (int round = 0; round < MaxReconnectLogins + 3; ++round)
+        {
+            REQUIRE(client.SendsLogin());
+            client.ReachesCharacterScene();
+            client.ReachesWorld();
+            client.ServerAnswersJoin();
+            client.Frame(SettledMs + 1.0);
+            client.server.CloseClient(); // the next login comes without a frame that passes game time
+        }
     }
 }
