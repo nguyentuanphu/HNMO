@@ -140,19 +140,22 @@ public partial class EditAccount : EditBase
 
     private async Task LoadSharedAccountAsync(CancellationToken cancellationToken = default)
     {
-        this._sharedAccount = null;
-        this._sharedAccountFailed = false;
         if (this.SeparateSource is not { } source || this._account is not { } account || this.Type != typeof(Account))
         {
+            this._sharedAccount = null;
+            this._sharedAccountFailed = false;
             return;
         }
 
         try
         {
+            // The values which are shown stay until the new ones are here: the card keeps what is typed into it.
             this._sharedAccount = await source.FindSharedAccountAsync(account.LoginName, cancellationToken).ConfigureAwait(true);
+            this._sharedAccountFailed = false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            this._sharedAccount = null;
             this._sharedAccountFailed = true;
             this.Logger?.LogWarning(ex, "Could not read the shared account of the edited account.");
         }

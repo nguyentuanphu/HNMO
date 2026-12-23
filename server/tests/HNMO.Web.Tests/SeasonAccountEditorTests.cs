@@ -43,6 +43,8 @@ public sealed class SeasonAccountEditorTests
 {
     private static readonly string[] OtherSeasons = [HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
 
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+
     private readonly Mock<IToastService> _toast = new();
     private readonly Dictionary<string, byte> _online = new();
     private CultureInfo _previousUiCulture = null!;
@@ -115,21 +117,21 @@ public sealed class SeasonAccountEditorTests
         var cut = RenderAccount(ui, ownId);
 
         // No reason, no change.
-        cut.Find("#shared-state").Change(nameof(AccountState.Banned));
-        cut.Find("#shared-state-save").Click();
+        await cut.Find("#shared-state").ChangeAsync(nameof(AccountState.Banned)).ConfigureAwait(false);
+        await cut.Find("#shared-state-save").ClickAsync().ConfigureAwait(false);
         Assert.That((await source.FindSharedAccountAsync("hero").ConfigureAwait(false))!.State, Is.EqualTo(AccountState.Normal));
 
-        cut.Find("#shared-reason").Change("Support ticket");
-        cut.Find("#shared-state-save").Click();
-        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(1)));
-        cut.Find("#shared-password").Change("NewPass1");
-        cut.Find("#shared-password-save").Click();
-        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(2)));
-        cut.Find("#shared-email").Change("new@example.test");
-        cut.Find("#shared-language").Change("vi");
-        cut.Find("#shared-chat-ban").Change("2027-01-02T03:04:05");
-        cut.Find("#shared-details-save").Click();
-        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(3)));
+        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-state-save").ClickAsync().ConfigureAwait(false);
+        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(1)), Patience);
+        await cut.Find("#shared-password").ChangeAsync("NewPass1").ConfigureAwait(false);
+        await cut.Find("#shared-password-save").ClickAsync().ConfigureAwait(false);
+        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(2)), Patience);
+        await cut.Find("#shared-email").ChangeAsync("new@example.test").ConfigureAwait(false);
+        await cut.Find("#shared-language").ChangeAsync("vi").ConfigureAwait(false);
+        await cut.Find("#shared-chat-ban").ChangeAsync("2027-01-02T03:04:05").ConfigureAwait(false);
+        await cut.Find("#shared-details-save").ClickAsync().ConfigureAwait(false);
+        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Exactly(3)), Patience);
 
         var shared = (await source.FindSharedAccountAsync("hero").ConfigureAwait(false))!;
         using var context = await source.CreateSeasonContextAsync().ConfigureAwait(false);
@@ -145,6 +147,27 @@ public sealed class SeasonAccountEditorTests
             Assert.That(own.State, Is.EqualTo(AccountState.Banned));
             Assert.That(own.EMail, Is.EqualTo("new@example.test"));
             Assert.That(own.Characters.Single().Name, Is.EqualTo("OwnHero"));
+        });
+    }
+
+    /// <summary>Saving one part keeps the reason and what is typed into the other fields.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SavingOnePartKeepsWhatIsTypedAsync()
+    {
+        using var ui = this.CreateUi(HnmoSeasonInstance.SeasonNine, out var source);
+        var cut = RenderAccount(ui, (await source.FindSeasonAccountIdAsync("hero").ConfigureAwait(false))!.Value);
+        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-email").ChangeAsync("typed@example.test").ConfigureAwait(false);
+        await cut.Find("#shared-state").ChangeAsync(nameof(AccountState.Banned)).ConfigureAwait(false);
+        await cut.Find("#shared-state-save").ClickAsync().ConfigureAwait(false);
+        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Once()), Patience);
+        cut.WaitForState(() => cut.FindAll("#shared-account fieldset[disabled]").Count == 0, Patience);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("#shared-reason").GetAttribute("value"), Is.EqualTo("Support ticket"));
+            Assert.That(cut.Find("#shared-email").GetAttribute("value"), Is.EqualTo("typed@example.test"));
+            Assert.That(cut.Find("#shared-state").GetAttribute("value"), Is.EqualTo(nameof(AccountState.Banned)));
         });
     }
 
@@ -203,7 +226,7 @@ public sealed class SeasonAccountEditorTests
         var name = HnmoSeasonInstance.Describe(season).DisplayName;
 
         var cut = ui.Render<SeasonAccount>(p => p.Add(a => a.LoginName, "newbie"));
-        cut.WaitForElement("#account-not-in-season");
+        cut.WaitForElement("#account-not-in-season", Patience);
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("#account-not-in-season").TextContent, Does.Contain(text).And.Contain(name).And.Contain("newbie"));
@@ -216,13 +239,13 @@ public sealed class SeasonAccountEditorTests
             .Add(e => e.AccountId, this.SharedIdAsync("newbie").GetAwaiter().GetResult())
             .Add(e => e.TypeString, typeof(Account).FullName!)
             .Add(e => e.Id, this.SharedIdAsync("newbie").GetAwaiter().GetResult()));
-        byId.WaitForElement("#account-not-in-season");
+        byId.WaitForElement("#account-not-in-season", Patience);
         Assert.That(byId.Markup, Does.Contain(name).And.Not.Contain("SixNewbie"));
 
         // One which entered goes on to the editor with the season's own id.
-        ui.Render<SeasonAccount>(p => p.Add(a => a.LoginName, "hero"));
+        var entered = ui.Render<SeasonAccount>(p => p.Add(a => a.LoginName, "hero"));
         var ownId = (await source.FindSeasonAccountIdAsync("hero").ConfigureAwait(false))!.Value;
-        cut.WaitForAssertion(() => Assert.That(ui.Services.GetRequiredService<NavigationManager>().Uri, Does.EndWith(AdminRoutes.EditAccount(ownId))));
+        entered.WaitForState(() => ui.Services.GetRequiredService<NavigationManager>().Uri.EndsWith(AdminRoutes.EditAccount(ownId), StringComparison.Ordinal), Patience);
     }
 
     /// <summary>When the shared accounts can't be read, the season's part stays usable and the shared values aren't editable.</summary>
@@ -314,7 +337,7 @@ public sealed class SeasonAccountEditorTests
             .Add(e => e.AccountId, id)
             .Add(e => e.TypeString, typeof(Account).FullName!)
             .Add(e => e.Id, id));
-        cut.WaitForState(() => cut.FindAll("form").Count == 1);
+        cut.WaitForState(() => cut.FindAll("form").Count == 1, Patience);
         return cut;
     }
 
@@ -329,7 +352,13 @@ public sealed class SeasonAccountEditorTests
         var isSix = season == HnmoSeasonInstance.SeasonSix;
         var database = isSix ? this._sharedDb : this._seasonDb;
         var configSource = new Mock<IDataSource<GameConfiguration>>();
-        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(isSix ? this._sharedConfig : this._seasonConfig);
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                // Like a real database: the page is drawn while it waits.
+                await Task.Yield();
+                return isSix ? this._sharedConfig : this._seasonConfig;
+            });
         ISharedPersistenceContextProvider? shared = null;
         if (!isSix)
         {

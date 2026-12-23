@@ -70,7 +70,7 @@
                 </div>
                 <div class="col-sm-2">
                     <label class="form-label" for="shared-language">@Caption(nameof(Account.LanguageIsoCode))</label>
-                    <input class="form-control" id="shared-language" maxlength="3" @bind="this._language" />
+                    <input class="form-control" id="shared-language" maxlength="3" @bind="this._accountLanguage" />
                 </div>
                 <div class="col-sm-3">
                     <label class="form-label" for="shared-chat-ban">@Resources.SharedAccountChatBanUtc</label>
@@ -95,7 +95,7 @@
     private SharedAccount? _shown;
     private AccountState _state;
     private string _email = string.Empty;
-    private string _language = string.Empty;
+    private string _accountLanguage = string.Empty;
     private DateTime? _chatBanUntil;
     private string _password = string.Empty;
     private string _securityCode = string.Empty;
@@ -132,11 +132,29 @@
             return;
         }
 
+        // Only what changed since the last time is written into the fields, so that saving one part keeps what is
+        // typed into the others.
+        var old = this._shown?.LoginName == this.Value.LoginName ? this._shown : null;
         this._shown = this.Value;
-        this._state = this.Value.State;
-        this._email = this.Value.EMail;
-        this._language = this.Value.LanguageIsoCode ?? string.Empty;
-        this._chatBanUntil = this.Value.ChatBanUntil;
+        if (old is null || old.State != this.Value.State)
+        {
+            this._state = this.Value.State;
+        }
+
+        if (old is null || old.EMail != this.Value.EMail)
+        {
+            this._email = this.Value.EMail;
+        }
+
+        if (old is null || old.LanguageIsoCode != this.Value.LanguageIsoCode)
+        {
+            this._accountLanguage = this.Value.LanguageIsoCode ?? string.Empty;
+        }
+
+        if (old is null || old.ChatBanUntil != this.Value.ChatBanUntil)
+        {
+            this._chatBanUntil = this.Value.ChatBanUntil;
+        }
     }
 
     private static string Caption(string property) => typeof(Account).GetPropertyCaption(property);
@@ -154,7 +172,7 @@
     private Task SaveDetailsAsync()
         => this.SaveAsync(async () =>
         {
-            await this.Operations.SetSharedDetailsAsync(this.Value.LoginName, new SharedAccountDetails(this._email, this._language, this._chatBanUntil, this._securityCode), this._reason, default).ConfigureAwait(true);
+            await this.Operations.SetSharedDetailsAsync(this.Value.LoginName, new SharedAccountDetails(this._email, this._accountLanguage, this._chatBanUntil, this._securityCode), this._reason, default).ConfigureAwait(true);
             this._securityCode = string.Empty;
         });
 
