@@ -78,14 +78,22 @@ public static class PlayerQuestExtensions
     public static IEnumerable<QuestDefinition> GetQuestsOfOpenedNpcForClass(this Player player)
     {
         return player.OpenedNpc?.Definition.Quests
-                   .Where(q => q.QualifiedCharacter is null
-                               || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
-                   .Where(q => q.MinimumCharacterLevel <= player.Level
-                               && (q.MaximumCharacterLevel == default || q.MaximumCharacterLevel >= player.Level))
-                   .Where(q => !q.EvolvesIntoInactiveClass(player))
-                   .Where(q => !q.LeadsToEvolutionOfLastClass(player))
+                   .Where(q => q.MinimumCharacterLevel <= player.Level && player.IsQuestOfClass(q))
                ?? Enumerable.Empty<QuestDefinition>();
     }
+
+    /// <summary>
+    /// Determines whether a quest of any NPC is for the player's class and not for lower levels only. The player may have
+    /// to reach its level first.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The quest.</param>
+    /// <returns><c>true</c>, if the player can do it now or later.</returns>
+    public static bool IsQuestOfClass(this Player player, QuestDefinition quest)
+        => (quest.QualifiedCharacter is null || Equals(quest.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
+           && (quest.MaximumCharacterLevel == default || quest.MaximumCharacterLevel >= player.Level)
+           && !quest.EvolvesIntoInactiveClass(player)
+           && !quest.LeadsToEvolutionOfLastClass(player);
 
     /// <summary>
     /// Determines whether the player is doing a quest now.
