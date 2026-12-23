@@ -83,6 +83,7 @@
     "realmStatusBar.ts": { "kind": "planned", "group": 7, "targetRml": "server_select.rml" },
     "reconnectDialog.ts": { "kind": "desktop", "desktopRml": "reconnect_dialog.rml" },
     "rml.ts": { "kind": "helper", "note": "Web RML renderer helper" },
+    "pictureRetry.ts": { "kind": "helper", "note": "Asks again for an interface picture that failed to load" },
     "rmlScheduler.ts": { "kind": "helper", "note": "Web RML render scheduler" },
     "s9ExtraWindows.ts": { "kind": "desktop", "desktopRml": "event_inventory.rml" },
     "screenshot.ts": { "kind": "web-only", "reason": "Browser WebGL canvas screenshot helper; desktop uses OS capture" },
