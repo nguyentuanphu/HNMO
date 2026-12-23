@@ -379,23 +379,13 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
 
         if (string.Equals(decision.ReasonKey, SeasonAdmissionRules.HubLinkRequiredErrorKey, StringComparison.Ordinal))
         {
-            HashSet<string> permitted;
-            if (settings.GrandfatheredMultiSeason
-                && settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified)
+            var withoutLink = HnmoSeasonInstance.SeasonsWithoutHubLink(settings);
+            var permitted = new HashSet<string>(withoutLink.Where(s => !unknown.Contains(s)), StringComparer.OrdinalIgnoreCase);
+            if (permitted.Count == 0
+                && !settings.GrandfatheredMultiSeason
+                && enabledSeasons.FirstOrDefault(s => !unknown.Contains(s)) is { } other)
             {
-                permitted = new HashSet<string>(
-                    enabledSeasons.Where(s => verified.Contains(s) && !unknown.Contains(s)),
-                    StringComparer.OrdinalIgnoreCase);
-            }
-            else
-            {
-                var primary = HnmoSeasonInstance.GetPrimaryPlayableSeason(settings);
-                var chosen = !unknown.Contains(primary)
-                    ? primary
-                    : enabledSeasons.FirstOrDefault(s => !unknown.Contains(s));
-                permitted = string.IsNullOrWhiteSpace(chosen)
-                    ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase) { chosen };
+                permitted.Add(other);
             }
 
             if (permitted.Count == 0 && unknown.Count > 0)

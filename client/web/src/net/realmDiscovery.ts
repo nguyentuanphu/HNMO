@@ -175,6 +175,11 @@ export function effectiveSeasonSixConnect(
   return configured;
 }
 
+/** Whether a realm other than Season 6.3 is open: a visitor gets in there when Season 6.3 doesn't answer. */
+export function hasOpenRealm(discovery: Pick<RealmDiscovery, 'view'>): boolean {
+  return REALM_KEYS.some((key) => discovery.view(key).state === 'active');
+}
+
 /** The explicit secondary realm to consult when returning home from the Arena (Classic is always its own realm; S9 when S6.3 is off). */
 export function homeReturnRealm(column: string, s6Disabled: boolean): RealmKey | undefined {
   if (column === 'classic') return 'classic';

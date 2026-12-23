@@ -253,7 +253,7 @@ public sealed class WebsiteController(
         var s9Enabled = effectiveSettings.SeasonNineEnabled && seasonNineDataAvailable;
         var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
         var arenaEnabled = effectiveSettings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
-        var connectPort = HnmoSeasonInstance.GetPrimarySeason(s6Enabled, s9Enabled, classicEnabled) switch
+        var connectPort = effectiveSettings.GetPrimarySeason() switch
         {
             HnmoSeasonInstance.SeasonNine => s9Port,
             HnmoSeasonInstance.Arena => arenaPort,

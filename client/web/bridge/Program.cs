@@ -296,6 +296,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.GameAddress = hostSettings.GameAddress;
     launcherOptions.GameAddressRefreshSeconds = hostSettings.GameAddressRefreshSeconds;
     launcherOptions.OpenBrowserUrl = hostSettings.OpenBrowserUrl;
+    HostSettingsStore.HubLinkReader = saveDir => new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
     portalOptions.ApiBaseUrl = launcherOptions.PrimaryAdminUrl;
     portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
@@ -327,6 +328,10 @@ string AdminAt(int offset, int? overridePort = null)
     return new UriBuilder(launcherOptions.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
 }
 
+// The launcher knows which season it left off; without it, the settings tell which one may run.
+GameLauncher? launcherOfAddresses = null;
+string ResolvePrimarySeason(HostSettings? live) => launcherOfAddresses?.PrimarySeason ?? launcherOptions.PrimarySeason(live);
+
 string ResolvePrimaryAdminUrl()
 {
     if (HasArg("--Launcher:AdminUrl") || HasArg("--Portal:ApiBaseUrl"))
@@ -335,22 +340,14 @@ string ResolvePrimaryAdminUrl()
     }
 
     var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    var primary = HnmoSeasonInstance.GetPrimarySeason(s6, s9, classic);
-    return AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(primary), live?.AdminPort);
+    return AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(ResolvePrimarySeason(live)), live?.AdminPort);
 }
 
 int ResolvePrimaryConnectPort()
 {
     var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    var primary = HnmoSeasonInstance.GetPrimarySeason(s6, s9, classic);
-    return connectPort + HnmoSeasonInstance.PortOffsetFor(primary);
+    return connectPort + HnmoSeasonInstance.PortOffsetFor(ResolvePrimarySeason(live));
 }
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
@@ -462,6 +459,12 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 if (launcherOptions.Enabled)
 {
+    // One left by a crash names the season of that run; start-hnmo.sh reads it as soon as the secret below is new.
+    if (!isToolCommand && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } oldSeasonFolder)
+    {
+        PrimarySeasonFile.Delete(oldSeasonFolder);
+    }
+
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
     launcherOptions.HostSetupToken = HostSetupSecret.Create(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)));
 
@@ -520,6 +523,7 @@ bool IsRefusedRelayPort(int port) =>
     RelayPorts.IsRefused(port, launcherOptions.DatabasePort, Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var admin) ? admin.Port : 8095, launcherOptions.WebPort);
 
 var app = builder.Build();
+launcherOfAddresses = launcherOptions.Enabled ? app.Services.GetService<GameLauncher>() : null;
 var realmReadiness = app.Services.GetRequiredService<RealmReadiness>();
 app.Lifetime.ApplicationStarted.Register(() =>
 {
@@ -537,9 +541,19 @@ app.Lifetime.ApplicationStarted.Register(() =>
 // installer runs, it confirms the update itself, so a later start never goes back from a good update (and its save game).
 if (!isToolCommand)
 {
-    var primary = ResolvePrimaryAdminUrl();
-    var confirmAdminPort = Uri.TryCreate(primary, UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
-    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, confirmAdminPort, app.Lifetime.ApplicationStopping)));
+    int ConfirmAdminPort() => Uri.TryCreate(ResolvePrimaryAdminUrl(), UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, ConfirmAdminPort, app.Lifetime.ApplicationStopping, launcherOfAddresses is { } seasons ? seasons.AdminPortsOfSeasonsWhichShouldRun : null)));
+
+    // The programs which only read files (the tray icon, start-hnmo.sh, the server programs) learn the primary season here.
+    if (launcherOptions.Enabled && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } saveFolder)
+    {
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => PrimarySeasonWriter.RunAsync(
+            saveFolder,
+            () => ResolvePrimarySeason(LoadLiveSettings()),
+            ConfirmAdminPort,
+            app.Logger,
+            app.Lifetime.ApplicationStopping)));
+    }
 }
 var contentRoot = app.Environment.ContentRootPath;
 var webRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:WebRoot") ? app.Configuration["HNMO:WebRoot"] : hostSettings?.WebRoot) ?? app.Configuration["HNMO:WebRoot"] ?? "../public"));
