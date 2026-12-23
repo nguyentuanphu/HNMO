@@ -295,6 +295,22 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         }
     }
 
+    /// <summary>A season which doesn't start is named at the end: the start isn't "ready".</summary>
+    [Test]
+    public async Task RealPostgres_NotReadyWhileASeasonDoesNotStartAsync()
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(PostgresBin(), s6Enabled: true, s9Enabled: true, arenaEnabled: false, classicEnabled: false).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(("hnmo", true), ("hnmo_s9", true)).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+        await File.WriteAllTextAsync(Path.Combine(env.ServerDir, "s9.fail-early-exit"), "1").ConfigureAwait(false);
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+
+        Assert.That(outcome.State, Is.Not.EqualTo(RealmOperationState.Failed), outcome.MessageEn);
+        Assert.That(env.Logger.Messages, Has.None.StartsWith("HNMO is ready"));
+        Assert.That(env.Logger.Messages, Has.Some.StartsWith("HNMO is running, but not everything is open yet: Season 9."));
+    }
+
     private static string PostgresBin()
     {
         var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);

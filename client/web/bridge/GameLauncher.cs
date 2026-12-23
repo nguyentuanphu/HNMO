@@ -517,9 +517,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task<IReadOnlyList<(string Name, IReadOnlyList<int> Ports)>> FindClosedSeasonsAsync(string primarySeason, CancellationToken cancellationToken)
     {
+        // A season which is on but didn't start: there is nothing to wait for.
+        IReadOnlyList<(string Name, IReadOnlyList<int> Ports)> failed = this._secondary
+            .Where(s => s.Process is not { HasExited: false } && s.DownReason == "failed")
+            .Select(s => (s.Name, (IReadOnlyList<int>)[]))
+            .ToList();
         if (this.WebReadiness is not { } readiness)
         {
-            return [];
+            return failed;
         }
 
         var running = this._secondary.Where(s => s.Process is { HasExited: false }).Select(s => s.Season)
@@ -532,6 +537,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             () => readiness.WaitAllAsync(running, this.WebIssue is null ? AllSeasonsReadyTimeout : TimeSpan.Zero, cancellationToken)).ConfigureAwait(false);
         return states.Where(s => !s.WebReady || s.ClosedPorts.Count > 0)
             .Select(s => (this._secondary.FirstOrDefault(x => string.Equals(x.Season, s.Realm, StringComparison.OrdinalIgnoreCase))?.Name ?? "Season 6.3", s.ClosedPorts))
+            .Concat(failed)
             .ToList();
     }
 
