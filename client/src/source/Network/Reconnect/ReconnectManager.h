@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "Core/Globals/_define.h"  // MAX_USERNAME_SIZE, MAX_PASSWORD_SIZE
 
+#include "Network/Reconnect/ConnectionLoss.h"
 #include "Network/Reconnect/Rediscovery.h"
 #include "Network/Reconnect/StandbyCheck.h"
 #include "Network/Server/ConnectionKind.h"
@@ -54,7 +56,7 @@ public:
     bool HandleRediscoveryPacket(int32_t connectionId, const unsigned char* data, int32_t size);
     void CacheCredentials(const wchar_t* username, const wchar_t* password);
     void CacheCharacter(const wchar_t* characterName);
-    void ClearSession();
+    void ClearSession(); // overwrites the password
     bool HasSession() const { return m_hasSession; }
 
     // The game server the client connected to last (empty, port 0, before the first one).
@@ -85,10 +87,19 @@ public:
     void RequestBegin();  // detector asks to start reconnect (begins probing)
     void Begin();         // performs the teardown between frames; the main loop calls it once m_beginPending is set
     void Update();        // per-frame driver (runs in the scene-update phase)
+    // The connection closed where the session can't be resumed: back to the login screen, which says why.
+    void RequestReturnToLogin(LostIn where);
+    void NoteKicked(); // the host ends this session: no reconnect, and the login screen says so
+    void NoteClientOutdated(); // the server needs a newer client: no try helps, and the caller tells the player
+    // The server refused a login. True when it was the reconnect's and it goes on trying (nothing to show); a refusal
+    // that won't pass ends the reconnect, and the caller tells the player.
+    bool HandleLoginRefusal(uint8_t result);
     void RequestCancel(); // dialog's Cancel button; processed by Update()
 
     // Read by ReconnectDialog.
     bool IsActive() const { return m_active || m_beginPending; }
+    // The login scene connects for the reconnect when it is created; otherwise the next try comes after its interval.
+    bool ConnectsWithLoginScene() const { return m_phase == Phase::Connecting; }
     bool CanDialCachedSession() const;
     // The cached game server was learned in a Realm session that is over (the Realm switched since): the reconnect
     // has nothing to come back to and must end instead of retrying for ever.
@@ -106,10 +117,15 @@ private:
     ~ReconnectManager();
 
     void EnterPhase(Phase phase);
+    void End();                       // no reconnect any more; the client stays where it is, with its connection
     void Abort();                     // give up -> back to the login screen
+    void LeaveForLoginScreen();       // Abort, after the teardown between frames when a character scene or the world is up
+    void WipePassword();
     double ElapsedMs() const;         // time spent in the current phase
     bool IsSocketAlive() const;
+    void SendCachedLogin();
     bool TrySelectCachedCharacter();
+    void OnFailedLogin();             // the attempt got no further than its login: drop its connection, try again
 
     void UpdateProbing();
     void UpdateConnecting();
@@ -137,6 +153,10 @@ private:
     bool m_cancelRequested = false;    // Cancel clicked, Abort not yet run
     bool m_abortAfterTeardown = false; // cancel during Probing: tear down, then abort
     bool m_hasSession = false;
+    bool m_kicked = false;             // the host ended the session; until the login screen said so
+    int m_loginsSent = 0;              // logins of this reconnect (MaxReconnectLogins)
+    std::optional<double> m_joinedAt;  // when it came back into the world; soon after that a loss still counts for it
+    std::optional<LossNotice> m_notice; // for the login screen, once this reconnect ended there
     bool m_muHelperWasActive = false; // MU Helper state to restore after reconnect
     Phase m_phase = Phase::Idle;
     double m_phaseStartTime = 0.0;

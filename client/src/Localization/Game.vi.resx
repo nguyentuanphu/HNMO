@@ -244,4 +244,169 @@
   <data name="Quest" xml:space="preserve">
     <value>Nhiệm vụ</value>
   </data>
+  <data name="Disconnected sign in again" xml:space="preserve">
+    <value>Bạn đã mất kết nối tới máy chủ. Vui lòng đăng nhập lại.</value>
+  </data>
+  <data name="Disconnected by the host" xml:space="preserve">
+    <value>Bạn đã bị chủ máy chủ ngắt kết nối.</value>
+  </data>
+  <data name="You are disconnected from the server." xml:space="preserve">
+    <value>Bạn đã mất kết nối tới máy chủ.</value>
+  </data>
+  <data name="Reconnect" xml:space="preserve">
+    <value>Kết nối lại</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Thoát</value>
+  </data>
+  <data name="Reconnected after connection lost" xml:space="preserve">
+    <value>Đã kết nối lại: kết nối tới máy chủ vừa bị mất.</value>
+  </data>
+  <data name="Your account is already connected" xml:space="preserve">
+    <value>Tài khoản này đang được đăng nhập.</value>
+  </data>
+  <data name="The server is full" xml:space="preserve">
+    <value>Máy chủ đã đầy.</value>
+  </data>
+  <data name="Connection lost" xml:space="preserve">
+    <value>Mất kết nối</value>
+  </data>
+  <data name="Checking server availability" xml:space="preserve">
+    <value>Đang kiểm tra máy chủ</value>
+  </data>
+  <data name="Connecting to the server" xml:space="preserve">
+    <value>Đang kết nối tới máy chủ</value>
+  </data>
+  <data name="Logging in" xml:space="preserve">
+    <value>Đang đăng nhập</value>
+  </data>
+  <data name="Loading character list" xml:space="preserve">
+    <value>Đang tải danh sách nhân vật</value>
+  </data>
+  <data name="Entering the game" xml:space="preserve">
+    <value>Đang vào trò chơi</value>
+  </data>
+  <data name="Retrying in seconds" xml:space="preserve">
+    <value>Đang thử lại sau %d giây...</value>
+  </data>
+  <data name="This is a blocked character" xml:space="preserve">
+    <value>Nhân vật này đã bị khóa</value>
+  </data>
+  <data name="OK" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Hủy</value>
+  </data>
+  <data name="Please wait" xml:space="preserve">
+    <value>Vui lòng chờ</value>
+  </data>
+  <data name="New version of game is required" xml:space="preserve">
+    <value>Cần có phiên bản trò chơi mới hơn</value>
+  </data>
+  <data name="Please download the new version" xml:space="preserve">
+    <value>Vui lòng tải phiên bản mới về</value>
+  </data>
+  <data name="Enter your account" xml:space="preserve">
+    <value>Hãy nhập tài khoản</value>
+  </data>
+  <data name="Enter your password" xml:space="preserve">
+    <value>Hãy nhập mật khẩu</value>
+  </data>
+  <data name="Your account is invalid" xml:space="preserve">
+    <value>Tài khoản không hợp lệ</value>
+  </data>
+  <data name="This account is blocked" xml:space="preserve">
+    <value>Tài khoản này đã bị khóa</value>
+  </data>
+  <data name="Connection closed due to 3 failed attempts." xml:space="preserve">
+    <value>Đã ngắt kết nối vì đăng nhập sai 3 lần.</value>
+  </data>
+  <data name="No charge info" xml:space="preserve">
+    <value>Tài khoản không có thông tin nạp tiền</value>
+  </data>
+  <data name="Your individual subscription term is over." xml:space="preserve">
+    <value>Gói thuê bao cá nhân của bạn đã hết hạn.</value>
+  </data>
+  <data name="Your individual subscription time is over." xml:space="preserve">
+    <value>Bạn đã dùng hết giờ chơi của gói thuê bao cá nhân.</value>
+  </data>
+  <data name="Subscription term is over on your IP." xml:space="preserve">
+    <value>Gói thuê bao cho địa chỉ IP của bạn đã hết hạn.</value>
+  </data>
+  <data name="Subscription time is over on your IP." xml:space="preserve">
+    <value>Địa chỉ IP của bạn đã dùng hết giờ chơi của gói thuê bao.</value>
+  </data>
+  <data name="Only players age 18 and over are permitted to connect to this server" xml:space="preserve">
+    <value>Chỉ người chơi từ 18 tuổi trở lên mới được vào máy chủ này</value>
+  </data>
+  <data name="Please purchase 'gold channel ticket' to enter." xml:space="preserve">
+    <value>Vui lòng mua "vé kênh vàng" để vào kênh này.</value>
+  </data>
+  <data name="Point - no more dates" xml:space="preserve">
+    <value>Số ngày chơi tính theo điểm đã hết</value>
+  </data>
+  <data name="Point - no more points left" xml:space="preserve">
+    <value>Bạn đã dùng hết điểm</value>
+  </data>
+  <data name="Your IP is not allowed to connect" xml:space="preserve">
+    <value>Địa chỉ IP của bạn không được phép kết nối</value>
+  </data>
+  <data name="Account" xml:space="preserve">
+    <value>Tài khoản</value>
+  </data>
+  <data name="Password" xml:space="preserve">
+    <value>Mật khẩu</value>
+  </data>
+  <data name="LoginRememberUsername" xml:space="preserve">
+    <value>Nhớ tên tài khoản</value>
+  </data>
+  <data name="LoginRememberPassword" xml:space="preserve">
+    <value>Nhớ mật khẩu</value>
+  </data>
+  <data name="LoginTrustWarning" xml:space="preserve">
+    <value>Chỉ lưu mật khẩu trên máy tính mà bạn tin cậy.</value>
+  </data>
+  <data name="Verifying your account" xml:space="preserve">
+    <value>Đang kiểm tra tài khoản</value>
+  </data>
+  <data name="You are connected to the server" xml:space="preserve">
+    <value>Bạn đã kết nối tới máy chủ</value>
+  </data>
+  <data name="Since Helheim server" xml:space="preserve">
+    <value>Vì máy chủ PvP</value>
+  </data>
+  <data name="tends to be crowded" xml:space="preserve">
+    <value>thường rất đông,</value>
+  </data>
+  <data name="we recommend that you use other servers." xml:space="preserve">
+    <value>bạn nên chọn máy chủ khác.</value>
+  </data>
+  <data name="System Menu" xml:space="preserve">
+    <value>Menu hệ thống</value>
+  </data>
+  <data name="Exit Game" xml:space="preserve">
+    <value>Thoát trò chơi</value>
+  </data>
+  <data name="Select Server" xml:space="preserve">
+    <value>Chọn máy chủ</value>
+  </data>
+  <data name="Option385" xml:space="preserve">
+    <value>Tùy chọn</value>
+  </data>
+  <data name="Close388" xml:space="preserve">
+    <value>Đóng</value>
+  </data>
+  <data name="Ver %s" xml:space="preserve">
+    <value>Bản %s</value>
+  </data>
+  <data name="Account is blocked for some time" xml:space="preserve">
+    <value>Tài khoản này đang bị khóa tạm thời. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="Cannot connect to the server at" xml:space="preserve">
+    <value>Không thể kết nối tới %s:%d. Máy chủ có thể đang tắt.</value>
+  </data>
+  <data name="Credits" xml:space="preserve">
+    <value>Tác giả</value>
+  </data>
 </root>

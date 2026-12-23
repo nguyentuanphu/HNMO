@@ -2,6 +2,8 @@
 
 #include <optional>
 
+#include "Network/Reconnect/ConnectionLoss.h"
+
 // The two servers the login screen talks to: the connect server sends the server
 // list, the chosen game server takes the login.
 enum class LoginServer
@@ -45,6 +47,10 @@ public:
 
     // Tells the player the server can't be reached and offers to try again or leave.
     virtual void ShowFailure() = 0;
+    // Tells the player why the session ended, with the same choice (IsFailureShown counts for it too).
+    virtual void ShowNotice(LossNotice notice) = 0;
+    // The login screen's windows exist, so a message can show.
+    virtual bool IsScreenReady() const = 0;
     // Whether that message is still up; another message can take its place.
     virtual bool IsFailureShown() const = 0;
     virtual void HideFailure() = 0;

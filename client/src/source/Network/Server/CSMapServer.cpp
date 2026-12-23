@@ -104,10 +104,14 @@ void CSMServer::ConnectChangeMapServer(MServerInfo sInfo)
         return;
     }
 
-    // SaveOptions sends through the socket, so it goes before DeleteSocket.
+    // SaveOptions sends through the socket, so it goes before the close. The connection object stays until the next one
+    // takes its place: when none can be made, the world still sends through it.
     SaveOptions();
     SaveMacro(L"Data\\Macro.txt");
-    DeleteSocket();
+    if (SocketClient != nullptr)
+    {
+        SocketClient->Close();
+    }
 
     std::this_thread::sleep_for(kReconnectDelay);
 
