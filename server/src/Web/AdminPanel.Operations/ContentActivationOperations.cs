@@ -8,12 +8,14 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Lists, activates and deactivates the content of the game configuration (maps, character classes,
-/// monsters, items and mini games), e.g. to restrict the game to the content of a season.
+/// monsters, items, mini games, skills and quests), e.g. to restrict the game to the content of a season.
 /// The panel and the agents share these operations, including preview, confirmation and audit.
 /// </summary>
 /// <param name="persistence">The persistence provider.</param>
@@ -68,7 +70,7 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         await executor.RequireAsync(AdminRoles.Viewer, cancellationToken).ConfigureAwait(false);
         using var read = new ConfigurationReadScope();
         await read.LoadAsync(persistence, configurations, cancellationToken).ConfigureAwait(false);
-        return Enumerate(read.Configuration).Select(c => c.Entry).ToList();
+        return Enumerate(read.Configuration, new PlayerRules(read.Configuration)).Select(c => c.Entry).ToList();
     }
 
     /// <summary>
@@ -135,7 +137,7 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
     private static string Fingerprint(IEnumerable<string> values)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', values))));
 
-    private static IEnumerable<Content> Enumerate(GameConfiguration configuration)
+    private static IEnumerable<Content> Enumerate(GameConfiguration configuration, PlayerRules rules)
     {
         foreach (var map in configuration.Maps.OrderBy(m => m.Number).ThenBy(m => m.Discriminator))
         {
@@ -161,6 +163,20 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         foreach (var miniGame in configuration.MiniGameDefinitions.OrderBy(m => m.Type).ThenBy(m => m.GameLevel))
         {
             yield return new(new(ContentActivationType.MiniGames, miniGame.GetId(), $"{miniGame.Type} {miniGame.GameLevel}", miniGame.Name.ToString() ?? string.Empty, miniGame.IntroducedIn, miniGame.IsActive), value => miniGame.IsActive = value);
+        }
+
+        // A skill of the master tree goes with the skill it strengthens; a passive one isn't used by the player.
+        foreach (var skill in configuration.Skills.Where(s => s.SkillType != SkillType.PassiveBoost && s.MasterDefinition?.ReplacedSkill is null).OrderBy(s => s.Number))
+        {
+            yield return new(new(ContentActivationType.Skills, skill.GetId(), $"{skill.Number}", skill.Name.ToString() ?? string.Empty, GameVersion.Unknown, !rules.Settings.DisabledSkills.Contains(skill.Number)), value => rules.SetSkill(skill.Number, value));
+        }
+
+        // The variants of a quest for each class share group and number: one entry stands for all.
+        foreach (var quests in configuration.Monsters.SelectMany(m => m.Quests).GroupBy(q => new DisabledQuest(q.Group, q.Number)).OrderBy(g => g.Key.Group).ThenBy(g => g.Key.Number))
+        {
+            var quest = quests.MinBy(q => q.GetId())!;
+            var key = quests.Key;
+            yield return new(new(ContentActivationType.Quests, quest.GetId(), $"{key.Group}/{key.Number}", quest.Name.ToString() ?? string.Empty, GameVersion.Unknown, !rules.Settings.DisabledQuests.Contains(key)), value => rules.SetQuest(key, value));
         }
     }
 
@@ -217,10 +233,11 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         var configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
         var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false)
             ?? throw new AdminOperationException("The active game configuration could not be loaded.");
-        var content = Enumerate(config).ToList();
+        var rules = new PlayerRules(config);
+        var content = Enumerate(config, rules).ToList();
         if (requiredIds is not null && requiredIds.Except(content.Select(c => c.Entry.Id)).Any())
         {
-            throw new AdminOperationException("Every identifier must belong to a map, character class, monster, item or mini game of the active game configuration. Use content_list.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException("Every identifier must belong to a map, character class, monster, item, mini game, skill or quest of the active game configuration. Use content_list.", AdminOperationErrorKind.InvalidInput);
         }
 
         var changes = content.Where(c => getRequestedState(c) is { } requested && requested != c.Entry.IsActive).ToList();
@@ -247,6 +264,7 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
                     entry.SetActive(!entry.Entry.IsActive);
                 }
 
+                rules.Save(context);
                 await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
                 await configurations.InvalidateAsync().ConfigureAwait(false);
             },
@@ -257,6 +275,69 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         }
 
         return result;
+    }
+
+    /// <summary>The skills and quests which are switched off, which are settings of the <see cref="PlayerRulesPlugIn"/>.</summary>
+    private sealed class PlayerRules
+    {
+        private readonly GameConfiguration _configuration;
+        private readonly PlugInConfiguration? _stored;
+        private bool _isChanged;
+
+        /// <summary>Initializes a new instance of the <see cref="PlayerRules"/> class.</summary>
+        /// <param name="configuration">The game configuration.</param>
+        public PlayerRules(GameConfiguration configuration)
+        {
+            this._configuration = configuration;
+            this._stored = configuration.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(PlayerRulesPlugIn).GUID);
+
+            // While the plug-in is switched off, nothing is switched off by it.
+            this.Settings = (this._stored is { IsActive: true } ? this._stored.GetConfiguration<PlayerRulesConfiguration>(null) : null) ?? new PlayerRulesConfiguration();
+        }
+
+        /// <summary>Gets the settings.</summary>
+        public PlayerRulesConfiguration Settings { get; }
+
+        /// <summary>Switches a skill on or off.</summary>
+        /// <param name="number">The number of the skill.</param>
+        /// <param name="isActive">Whether players can use it.</param>
+        public void SetSkill(short number, bool isActive) => this.Set(this.Settings.DisabledSkills, number, isActive);
+
+        /// <summary>Switches a quest on or off.</summary>
+        /// <param name="quest">The quest.</param>
+        /// <param name="isActive">Whether players can start it.</param>
+        public void SetQuest(DisabledQuest quest, bool isActive) => this.Set(this.Settings.DisabledQuests, quest, isActive);
+
+        /// <summary>Writes the changed settings into the configuration.</summary>
+        /// <param name="context">The context which saves them.</param>
+        public void Save(IContext context)
+        {
+            if (!this._isChanged)
+            {
+                return;
+            }
+
+            var target = this._stored;
+            if (target is null)
+            {
+                target = context.CreateNew<PlugInConfiguration>();
+                target.TypeId = typeof(PlayerRulesPlugIn).GUID;
+                this._configuration.PlugInConfigurations.Add(target);
+            }
+
+            target.IsActive = true;
+            target.SetConfiguration(this.Settings, null);
+        }
+
+        private void Set<T>(List<T> disabled, T entry, bool isActive)
+        {
+            this._isChanged = true;
+            disabled.RemoveAll(e => Equals(e, entry));
+            if (!isActive)
+            {
+                disabled.Add(entry);
+            }
+        }
     }
 
     /// <summary>An entry of the content, with the action which changes its active state.</summary>

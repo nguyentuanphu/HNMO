@@ -23,7 +23,7 @@ public class GuildServer : IGuildServer
     /// <summary>
     /// The server id value that is used to indicate that the guild member is offline.
     /// </summary>
-    public static readonly byte OfflineServerId = 0xFF;
+    public static readonly byte OfflineServerId = IGuildServer.OfflineServerId;
 
     private readonly ILogger<GuildServer> _logger;
 
@@ -287,6 +287,52 @@ public class GuildServer : IGuildServer
             this._logger.LogError(ex, "Error when saving a changed guild member.");
             return false;
         }
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask<bool> PassLeadershipAsync(uint guildId, string masterName, string successorName)
+    {
+        using var relationshipLock = await this._relationshipChangeLock.LockAsync().ConfigureAwait(false);
+        if (this.GetGuildContainer(guildId, successorName) is not { } guild
+            || this.FindGuildMember(guild, guildId, masterName) is not { Status: GuildPosition.GuildMaster } master
+            || this.FindGuildMember(guild, guildId, successorName) is not { } successor
+            || successor.Id == master.Id
+            || guild.Members[master.Id].ServerId != OfflineServerId)
+        {
+            return false;
+        }
+
+        var previousRole = successor.Status;
+        var isSaved = false;
+        try
+        {
+            master.Status = GuildPosition.NormalMember;
+            successor.Status = GuildPosition.GuildMaster;
+            isSaved = await guild.DatabaseContext.SaveChangesAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Error when passing guild {GuildId} to another member.", guildId);
+        }
+
+        if (!isSaved)
+        {
+            // Otherwise the next save of this guild would store it silently.
+            master.Status = GuildPosition.GuildMaster;
+            successor.Status = previousRole;
+            return false;
+        }
+
+        guild.Members[master.Id].PlayerPosition = GuildPosition.NormalMember;
+        var entry = guild.Members[successor.Id];
+        entry.PlayerPosition = GuildPosition.GuildMaster;
+        foreach (var member in new[] { guild.Members[master.Id], entry }.Where(m => m.ServerId != OfflineServerId && m.PlayerName is not null))
+        {
+            // The old master may have entered the game during the save.
+            await this._changePublisher.AssignGuildToPlayerAsync(member.ServerId, member.PlayerName!, new GuildMemberStatus(guildId, member.PlayerPosition)).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
     /// <inheritdoc />

@@ -105,6 +105,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private DateTime _lastRegenerate = DateTime.UtcNow;
 
+    private DateTime _nextSwitchedOffSkillMessage;
+
     private long _lastAttackedAtTimestamp;
 
     /// <summary>
@@ -1425,6 +1427,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return ValueTask.FromResult(false);
         }
 
+        if (PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).IsOff(skill))
+        {
+            return this.RefuseSwitchedOffSkillAsync(skill);
+        }
+
         var consumed = PlayerActions.Skills.RealmSkillCooldowns.TryReserveAndConsumeDelay(
             this,
             skillEntry,
@@ -1445,6 +1452,30 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         return ValueTask.FromResult(consumed);
+    }
+
+    // Events and duels keep their own time.
+    private TimeSpan GetRespawnDelay()
+        => this.RespawnDelay
+           ?? (this.CurrentMiniGame is not null || this.DuelRoom is not null
+               ? TimeSpan.FromSeconds(PlugIns.GameplayRules.PlayerRulesConfiguration.DefaultRespawnSeconds)
+               : PlugIns.GameplayRules.PlayerRulesPlugIn.For(this.GameContext).GetRespawnDelay());
+
+    /// <summary>
+    /// Tells the player that the host switched a skill off; a held attack button shows the message only now and then.
+    /// </summary>
+    /// <param name="skill">The skill.</param>
+    /// <returns>Always <c>false</c>: the skill isn't performed.</returns>
+    internal async ValueTask<bool> RefuseSwitchedOffSkillAsync(Skill skill)
+    {
+        var now = DateTime.UtcNow;
+        if (now >= this._nextSwitchedOffSkillMessage)
+        {
+            this._nextSwitchedOffSkillMessage = now.AddSeconds(5);
+            await this.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillIsSwitchedOff), skill.GetBaseSkill().Name).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -2419,7 +2450,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             try
             {
-                await Task.Delay(Bots.TestRuns.BotTestClock.Shorten(this.RespawnDelay ?? TimeSpan.FromSeconds(3), Bots.TestRuns.BotTestWorld.GetSpeed(this)), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(Bots.TestRuns.BotTestClock.Shorten(this.GetRespawnDelay(), Bots.TestRuns.BotTestWorld.GetSpeed(this)), cancellationToken).ConfigureAwait(false);
 
                 if (cancellationToken.IsCancellationRequested || this.CurrentMap is null)
                 {

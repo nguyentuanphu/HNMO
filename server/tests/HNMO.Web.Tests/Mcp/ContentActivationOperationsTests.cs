@@ -8,9 +8,12 @@ using System.Threading;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Configuration.Quests;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 
 /// <summary>
@@ -159,6 +162,63 @@ public sealed class ContentActivationOperationsTests
     }
 
     /// <summary>
+    /// Skills and quests are switched off by the settings of a plug-in: each quest once for all its classes, passive
+    /// skills and skills of the master tree which strengthen another one not at all. The restriction to a version never
+    /// changes them.
+    /// </summary>
+    [Test]
+    public async Task SkillsAndQuestsAreSwitchedOffAsync()
+    {
+        using (var context = this._persistence.CreateNewContext())
+        {
+            var twister = this.AddSkill(context, 8, "Twister", SkillType.AreaSkillAutomaticHits);
+            this.AddSkill(context, 300, "Durability", SkillType.PassiveBoost);
+            var stronger = this.AddSkill(context, 400, "Twister Strengthener", SkillType.AreaSkillAutomaticHits);
+            stronger.MasterDefinition = context.CreateNew<MasterSkillDefinition>();
+            stronger.MasterDefinition.ReplacedSkill = twister;
+            foreach (var minimumLevel in new[] { 10, 20 })
+            {
+                var quest = context.CreateNew<QuestDefinition>();
+                quest.Name = "Treasure";
+                quest.Group = 3;
+                quest.Number = 7;
+                quest.MinimumCharacterLevel = minimumLevel;
+                this._monster.Quests.Add(quest);
+            }
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var operations = this.CreateOperations();
+        var skills = (await operations.GetEntriesAsync(default).ConfigureAwait(false)).Where(e => e.Type == ContentActivationType.Skills).ToList();
+        var quests = (await operations.GetEntriesAsync(default).ConfigureAwait(false)).Where(e => e.Type == ContentActivationType.Quests).ToList();
+        Assert.That(skills.Select(s => (s.Key, s.IsActive)), Is.EqualTo(new[] { ("8", true) }));
+        Assert.That(quests.Select(q => (q.Key, q.IsActive)), Is.EqualTo(new[] { ("3/7", true) }));
+
+        await ChangeAsync([], [skills[0].Id, quests[0].Id]).ConfigureAwait(false);
+        var stored = this._config.PlugInConfigurations.Single(p => p.TypeId == typeof(PlayerRulesPlugIn).GUID);
+        var rules = stored.GetConfiguration<PlayerRulesConfiguration>(null)!;
+        Assert.That(stored.IsActive, Is.True);
+        Assert.That(rules.DisabledSkills, Is.EqualTo(new short[] { 8 }));
+        Assert.That(rules.DisabledQuests, Is.EqualTo(new[] { new DisabledQuest(3, 7) }));
+        Assert.That(rules.RespawnSeconds, Is.EqualTo(PlayerRulesConfiguration.DefaultRespawnSeconds));
+
+        var restriction = await operations.RestrictToGameVersionAsync(GameVersion.Season6Episode3, false, null, default).ConfigureAwait(false);
+        Assert.That(restriction["change"]!["types"]!.AsObject().Select(t => t.Key), Has.None.AnyOf("Skills", "Quests"));
+
+        await ChangeAsync([skills[0].Id], []).ConfigureAwait(false);
+        rules = this._config.PlugInConfigurations.Single(p => p.TypeId == typeof(PlayerRulesPlugIn).GUID).GetConfiguration<PlayerRulesConfiguration>(null)!;
+        Assert.That(rules.DisabledSkills, Is.Empty);
+        Assert.That(rules.DisabledQuests, Has.Count.EqualTo(1));
+
+        async Task ChangeAsync(Guid[] activate, Guid[] deactivate)
+        {
+            var preview = await operations.SetActiveAsync(activate, deactivate, false, null, default).ConfigureAwait(false);
+            await operations.SetActiveAsync(activate, deactivate, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// A change of many entries omits their keys in the diff, so that it still fits into the audit.
     /// </summary>
     [Test]
@@ -195,6 +255,16 @@ public sealed class ContentActivationOperationsTests
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._config);
         var executor = AdminOperationTestServices.CreateExecutor(audit: this._audit, actor: () => new AdminActor("test-id", "test", "panel", [role ?? AdminRoles.Administrator]));
         return new ContentActivationOperations(this._persistence, source.Object, executor, new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+    }
+
+    private Skill AddSkill(IContext context, short number, string name, SkillType type)
+    {
+        var skill = context.CreateNew<Skill>();
+        skill.Number = number;
+        skill.Name = name;
+        skill.SkillType = type;
+        this._config.Skills.Add(skill);
+        return skill;
     }
 
     private GameMapDefinition AddMap(IContext context, short number, string name, GameVersion introducedIn)
