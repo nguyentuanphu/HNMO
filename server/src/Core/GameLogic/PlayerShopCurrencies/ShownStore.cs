@@ -13,6 +13,9 @@ internal sealed class ShownStore(IShopStorage store)
 {
     private readonly FrozenDictionary<byte, ShownOffer> _offers = store.Items.ToFrozenDictionary(x => x.ItemSlot, x => new ShownOffer(x, ShopPrice.Of(x)));
 
+    /// <summary>Gets the store.</summary>
+    public IShopStorage Store { get; } = store;
+
     /// <summary>Gets what is offered now.</summary>
     /// <param name="store">The store.</param>
     /// <param name="slot">The slot.</param>
@@ -23,5 +26,5 @@ internal sealed class ShownStore(IShopStorage store)
     /// <param name="ofStore">The store.</param>
     /// <param name="slot">The slot.</param>
     /// <returns>The offer; <c>null</c> if another store was shown.</returns>
-    public ShownOffer? Get(IShopStorage ofStore, byte slot) => ofStore == store ? this._offers.GetValueOrDefault(slot) : null;
+    public ShownOffer? Get(IShopStorage ofStore, byte slot) => ofStore == this.Store ? this._offers.GetValueOrDefault(slot) : null;
 }

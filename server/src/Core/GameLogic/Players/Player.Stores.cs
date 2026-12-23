@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.Views.PlayerShop;
 
@@ -27,6 +28,11 @@ public partial class Player
         this._shownStore = new(store);
         return this.InvokeViewPlugInAsync<IShowShopItemListPlugIn>(x => x.ShowShopItemListAsync(seller, isUpdate));
     }
+
+    /// <summary>Gets an item of the store at which the player looked last.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <returns>The item; <c>null</c> if there is none.</returns>
+    internal Item? GetOfferedItem(byte slot) => (this._shownStore?.Store ?? this.ShopStorage)?.GetItem(slot);
 
     /// <summary>Gets the offer which the player sees.</summary>
     /// <param name="store">The store.</param>

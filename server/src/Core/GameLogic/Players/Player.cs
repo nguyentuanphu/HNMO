@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.Pet;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -118,6 +119,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Gets the money of the character.</summary>
     public int Money => this.Inventory?.ItemStorage.Money ?? 0;
+
+    /// <summary>Gets or sets what leads the pet in the right hand; <c>null</c> if there is no such pet.</summary>
+    public IPetCommandManager? PetCommandManager { get; set; }
 
     /// <inheritdoc />
     /// <remarks>Only the actions of the trade change it.</remarks>
