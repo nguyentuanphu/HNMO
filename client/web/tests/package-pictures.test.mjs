@@ -79,7 +79,7 @@ test('the packaged folder has every picture the monster and NPC models are drawn
   assert.deepEqual([...missing].sort(), []);
 });
 
-test('the packaged folder has every model the effects name with its folder', { skip: !files.size }, () => {
+test('the packaged folder has every model the source names with its folder', { skip: !files.size }, () => {
   const list = packaged();
   const missing = [];
   let checked = 0;
@@ -88,7 +88,8 @@ test('the packaged folder has every model the effects name with its folder', { s
       const full = path.join(folder, entry.name);
       if (entry.isDirectory()) scan(full);
       else if (entry.name.endsWith('.ts')) {
-        for (const [, dir, name] of readFileSync(full, 'utf8').matchAll(/\[\s*'([A-Z][A-Za-z0-9]*)',\s*'([^']+\.bmd)'\s*\]/g)) {
+        // ['Object47', 'Stoneeffec.bmd'] or 'Data/NPC/c_mon.bmd'
+        for (const [, dir, name] of readFileSync(full, 'utf8').matchAll(/'(?:Data\/)?([A-Z][A-Za-z0-9]*)(?:',\s*'|\/)([^'\n]+\.bmd)'/g)) {
           const model = fileOf(`${dir}/${name}`);
           if (!model) continue;
           checked += 1;

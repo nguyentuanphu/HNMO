@@ -162,7 +162,7 @@ for (const file of sourceFiles) {
   for (const m of text.matchAll(/['"`]\/data\/([^'"`${}\r\n]+)['"`]/g)) {
     addLogical(m[1]);
   }
-  for (const m of text.matchAll(/['"`](Effect|Skill|Player|Monster|NPC|Item|Interface|Local|Object\d+)\/([^'"`${}\r\n]+)['"`]/g)) {
+  for (const m of text.matchAll(/['"`](?:Data\/)?(Effect|Skill|Player|Monster|NPC|Item|Interface|Local|Object\d+)\/([^'"`${}\r\n]+)['"`]/g)) {
     addLogical(`${m[1]}/${m[2]}`);
   }
   // Tuple patterns like ['Effect', 'wind_foce.bmd']
