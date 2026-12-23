@@ -129,10 +129,54 @@ Season 9 the frame is ours too.
 | Community rewards | no way to open it found | `hnmo_community.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-community.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-community.jpg) |
 | Gift codes | no way to open it found | `hnmo_gift_codes.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-gift-codes.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-gift-codes.jpg) |
 | Guild levels | no way to open it found | `hnmo_guild_levels.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-guild-levels.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-guild-levels.jpg) |
-| Missions | no way to open it found | `hnmo_missions.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-missions.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-missions.jpg) |
-| New player path | no way to open it found | `hnmo_onboarding.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-onboarding.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-onboarding.jpg) |
+| Missions | only from the Guide, which nothing opens (2c) | `hnmo_missions.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-missions.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-missions.jpg) |
+| New player path | only from the Guide, which nothing opens (2c) | `hnmo_onboarding.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-onboarding.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-onboarding.jpg) |
 | Top races | no way to open it found | `hnmo_top_races.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-top-races.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-top-races.jpg) |
 | World bosses | no way to open it found | `hnmo_world_bosses.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-world-bosses.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-world-bosses.jpg) |
+
+### 2c. How the windows open: web game and desktop
+
+A list for later; nothing of it is built. Numbers alone are lines of `client/web/src/main.ts`, `ui/...` is under
+`client/web/src/`, and desktop files are under `client/src/source/`. "Phone menu" is the menu of the phone layout; most of
+the entries are also in the older touch menu (`ui/touchControls.ts:27`).
+
+| Window | Web game | Desktop today | The web's key on the desktop |
+| --- | --- | --- | --- |
+| Arena | Alt+A (3198); the Arena Herald NPC (`ui/arenaWindow.ts:319`); phone menu (`ui/mobileHud.ts:361`) | nothing | **Alt+A is taken**: A opens the master level window and does not look at Alt (`HotKey.cpp:298`) |
+| Bug report | Alt+B (3211, `ui/bugReportWindow.ts:127`); button in the top bar (`ui/bugReportWindow.ts:140`); phone menu (`ui/mobileHud.ts:372`) | nothing | **Alt+B is taken**: B opens Gens and does not look at Alt (`HotKey.cpp:418`) |
+| Safe trade (escrow) | Shift+F6 (3170); `/contract`, when the server answers with it (`ui/escrowWindow.ts:376`); phone menu (`ui/mobileHud.ts:347`) | nothing | **F6 is taken**: it hides the friend and letter windows (`SocialWindowManager.cpp:302`) |
+| Gift box | Alt+M (3261); phone menu (`ui/mobileHud.ts:342`) | nothing | **Alt+M is taken**: M opens the move list and does not look at Alt (`HotKey.cpp:348`) |
+| Guide | F1 (3888); window menu, Help (3813); the "i" button (`ui/guide.ts:18`); phone menu (`ui/mobileHud.ts:369`). It is a web page there, not this window | nothing | **F1 is taken**: the game's own help (`HotKey.cpp:331`) |
+| Jewel bank | F7 (3273); phone menu (`ui/mobileHud.ts:348`) | nothing | F7 is free (Shift+F7 only in builds with the debug console, `muConsoleDebug.cpp:95`) |
+| Leftovers | F10 (3059); by itself when the server sends its state (`ui/leftoversWindow.ts:137`); phone menu (`ui/mobileHud.ts:349`) | nothing | **F10 is taken**: camera zoom lock (`Winmain.cpp:742`, `:1522`) |
+| Lucky number | L (3099); phone menu (`ui/mobileHud.ts:357`) | nothing | L is free, except while the inventory or a shop is open: repair (`MyInventory.cpp:754`, `NPCShop.cpp:231`). Alt+L is Season 9 matching (`HotKey.cpp:49`) |
+| Market | F6 (3124); the market NPC, when the server answers "Open" (`ui/marketWindow.ts:197`); phone menu (`ui/mobileHud.ts:346`) | nothing | **F6 is taken**: it hides the friend and letter windows (`SocialWindowManager.cpp:302`) |
+| Marriage | Shift+M (3112); phone menu (`ui/mobileHud.ts:341`) | nothing | **Shift+M is taken**: M opens the move list and does not look at Shift (`HotKey.cpp:348`) |
+| Mount chain | Shift+U (3068); phone menu (`ui/mobileHud.ts:332`) | nothing | **Shift+U is taken**: U opens the window menu and does not look at Shift (`HotKey.cpp:320`) |
+| News | no window: a panel on the login screen (4565, `ui/newsPanel.ts:119`) and lines in the chat (3609) | nothing | no key |
+| Party options | a button beside the open party window, P (3629, `ui/partyOptionsWindow.ts:73`) | nothing | no key of its own; P opens the party window on the desktop too |
+| Season plan | F8 (3049); phone menu (`ui/mobileHud.ts:360`) | nothing | **F8 is taken**: health bars over monsters (`NameWindow.cpp:136`) |
+| HNMO settings (sound, music) | no window of its own: the Options window has them: O (`ui/settingsWindow.ts:263`), Esc menu (3806), gear button (`ui/settingsWindow.ts:258`) | nothing; the Options window is there (Esc menu) | no key needed |
+| Event timetable | H (3086); from the guide page (`ui/guide.ts:28`); phone menu (`ui/mobileHud.ts:355`) | nothing | H is free, except in an open vault: its extension (`StorageInventory.cpp:445`) |
+| Ultimate Auto Play bar | by itself, when the server allows it and the player has it on (`ui/ultimateAutoPlayWindow.ts:130`); its settings: Alt+Z (3510) | the same rule (`UltimateAutoPlayWindow.cpp:63`) | Alt+Z opens the helper settings, as Z does (`HotKey.cpp:439`) |
+| VIP | Alt+U (3245); phone menu (`ui/mobileHud.ts:352`) | Alt+U (`HotKey.cpp:311`), not in Classic | the same key |
+| Community rewards | K, with the inventory closed (3385); phone menu (`ui/mobileHud.ts:339`) | nothing | K is free with the inventory closed; with it open, K is the extra bag (`MyInventory.cpp:785`), as in the web. Alt+K is the Gremory Case (`HotKey.cpp:47`) |
+| Gift codes | `/code` without a code (3742, `ui/giftCodesWindow.ts:143`); button in the community window (`ui/communityWindow.ts:111`); phone menu (`ui/mobileHud.ts:351`) | nothing | no key |
+| Guild levels | with the guild window, G (3760) | nothing | no key of its own; G opens the guild window on the desktop too |
+| Missions | J (3025); phone menu (`ui/mobileHud.ts:326`) | only a button in the Guide (`HnmoGroup2Windows.cpp:387`), which nothing opens | **J is taken**: the list of chat commands (`HotKey.cpp:337`). The web moved that list to Shift+J (3693) |
+| New player path | Y (3503); by itself the first time (`ui/onboardingWindow.ts:204`) and then a small button (`:123`); from the guide page (`ui/guide.ts:23`); phone menu (`ui/mobileHud.ts:370`) | only a button in the Guide (`HnmoGroup2Windows.cpp:383`), which nothing opens | Y is free |
+| Top races | F9 (3400); phone menu (`ui/mobileHud.ts:358`) | nothing | **F9 is taken**: next camera (`CameraUtility.cpp:34`) |
+| World bosses | N (3072); phone menu (`ui/mobileHud.ts:356`) | nothing | N is free. Alt+N is the Muun window (`HotKey.cpp:269`) |
+
+**Free on the desktop with the web's key:** F7, H, K, L, N and Y. L, H and K have another meaning only while the inventory, a
+shop or the vault is open; the web avoids this for K only.
+
+**Taken:** A, B, M and U ignore Alt and Shift, so Alt+A, Alt+B, Alt+M, Shift+M and Shift+U would work if these new
+combinations are checked before the plain letter, as Alt+U already is. F1, F6, F8, F9, F10 and J have a real function of their
+own today; for these windows a key must be chosen, or rows in the window menu (U), which needs no key.
+
+**Two windows on one key in the web game** (read in the code, not tried): Shift+M also opens the move list (2876), Shift+U
+also the top-up rewards (3427), Shift+J also the missions (3025), and U opens the top-up rewards and the window menu (3427, 3891).
 
 ## 3. Season 9: the frame is the game's, the inside is still ours
 
