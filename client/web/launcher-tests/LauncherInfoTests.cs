@@ -343,7 +343,7 @@ public sealed class LauncherInfoTests
         Directory.CreateDirectory(saveDir);
         try
         {
-            File.WriteAllText(Path.Combine(packageRoot, "VERSION"), "1.0.7");
+            File.WriteAllText(Path.Combine(packageRoot, "client", "web", "VERSION"), "9.8.7");
             var settingsPath = Path.Combine(saveDir, HNMO.Interfaces.HostSettingsStore.FileName);
             HNMO.Interfaces.HostSettingsStore.Save(settingsPath, new HNMO.Interfaces.HostSettings
             {
@@ -381,7 +381,7 @@ public sealed class LauncherInfoTests
                 using var browser = new HttpClient { BaseAddress = new Uri(address) };
                 using var doc = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info"));
 
-                Assert.That(doc.RootElement.GetProperty("version").GetString(), Is.EqualTo("1.0.7"));
+                Assert.That(doc.RootElement.GetProperty("version").GetString(), Is.EqualTo("9.8.7"));
                 var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
                     .Select(s => (Id: s.GetProperty("id").GetString()!, Port: s.GetProperty("port").GetInt32()))
                     .ToList();
