@@ -359,6 +359,29 @@ internal class QuestTests : ActionTestBase
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "cancelled 1/1" }));
     }
 
+    /// <summary>While items lie in a crafting window, nothing is finished.</summary>
+    [Test]
+    public async Task OpenWindowAsync()
+    {
+        this.Quest(1, 1);
+        await this.StartAsync(1, 1).ConfigureAwait(false);
+        this.Player.BackupInventory = new(this.Player.Inventory!);
+        Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.Empty);
+        this.Player.BackupInventory = null;
+        Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.EqualTo(new[] { "completed 1/1" }));
+    }
+
+    /// <summary>The dead get no effects.</summary>
+    [Test]
+    public async Task NoEffectForDeadAsync()
+    {
+        var rules = new Rules();
+        this.World.QuestRules = rules;
+        await this.KillAsync().ConfigureAwait(false);
+        await new NpcBuffRequestAction().RequestBuffAsync(this.Player).ConfigureAwait(false);
+        Assert.That(rules.Log, Is.Empty);
+    }
+
     /// <summary>The effects of an NPC depend on the level. Other rules can take their place.</summary>
     [Test]
     public async Task EffectsAsync()
