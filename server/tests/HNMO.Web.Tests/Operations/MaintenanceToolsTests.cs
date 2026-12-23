@@ -13,6 +13,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
+using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -178,11 +179,16 @@ public sealed class MaintenanceToolsTests
     }
 
     /// <summary>The copy of a banned player goes, even if it is the oldest.</summary>
+    /// <param name="whileOnline">Whether the player was banned while playing; then only the list of bans has it.</param>
     /// <returns>The task.</returns>
     [Test]
-    public async Task CopyOfABannedPlayerIsNotTheOneWhichStaysAsync()
+    public async Task CopyOfABannedPlayerIsNotTheOneWhichStaysAsync([Values] bool whileOnline)
     {
-        await this.GiveBobACopyAsync(AccountState.Banned).ConfigureAwait(false);
+        await this.GiveBobACopyAsync(whileOnline ? AccountState.Normal : AccountState.Banned).ConfigureAwait(false);
+        var ban = whileOnline
+            ? BanManagerService.SharedDefault.Issue(BanTargetKind.AccountBan, "bob", "Duping", "Nhân bản đồ", "host", DateTime.UtcNow, null)
+            : null;
+        using var lift = new Undo(() => _ = ban is null ? null : BanManagerService.SharedDefault.Lift(ban.Id, "host", "Test ends", DateTime.UtcNow));
         var preview = await this._ops.PreviewDuplicateItemsAsync(this._stateFile, default).ConfigureAwait(false);
         Assert.That(preview.Select(i => (i.AccountLogin, i.IsSuspicious, i.IsRemovable)), Is.EqualTo(new[] { ("alice", false, false), ("bob", true, true) }));
         Assert.That((await this._ops.RemoveDuplicateItemsAsync([BagCopy], this._stateFile, default).ConfigureAwait(false)).Removed, Is.Zero);
@@ -367,6 +373,11 @@ public sealed class MaintenanceToolsTests
             static DuplicateItemRow Row(Item item, string place, Account account, string? character)
                 => new(item.Serial!.Value, ((HNMO.Persistence.IIdentifiable)item).Id, null, place, character, account.LoginName, "Blade", item.Level);
         }
+    }
+
+    private sealed class Undo(Action action) : IDisposable
+    {
+        public void Dispose() => action();
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider

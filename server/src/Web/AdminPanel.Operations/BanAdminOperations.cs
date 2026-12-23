@@ -137,18 +137,23 @@ public sealed class BanAdminOperations(
                     if (kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute)
                     {
                         var shared = this.SharedPersistence;
-                        using var context = shared.CreateNewPlayerContext(cfg);
-                        var account = await context.GetAccountByLoginNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false)
-                            ?? throw new AdminOperationException($"Account '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
-                        canonicalTarget = account.LoginName;
+                        using (var lookup = shared.CreateNewPlayerContext(cfg))
+                        {
+                            canonicalTarget = (await lookup.GetAccountByLoginNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false))?.LoginName
+                                ?? throw new AdminOperationException($"Account '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
+                        }
 
                         // Synchronize persisted Account.State / ChatBanUntil safely only if offline and reserved.
                         await TryMutateOfflineAccountAsync(
                             login,
-                            account.LoginName,
+                            canonicalTarget,
                             cancellationToken,
                             async () =>
                             {
+                                // Load it again now that nobody else changes it: a clean-up may have locked it meanwhile.
+                                using var context = shared.CreateNewPlayerContext(cfg);
+                                var account = await context.GetAccountByLoginNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false)
+                                    ?? throw new AdminOperationException($"Account '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
                                 var bannedState = expiresAtUtc.HasValue ? AccountState.TemporarilyBanned : AccountState.Banned;
                                 var lockedByDeletion = account.State == AccountState.Banned && AccountDeletionStore.FindByLogin(account.LoginName) is not { IsLockedByBan: true };
                                 if (kind == BanTargetKind.AccountBan
@@ -256,9 +261,16 @@ public sealed class BanAdminOperations(
                 if (updated.Kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute or BanTargetKind.CharacterBan)
                 {
                     var cfg = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                    if (updated.Kind == BanTargetKind.AccountBan
-                        && !this.ServiceFor(updated.Kind).HasOtherActiveAccountBan(updated.TargetDisplay, now))
+                    if (updated.Kind == BanTargetKind.AccountBan)
                     {
+                        // Another ban may still run. A timed one must not leave the state of a lifted permanent one behind.
+                        var remaining = this.ServiceFor(updated.Kind).FindLongestAccountBan(updated.TargetDisplay, now);
+                        var newState = remaining switch
+                        {
+                            null => AccountState.Normal,
+                            { ExpiresAtUtc: null } => AccountState.Banned,
+                            _ => AccountState.TemporarilyBanned,
+                        };
                         await TryMutateOfflineAccountAsync(
                             login,
                             updated.TargetDisplay,
@@ -270,33 +282,35 @@ public sealed class BanAdminOperations(
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } account
                                     && account.State is AccountState.Banned or AccountState.TemporarilyBanned)
                                 {
-                                    if (AccountDeletionStore.FindByLogin(account.LoginName) is { } note)
+                                    var note = AccountDeletionStore.FindByLogin(account.LoginName);
+                                    if (note is not null && note.PreviousState is not (AccountState.Banned or AccountState.TemporarilyBanned))
                                     {
-                                        if (note.PreviousState is AccountState.Banned or AccountState.TemporarilyBanned)
+                                        if (remaining is not null)
                                         {
-                                            // It stays deleted, but is free again once the host restores it.
-                                            var lockedByBan = note.IsLockedByBan;
-                                            AccountDeletionStore.TryChangePreviousState(account.LoginName, AccountState.Normal);
-                                            if (!lockedByBan)
-                                            {
-                                                return;
-                                            }
+                                            return;
                                         }
-                                        else
-                                        {
-                                            throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
-                                        }
+
+                                        throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
                                     }
 
-                                    account.State = AccountState.Normal;
-                                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                                    await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
-                                        persistence,
-                                        shared,
-                                        cfg,
-                                        account.LoginName,
-                                        shadow => shadow.State = AccountState.Normal,
-                                        cancellationToken).ConfigureAwait(false);
+                                    // An account which the deletion locked stays locked until the host restores it.
+                                    if (note is not { IsLockedByBan: false })
+                                    {
+                                        account.State = newState;
+                                        await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                        await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                                            persistence,
+                                            shared,
+                                            cfg,
+                                            account.LoginName,
+                                            shadow => shadow.State = newState,
+                                            cancellationToken).ConfigureAwait(false);
+                                    }
+
+                                    if (note is not null)
+                                    {
+                                        AccountDeletionStore.TryChangePreviousState(account.LoginName, newState, note.IsLockedByBan && remaining is not null);
+                                    }
                                 }
                             }).ConfigureAwait(false);
                     }

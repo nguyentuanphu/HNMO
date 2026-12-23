@@ -321,6 +321,31 @@ public sealed class MaintenanceToolsOtherSeasonTests
         }
     }
 
+    /// <summary>
+    /// When a permanent ban is lifted while a timed one still runs, only the timed one is left, so that the player gets in
+    /// after it. The other way round the permanent ban stays.
+    /// </summary>
+    /// <param name="permanentFirst">Whether the permanent ban is lifted first.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LiftingOneOfTwoBansLeavesTheOtherAsync([Values] bool permanentFirst)
+    {
+        await AddAccountAsync(this._shared, this._sharedConfiguration, "twice").ConfigureAwait(false);
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._sharedConfiguration);
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        var bans = new BanAdminOperations(this._shared, source.Object, loginServer.Object, AdminOperationTestServices.CreateExecutor(), TimeProvider.System, new InMemoryHnmoPlayerStateRowBackend());
+        var timed = await bans.IssueAsync(BanTargetKind.AccountBan, "twice", "Cheating", "Gian lận", DateTime.UtcNow.AddDays(1), "Cheating", default).ConfigureAwait(false);
+        var permanent = await bans.IssueAsync(BanTargetKind.AccountBan, "twice", "Cheating", "Gian lận", null, "Cheating", default).ConfigureAwait(false);
+
+        await bans.LiftAsync(permanentFirst ? permanent.Id : timed.Id, "Mistake", default).ConfigureAwait(false);
+        Assert.That(await this.ReadStateAsync("twice").ConfigureAwait(false), Is.EqualTo(permanentFirst ? AccountState.TemporarilyBanned : AccountState.Banned));
+        await bans.LiftAsync(permanentFirst ? timed.Id : permanent.Id, "Mistake", default).ConfigureAwait(false);
+        Assert.That(await this.ReadStateAsync("twice").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+    }
+
     /// <summary>A character above a level limit which the host lowered later keeps the experience it earned.</summary>
     /// <param name="level">The level; 350 is exactly the limit.</param>
     /// <returns>The task.</returns>

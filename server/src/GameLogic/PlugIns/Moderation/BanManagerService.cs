@@ -372,16 +372,18 @@ public sealed class BanManagerService(IHnmoPlayerStateRowBackend backend)
         }
     }
 
-    /// <summary>Checks whether any active AccountBan remains for <paramref name="loginName"/> at <paramref name="nowUtc"/>.</summary>
+    /// <summary>Finds the active account ban which lasts longest; a permanent one comes first.</summary>
     /// <param name="loginName">Account login name.</param>
     /// <param name="nowUtc">Current UTC timestamp.</param>
-    /// <returns><c>true</c> if another active account ban exists.</returns>
-    public bool HasOtherActiveAccountBan(string loginName, DateTime nowUtc)
+    /// <returns>The ban, or <c>null</c> if the account has none.</returns>
+    public BanRecord? FindLongestAccountBan(string loginName, DateTime nowUtc)
     {
         var key = NormalizeTargetKey(BanTargetKind.AccountBan, loginName);
         lock (Gates.GetValue(backend, static _ => new()))
         {
-            return this.LoadAllLocked().Any(r => r.Kind == BanTargetKind.AccountBan && r.TargetKey == key && r.IsEnforcedAt(nowUtc));
+            return this.LoadAllLocked()
+                .Where(r => r.Kind == BanTargetKind.AccountBan && r.TargetKey == key && r.IsEnforcedAt(nowUtc))
+                .MaxBy(r => r.ExpiresAtUtc ?? DateTime.MaxValue);
         }
     }
 

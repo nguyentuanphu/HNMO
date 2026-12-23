@@ -67,9 +67,9 @@ public partial class MaintenanceTools : ComponentBase
 
     private static string MarkLabel(MaintenanceDuplicateItemOccurrence item) => item switch
     {
-        { IsSuspicious: true, IsOwnerBanned: true } => L("Copy (account banned)", "Bản sao (tài khoản bị khóa)"),
+        { IsSuspicious: true, IsOwnerBanned: true } => L("Copy (account banned or deleted)", "Bản sao (tài khoản bị khóa hoặc đã xóa)"),
         { IsSuspicious: true } => L("Copy", "Bản sao"),
-        { IsInAccount: true, IsOwnerBanned: true } => L("Account banned", "Tài khoản bị khóa"),
+        { IsInAccount: true, IsOwnerBanned: true } => L("Account banned or deleted", "Tài khoản bị khóa hoặc đã xóa"),
         { IsInAccount: true } => L("Stays", "Giữ lại"),
         _ => L("Can't be removed here", "Không thể xóa tại đây"),
     };
@@ -134,7 +134,7 @@ public partial class MaintenanceTools : ComponentBase
         var ids = this._pickedItems.ToList();
         if (this._duplicateItems.GroupBy(i => i.Serial).Any(copies => copies.Any(i => ids.Contains(i.ItemId)) && !copies.Any(i => i.CanStay && !ids.Contains(i.ItemId))))
         {
-            this.ToastService.ShowWarning(L("One copy of each item must stay with a player who isn't banned. Untick one of them.", "Mỗi món phải giữ lại một bản ở người chơi không bị khóa. Hãy bỏ chọn một bản."));
+            this.ToastService.ShowWarning(L("One copy of each item must stay with a player who isn't permanently banned or deleted. Untick one of them.", "Mỗi món phải giữ lại một bản ở người chơi không bị khóa vĩnh viễn hoặc xóa. Hãy bỏ chọn một bản."));
             return;
         }
 
@@ -149,7 +149,7 @@ public partial class MaintenanceTools : ComponentBase
         var ids = this._duplicateItems.Where(i => i.IsSuspicious).Select(i => i.ItemId).ToList();
         this.Ask(
             "dupe",
-            L($"Remove all {ids.Count} items marked as copies? Of each item the oldest copy of a player who isn't banned stays. A player who got a copy in good faith loses it.", $"Xóa tất cả {ids.Count} món được đánh dấu là bản sao? Mỗi món giữ lại bản cũ nhất của người chơi không bị khóa. Người chơi nhận bản sao mà không biết cũng sẽ mất món đó."),
+            L($"Remove all {ids.Count} items marked as copies? Of each item the oldest copy of a player who isn't permanently banned or deleted stays. A player who got a copy in good faith loses it.", $"Xóa tất cả {ids.Count} món được đánh dấu là bản sao? Mỗi món giữ lại bản cũ nhất của người chơi không bị khóa vĩnh viễn hoặc xóa. Người chơi nhận bản sao mà không biết cũng sẽ mất món đó."),
             () => this.RemoveDuplicatesAsync(ids));
     }
 

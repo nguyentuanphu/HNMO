@@ -12,6 +12,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
+using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -490,6 +491,7 @@ public sealed class MaintenanceToolsOperations(
     private async ValueTask<(HashSet<string> Untouched, HashSet<string> Banned)> JudgeOwnersAsync(GameConfiguration config, IEnumerable<DuplicateItemRow> rows, CancellationToken cancellationToken)
     {
         var untouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var bans = this.SharedPersistence.RowBackend is { } sharedRows ? new BanManagerService(sharedRows) : BanManagerService.SharedDefault;
         var banned = AccountDeletionStore.LoadAll().Select(note => note.LoginName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var login in rows.Select(row => row.AccountLogin).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -500,10 +502,12 @@ public sealed class MaintenanceToolsOperations(
                 continue;
             }
 
-            // The shared account knows best whether the player is banned; the season has a copy of it at most.
+            // The shared account knows best whether the player is banned; the season has a copy of it at most. A ban of a
+            // player who was online is only in the list of bans.
             using var sharedContext = this.SharedPersistence.CreateNewPlayerContext(config);
             var shared = await TryLoadAsync(sharedContext, login, cancellationToken).ConfigureAwait(false);
-            if ((shared ?? account).State == AccountState.Banned)
+            if ((shared ?? account).State == AccountState.Banned
+                || bans.FindLongestAccountBan(login, timeProvider.GetUtcNow().UtcDateTime) is { ExpiresAtUtc: null })
             {
                 banned.Add(login);
             }
