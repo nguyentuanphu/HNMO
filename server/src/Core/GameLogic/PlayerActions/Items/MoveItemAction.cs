@@ -37,11 +37,23 @@ public class MoveItemAction
         }
 
         var move = new Move(player, item, source, fromSlot, fromStorage, toSlot, toStorage);
-        if (await IsForbiddenAsync(move).ConfigureAwait(false))
+        if (await IsRefusedInRealmAsync(move).ConfigureAwait(false))
         {
-            Refuse(player, item, null);
+            return;
         }
-        else if (GetRefusal(move) is { } text)
+
+        if (IsImpossible(move))
+        {
+            move.ShowFailure();
+            return;
+        }
+
+        if (await IsLockedAsync(move).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (GetRefusal(move) is { } text)
         {
             Refuse(player, item, text);
         }
@@ -68,15 +80,17 @@ public class MoveItemAction
         }
     }
 
-    /// <summary>Checks what the state of the player, the realm and the locks of the account forbid.</summary>
-    /// <remarks>
-    /// Unconfirmed: while there is a trade or an open window of a crafting NPC, items can still be moved inside of the bag, but not to
-    /// or from the store and the vault. The spec says: everywhere outside of the temporary storage.
-    /// </remarks>
-    private static async ValueTask<bool> IsForbiddenAsync(Move move)
+    private static async ValueTask<bool> IsRefusedInRealmAsync(Move move)
+    {
+        var restrictions = move.Player.GameContext.Restrictions;
+        return (move.Involves(Storages.PersonalStore) && await restrictions.RefuseInRealmAsync(move.Player, RestrictedAction.Store, move.ShowFailure).ConfigureAwait(false))
+            || (move.Involves(Storages.Vault) && await restrictions.RefuseInRealmAsync(move.Player, RestrictedAction.Vault, move.ShowFailure).ConfigureAwait(false));
+    }
+
+    /// <summary>Checks what the state of the player forbids.</summary>
+    private static bool IsImpossible(Move move)
     {
         var player = move.Player;
-        var restrictions = player.GameContext.Restrictions;
         var state = player.PlayerState.CurrentState;
         if (!player.IsAlive
             || (state != PlayerState.EnteredWorld && state != PlayerState.NpcDialogOpened && state != PlayerState.TradeOpened && state != PlayerState.TradeButtonPressed))
@@ -84,22 +98,21 @@ public class MoveItemAction
             return true;
         }
 
-        if (move.Involves(Storages.PersonalStore)
-            && (await restrictions.RefuseInRealmAsync(player, RestrictedAction.Store).ConfigureAwait(false)
-                || player.BackupInventory is not null
-                || player.ShopStorage is not { StoreOpen: false }
+        // What was moved elsewhere would come back when the trade or the work of the NPC is cancelled.
+        if (player.BackupInventory is not null && !move.Involves(Storages.Trade) && !move.Involves(Storages.ChaosMachine))
+        {
+            return true;
+        }
+
+        var restrictions = player.GameContext.Restrictions;
+        return move.Involves(Storages.PersonalStore)
+            && (player.ShopStorage is not { StoreOpen: false }
                 || (move.FromStorage == Storages.PersonalStore && restrictions.IsSalePending(player, move.FromSlot))
-                || (move.ToStorage == Storages.PersonalStore && restrictions.IsSalePending(player, move.ToSlot))))
-        {
-            return true;
-        }
+                || (move.ToStorage == Storages.PersonalStore && restrictions.IsSalePending(player, move.ToSlot)));
+    }
 
-        if (move.Involves(Storages.Vault)
-            && (await restrictions.RefuseInRealmAsync(player, RestrictedAction.Vault).ConfigureAwait(false) || player.BackupInventory is not null))
-        {
-            return true;
-        }
-
+    private static async ValueTask<bool> IsLockedAsync(Move move)
+    {
         if (move.FromStorage == move.ToStorage)
         {
             return false;
@@ -113,7 +126,7 @@ public class MoveItemAction
             { FromStorage: Storages.Vault } => RestrictedAction.Vault,
             _ => null,
         };
-        return action is { } locked && await restrictions.RefuseLockedAsync(player, locked, move.Item).ConfigureAwait(false);
+        return action is { } locked && await move.Player.GameContext.Restrictions.RefuseLockedAsync(move.Player, locked, move.Item, move.ShowFailure).ConfigureAwait(false);
     }
 
     /// <summary>Checks what the item itself forbids.</summary>
@@ -261,6 +274,8 @@ public class MoveItemAction
         public bool IsPuttingOn => this.ToStorage == Storages.Inventory && IsWorn(this.ToSlot);
 
         public bool IsTakingOff => this.FromStorage == Storages.Inventory && IsWorn(this.FromSlot);
+
+        public void ShowFailure() => Refuse(this.Player, this.Item, null);
 
         public bool Involves(Storages storage) => this.FromStorage == storage || this.ToStorage == storage;
 

@@ -73,7 +73,8 @@ internal class NpcDialogTests : ActionTestBase
         (isLocked ? this.Restrictions.Locked : this.Restrictions.Refused).Add(RestrictedAction.Vault);
         await this.TalkToAsync(this.Npc(NpcWindow.VaultStorage)).ConfigureAwait(false);
         this.AssertClosed();
-        Assert.That((this.Player.Vault, this.Views.TakeLog().Length), Is.EqualTo(((IStorage?)null, 0)));
+        Assert.That(this.Player.Vault, Is.Null);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"BlueNormal: {(isLocked ? "locked" : "realm")}" }));
     }
 
     /// <summary>Whoever works on items could lose them, so the state before is kept while the window is open.</summary>

@@ -16,11 +16,12 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
     public static PlayerRestrictions Instance { get; } = new();
 
     /// <inheritdoc />
-    public ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action)
+    public ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action, Action? showFailure = null)
     {
         var isRefused = player.GameContext.Realm == RealmKind.Arena && action != RestrictedAction.Craft;
         if (isRefused)
         {
+            showFailure?.Invoke();
             var culture = PlayerMessage.Culture ?? CultureInfo.CurrentUICulture;
             player.ShowMessage(culture.TwoLetterISOLanguageName == "vi" ? "Không thể làm việc này trong Đấu trường." : "This isn't possible in the Arena.");
         }
@@ -29,7 +30,7 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
     }
 
     /// <inheritdoc />
-    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item) => new(false);
+    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null) => new(false);
 
     /// <inheritdoc />
     public bool IsBound(Item item) => false;

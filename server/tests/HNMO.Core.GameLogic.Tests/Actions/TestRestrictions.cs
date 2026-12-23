@@ -6,6 +6,8 @@ namespace HNMO.GameLogic.Tests.Actions;
 
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 
 /// <summary>Restrictions which a test can switch on.</summary>
 internal sealed class TestRestrictions : IPlayerRestrictions
@@ -26,10 +28,10 @@ internal sealed class TestRestrictions : IPlayerRestrictions
     public HashSet<NpcWindow> MissingWindows { get; } = [];
 
     /// <inheritdoc />
-    public ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action) => new(this.Refused.Contains(action));
+    public ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action, Action? showFailure = null) => RefuseAsync(player, this.Refused.Contains(action), "realm", showFailure);
 
     /// <inheritdoc />
-    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item) => new(this.Locked.Contains(action));
+    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null) => RefuseAsync(player, this.Locked.Contains(action), "locked", showFailure);
 
     /// <inheritdoc />
     public bool IsBound(Item item) => this.Bound.Contains(item);
@@ -39,4 +41,15 @@ internal sealed class TestRestrictions : IPlayerRestrictions
 
     /// <inheritdoc />
     public bool IsWindowAllowed(RealmKind realm, NpcWindow window) => !this.MissingWindows.Contains(window);
+
+    private static async ValueTask<bool> RefuseAsync(Player player, bool isRefused, string reason, Action? showFailure)
+    {
+        if (isRefused)
+        {
+            showFailure?.Invoke();
+            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(reason, MessageType.BlueNormal)).ConfigureAwait(false);
+        }
+
+        return isRefused;
+    }
 }

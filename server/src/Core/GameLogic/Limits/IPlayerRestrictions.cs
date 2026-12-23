@@ -13,15 +13,17 @@ public interface IPlayerRestrictions
     /// <summary>Checks whether the realm forbids something. Then the player is told.</summary>
     /// <param name="player">The player.</param>
     /// <param name="action">What the player wants to do.</param>
+    /// <param name="showFailure">Is called before the player is told why, but only if it's forbidden.</param>
     /// <returns><c>true</c> if it's forbidden.</returns>
-    ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action);
+    ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action, Action? showFailure = null);
 
     /// <summary>Checks whether the player has locked something. Then the player is told.</summary>
     /// <param name="player">The player.</param>
     /// <param name="action">What the player wants to do.</param>
     /// <param name="item">The item with which it's done, if any.</param>
+    /// <param name="showFailure">Is called before the player is told why, but only if it's locked.</param>
     /// <returns><c>true</c> if it's locked.</returns>
-    ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item);
+    ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null);
 
     /// <summary>Checks whether an item always stays with its account.</summary>
     /// <param name="item">The item.</param>
