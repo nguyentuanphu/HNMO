@@ -33,7 +33,8 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
         this.Configuration.MaximumPartySize = 5;
         this.PartyManager = new PartyManager(this.Configuration);
         this.DuelRoomManager = new(this.Configuration);
-        this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, new ResolvedItemStatProfile(this.Configuration));
+        this.ItemStatSettings = new ResolvedItemStatProfile(this.Configuration);
+        this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, this.ItemStatSettings);
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
         this.Class = new() { Id = Guid.NewGuid(), Number = 1 };
         this.FirstMap = this.AddMap(0);
@@ -102,6 +103,12 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
 
     /// <inheritdoc />
     public ITradeSaver TradeSaver { get; set; } = new TradeSaver();
+
+    /// <inheritdoc />
+    public IPlayerRestrictions Restrictions { get; set; } = PlayerRestrictions.Instance;
+
+    /// <inheritdoc />
+    public IItemStatSettings ItemStatSettings { get; }
 
     /// <summary>Gets or sets the random source of the next players.</summary>
     public IRandomizer Random { get; set; } = new RecordingRandomSource(1);

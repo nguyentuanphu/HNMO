@@ -1,0 +1,269 @@
+// <copyright file="MoveItemAction.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions.Items;
+
+using System.ComponentModel;
+using HNMO.DataModel;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.Trade;
+using IItemMovedPlugIn = HNMO.GameLogic.PlugIns.IItemMovedPlugIn;
+using IItemMovedView = HNMO.GameLogic.Views.Inventory.IItemMovedPlugIn;
+
+/// <summary>Moves items between the storages of a player.</summary>
+public class MoveItemAction
+{
+    /// <summary>Moves an item, or puts it on another one of its kind.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="fromSlot">The slot of the item.</param>
+    /// <param name="fromStorage">Where it is.</param>
+    /// <param name="toSlot">The new slot.</param>
+    /// <param name="toStorage">Where it goes.</param>
+    /// <returns>The task.</returns>
+    public ValueTask MoveItemAsync(Player player, byte fromSlot, Storages fromStorage, byte toSlot, Storages toStorage) => player.RunPersistenceExclusiveAsync(async () =>
+    {
+        var source = player.GetStorage(fromStorage);
+        var item = source?.GetItem(fromSlot);
+        if (source is null || item is null)
+        {
+            Refuse(player, null, null);
+            return;
+        }
+
+        var move = new Move(player, item, source, fromSlot, fromStorage, toSlot, toStorage);
+        if (await IsForbiddenAsync(move).ConfigureAwait(false))
+        {
+            Refuse(player, item, null);
+        }
+        else if (GetRefusal(move) is { } text)
+        {
+            Refuse(player, item, text);
+        }
+        else if (player.GetStorage(toStorage) is not { } target)
+        {
+            Refuse(player, item, null);
+        }
+        else if (!move.IsPuttingOn && target.GetItem(toSlot) is { } other && other != item)
+        {
+            await StackAsync(move, target, other).ConfigureAwait(false);
+        }
+        else
+        {
+            await MoveAsync(move, target).ConfigureAwait(false);
+        }
+    });
+
+    private static void Refuse(Player player, Item? item, string? text)
+    {
+        player.Show<IItemMoveFailedPlugIn>(x => x.ItemMoveFailedAsync(item));
+        if (text is { Length: > 0 })
+        {
+            player.ShowMessage(text);
+        }
+    }
+
+    /// <summary>Checks what the state of the player, the realm and the locks of the account forbid.</summary>
+    /// <remarks>
+    /// Unconfirmed: while there is a trade or an open window of a crafting NPC, items can still be moved inside of the bag, but not to
+    /// or from the store and the vault. The spec says: everywhere outside of the temporary storage.
+    /// </remarks>
+    private static async ValueTask<bool> IsForbiddenAsync(Move move)
+    {
+        var player = move.Player;
+        var restrictions = player.GameContext.Restrictions;
+        var state = player.PlayerState.CurrentState;
+        if (!player.IsAlive
+            || (state != PlayerState.EnteredWorld && state != PlayerState.NpcDialogOpened && state != PlayerState.TradeOpened && state != PlayerState.TradeButtonPressed))
+        {
+            return true;
+        }
+
+        if (move.Involves(Storages.PersonalStore)
+            && (await restrictions.RefuseInRealmAsync(player, RestrictedAction.Store).ConfigureAwait(false)
+                || player.BackupInventory is not null
+                || player.ShopStorage is not { StoreOpen: false }
+                || (move.FromStorage == Storages.PersonalStore && restrictions.IsSalePending(player, move.FromSlot))
+                || (move.ToStorage == Storages.PersonalStore && restrictions.IsSalePending(player, move.ToSlot))))
+        {
+            return true;
+        }
+
+        if (move.Involves(Storages.Vault)
+            && (await restrictions.RefuseInRealmAsync(player, RestrictedAction.Vault).ConfigureAwait(false) || player.BackupInventory is not null))
+        {
+            return true;
+        }
+
+        if (move.FromStorage == move.ToStorage)
+        {
+            return false;
+        }
+
+        RestrictedAction? action = move switch
+        {
+            { ToStorage: Storages.Trade } => RestrictedAction.Trade,
+            { ToStorage: Storages.PersonalStore } => RestrictedAction.Store,
+            { ToStorage: Storages.ChaosMachine } => RestrictedAction.Craft,
+            { FromStorage: Storages.Vault } => RestrictedAction.Vault,
+            _ => null,
+        };
+        return action is { } locked && await restrictions.RefuseLockedAsync(player, locked, move.Item).ConfigureAwait(false);
+    }
+
+    /// <summary>Checks what the item itself forbids.</summary>
+    /// <returns>The reason; an empty one if the player isn't told; <c>null</c> if it's allowed.</returns>
+    /// <remarks>Unconfirmed: which text is shown for a bound item or a harmony option, and that an item which can't be stored can still be moved inside of the vault.</remarks>
+    private static string? GetRefusal(Move move)
+    {
+        var (player, item) = (move.Player, move.Item);
+        if (item.Definition is not { } definition)
+        {
+            return string.Empty;
+        }
+
+        var isCrossing = move.FromStorage != move.ToStorage;
+        if (isCrossing && move.ToStorage is Storages.Trade or Storages.PersonalStore
+            && (player.GameContext.Restrictions.IsBound(item)
+                || item.ItemOptions.Any(x => x.ItemOption.GetKind() == ItemOptionKind.Harmony)
+                || !(move.ToStorage == Storages.Trade ? definition.IsTradable : definition.IsPersonalStoreSellable)))
+        {
+            return move.ToStorage == Storages.Trade ? PlayerMessage.ItemCannotBeTraded : PlayerMessage.ItemCannotBeSoldInPersonalStore;
+        }
+
+        if (isCrossing && move.ToStorage == Storages.Vault && !definition.IsStorable)
+        {
+            return PlayerMessage.ItemCannotBeStored;
+        }
+
+        if (move.Involves(Storages.Vault) && player.IsVaultLocked)
+        {
+            return PlayerMessage.TheVaultIsLocked;
+        }
+
+        if (move.IsPuttingOn)
+        {
+            if (definition.ItemSlot?.ItemSlots.Contains(move.ToSlot) is not true || player.Inventory?.GetItem(move.ToSlot) is not null)
+            {
+                return string.Empty;
+            }
+
+            if (!player.CanWear(item))
+            {
+                return PlayerMessage.YouCantWearThisItem;
+            }
+        }
+
+        return isCrossing && definition.IsBoundToCharacter ? PlayerMessage.ItemIsBoundToInventoryOfCharacter : null;
+    }
+
+    private static async ValueTask MoveAsync(Move move, Storage target)
+    {
+        var (player, item) = (move.Player, move.Item);
+        var args = new CancelEventArgs();
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IItemMovingPlugIn>() is { } moving)
+        {
+            await moving.ItemMovingAsync(player, item, move.ToStorage, move.ToSlot, args).ConfigureAwait(false);
+        }
+
+        if (args.Cancel || !move.Source.TryMove(item, target, move.ToSlot))
+        {
+            Refuse(player, item, null);
+            return;
+        }
+
+        if (move.IsTakingOff && player.CurrentMap?.Definition.TryGetRequirementError(player, out _) is true)
+        {
+            target.TryMove(item, move.Source, move.FromSlot);
+            Refuse(player, item, null);
+            return;
+        }
+
+        player.Show<IItemMovedView>(x => x.ItemMovedAsync(item, move.ToSlot, move.ToStorage));
+        if (move.Involves(Storages.Trade) && player.TradingPartner is Player partner)
+        {
+            if (move.FromStorage == Storages.Trade)
+            {
+                partner.Show<ITradeItemDisappearPlugIn>(x => x.TradeItemDisappearAsync(move.FromSlot, item));
+            }
+
+            if (move.ToStorage == Storages.Trade)
+            {
+                partner.Show<ITradeItemAppearPlugIn>(x => x.TradeItemAppearAsync(move.ToSlot, item));
+            }
+
+            await BaseTradeAction.ResetAgreementAsync(player, partner).ConfigureAwait(false);
+        }
+
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IItemMovedPlugIn>() is { } moved)
+        {
+            await moved.ItemMovedAsync(player, item).ConfigureAwait(false);
+        }
+    }
+
+    private static async ValueTask StackAsync(Move move, Storage target, Item other)
+    {
+        var (player, item) = (move.Player, move.Item);
+        var restrictions = player.GameContext.Restrictions;
+        var isPossible = item.CanPartiallyStackOn(other) && item.ItemOptions.Count + other.ItemOptions.Count == 0 && restrictions.IsBound(item) == restrictions.IsBound(other);
+        var kind = isPossible ? move.Source.Stack(item, target, other, player.BackupInventory is not null) : StackKind.None;
+        if (kind == StackKind.None)
+        {
+            Refuse(player, item, null);
+            return;
+        }
+
+        if (kind == StackKind.Full)
+        {
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(move.FromSlot));
+        }
+        else
+        {
+            // The client leaves the rest where it was.
+            Refuse(player, item, null);
+            player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false));
+        }
+
+        player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(other, false));
+        if (move.Involves(Storages.Trade) && player.TradingPartner is Player partner)
+        {
+            // Unconfirmed: the partner sees the new amount as an item which is offered anew.
+            var (slot, offered) = move.ToStorage == Storages.Trade ? (move.ToSlot, other) : (move.FromSlot, item);
+            ShowAgain(partner, slot, offered);
+            if (move.FromStorage == move.ToStorage)
+            {
+                ShowAgain(partner, move.FromSlot, item);
+            }
+
+            await BaseTradeAction.ResetAgreementAsync(player, partner).ConfigureAwait(false);
+        }
+
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IItemStackedPlugIn>() is { } stacked)
+        {
+            await stacked.ItemStackedAsync(player, item, other).ConfigureAwait(false);
+        }
+    }
+
+    private static void ShowAgain(Player partner, byte slot, Item item)
+    {
+        partner.Show<ITradeItemDisappearPlugIn>(x => x.TradeItemDisappearAsync(slot, item));
+        partner.Show<ITradeItemAppearPlugIn>(x => x.TradeItemAppearAsync(slot, item));
+    }
+
+    private sealed record Move(Player Player, Item Item, Storage Source, byte FromSlot, Storages FromStorage, byte ToSlot, Storages ToStorage)
+    {
+        public bool IsPuttingOn => this.ToStorage == Storages.Inventory && IsWorn(this.ToSlot);
+
+        public bool IsTakingOff => this.FromStorage == Storages.Inventory && IsWorn(this.FromSlot);
+
+        public bool Involves(Storages storage) => this.FromStorage == storage || this.ToStorage == storage;
+
+        private static bool IsWorn(byte slot) => slot < StorageLayout.Inventory.SingleSlotCount || slot == EquipmentSlots.PentagramSlot;
+    }
+}

@@ -65,6 +65,12 @@ public interface IGameContext
     /// <summary>Gets what saves a trade.</summary>
     ITradeSaver TradeSaver { get; }
 
+    /// <summary>Gets what the realm, the account and the origin of items forbid.</summary>
+    IPlayerRestrictions Restrictions { get; }
+
+    /// <summary>Gets the values of the kinds of items.</summary>
+    IItemStatSettings ItemStatSettings { get; }
+
     /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
     /// <param name="definition">The definition of the map.</param>
     /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>

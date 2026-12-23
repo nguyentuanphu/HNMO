@@ -29,7 +29,7 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// The lock protects which character is on which map. It's never held while something is awaited. Changes of the stored data
 /// belong into <see cref="RunPersistenceExclusiveAsync"/>. Missing: the information about the bucket. It's only disposed asynchronously, because it's saved then.
 /// </remarks>
-public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAttackable, IAttacker, IOutlaw, IPartyMember, ITrader, IAsyncDisposable
+public partial class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAttackable, IAttacker, IOutlaw, IPartyMember, ITrader, IAsyncDisposable
 {
     /// <summary>The time between the death and the return. Unconfirmed: the spec has no value.</summary>
     public static readonly TimeSpan ReturnDelay = TimeSpan.FromSeconds(5);
@@ -361,6 +361,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
             // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
             this.Vault = null;
+            this.OpenedNpc = null;
             this.BackupInventory = null;
             this._place = map.Definition;
             this.Position = target;
@@ -517,31 +518,6 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
 
         await this.DisconnectAsync().ConfigureAwait(false);
-    }
-
-    /// <summary>Opens the vault of the account. The caller checks whether that's allowed.</summary>
-    /// <returns>The vault; <c>null</c> without a character in the world.</returns>
-    public IStorage? OpenVault()
-    {
-        lock (this._lock)
-        {
-            if (this._loaded is null || this.Account is not { } account)
-            {
-                return null;
-            }
-
-            account.Vault ??= this.PersistenceContext.CreateNew<ItemStorage>();
-            return this.Vault = new Storage(account.IsVaultExtended ? StorageLayout.ExtendedVault : StorageLayout.Vault, account.Vault);
-        }
-    }
-
-    /// <summary>Closes the vault.</summary>
-    public void CloseVault()
-    {
-        lock (this._lock)
-        {
-            this.Vault = null;
-        }
     }
 
     /// <summary>Gives money to the character.</summary>
@@ -954,6 +930,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         var progress = new PlayerProgress(this, character, attributes, fight);
         var shop = new ShopStorage(character.Inventory);
         inventory.OtherPart = shop;
+        inventory.EquippedItemsChanged += this.OnEquippedItemsChanged;
         return new(character, attributes, inventory, shop, new(StorageLayout.Temporary, new TemporaryItemStorage()), fight, attack, progress);
     }
 
@@ -1001,6 +978,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             {
                 this.LastPartyRequester = null;
                 this.Vault = null;
+                this.OpenedNpc = null;
             }
         }
 
@@ -1160,6 +1138,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this._place = null;
             this._destination = null;
             this.Vault = null;
+            this.OpenedNpc = null;
             this.BackupInventory = null;
             this.LastPartyRequester = null;
             this.TradeSession = null;

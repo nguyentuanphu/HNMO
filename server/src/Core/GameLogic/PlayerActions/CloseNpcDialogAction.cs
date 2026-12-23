@@ -1,0 +1,49 @@
+// <copyright file="CloseNpcDialogAction.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions;
+
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Views.NPC;
+
+/// <summary>Ends the talk with an NPC.</summary>
+public class CloseNpcDialogAction
+{
+    /// <summary>The number of the NPC after whom the player is saved.</summary>
+    private const short ChaosGoblin = 238;
+
+    private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>Closes the dialog.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>A task which ends after the save, if there is one.</returns>
+    public async ValueTask CloseNpcDialogAsync(Player player)
+    {
+        var npc = await player.RunPersistenceExclusiveAsync(() => CloseAsync(player)).ConfigureAwait(false);
+        if (npc is null)
+        {
+            return;
+        }
+
+        player.Show<INpcDialogClosedPlugIn>(x => x.DialogClosedAsync(npc.Definition));
+        if (npc.Definition.Number != ChaosGoblin)
+        {
+            return;
+        }
+
+        var character = player.SelectedCharacter;
+        await player.GameContext.Clock.Delay(SaveDelay).ConfigureAwait(false);
+        if (character is not null && player.SelectedCharacter == character)
+        {
+            // It logs its own errors.
+            await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async ValueTask<NonPlayerCharacter?> CloseAsync(Player player)
+        => player.OpenedNpc is not null
+            && await player.PlayerState.TryAdvanceFromAsync([PlayerState.NpcDialogOpened], PlayerState.EnteredWorld).ConfigureAwait(false)
+            ? player.CloseDialog()
+            : null;
+}

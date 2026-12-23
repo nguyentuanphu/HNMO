@@ -19,7 +19,7 @@ using HNMO.Interfaces;
 using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 
 /// <summary>Writes down what the client of a player is told.</summary>
-internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObjectMovedPlugIn, IMapChangePlugIn, IUpdateMoneyPlugIn,
+internal sealed partial class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObjectMovedPlugIn, IMapChangePlugIn, IUpdateMoneyPlugIn,
     INewPlayersInScopePlugIn, IObjectsOutOfScopePlugIn, GameLogic.Views.IShowMessagePlugIn, IUpdateCharacterStatsPlugIn, IUpdateInventoryListPlugIn,
     IShowHitPlugIn, IObjectGotKilledPlugIn, IRespawnAfterDeathPlugIn, IUpdateStatsPlugIn, IShowEffectPlugIn, IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn,
     IItemDurabilityChangedPlugIn, IAddExperiencePlugIn, IUpdateLevelPlugIn, IUpdateCharacterHeroStatePlugIn,

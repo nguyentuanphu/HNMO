@@ -1,0 +1,42 @@
+// <copyright file="PlayerRestrictions.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Globalization;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Properties;
+
+/// <summary>Stands in for the rules of the arena, of locked accounts and of bound items. It only knows what the arena forbids.</summary>
+public sealed class PlayerRestrictions : IPlayerRestrictions
+{
+    /// <summary>Gets the instance.</summary>
+    public static PlayerRestrictions Instance { get; } = new();
+
+    /// <inheritdoc />
+    public ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action)
+    {
+        var isRefused = player.GameContext.Realm == RealmKind.Arena && action != RestrictedAction.Craft;
+        if (isRefused)
+        {
+            var culture = PlayerMessage.Culture ?? CultureInfo.CurrentUICulture;
+            player.ShowMessage(culture.TwoLetterISOLanguageName == "vi" ? "Không thể làm việc này trong Đấu trường." : "This isn't possible in the Arena.");
+        }
+
+        return new(isRefused);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item) => new(false);
+
+    /// <inheritdoc />
+    public bool IsBound(Item item) => false;
+
+    /// <inheritdoc />
+    public bool IsSalePending(Player player, byte slot) => false;
+
+    /// <inheritdoc />
+    public bool IsWindowAllowed(RealmKind realm, NpcWindow window) => true;
+}

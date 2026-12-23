@@ -30,6 +30,11 @@ internal class PlugInPointIdTests
         [typeof(IObjectAddedToMapPlugIn)] = "8EE3E80E-C8FD-4857-B8C6-C7CFFC8DA702",
         [typeof(IObjectRemovedFromMapPlugIn)] = "400CF19E-8EC2-49F0-80A1-F6E89ADD26DC",
         [typeof(IFeaturePlugIn)] = "D786314A-4168-4FCF-93F8-A350AD0E752E",
+        [typeof(IItemMovingPlugIn)] = "B652F4DF-6BE9-430E-BD83-DD5FBB1228D2",
+        [typeof(IItemMovedPlugIn)] = "DA6AD004-9343-423A-A669-F4DC2CCE3CA1",
+        [typeof(IItemStackedPlugIn)] = "FCDE60E9-6183-4833-BF59-CE907F9EECCD",
+        [typeof(INpcTalkStartedPlugIn)] = "3F7C2A90-6B1E-4D58-9A24-E81C05B7D3F6",
+        [typeof(IPlayerTalkToNpcPlugIn)] = "95E5446D-10D9-4399-BF98-D32808D2BBD1",
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
     };
 

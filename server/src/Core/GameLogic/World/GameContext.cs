@@ -57,7 +57,8 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.Realm = realm;
         this.Clock = clock ?? SystemClock.Instance;
         this._logger = loggerFactory.CreateLogger<GameContext>();
-        this.ItemPowerUpFactory = new ItemPowerUpFactory(configuration, new ResolvedItemStatProfile(configuration));
+        this.ItemStatSettings = new ResolvedItemStatProfile(configuration);
+        this.ItemPowerUpFactory = new ItemPowerUpFactory(configuration, this.ItemStatSettings);
         this.OutlawRules = GameLogic.OutlawRules.For(realm);
         this.SelfDefense = new(this.Clock);
         this.PartyManager = new PartyManager(configuration);
@@ -162,6 +163,12 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <inheritdoc />
     public ITradeSaver TradeSaver { get; init; } = new TradeSaver();
+
+    /// <inheritdoc />
+    public IPlayerRestrictions Restrictions { get; init; } = PlayerRestrictions.Instance;
+
+    /// <inheritdoc />
+    public IItemStatSettings ItemStatSettings { get; }
 
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }

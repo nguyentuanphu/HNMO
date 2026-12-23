@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Threading;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
@@ -282,6 +283,78 @@ public class Storage : IStorage
     /// <param name="slot">The slot.</param>
     /// <param name="item">The item.</param>
     /// <returns><c>true</c> if it may.</returns>
+    /// <summary>Moves an item to a place, as one step for everybody who looks at the storages.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="target">Where it goes. It can be this storage.</param>
+    /// <param name="toSlot">The new slot.</param>
+    /// <returns><c>false</c> if the item isn't here or doesn't fit there. Then it stays.</returns>
+    internal bool TryMove(Item item, Storage target, byte toSlot)
+    {
+        byte fromSlot;
+        lock (TransferGate)
+        {
+            lock (this.ItemStorage)
+            {
+                lock (target.ItemStorage)
+                {
+                    fromSlot = item.ItemSlot;
+                    if (!this.TryRemove(item))
+                    {
+                        return false;
+                    }
+
+                    if (!target.TryAdd(toSlot, item))
+                    {
+                        this.TryPlace(fromSlot, item);
+                        this.ItemStorage.Items.Add(item);
+                        return false;
+                    }
+                }
+            }
+        }
+
+        this.OnChanged(fromSlot, item, false);
+        target.OnChanged(toSlot, item, true);
+        return true;
+    }
+
+    /// <summary>Puts an item on another one of its kind, as one step for everybody who looks at the storages.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="target">Where the other one is. It can be this storage.</param>
+    /// <param name="other">The other one.</param>
+    /// <param name="hasOpenBackup">Whether the items could still be put back to where they were.</param>
+    /// <returns>What has happened. If nothing is left of the item, it's not here any more.</returns>
+    internal StackKind Stack(Item item, Storage target, Item other, bool hasOpenBackup)
+    {
+        lock (TransferGate)
+        {
+            lock (this.ItemStorage)
+            {
+                lock (target.ItemStorage)
+                {
+                    if (this.GetItem(item.ItemSlot) != item || target.GetItem(other.ItemSlot) != other)
+                    {
+                        return StackKind.None;
+                    }
+
+                    var result = ItemStacking.Merge((int)item.Durability, (int)other.Durability, other.MaximumStackSize(), hasOpenBackup);
+                    if (result.Kind == StackKind.None)
+                    {
+                        return StackKind.None;
+                    }
+
+                    (item.Durability, other.Durability) = (result.Source, result.Target);
+                    if (result.Kind == StackKind.Full)
+                    {
+                        this.TryRemove(item);
+                    }
+
+                    return result.Kind;
+                }
+            }
+        }
+    }
+
     private protected virtual bool IsAllowed(byte slot, StoredItem item) => true;
 
     /// <summary>Called after an item was put in a slot or taken out.</summary>
