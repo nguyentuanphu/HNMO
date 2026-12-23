@@ -209,7 +209,7 @@ else
 
                 <h3 class="event-fields__all h6 mb-0">@this.T("Drops from monsters", "Rơi từ quái")</h3>
                 <AmountField Id="pentagram-drop" TValue="double" Label="@this.T("Pentagram", "Pentagram")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.PentagramDropChance / 100.0" ValueChanged="value => c.PentagramDropChance = FromPercent(value)" />
-                <AmountField TValue="double" Label="Errtel" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.ErrtelDropChance / 100.0" ValueChanged="value => c.ErrtelDropChance = FromPercent(value)" />
+                <AmountField TValue="double" Label="@EventText.L("Errtel", "Errtel")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.ErrtelDropChance / 100.0" ValueChanged="value => c.ErrtelDropChance = FromPercent(value)" />
                 <AmountField TValue="int" Label="@this.T("From monsters of level", "Từ quái cấp")" Min="1" Max="1000" @bind-Value="c.PentagramDropMinimumMonsterLevel" />
 
                 <h3 class="event-fields__all h6 mb-0">@this.T("Making and taking out errtels", "Ép và tháo Errtel")</h3>
@@ -262,7 +262,7 @@ else
                     @foreach (var pg in this._pentagramGrades)
                     {
                         <div class="s9-card" @key="pg">
-                            <LookupNumberField Kind="GamePictureKind.Item" Label="Pentagram" PictureSize="64" Filter="choice => choice.Group == ErrtelGroup" Group="ErrtelGroup" Number="pg.PentagramNumber" NumberChanged="number => pg.PentagramNumber = (short)number" />
+                            <LookupNumberField Kind="GamePictureKind.Item" Label="@EventText.L("Pentagram", "Pentagram")" PictureSize="64" Filter="choice => choice.Group == ErrtelGroup" Group="ErrtelGroup" Number="pg.PentagramNumber" NumberChanged="number => pg.PentagramNumber = (short)number" />
                             <div class="s9-card__line">
                                 <select class="form-select form-select-sm" aria-label="@this.T("Slots for errtels", "Số ô Errtel")" @bind="pg.Grade">
                                     @for (var grade = 1; grade <= 3; grade++)
@@ -294,7 +294,7 @@ else
                             <Picture><GamePicture Kind="GamePictureKind.Item" Group="ErrtelGroup" Number="eo.ErrtelNumber" Size="56" KeepSpace="true" /></Picture>
                             <ChildContent>
                                 <div class="event-fields">
-                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="Errtel" PictureSize="56" Filter="choice => choice.Group == ErrtelGroup" Group="ErrtelGroup" Number="eo.ErrtelNumber" NumberChanged="number => eo.ErrtelNumber = (short)number" /></div>
+                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@EventText.L("Errtel", "Errtel")" PictureSize="56" Filter="choice => choice.Group == ErrtelGroup" Group="ErrtelGroup" Number="eo.ErrtelNumber" NumberChanged="number => eo.ErrtelNumber = (short)number" /></div>
                                     <div class="event-fields__wide"><label class="form-label" for="@($"errtel-{eo.Index}-name")">@this.T("Text for players (%d: the value)", "Nội dung cho người chơi (%d: giá trị)")</label><input class="form-control form-control-sm" id="@($"errtel-{eo.Index}-name")" @bind="eo.Name" /></div>
                                     <AmountField TValue="byte" Label="@this.T("Rank", "Hạng")" Min="(byte)1" Max="(byte)5" @bind-Value="eo.Rank" />
                                     <AmountField TValue="int" Label="@this.T("How often, compared with others", "Mức thường gặp so với chỉ số khác")" Min="0" @bind-Value="eo.Rate" />

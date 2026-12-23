@@ -9,7 +9,7 @@
         <AmountField TValue="int" Label="Zen" Min="0" Max="2_000_000_000" @bind-Value="this.Reward.Zen" @bind-Value:after="this.NotifyAsync">
             <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="24" /></Picture>
         </AmountField>
-        <AmountField TValue="int" Label="@EventText.L("Coins", "Coin")" Min="0" Max="100_000_000" @bind-Value="this.Reward.Coins" @bind-Value:after="this.NotifyAsync" />
+        <AmountField TValue="int" Label="@EventText.L("Coins", "Coin")" Min="0" Max="this.MostCoins" @bind-Value="this.Reward.Coins" @bind-Value:after="this.NotifyAsync" />
         <div>
             <label class="form-label" for="@this._id">@EventText.L("Kind of coin", "Loại coin")</label>
             <select id="@this._id" class="form-select form-select-sm" @bind="this.Reward.CoinType" @bind:after="this.NotifyAsync">
@@ -27,19 +27,7 @@
     }
     else
     {
-        <div class="reward-editor__items">
-            @for (var i = 0; i < items.Count; i++)
-            {
-                var item = items[i];
-                <div class="reward-editor__item" @key="i">
-                    <LookupNumberField Kind="GamePictureKind.Item" PictureSize="48" Group="item.Group" Number="item.Number" Chosen="choice => this.StoreAsync(items, () => (item.Group, item.Number) = ((short)choice.Group, (short)choice.Number))" />
-                    <AmountField TValue="int" Label="@EventText.L("How many", "Số lượng")" Min="1" Max="50" Value="item.Count" ValueChanged="count => this.StoreAsync(items, () => item.Count = count)" />
-                    <AmountField TValue="byte" Label="@EventText.L("Level", "Cấp")" Unit="+" Min="(byte)0" Max="(byte)15" Value="item.Level" ValueChanged="level => this.StoreAsync(items, () => item.Level = level)" />
-                    <button type="button" class="btn btn-sm btn-outline-danger" title="@EventText.L("Take this item out of the reward", "Bỏ vật phẩm này khỏi phần thưởng")" @onclick="() => this.StoreAsync(items, () => items.Remove(item))">@EventText.L("Remove", "Bỏ")</button>
-                </div>
-            }
-            <LookupNumberField Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + EventText.L("Add an item", "Thêm vật phẩm"))" Hint="@EventText.L("Give an item too", "Tặng thêm vật phẩm")" Chosen="choice => this.StoreAsync(items, () => items.Add(new MissionItemReward { Group = (short)choice.Group, Number = (short)choice.Number }))" />
-        </div>
+        <ItemsField Items="items" Changed="this.StoreAsync" />
     }
 </div>
 
@@ -54,15 +42,18 @@
     [Parameter]
     public MissionRewardText Row { get; set; } = new();
 
+    /// <summary>Gets or sets the most coins which can be entered.</summary>
+    [Parameter]
+    public int MostCoins { get; set; } = 100_000_000;
+
     /// <summary>Gets or sets the callback after a change.</summary>
     [Parameter]
     public EventCallback Changed { get; set; }
 
     private Task NotifyAsync() => this.Changed.InvokeAsync();
 
-    private Task StoreAsync(List<MissionItemReward> items, Action change)
+    private Task StoreAsync(IReadOnlyList<MissionItemReward> items)
     {
-        change();
         this.Row.ItemsText = MissionConfigurationText.FormatItems(items);
         return this.NotifyAsync();
     }

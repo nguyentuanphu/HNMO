@@ -7,17 +7,21 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.TopRaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
+using static HNMO.Web.AdminPanel.Components.EasyForm.EventText;
 
 /// <summary>
 /// The page "Top races": the races of the <see cref="TopRacesPlugIn"/> with every field (kind, classes, period, dates,
@@ -30,6 +34,7 @@ public partial class TopRaces : ComponentBase
 
     private readonly List<RaceRow> _races = new();
     private readonly List<string> _errors = new();
+    private GameWords _words = new(null);
     private TopRacesConfiguration? _configuration;
     private TopRaceEngine? _engine;
     private bool _isActive;
@@ -38,6 +43,9 @@ public partial class TopRaces : ComponentBase
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -199,31 +207,105 @@ public partial class TopRaces : ComponentBase
     private static string Sydney(DateTime utc, TopRaceEngine engine) =>
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), engine.Clock.TimeZone).ToString("ddd d MMM yyyy HH:mm", CultureInfo.CurrentUICulture);
 
-    private static string PrizeText(TopRaceLine line)
+    private static string DateValue(string? stored) => TopRaceEngine.ParseLocal(stored)?.ToString("yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture) ?? string.Empty;
+
+    // What stands for a race: what players need for the event, a boss, a weapon.
+    private static (GamePictureKind Kind, int Group, int Number) PictureOf(TopRaceDefinition race) => race.Kind switch
     {
-        if (!line.Prized)
+        TopRaceKind.ResetsGained => (GamePictureKind.Item, 12, 15),
+        TopRaceKind.LevelsGained => (GamePictureKind.Item, 14, 16),
+        TopRaceKind.LevelReached => (GamePictureKind.Item, 14, 22),
+        TopRaceKind.BossHuntPoints => (GamePictureKind.Monster, 0, 44),
+        TopRaceKind.PkKills => (GamePictureKind.Item, 0, 16),
+        TopRaceKind.EventWins when race.Event == TopRaceEvent.BloodCastle => (GamePictureKind.Item, 13, 18),
+        TopRaceKind.EventWins when race.Event == TopRaceEvent.ChaosCastle => (GamePictureKind.Item, 13, 29),
+        TopRaceKind.EventWins => (GamePictureKind.Item, 14, 19),
+        TopRaceKind.GuildPoints => (GamePictureKind.Item, 13, 14),
+        TopRaceKind.MonsterKills => (GamePictureKind.Monster, 0, 7),
+        _ => (GamePictureKind.Item, 14, 9),
+    };
+
+    private static string UnitOf(TopRaceKind kind) => kind switch
+    {
+        TopRaceKind.ResetsGained => L("resets", "lần reset"),
+        TopRaceKind.LevelsGained => L("levels", "cấp"),
+        TopRaceKind.LevelReached => L("(level)", "(cấp)"),
+        TopRaceKind.PkKills => L("players", "người chơi"),
+        TopRaceKind.EventWins => L("wins", "lần thắng"),
+        TopRaceKind.MonsterKills => L("monsters", "quái"),
+        TopRaceKind.OnlineMinutes => L("minutes", "phút"),
+        _ => L("points", "điểm"),
+    };
+
+    private static string WinsSentence(TopRaceDefinition race) => race.Kind switch
+    {
+        TopRaceKind.ResetsGained => L("the most resets win", "ai reset nhiều nhất thì thắng"),
+        TopRaceKind.LevelsGained => L("the most levels gained win", "ai lên nhiều cấp nhất thì thắng"),
+        TopRaceKind.LevelReached => L("the highest level wins", "ai đạt cấp cao nhất thì thắng"),
+        TopRaceKind.BossHuntPoints => L("the most boss hunt points win", "ai có nhiều điểm săn boss nhất thì thắng"),
+        TopRaceKind.PkKills => L("whoever defeats the most players wins", "ai hạ nhiều người chơi nhất thì thắng"),
+        TopRaceKind.EventWins => string.Format(
+            L("whoever wins {0} most often gets the prize", "ai thắng {0} nhiều lần nhất thì thắng"),
+            race.Event == TopRaceEvent.Any ? Or(new[] { TopRaceEvent.BloodCastle, TopRaceEvent.DevilSquare, TopRaceEvent.ChaosCastle }.Select(EventCaption).ToList()) : EventCaption(race.Event)),
+        TopRaceKind.GuildPoints => L("the guild with the most guild experience wins", "bang có nhiều kinh nghiệm bang nhất thì thắng"),
+        TopRaceKind.MonsterKills => L("whoever kills the most monsters wins", "ai diệt nhiều quái nhất thì thắng"),
+        _ => L("the longest time in the game wins", "ai ở trong game lâu nhất thì thắng"),
+    };
+
+    private static string PeriodSentence(TopRaceDefinition race) => race.Period switch
+    {
+        TopRacePeriod.Daily => L("Every day from 00:00", "Mỗi ngày từ 00:00"),
+        TopRacePeriod.Weekly => L("Every week from Monday 00:00", "Mỗi tuần từ 00:00 thứ 2"),
+        TopRacePeriod.Monthly => L("Every month from the 1st, 00:00", "Mỗi tháng từ 00:00 ngày 1"),
+        _ when TopRaceEngine.ParseLocal(race.Start) is { } start && TopRaceEngine.ParseLocal(race.End) is { } end && end > start
+            => string.Format(CultureInfo.CurrentUICulture, L("Once, {0:d MMM yyyy HH:mm} to {1:d MMM yyyy HH:mm}", "Một lần, {0:d/M/yyyy HH:mm} đến {1:d/M/yyyy HH:mm}"), start, end),
+        _ => L("Once, but the dates are missing or wrong", "Một lần, nhưng ngày còn thiếu hoặc sai"),
+    };
+
+    private string Summary(TopRacesConfiguration configuration)
+    {
+        var on = this._races.Count(row => row.Race.Enabled);
+        if (on == 0)
         {
-            return "-";
+            return L("No race is on, so nothing happens.", "Không có cuộc đua nào đang bật nên không có gì diễn ra.");
         }
 
-        var parts = new List<string>();
-        if (line.Coins > 0)
+        var where = new List<string>();
+        if (configuration.AnnounceInGame)
         {
-            parts.Add($"{line.Coins:N0} {CashShopCoinCaption.Get(line.CoinType)}");
+            where.Add(L("in the game", "trong game"));
         }
 
-        if (line.Zen > 0)
+        if (configuration.AnnounceOnCommunity)
         {
-            parts.Add($"{line.Zen:N0} zen");
+            where.Add(L("on Discord and the website", "trên Discord và trang web"));
         }
 
-        if (line.Items.Count > 0)
-        {
-            parts.Add(MissionConfigurationText.FormatItems(line.Items));
-        }
-
-        return string.Join(", ", parts);
+        return string.Format(L("{0} of {1} races are on, by {2}.", "Đang bật {0} trong {1} cuộc đua, tính theo {2}."), on, this._races.Count, Zone(configuration.TimeZone))
+            + " " + (where.Count == 0
+                ? L("Start and winners are told nowhere.", "Không thông báo lúc bắt đầu và người thắng ở đâu cả.")
+                : string.Format(L("Start and winners are told {0}.", "Lúc bắt đầu và người thắng được báo {0}."), And(where)));
     }
+
+    private string RaceSentence(RaceRow row, TopRacesConfiguration configuration)
+    {
+        var race = row.Race;
+        var who = race.IsGuildRace ? string.Empty : race.Scope switch
+        {
+            TopRaceScope.OneClass => string.Format(L(" Only {0}.", " Chỉ {0}."), ClassCaption(race.Class)),
+            TopRaceScope.PerClass => L(" Every class has its own winners.", " Mỗi lớp nhân vật có người thắng riêng."),
+            _ => string.Empty,
+        };
+        var first = row.Prizes.OrderBy(prize => prize.Prize.RankFrom).FirstOrDefault();
+        var reward = first is null ? string.Empty : this._words.Reward(first.Reward, first.Items.ItemsText);
+        var prizes = reward.Length == 0
+            ? L("No prize for the winner.", "Người thắng không có thưởng.")
+            : string.Format(L("The winner gets {0}; places 1 to {1} win something.", "Hạng nhất nhận {0}; hạng 1 đến {1} có thưởng."), reward, row.Prizes.Max(prize => Math.Max(prize.Prize.RankFrom, prize.Prize.RankTo)));
+        return $"{PeriodSentence(race)}: {WinsSentence(race)}.{who} {prizes}";
+    }
+
+    private string PrizeText(TopRaceLine line) =>
+        line.Prized ? this._words.Reward(new MissionReward { Coins = line.Coins, CoinType = line.CoinType, Zen = line.Zen, Items = line.Items.ToList() }) : "-";
 
     private static void AddPrize(RaceRow row)
     {
@@ -253,6 +335,7 @@ public partial class TopRaces : ComponentBase
 
             // A copy, so that an unsaved edit doesn't change a cached configuration.
             configuration = JsonSerializer.Deserialize<TopRacesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new TopRacesConfiguration();
+            this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             this._configuration = configuration;
             this._races.Clear();
             this._races.AddRange(configuration.Races.Select(r => new RaceRow(r)));
@@ -289,7 +372,7 @@ public partial class TopRaces : ComponentBase
             Period = TopRacePeriod.Weekly,
             Prizes = [new TopRacePrize { RankFrom = 1, RankTo = 1, Coins = 100 }],
         };
-        this._races.Add(new RaceRow(race));
+        this._races.Add(new RaceRow(race) { IsNew = true });
     }
 
     private void RemoveRace(RaceRow row) => this._races.Remove(row);
@@ -302,6 +385,11 @@ public partial class TopRaces : ComponentBase
         }
 
         this._errors.Clear();
+        foreach (var prize in this._races.SelectMany(row => row.Prizes))
+        {
+            (prize.Prize.Coins, prize.Prize.CoinType, prize.Prize.Zen) = (prize.Reward.Coins, prize.Reward.CoinType, prize.Reward.Zen);
+        }
+
         var races = this._races.Select(r => (r.Race, (IReadOnlyList<(TopRacePrize, string)>)r.Prizes.Select(p => (p.Prize, p.Items.ItemsText)).ToList())).ToList();
         this._errors.AddRange(Apply(configuration, races));
         if (this._errors.Count > 0)
@@ -365,6 +453,8 @@ public partial class TopRaces : ComponentBase
         public TopRaceDefinition Race { get; }
 
         public List<PrizeRow> Prizes { get; }
+
+        public bool IsNew { get; init; }
     }
 
     /// <summary>
@@ -375,10 +465,14 @@ public partial class TopRaces : ComponentBase
         public PrizeRow(TopRacePrize prize)
         {
             this.Prize = prize;
+            this.Reward = new MissionReward { Coins = prize.Coins, CoinType = prize.CoinType, Zen = prize.Zen };
             this.Items = new MissionRewardText { ItemsText = MissionConfigurationText.FormatItems(prize.Items) };
         }
 
         public TopRacePrize Prize { get; }
+
+        /// <summary>Gets the money of the prize for the shared reward editor.</summary>
+        public MissionReward Reward { get; }
 
         public MissionRewardText Items { get; }
     }

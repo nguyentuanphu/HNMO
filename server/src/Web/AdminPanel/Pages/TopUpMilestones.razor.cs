@@ -8,11 +8,13 @@ using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -28,6 +30,7 @@ public partial class TopUpMilestones : ComponentBase
     private List<AccountSummaryRow> _accounts = [];
     private TopUpMilestonesConfiguration? _configuration;
     private TopUpMilestoneStore? _store;
+    private GameWords _words = new(null);
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -37,6 +40,9 @@ public partial class TopUpMilestones : ComponentBase
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -165,6 +171,42 @@ public partial class TopUpMilestones : ComponentBase
     private static string FormatItems(IEnumerable<TopUpMilestoneItem> items) =>
         string.Join(", ", items.Select(i => $"{i.Group}:{i.Number}:{i.Level}:{i.Quantity}"));
 
+    private static (int Group, int Number) PictureOf(StepDraft draft) =>
+        MissionConfigurationText.TryParseItems(draft.RewardItems.ItemsText, out var items) && items.Count > 0 ? (items[0].Group, items[0].Number) : (14, 15);
+
+    private static string StepTitle(StepDraft draft) => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" && !string.IsNullOrWhiteSpace(draft.TitleVi) ? draft.TitleVi : draft.TitleEn;
+
+    private string StepSentence(StepDraft draft)
+    {
+        var gift = this._words.Reward(draft.Reward, draft.RewardItems.ItemsText);
+        var amount = EventText.Amount(draft.ThresholdVnd);
+        return gift.Length == 0
+            ? L($"{amount} VND in total: no gift.", $"Nạp tổng cộng {amount} đ: không có quà.", $"Insgesamt {amount} VND: kein Geschenk.", $"累计 {amount} VND：无礼物。")
+            : L($"{amount} VND in total: {gift}. Once for each account.", $"Nạp tổng cộng {amount} đ: {gift}. Mỗi tài khoản một lần.", $"Insgesamt {amount} VND: {gift}. Einmal pro Konto.", $"累计 {amount} VND：{gift}。每个账户一次。");
+    }
+
+    private string Summary(TopUpMilestonesConfiguration configuration)
+    {
+        if (this._stepDrafts.Count == 0)
+        {
+            return L("There is no step, so nobody gets a gift.", "Chưa có mốc nào nên không ai nhận quà.", "Es gibt keine Stufe, daher bekommt niemand ein Geschenk.", "没有里程碑，因此没有人获得礼物。");
+        }
+
+        var least = EventText.Amount(this._stepDrafts.Min(draft => draft.ThresholdVnd));
+        var most = EventText.Amount(this._stepDrafts.Max(draft => draft.ThresholdVnd));
+        var where = configuration.AllowWebsite
+            ? L("in the game or on the website", "trong game hoặc trên trang web", "im Spiel oder auf der Website", "在游戏内或网站")
+            : L("in the game", "trong game", "im Spiel", "在游戏内");
+        return L(
+            $"{this._stepDrafts.Count} gifts, from {least} to {most} VND topped up in total. Players collect them {where}.",
+            $"{this._stepDrafts.Count} phần quà, từ tổng nạp {least} đ đến {most} đ. Người chơi nhận {where}.",
+            $"{this._stepDrafts.Count} Geschenke, von insgesamt {least} bis {most} VND. Spieler holen sie {where} ab.",
+            $"共 {this._stepDrafts.Count} 份礼物，累计充值 {least} 至 {most} VND。玩家可{where}领取。");
+    }
+
+    private string ClaimedText(IEnumerable<string> stepIds) =>
+        string.Join(", ", stepIds.Select(id => this._stepDrafts.FirstOrDefault(draft => string.Equals(draft.Id, id, StringComparison.OrdinalIgnoreCase)) is { } draft ? StepTitle(draft) : id));
+
     private async Task LoadAsync()
     {
         this._isLoading = true;
@@ -180,6 +222,7 @@ public partial class TopUpMilestones : ComponentBase
                 return;
             }
 
+            this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             this._isActive = isActive;
             this._configuration = saved ?? new TopUpMilestonesConfiguration();
             this._store = TopUpMilestoneStore.Open(this._configuration.FileName);
@@ -195,7 +238,7 @@ public partial class TopUpMilestones : ComponentBase
                     Coins = s.Coins,
                     Zen = s.Zen,
                     ItemsText = FormatItems(s.Items),
-                })
+                }.Edit(isNew: false))
                 .ToList();
             this.RefreshAccounts();
         }
@@ -244,7 +287,7 @@ public partial class TopUpMilestones : ComponentBase
             TitleVi = $"Mốc {nextThreshold:N0} đ",
             CoinType = CashShopCoinType.WCoinC,
             Coins = 500,
-        });
+        }.Edit(isNew: true));
     }
 
     private async Task SaveSettingsAsync()
@@ -255,6 +298,7 @@ public partial class TopUpMilestones : ComponentBase
         }
 
         this._errors.Clear();
+        this._stepDrafts.ForEach(draft => draft.TakeReward());
         var errors = ValidateAndBuildSteps(this._stepDrafts, out var steps);
         if (errors.Count > 0)
         {
@@ -359,6 +403,34 @@ public partial class TopUpMilestones : ComponentBase
         public int Zen { get; set; }
 
         public string ItemsText { get; set; } = string.Empty;
+
+        /// <summary>Gets a value indicating whether the step was just added.</summary>
+        public bool IsNew { get; private set; }
+
+        /// <summary>Gets the coins and Zen for the shared reward editor.</summary>
+        public MissionReward Reward { get; } = new();
+
+        /// <summary>Gets the items for the shared reward editor, in its text form.</summary>
+        public MissionRewardText RewardItems { get; } = new();
+
+        /// <summary>Fills the reward editor.</summary>
+        /// <param name="isNew">Whether the step was just added.</param>
+        /// <returns>This step.</returns>
+        public StepDraft Edit(bool isNew)
+        {
+            this.IsNew = isNew;
+            (this.Reward.Coins, this.Reward.CoinType, this.Reward.Zen) = (this.Coins, this.CoinType, this.Zen);
+            this.RewardItems.ItemsText = this.ItemsText.Replace(',', ';').Replace(':', ' ');
+            return this;
+        }
+
+        /// <summary>Takes over what was edited in the reward editor.</summary>
+        public void TakeReward()
+        {
+            (this.Coins, this.CoinType, this.Zen) = (this.Reward.Coins, this.Reward.CoinType, this.Reward.Zen);
+            this.ItemsText = string.Join(", ", this.RewardItems.ItemsText.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(item => string.Join(':', item.Split(' ', StringSplitOptions.RemoveEmptyEntries))));
+        }
     }
 
     private sealed record AccountSummaryRow(string Login, long TotalVnd, List<string> Claimed, string LastEventSydney);

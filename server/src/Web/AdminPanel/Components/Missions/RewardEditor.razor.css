@@ -1,6 +1,2 @@
 .reward-editor { display: grid; gap: .6rem; min-width: 0; }
 .reward-editor__money { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .6rem; align-items: start; }
-.reward-editor__items { display: grid; gap: .5rem; justify-items: start; }
-.reward-editor__item { display: grid; grid-template-columns: minmax(11rem, 1fr) 5.5rem 6rem auto; gap: .5rem; align-items: end; width: 100%; }
-.reward-editor__item + .reward-editor__item { padding-top: .5rem; border-top: 1px solid var(--omu-border, #c5cedf); }
-@media (max-width: 767.98px) { .reward-editor__item { grid-template-columns: 1fr 1fr auto; } .reward-editor__item > ::deep .lookup-number { grid-column: 1 / -1; } }

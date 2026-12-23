@@ -67,10 +67,8 @@ public sealed class GameWords(GameConfiguration? configuration)
             parts.Add(EventText.Reward(reward.Coins, reward.CoinType, reward.Zen));
         }
 
-        if (MissionConfigurationText.TryParseItems(itemsText ?? MissionConfigurationText.FormatItems(reward.Items), out var items))
-        {
-            parts.AddRange(items.Select(item => $"{item.Count} × {this.Name(GamePictureKind.Item, item.Group, item.Number)}{(item.Level > 0 ? $" +{item.Level}" : null)}"));
-        }
+        IEnumerable<MissionItemReward> items = itemsText is null ? reward.Items : MissionConfigurationText.TryParseItems(itemsText, out var edited) ? edited : [];
+        parts.AddRange(items.Select(item => $"{item.Count} × {this.Name(GamePictureKind.Item, item.Group, item.Number)}{(item.Level > 0 ? $" +{item.Level}" : null)}"));
 
         return EventText.And(parts);
     }
