@@ -219,6 +219,47 @@ public class GameMapTest
         Assert.That(secondId, Is.Not.EqualTo(firstId));
     }
 
+    /// <summary>
+    /// A player leaves the map (e.g. through a gate) while a step it still makes changes the zones it observes: it leaves
+    /// anyway, and observes nothing afterwards.
+    /// </summary>
+    [Test]
+    public async ValueTask PlayerLeavesWhileItsLastStepChangesTheZonesAsync()
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var other = this.GetPlayer();
+        other.Object.Position = new Point(100, 100);
+        await map.AddAsync(other.Object).ConfigureAwait(false);
+        var player = this.GetPlayer();
+        player.Object.Position = new Point(100, 100);
+        await map.AddAsync(player.Object).ConfigureAwait(false);
+
+        var seen = new List<ILocateable>();
+        player.Setup(p => p.LocateablesOutOfScopeAsync(It.IsAny<IEnumerable<ILocateable>>()))
+            .Returns((IEnumerable<ILocateable> objects) =>
+            {
+                using var enumerator = objects.GetEnumerator();
+                Assert.That(enumerator.MoveNext(), "something was observed");
+                do
+                {
+                    seen.Add(enumerator.Current);
+                    if (seen.Count == 1)
+                    {
+                        // The step comes in the middle.
+                        player.Object.ObservingBuckets.Add(new Bucket<ILocateable>(1));
+                        player.Object.ObservingBuckets.RemoveAt(player.Object.ObservingBuckets.Count - 1);
+                    }
+                }
+                while (enumerator.MoveNext());
+                return ValueTask.CompletedTask;
+            });
+
+        await map.RemoveAsync(player.Object).ConfigureAwait(false);
+
+        Assert.That(seen, Does.Contain(other.Object));
+        Assert.That(player.Object.ObservingBuckets, Is.Empty);
+    }
+
     private Mock<ITestPlayer> GetPlayer()
     {
         var player = new Mock<ITestPlayer>();

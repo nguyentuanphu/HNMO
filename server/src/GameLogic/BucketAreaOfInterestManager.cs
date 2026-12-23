@@ -80,18 +80,23 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
 
         if (obj is IBucketMapObserver observingPlayer)
         {
-            foreach (var bucket in observingPlayer.ObservingBuckets)
+            // A last step of a walk may still change the observed buckets meanwhile, so we go on with a copy.
+            Bucket<ILocateable>[] buckets;
+            lock (observingPlayer.ObservingBuckets)
             {
-                bucket.ItemAdded -= observingPlayer.LocateableAddedAsync;
-                bucket.ItemRemoved -= observingPlayer.LocateableRemovedAsync;
+                buckets = observingPlayer.ObservingBuckets.ToArray();
+                observingPlayer.ObservingBuckets.Clear();
+                foreach (var bucket in buckets)
+                {
+                    bucket.ItemAdded -= observingPlayer.LocateableAddedAsync;
+                    bucket.ItemRemoved -= observingPlayer.LocateableRemovedAsync;
+                }
             }
 
-            if (observingPlayer.ObservingBuckets.Any(b => b.Count > 0))
+            if (buckets.Any(b => b.Count > 0))
             {
-                await observingPlayer.LocateablesOutOfScopeAsync(observingPlayer.ObservingBuckets.SelectMany(o => o)).ConfigureAwait(false);
+                await observingPlayer.LocateablesOutOfScopeAsync(buckets.SelectMany(o => o)).ConfigureAwait(false);
             }
-
-            observingPlayer.ObservingBuckets.Clear();
         }
     }
 
@@ -126,22 +131,28 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
     protected async ValueTask UpdateObservingBucketsAsync(Point newPoint, IBucketMapObserver player)
     {
         var curbuckets = this.Map.GetBucketsInRange(newPoint, player.InfoRange).ToList(); // All buckets in range
-        var oldbuckets = player.ObservingBuckets.Where(i => !curbuckets.Contains(i)).ToList(); // Buckets which are not meant to be observed anymore
-        var newbuckets = curbuckets.Where(i => !player.ObservingBuckets.Contains(i)).ToList(); // New buckets for observation
-
-        oldbuckets.ForEach(i =>
+        List<Bucket<ILocateable>> oldbuckets; // Buckets which are not meant to be observed anymore
+        List<Bucket<ILocateable>> newbuckets; // New buckets for observation
+        lock (player.ObservingBuckets)
         {
-            i.ItemAdded -= player.LocateableAddedAsync;
-            i.ItemRemoved -= player.LocateableRemovedAsync;
-        });
-        newbuckets.ForEach(i =>
-        {
-            i.ItemAdded += player.LocateableAddedAsync;
-            i.ItemRemoved += player.LocateableRemovedAsync;
-        });
+            oldbuckets = player.ObservingBuckets.Where(i => !curbuckets.Contains(i)).ToList();
+            newbuckets = curbuckets.Where(i => !player.ObservingBuckets.Contains(i)).ToList();
 
-        oldbuckets.ForEach(b => player.ObservingBuckets.Remove(b));
-        newbuckets.ForEach(player.ObservingBuckets.Add);
+            oldbuckets.ForEach(i =>
+            {
+                i.ItemAdded -= player.LocateableAddedAsync;
+                i.ItemRemoved -= player.LocateableRemovedAsync;
+            });
+            newbuckets.ForEach(i =>
+            {
+                i.ItemAdded += player.LocateableAddedAsync;
+                i.ItemRemoved += player.LocateableRemovedAsync;
+            });
+
+            oldbuckets.ForEach(b => player.ObservingBuckets.Remove(b));
+            newbuckets.ForEach(player.ObservingBuckets.Add);
+        }
+
         if (oldbuckets.Any(b => b.Count > 0))
         {
             await player.LocateablesOutOfScopeAsync(oldbuckets.SelectMany(o => o)).ConfigureAwait(false);
