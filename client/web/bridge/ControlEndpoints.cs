@@ -2805,7 +2805,13 @@ internal static class ControlEndpoints
                 {
                     RunSystemTool("systemctl", "--user disable hnmo.service");
                     File.Delete(unit);
-                    RunSystemTool("systemctl", "--user daemon-reload");
+
+                    // While HNMO runs as this service, systemd must keep what the file said: after a reload the next stop would
+                    // end the database together with the game servers, before they saved their players.
+                    if (!IsServiceActive())
+                    {
+                        RunSystemTool("systemctl", "--user daemon-reload");
+                    }
                 }
             }
         }
@@ -2813,6 +2819,12 @@ internal static class ControlEndpoints
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
         }
+    }
+
+    private static bool IsServiceActive()
+    {
+        using var process = Process.Start(new ProcessStartInfo("systemctl", "--user is-active --quiet hnmo.service") { UseShellExecute = false });
+        return process is null || !process.WaitForExit(15_000) || process.ExitCode == 0;
     }
 
     private static void RunElevatedSystemTool(string fileName, string arguments)
