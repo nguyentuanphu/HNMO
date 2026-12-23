@@ -79,6 +79,7 @@ public sealed class ObfuscatedBridgeJsonTests
             typeof(UpdateStatus),
             typeof(MaintenanceSettings),
             typeof(BackupInfo),
+            typeof(BackupFailure),
             typeof(DiskUsageReport),
             typeof(CrashIncident),
             typeof(RestoreSnapshotInfo),
@@ -111,6 +112,11 @@ public sealed class ObfuscatedBridgeJsonTests
         var backupJson = JsonSerializer.Serialize(backup, BridgeJsonContext.Default.BackupInfo);
         Assert.That(backupJson, Does.Contain("\"isEncrypted\":true").And.Contain("\"hasChecksums\":true").And.Contain("\"isLegacyFormat\":true"));
         Assert.That(JsonSerializer.Deserialize(backupJson, BridgeJsonContext.Default.BackupInfo), Is.EqualTo(backup));
+        var failure = new BackupFailure(new DateTimeOffset(2026, 12, 24, 8, 0, 0, TimeSpan.Zero), Automatic: true);
+        Assert.That(JsonSerializer.Deserialize(JsonSerializer.Serialize(failure, BridgeJsonContext.Default.BackupFailure), BridgeJsonContext.Default.BackupFailure), Is.EqualTo(failure));
+
+        // The note of an earlier build has the names in capitals.
+        Assert.That(JsonSerializer.Deserialize("{\"At\":\"2026-12-24T08:00:00+00:00\",\"Automatic\":true}", BridgeJsonContext.Default.BackupFailure), Is.EqualTo(failure));
     }
 
     [Test]
@@ -291,6 +297,15 @@ public sealed class ObfuscatedBridgeJsonTests
                     Assert.That(BackupCrypto.IsEncryptedFile(backupPath), Is.True);
                     Assert.That(ControlOperations.ReadBackupContents(backupPath, backupKey)!.Manual, Is.EqualTo(isManual));
                     await Task.Delay(1100); // the name of a backup has its time in seconds
+                }
+
+                // There is no database here, so both backups lack the players' data: the host window is told so.
+                using (var summaryResp = await http.GetAsync("/api/control/host-window/summary"))
+                {
+                    using var doc = JsonDocument.Parse(await summaryResp.Content.ReadAsStringAsync());
+                    var failure = doc.RootElement.GetProperty("backupFailure");
+                    Assert.That(failure.ValueKind, Is.EqualTo(JsonValueKind.Object));
+                    Assert.That(failure.GetProperty("automatic").GetBoolean(), Is.False);
                 }
 
                 Assert.That(stdout.ToString(), Does.Not.Contain("NotSupportedException"));

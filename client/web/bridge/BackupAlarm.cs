@@ -12,7 +12,10 @@ internal sealed record BackupFailure(DateTimeOffset At, bool Automatic);
 /// </summary>
 internal static class BackupAlarm
 {
-    /// <summary>Notes a failure. One which goes on is told once a day, not at each try.</summary>
+    /// <summary>
+    /// Notes a failure. One which goes on is told once a day, not at each try. A note which can't be read or written never
+    /// breaks the backup it is about.
+    /// </summary>
     /// <param name="saveDir">The save folder.</param>
     /// <param name="automatic">Whether HNMO made the backup by itself.</param>
     /// <param name="now">The time of the failure.</param>
@@ -28,9 +31,9 @@ internal static class BackupAlarm
         {
             var path = PathFor(saveDir);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(new BackupFailure(at, automatic)));
+            File.WriteAllText(path, JsonSerializer.Serialize(new BackupFailure(at, automatic), BridgeJsonContext.Default.BackupFailure));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // A full disk can be why the backup failed. The log names the failure in any case.
         }
@@ -44,7 +47,7 @@ internal static class BackupAlarm
         {
             File.Delete(PathFor(saveDir));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Gone with the next backup.
         }
@@ -58,9 +61,9 @@ internal static class BackupAlarm
         try
         {
             var path = PathFor(saveDir);
-            return File.Exists(path) ? JsonSerializer.Deserialize<BackupFailure>(File.ReadAllText(path)) : null;
+            return File.Exists(path) ? JsonSerializer.Deserialize(File.ReadAllText(path), BridgeJsonContext.Default.BackupFailure) : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             return null;
         }

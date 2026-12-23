@@ -73,6 +73,7 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(UpdateStatus))]
 [JsonSerializable(typeof(MaintenanceSettings))]
 [JsonSerializable(typeof(BackupInfo))]
+[JsonSerializable(typeof(BackupFailure))]
 [JsonSerializable(typeof(IReadOnlyList<BackupInfo>))]
 [JsonSerializable(typeof(DiskUsageReport))]
 [JsonSerializable(typeof(CrashIncident))]

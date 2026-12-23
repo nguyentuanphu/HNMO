@@ -221,6 +221,36 @@ public class BackupRestoreEndpointTests
         }
     }
 
+    /// <summary>A note which can't be read or written never breaks a backup.</summary>
+    /// <param name="content">What is in the note's place; <c>null</c> for a folder.</param>
+    [TestCase("not json")]
+    [TestCase("[1]")]
+    [TestCase("")]
+    [TestCase(null)]
+    public void ADamagedNoteNeverBreaksABackup(string? content)
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-alarm-" + Guid.NewGuid().ToString("N"));
+        var note = Path.Combine(save, "logs", "backup-failure.json");
+        try
+        {
+            Directory.CreateDirectory(content is null ? note : Path.GetDirectoryName(note)!);
+            if (content is not null)
+            {
+                File.WriteAllText(note, content);
+            }
+
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+            Assert.That(() => BackupAlarm.Failed(save, automatic: true), Throws.Nothing);
+            Assert.That(BackupAlarm.Read(save)?.Automatic, Is.EqualTo(content is null ? null : true));
+            Assert.That(() => BackupAlarm.Worked(save), Throws.Nothing);
+            Assert.That(BackupAlarm.Read(save), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(save, true);
+        }
+    }
+
     /// <summary>The daily backup without the players' data counts as failed, though its zip is there.</summary>
     [Test]
     public async Task ADailyBackupWithoutTheDatabaseCountsAsFailedAsync()
