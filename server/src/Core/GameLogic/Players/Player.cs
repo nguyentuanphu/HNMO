@@ -331,14 +331,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     }
 
     /// <summary>Gives money to the character.</summary>
-    /// <param name="value">The amount.</param>
-    /// <returns><c>false</c> if it would be too much.</returns>
-    public bool TryAddMoney(int value) => this.TryChangeMoney(value, value);
+    /// <param name="value">The amount. A negative one is taken away.</param>
+    /// <returns><c>false</c> if it would be more than the maximum, or less than nothing.</returns>
+    public bool TryAddMoney(int value)
+        => this.TryChangeMoney(value, this.GameContext.Configuration.MaximumInventoryMoney is > 0 and var maximum ? maximum : int.MaxValue);
 
     /// <summary>Takes money from the character.</summary>
-    /// <param name="value">The amount.</param>
+    /// <param name="value">The amount. A negative one is added; unconfirmed: without looking at the maximum.</param>
     /// <returns><c>false</c> if the character doesn't have it.</returns>
-    public bool TryRemoveMoney(int value) => this.TryChangeMoney(value, -(long)value);
+    public bool TryRemoveMoney(int value) => this.TryChangeMoney(-(long)value, int.MaxValue);
 
     /// <inheritdoc />
     public ValueTask WalkToAsync(Point target, ReadOnlyMemory<WalkingStep> steps) => this._movement.WalkToAsync(target, steps);
@@ -416,16 +417,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
     }
 
-    private bool TryChangeMoney(int value, long change)
+    private bool TryChangeMoney(long change, int limit)
     {
-        if (value < 0 || this.Inventory?.ItemStorage is not { } storage)
+        if (this.Inventory?.ItemStorage is not { } storage)
         {
             return false;
         }
 
         lock (storage)
         {
-            var limit = this.GameContext.Configuration.MaximumInventoryMoney is > 0 and var maximum ? maximum : int.MaxValue;
             var result = storage.Money + change;
             if (result < 0 || (change > 0 && result > limit))
             {

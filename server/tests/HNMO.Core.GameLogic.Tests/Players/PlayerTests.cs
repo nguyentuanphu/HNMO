@@ -218,13 +218,17 @@ internal class PlayerTests
         Assert.That(hasRun, Is.False);
     }
 
-    /// <summary>Money has a limit in both directions. The client is told about each change.</summary>
+    /// <summary>
+    /// Money has a limit in both directions. A negative amount turns the direction round (gamelogic-actions BUG-ACTIONS-05 and 14).
+    /// The client is told about each change.
+    /// </summary>
     [Test]
     public async Task MoneyAsync()
     {
         var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
-        Assert.That((player.TryAddMoney(1000), player.TryAddMoney(1), player.TryRemoveMoney(1001), player.TryAddMoney(-1), player.TryRemoveMoney(-1), player.Money),
-            Is.EqualTo((true, false, false, false, false, 1000)));
+        Assert.That((player.TryAddMoney(1000), player.TryAddMoney(1), player.TryRemoveMoney(1001), player.Money), Is.EqualTo((true, false, false, 1000)));
+        Assert.That((player.TryAddMoney(-1001), player.TryAddMoney(-10), player.Money), Is.EqualTo((false, true, 990)));
+        Assert.That((player.TryRemoveMoney(int.MinValue), player.TryRemoveMoney(-10), player.Money), Is.EqualTo((false, true, 1000)));
         Assert.That(player.TryRemoveMoney(400), Is.True);
         Assert.That(player.SelectedCharacter!.Inventory!.Money, Is.EqualTo(600));
         Assert.That(() => views.TakeLog().LastOrDefault(), Is.EqualTo("money 600").After(2000, 10));
