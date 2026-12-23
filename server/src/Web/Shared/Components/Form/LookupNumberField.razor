@@ -1,0 +1,89 @@
+@* LookupField for settings which store only a number: shows the picture and the name, and never the bare number. *@
+@using System.Globalization
+<div class="lookup-number" id="@this.Id">
+    @if (!string.IsNullOrEmpty(this.Label))
+    {
+        <span class="form-label d-block mb-1" id="@(this._id)-label" title="@this.Hint">@this.Label</span>
+    }
+    <button type="button" class="lookup-number__value" disabled="@this.Disabled" @onclick="this.OpenAsync" title="@this.ValueHint" aria-haspopup="dialog" aria-labelledby="@(this._id)-label @(this._id)-name">
+        @if (this.IsSpecial)
+        {
+            <span class="lookup-number__name" id="@(this._id)-name">@this.SpecialText</span>
+        }
+        else
+        {
+            <GamePicture Kind="this.Kind" Group="this.Group" Number="this.Number" Size="this.PictureSize" KeepSpace="true" />
+            <span class="lookup-number__name @(this._current is null && this._isLoaded ? "text-warning-emphasis" : null)" id="@(this._id)-name">
+                @(this._current?.DisplayName ?? (this._isLoaded ? L("Unknown in this season", "Không có trong mùa này") : L("Loading...", "Đang tải...")))
+                @if (this._current is { Detail.Length: > 0 }) { <small class="d-block text-muted">@this._current.Detail</small> }
+                @if (this._current is null && this._isLoaded) { <small class="d-block text-muted">@L("The saved value stays until you choose another.", "Giá trị đã lưu được giữ đến khi bạn chọn cái khác.")</small> }
+            </span>
+        }
+        <span class="lookup-number__change">@L("Change", "Đổi")</span>
+    </button>
+</div>
+
+@if (this._isOpen)
+{
+    <div class="lookup-number__backdrop" @onclick="this.Close"></div>
+    <div class="lookup-number__dialog" role="dialog" aria-modal="true" aria-label="@this.DialogTitle" @onkeydown="this.OnKeyDown">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h2 class="h5 mb-0">@this.DialogTitle</h2>
+            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.Close" title="@L("Close without a change", "Đóng, không thay đổi")">@L("Close", "Đóng")</button>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-2">
+            <input @ref="this._searchInput" type="search" class="form-control lookup-number__search" value="@this._search" @oninput="this.SearchChanged" placeholder="@L("Search by name", "Tìm theo tên")" aria-label="@L("Search by name", "Tìm theo tên")" title="@L("English or Vietnamese, with or without accents.", "Tiếng Anh hoặc tiếng Việt, có dấu hay không dấu.")" autocomplete="off" />
+            @if (this._category is { } category)
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="this.ShowCategories" title="@L("Back to all categories", "Về tất cả nhóm")">@CategoryName(category) &times;</button>
+            }
+        </div>
+        <div class="lookup-number__scroll" tabindex="0">
+            @if (this.HasCategories && this._category is null && string.IsNullOrWhiteSpace(this._search))
+            {
+                <div class="lookup-number__grid">
+                    @this.SpecialChoice
+                    @foreach (var group in this._all.GroupBy(choice => choice.Group).OrderBy(group => group.Key))
+                    {
+                        <button type="button" class="lookup-number__choice" @onclick="() => this.ShowCategory(group.Key)" title="@string.Format(L("Show {0}", "Xem {0}"), CategoryName(group.Key))">
+                            <GamePicture Kind="this.Kind" Group="group.Key" Number="group.OrderBy(choice => choice.Number).First().Number" Size="72" KeepSpace="true" />
+                            <span><strong>@CategoryName(group.Key)</strong><small>@group.Count()</small></span>
+                        </button>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="lookup-number__grid">
+                    @if (string.IsNullOrWhiteSpace(this._search)) { @this.SpecialChoice }
+                    @foreach (var choice in this._matches.Take(this._shown))
+                    {
+                        <button type="button" @key="choice" class="lookup-number__choice @(this.IsCurrent(choice) ? "lookup-number__choice--current" : null)" @onclick="() => this.ChooseAsync(choice)" title="@this.ChoiceHint(choice)">
+                            <GamePicture Kind="this.Kind" Group="choice.Group" Number="choice.Number" Size="72" KeepSpace="true" />
+                            <span><strong>@choice.DisplayName</strong>
+                                @if (choice.OtherName.Length > 0) { <small>@choice.OtherName</small> }
+                                @if (choice.Detail.Length > 0) { <small>@choice.Detail</small> }
+                            </span>
+                        </button>
+                    }
+                </div>
+                @if (this._matches.Count == 0)
+                {
+                    <p class="p-3 mb-0">@L("Nothing with this name in this season.", "Mùa này không có gì mang tên này.")</p>
+                }
+                else if (this._matches.Count > this._shown)
+                {
+                    <button type="button" class="btn btn-outline-secondary w-100 mt-2" @onclick="() => this._shown += PageSize" title="@L("Show the next ones", "Xem thêm")">@string.Format(L("Show more ({0} left)", "Xem thêm (còn {0})"), this._matches.Count - this._shown)</button>
+                }
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private RenderFragment SpecialChoice =>
+        @<text>@if (this.SpecialNumber is not null)
+        {
+            <button type="button" class="lookup-number__choice @(this.IsSpecial ? "lookup-number__choice--current" : null)" @onclick="this.ChooseSpecialAsync" title="@this.SpecialText"><span><strong>@this.SpecialText</strong></span></button>
+        }</text>;
+}
