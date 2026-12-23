@@ -6,11 +6,13 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -50,12 +52,51 @@ public partial class AutoPlay : ComponentBase
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    private static IReadOnlyList<Function> Functions() =>
+    [
+        new("uap-mode-sparkle", L("Glowing trail on the ground", "Vệt sáng trên mặt đất"), L("Shows the way to monsters, quests and world bosses.", "Dẫn tới quái, nhiệm vụ và Boss thế giới."), c => c.SparkleGuide, (c, mode) => c.SparkleGuide = mode),
+        new("uap-mode-extras", L("Trips to town", "Tự về thành"), L("With a full bag or without healing potions the character goes to Lorencia, sells junk and buys potions.", "Khi đầy túi hoặc hết bình máu, nhân vật về Lorencia bán đồ rác và mua bình máu."), c => c.ExtrasTown, (c, mode) => c.ExtrasTown = mode),
+        new("uap-mode-potions", L("Mana and SD potions", "Bình Mana và SD"), L("Drinks them in time and buys new mana potions.", "Tự uống đúng lúc và mua thêm bình Mana."), c => c.ManaSdPotions, (c, mode) => c.ManaSdPotions = mode),
+        new("uap-mode-jewel", L("Jewels into the Jewel Bank", "Gửi ngọc vào Ngân hàng ngọc"), L("Puts the jewels away before the bag is full.", "Cất ngọc trước khi đầy túi."), c => c.JewelDeposit, (c, mode) => c.JewelDeposit = mode),
+        new("uap-mode-target", L("Clever targets and loot", "Chọn mục tiêu và nhặt đồ"), L("First the monster which attacks, first the rare items.", "Ưu tiên quái đang đánh mình và đồ hiếm."), c => c.TargetPriority, (c, mode) => c.TargetPriority = mode),
+        new("uap-mode-patrol", L("Several hunting places", "Nhiều bãi săn"), L("Goes from place to place (2 to 8) when one is empty.", "Đổi giữa 2 đến 8 bãi khi hết quái."), c => c.Patrol, (c, mode) => c.Patrol = mode),
+        new("uap-mode-survival", L("Flight from danger", "Chạy khi nguy hiểm"), L("Flees to Lorencia when nearly dead, and can go back after a death.", "Về Lorencia khi sắp chết và có thể quay lại sau khi chết."), c => c.Survival, (c, mode) => c.Survival = mode),
+        new("uap-mode-boss", L("World bosses and quests", "Boss thế giới và nhiệm vụ"), L("Tells the player when a world boss appears on the map.", "Báo khi Boss thế giới xuất hiện trên bản đồ."), c => c.BossFocus, (c, mode) => c.BossFocus = mode),
+        new("uap-mode-presets", L("Ready-made settings and counters", "Cài đặt có sẵn và bảng đếm"), L("Chooses the skill of the class, frees a stuck character, counts kills and EXP.", "Chọn kỹ năng theo lớp, gỡ nhân vật bị kẹt, đếm quái và EXP."), c => c.PresetsAndStats, (c, mode) => c.PresetsAndStats = mode),
+    ];
+
+    private static string Summary(UltimateAutoPlayConfiguration c)
+    {
+        var parts = Functions().GroupBy(f => f.Get(c)).Where(group => group.Key != UltimateFeatureMode.Off).OrderBy(group => group.Key)
+            .Select(group => $"{ModeLabels().First(label => label.Mode == group.Key).Label}: {EventText.And(group.Select(f => f.Name).ToList())}.").ToList();
+        return parts.Count == 0 ? L("Nobody may use any of the functions.", "Không ai được dùng tính năng nào.") : string.Join(" ", parts);
+    }
+
+    private static string HelperSummary(MuHelperConfiguration c)
+    {
+        var levels = string.Format(
+            L("Characters from level {0} (with VIP from {1}) up to level {2} may use it.", "Nhân vật từ cấp {0} (có VIP: từ cấp {1}) đến cấp {2} được dùng."),
+            c.MinLevel,
+            c.GetMinimumLevel(true),
+            c.MaxLevel);
+        if (c.CostPerStage.Count == 0)
+        {
+            return levels + " " + L("There is no price, so it stops at the first payment.", "Chưa có giá nên sẽ dừng ở lần trả phí đầu tiên.");
+        }
+
+        return levels + " " + string.Format(
+            L("At level 100 it costs {0} Zen every {1:0.##} minutes at first and {2} Zen in the end.", "Ở cấp 100, lúc đầu tốn {0} Zen mỗi {1:0.##} phút và cuối cùng là {2} Zen."),
+            EventText.Amount(c.CostPerStage[0] * 100L),
+            c.PayInterval.TotalMinutes,
+            EventText.Amount(c.CostPerStage[^1] * 100L));
+    }
+
     private static IEnumerable<(UltimateFeatureMode Mode, string Label)> ModeLabels() =>
     [
-        (UltimateFeatureMode.Off, L("Off", "Tắt")),
-        (UltimateFeatureMode.Free, L("Free (All)", "Miễn phí")),
-        (UltimateFeatureMode.VipOnly, L("VIP (Bronze+)", "VIP (Đồng+)")),
-        (UltimateFeatureMode.HigherVip, L("Higher VIP (Silver+)", "VIP Cao cấp (Bạc+)")),
+        (UltimateFeatureMode.Off, L("Nobody", "Không ai")),
+        (UltimateFeatureMode.Free, L("Everyone", "Mọi người")),
+        (UltimateFeatureMode.VipOnly, L("VIP from Bronze", "VIP từ Đồng")),
+        (UltimateFeatureMode.HigherVip, L("VIP from Silver", "VIP từ Bạc")),
     ];
 
     private RenderFragment RenderModeSelect(string id, UltimateFeatureMode current, Action<UltimateFeatureMode> setter) => builder =>
@@ -83,6 +124,20 @@ public partial class AutoPlay : ComponentBase
         builder.CloseElement();
     };
 
+    // The game needs both values, so the page has one switch for them.
+    private bool IsOn => this._isActive && this._configuration?.Enabled is true;
+
+    private void SwitchOn(bool isOn)
+    {
+        if (this._configuration is not { } configuration)
+        {
+            return;
+        }
+
+        configuration.Enabled = isOn;
+        this._isActive |= isOn;
+    }
+
     private void ApplyRecommendedSplit()
     {
         if (this._configuration is null)
@@ -90,7 +145,7 @@ public partial class AutoPlay : ComponentBase
             return;
         }
 
-        this._configuration.Enabled = true;
+        this.SwitchOn(true);
         this._configuration.SparkleGuide = UltimateFeatureMode.Free;
         this._configuration.ExtrasTown = UltimateFeatureMode.VipOnly;
         this._configuration.ManaSdPotions = UltimateFeatureMode.HigherVip;
@@ -122,7 +177,7 @@ public partial class AutoPlay : ComponentBase
             return;
         }
 
-        this._configuration.Enabled = true;
+        this.SwitchOn(true);
         this._configuration.SparkleGuide = mode;
         this._configuration.ExtrasTown = mode;
         this._configuration.ManaSdPotions = mode;
@@ -251,4 +306,6 @@ public partial class AutoPlay : ComponentBase
             this._isSaving = false;
         }
     }
+
+    private sealed record Function(string Id, string Name, string About, Func<UltimateAutoPlayConfiguration, UltimateFeatureMode> Get, Action<UltimateAutoPlayConfiguration, UltimateFeatureMode> Set);
 }

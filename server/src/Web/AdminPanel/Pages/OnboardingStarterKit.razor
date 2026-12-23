@@ -300,9 +300,9 @@ else
                                             {
                                                 <label class="form-check"><input class="form-check-input" type="checkbox" @bind="item.Luck" /><span class="form-check-label">@L("Luck", "May mắn")</span></label>
                                             }
-                                            @foreach (var (bit, excellent) in ExcellentOf(definition, item.ExcellentOptions))
+                                            @foreach (var (bit, excellent) in ExcellentField.Of(definition is null ? [] : [definition], item.ExcellentOptions))
                                             {
-                                                <label class="form-check"><input class="form-check-input" type="checkbox" checked="@((item.ExcellentOptions & bit) != 0)" @onchange="args => item.ExcellentOptions = (byte)(args.Value is true ? item.ExcellentOptions | bit : item.ExcellentOptions & ~bit)" /><span class="form-check-label">@excellent</span></label>
+                                                <label class="form-check"><input class="form-check-input" type="checkbox" checked="@((item.ExcellentOptions & bit) != 0)" @onchange="args => item.ExcellentOptions = (byte)(args.Value is true ? item.ExcellentOptions | bit : item.ExcellentOptions & ~bit)" /><span class="form-check-label">@L("Excellent: ", "Hoàn hảo: ")@excellent</span></label>
                                             }
                                         </div>
                                         <div class="event-fields__all"><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveKitItem(item)">@Resources.Remove</button></div>

@@ -1,5 +1,7 @@
 @page "/fixed-options"
 
+@using HNMO.GameLogic.PlugIns.FixedItemOptions
+
 <AdminPageTitle>@L("Fixed Item Options", "Cố Định Dòng Trang Bị")</AdminPageTitle>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -8,9 +10,9 @@
     </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextFixedOptions">
     <ul class="mb-0 mt-1">
-        <li>@L("Pin guaranteed Skill, Luck, minimum upgrade level (+0..+15), minimum additional option (+4..+28 / level 1..7), or Excellent options onto matching items from drops or boxes/events.", "Cố định dòng Kỹ năng (Skill), May mắn (Luck), cấp nâng tối thiểu (+0..+15), dòng Opt tối thiểu (+4..+28) hoặc dòng Hoàn hảo cho vật phẩm rơi ra hoặc mở hộp/sự kiện.")</li>
-        <li>@L("Use Group = -1 or Number = -1 as wildcards (e.g. Group 0, Number -1 applies to all Swords). Use Source = 'box_event' to target event chests/mini-game rewards only.", "Dùng Nhóm = -1 hoặc Mã = -1 để khớp tất cả (vd Nhóm 0, Mã -1 áp dụng cho mọi Kiếm). Chọn Nguồn 'box_event' để chỉ áp dụng cho hộp/phần thưởng sự kiện.")</li>
-        <li>@L("FixedItemOptionsPlugIn is OFF by default until you turn it ON and save.", "FixedItemOptionsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
+        <li>@L("A rule makes sure that new items have certain options: luck, their skill, a level, an additional option or excellent options.", "Quy tắc bảo đảm vật phẩm mới luôn có dòng nhất định: may mắn, kỹ năng, cấp, tùy chọn cộng thêm hoặc dòng hoàn hảo.")</li>
+        <li>@L("Choose one item, all items of a kind (for example all swords) or every item, and whether they come from monsters or from boxes and events.", "Chọn một vật phẩm, tất cả một loại (ví dụ mọi loại kiếm) hoặc mọi vật phẩm, và nhận được từ quái hay từ hộp và sự kiện.")</li>
+        <li>@L("The rules are off until you switch them on and save.", "Các quy tắc tắt cho đến khi bạn bật và lưu.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -21,92 +23,87 @@
 }
 else if (this._configuration is { } cfg)
 {
-    <div class="card mb-3">
-        <div class="card-header fw-semibold">@L("General Settings", "Cài Đặt Chung")</div>
-        <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div class="form-check form-switch">
-                <input class="form-check-input" type="checkbox" id="fioEnabled"
-                       @bind="this._isActive"
-                       title="@L("Enable or disable FixedItemOptionsPlugIn on this server.", "Bật hoặc tắt cố định dòng trang bị trên máy chủ này.")" />
-                <label class="form-check-label" for="fioEnabled">@L("Enable Fixed Item Options", "Bật Cố Định Dòng Trang Bị")</label>
-            </div>
-            <div>
-                <button type="button" class="btn btn-primary btn-sm"
-                        disabled="@this._isSaving"
-                        title="@L("Save fixed item option rules.", "Lưu danh sách quy tắc cố định dòng.")"
-                        @onclick="this.SaveAsync">
-                    @L("Save Settings", "Lưu Cài Đặt")
-                </button>
-                <button type="button" class="btn btn-outline-secondary btn-sm ms-1"
-                        title="@L("Restore starter rule examples.", "Khôi phục quy tắc mẫu.")"
-                        @onclick="this.RestoreDefaults">
-                    @L("Defaults", "Mặc Định")
-                </button>
-            </div>
-        </div>
-    </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <div class="card">
-        <div class="card-header d-flex align-items-center justify-content-between">
-            <span class="fw-semibold">@L("Item Option Pin Rules", "Quy Tắc Cố Định Dòng") (@cfg.Rules.Count)</span>
-            <button type="button" class="btn btn-sm btn-outline-primary"
-                    title="@L("Add a new fixed item option rule.", "Thêm quy tắc cố định dòng mới.")"
-                    @onclick="this.AddRule">
-                + @L("Add Rule", "Thêm Quy Tắc")
-            </button>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-sm table-striped align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>@L("On", "Bật")</th>
-                        <th>@L("Label", "Tên Gợi Nhớ")</th>
-                        <th title="@L("Item Group (-1 = any group).", "Nhóm vật phẩm (-1 = tất cả).")">@L("Group", "Nhóm")</th>
-                        <th title="@L("Item Number (-1 = any item in group).", "Mã vật phẩm (-1 = tất cả trong nhóm).")">@L("Number", "Mã")</th>
-                        <th title="@L("all = drops + boxes/events; drop = monsters only; box_event = event chests/mini-games.", "all = tất cả; drop = quái rơi; box_event = hộp/sự kiện.")">@L("Source", "Nguồn")</th>
-                        <th title="@L("Map Number (-1 = any map).", "Mã bản đồ (-1 = tất cả).")">@L("Map", "Bản đồ")</th>
-                        <th>@L("Skill", "Skill")</th>
-                        <th>@L("Luck", "Luck")</th>
-                        <th title="@L("Minimum upgrade level (+0..+15).", "Cấp nâng tối thiểu (+0..+15).")">@L("Min Lv", "Cấp")</th>
-                        <th title="@L("Minimum Life/Damage Option level (1..7 = +4..+28).", "Dòng Opt tối thiểu (1..7 = +4..+28).")">@L("Min Opt", "Opt")</th>
-                        <th title="@L("Minimum Excellent options guaranteed (0..6).", "Số dòng Hoàn hảo tối thiểu (0..6).")">@L("Min Exc", "Số Exc")</th>
-                        <th title="@L("Optional bitmask of specific Excellent option numbers (0 = auto).", "Bitmask dòng Exc cụ thể (0 = tự động).")">@L("Exc Bits", "Bit Exc")</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @for (var i = 0; i < cfg.Rules.Count; i++)
-                    {
-                        var rule = cfg.Rules[i];
-                        var idx = i;
-                        <tr>
-                            <td><input type="checkbox" class="form-check-input" @bind="rule.Enabled" /></td>
-                            <td><input type="text" class="form-control form-control-sm" style="min-width:150px" @bind="rule.Label" /></td>
-                            <td><input type="number" min="-1" max="15" class="form-control form-control-sm" style="width:68px" @bind="rule.ItemGroup" /></td>
-                            <td><input type="number" min="-1" max="511" class="form-control form-control-sm" style="width:72px" @bind="rule.ItemNumber" /></td>
-                            <td>
-                                <select class="form-select form-select-sm" style="min-width:105px" @bind="rule.SourceFilter">
-                                    <option value="all">@L("All", "Tất cả")</option>
-                                    <option value="drop">@L("Drops", "Quái rơi")</option>
-                                    <option value="box_event">@L("Box / Event", "Hộp / Sự kiện")</option>
-                                </select>
-                            </td>
-                            <td><input type="number" min="-1" class="form-control form-control-sm" style="width:68px" @bind="rule.MapNumber" /></td>
-                            <td><input type="checkbox" class="form-check-input" @bind="rule.PinSkill" /></td>
-                            <td><input type="checkbox" class="form-check-input" @bind="rule.PinLuck" /></td>
-                            <td><input type="number" min="0" max="15" class="form-control form-control-sm" style="width:65px" @bind="rule.MinLevel" /></td>
-                            <td><input type="number" min="0" max="7" class="form-control form-control-sm" style="width:65px" @bind="rule.MinOptionLevel" /></td>
-                            <td><input type="number" min="0" max="6" class="form-control form-control-sm" style="width:65px" @bind="rule.MinExcellentCount" /></td>
-                            <td><input type="number" min="0" max="63" class="form-control form-control-sm" style="width:70px" @bind="rule.ForcedExcellentBits" /></td>
-                            <td>
-                                <button type="button" class="btn btn-sm btn-outline-danger"
-                                        title="@L("Remove this rule.", "Xóa quy tắc này.")"
-                                        @onclick="() => this.RemoveRule(idx)">×</button>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+    <EventCard Id="fio" Title="@L("Fixed item options", "Cố định dòng trang bị")" About="@L("The main switch for all rules on this page.", "Công tắc chính cho mọi quy tắc trên trang này.")" @bind-IsOn="this._isActive" Summary="@string.Format(L("{0} of {1} rules are on. A rule only adds what an item can have; items players already own don't change.", "Đang bật {0} trong {1} quy tắc. Quy tắc chỉ thêm những dòng vật phẩm có thể có; đồ người chơi đang có không thay đổi."), cfg.Rules.Count(rule => rule.Enabled), cfg.Rules.Count)" />
+
+    <h2 class="h5 mt-4">@L("Rules", "Quy tắc")</h2>
+    <p class="text-muted small">@L("Click a rule to change it.", "Bấm vào quy tắc để sửa.")</p>
+    <div class="edit-rows" id="fio-rules">
+        @for (var i = 0; i < cfg.Rules.Count; i++)
+        {
+            var rule = cfg.Rules[i];
+            var idx = i;
+            var kind = KindOf(rule);
+            <EditRow CssClass="fio-rule" data-rule="@rule.Id" @key="rule" IsOpen="@(rule == this._new)" IsOn="rule.Enabled" Title="@this.RuleSentence(rule)" Detail="@rule.Label">
+                <Picture>
+                    @if (rule.ItemGroup >= 0) { <GamePicture Kind="GamePictureKind.Item" Group="rule.ItemGroup" Number="Math.Max(0, rule.ItemNumber)" Size="56" KeepSpace="true" /> }
+                </Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <h3 class="event-fields__all h6 mb-0">@L("For which items", "Cho vật phẩm nào")</h3>
+                        <div>
+                            <label class="form-label" for="@($"fio-{idx}-kind")">@L("Items", "Vật phẩm")</label>
+                            <select id="@($"fio-{idx}-kind")" class="form-select form-select-sm" value="@kind" @onchange="args => ChooseKind(rule, args)">
+                                <option value="all">@L("Every item", "Mọi vật phẩm")</option>
+                                <option value="one">@L("One item", "Một vật phẩm")</option>
+                                @if (kind == "number") { <option value="number">@string.Format(L("Every item with the number {0}", "Mọi vật phẩm mang số {0}"), rule.ItemNumber)</option> }
+                                <optgroup label="@L("All of a kind", "Tất cả một loại")">
+                                    @for (var group = 0; group <= Math.Max(15, rule.ItemGroup); group++)
+                                    {
+                                        <option value="@group">@LookupNumberField.CategoryName(group)</option>
+                                    }
+                                </optgroup>
+                            </select>
+                        </div>
+                        @if (kind == "one")
+                        {
+                            <div class="event-fields__wide"><LookupNumberField Id="@($"fio-{idx}-item")" Kind="GamePictureKind.Item" Label="@L("Which one", "Vật phẩm nào")" PictureSize="64" @bind-Group="rule.ItemGroup" @bind-Number="rule.ItemNumber" /></div>
+                        }
+                        <div>
+                            <label class="form-label" for="@($"fio-{idx}-source")">@L("Where it comes from", "Nhận được từ đâu")</label>
+                            <select id="@($"fio-{idx}-source")" class="form-select form-select-sm" value="@FixedItemOptionsEngine.NormalizeSourceFilter(rule.SourceFilter)" @onchange="args => rule.SourceFilter = args.Value?.ToString() ?? rule.SourceFilter">
+                                <option value="all">@L("From everywhere", "Từ mọi nguồn")</option>
+                                <option value="drop">@L("Only from monsters", "Chỉ từ quái")</option>
+                                <option value="box_event">@L("Only from boxes and events", "Chỉ từ hộp và sự kiện")</option>
+                            </select>
+                        </div>
+                        <div class="event-fields__wide"><LookupNumberField Id="@($"fio-{idx}-map")" Kind="GamePictureKind.Map" Label="@L("On which map", "Ở bản đồ nào")" PictureSize="56" SpecialNumber="-1" SpecialText="@L("Any map", "Bản đồ bất kỳ")" Number="rule.MapNumber" NumberChanged="number => rule.MapNumber = (short)number" /></div>
+
+                        <h3 class="event-fields__all h6 mb-0">@L("What they always have", "Luôn có những gì")</h3>
+                        <div class="event-fields__all d-flex flex-wrap gap-4">
+                            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"fio-{idx}-luck")" @bind="rule.PinLuck" /><span class="form-check-label">@L("Luck", "May mắn")</span></label>
+                            <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"fio-{idx}-skill")" @bind="rule.PinSkill" /><span class="form-check-label">@L("Its skill", "Kỹ năng của vật phẩm")</span></label>
+                        </div>
+                        <AmountField Id="@($"fio-{idx}-level")" TValue="byte" Label="@L("At least item level", "Cấp vật phẩm ít nhất")" Unit="+" Min="(byte)0" Max="(byte)15" @bind-Value="rule.MinLevel" />
+                        <div>
+                            <label class="form-label" for="@($"fio-{idx}-option")">@L("At least this additional option", "Tùy chọn cộng thêm ít nhất")</label>
+                            <select id="@($"fio-{idx}-option")" class="form-select form-select-sm" @bind="rule.MinOptionLevel">
+                                @for (byte level = 0; level <= Math.Max((byte)7, rule.MinOptionLevel); level++)
+                                {
+                                    <option value="@level">@(level == 0 ? L("Leave it to chance", "Ngẫu nhiên") : OptionStep(level))</option>
+                                }
+                            </select>
+                        </div>
+                        <AmountField Id="@($"fio-{idx}-exc")" TValue="int" Label="@L("At least this many excellent options", "Số dòng hoàn hảo ít nhất")" Hint="@L("0: left to chance. The game draws which ones.", "0: ngẫu nhiên. Trò chơi tự chọn dòng.")" Min="0" Max="6" @bind-Value="rule.MinExcellentCount" />
+                        <div class="event-fields__all"><ExcellentField Id="@($"fio-{idx}-bits")" Label="@L("Always these excellent options", "Luôn có các dòng hoàn hảo này")" Items="this.ItemsOf(rule)" @bind-Value="rule.ForcedExcellentBits" /></div>
+
+                        <div class="event-fields__wide">
+                            <label class="form-label" for="@($"fio-{idx}-label")">@L("Your note", "Ghi chú của bạn")</label>
+                            <input id="@($"fio-{idx}-label")" type="text" class="form-control form-control-sm" @bind="rule.Label" />
+                        </div>
+                        <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="@($"fio-{idx}-on")" @bind="rule.Enabled" /><span class="form-check-label">@L("This rule is on", "Bật quy tắc này")</span></label>
+                            <button type="button" class="btn btn-sm btn-outline-danger" title="@L("Remove this rule.", "Xóa quy tắc này.")" @onclick="() => this.RemoveRule(idx)">@L("Remove this rule", "Xóa quy tắc này")</button>
+                        </div>
+                    </div>
+                </ChildContent>
+            </EditRow>
+        }
     </div>
+    <button type="button" id="fio-add" class="btn btn-sm btn-outline-primary mt-2 mb-3" title="@L("Add a new rule.", "Thêm quy tắc mới.")" @onclick="this.AddRule">+ @L("Add a rule", "Thêm quy tắc")</button>
+
+    <SaveBar Id="fio-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
+        <button type="button" class="btn btn-outline-secondary" title="@L("Replace all rules with the two examples. Nothing is stored until you save.", "Thay mọi quy tắc bằng hai ví dụ mẫu. Chưa lưu cho đến khi bạn bấm Lưu.")" @onclick="this.RestoreDefaults">@L("Examples again", "Khôi phục mẫu")</button>
+    </SaveBar>
 }

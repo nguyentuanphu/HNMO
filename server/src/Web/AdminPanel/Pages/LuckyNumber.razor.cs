@@ -6,12 +6,15 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -26,6 +29,7 @@ public partial class LuckyNumber
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isActive;
+    private GameWords _words = new(null);
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -54,6 +58,42 @@ public partial class LuckyNumber
     private double LastDigitOddsPercent() =>
         new LuckyNumberEngine(this._configuration, LuckyNumberStore.Open(null), true).ComputeOddsPercent().LastDigitPercent;
 
+    private string Summary
+    {
+        get
+        {
+            var c = this._configuration;
+            var price = c.EntryCostZen > 0 ? string.Format(L("A pick costs {0} Zen.", "Mỗi lượt chọn tốn {0} Zen."), EventText.Amount(c.EntryCostZen)) : L("Picking is free.", "Chọn số miễn phí.");
+            return string.Format(
+                L("Each account picks {0} number(s) from {1} to {2} a day. The draw is every day at {3} ({4}). {5}", "Mỗi tài khoản chọn {0} số từ {1} đến {2} mỗi ngày. Quay số mỗi ngày lúc {3} ({4}). {5}"),
+                c.MaxPicksPerAccountPerDay,
+                c.MinNumber,
+                c.MaxNumber,
+                LuckyNumberEngine.ParseDrawTime(c.DrawTime).ToString("HH:mm", CultureInfo.InvariantCulture),
+                EventText.Zone(c.TimeZoneId),
+                price);
+        }
+    }
+
+    private static string TierCaption(string tier) => tier == "exact" ? L("main prize", "giải đặc biệt") : L("small prize", "giải khuyến khích");
+
+    private string PrizeSentence(double percent, int coins, CashShopCoinType coinType, int group, int number, int count)
+    {
+        var reward = EventText.Reward(coins, coinType, 0, count > 0 ? this._words.Name(GamePictureKind.Item, group, number) : null, count);
+        return string.Format(
+            L("The chance of a pick is {0}%. The winner gets {1}.", "Cơ hội trúng của một lượt chọn là {0}%. Người thắng nhận {1}."),
+            percent.ToString("0.##", CultureInfo.CurrentCulture),
+            reward.Length == 0 ? L("nothing", "không có gì") : reward);
+    }
+
+    private void ChangeDrawTime(ChangeEventArgs args)
+    {
+        if (args.Value?.ToString() is { Length: >= 5 } text && EventText.ParseTime(text[..5]) is not null)
+        {
+            this._configuration.DrawTime = text[..5];
+        }
+    }
+
     private async Task LoadAsync()
     {
         this._isLoading = true;
@@ -64,6 +104,7 @@ public partial class LuckyNumber
                 typeof(LuckyNumberPlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._words = new GameWords(this.ConfigurationSource is { } source ? await source.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true) : null);
             var cfg = saved ?? new LuckyNumberConfiguration();
             this._configuration = JsonSerializer.Deserialize<LuckyNumberConfiguration>(JsonSerializer.Serialize(cfg)) ?? new LuckyNumberConfiguration();
             this._rounds = LuckyNumberStore.Open(this._configuration.FileName)

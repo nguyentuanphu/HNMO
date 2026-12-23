@@ -96,6 +96,7 @@ public sealed class VaultChaosRewardsPageTests
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
         this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(writes);
+        this._context.Services.AddSingleton(source.Object);
         this._context.Services.AddSingleton(rewardsOps);
         this._context.Services.AddSingleton(Mock.Of<IToastService>());
         this._context.Services.AddSingleton(Mock.Of<ILogger<VaultChaosRewards>>());
@@ -121,11 +122,11 @@ public sealed class VaultChaosRewardsPageTests
     public async Task SavesChaosRatesMultiVaultAndEventRewardsAsync()
     {
         var cut = this._context.Render<VaultChaosRewards>();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-rewards-table tbody tr"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".vcr-reward"), Has.Count.EqualTo(1)), LoadTimeout);
 
         Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("/vault"));
 
-        cut.Find("#vcr-chaos-enabled").Change(true);
+        cut.Find("#vcr-chaos-on").Change(true);
         cut.Find("#vcr-chaos-mult").Change("1.5");
         cut.Find("#vcr-chaos-add").Click();
         cut.Find("#vcr-chaos-save").Click();
@@ -137,7 +138,7 @@ public sealed class VaultChaosRewardsPageTests
             Assert.That(cfg?.RecipeOverrides, Has.Count.EqualTo(1));
         }, LoadTimeout);
 
-        cut.Find("#vcr-vault-enabled").Change(true);
+        cut.Find("#vcr-vault-on").Change(true);
         cut.Find("#vcr-v-def").Change("2");
         cut.Find("#vcr-vault-save").Click();
         cut.WaitForAssertion(() =>
@@ -149,10 +150,66 @@ public sealed class VaultChaosRewardsPageTests
 
         cut.Find("#vcr-ev-add").Click();
         cut.Find("#vcr-ev-save").Click();
-        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-rewards-table tbody tr"), Has.Count.EqualTo(2)), LoadTimeout);
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".vcr-reward"), Has.Count.EqualTo(2)), LoadTimeout);
 
         var (audits, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(audits.Any(e => e.Operation == "event_rewards_save"), Is.True);
+    }
+
+    /// <summary>What this season doesn't have stays as it is when another value is changed, in all three parts.</summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        var chaos = new ChaosRatesConfiguration { ServerWideMultiplier = 1.25, RecipeOverrides = [new() { RecipeNumber = 250, RecipeName = "Mine", SuccessRateOverridePercent = 33, RateMultiplier = 1.7 }, new() { RecipeNumber = 251 }] };
+        this._chaosPlugin.CustomConfiguration = JsonSerializer.Serialize(chaos);
+        var vault = new MultiVaultConfiguration { FileName = this._file, DefaultVaultCount = 3, MaxVaultsPerAccount = 17, VipExtraVaults = 4, PurchaseExtraVaultCost = 77, PurchaseCoinType = CashShopCoinType.GoblinPoints };
+        this._vaultPlugin.CustomConfiguration = JsonSerializer.Serialize(vault);
+        var reward = this._config.MiniGameDefinitions.Single().Rewards.Single();
+        reward.Rank = 99;
+        reward.RequiredSuccess = MiniGameSuccessFlags.Loser | MiniGameSuccessFlags.WinnerExists;
+
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".vcr-reward"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.Find("#vcr-chaos-mult").Change("1.5");
+        cut.Find("#vcr-chaos-save").Click();
+        chaos.ServerWideMultiplier = 1.5;
+        cut.WaitForAssertion(() => Assert.That(Again<ChaosRatesConfiguration>(this._chaosPlugin), Is.EqualTo(JsonSerializer.Serialize(chaos))), LoadTimeout);
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-v-vip"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.Find("#vcr-v-vip").Change("5");
+        cut.Find("#vcr-vault-save").Click();
+        vault.VipExtraVaults = 5;
+        cut.WaitForAssertion(() => Assert.That(Again<MultiVaultConfiguration>(this._vaultPlugin), Is.EqualTo(JsonSerializer.Serialize(vault))), LoadTimeout);
+
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-ev-0-amount"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.Find("#vcr-ev-0-amount").Change("1234");
+        cut.Find("#vcr-ev-save").Click();
+        cut.WaitForAssertion(
+            () =>
+            {
+                var saved = this._config.MiniGameDefinitions.Single().Rewards.Single();
+                Assert.That(
+                    (saved.Rank, saved.RewardAmount, saved.RewardType, saved.RequiredSuccess),
+                    Is.EqualTo(((int?)99, 1234, MiniGameRewardType.Money, MiniGameSuccessFlags.Loser | MiniGameSuccessFlags.WinnerExists)));
+            },
+            LoadTimeout);
+    }
+
+    /// <summary>The sentences say what a combination and a reward do.</summary>
+    [Test]
+    public void SentencesFollowTheFields()
+    {
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".vcr-reward"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.Find("#vcr-chaos-mult").Change("2");
+        cut.Find("#vcr-chaos-add").Click();
+        cut.Find("#vcr-r-0-fixed").Change(true);
+        cut.Find("#vcr-r-0-rate").Change("30");
+        Assert.That(cut.Find(".vcr-recipe").TextContent, Does.Contain("works in 60% of all tries"));
+
+        cut.Find("#vcr-ev-0-rank").Change("2");
+        cut.Find("#vcr-ev-0-Alive").Change(true);
+        Assert.That(cut.Find(".vcr-reward").TextContent, Does.Contain("Place 2: 50,000 Zen").And.Contain("Only for: the winner + players still alive"));
     }
 
     /// <summary>Verifies Vietnamese localization renders properly.</summary>
@@ -188,4 +245,6 @@ public sealed class VaultChaosRewardsPageTests
         Assert.That(cutVi.Markup, Does.Not.Contain("||de="));
         Assert.That(cutVi.Markup, Does.Not.Contain("@stamp="));
     }
+
+    private static string Again<T>(PlugInConfiguration plugIn) => JsonSerializer.Serialize(JsonSerializer.Deserialize<T>(plugIn.CustomConfiguration ?? "{}"));
 }
