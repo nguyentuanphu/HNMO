@@ -1,9 +1,10 @@
 // Reconnect after a lost connection (HNMO, PARITY.md section 1): when the connection to the game server drops while in
 // the world (not a logout, a server's logout answer or a page being left), the game's reconnect box shows over the
-// world, and the game tries again until the player presses Cancel, as the game does, with growing waits (capped at
+// world, and the game tries again unless the player presses Cancel, with growing waits (capped at
 // 16 seconds): it looks whether the server is back (the connect server knows it and the game server greets), takes a
 // one-time login ticket of the website session, and reloads the page into the same server and the same character with
-// it (the way the Arena travels). A try that fails after the reload goes on with the next one. Cancel goes back to the
+// it (the way the Arena travels). A try that fails after the reload goes on with the next one. After MAX_TRIES (some
+// minutes, enough for a restart of the server) the player is asked: try again or choose a server. Cancel goes back to the
 // server choice. The plan (server, character, which try) is kept in this tab's session storage; no password, no ticket.
 
 export interface ResumePlan {
@@ -28,6 +29,9 @@ export const RETRY_DELAYS_S = [0, 2, 4, 8, 16];
 export function retryDelay(attempt: number): number {
   return RETRY_DELAYS_S[Math.min(Math.max(attempt, 0), RETRY_DELAYS_S.length - 1)];
 }
+
+/** The automatic tries of one run (with their waits about four and a half minutes). */
+export const MAX_TRIES = 20;
 
 const STORAGE_KEY = 'hnmo.reconnect';
 /** A plan not saved again for this long is forgotten (a tab closed on the box, then opened much later). */
@@ -66,6 +70,8 @@ export interface ReconnectDriver {
   ticket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'>;
   /** Goes back in with the ticket (the page reloads). */
   resume(plan: ResumePlan, ticket: { ticket: string; loginName: string }): void;
+  /** MAX_TRIES are spent: the tries end and the player decides (without it they go on until Cancel). */
+  gaveUp?(plan: ResumePlan): void;
   /** Cancel was pressed: the tries stop (called once per run). */
   cancelled(): void;
   /** Waits (tests and the page: a timer). It may ignore the signal: the run checks it after every wait. */
@@ -85,6 +91,7 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =>
 /** Tries for a plan from its `attempt` until one goes back in or cancel() (the box's Cancel) stops them. */
 export class Reconnector {
   private runController: AbortController | null = null;
+  private hurried = false;
 
   constructor(private readonly driver: ReconnectDriver) {}
 
@@ -95,6 +102,9 @@ export class Reconnector {
   stop(): void {
     this.runController?.abort();
   }
+
+  /** Ends the wait before the next try (the network is back, the player looks at the page again). */
+  tryNow(): void { this.hurried = true; }
 
   /** Cancel: aborts what is in flight (waits, probe, ticket) and tells the driver once. */
   cancel(): void {
@@ -113,12 +123,18 @@ export class Reconnector {
     const now = this.driver.now ?? (() => performance.now());
     try {
       for (let attempt = plan.attempt; ; attempt++) {
+        if (attempt >= MAX_TRIES && this.driver.gaveUp) {
+          controller.abort();
+          this.driver.gaveUp(plan);
+          return;
+        }
+        this.hurried = false;
         // The wait before this try, counted to a deadline (a blocked event loop doesn't stretch it) for the box's countdown.
         const deadline = now() + retryDelay(attempt) * 1000;
         for (;;) {
           if (signal.aborted) return;
           const remaining = deadline - now();
-          if (remaining <= 0) break;
+          if (remaining <= 0 || this.hurried) break;
           this.driver.show('probing', Math.ceil(remaining / 1000));
           await sleep(Math.min(1000, remaining), signal);
         }
