@@ -93,6 +93,7 @@ public class TrayStateTests
         Assert.That(TrayState.TimeZoneText("Australia/Sydney"), Is.EqualTo("(Australia/Sydney)"));
         Assert.That(TrayState.TimeZoneText("(UTC+10:00) Sydney"), Is.EqualTo("(UTC+10:00) Sydney"));
         Assert.That(TrayState.DownReasonText("stopped", "vi"), Is.Null);
+        Assert.That(TrayState.DownReasonText("restarting", "vi"), Is.Null);
         Assert.That(TrayState.DownReasonText("port-in-use", "vi"), Does.Contain("cổng"));
         Assert.That(TrayState.BackupResult("a.zip", true, "en"), Is.EqualTo((true, "Backup created (a.zip) with the players' data.")));
         Assert.That(TrayState.BackupResult("a.zip", false, "en").Ok, Is.False, "settings only is no success");
