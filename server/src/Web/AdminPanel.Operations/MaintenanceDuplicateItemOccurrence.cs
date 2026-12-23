@@ -5,16 +5,32 @@
 namespace HNMO.Web.AdminPanel.Operations;
 
 /// <summary>
-/// Represents a single occurrence of an item serial/GUID found in more than one storage location.
+/// An item which shares its serial with another item of the season.
 /// </summary>
-/// <param name="ItemId">Duplicated item identifier.</param>
-/// <param name="AccountLogin">Owning account login name.</param>
-/// <param name="LocationLabel">Human-readable location (e.g. Vault, or Character inventory).</param>
-/// <param name="ItemSummary">Item name and level summary.</param>
-/// <param name="Slot">Storage slot index.</param>
+/// <param name="Serial">The serial which the copies share.</param>
+/// <param name="ItemId">The id of this copy.</param>
+/// <param name="AccountLogin">The account which holds it; empty when it is held elsewhere.</param>
+/// <param name="CharacterName">The character whose bag holds it, if any.</param>
+/// <param name="Place">Where it is: "inventory", "vault" or "held" (market, escrow or a vault page not in use).</param>
+/// <param name="ItemName">The name of the item.</param>
+/// <param name="Level">The level of the item.</param>
+/// <param name="IsSuspicious">Whether the button for all copies removes it; one copy of each serial always stays.</param>
 public sealed record MaintenanceDuplicateItemOccurrence(
+    Guid Serial,
     Guid ItemId,
     string AccountLogin,
-    string LocationLabel,
-    string ItemSummary,
-    byte Slot);
+    string CharacterName,
+    string Place,
+    string ItemName,
+    int Level,
+    bool IsSuspicious)
+{
+    /// <summary>Gets a value indicating whether the tool can remove it: it lies in a bag or in a vault.</summary>
+    public bool IsRemovable => IsInAccount(this.Place, this.AccountLogin);
+
+    /// <summary>Tells whether an item lies in the bag or the vault of a known account.</summary>
+    /// <param name="place">The place.</param>
+    /// <param name="accountLogin">The account.</param>
+    /// <returns><c>true</c>, if so.</returns>
+    internal static bool IsInAccount(string place, string? accountLogin) => place is "inventory" or "vault" && !string.IsNullOrEmpty(accountLogin);
+}

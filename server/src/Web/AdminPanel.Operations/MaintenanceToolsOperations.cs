@@ -9,7 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
-using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -18,7 +18,7 @@ using PersistenceIdentifiable = HNMO.Persistence.IIdentifiable;
 
 /// <summary>
 /// Audited server maintenance operations (ROADMAP 14.8): inactive/empty account finder and cleanup,
-/// duplicate item GUID scanner/resolver, and character experience fixer, all with dry-run previews.
+/// search for items with the same serial, and character experience fixer, all with dry-run previews.
 /// The accounts are shared by all seasons; items and characters are those of the season whose panel is open.
 /// </summary>
 /// <param name="persistence">Persistence context provider.</param>
@@ -27,13 +27,15 @@ using PersistenceIdentifiable = HNMO.Persistence.IIdentifiable;
 /// <param name="timeProvider">Clock provider.</param>
 /// <param name="sharedPersistence">Optional shared-account persistence provider (<c>hnmo</c>).</param>
 /// <param name="loginServer">Tells who is online; nobody who plays is touched.</param>
+/// <param name="itemSerials">Finds items with the same serial; by default in the database of this season.</param>
 public sealed class MaintenanceToolsOperations(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> configurations,
     AdminOperationExecutor executor,
     TimeProvider timeProvider,
     ISharedPersistenceContextProvider? sharedPersistence = null,
-    ILoginServer? loginServer = null)
+    ILoginServer? loginServer = null,
+    IItemSerialDatabase? itemSerials = null)
 {
     private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
 
@@ -170,64 +172,129 @@ public sealed class MaintenanceToolsOperations(
             },
             cancellationToken);
 
-    /// <summary>Dry-run scan for item GUIDs/IDs that appear in more than one inventory or vault.</summary>
+    /// <summary>
+    /// Lists the items which share their serial with another item of this season. Copies which the host allowed on the
+    /// page "Duplicate items" aren't listed.
+    /// </summary>
+    /// <param name="stateFile">The state file of the duplicate check, which holds the host's decisions.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Flattened duplicate occurrences grouped by item GUID.</returns>
+    /// <returns>The copies, grouped by serial; the one which stays comes first.</returns>
     [NotExposedToAgents("Admin panel dry-run maintenance preview only.")]
-    public async ValueTask<IReadOnlyList<MaintenanceDuplicateItemOccurrence>> PreviewDuplicateItemIdsAsync(
-        CancellationToken cancellationToken)
+    public async ValueTask<IReadOnlyList<MaintenanceDuplicateItemOccurrence>> PreviewDuplicateItemsAsync(string? stateFile, CancellationToken cancellationToken)
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
-        var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(config);
-        var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
-        var entries = CollectAllItemLocations(accounts);
-
-        return entries
-            .GroupBy(e => e.ItemId)
-            .Where(g => g.Count() > 1)
-            .SelectMany(g => g)
-            .Select(e => new MaintenanceDuplicateItemOccurrence(
-                e.ItemId,
-                e.AccountLogin,
-                e.LocationLabel,
-                AccountSafetyPlugIn.Describe(e.Item),
-                e.Item.ItemSlot))
-            .OrderBy(d => d.ItemId)
-            .ThenBy(d => d.AccountLogin, StringComparer.OrdinalIgnoreCase)
+        var allowed = DuplicateItemsStore.Open(stateFile).Read(DuplicateItemsEngine.AllowedSerials);
+        return (await this.FindDuplicatesAsync(cancellationToken).ConfigureAwait(false))
+            .Where(row => !allowed.Contains(row.Serial))
+            .GroupBy(row => row.Serial)
+            .SelectMany(copies =>
+            {
+                // The ids of the items rise with the time, so the first one is the oldest. A copy which the market, the
+                // escrow or another vault page holds can't be removed here; then that one stays.
+                var ordered = copies
+                    .OrderBy(row => MaintenanceDuplicateItemOccurrence.IsInAccount(row.Place, row.AccountLogin))
+                    .ToList();
+                return ordered.Select((row, index) => new MaintenanceDuplicateItemOccurrence(
+                    row.Serial,
+                    row.ItemId,
+                    row.AccountLogin ?? string.Empty,
+                    row.CharacterName ?? string.Empty,
+                    row.Place,
+                    row.ItemName,
+                    row.Level,
+                    index > 0 && MaintenanceDuplicateItemOccurrence.IsInAccount(row.Place, row.AccountLogin)));
+            })
             .ToList();
     }
 
-    /// <summary>Removes extra duplicate item copies (keeping the first occurrence per GUID) and records an audit entry.</summary>
+    /// <summary>
+    /// Removes the given copies, as long as another copy with the same serial stays. The items of a player who is
+    /// online aren't touched.
+    /// </summary>
+    /// <param name="itemIds">The ids of the copies which the host chose.</param>
+    /// <param name="stateFile">The state file of the duplicate check; a case with one copy left is closed there.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Number of duplicate item copies removed.</returns>
+    /// <returns>The number of removed copies.</returns>
     [NotExposedToAgents("Destructive duplicate item removal requires interactive dry-run confirmation in admin panel.")]
-    public ValueTask<int> RemoveDuplicateItemsAsync(CancellationToken cancellationToken) =>
+    public ValueTask<int> RemoveDuplicateItemsAsync(IReadOnlyCollection<Guid> itemIds, string? stateFile, CancellationToken cancellationToken) =>
         executor.ExecuteAsync(
             AdminRoles.Administrator,
             "maintenance_remove_duplicate_items",
-            new { action = "remove_extra_copies" },
-            async _ =>
+            new { itemIds },
+            async actor =>
             {
-                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
-                var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
-                var entries = CollectAllItemLocations(accounts);
-
-                var removed = 0;
-                foreach (var group in entries.GroupBy(e => e.ItemId).Where(g => g.Count() > 1))
+                var chosen = itemIds.ToHashSet();
+                var found = (await this.FindDuplicatesAsync(cancellationToken).ConfigureAwait(false)).ToLookup(row => row.Serial);
+                if (found.Any(copies => copies.All(row => chosen.Contains(row.ItemId))))
                 {
-                    foreach (var extra in group.Skip(1))
+                    throw new AdminOperationException("One copy of each item must stay.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                var removed = 0;
+                var logins = found
+                    .SelectMany(copies => copies)
+                    .Where(row => chosen.Contains(row.ItemId) && MaintenanceDuplicateItemOccurrence.IsInAccount(row.Place, row.AccountLogin))
+                    .Select(row => row.AccountLogin!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                foreach (var login in logins)
+                {
+                    await this.WhileOfflineAsync(login, RemoveAsync).ConfigureAwait(false);
+
+                    async ValueTask RemoveAsync()
                     {
-                        extra.Storage.Items.Remove(extra.Item);
-                        await context.DeleteAsync(extra.Item).ConfigureAwait(false);
-                        removed++;
+                        // Search again while nobody can sign in: the copy which stays may be gone since the preview.
+                        var serials = (await this.FindDuplicatesAsync(cancellationToken).ConfigureAwait(false))
+                            .GroupBy(row => row.Serial)
+                            .Where(copies => copies.Any(row => !chosen.Contains(row.ItemId)))
+                            .SelectMany(copies => copies)
+                            .Where(row => chosen.Contains(row.ItemId))
+                            .ToDictionary(row => row.ItemId, row => row.Serial);
+                        using var context = persistence.CreateNewPlayerContext(config);
+                        if (await TryLoadAsync(context, login, cancellationToken).ConfigureAwait(false) is not { } account)
+                        {
+                            return;
+                        }
+
+                        var storages = account.Characters
+                            .Select(character => (Character: (string?)character.Name, Storage: character.Inventory))
+                            .Append((null, account.Vault));
+                        var gone = new List<(string? Character, Item Item)>();
+                        foreach (var (character, storage) in storages)
+                        {
+                            foreach (var item in storage?.Items.Where(IsCopy).ToList() ?? [])
+                            {
+                                storage!.Items.Remove(item);
+                                await context.DeleteAsync(item).ConfigureAwait(false);
+                                gone.Add((character, item));
+                            }
+                        }
+
+                        if (gone.Count == 0 || !await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+                        {
+                            return;
+                        }
+
+                        removed += gone.Count;
+                        foreach (var (character, item) in gone)
+                        {
+                            ItemTraceHelper.RecordMove(item, ItemMoveKinds.Delete, actor.Name, null, account.LoginName, character, "Copy removed with the maintenance tools");
+                        }
+
+                        bool IsCopy(Item item) => item is PersistenceIdentifiable { Id: var id } && serials.TryGetValue(id, out var serial) && item.Serial == serial;
                     }
                 }
 
                 if (removed > 0)
                 {
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    var left = (await this.FindDuplicatesAsync(cancellationToken).ConfigureAwait(false)).Select(row => row.Serial).ToHashSet();
+                    var closed = found.SelectMany(copies => copies)
+                        .Where(row => chosen.Contains(row.ItemId) && !left.Contains(row.Serial))
+                        .Select(row => row.Serial)
+                        .ToHashSet();
+                    DuplicateItemsStore.Open(stateFile).Mutate(data =>
+                        (DuplicateItemsEngine.CloseCleanedCases(data, closed, actor.Name, "Copies removed with the maintenance tools", timeProvider.GetUtcNow().UtcDateTime), true));
                 }
 
                 return removed;
@@ -390,46 +457,6 @@ public sealed class MaintenanceToolsOperations(
         return result;
     }
 
-    private static List<(Guid ItemId, string AccountLogin, string LocationLabel, ItemStorage Storage, Item Item)> CollectAllItemLocations(
-        IReadOnlyList<Account> accounts)
-    {
-        var list = new List<(Guid, string, string, ItemStorage, Item)>();
-        foreach (var acc in accounts)
-        {
-            if (acc.IsBot || acc.IsTemplate)
-            {
-                continue;
-            }
-
-            if (acc.Vault is { } vault)
-            {
-                foreach (var item in vault.Items)
-                {
-                    if (item is PersistenceIdentifiable id && id.Id != Guid.Empty)
-                    {
-                        list.Add((id.Id, acc.LoginName, "Vault", vault, item));
-                    }
-                }
-            }
-
-            foreach (var ch in acc.Characters)
-            {
-                if (ch.Inventory is { } inv)
-                {
-                    foreach (var item in inv.Items)
-                    {
-                        if (item is PersistenceIdentifiable id && id.Id != Guid.Empty)
-                        {
-                            list.Add((id.Id, acc.LoginName, $"Character:{ch.Name}", inv, item));
-                        }
-                    }
-                }
-            }
-        }
-
-        return list;
-    }
-
     private static IEnumerable<(Character Character, MaintenanceExperienceIssue Issue)> InspectExperienceIssues(
         IReadOnlyList<Account> accounts,
         long[] expTable,
@@ -509,6 +536,16 @@ public sealed class MaintenanceToolsOperations(
                 && elsewhere.GetValueOrDefault(a.LoginName) is { Characters: 0, HasOtherValuables: false })
             .Select(a => a.LoginName)
             .ToList();
+    }
+
+    private Task<IReadOnlyList<DuplicateItemRow>> FindDuplicatesAsync(CancellationToken cancellationToken)
+    {
+        if ((itemSerials ?? ItemSerials.Database) is not { } database)
+        {
+            throw new AdminOperationException("This server has no database, so there are no items to check.", AdminOperationErrorKind.InvalidInput);
+        }
+
+        return Task.Run(database.FindDuplicates, cancellationToken);
     }
 
     /// <summary>Works on an account while nobody can sign in to it. Does nothing if the player is online.</summary>

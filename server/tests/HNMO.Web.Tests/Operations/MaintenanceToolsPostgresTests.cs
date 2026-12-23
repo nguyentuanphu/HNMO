@@ -144,6 +144,30 @@ public sealed class MaintenanceToolsPostgresTests(string openSeason)
         Assert.That(await operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false), Is.Empty);
     }
 
+    /// <summary>The database finds two items with the same serial in the open season; the newer one is removed there.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CopyIsRemovedInTheOpenSeasonAsync()
+    {
+        var name = this.NameOf(openSeason);
+        using var connection = ConnectionConfigurator.UseTemporarily(this._open.Database);
+        await AddAccountAsync(this._open, "copies", null, 2).ConfigureAwait(false);
+        const string OfCopies = "\"ItemStorageId\" = (SELECT \"VaultId\" FROM data.\"Account\" WHERE \"LoginName\" = 'copies')";
+        await this.ReadNumberAsync(name, $"UPDATE data.\"Item\" SET \"Serial\" = '5e000000-0000-7000-8000-000000000001' WHERE {OfCopies} RETURNING 1").ConfigureAwait(false);
+        var items = await this.ReadNumberAsync(name, "SELECT count(*) FROM data.\"Item\"").ConfigureAwait(false);
+
+        var stateFile = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"duplicates-{Guid.NewGuid():N}.json");
+        var operations = this.CreateOperations();
+        var preview = await operations.PreviewDuplicateItemsAsync(stateFile, default).ConfigureAwait(false);
+        Assert.That(preview.Select(i => (i.AccountLogin, i.Place, i.IsSuspicious)), Is.EqualTo(new[] { ("copies", "vault", false), ("copies", "vault", true) }));
+        Assert.That(await operations.RemoveDuplicateItemsAsync([preview[1].ItemId], stateFile, default).ConfigureAwait(false), Is.EqualTo(1));
+
+        Assert.That(await operations.PreviewDuplicateItemsAsync(stateFile, default).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.ReadNumberAsync(name, $"SELECT count(*) FROM data.\"Item\" WHERE \"Id\" = '{preview[0].ItemId}' AND {OfCopies}").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await this.ReadNumberAsync(name, "SELECT count(*) FROM data.\"Item\"").ConfigureAwait(false), Is.EqualTo(items - 1));
+        await this.ReadNumberAsync(name, "DELETE FROM data.\"Account\" WHERE \"LoginName\" = 'copies' RETURNING 1").ConfigureAwait(false);
+    }
+
     private static async Task AddAccountAsync((IDatabaseConnectionSettingProvider Database, PersistenceContextProvider Provider, GameConfiguration Configuration) season, string login, string? character, int vaultItems)
     {
         using var connection = ConnectionConfigurator.UseTemporarily(season.Database);
@@ -181,7 +205,7 @@ public sealed class MaintenanceToolsPostgresTests(string openSeason)
     {
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._open.Configuration);
-        return new MaintenanceToolsOperations(this._open.Provider, source.Object, AdminOperationTestServices.CreateExecutor(), TimeProvider.System);
+        return new MaintenanceToolsOperations(this._open.Provider, source.Object, AdminOperationTestServices.CreateExecutor(), TimeProvider.System, itemSerials: new PostgresItemSerialDatabase(this.ConnectionStringOf(openSeason)));
     }
 
     private async Task<(IDatabaseConnectionSettingProvider Database, PersistenceContextProvider Provider, GameConfiguration Configuration)> CreateSeasonAsync(string season, short maximumLevel)

@@ -53,6 +53,10 @@ public sealed record ControlBridgeResult<T>(
     string? Error,
     string? MessageKey = null);
 
+/// <summary>The answer of <c>POST /api/control/backup</c>.</summary>
+/// <param name="DatabaseDump">Whether the backup holds the databases, and not only the settings.</param>
+public sealed record BackupResultDto(bool DatabaseDump);
+
 /// <summary>Last automatic backup and vacuum timestamps returned by <c>GET /api/control/status</c>.</summary>
 /// <param name="LastAutoBackupSydney">Last automatic backup Sydney timestamp, if any.</param>
 /// <param name="LastVacuumSydney">Last vacuum Sydney timestamp, if any.</param>
@@ -174,6 +178,11 @@ public interface IControlBridgeClient
     /// <returns>Bridge call result.</returns>
     Task<ControlBridgeResult<VacuumResultDto>> RunVacuumAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Makes a backup of all databases and settings via <c>POST /api/control/backup</c>; it is kept like one the host made by hand.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Bridge call result.</returns>
+    Task<ControlBridgeResult<BackupResultDto>> CreateBackupAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Reads staged file count and manifest via <c>GET /api/control/client-update</c>.</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Bridge call result.</returns>
@@ -208,6 +217,7 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
     private const string BridgeSnapshotEndpoint = "/api/control/status";
     private const string MaintenanceSettingsRoute = "/api/control/maintenance-settings";
     private const string VacuumRoute = "/api/control/vacuum";
+    private const string BackupRoute = "/api/control/backup";
     private const string ClientUpdateRoute = "/api/control/client-update";
     private const string ClientUpdatePublishRoute = "/api/control/client-update/publish";
     private const string TunnelStatusRoute = "/api/control/tunnel/status";
@@ -219,6 +229,7 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan QuickTunnelTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan VacuumTimeout = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan BackupTimeout = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan PublishClientUpdateTimeout = TimeSpan.FromMinutes(5);
 
     private static readonly HttpClient SharedHttp = new(new SocketsHttpHandler
@@ -379,6 +390,10 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
     /// <inheritdoc />
     public Task<ControlBridgeResult<VacuumResultDto>> RunVacuumAsync(CancellationToken cancellationToken = default) =>
         this.SendJsonAsync<VacuumResultDto>(HttpMethod.Post, VacuumRoute, body: null, secretToScrub: null, VacuumTimeout, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<ControlBridgeResult<BackupResultDto>> CreateBackupAsync(CancellationToken cancellationToken = default) =>
+        this.SendJsonAsync<BackupResultDto>(HttpMethod.Post, BackupRoute, new { manual = true }, secretToScrub: null, BackupTimeout, cancellationToken);
 
     /// <inheritdoc />
     public Task<ControlBridgeResult<ClientUpdateStatusDto>> GetClientUpdateStatusAsync(CancellationToken cancellationToken = default) =>
