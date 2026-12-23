@@ -82,6 +82,17 @@ internal sealed class SocketCraftingTests : CraftingTestBase
         Assert.That((this.Left.Single(), item.ItemOptions.Count, this.Random.Draws.Count), Is.EqualTo((item, bonus > 0 ? 4 : 3, draw is null ? 0 : 1)));
     }
 
+    /// <summary>A new bonus takes the place of the old one.</summary>
+    [Test]
+    public async Task NewBonusAsync()
+    {
+        var item = await this.PrepareMountAsync(0, [30], (0, Fire), (1, Lightning)).ConfigureAwait(false);
+        item.ItemOptions.Add(new Model.ItemOptionLink { Id = Guid.NewGuid(), ItemOption = this._bonuses[0] });
+        await this.PutAsync(1, this.Kind(12, 100 + (6 * 2) + Ice), 1).ConfigureAwait(false);
+        await this.MixAsync(socket: 2).ConfigureAwait(false);
+        Assert.That(item.ItemOptions.Select(x => x.ItemOption).Where(x => x!.OptionType!.Id == ItemOptionTypes.SocketBonusOption.Id).Select(x => x!.Number), Is.EqualTo(new[] { 2 }));
+    }
+
     /// <summary>A socket must exist and be empty, and the item must be able to have the option. Otherwise nothing is paid.</summary>
     /// <param name="socket">The socket.</param>
     /// <param name="number">The number of the seed sphere.</param>
