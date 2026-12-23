@@ -296,6 +296,20 @@ internal class CharacterViewTests : ViewTestBase
         Assert.That((list[0].Status, list[0].IsItemBlockActive), Is.EqualTo((Network.Packets.ServerToClient.CharacterStatus.Normal, false)));
     }
 
+    /// <summary>Who wears a whole ancient set is shown with it.</summary>
+    /// <param name="isWorn">Whether it's worn.</param>
+    [Test]
+    public void AncientSet([Values] bool isWorn)
+    {
+        var item = ModelBuilder.Item(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 7, Number = 1, Width = 2, Height = 2 }, 0);
+        var piece = new Model.ItemOfItemSet { Id = Guid.NewGuid(), AncientSetDiscriminator = 1, ItemDefinition = item.Definition, ItemSetGroup = new Model.ItemSetGroup { Id = Guid.NewGuid() } };
+        piece.ItemSetGroup.Items.Add(piece);
+        item.ItemSetGroups.Add(piece);
+        item.ItemSlot = isWorn ? (byte)2 : (byte)12;
+        this.Character.Inventory!.Items.Add(item);
+        Assert.That(new CharacterAppearanceDataAdapter(this.Character).FullAncientSetEquipped, Is.EqualTo(isWorn));
+    }
+
     private byte[] Appearance(int length)
     {
         var result = new byte[length];

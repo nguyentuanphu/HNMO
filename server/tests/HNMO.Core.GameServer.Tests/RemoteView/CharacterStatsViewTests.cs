@@ -344,6 +344,37 @@ internal class CharacterStatsViewTests : ViewTestBase
         await this.CheckAsync(v => v.AddSkillAsync(skills[0]), "C1 0A F3 11 FE 00 03 1E 00 00").ConfigureAwait(false);
     }
 
+    /// <summary>A free place is only used again when its number is below 255. After that, new skills come at the end.</summary>
+    [Test]
+    public async Task ManySkillsAsync()
+    {
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        var skills = Enumerable.Range(0, 258).Select(x => new Model.Skill { Id = Guid.NewGuid(), Number = (short)x }).ToArray();
+        foreach (var skill in skills[..256])
+        {
+            _ = await this.ShowOneAsync<ISkillListViewPlugIn>(v => v.AddSkillAsync(skill)).ConfigureAwait(false);
+        }
+
+        await this.CheckAsync(v => v.RemoveSkillAsync(skills[255]), "C1 0A F3 11 FF 00 FF FF 00 00").ConfigureAwait(false);
+        await this.CheckAsync(v => v.AddSkillAsync(skills[256]), "C1 0A F3 11 FE 00 00 00 01 00").ConfigureAwait(false);
+        await this.CheckAsync(v => v.RemoveSkillAsync(skills[254]), "C1 0A F3 11 FF 00 FE FE 00 00").ConfigureAwait(false);
+        await this.CheckAsync(v => v.AddSkillAsync(skills[257]), "C1 0A F3 11 FE 00 FE 01 01 00").ConfigureAwait(false);
+    }
+
+    /// <summary>Nothing comes any more once the view has ended.</summary>
+    /// <param name="isExtended">Whether it's an extended client.</param>
+    [Test]
+    public async Task ChangesAfterTheEndAsync([Values] bool isExtended)
+    {
+        await this.EnterAsync(isExtended ? Extended : SeasonSix).ConfigureAwait(false);
+        var view = this.Player.ViewPlugIns.GetPlugIn<IUpdateStatsPlugIn>()!;
+        await view.UpdateStatsAsync(Stats.CurrentHealth, 1).ConfigureAwait(false);
+        await view.UpdateStatsAsync(Stats.MaximumHealth, 1).ConfigureAwait(false);
+        ((IDisposable)view).Dispose();
+        await this.WaitAsync().ConfigureAwait(false);
+        Assert.That(this.Connection.TakePackets(), Is.Empty);
+    }
+
     /// <summary>Older clients get the number of a skill in one byte.</summary>
     /// <param name="episode">The episode of the client.</param>
     [TestCase(75)]
