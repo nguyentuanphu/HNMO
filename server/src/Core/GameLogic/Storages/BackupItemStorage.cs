@@ -7,16 +7,14 @@ namespace HNMO.GameLogic;
 using HNMO.DataModel.Entities;
 
 /// <summary>
-/// Remembers the items and the money of a storage, to bring them back when a trade or a combination of items fails.
+/// What a storage looked like, to bring that back if a trade or the work of an NPC is cancelled. The other parts of the same list of
+/// items, such as the personal store, belong to it: items can move from one part to the other in between.
 /// </summary>
-/// <remarks>
-/// It remembers where the items were and their durability, which is also the size of a stack.
-/// Unconfirmed: that nothing else of an item has to be brought back.
-/// </remarks>
 public sealed class BackupItemStorage
 {
     private readonly Storage _storage;
-    private readonly List<(Item Item, byte Slot, double Durability)> _items;
+    private readonly List<StoredPlace> _places;
+    private readonly List<(Item Item, double Durability)> _putAside = [];
     private readonly int _money;
 
     /// <summary>Initializes a new instance of the <see cref="BackupItemStorage"/> class.</summary>
@@ -26,10 +24,19 @@ public sealed class BackupItemStorage
         this._storage = storage as Storage ?? throw new ArgumentException("Unknown kind of storage.", nameof(storage));
         lock (storage.ItemStorage)
         {
-            this._items = [.. storage.Extensions.Prepend(storage).SelectMany(x => x.Items).Select(x => (x, x.ItemSlot, x.Durability))];
+            this._places = this._storage.GetPlaces();
             this._money = storage.ItemStorage.Money;
         }
     }
+
+    /// <summary>Initializes a new instance of the <see cref="BackupItemStorage"/> class.</summary>
+    /// <param name="storage">The storage.</param>
+    /// <param name="temporary">Where items can still lie from an earlier dialog.</param>
+    internal BackupItemStorage(IStorage storage, IStorage temporary)
+        : this(storage) => this._putAside.AddRange(temporary.Items.Select(x => (x, x.Durability)));
+
+    /// <summary>Gets the items which were already put aside before.</summary>
+    internal IEnumerable<Item> PutAsideBefore => this._putAside.Select(x => x.Item);
 
     /// <summary>Brings back the items and the money, while nobody else can change the storage.</summary>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
@@ -40,5 +47,25 @@ public sealed class BackupItemStorage
     /// <param name="offer">Money which is added to the current one; <c>null</c> if the money from before comes back.</param>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
     /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
-    internal ValueTask<bool> RestoreAsync(int? offer) => new(this._storage.Restore(this._items, offer ?? this._money, offer is not null));
+    /// <remarks><see cref="PutAsideBefore"/> get their amount back too, but they are in no storage afterwards.</remarks>
+    internal ValueTask<bool> RestoreAsync(int? offer)
+    {
+        foreach (var (item, durability) in this._putAside)
+        {
+            item.Durability = durability;
+        }
+
+        return new(this._storage.Restore(this._places, offer ?? this._money, offer is not null));
+    }
+
+    /// <summary>Remembers the current durability of an item, because it was paid for.</summary>
+    /// <param name="item">The item.</param>
+    internal void Keep(Item item)
+    {
+        var index = this._places.FindIndex(x => x.Item == item);
+        if (index >= 0)
+        {
+            this._places[index] = this._places[index] with { Durability = item.Durability };
+        }
+    }
 }

@@ -21,8 +21,8 @@ public class TalkNpcAction
     /// <param name="npc">The NPC.</param>
     /// <returns>The task.</returns>
     /// <remarks>
-    /// Unconfirmed: the NPC has to be in view, and nothing is shown if the player is too far away or busy. Outlaws are refused by
-    /// everybody who sells, stores or works on items.
+    /// Outlaws are refused by everybody who sells, stores or works on items. Unconfirmed: the NPC has to be in view, and nothing is
+    /// shown if the player is too far away or busy.
     /// </remarks>
     public ValueTask TalkToNpcAsync(Player player, NonPlayerCharacter npc) => player.RunPersistenceExclusiveAsync(async () =>
     {
@@ -98,9 +98,9 @@ public class TalkNpcAction
                 player.Show<IShowGuildMasterDialogPlugIn>(x => x.ShowGuildMasterDialogAsync());
                 return true;
             default:
-                if (NpcWindows.IsCrafting(window) && player.Inventory is { } inventory)
+                if (NpcWindows.IsCrafting(window) && !player.TryBackUp(npc))
                 {
-                    player.BackupInventory = new(inventory);
+                    return false;
                 }
 
                 player.Show<IOpenNpcWindowPlugIn>(x => x.OpenNpcWindowAsync(window));

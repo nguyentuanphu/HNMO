@@ -74,6 +74,8 @@ public class Storage : IStorage
     /// <summary>Gets or sets another storage with the same list of items, such as the shop of the bag.</summary>
     internal Storage? OtherPart { get; set; }
 
+    private IEnumerable<Storage> Parts => this.OtherPart is { } other ? [this, other] : [this];
+
     private IEnumerable<byte> OwnSlots => Enumerable.Range(this._grid.Layout.FirstSlot, this._grid.Layout.SlotCount).Select(x => (byte)x);
 
     /// <inheritdoc />
@@ -245,47 +247,45 @@ public class Storage : IStorage
         }
     }
 
-    /// <summary>Replaces all items and the money by what was there before.</summary>
-    /// <param name="items">The items with their slots and their durability.</param>
+    /// <summary>Gets all items with their places, also those of the other part. The caller holds the lock.</summary>
+    /// <returns>The places.</returns>
+    internal List<StoredPlace> GetPlaces()
+        => [.. this.Parts.SelectMany(part => part._grid.FindItems(_ => true).Select(x => new StoredPlace(part, x.Item, x.Item.ItemSlot, x.Item.Durability)))];
+
+    /// <summary>Replaces all items, also those of the other part, and the money by what was there before.</summary>
+    /// <param name="places">The items with their places.</param>
     /// <param name="money">The money.</param>
     /// <param name="isAdded">Whether the money is added to the current one.</param>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
     /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
-    /// <remarks>
-    /// An item which isn't in the list goes away, because after a trade which fails it belongs to somebody else. So while there is
-    /// a backup of the bag, nothing may come into it from another part of the same storage, such as the personal shop.
-    /// </remarks>
-    internal bool Restore(IReadOnlyList<(Item Item, byte Slot, double Durability)> items, int money, bool isAdded = false)
+    /// <remarks>An item which isn't in the list goes away, because after a trade which fails it belongs to somebody else.</remarks>
+    internal bool Restore(IReadOnlyList<StoredPlace> places, int money, bool isAdded = false)
     {
-        List<(Item Item, byte Slot)> removed;
-        var homeless = new List<Item>();
+        List<(Storage Part, Item Item, byte Slot)> removed;
+        var homeless = new List<StoredPlace>();
         lock (this.ItemStorage)
         {
-            removed = this.TakeOut();
+            removed = [.. this.Parts.SelectMany(part => part.TakeOut().Select(x => (part, x.Item, x.Slot)))];
             this.ItemStorage.Money = isAdded ? new TradeOffer(this.ItemStorage.Money, money).TakeBack().Money : money;
-            foreach (var (item, slot, durability) in items)
+            foreach (var place in places)
             {
-                // It can be in another part of the same list now.
-                if (this.ItemStorage.Items.Remove(item))
-                {
-                    this.OtherPart?._grid.Remove(item.ItemSlot);
-                }
-
-                this.ItemStorage.Items.Add(item);
-                item.Durability = durability;
-                item.ItemSlot = slot;
+                // It can still be in the list without being in one of the parts.
+                this.ItemStorage.Items.Remove(place.Item);
+                this.ItemStorage.Items.Add(place.Item);
+                place.Item.Durability = place.Durability;
+                place.Item.ItemSlot = place.Slot;
 
                 // Like when it's loaded, it isn't asked whether the item could be put there now.
-                if (!this.TryPlace(slot, item))
+                if (!place.Part.TryPlace(place.Slot, place.Item))
                 {
-                    homeless.Add(item);
+                    homeless.Add(place);
                 }
             }
 
-            foreach (var item in homeless)
+            foreach (var (part, item, _, _) in homeless)
             {
                 // Without a place it stays stored, so that it isn't lost.
-                if (this.CheckInvSpace(item) is { } slot && this.TryPlace(slot, item))
+                if (part.CheckInvSpace(item) is { } slot && part.TryPlace(slot, item))
                 {
                     item.ItemSlot = slot;
                 }
@@ -293,13 +293,10 @@ public class Storage : IStorage
         }
 
         var errors = new List<Exception>();
-        removed.ForEach(x => this.TellOfRestore(x.Item, x.Slot, false, errors));
-        foreach (var (item, slot, _) in items)
+        removed.ForEach(x => x.Part.TellOfRestore(x.Item, x.Slot, false, errors));
+        foreach (var place in places.Except(homeless))
         {
-            if (!homeless.Contains(item))
-            {
-                this.TellOfRestore(item, slot, true, errors);
-            }
+            place.Part.TellOfRestore(place.Item, place.Slot, true, errors);
         }
 
         return errors.Count == 0 ? homeless.Count == 0 : throw new AggregateException(errors);
@@ -340,6 +337,42 @@ public class Storage : IStorage
         return true;
     }
 
+    /// <summary>Gets all items, also those of the extensions.</summary>
+    /// <returns>The items.</returns>
+    internal IReadOnlyList<Item> GetAllItems()
+    {
+        lock (this.ItemStorage)
+        {
+            return [.. this._grid.FindItems(_ => true).Select(x => x.Item)];
+        }
+    }
+
+    /// <summary>Checks whether there's space for several items of the same kind.</summary>
+    /// <param name="item">One of them.</param>
+    /// <param name="count">The number of items.</param>
+    /// <returns><c>true</c> if all of them fit.</returns>
+    internal bool HasSpaceFor(Item item, int count)
+    {
+        lock (this.ItemStorage)
+        {
+            var places = new List<byte>();
+            while (places.Count < count && this.CheckInvSpace(item) is { } slot && this.TryPlace(slot, item))
+            {
+                places.Add(slot);
+            }
+
+            places.ForEach(x => this._grid.Remove(x));
+            return places.Count == count;
+        }
+    }
+
+    /// <summary>Finds the first stack on which all pieces of an item from outside fit.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="isPossible">Whether a stack is the right one.</param>
+    /// <returns>The stack; <c>null</c> if there is none.</returns>
+    internal Item? FindStack(Item item, Func<Item, bool> isPossible)
+        => this.GetAllItems().Where(x => item.CanCompletelyStackOn(x) && isPossible(x)).MinBy(x => x.ItemSlot);
+
     /// <summary>Puts all pieces of an item from outside on the first stack on which they fit.</summary>
     /// <param name="item">The item.</param>
     /// <param name="isPossible">Whether a stack is the right one.</param>
@@ -348,7 +381,7 @@ public class Storage : IStorage
     {
         lock (this.ItemStorage)
         {
-            var stack = this._grid.FindItems(x => item.CanCompletelyStackOn(x.Item) && isPossible(x.Item)).Select(x => x.Item).MinBy(x => x.ItemSlot);
+            var stack = this.FindStack(item, isPossible);
             if (stack is not null)
             {
                 stack.Durability += item.Durability;

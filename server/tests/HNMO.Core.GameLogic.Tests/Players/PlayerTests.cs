@@ -385,7 +385,7 @@ internal class PlayerTests
         Assert.That((player.Vault, player.OpenVault()), Is.EqualTo(((IStorage?)null, (IStorage?)null)));
     }
 
-    /// <summary>Who leaves during a trade or a craft gets back what was in the bag before, before it's saved.</summary>
+    /// <summary>Who leaves during a trade or a craft gets back what was in the bag before, before it's saved. Paid money stays paid.</summary>
     [Test]
     public async Task RestoresTheBackupAsync()
     {
@@ -399,7 +399,7 @@ internal class PlayerTests
         await player.TemporaryStorage!.AddItemAsync(3, item).ConfigureAwait(false);
         player.TryRemoveMoney(200);
         await player.RemoveFromGameAsync().ConfigureAwait(false);
-        Assert.That((character.Inventory.Items.Single(), item.ItemSlot, character.Inventory.Money, player.BackupInventory), Is.EqualTo((item, (byte)20, 500, (BackupItemStorage?)null)));
+        Assert.That((character.Inventory.Items.Single(), item.ItemSlot, character.Inventory.Money, player.BackupInventory), Is.EqualTo((item, (byte)20, 300, (BackupItemStorage?)null)));
     }
 
     /// <summary>Put-aside items without a backup go back to the bag. If it's full, they stay stored anyway.</summary>

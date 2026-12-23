@@ -290,6 +290,30 @@ internal class MoveItemTests : ActionTestBase
         this.AssertLog("moved to Inventory 12");
     }
 
+    /// <summary>Without its extension the vault has 15 rows, over whose border nothing goes (VAULT-EXTENDED-001, VAULT-HEIGHT-GUARD-001).</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="size">The width and the height of the item.</param>
+    /// <param name="isExtended">Whether the vault is extended.</param>
+    /// <param name="isMoved">Whether it's possible.</param>
+    [TestCase(119, 1, false, true)]
+    [TestCase(120, 1, false, false)]
+    [TestCase(112, 2, false, false)]
+    [TestCase(104, 2, false, true)]
+    [TestCase(120, 1, true, true)]
+    [TestCase(239, 1, true, true)]
+    [TestCase(240, 1, true, false)]
+    public async Task BorderOfTheVaultAsync(byte slot, byte size, bool isExtended, bool isMoved)
+    {
+        this.Player.Account!.IsVaultExtended = isExtended;
+        var kind = this.Storable();
+        (kind.Width, kind.Height) = (size, size);
+        await this.AddAsync(Bag, kind).ConfigureAwait(false);
+        await this.TalkAsync(NpcWindow.VaultStorage).ConfigureAwait(false);
+        await this.MoveAsync(Bag, slot, to: Storages.Vault).ConfigureAwait(false);
+        this.AssertLog(isMoved ? $"moved to Vault {slot}" : "not moved");
+        Assert.That(this.Player.Vault!.Items, Has.Count.EqualTo(isMoved ? 1 : 0));
+    }
+
     /// <summary>Some items can't be stored, or not now.</summary>
     /// <param name="reason">Why not.</param>
     [TestCase("kind")]

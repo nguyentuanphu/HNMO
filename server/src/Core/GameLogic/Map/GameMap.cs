@@ -113,6 +113,28 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         return true;
     }
 
+    /// <summary>Puts something on the ground.</summary>
+    /// <param name="drop">What it is.</param>
+    /// <returns><c>false</c> if there are too many drops already. Then it doesn't lie there.</returns>
+    internal async ValueTask<bool> TryAddDropAsync(MapDrop drop)
+    {
+        Func<ValueTask> show;
+        try
+        {
+#pragma warning disable VSTHRD103 // The other method would also show it within this block.
+            show = this.Add(drop);
+#pragma warning restore VSTHRD103
+        }
+        catch (InvalidOperationException ex)
+        {
+            this.Logger.LogWarning(ex, "Nothing more can be dropped on the map {Map}.", this.Definition.Number);
+            return false;
+        }
+
+        await show().ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>Adds an object at its position, but doesn't show it yet.</summary>
     /// <param name="obj">The object.</param>
     /// <returns>Shows it and tells the plug-ins. Call it once, and without holding a lock.</returns>

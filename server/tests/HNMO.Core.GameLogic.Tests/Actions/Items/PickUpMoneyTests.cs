@@ -157,6 +157,32 @@ internal class PickUpMoneyTests : ActionTestBase
         Assert.That(this.World.FirstMap.GetDrop(drop.Id), Is.Null);
     }
 
+    /// <summary>While others work with the stored data of a member, it gets its part after them.</summary>
+    /// <param name="isPossible">Whether the member can take it.</param>
+    /// <param name="isClamped">Whether the member could also take a part of it.</param>
+    [Test]
+    public async Task BusyMemberAsync([Values] bool isPossible, [Values] bool isClamped)
+    {
+        this.JoinAll();
+        this.World.Configuration.ClampMoneyOnPickup = isClamped;
+        var (picker, member) = (this._all[1].Player, this._all[0].Player);
+        picker.Inventory!.ItemStorage.Money = 1000;
+        var before = member.Inventory!.ItemStorage.Money = isPossible ? 900 : 1000;
+        var drop = await this.DropAsync(200, new(100, 100), null, this.Gained(1, 1)).ConfigureAwait(false);
+        await member.RunPersistenceExclusiveAsync(async () =>
+        {
+            Task picking;
+            using (System.Threading.ExecutionContext.SuppressFlow())
+            {
+                picking = Task.Run(() => this.PickUpAsync(picker, drop));
+            }
+
+            await picking.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            Assert.That(member.Money, Is.EqualTo(before));
+        }).ConfigureAwait(false);
+        Assert.That((member.Money, this.World.FirstMap.GetDrop(drop.Id) is null), Is.EqualTo((1000, isPossible)));
+    }
+
     /// <summary>Who can't have a part gives it to the others, by the parts which they have already.</summary>
     /// <remarks>
     /// 101 by 3, 5 and 2 is 30, 51 and 20. Then 20 by 30 and 51 is 7 and 13. By the experience it would be 8 and 12.

@@ -667,7 +667,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         await this.PutBackItemsAsync(loaded).ConfigureAwait(false);
         await this.SaveProgressAsync().ConfigureAwait(false);
         this.TradingMoney = 0;
-        this.BackupInventory = new(loaded.Inventory);
+        this.BackupInventory = new(loaded.Inventory, loaded.Temporary);
         return true;
     });
 
@@ -712,8 +712,19 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns><c>false</c> if the player couldn't take anything of it.</returns>
     internal bool TryReceiveMoney(uint part)
     {
-        var amount = this.Attributes is { } attributes ? Math.Min((long)(part * (double)attributes[Stats.MoneyAmountRate]), int.MaxValue) : 0;
+        var amount = this.GetMoneyOfDrop(part);
         return amount > 0 && this.TryChangeMoney(amount, this.MaximumMoney, this.GameContext.Configuration.ClampMoneyOnPickup);
+    }
+
+    /// <summary>Gives a part of the money which somebody else of the party has picked up.</summary>
+    /// <param name="part">The part.</param>
+    /// <returns><c>false</c> if the player can't take anything of it.</returns>
+    /// <remarks>While others work with the stored data of this player, it gets the money after them. Then the answer is a forecast.</remarks>
+    internal bool TryReceivePartyMoney(uint part)
+    {
+        var isReceived = false;
+        var made = this._persistence.PostAsync(() => isReceived = this.TryReceiveMoney(part));
+        return made.IsCompleted ? isReceived : this.CanReceiveMoney(this.GetMoneyOfDrop(part));
     }
 
     /// <summary>Saves the progress, and tells more about the result.</summary>
@@ -1239,8 +1250,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Takes care that no item which was put aside gets lost.</summary>
     /// <remarks>
-    /// Items can be left from an earlier dialog, which the backup doesn't know. Whoever uses up items has to make a new backup, or
-    /// they come back here. Unconfirmed: items without a backup go to any free place, and stay stored without a place if there is none.
+    /// Whoever uses up items has to make a new backup, or they come back here. Unconfirmed: items which were already left from an earlier
+    /// dialog go to any free place, and stay stored without a place if there is none; money which was paid to an NPC stays paid.
     /// </remarks>
     private async ValueTask PutBackItemsAsync(Loaded loaded)
     {
@@ -1249,14 +1260,15 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         loaded.Temporary.Clear();
         if (this.BackupInventory is { } backup)
         {
-            // In a trade the money can have changed besides the offer, for example by a killed monster.
-            int? offer = this.TradeSession is null ? null : this.TradingMoney;
+            // The money can have changed besides the offer, for example by a killed monster or what the party has picked up.
+            var offer = this.TradingMoney;
             this.BackupInventory = null;
             this.TradingMoney = 0;
             await this.RunLoggedAsync(async () => await backup.RestoreAsync(offer).ConfigureAwait(false)).ConfigureAwait(false);
+            items.AddRange(backup.PutAsideBefore);
         }
 
-        foreach (var item in items)
+        foreach (var item in items.Distinct())
         {
             lock (loaded.Inventory.ItemStorage)
             {
@@ -1364,6 +1376,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             }
         }
     }
+
+    private long GetMoneyOfDrop(uint part)
+        => this.Attributes is { } attributes ? Math.Min((long)(part * (double)attributes[Stats.MoneyAmountRate]), int.MaxValue) : 0;
+
+    private bool CanReceiveMoney(long amount)
+        => amount > 0 && (this.GameContext.Configuration.ClampMoneyOnPickup ? this.Money < this.MaximumMoney : this.Money + amount <= this.MaximumMoney);
 
     private bool TryChangeMoney(long change, int limit, bool isCut = false)
     {

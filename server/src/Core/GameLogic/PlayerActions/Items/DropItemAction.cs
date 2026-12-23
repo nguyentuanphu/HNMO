@@ -73,13 +73,8 @@ public class DropItemAction
     {
         var copy = new TemporaryItem();
         copy.AssignValues(item);
-        if (!await player.TryUseUpAsync(item).ConfigureAwait(false))
-        {
-            return false;
-        }
-
         var context = player.GameContext;
-        await map.AddAsync(new DroppedItem(copy, target, map, context.Configuration.ItemDropDuration, null, context.Clock)).ConfigureAwait(false);
-        return true;
+        var drop = new DroppedItem(copy, target, map, context.Configuration.ItemDropDuration, null, context.Clock);
+        return await player.TryGiveAwayAsync(item, null, () => map.TryAddDropAsync(drop)).ConfigureAwait(false);
     }
 }

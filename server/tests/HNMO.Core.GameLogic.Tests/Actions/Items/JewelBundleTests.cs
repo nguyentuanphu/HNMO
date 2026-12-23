@@ -166,9 +166,10 @@ internal class JewelBundleTests : ActionTestBase
             this.Restrictions.Bound.Add(this.Player.Inventory!.GetItem(75)!);
         }
 
-        var (money, count) = (this.Player.Money, this.Player.Inventory!.Items.Count);
+        var (inventory, money) = (this.Player.Inventory!, this.Player.Money);
+        var count = inventory.Items.Count;
         await this.UnstackAsync((byte)(reason == "other item" ? Bag : reason == "empty" ? 74 : 75), (byte)(reason == "kind" ? 2 : 1)).ConfigureAwait(false);
-        Assert.That((this.Player.Money, this.Player.Inventory.Items.Count), Is.EqualTo((money, count)));
+        Assert.That((inventory.ItemStorage.Money, inventory.Items.Count), Is.EqualTo((money, count)));
         Assert.That(this.Views.TakeLog(), Is.EqualTo(reason switch
         {
             "money" => new[] { $"BlueNormal: {PlayerMessage.NotEnoughMoney}" },
@@ -178,6 +179,32 @@ internal class JewelBundleTests : ActionTestBase
             _ => [],
         }));
         this.AssertWarned(reason is "kind" or "npc");
+        Assert.That(this.Player.PlayerState.CurrentState == PlayerState.NpcDialogOpened, Is.EqualTo(reason != "npc"), "A usual client can't do it at another NPC.");
+    }
+
+    /// <summary>Without any dialog, whoever opens a bundle is disconnected, but not whoever makes one.</summary>
+    [Test]
+    public async Task WithoutADialogAsync()
+    {
+        await this.StackAsync(10).ConfigureAwait(false);
+        Assert.That(this.Player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        await this.UnstackAsync().ConfigureAwait(false);
+        Assert.That(() => this.Player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Disconnected).Or.EqualTo(PlayerState.Finished).After(2000, 5));
+        this.World.Logger.Errors.Clear();
+    }
+
+    /// <summary>Jewels which need more than one place have to fit too.</summary>
+    /// <param name="isPossible">Whether there's enough space.</param>
+    [Test]
+    public async Task BigJewelsAsync([Values] bool isPossible)
+    {
+        this._single.Width = 2;
+        await this.FillAsync(isPossible ? 24 : 44).ConfigureAwait(false);
+        await this.AddBundleAsync(0).ConfigureAwait(false);
+        this.Money = 1_000_000;
+        await this.TalkAsync(NpcWindow.Lahap).ConfigureAwait(false);
+        await this.UnstackAsync().ConfigureAwait(false);
+        Assert.That((this.CountJewels(), this.Player.Money), Is.EqualTo(isPossible ? (10, 0) : (0, 1_000_000)));
     }
 
     /// <summary>What a usual client never asks for is written into the log.</summary>

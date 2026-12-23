@@ -101,14 +101,18 @@ internal class PickUpItemTests : ActionTestBase
     /// <param name="level">The level which the quest needs.</param>
     /// <param name="own">How many the player has.</param>
     /// <param name="isExpected">Whether the player gets it.</param>
+    /// <param name="slot">Where the first one is.</param>
     [TestCase(true, null, 0, true)]
     [TestCase(true, null, 1, true)]
+    [TestCase(true, null, 1, true, 76)]
+    [TestCase(true, null, 2, false, 76)]
     [TestCase(true, null, 2, false)]
     [TestCase(true, 1, 0, true)]
     [TestCase(true, 2, 0, false)]
     [TestCase(false, null, 0, false)]
-    public async Task QuestAsync(bool isActive, int? level, int own, bool isExpected)
+    public async Task QuestAsync(bool isActive, int? level, int own, bool isExpected, byte slot = Bag)
     {
+        await this.ExtendInventoryAsync().ConfigureAwait(false);
         var kind = this.Kind();
         (kind.IsQuestItem, kind.Durability) = (true, 1);
         var quest = new Model.QuestDefinition { Id = Guid.NewGuid() };
@@ -122,11 +126,11 @@ internal class PickUpItemTests : ActionTestBase
         this.Player.SelectedCharacter!.QuestStates.Add(new Model.CharacterQuestState { Id = Guid.NewGuid(), ActiveQuest = isActive ? quest : null, LastFinishedQuest = quest });
         for (var i = 0; i < own; i++)
         {
-            (await this.AddAsync((byte)(Bag + i), kind).ConfigureAwait(false)).Level = 1;
+            (await this.AddAsync((byte)(slot + i), kind).ConfigureAwait(false)).Level = 1;
         }
 
         var drop = await this.DropAsync(kind, 1, x => x.Level = 1).ConfigureAwait(false);
-        await this.PickUpAsync(drop, isExpected ? [$"new {Bag + own} x1"] : [$"BlueNormal: {PlayerMessage.QuestItemNotNeeded}", Failure]).ConfigureAwait(false);
+        await this.PickUpAsync(drop, isExpected ? [$"new {(slot == Bag ? Bag + own : Bag)} x1"] : [$"BlueNormal: {PlayerMessage.QuestItemNotNeeded}", Failure]).ConfigureAwait(false);
     }
 
     /// <summary>An item goes on the first stack of its kind on which all of it fits.</summary>
@@ -143,6 +147,26 @@ internal class PickUpItemTests : ActionTestBase
         await this.PickUpAsync(await this.DropAsync(kind, 3).ConfigureAwait(false), "pick up failed ItemStacked", "durability 10").ConfigureAwait(false);
         Assert.That(this.Player.Inventory!.Items.Select(x => x.Durability), Is.EqualTo(new[] { 8, 10, 1 }));
         Assert.That(plugIn.Target, Is.EqualTo(stack));
+    }
+
+    /// <summary>A stack in another part of the bag is found too, even if everything else is full.</summary>
+    [Test]
+    public async Task StackInTheExtensionAsync()
+    {
+        await this.ExtendInventoryAsync().ConfigureAwait(false);
+        var (kind, big) = (this.Kind(), this.Kind());
+        (kind.Durability, big.Width, big.Height) = (10, 8, 8);
+        await this.AddAsync(Bag, big).ConfigureAwait(false);
+        var stack = await this.AddAsync(76, kind, 5).ConfigureAwait(false);
+        var other = this.Kind();
+        for (byte slot = 77; slot < 108; slot++)
+        {
+            await this.AddAsync(slot, other).ConfigureAwait(false);
+        }
+
+        await this.PickUpAsync(await this.DropAsync(kind, 2).ConfigureAwait(false), "pick up failed ItemStacked", "durability 7").ConfigureAwait(false);
+        await this.PickUpAsync(await this.DropAsync(kind, 4).ConfigureAwait(false), $"BlueNormal: {PlayerMessage.InventoryFull}", Failure).ConfigureAwait(false);
+        Assert.That(stack.Durability, Is.EqualTo(7));
     }
 
     /// <summary>Items with options, of another level or bound differently aren't put on a stack.</summary>

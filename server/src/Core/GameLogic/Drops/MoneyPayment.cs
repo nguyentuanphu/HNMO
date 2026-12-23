@@ -26,7 +26,7 @@ internal static class MoneyPayment
         var isPaid = false;
         foreach (var ((player, amount), addition) in eligible.Zip(more))
         {
-            isPaid |= player.TryReceiveMoney(amount + addition);
+            isPaid |= player == picker ? player.TryReceiveMoney(amount + addition) : player.TryReceivePartyMoney(amount + addition);
         }
 
         return isPaid;

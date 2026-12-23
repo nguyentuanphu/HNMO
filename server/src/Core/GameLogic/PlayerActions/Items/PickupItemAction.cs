@@ -91,12 +91,13 @@ public class PickupItemAction
             return string.Format(PlayerMessage.Culture, PlayerMessage.PickupLimitReached, definition.StorageLimitPerCharacter);
         }
 
+        // Unconfirmed: the text.
         if (definition.IsQuestItem && !IsNeededForQuest(player, item, inventory))
         {
             return PlayerMessage.QuestItemNotNeeded;
         }
 
-        return FindStack(player, item) is null && inventory.CheckInvSpace(item) is null ? PlayerMessage.InventoryFull : null;
+        return inventory.FindStack(item, x => HasSameUse(player, item, x)) is null && inventory.CheckInvSpace(item) is null ? PlayerMessage.InventoryFull : null;
     }
 
     private static bool IsNeededForQuest(Player player, Item item, Storage inventory)
@@ -104,7 +105,7 @@ public class PickupItemAction
         var matcher = player.GameContext.QuestItemMatcher;
         return (player.SelectedCharacter?.QuestStates ?? [])
             .SelectMany(x => x.ActiveQuest?.RequiredItems ?? [])
-            .Any(x => matcher.IsMatch(x, item) && inventory.Items.Count(own => matcher.IsMatch(x, own)) < x.MinimumNumber);
+            .Any(x => matcher.IsMatch(x, item) && inventory.GetAllItems().Count(own => matcher.IsMatch(x, own)) < x.MinimumNumber);
     }
 
     private static bool HasSameUse(Player player, Item item, Item stack)
@@ -112,9 +113,6 @@ public class PickupItemAction
         var restrictions = player.GameContext.Restrictions;
         return item.ItemOptions.Count + stack.ItemOptions.Count == 0 && restrictions.IsBound(item) == restrictions.IsBound(stack);
     }
-
-    private static Item? FindStack(Player player, Item item)
-        => player.Inventory?.Items.FirstOrDefault(x => item.CanCompletelyStackOn(x) && HasSameUse(player, item, x));
 
     /// <summary>Puts the item on a stack, or makes a stored item in the first free place.</summary>
     private static async ValueTask<bool> TryGiveAsync(Player player, Item item)

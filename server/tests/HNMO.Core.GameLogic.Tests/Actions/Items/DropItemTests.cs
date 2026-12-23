@@ -147,6 +147,22 @@ internal class DropItemTests : ActionTestBase
         this.World.Logger.Errors.Clear();
     }
 
+    /// <summary>If nothing more can lie on the ground, the item is in the bag again.</summary>
+    /// <param name="amount">The amount.</param>
+    /// <param name="isBox">Whether it's a box, of which one is opened.</param>
+    [Test]
+    public async Task FullGroundAsync([Values(1, 3)] int amount, [Values] bool isBox)
+    {
+        var kind = isBox ? this.Box(true).Kind : this.Kind();
+        kind.Durability = 5;
+        await this.AddAsync(Bag, kind, amount).ConfigureAwait(false);
+        await this.FillGroundAsync().ConfigureAwait(false);
+        await this.DropAsync(Bag, $"dropped {Bag} False").ConfigureAwait(false);
+        Assert.That((this.Drops().Count, this.Player.Inventory!.Items.Single().Durability, this.Player.Inventory.GetItem(Bag)?.Definition), Is.EqualTo((512, (double)amount, (ItemDefinition?)kind)));
+        Assert.That(this.World.Logger.Errors, Has.Count.EqualTo(1));
+        this.World.Logger.Errors.Clear();
+    }
+
     /// <summary>The item is deleted and saved before it lies on the ground.</summary>
     [Test]
     public async Task SavedFirstAsync()

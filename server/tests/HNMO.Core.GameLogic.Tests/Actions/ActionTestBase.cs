@@ -96,6 +96,26 @@ internal abstract class ActionTestBase
         return provider;
     }
 
+    /// <summary>Puts a player with one more part of the bag in the place of the first one.</summary>
+    /// <returns>The task.</returns>
+    protected async Task ExtendInventoryAsync()
+    {
+        await this.Player.DisposeAsync().ConfigureAwait(false);
+        var character = this.World.Character();
+        character.InventoryExtensions = 1;
+        (this.Player, this.Views) = await this.World.EnterAsync(character).ConfigureAwait(false);
+    }
+
+    /// <summary>Uses up all numbers for things on the ground.</summary>
+    /// <returns>The task.</returns>
+    protected async Task FillGroundAsync()
+    {
+        for (var i = 0; i < 512; i++)
+        {
+            await this.World.FirstMap.AddAsync(new DroppedMoney(1, new(200, 200), this.World.FirstMap, TimeSpan.FromHours(1), null, this.World.Clock)).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Makes a kind of item which the class of the player can wear.</summary>
     /// <param name="slots">The slots where it can be worn; none for an item which can't be worn.</param>
     /// <returns>The kind of item.</returns>
