@@ -17,7 +17,7 @@
 
     <EditForm Model="@Model" OnValidSubmit="OnValidSubmit" class="auto-form">
         <DataAnnotationsValidator />
-        <AutoFields HideCollections="@this.HideCollections" SearchTerm="@this._currentSearchTerm" />
+        <AutoFields HideCollections="@this.HideCollections" HiddenProperties="@this.HiddenProperties" SearchTerm="@this._currentSearchTerm" />
         <ValidationSummary />
         <div class="form-actions">
             @if (this.OnValidSubmit.HasDelegate)

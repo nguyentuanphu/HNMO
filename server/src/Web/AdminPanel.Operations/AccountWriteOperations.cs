@@ -213,6 +213,75 @@ public sealed class AccountWriteOperations(
             },
             cancellationToken);
 
+    /// <summary>
+    /// Changes the other values of an offline account which belong to all seasons, in the shared database. The panels of
+    /// Season 9, Arena and Classic use it, because each sign-in copies the shared values over the season's own ones.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="details">The new values.</param>
+    /// <param name="reason">The audit reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The safe result.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    [NotExposedToAgents("Account editor of the Season 9, Arena and Classic panels only.")]
+    public ValueTask<JsonObject> SetSharedDetailsAsync(string loginName, SharedAccountDetails details, string reason, CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "accounts_set_shared_details",
+            new { loginName, details.EMail, details.LanguageIsoCode, details.ChatBanUntil, newSecurityCode = !string.IsNullOrEmpty(details.SecurityCode), reason },
+            async _ =>
+            {
+                ValidateReason(reason);
+                var email = details.EMail?.Trim() ?? string.Empty;
+                if (email.Length > 0 && !new EmailAddressAttribute().IsValid(email))
+                {
+                    throw new AdminOperationException("Use a valid email address.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                var language = details.LanguageIsoCode?.Trim() ?? string.Empty;
+                if (language.Length is < 2 or > 3 || !language.All(char.IsAsciiLetter))
+                {
+                    throw new AdminOperationException("Use a language code of 2 or 3 letters, e.g. en or vi.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (!string.IsNullOrEmpty(details.SecurityCode) && details.SecurityCode.Length is < 3 or > 10)
+                {
+                    throw new AdminOperationException("The security code must contain 3-10 characters.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
+                var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
+                    ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                {
+                    throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                Apply(account);
+                if (context.HasChanges)
+                {
+                    await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                }
+
+                await SharedPersistenceResolver.SyncMirrorIfPresentAsync(persistence, shared, config, account.LoginName, Apply, cancellationToken).ConfigureAwait(false);
+                return AdminReadResult.From(new { loginName = account.LoginName, status = "saved" });
+
+                void Apply(Account target)
+                {
+                    target.EMail = email;
+                    target.LanguageIsoCode = language;
+                    target.ChatBanUntil = details.ChatBanUntil is { } until ? DateTime.SpecifyKind(until, DateTimeKind.Utc) : null;
+                    if (!string.IsNullOrEmpty(details.SecurityCode))
+                    {
+                        target.SecurityCode = details.SecurityCode;
+                    }
+                }
+            },
+            cancellationToken);
+
     /// <summary>Loads soft-deleted account records and the retention window (days).</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The retention days and soft-deleted records.</returns>
