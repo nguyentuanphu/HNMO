@@ -14,4 +14,7 @@ public readonly record struct HitResult(HitInfo Hit, bool CausesHitShock = false
 {
     /// <summary>Gets a value indicating whether a player has used a skill.</summary>
     public bool IsFromSkill { get; init; }
+
+    /// <summary>Gets the damage as the views show it.</summary>
+    internal HitInfo ShownHit => this.Hit with { CausesHitShock = this.CausesHitShock };
 }

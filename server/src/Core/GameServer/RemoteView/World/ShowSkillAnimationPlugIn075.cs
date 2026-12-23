@@ -6,6 +6,7 @@ namespace HNMO.GameServer.RemoteView.World;
 
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
 using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>
@@ -16,6 +17,14 @@ using HNMO.Network.Packets.ServerToClient;
 [Guid("8DED7CDF-AB3E-4CCB-A817-604560120320")]
 public class ShowSkillAnimationPlugIn075(RemotePlayer player) : ShowSkillAnimationPlugInBase(player)
 {
+    /// <inheritdoc />
+    /// <remarks>These clients don't know it.</remarks>
+    public override ValueTask ShowComboAnimationAsync(IAttacker attacker, IAttackable? target) => default;
+
+    /// <inheritdoc />
+    /// <remarks>These clients don't know it.</remarks>
+    public override ValueTask ShowNovaStartAsync(IAttacker attacker) => default;
+
     /// <inheritdoc />
     protected override ValueTask SendAsync(ushort skill, ushort attacker, ushort target, bool effectApplied)
         => this.Player.Connection.SendSkillAnimation075Async((byte)skill, attacker, target, effectApplied);

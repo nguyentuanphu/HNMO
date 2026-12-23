@@ -5,9 +5,11 @@
 namespace HNMO.GameServer.Tests.RemoteView;
 
 using System.Reflection;
+using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Views.Pet;
@@ -75,8 +77,41 @@ internal class FightViewTests : ViewTestBase
     public async Task ExtendedHitAsync()
     {
         this.Player.ClientVersion = Extended;
-        var packet = await this.ShowOneAsync<IShowHitPlugIn>(x => x.ShowHitAsync(Target(0x0102), new(0x01020304, 0x05060708, DamageAttributes.Excellent | DamageAttributes.Double))).ConfigureAwait(false);
-        Assert.That(packet, Is.EqualTo(Hex("C1 10 11 42 02 01 00 00 04 03 02 01 08 07 06 05")));
+        var packet = await this.ShowOneAsync<IShowHitPlugIn>(x => x.ShowHitAsync(Target(0x0102, 50, 200, 30, 40), new(0x01020304, 0x05060708, DamageAttributes.Excellent | DamageAttributes.Double) { CausesHitShock = true })).ConfigureAwait(false);
+        Assert.That(packet, Is.EqualTo(Hex("C1 10 11 42 02 81 3F BC 04 03 02 01 08 07 06 05")));
+    }
+
+    /// <summary>The extended client learns how much of the health and the shield is left.</summary>
+    /// <param name="current">What is left.</param>
+    /// <param name="maximum">The highest value.</param>
+    /// <param name="expected">The byte in the packet.</param>
+    [TestCase(100, 100, 250)]
+    [TestCase(1, 500, 1)]
+    [TestCase(0.9f, 500, 0)]
+    [TestCase(3, 500, 2)]
+    [TestCase(0, 100, 0)]
+    [TestCase(-1, 100, 0)]
+    [TestCase(0, 0, 255)]
+    [TestCase(5, 0, 255)]
+    [TestCase(5, float.NaN, 255)]
+    [TestCase(float.NaN, 100, 0)]
+    [TestCase(200, 100, 250)]
+    public async Task StatusAsync(float current, float maximum, int expected)
+    {
+        this.Player.ClientVersion = Extended;
+        var health = await this.ShowOneAsync<IShowHitPlugIn>(x => x.ShowHitAsync(Target(1, current, maximum, 40, 100), new(1, 0, default))).ConfigureAwait(false);
+        Assert.That((health[6], health[7]), Is.EqualTo(((byte)expected, (byte)100)));
+        var shield = await this.ShowOneAsync<IShowHitPlugIn>(x => x.ShowHitAsync(Target(1, 40, 100, current, maximum), new(1, 0, default))).ConfigureAwait(false);
+        Assert.That((shield[6], shield[7]), Is.EqualTo(((byte)100, (byte)expected)));
+    }
+
+    /// <summary>A hit shock is a mark in the number of the target, in each packet of the hit.</summary>
+    [Test]
+    public async Task HitShockAsync()
+    {
+        var packets = await this.ShowAsync<IShowHitPlugIn>(x => x.ShowHitAsync(Target(0x0102), new(65536, 0, default) { CausesHitShock = true })).ConfigureAwait(false);
+        Assert.That(packets.Select(x => x[3]), Is.EqualTo((byte[])[0x81, 0x81]));
+        Assert.That(packets[0][4], Is.EqualTo(2));
     }
 
     /// <summary>The kind of the damage follows from the attributes of the hit.</summary>
@@ -89,9 +124,16 @@ internal class FightViewTests : ViewTestBase
     [TestCase(DamageAttributes.Reflected | DamageAttributes.Poison, 4)]
     [TestCase(DamageAttributes.Poison, 5)]
     [TestCase(DamageAttributes.Double, 0x40)]
-    [TestCase(DamageAttributes.Combo, 0)]
+    [TestCase(DamageAttributes.Triple, 0x80)]
+    [TestCase(DamageAttributes.Combo, 0x80)]
+    [TestCase(DamageAttributes.Combo | DamageAttributes.Triple | DamageAttributes.Double | DamageAttributes.Poison, 0xC5)]
+    [TestCase(DamageAttributes.StreakHit, 0x10)]
+    [TestCase(DamageAttributes.StreakFinalHit | DamageAttributes.Critical, 0x23)]
     public async Task HitKindAsync(DamageAttributes attributes, int expected)
     {
+        this.Player.ClientVersion = Extended;
+        Assert.That((await this.ShowOneAsync<IShowHitPlugIn>(x => x.ShowHitAsync(Target(1, 1, 1, 1, 1), new(1, 0, attributes))).ConfigureAwait(false))[3], Is.EqualTo(expected));
+        this.Player.ClientVersion = SeasonSix;
         var packet = await this.ShowOneAsync<IShowHitPlugIn>(x => x.ShowHitAsync(Target(1), new(1, 0, attributes))).ConfigureAwait(false);
         Assert.That(packet[7], Is.EqualTo(expected));
     }
@@ -113,7 +155,8 @@ internal class FightViewTests : ViewTestBase
             this.Player.ClientVersion = version;
             Assert.That(await this.ShowOneAsync<IShowAnimationPlugIn>(x => x.ShowAnimationAsync(this.Player, 0x78, Target(0x0304), Direction.South)).ConfigureAwait(false), Is.EqualTo(Hex($"C1 09 18 02 00 {(int)Direction.South - 1:X2} 78 03 04")));
             Assert.That(await this.ShowOneAsync<IShowAnimationPlugIn>(x => x.ShowAnimationAsync(this.Player, 1, null, Direction.Undefined)).ConfigureAwait(false), Is.EqualTo(Hex("C1 09 18 02 00 00 01 00 00")));
-            Assert.That(await this.ShowOneAsync<IShowAnimationPlugIn>(x => x.ShowMonsterAttackAnimationAsync(Target(0x0102), this.Player, Direction.West)).ConfigureAwait(false), Is.EqualTo(Hex("C1 09 18 01 02 00 00 02 00")));
+            Assert.That(await this.ShowOneAsync<IShowAnimationPlugIn>(x => x.ShowMonsterAttackAnimationAsync(Target(0x0102), this.Player, Direction.West)).ConfigureAwait(false), Is.EqualTo(Hex($"C1 09 18 01 02 00 {(version is { Season: 0, Episode: < 90 } ? 100 : 120):X2} 02 00")));
+            Assert.That((await this.ShowOneAsync<IShowAnimationPlugIn>(x => x.ShowMonsterAttackAnimationAsync(Target(0x0102), null, Direction.West)).ConfigureAwait(false))[7..], Is.EqualTo(Hex("00 00")));
             Assert.That(this.Player.ViewPlugIns.GetPlugIn<IShowAnimationPlugIn>()!.GetType().Name, Is.EqualTo(version is { Season: 0, Episode: < 90 } ? "ShowAnimationPlugIn075" : "ShowAnimationPlugIn"));
         }
     }
@@ -128,8 +171,18 @@ internal class FightViewTests : ViewTestBase
             this.Player.ClientVersion = version;
             Assert.That(await this.ShowOneAsync<IShowSkillAnimationPlugIn>(x => x.ShowSkillAnimationAsync(this.Player, Target(0x0102), skill, true)).ConfigureAwait(false), Is.EqualTo(Hex(start + "02 00 81 02")));
             Assert.That(await this.ShowOneAsync<IShowSkillAnimationPlugIn>(x => x.ShowSkillAnimationAsync(Attacker(0x0304), this.Player, 0x0123, false)).ConfigureAwait(false), Is.EqualTo(Hex(start + "03 04 02 00")));
-            Assert.That(await this.ShowOneAsync<IShowSkillAnimationPlugIn>(x => x.ShowNovaStartAsync(this.Player)).ConfigureAwait(false), Is.EqualTo(Hex(start.Replace("01 23", "00 3A", StringComparison.Ordinal).Replace("23", "3A", StringComparison.Ordinal) + "02 00 00 00")));
-            Assert.That(await this.ShowAsync<IShowSkillAnimationPlugIn>(x => x.ShowComboAnimationAsync(this.Player, null)).ConfigureAwait(false), Is.Empty);
+            if (version == Oldest)
+            {
+                Assert.That(await this.ShowAsync<IShowSkillAnimationPlugIn>(x => x.ShowNovaStartAsync(this.Player)).ConfigureAwait(false), Is.Empty);
+                Assert.That(await this.ShowAsync<IShowSkillAnimationPlugIn>(x => x.ShowComboAnimationAsync(this.Player, Target(0x0102))).ConfigureAwait(false), Is.Empty);
+                continue;
+            }
+
+            Assert.That(await this.ShowOneAsync<IShowSkillAnimationPlugIn>(x => x.ShowNovaStartAsync(this.Player)).ConfigureAwait(false), Is.EqualTo(Hex(Start("3A") + "02 00 00 00")));
+            Assert.That(await this.ShowOneAsync<IShowSkillAnimationPlugIn>(x => x.ShowComboAnimationAsync(this.Player, Target(0x0102))).ConfigureAwait(false), Is.EqualTo(Hex(Start("3B") + "02 00 01 02")));
+            Assert.That(await this.ShowOneAsync<IShowSkillAnimationPlugIn>(x => x.ShowComboAnimationAsync(Attacker(0x0304), null)).ConfigureAwait(false), Is.EqualTo(Hex(Start("3B") + "03 04 03 04")));
+
+            string Start(string number) => start.Replace("01 23", "00 23", StringComparison.Ordinal).Replace("23", number, StringComparison.Ordinal);
         }
     }
 
@@ -188,6 +241,43 @@ internal class FightViewTests : ViewTestBase
         }
     }
 
+    /// <summary>The own client learns which of its values an effect raises, but only when it begins.</summary>
+    [Test]
+    public async Task EffectOnValuesAsync()
+    {
+        var types = new[] { (Stats.AttackSpeedAny, 1), (Stats.BaseDamageBonus, 2), (Stats.DefenseBase, 3), (Stats.MaximumHealth, 4), (Stats.MaximumMana, 5) };
+        foreach (var version in new[] { SeasonSix, Extended, Classic })
+        {
+            this.Player.ClientVersion = version;
+            foreach (var (attribute, type) in types)
+            {
+                var effect = Effect(0x37, true, Stats.TransformationSkin, attribute, attribute);
+                Assert.That(await this.ShowOneAsync<IActivateMagicEffectPlugIn>(x => x.ActivateMagicEffectAsync(effect, this.Player)).ConfigureAwait(false), Is.EqualTo(Hex($"C1 11 2D 00 01 00 {type:X2} 00 00 00 00 00 2D 01 00 00 37")));
+                Assert.That(await this.ShowOneAsync<IActivateMagicEffectPlugIn>(x => x.ActivateMagicEffectAsync(effect, Target(0x0102))).ConfigureAwait(false), Is.EqualTo(Hex("C1 07 07 01 01 02 37")));
+                Assert.That(await this.ShowOneAsync<IDeactivateMagicEffectPlugIn>(x => x.DeactivateMagicEffectAsync(effect, this.Player)).ConfigureAwait(false), Is.EqualTo(Hex("C1 07 07 00 02 00 37")));
+            }
+
+            var packets = await this.ShowAsync<IActivateMagicEffectPlugIn>(x => x.ActivateMagicEffectAsync(Effect(0x38, false, Stats.MaximumMana, Stats.DefenseBase), this.Player)).ConfigureAwait(false);
+            Assert.That(packets, Is.EqualTo(new[] { Hex("C1 11 2D 00 01 00 05 00 00 00 00 00 00 00 00 00 38"), Hex("C1 11 2D 00 01 00 03 00 00 00 00 00 00 00 00 00 38") }));
+            Assert.That(await this.ShowOneAsync<IActivateMagicEffectPlugIn>(x => x.ActivateMagicEffectAsync(Effect(0x37, true, Stats.TransformationSkin), this.Player)).ConfigureAwait(false), Is.EqualTo(Hex("C1 07 07 01 02 00 37")));
+        }
+    }
+
+    /// <summary>An effect without a positive number is never shown.</summary>
+    /// <param name="number">The number.</param>
+    [TestCase(0)]
+    [TestCase(-1)]
+    public async Task HiddenEffectAsync(short number)
+    {
+        var effect = Effect(number, true, Stats.MaximumHealth);
+        Assert.That(await this.ShowAsync<IActivateMagicEffectPlugIn>(x => x.ActivateMagicEffectAsync(effect, this.Player)).ConfigureAwait(false), Is.Empty);
+        foreach (var version in new[] { SeasonSix, Oldest })
+        {
+            this.Player.ClientVersion = version;
+            Assert.That(await this.ShowAsync<IDeactivateMagicEffectPlugIn>(x => x.DeactivateMagicEffectAsync(effect, this.Player)).ConfigureAwait(false), Is.Empty);
+        }
+    }
+
     /// <summary>What a pet does, and its attacks.</summary>
     [Test]
     public async Task PetAsync()
@@ -198,7 +288,7 @@ internal class FightViewTests : ViewTestBase
             Assert.That(await this.ShowOneAsync<IPetBehaviourChangedViewPlugIn>(x => x.PetBehaviourChangedAsync(raven, behaviour, Target(0x0102))).ConfigureAwait(false), Is.EqualTo(Hex($"C1 07 A7 00 {mode:X2} 01 02")));
         }
 
-        Assert.That(await this.ShowOneAsync<IPetBehaviourChangedViewPlugIn>(x => x.PetBehaviourChangedAsync(horse, PetBehaviour.Idle, null)).ConfigureAwait(false), Is.EqualTo(Hex("C1 07 A7 01 00 00 00")));
+        Assert.That(await this.ShowOneAsync<IPetBehaviourChangedViewPlugIn>(x => x.PetBehaviourChangedAsync(horse, PetBehaviour.Idle, null)).ConfigureAwait(false), Is.EqualTo(Hex("C1 07 A7 01 00 FF FF")));
         Assert.That(await this.ShowOneAsync<IPetAttackViewPlugIn>(x => x.ShowPetAttackAnimationAsync(this.Player, raven, Target(0x0102), PetAttackType.SingleTarget)).ConfigureAwait(false), Is.EqualTo(Hex("C1 09 A8 00 00 02 00 01 02")));
         Assert.That(await this.ShowOneAsync<IPetAttackViewPlugIn>(x => x.ShowPetAttackAnimationAsync(Target(0x0304), horse, this.Player, PetAttackType.RangeAttack)).ConfigureAwait(false), Is.EqualTo(Hex("C1 09 A8 01 01 03 04 02 00")));
     }
@@ -216,12 +306,33 @@ internal class FightViewTests : ViewTestBase
 
     private static Model.Item Pet(short number) => ModelBuilder.Item(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 13, Number = number });
 
+    private static MagicEffect Effect(short number, bool sendsDuration, params AttributeDefinition[] raised)
+        => new(new Model.MagicEffectDefinition { Id = Guid.NewGuid(), Number = number, SendDuration = sendsDuration }, TimeSpan.FromSeconds(301.9), [.. raised.Select(x => new EffectPowerUp(ModelBuilder.Stored(x), new SimpleElement(1, AggregateType.AddRaw)))]);
+
     private static IAttackable Target(ushort id) => Killed(id, 0, 0, null!);
+
+    private static IAttackable Target(ushort id, float health, float maximumHealth, float shield, float maximumShield)
+    {
+        var result = Target(id);
+        ((KilledObject)(object)result).Attributes = new Values(new()
+        {
+            [CombatAttribute.CurrentHealth] = health,
+            [CombatAttribute.MaximumHealth] = maximumHealth,
+            [CombatAttribute.CurrentShield] = shield,
+            [CombatAttribute.MaximumShield] = maximumShield,
+        });
+        return result;
+    }
 
     private static IAttacker Attacker(ushort id)
     {
         var result = DispatchProxy.Create<IAttacker, KilledObject>();
         ((KilledObject)(object)result).Id = id;
         return result;
+    }
+
+    private sealed class Values(Dictionary<CombatAttribute, float> values) : ICombatAttributes
+    {
+        public float this[CombatAttribute attribute] => values[attribute];
     }
 }

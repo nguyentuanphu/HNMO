@@ -33,4 +33,13 @@ public enum DamageAttributes
 
     /// <summary>Reflected damage.</summary>
     Reflected = 64,
+
+    /// <summary>A hit of a quick sequence. Missing: no skill sets it yet.</summary>
+    StreakHit = 128,
+
+    /// <summary>The last hit of a quick sequence. Missing: no skill sets it yet.</summary>
+    StreakFinalHit = 256,
+
+    /// <summary>A hit with triple damage. Missing: no skill sets it yet.</summary>
+    Triple = 512,
 }

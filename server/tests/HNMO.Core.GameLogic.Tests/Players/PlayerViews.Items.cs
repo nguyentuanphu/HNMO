@@ -53,8 +53,8 @@ internal sealed partial class PlayerViews : IItemMovedPlugIn, IItemMoveFailedPlu
     public ValueTask RemoveItemAsync(byte inventorySlot) => this.Write($"removed {inventorySlot}");
 
     /// <inheritdoc />
-    public ValueTask AppearanceChangedAsync(Player changedPlayer, Item changedItem, bool isEquipped)
-        => this.Write($"{this.NameOf(changedPlayer)} {(isEquipped ? "wears" : "takes off")} {changedItem.Definition!.Name}");
+    public ValueTask AppearanceChangedAsync(Player changedPlayer, Item changedItem, byte itemSlot, bool isEquipped)
+        => this.Write($"{this.NameOf(changedPlayer)} {(isEquipped ? "wears" : "takes off")} {changedItem.Definition!.Name} {itemSlot}");
 
     /// <inheritdoc />
     public ValueTask TradeItemAppearAsync(byte toSlot, Item item) => this.LogTrade($"item {toSlot} x{item.Durability}");
