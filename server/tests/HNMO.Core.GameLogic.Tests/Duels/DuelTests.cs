@@ -559,6 +559,165 @@ internal class DuelTests
         Assert.That(this[going].Position, Is.EqualTo(new Point(30, 30)));
     }
 
+    /// <summary>If the duel ends when somebody has just begun to go to it, the player stays where it is, and can go on.</summary>
+    [Test]
+    public async Task EndsWhenTheWayBeginsAsync()
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        this[2].PlayerState.StateChanged += (_, e) =>
+        {
+            for (var i = 0; i < 400 && e.Current == PlayerState.ChangingMap && this[2].DuelRoom is not null; i++)
+            {
+                _ = this._actions.HandleStopDuelRequestAsync(this[1]).AsTask();
+                this._world.Clock.Advance(1000);
+                Thread.Sleep(5);
+            }
+        };
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(this[2].DuelRoom, Is.Null);
+        Assert.That((this[2].CurrentMap, this[2].PlayerState.CurrentState), Is.EqualTo((this._world.FirstMap, PlayerState.EnteredWorld)));
+    }
+
+    /// <summary>The next character of a player doesn't come from the area any more.</summary>
+    [Test]
+    public async Task NextCharacterAsync()
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        await this[0].RemoveFromGameAsync().ConfigureAwait(false);
+        var next = this._world.Character();
+        next.CurrentMap = this._world.SecondMap.Definition;
+        await this[0].PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        Assert.That(await this[0].EnterWorldAsync(next).ConfigureAwait(false), Is.True);
+        await this[0].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(this[0].CurrentMap, Is.EqualTo(this._world.SecondMap));
+        await this[0].RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That(next.CurrentMap, Is.EqualTo(this._world.SecondMap.Definition));
+    }
+
+    /// <summary>Whoever goes to the town while the result is shown, and dies there, returns to the area, and is brought to the exit in the end.</summary>
+    [Test]
+    public async Task DiesInTheTownAsync()
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this.WarpAwayAsync(this[0]).ConfigureAwait(false);
+        Assert.That(() => room.State, Is.EqualTo(DuelState.DuelFinished).After(2000, 5));
+        await this[0].TakeHitAsync(Hit(500), TestCombatant.Monster()).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[0].IsAlive && this[0].DuelRoom is null).ConfigureAwait(false);
+        await this.AssertExitAsync(0).ConfigureAwait(false);
+        Assert.That(this[0].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+    }
+
+    /// <summary>The room is closed while the gate for the return from death is selected.</summary>
+    [Test]
+    public async Task EndsWhileTheDeadReturnsAsync()
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this.WarpAwayAsync(this[0]).ConfigureAwait(false);
+        Assert.That(() => room.State, Is.EqualTo(DuelState.DuelFinished).After(2000, 5));
+        var (gate, reached) = (new TaskCompletionSource(), new TaskCompletionSource());
+        this._world.BeforeMap = () =>
+        {
+            reached.TrySetResult();
+            return new(gate.Task);
+        };
+        await this[0].TakeHitAsync(Hit(500), TestCombatant.Monster()).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => reached.Task.IsCompleted).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[0].DuelRoom is null).ConfigureAwait(false);
+        this._world.BeforeMap = null;
+        gate.SetResult();
+        await this.AssertExitAsync(0).ConfigureAwait(false);
+    }
+
+    /// <summary>If the exit is on the map of the area, nobody is brought back to it later.</summary>
+    [Test]
+    public async Task ExitOnTheSameMapAsync()
+    {
+        this._settings.Exit = PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20);
+        await this.FightAsync().ConfigureAwait(false);
+        await this._actions.HandleStopDuelRequestAsync(this[1]).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[0].DuelRoom is null).ConfigureAwait(false);
+        Assert.That(() => this[0].Position, Is.EqualTo(new Point(20, 20)).After(2000, 5));
+        await Task.Delay(30).ConfigureAwait(false);
+        await this[0].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await this[0].MoveAsync(new Point(60, 60)).ConfigureAwait(false);
+        var stored = this[0].SelectedCharacter!;
+        await this[0].DisconnectAsync().ConfigureAwait(false);
+        Assert.That((stored.PositionX, stored.PositionY), Is.EqualTo((60, 60)));
+    }
+
+    /// <summary>A spectator who quits, but comes back before the way out goes on, isn't sent away.</summary>
+    [Test]
+    public async Task QuitAndComeBackAsync()
+    {
+        var room = await this.FightAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+        await this.ArriveAsync(2).ConfigureAwait(false);
+        var saver = new WaitingSaver();
+        this._world.TradeSaver = saver;
+        await this.OpenTradeAsync(2).ConfigureAwait(false);
+        await new TradeButtonAction().TradeButtonChangedAsync(this[2], TradeButtonState.Checked).ConfigureAwait(false);
+        var trading = Task.Run(() => new TradeButtonAction().TradeButtonChangedAsync(this[3], TradeButtonState.Checked).AsTask());
+        await saver.Saving.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        var quitting = this._actions.HandleDuelChannelQuitRequestAsync(this[2]).AsTask();
+        Assert.That(() => this[2].DuelRoom, Is.Null.After(2000, 5));
+        saver.Answer.SetResult(TradeSaveResult.Saved);
+        await trading.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(() => this[2].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(2000, 5));
+        await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+        await this[2].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        this._world.Clock.Advance(1000);
+        await quitting.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false);
+        await this[2].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((this[2].DuelRoom, this[2].CurrentMap), Is.EqualTo((room, this._world.SecondMap)));
+    }
+
+    /// <summary>A way which isn't needed any more doesn't change the state of another one, and the dead stay dead.</summary>
+    /// <param name="dies">Whether the player dies at the beginning of the way.</param>
+    [Test]
+    public async Task EndsAtTheBeginningOfTheWayAsync([Values] bool dies)
+    {
+        var isDone = false;
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        this[0].PlayerState.StateChanged += (_, e) =>
+        {
+            if (e.Current != PlayerState.ChangingMap || isDone)
+            {
+                return;
+            }
+
+            isDone = true;
+            Task.Run(() => this._actions.HandleStopDuelRequestAsync(this[1]).AsTask()).Wait(5000);
+            SpinWait.SpinUntil(() => this[0].DuelRoom is null, 5000);
+            if (dies)
+            {
+                Task.Run(() => this[0].TakeHitAsync(Hit(500), TestCombatant.Monster()).AsTask()).Wait(5000);
+            }
+            else
+            {
+                // Another warp finds the state already changed, and is faster.
+                Task.Run(() => this[0].WarpToAsync(PlayerWorld.Gate(this._world.FirstMap, 30, 30, 30, 30)).AsTask()).Wait(5000);
+            }
+        };
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        Assert.That(() => isDone, Is.True.After(2000, 5));
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That(
+            (this[0].IsAlive, this[0].PlayerState.CurrentState, this[0].CurrentMap),
+            Is.EqualTo((!dies, dies ? PlayerState.Dead : PlayerState.ChangingMap, dies ? this._world.FirstMap : null)));
+    }
+
+    /// <summary>The answer to a question which came although the player is in a duel makes no party.</summary>
+    [Test]
+    public async Task PartyQuestionDuringADuelAsync()
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        await this[0].PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false);
+        this[0].LastPartyRequester = this[3];
+        await new PartyResponseAction().HandleResponseAsync(this[0], true).ConfigureAwait(false);
+        Assert.That((this[0].Party, this[0].PlayerState.CurrentState), Is.EqualTo(((HNMO.GameLogic.Party?)null, PlayerState.EnteredWorld)));
+    }
+
     /// <summary>Somebody asks a player for a trade or for a party just before everybody is sent away. The player still leaves the area.</summary>
     /// <param name="question">The question.</param>
     /// <param name="isSpectator">Whether somebody is asked who only watches.</param>
@@ -620,7 +779,12 @@ internal class DuelTests
         await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
         await this.AdvanceUntilAsync(() => this[0].DuelRoom is null && this[1].DuelRoom is null).ConfigureAwait(false);
         Assert.That((room.State, this[0].Money, this[1].Money), Is.EqualTo((DuelState.DuelStartFailed, 500, 500)));
-        await this.AssertExitAsync(0).ConfigureAwait(false);
+
+        // The other one is brought to the exit, or was never brought away, if the start has failed before.
+        await Task.Delay(100).ConfigureAwait(false);
+        await this[0].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((this[0].CurrentMap, this[0].PlayerState.CurrentState), Is.EqualTo((this._world.FirstMap, PlayerState.EnteredWorld)));
+        Assert.That(this[0].Position, Is.AnyOf(new Point(20, 20), new Point(100, 100)));
         Assert.That(this[1].CurrentMap, Is.EqualTo(this._world.FirstMap));
         Assert.That(this._all[1].Views.TakeLog(), Does.Contain("duel FailedByError A").And.Contain("duel ended"));
     }

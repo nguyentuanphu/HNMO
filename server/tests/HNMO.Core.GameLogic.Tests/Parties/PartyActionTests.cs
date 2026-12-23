@@ -102,6 +102,28 @@ internal class PartyActionTests
         Assert.That((this[1].Party, this[1].PlayerState.CurrentState), Is.EqualTo(((Party?)null, PlayerState.NpcDialogOpened)));
     }
 
+    /// <summary>If the answer is faster than the note of who has asked, the player can still be asked again.</summary>
+    [Test]
+    public async Task FastAnswerAsync()
+    {
+        var answering = Task.CompletedTask;
+        this[1].PlayerState.StateChanged += (_, e) =>
+        {
+            if (e.Current == PlayerState.PartyRequest && answering.IsCompleted)
+            {
+                using (ExecutionContext.SuppressFlow())
+                {
+                    answering = Task.Run(() => PartyResponseAsync(this[1], false).AsTask());
+                }
+
+                Thread.Sleep(20);
+            }
+        };
+        await this.RequestAsync(0, 1).ConfigureAwait(false);
+        await answering.ConfigureAwait(false);
+        Assert.That((this[1].PlayerState.CurrentState, this[1].LastPartyRequester), Is.EqualTo((PlayerState.EnteredWorld, (Player?)null)));
+    }
+
     /// <summary>What happened between the question and the answer counts.</summary>
     [Test]
     public async Task LateAnswerAsync()
