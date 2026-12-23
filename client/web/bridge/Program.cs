@@ -935,7 +935,9 @@ app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory client
     await Task.WhenAll(statusTask, metadataTask).ConfigureAwait(false);
     var status = await statusTask.ConfigureAwait(false);
     var metadata = await metadataTask.ConfigureAwait(false);
-    var clientUrl = status.ClientUrl ?? ClientDownloadPage.FallbackClientUrl(HNMO.Interfaces.DeveloperHubAddress.Url);
+    // A tester's server on a test version offers that version's client; the public download page still has the old one.
+    var clientUrl = TesterState.ClientUrlFor(Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), HnmoUpdater.ReadVersion(Path.GetFullPath(Path.Combine(contentRoot, ".."))))
+        ?? status.ClientUrl ?? ClientDownloadPage.FallbackClientUrl(HNMO.Interfaces.DeveloperHubAddress.Url);
     var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
     var seasons = BuildDownloadSeasons(metadata, basePort);
     var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;

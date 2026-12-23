@@ -4,7 +4,12 @@
 
 <div class="card mb-3" id="hnmo-update-card">
     <div class="card-body">
-        <p class="mb-1">@L("This HNMO", "HNMO đang chạy"): <strong id="hnmo-update-current">@(this._status?.Current ?? "…")</strong></p>
+        <p class="mb-1">@L("This HNMO", "HNMO đang chạy"): <strong id="hnmo-update-current">@(this._status?.Current ?? "…")</strong>
+            @if (this._status is { CurrentIsTest: true })
+            {
+                <span class="badge bg-warning text-dark ms-1" id="hnmo-update-current-test" title="@L("You test this version before it is released to everyone", "Bạn thử phiên bản này trước khi phát hành cho mọi người")">@L("test version", "bản thử nghiệm")</span>
+            }
+        </p>
         @if (this._error is { } error)
         {
             <div class="alert alert-warning py-2" id="hnmo-update-error">@error</div>
@@ -14,6 +19,11 @@
             @if (status.Available)
             {
                 <p class="mb-1">@L("Newest", "Mới nhất"): <strong id="hnmo-update-latest">@status.Latest</strong>
+                    @if (status.TestVersion)
+                    {
+                        <span class="badge bg-warning text-dark ms-1" id="hnmo-update-test" title="@L("You test this version before it is released to everyone", "Bạn thử phiên bản này trước khi phát hành cho mọi người")">@L("test version", "bản thử nghiệm")</span>
+                    }
+
                     @if (status.OfferSigned)
                     {
                         <span class="badge bg-success ms-1" id="hnmo-update-signed" title="@L("The release's signature was checked", "Chữ ký của bản phát hành đã được kiểm tra")">@L("signed", "có chữ ký")</span>

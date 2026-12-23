@@ -64,7 +64,8 @@ internal sealed record HostUpdateView(
     int MaxAttempts,
     string? LastError,
     DateTime? LastCheckUtc,
-    string? LastCheckProblem);
+    string? LastCheckProblem,
+    bool IsTest = false);
 
 /// <summary>Runs the host update flow in the launcher.</summary>
 internal sealed class HostUpdateService
@@ -78,6 +79,7 @@ internal sealed class HostUpdateService
     private readonly Func<(TimeOnly Quiet, TimeZoneInfo Zone)> _settings;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
+    private readonly Func<bool>? _isTester;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _started;
 
@@ -88,13 +90,15 @@ internal sealed class HostUpdateService
     /// <param name="settings">The host's quiet time and timezone, read at each step (the host may change them).</param>
     /// <param name="time">The clock.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="isTester">Whether this host tests new releases (it looks for them more often).</param>
     public HostUpdateService(
         string saveDir,
         IHostUpdateActions actions,
         Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>> readLatest,
         Func<(TimeOnly Quiet, TimeZoneInfo Zone)> settings,
         TimeProvider time,
-        ILogger logger)
+        ILogger logger,
+        Func<bool>? isTester = null)
     {
         this._saveDir = saveDir;
         this._actions = actions;
@@ -102,6 +106,7 @@ internal sealed class HostUpdateService
         this._settings = settings;
         this._time = time;
         this._logger = logger;
+        this._isTester = isTester;
     }
 
     /// <summary>Gets the state file's path.</summary>
@@ -183,7 +188,8 @@ internal sealed class HostUpdateService
             HostUpdatePlanner.MaxAttempts,
             state.LastError,
             state.LastCheckUtc,
-            state.LastCheckProblem);
+            state.LastCheckProblem,
+            state.LatestIsTest);
     }
 
     /// <summary>Notes that the admin panel showed its one-time popup for a version.</summary>
@@ -275,7 +281,7 @@ internal sealed class HostUpdateService
     public async Task TickAsync(bool atStart, CancellationToken cancellationToken)
     {
         var state = Load(this.StatePath);
-        if (HostUpdatePlanner.IsCheckDue(state, this._time.GetUtcNow().UtcDateTime))
+        if (HostUpdatePlanner.IsCheckDue(state, this._time.GetUtcNow().UtcDateTime, this._isTester?.Invoke() ?? false))
         {
             // Read outside the lock (a slow network never holds the endpoints).
             var (release, problem) = await this._readLatest(cancellationToken).ConfigureAwait(false);

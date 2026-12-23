@@ -89,6 +89,20 @@ public sealed class HnmoUpdateProgressTests
         Assert.That(text.Contains("latest version", StringComparison.Ordinal) || text.Contains("Đây là bản mới nhất", StringComparison.Ordinal), Is.EqualTo(!isCheckFailed));
     }
 
+    /// <summary>A tester (i366) sees that an offered or running version is a test version; nobody else sees the words.</summary>
+    /// <param name="culture">The page's language.</param>
+    /// <param name="expected">The words.</param>
+    [TestCase("en", "test version")]
+    [TestCase("vi", "bản thử nghiệm")]
+    public void ATestVersionIsNamedAsOne(string culture, string expected)
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo(culture);
+        const string Offered = """{"current":"1.0.9","latest":"1.0.10","available":true,"state":"idle","testVersion":TEST}""";
+        Assert.That(RenderState(Offered.Replace("TEST", "true", StringComparison.Ordinal), "#hnmo-update-test"), Is.EqualTo(expected));
+        Assert.That(RenderState(Offered.Replace("TEST", "false", StringComparison.Ordinal), "#hnmo-update-card"), Does.Not.Contain(expected));
+        Assert.That(RenderState("""{"current":"1.0.10","latest":null,"available":false,"state":"idle","currentIsTest":true}""", "#hnmo-update-current-test"), Is.EqualTo(expected));
+    }
+
     private static string RenderState(string json, string element = "#hnmo-update-state")
     {
         HnmoUpdate.LauncherUrlForTests = () => "http://127.0.0.1:18481";

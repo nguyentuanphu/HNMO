@@ -80,7 +80,9 @@ internal sealed record UpdateStatus(
     bool OfferSigned = false,
     bool Planned = false,
     long DownloadedBytes = 0,
-    bool CheckFailed = false);
+    bool CheckFailed = false,
+    bool TestVersion = false,
+    bool CurrentIsTest = false);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -114,6 +116,8 @@ internal sealed class HnmoUpdater
     }
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    private static readonly JsonSerializerOptions CheckRequestJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     private readonly string _root;
     private readonly UpdateTrust _trust;
@@ -218,6 +222,16 @@ internal sealed class HnmoUpdater
                 return IsNewer(this._latest, this.CurrentVersion) && this._authorizedFiles is { Count: > 0 } && this._filesUrl is not null && !string.IsNullOrEmpty(this._updateToken);
             }
         }
+    }
+
+    /// <summary>Gets a value indicating whether this host is linked to an account on the hub.</summary>
+    public bool IsLinked => TesterState.ReceiptOf(this._saveDir) is not null;
+
+    /// <summary>Gets or sets what the hub's last answer said about testing (kept in save/updates); <c>null</c> for no tester.</summary>
+    public TesterState? Tester
+    {
+        get => TesterState.Read(this._saveDir);
+        set => TesterState.Write(this._saveDir, value);
     }
 
     private const string NotNewerProblem = "is not newer than the installed";
@@ -332,6 +346,7 @@ internal sealed class HnmoUpdater
             await this.CheckAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        var testVersion = this.Tester?.TestVersion;
         lock (this._gate)
         {
             // The installer writes its result after it started the new version (which read the file at its start then):
@@ -341,7 +356,7 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused");
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused", testVersion is not null && this._latest == testVersion, testVersion == this.CurrentVersion);
         }
     }
 
@@ -780,6 +795,8 @@ internal sealed class HnmoUpdater
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
         var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
         var target = CurrentHostTarget();
+        var version = this.CurrentVersion;
+        var hostLink = TesterState.ReceiptOf(this._saveDir);
         object requestBody = hasLicence
             ? new
             {
@@ -789,6 +806,8 @@ internal sealed class HnmoUpdater
                 buildStamp = this.ReadBuildStamp(),
                 target,
                 licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
+                version,
+                hostLink,
             }
             : new
             {
@@ -796,13 +815,15 @@ internal sealed class HnmoUpdater
                 legacyMachineId,
                 buildStamp = this.ReadBuildStamp(),
                 target,
+                version,
+                hostLink,
             };
 
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            using var response = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
+            using var response = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, CheckRequestJson, timeout.Token).ConfigureAwait(false);
             var answer = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             this.RememberFolderLimits(response.StatusCode, answer, response.Headers.Date);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
@@ -910,6 +931,7 @@ internal sealed class HnmoUpdater
                     {
                         // A good release, only not a newer one: never installed, and no problem to show. This HNMO is the newest.
                         this.ClearAuthorizedOffer();
+                        this.Tester = TesterState.FromAnswer(root);
                         this.LastCheck = ("none", problem);
                         this._logger.LogInformation("HNMO update check: {Message}; nothing to install.", problem);
                         return;
@@ -940,6 +962,7 @@ internal sealed class HnmoUpdater
                 availableBuild = PackageBuildInfo.FromMetadata(offeredBuild, manifestVersion, null);
             }
 
+            this.Tester = TesterState.FromAnswer(root);
             lock (this._gate)
             {
                 this._availableBuild = availableBuild;

@@ -206,5 +206,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     /// <param name="Planned">Whether the files to download are known yet (false while the installed files are checked).</param>
     /// <param name="DownloadedBytes">How much of <paramref name="DownloadBytes"/> is downloaded so far.</param>
     /// <param name="CheckFailed">Whether the last check got no answer, so nobody knows whether there is a newer version.</param>
-    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false, bool Planned = false, long DownloadedBytes = 0, bool CheckFailed = false);
+    /// <param name="TestVersion">Whether the offered version is a test version (this host is a tester).</param>
+    /// <param name="CurrentIsTest">Whether the running version is a test version.</param>
+    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false, bool Planned = false, long DownloadedBytes = 0, bool CheckFailed = false, bool TestVersion = false, bool CurrentIsTest = false);
 }

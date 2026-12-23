@@ -85,6 +85,23 @@ public sealed class HostUpdateBannerTests
         Assert.That(banner.Find("#host-update-popup-notes").TextContent, Is.EqualTo("Sửa lỗi."));
     }
 
+    /// <summary>A tester (i366) reads "test version" in the banner and the popup, in English and Vietnamese.</summary>
+    /// <param name="culture">The panel's language.</param>
+    /// <param name="expected">The version as it is named.</param>
+    [TestCase("en", "HNMO 1.0.6 (test version)")]
+    [TestCase("vi", "HNMO 1.0.6 (bản thử nghiệm)")]
+    public void NamesATestVersion(string culture, string expected)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        HostUpdateBanner.HttpForTests = new HttpClient(new FakeLauncher(Scheduled.Replace("POPUP", "true,\"isTest\":true", StringComparison.Ordinal)));
+        using var context = new BunitContext();
+        context.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
+        var banner = context.Render<HostUpdateBanner>();
+        banner.WaitForAssertion(() => Assert.That(banner.FindAll("#host-update-popup"), Has.Count.EqualTo(1)));
+        Assert.That(banner.Find("#host-update-banner-text").TextContent, Does.Contain(expected));
+        Assert.That(banner.Find("#host-update-popup-title").TextContent, Does.Contain(expected));
+    }
+
     /// <summary>A refusal is red, says why and offers Try again, which asks the launcher.</summary>
     [Test]
     public void ARefusalOffersTryAgain()

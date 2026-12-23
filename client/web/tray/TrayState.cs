@@ -294,10 +294,16 @@ public static class TrayState
                 return null;
             }
 
+            var version = latest;
+            if (root.TryGetProperty("LatestIsTest", out var test) && test.ValueKind == JsonValueKind.True)
+            {
+                latest += L(" (test version)", " (bản thử nghiệm)", culture);
+            }
+
             var text = phase is "refused" or "failed"
                 ? L($"HNMO {latest} is available, but it can't be installed here by itself. See the admin panel.", $"Đã có HNMO {latest}, nhưng không thể tự cài trên máy này. Xem trang quản trị.", culture)
                 : L($"HNMO {latest} is available. It installs by itself at the host's quiet time; the admin panel says when.", $"Đã có HNMO {latest}. Bản mới tự cài vào giờ yên tĩnh của máy chủ; trang quản trị cho biết giờ cài.", culture);
-            return (latest, text);
+            return (version, text);
         }
         catch (JsonException)
         {
@@ -546,7 +552,8 @@ public static class TrayState
     /// <param name="DownloadedBytes">What is downloaded.</param>
     /// <param name="DownloadBytes">What the update downloads.</param>
     /// <param name="CheckFailed">Whether the check got no useful answer, so nobody knows whether there is a newer version.</param>
-    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false)
+    /// <param name="TestVersion">Whether the offered version is a test version, for testers only.</param>
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false, bool TestVersion = false)
     {
         /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
         public bool IsRunning => this.State is "downloading" or "installing";
@@ -572,7 +579,7 @@ public static class TrayState
         }
 
         var latest = Str("latest");
-        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"));
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"), Flag("testVersion"));
     }
 
     /// <summary>The question before an update.</summary>

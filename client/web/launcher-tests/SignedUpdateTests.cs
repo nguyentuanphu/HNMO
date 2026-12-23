@@ -55,6 +55,145 @@ public class SignedUpdateTests
         }
     }
 
+    // ---- testers for a new release (i366) -------------------------------------------------------------------------
+
+    [Test]
+    public async Task ALinkedHostSendsItsReceiptAndVersionAndAnUnlinkedOneSendsNoReceiptAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", BaseFiles(), key));
+        await this.Updater(hub, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(hub.CheckBody!.ContainsKey("hostLink"), Is.False);
+        Assert.That((string?)hub.CheckBody["version"], Is.EqualTo("1.0.2"));
+
+        this.Link();
+        await this.Updater(hub, key).StatusAsync(true, CancellationToken.None);
+        Assert.That((string?)hub.CheckBody["hostLink"]!["payload"], Is.EqualTo("cGF5bG9hZA=="));
+        Assert.That((string?)hub.CheckBody["hostLink"]!["signature"], Is.EqualTo("c2lnbmF0dXJl"));
+        Assert.That((string?)hub.CheckBody["hostLink"]!["keyId"], Is.EqualTo("0123456789abcdef"));
+        Assert.That(hub.CheckBody.ToJsonString(), Does.Not.Contain("secret-token"), "the account's token is never sent with an update check");
+    }
+
+    [Test]
+    public async Task ATestVersionIsMarkedUntilItIsReleasedToEveryoneAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        this.Link();
+        var release = Release.Make("1.0.3", Changed(BaseFiles(), "server/app.dll", "dll v2"), key);
+        var hub = new Hub(release) { Tester = true, TestVersion = true };
+        var updater = this.Updater(hub, key);
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.True, status.OfferProblem);
+        Assert.That(status.TestVersion, Is.True);
+        Assert.That(status.CurrentIsTest, Is.False);
+        Assert.That(TesterState.ClientUrlFor(this._save, "1.0.2"), Is.Null, "the players' client changes only with the server");
+
+        // Installed: the running version is the test version, also after a restart, and the website offers its client.
+        this.Install("1.0.3", BaseFiles(), key);
+        status = await this.Updater(hub, key).StatusAsync(false, CancellationToken.None);
+        Assert.That(status.CurrentIsTest, Is.True);
+        Assert.That(TesterState.ClientUrlFor(this._save, "1.0.3"), Is.EqualTo("https://download.hnmo.au/releases/1.0.3/HNMO-client.zip"));
+        status = await this.Updater(hub, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(status.CurrentIsTest, Is.True);
+        Assert.That(status.Available, Is.False);
+
+        // "Release to everyone": the same version, no longer a test.
+        hub.TestVersion = false;
+        updater = this.Updater(hub, key);
+        status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.CurrentIsTest, Is.False);
+        Assert.That(TesterState.ClientUrlFor(this._save, "1.0.3"), Is.Null);
+        Assert.That(updater.Tester?.IsTester, Is.True);
+
+        hub.Tester = false;
+        await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(updater.Tester, Is.Null);
+    }
+
+    [TestCase("https://example.com/HNMO-client.zip")]
+    [TestCase("http://download.hnmo.au/releases/1.0.3/HNMO-client.zip")]
+    public async Task ATestClientFromAnotherAddressIsNotOfferedAsync(string url)
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        this.Link();
+        var hub = new Hub(Release.Make("1.0.3", BaseFiles(), key)) { Tester = true, TestVersion = true, TestClientUrl = url };
+        await this.Updater(hub, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(TesterState.ClientUrlFor(this._save, "1.0.3"), Is.Null);
+    }
+
+    [Test]
+    public async Task ARefusedOfferIsNoTestVersionAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        this.Link();
+        var hub = new Hub(Release.Make("1.0.3", BaseFiles(), TestKey.Create())) { Tester = true, TestVersion = true };
+        var status = await this.Updater(hub, key).StatusAsync(true, CancellationToken.None);
+        Assert.That(status.OfferProblem, Is.Not.Null);
+        Assert.That(status.TestVersion, Is.False);
+        Assert.That(TesterState.ClientUrlFor(this._save, "1.0.3"), Is.Null);
+    }
+
+    [Test]
+    public async Task OnlyATestersFlowReadsTheTestReleaseFromTheHubAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        var hub = new Hub(Release.Make("1.0.3", BaseFiles(), key)) { Tester = true, TestVersion = true };
+        var everyone = new LatestRelease("1.0.2", "2026-12-23", "Notes.", "Ghi chú.");
+        Task<(LatestRelease? Release, string? Problem)> Read(HnmoUpdater updater) =>
+            TesterState.ReadLatestAsync(updater, _ => Task.FromResult<(LatestRelease?, string?)>((everyone, null)), CancellationToken.None);
+
+        // Not linked: the public file, and the Hub isn't even asked.
+        Assert.That((await Read(this.Updater(hub, key))).Release, Is.EqualTo(everyone));
+        Assert.That(hub.CheckBody, Is.Null);
+
+        this.Link();
+        var updater = this.Updater(hub, key);
+        var (release, problem) = await Read(updater);
+        Assert.That(problem, Is.Null);
+        Assert.That(release!.Version, Is.EqualTo("1.0.3"));
+        Assert.That(release.IsTest, Is.True);
+
+        // The Hub can't be reached: a tester's plan is kept (the public file would drop it as withdrawn).
+        hub.Offline = true;
+        (release, problem) = await Read(updater);
+        Assert.That(release, Is.Null);
+        Assert.That(problem, Is.Not.Null);
+
+        // Withdrawn: the public file again.
+        hub.Offline = false;
+        hub.TestVersion = false;
+        Assert.That((await Read(updater)).Release, Is.EqualTo(everyone));
+
+        // A linked host that is no tester reads the public file, also while the Hub can't be reached.
+        hub.Tester = false;
+        Assert.That((await Read(updater)).Release, Is.EqualTo(everyone));
+        hub.Offline = true;
+        Assert.That((await Read(updater)).Release, Is.EqualTo(everyone));
+    }
+
+    [Test]
+    public async Task AnUnlinkedHostIsNoTesterAnyMoreAsync()
+    {
+        var key = TestKey.Create();
+        this.Install("1.0.2", BaseFiles(), key);
+        TesterState.Write(this._save, new TesterState(true, "1.0.3", null));
+        var hub = new Hub(Release.Make("1.0.3", BaseFiles(), key));
+        var updater = this.Updater(hub, key);
+        var everyone = new LatestRelease("1.0.2", "2026-12-23", string.Empty, string.Empty);
+        await TesterState.ReadLatestAsync(updater, _ => Task.FromResult<(LatestRelease?, string?)>((everyone, null)), CancellationToken.None);
+        Assert.That(updater.Tester, Is.Null);
+        Assert.That(TesterState.Read(this._save), Is.Null);
+    }
+
+    private void Link() => File.WriteAllText(
+        Path.Combine(this._save, "developer-hub.json"),
+        """{"HostAccountLink":{"Payload":"cGF5bG9hZA==","Signature":"c2lnbmF0dXJl","KeyId":"0123456789abcdef","AccountId":"a"},"HostAccountToken":"secret-token"}""");
+
     // ---- offers ---------------------------------------------------------------------------------------------------
 
     [Test]
@@ -2034,6 +2173,20 @@ public class SignedUpdateTests
 
         public bool AutoUpdatesPaused { get; set; }
 
+        /// <summary>Gets or sets a value indicating whether this computer tests new releases (the Hub's "tester").</summary>
+        public bool Tester { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the offer is a release that waits for "Release to everyone".</summary>
+        public bool TestVersion { get; set; }
+
+        public string TestClientUrl { get; set; } = "https://download.hnmo.au/releases/1.0.3/HNMO-client.zip";
+
+        /// <summary>Gets or sets a value indicating whether the Hub can't be reached.</summary>
+        public bool Offline { get; set; }
+
+        /// <summary>Gets the body of the last update check.</summary>
+        public JsonObject? CheckBody { get; private set; }
+
         public bool FailDownloads { get; init; }
 
         public string? Redirect { get; init; }
@@ -2060,6 +2213,12 @@ public class SignedUpdateTests
             this.Hosts.Add(request.RequestUri!.Host);
             if (request.RequestUri.AbsolutePath == "/api/update-check")
             {
+                if (this.Offline)
+                {
+                    throw new HttpRequestException("offline");
+                }
+
+                this.CheckBody = JsonNode.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult()) as JsonObject;
                 if (this.AutoUpdatesPaused)
                 {
                     var paused = new JsonObject
@@ -2085,6 +2244,17 @@ public class SignedUpdateTests
                     ["token"] = "short-lived-token",
                     ["files"] = files,
                 };
+                if (this.Tester)
+                {
+                    answer["tester"] = true;
+                }
+
+                if (this.TestVersion)
+                {
+                    answer["testVersion"] = true;
+                    answer["testClient"] = new JsonObject { ["url"] = this.TestClientUrl };
+                }
+
                 if (this.SendMetadata && release.Metadata is not null)
                 {
                     var meta = (JsonObject)release.Metadata.DeepClone();

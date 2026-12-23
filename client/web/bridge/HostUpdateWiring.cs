@@ -131,11 +131,12 @@ internal static class HostUpdateWiring
             saveDir,
             actions,
             token => LatestReleaseFile.Url is { Length: > 0 } url
-                ? LatestReleaseFile.FetchAsync(clients.CreateClient(HnmoUpdater.DownloadClientName), url, trust, token)
+                ? TesterState.ReadLatestAsync(updater, t => LatestReleaseFile.FetchAsync(clients.CreateClient(HnmoUpdater.DownloadClientName), url, trust, t), token)
                 : Task.FromResult<(LatestRelease?, string?)>((null, "update checks are off on this server")),
             () => ReadSettings(settingsPath),
             time,
-            logger);
+            logger,
+            () => updater.Tester is not null);
 
         app.MapGet("/api/control/host-update", (HttpContext ctx) => hasHostToken(ctx) ? Results.Ok(service.View()) : Results.StatusCode(StatusCodes.Status403Forbidden));
         app.MapPost("/api/control/host-update/popup-shown", async (HttpContext ctx, HostUpdatePopupRequest request) =>

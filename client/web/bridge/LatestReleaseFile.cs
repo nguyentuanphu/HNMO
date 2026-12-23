@@ -21,7 +21,8 @@ using System.Text.Json;
 /// <param name="ReleaseDate">Its release date (yyyy-MM-dd).</param>
 /// <param name="NotesEn">Short English notes.</param>
 /// <param name="NotesVi">Short Vietnamese notes.</param>
-internal sealed record LatestRelease(string Version, string ReleaseDate, string NotesEn, string NotesVi);
+/// <param name="IsTest">Whether it is a test version, offered to testers only (TesterState.cs).</param>
+internal sealed record LatestRelease(string Version, string ReleaseDate, string NotesEn, string NotesVi, bool IsTest = false);
 
 /// <summary>Reads and checks the latest file.</summary>
 internal static class LatestReleaseFile

@@ -25,6 +25,9 @@ internal sealed record HostUpdateState
     /// <summary>Gets the newest version the latest file named (and whose signature was checked).</summary>
     public string? LatestVersion { get; init; }
 
+    /// <summary>Gets a value indicating whether that version is a test version: offered to testers, not released to everyone.</summary>
+    public bool LatestIsTest { get; init; }
+
     /// <summary>Gets that version's release date (yyyy-MM-dd), as the latest file gave it.</summary>
     public string? ReleaseDate { get; init; }
 
@@ -203,6 +206,9 @@ internal static class HostUpdatePlanner
     /// <summary>The latest file is read once a week (owner, 12 Dec 2026).</summary>
     public static readonly TimeSpan CheckEvery = TimeSpan.FromDays(7);
 
+    /// <summary>How often a tester (TesterState.cs) looks for a new test version.</summary>
+    public static readonly TimeSpan TesterCheckEvery = TimeSpan.FromHours(6);
+
     /// <summary>After a failed read (offline, 404, bad file) it is tried again after this, quietly.</summary>
     public static readonly TimeSpan RetryCheckAfter = TimeSpan.FromHours(12);
 
@@ -271,11 +277,12 @@ internal static class HostUpdatePlanner
     /// <summary>When the latest file is read next.</summary>
     /// <param name="state">The state.</param>
     /// <param name="nowUtc">Now.</param>
+    /// <param name="isTester">Whether this host tests new releases.</param>
     /// <returns>Whether it is due.</returns>
-    public static bool IsCheckDue(HostUpdateState state, DateTime nowUtc) =>
+    public static bool IsCheckDue(HostUpdateState state, DateTime nowUtc, bool isTester = false) =>
         state.LastCheckUtc is not { } last
         || (state.NextCheckUtc is { } next && nowUtc >= next)
-        || nowUtc >= last + (state.LastCheckOk ? CheckEvery : RetryCheckAfter)
+        || nowUtc >= last + (!state.LastCheckOk ? RetryCheckAfter : isTester ? TesterCheckEvery : CheckEvery)
         || nowUtc < last - TimeSpan.FromDays(1); // the clock went back a lot: read again
 
     /// <summary>
@@ -327,6 +334,7 @@ internal static class HostUpdatePlanner
             state = state with
             {
                 LatestVersion = null,
+                LatestIsTest = false,
                 Phase = HostUpdatePhases.None,
                 ScheduledUtc = null,
                 DeadlineUtc = null,
@@ -346,15 +354,16 @@ internal static class HostUpdatePlanner
         if (state.LatestVersion is { } known && !HnmoUpdater.IsNewer(latest.Version, known))
         {
             // The same version (keep its schedule; the notes may have been corrected) or an older copy of the file.
-            return latest.Version == known ? state with { ReleaseDate = latest.ReleaseDate, NotesEn = latest.NotesEn, NotesVi = latest.NotesVi } : state;
+            return latest.Version == known ? state with { LatestIsTest = latest.IsTest, ReleaseDate = latest.ReleaseDate, NotesEn = latest.NotesEn, NotesVi = latest.NotesVi } : state;
         }
 
         var deadline = nowUtc + MaxWait;
         var scheduled = Min(NextQuietTime(nowUtc + Lead, quiet, zone), deadline);
-        actions.Add(HostUpdateAction.LogOf($"HNMO {latest.Version} is available (released {latest.ReleaseDate}); this HNMO is {currentVersion}. It installs by itself at the quiet time {FormatLocal(scheduled, zone)} ({ZoneName(zone)}), at the latest {FormatLocal(deadline, zone)}."));
+        actions.Add(HostUpdateAction.LogOf($"HNMO {latest.Version} is available ({(latest.IsTest ? "test version" : $"released {latest.ReleaseDate}")}); this HNMO is {currentVersion}. It installs by itself at the quiet time {FormatLocal(scheduled, zone)} ({ZoneName(zone)}), at the latest {FormatLocal(deadline, zone)}."));
         return state with
         {
             LatestVersion = latest.Version,
+            LatestIsTest = latest.IsTest,
             ReleaseDate = latest.ReleaseDate,
             NotesEn = latest.NotesEn,
             NotesVi = latest.NotesVi,
@@ -660,6 +669,7 @@ internal static class HostUpdatePlanner
         return state with
         {
             LatestVersion = null,
+            LatestIsTest = false,
             ReleaseDate = null,
             NotesEn = null,
             NotesVi = null,

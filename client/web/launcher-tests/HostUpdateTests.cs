@@ -99,6 +99,49 @@ public class HostUpdateTests
         Assert.That(HostSettingsValidator.Validate(new HostSettings { HostUpdateQuietTime = "05:30" }).Any(e => e.Contains("HostUpdateQuietTime", StringComparison.Ordinal)), Is.False);
     }
 
+    // ---------- testers (i366) ----------
+    [Test]
+    public void ATesterLooksForANewReleaseEverySixHoursAndEveryoneElseOnceAWeek()
+    {
+        var read = Utc("2026-12-23T00:00:00Z");
+        var state = new HostUpdateState { LastCheckUtc = read, LastCheckOk = true };
+        Assert.That(HostUpdatePlanner.IsCheckDue(state, read.AddHours(6), isTester: true), Is.True);
+        Assert.That(HostUpdatePlanner.IsCheckDue(state, read.AddHours(5), isTester: true), Is.False);
+        Assert.That(HostUpdatePlanner.IsCheckDue(state, read.AddDays(6)), Is.False);
+        Assert.That(HostUpdatePlanner.IsCheckDue(state, read.AddDays(7)), Is.True);
+    }
+
+    [Test]
+    public void ATestVersionKeepsItsPlanWhenItIsReleasedAndLosesItWhenWithdrawn()
+    {
+        var now = Local("2026-12-12 21:00", Sydney);
+        var test = new LatestRelease("1.0.6", string.Empty, string.Empty, string.Empty, IsTest: true);
+        var actions = new List<HostUpdateAction>();
+        var planned = HostUpdatePlanner.Detected(new HostUpdateState(), test, "1.0.5", now, Four, Sydney, actions);
+        Assert.That(planned.LatestIsTest, Is.True);
+        Assert.That(actions.Single().Text, Does.Contain("test version").And.Not.Contain("released"));
+
+        var released = HostUpdatePlanner.Detected(planned, Release106, "1.0.5", now.AddHours(6), Four, Sydney, []);
+        Assert.That(released.LatestIsTest, Is.False);
+        Assert.That(released.ScheduledUtc, Is.EqualTo(planned.ScheduledUtc));
+        Assert.That(released.NotesEn, Is.EqualTo("Fixes."));
+
+        var withdrawn = HostUpdatePlanner.Detected(planned, new LatestRelease("1.0.5", "2026-12-10", string.Empty, string.Empty), "1.0.5", now.AddHours(6), Four, Sydney, []);
+        Assert.That(withdrawn.Phase, Is.EqualTo(HostUpdatePhases.None));
+        Assert.That(withdrawn.LatestVersion, Is.Null);
+        Assert.That(withdrawn.LatestIsTest, Is.False);
+    }
+
+    [Test]
+    public void TheTrayNamesATestVersion()
+    {
+        const string Json = """{"Format":1,"LatestVersion":"1.0.6","LatestIsTest":true,"Phase":"scheduled"}""";
+        Assert.That(TrayState.HostUpdateBalloon(Json, null, CultureInfo.GetCultureInfo("en"))!.Value.Text, Does.Contain("HNMO 1.0.6 (test version)"));
+        Assert.That(TrayState.HostUpdateBalloon(Json, null, CultureInfo.GetCultureInfo("vi"))!.Value.Text, Does.Contain("HNMO 1.0.6 (bản thử nghiệm)"));
+        using var status = System.Text.Json.JsonDocument.Parse("""{"current":"1.0.5","latest":"1.0.6","available":true,"state":"idle","testVersion":true}""");
+        Assert.That(TrayState.ParseUpdateStatus(status.RootElement)!.TestVersion, Is.True);
+    }
+
     // ---------- detection ----------
     [Test]
     public void ANewerVersionIsScheduledAtTheNextQuietTimeWithAThreeDayDeadline()

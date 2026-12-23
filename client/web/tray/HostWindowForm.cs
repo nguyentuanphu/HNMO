@@ -2202,7 +2202,7 @@ internal sealed class HostWindowForm : Form
                 return (true, offer.IsRunning
                     ? this.T("An update is already running.", "Đang có một bản cập nhật chạy rồi.")
                     : offer.Available
-                    ? this.T($"HNMO {offer.Latest} is available.", $"Đã có HNMO {offer.Latest}.")
+                    ? this.T($"HNMO {offer.Latest}{(offer.TestVersion ? " (test version)" : string.Empty)} is available.", $"Đã có HNMO {offer.Latest}{(offer.TestVersion ? " (bản thử nghiệm)" : string.Empty)}.")
                     : this.T($"HNMO {offer.Current}: no newer version found.", $"HNMO {offer.Current}: chưa có bản mới hơn."));
             },
             string.Empty).ConfigureAwait(true);
