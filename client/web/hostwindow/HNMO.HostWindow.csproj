@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>HNMO.HostWindow</AssemblyName>
+    <RootNamespace>HNMO.HostWindow</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
+    <WarningsAsErrors>nullable;CS4014</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+  </ItemGroup>
+
+  <!-- The rules and texts of the Windows window which don't draw anything. -->
+  <ItemGroup>
+    <Compile Include="..\tray\TrayState.cs" Link="Shared\TrayState.cs" />
+    <EmbeddedResource Include="..\..\src\bin\HNMOIcon.png" LogicalName="HNMO.HostWindow.HNMOIcon.png" />
+  </ItemGroup>
+
+</Project>
