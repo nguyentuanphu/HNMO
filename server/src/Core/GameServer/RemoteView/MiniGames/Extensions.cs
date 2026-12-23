@@ -33,9 +33,4 @@ internal static class Extensions
     /// <param name="time">The time.</param>
     /// <returns>The seconds, rounded up.</returns>
     public static double ToSeconds(this TimeSpan time) => Math.Ceiling(time.TotalSeconds);
-
-    /// <summary>Makes a number fit into one byte.</summary>
-    /// <param name="value">The number.</param>
-    /// <returns>The number between 0 and 255.</returns>
-    public static byte ToByte(this int value) => (byte)Math.Clamp(value, byte.MinValue, byte.MaxValue);
 }

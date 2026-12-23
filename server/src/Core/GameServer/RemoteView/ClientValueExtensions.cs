@@ -40,4 +40,9 @@ internal static class ClientValueExtensions
     /// <param name="value">The number.</param>
     /// <returns>The whole number between 0 and 65535.</returns>
     public static ushort ToShort(this double value) => (ushort)Math.Clamp(value, ushort.MinValue, ushort.MaxValue);
+
+    /// <summary>Makes a number fit into one byte.</summary>
+    /// <param name="value">The number.</param>
+    /// <returns>The number between 0 and 255.</returns>
+    public static byte ToByte(this int value) => (byte)Math.Clamp(value, byte.MinValue, byte.MaxValue);
 }
