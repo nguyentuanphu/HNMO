@@ -14,6 +14,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
 import { tr } from './missionsWindow.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number; name?: string }
@@ -69,6 +70,7 @@ function local(ms: number): string {
 
 export class GiftCodesWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private current: GiftCodesState | null = null;
@@ -110,14 +112,17 @@ export class GiftCodesWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.wanted = true;
     this.options.send('HnmoGiftCodesRequest', {});
+    if (!this.current) this.answer.start();
     this.fill();
     if (this.doc) { this.place(); this.doc.update(); return; }
     this.opening ??= openDocument('hnmo_gift_codes', this.model, { parent: document.body }).then((doc) => {
@@ -167,6 +172,7 @@ export class GiftCodesWindow {
       return true;
     }
     this.current = state;
+    this.answer.stop();
     if (state.event) this.notice(state.event);
     this.fill();
     return true;
@@ -252,7 +258,7 @@ export class GiftCodesWindow {
     m.hint_text = state?.website === false
       ? tr('You can also type /code CODE in the chat.')
       : tr('You can also type /code CODE in the chat, or enter codes on the website\'s account page.');
-    m.result_text = this.lastResult?.text ?? '';
+    m.result_text = this.lastResult?.text ?? (this.answer.isLate ? this.answer.label : '');
     m.result_ok = this.lastResult?.ok ?? false;
     m.owed = (state?.owed ?? []).map((o) => ({ line: `${o.code} · ${this.reward(o)}` }));
     m.has_owed = m.owed.length > 0;

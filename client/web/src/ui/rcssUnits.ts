@@ -10,3 +10,8 @@
 export function remToDocumentRem(text: string): string {
   return text.replace(/(?<![\w.-])([-+]?)(\d*\.?\d+)rem\b/g, (_, sign: string, value: string) => `calc(${sign === '-' ? '-' : ''}${value} * var(--rml-rem, 12px))`);
 }
+
+/** A picture as a CSS image; one that isn't there (or didn't load) is left out, so the page never asks for a file "null". */
+export function cssUrl(url: string | null | undefined): string {
+  return url ? `url("${url}")` : 'none';
+}

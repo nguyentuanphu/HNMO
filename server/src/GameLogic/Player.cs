@@ -614,6 +614,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <inheritdoc/>
     public Bucket<ILocateable>? OldBucket { get; set; }
 
+    /// <inheritdoc/>
+    public MapEntry? MapEntry { get; set; }
+
     /// <summary>
     /// Gets or sets the mini-game, which the player has currently entered.
     /// </summary>
@@ -1324,8 +1327,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         using var l = await this.ObserverLock.WriterLockAsync().ConfigureAwait(false);
-        this.Observers.Add(observer);
-        if (this.Party is not null
+        if (this.Observers.Add(observer)
+            && this.Party is not null
             && observer is Player observingPlayer
             && observingPlayer.Party == this.Party
             && observingPlayer.Attributes is { } attributes)
@@ -1338,8 +1341,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public async ValueTask RemoveObserverAsync(IWorldObserver observer)
     {
         using var l = await this.ObserverLock.WriterLockAsync().ConfigureAwait(false);
-        this.Observers.Remove(observer);
-        if (this.Party is not null
+        if (this.Observers.Remove(observer)
+            && this.Party is not null
             && observer is Player observingPlayer
             && observingPlayer.Party == this.Party
             && observingPlayer.Attributes is { } attributes)

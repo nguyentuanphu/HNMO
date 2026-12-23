@@ -11,6 +11,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
 import { coinRewardsShown } from './coinRewards.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number }
@@ -94,6 +95,7 @@ function untilText(now: number, at: number): string {
 
 export class MissionsWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private board: MissionBoard | null = null;
@@ -136,14 +138,17 @@ export class MissionsWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.wanted = true;
     this.options.send('HnmoMissionsRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     if (this.doc) { this.doc.update(); return; }
     this.opening ??= openDocument('hnmo_missions', this.model, { parent: document.body }).then((doc) => {
@@ -176,6 +181,7 @@ export class MissionsWindow {
       return true;
     }
     this.board = board;
+    this.answer.stop();
     this.model.loading = false;
     if (board.event) this.notice(board, board.event);
     this.fill();
@@ -245,7 +251,7 @@ export class MissionsWindow {
     m.daily_label = tr('Daily');
     m.weekly_label = tr('Weekly');
     m.coins_label = tr('Coins');
-    m.loading_label = tr('Loading...');
+    m.loading_label = this.answer.label;
     m.empty_label = tr('No missions right now.');
     m.claim_label = tr('Claim');
     m.close_label = tr('Close');
