@@ -39,10 +39,10 @@
                                 {
                                     <tr>
                                         <td>@NameOf(item)</td>
-                                        <td class="text-nowrap">@item.Port</td>
+                                        <td class="text-nowrap">@(item.Port > 0 ? item.Port : "-")</td>
                                         <td>
-                                            <strong class="@StateClass(item.State)">@StateText(item.State)</strong>
-                                            @if (item.State != InternetCheckState.Open)
+                                            <strong class="@StateClass(item)">@StateText(item)</strong>
+                                            @if (item.State != InternetCheckState.Open && !item.IsOptional)
                                             {
                                                 <div>@L(item.En, item.Vi)</div>
                                                 @if (item.HelpEn is { } help)

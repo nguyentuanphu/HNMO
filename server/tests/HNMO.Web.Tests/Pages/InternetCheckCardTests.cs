@@ -94,6 +94,24 @@ public sealed class InternetCheckCardTests
         Assert.That(cut.WaitForElement("#internet-check-summary").TextContent, Does.Contain("could not be tested"));
     }
 
+    /// <summary>The port which only the old Windows game needs may stay closed: the host isn't told that something is wrong.</summary>
+    [Test]
+    public void AnOptionalPortIsNoFault()
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var check = new Mock<IInternetCheckService>();
+        check.Setup(c => c.RunAsync()).ReturnsAsync(new InternetCheckResult(
+        [
+            new("web", null, 8080, InternetCheckState.Open, "fine", "tốt"),
+            new("classicConnect", "s6", 44405, InternetCheckState.Closed, "timed out", "hết giờ", "open it", "mở"),
+        ]));
+        using var context = Context(check.Object, linked: true);
+        var cut = context.Render<InternetCheckCard>();
+        cut.Find("#internet-check-run").Click();
+        Assert.That(cut.WaitForElement("#internet-check-summary").TextContent, Does.Contain("Everything players need"));
+        Assert.That(cut.FindAll("#internet-check-list tbody tr")[1].TextContent, Does.Contain("that is fine").And.Not.Contain("open it"));
+    }
+
     /// <summary>A reason is shown instead of a list; an unexpected error doesn't break the page.</summary>
     /// <param name="throws">Whether the check fails unexpectedly.</param>
     /// <param name="text">What the host reads.</param>
