@@ -115,6 +115,9 @@ internal static class WorldDataMoveTexts
     /// <summary>The installer of the update didn't confirm it.</summary>
     internal const string NotConfirmed = "not-confirmed";
 
+    /// <summary>PostgreSQL isn't HNMO's own and doesn't allow what the shared coins need.</summary>
+    internal const string NoPreparedTransactions = "no-prepared-transactions";
+
     /// <summary>Explains why the data wasn't moved.</summary>
     /// <param name="state">The state.</param>
     /// <returns>The text in English and in Vietnamese.</returns>
@@ -136,6 +139,12 @@ internal static class WorldDataMoveTexts
             "in-use" => (
                 "Another program uses the database.",
                 "Một chương trình khác đang dùng cơ sở dữ liệu."),
+            NoPreparedTransactions => (
+                "Your PostgreSQL has the setting max_prepared_transactions = 0. Set it to 64 in postgresql.conf and restart PostgreSQL.",
+                "PostgreSQL của anh/chị đang để max_prepared_transactions = 0. Hãy đặt thành 64 trong postgresql.conf rồi khởi động lại PostgreSQL."),
+            "changed-twice" => (
+                $"The same data was changed in the shared admin panel and in Season 6.3 since the move ({state.Detail}), and only one of both could stay. You can keep playing with this version; nothing is lost. If you need the older version, restore the backup from before the update; what was played since then is missing in it.",
+                $"Cùng một dữ liệu đã bị đổi cả ở trang quản trị chung lẫn trong Season 6.3 từ lúc chuyển ({state.Detail}), nên chỉ giữ được một bên. Anh/chị cứ chơi tiếp bản này, không mất gì cả. Nếu cần bản cũ, hãy khôi phục bản sao lưu trước khi cập nhật; những gì chơi sau đó sẽ không có trong bản sao lưu."),
             SharedHostFailed => (
                 "The shared admin panel didn't start.",
                 "Trang quản trị chung không khởi động được."),

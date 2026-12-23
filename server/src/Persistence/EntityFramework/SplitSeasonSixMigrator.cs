@@ -991,7 +991,11 @@ public static class SplitSeasonSixMigrator
         catch (Exception ex)
         {
             // Whoever starts over doesn't continue this copy: the games open on the source again after the failure.
-            await TryMarkFailedAsync(ledgerConn, ex.Message, preserveCopyCommitted: copyCommitted && !options.StartOver).ConfigureAwait(false);
+            if (await TryMarkFailedAsync(ledgerConn, ex.Message, preserveCopyCommitted: copyCommitted && !options.StartOver).ConfigureAwait(false) && options.StartOver)
+            {
+                await TryDropUnfinishedCopyAsync(targetConnStr, targetDb, options.Logger).ConfigureAwait(false);
+            }
+
             throw;
         }
     }
@@ -1483,7 +1487,32 @@ public static class SplitSeasonSixMigrator
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task TryMarkFailedAsync(NpgsqlConnection conn, string errorMessage, bool preserveCopyCommitted = false)
+    /// <summary>
+    /// Deletes the copy which this run made and couldn't finish. Nobody has opened it, everything in it is still in the shared
+    /// database, and each try would leave another one on the host's disk. An earlier database was set aside before and stays.
+    /// </summary>
+    private static async Task TryDropUnfinishedCopyAsync(string targetConnStr, string targetDb, ILogger? logger)
+    {
+        try
+        {
+            var maintenance = new NpgsqlConnectionStringBuilder(targetConnStr) { Database = "postgres" };
+            await using var conn = new NpgsqlConnection(maintenance.ConnectionString);
+            await conn.OpenAsync(CancellationToken.None).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"DROP DATABASE IF EXISTS {QuoteIdentifier(targetDb)};";
+            cmd.CommandTimeout = 0;
+            await cmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            logger?.LogInformation("The unfinished copy '{TargetDb}' was deleted; the data is in the shared database as before.", targetDb);
+        }
+        catch (NpgsqlException ex)
+        {
+            logger?.LogWarning(ex, "The unfinished copy '{TargetDb}' couldn't be deleted; the next try sets it aside.", targetDb);
+        }
+    }
+
+    /// <summary>Records the failure.</summary>
+    /// <returns><c>true</c>, if it's recorded; <c>false</c>, if the move is recorded as completed after all or the database doesn't answer.</returns>
+    private static async Task<bool> TryMarkFailedAsync(NpgsqlConnection conn, string errorMessage, bool preserveCopyCommitted = false)
     {
         try
         {
@@ -1493,17 +1522,18 @@ public static class SplitSeasonSixMigrator
                 SET status = @status,
                     error_message = @error,
                     updated_at_utc = @now
-                WHERE migration_id = @id;
+                WHERE migration_id = @id AND status <> 'completed';
                 """;
             cmd.Parameters.AddWithValue("status", preserveCopyCommitted ? StatusCopyCommitted : StatusFailed);
             cmd.Parameters.AddWithValue("error", errorMessage.Length > 4000 ? errorMessage[..4000] : errorMessage);
             cmd.Parameters.AddWithValue("now", DateTime.UtcNow);
             cmd.Parameters.AddWithValue("id", MigrationId);
-            await cmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            return await cmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false) > 0;
         }
-        catch (NpgsqlException)
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException)
         {
             // Best-effort status persistence; caller rethrows the original failure.
+            return false;
         }
     }
 

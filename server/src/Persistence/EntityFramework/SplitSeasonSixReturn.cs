@@ -75,12 +75,15 @@ public static class SplitSeasonSixReturn
 
         if (!await CheckAsync(shared, realm, sharedDb, realmDb, cancellationToken).ConfigureAwait(false))
         {
+            // Season 6.3 was off, so its data never moved; the host may have changed settings in the new mode all the same.
+            await SharedSettingsTransfer.BringBackAsync(shared, logger, cancellationToken).ConfigureAwait(false);
             return new SplitReturnResult(false, 0, 0, null, null);
         }
 
         if (!await HasWorldAsync(realm, cancellationToken).ConfigureAwait(false))
         {
             // There was nothing to move, and Season 6.3 wasn't started since.
+            await SharedSettingsTransfer.BringBackAsync(shared, logger, cancellationToken).ConfigureAwait(false);
             await SplitSeasonSixMigrator.RollbackAsync(shared, realm, logger, cancellationToken).ConfigureAwait(false);
             return new SplitReturnResult(true, 0, 0, null, null);
         }
@@ -104,6 +107,7 @@ public static class SplitSeasonSixReturn
             await SplitSeasonSixMigrator.AcquireAdvisoryLockAsync(sharedConn, lockKey, cancellationToken).ConfigureAwait(false);
             try
             {
+                await SharedSettingsTransfer.WriteToOtherSeasonsAsync(sharedConn, shared, cancellationToken).ConfigureAwait(false);
                 (tables, rows) = await CopyBackAsync(sharedConn, realm, sharedDb, realmDb, saveDirectory, progress, cancellationToken).ConfigureAwait(false);
             }
             finally
@@ -226,6 +230,7 @@ public static class SplitSeasonSixReturn
         var tables = await StageAsync(db, realmConn, realmTx, sharedDb, realmDb, progress).ConfigureAwait(false);
         progress?.Report(new SplitMigrationProgress(SplitMigrationStep.Comparing, tables.Count, tables.Count));
         await MapAccountsAsync(db, tables).ConfigureAwait(false);
+        await StopWhenWrittenTwiceAsync(db, tables).ConfigureAwait(false);
         await DeleteOldRowsAsync(db, tables).ConfigureAwait(false);
         var rows = await InsertRowsAsync(db, tables).ConfigureAwait(false);
         await BringSharedSettingsBackAsync(db).ConfigureAwait(false);
@@ -376,6 +381,30 @@ public static class SplitSeasonSixReturn
         }
     }
 
+    /// <summary>
+    /// The Shared Host doesn't write a season's rows (<see cref="HnmoStateOwnership"/>). If one was changed on both sides since
+    /// the move all the same, only one can stay, so nothing is brought back instead of dropping the other one silently.
+    /// </summary>
+    private static async Task StopWhenWrittenTwiceAsync(Session db, List<StagedTable> tables)
+    {
+        foreach (var table in tables.Where(static t => t is { Schema: "hnmo", Name: "player_feature_state" or "archived_feature_state" }))
+        {
+            var same = string.Join(" AND ", table.Columns.Select(static c => $"r.{Quote(c.Name)}::text IS NOT DISTINCT FROM t.{Quote(c.Name)}::text"));
+            await using var cmd = db.Connection.CreateCommand();
+            cmd.Transaction = db.Transaction;
+            cmd.CommandTimeout = 0;
+            cmd.CommandText = $"""
+                SELECT string_agg(DISTINCT t.feature, ', ') FROM {table.Live} t
+                JOIN {table.Staged} r ON r.feature = t.feature AND r.scope_id = t.scope_id
+                WHERE NOT {SharedFeatureSql.Replace("feature", "t.feature", StringComparison.Ordinal)} AND {WrittenSinceMoveSql} AND NOT ({same});
+                """;
+            if (await cmd.ExecuteScalarAsync(db.CancellationToken).ConfigureAwait(false) is string features)
+            {
+                throw new ChangedTwiceException(features);
+            }
+        }
+    }
+
     /// <summary>Removes the world as it was before the move. Its copy was made before.</summary>
     private static async Task DeleteOldRowsAsync(Session db, List<StagedTable> tables)
     {
@@ -462,16 +491,7 @@ public static class SplitSeasonSixReturn
             return;
         }
 
-        await db.RunAsync("""
-            UPDATE config."PlugInConfiguration" p SET "IsActive" = s.is_active, "CustomConfiguration" = s.custom_configuration
-            FROM hnmo.shared_plugin_setting s WHERE p."TypeId" = s.type_id;
-            """).ConfigureAwait(false);
-        await db.RunAsync("""
-            INSERT INTO config."PlugInConfiguration" ("Id", "GameConfigurationId", "TypeId", "IsActive", "CustomConfiguration")
-            SELECT gen_random_uuid(), g."Id", s.type_id, s.is_active, s.custom_configuration
-            FROM hnmo.shared_plugin_setting s CROSS JOIN config."GameConfiguration" g
-            WHERE NOT EXISTS (SELECT 1 FROM config."PlugInConfiguration" p WHERE p."TypeId" = s.type_id);
-            """).ConfigureAwait(false);
+        await db.RunAsync(SharedSettingsTransfer.WriteHereSql).ConfigureAwait(false);
         await db.RunAsync("DELETE FROM hnmo.shared_plugin_setting;").ConfigureAwait(false);
     }
 
@@ -587,6 +607,14 @@ public static class SplitSeasonSixReturn
             return Convert.ToInt64(await cmd.ExecuteScalarAsync(this.CancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
         }
     }
+}
+
+/// <summary>The Shared Host and Season 6.3 both changed the same data since the move.</summary>
+/// <param name="features">The names of the data.</param>
+internal sealed class ChangedTwiceException(string features) : InvalidOperationException($"Changed in the shared admin panel and in Season 6.3 since the move: {features}.")
+{
+    /// <summary>Gets the names of the data.</summary>
+    public string Features { get; } = features;
 }
 
 /// <summary>The result of <see cref="SplitSeasonSixReturn.ReturnAsync"/>.</summary>

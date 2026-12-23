@@ -161,6 +161,12 @@ public static class WorldDataMove
                 return null;
             }
 
+            // Without them the coins can't be taken in the season and in the shared database at once, so no season would start.
+            if (!isWayBack && await ConnectionConfigurator.DetectPreparedTransactionsAsync(shared, cancellationToken).ConfigureAwait(false) == 0)
+            {
+                return new WorldDataMoveResult(false, WorldDataMoveReason.NoPreparedTransactions, "max_prepared_transactions = 0");
+            }
+
             await using (var rights = conn.CreateCommand())
             {
                 rights.CommandText = "SELECT rolsuper OR rolcreatedb FROM pg_roles WHERE rolname = current_user;";
@@ -242,6 +248,7 @@ public static class WorldDataMove
     private static WorldDataMoveResult Failed(Exception ex)
         => ex switch
         {
+            ChangedTwiceException twice => new(false, WorldDataMoveReason.ChangedTwice, twice.Features),
             PostgresException { SqlState: PostgresErrorCodes.DiskFull } => new(false, WorldDataMoveReason.DiskFull, ex.Message),
             PostgresException { SqlState: PostgresErrorCodes.ObjectInUse } => new(false, WorldDataMoveReason.InUse, ex.Message),
             PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege } => new(false, WorldDataMoveReason.NoRights, ex.Message),
@@ -284,6 +291,12 @@ public static class WorldDataMoveReason
 
     /// <summary>Coins are on their way between two seasons. The next start of the games settles them.</summary>
     public const string OpenCoinTransfers = "open-coin-transfers";
+
+    /// <summary>PostgreSQL's setting <c>max_prepared_transactions</c> is 0, which only happens when it isn't HNMO's own.</summary>
+    public const string NoPreparedTransactions = "no-prepared-transactions";
+
+    /// <summary>The Shared Host and Season 6.3 both changed the same data, so the way back would drop one of them.</summary>
+    public const string ChangedTwice = "changed-twice";
 
     /// <summary>Another program uses the database.</summary>
     public const string InUse = "in-use";

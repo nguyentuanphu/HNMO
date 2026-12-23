@@ -31,10 +31,10 @@ public static class SharedPlugInSettingsAccess
     /// </summary>
     /// <param name="pluginId">The plug-in type identifier.</param>
     /// <param name="hostMode">The active host mode.</param>
-    /// <param name="usesSeparateSharedDatabaseOverride">Optional test override for <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/>.</param>
+    /// <param name="usesSeparateSharedDatabaseOverride">Optional test override for <see cref="HnmoSeasonInstance.IsSplitSeasonSixEnabled()"/>. Without a Shared Host every season keeps its own settings.</param>
     public static void EnsureWriteAllowed(Guid pluginId, HnmoHostMode hostMode, bool? usesSeparateSharedDatabaseOverride = null)
     {
-        var usesSeparateSharedDb = usesSeparateSharedDatabaseOverride ?? HnmoSeasonInstance.UsesSeparateSharedDatabase();
+        var usesSeparateSharedDb = usesSeparateSharedDatabaseOverride ?? HnmoSeasonInstance.IsSplitSeasonSixEnabled();
         if (SharedPlugInSettingsCatalog.IsShared(pluginId)
             && (hostMode == HnmoHostMode.Realm || (hostMode != HnmoHostMode.Shared && usesSeparateSharedDb)))
         {

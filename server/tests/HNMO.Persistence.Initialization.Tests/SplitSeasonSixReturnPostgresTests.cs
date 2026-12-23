@@ -60,6 +60,7 @@ internal class SplitSeasonSixReturnPostgresTests
             this._shared,
             $"""
              DELETE FROM data."CashShopCoinGrant";
+             DELETE FROM hnmo.shared_plugin_setting;
              CREATE TABLE data."HnmoArenaAccount" ("Login" text PRIMARY KEY, "Points" int NOT NULL);
              INSERT INTO data."HnmoArenaAccount" VALUES ('legacy1', 77);
              INSERT INTO config."CharacterClass" SELECT (json_populate_record(NULL::config."CharacterClass", {RowJson("config", "CharacterClass", "'Id', '00000000-0000-0000-0000-0000000000c1', 'GameConfigurationId', '00000000-0000-0000-0000-000000000001'")})).*;
@@ -94,6 +95,11 @@ internal class SplitSeasonSixReturnPostgresTests
         foreach (var old in await this.ListOldAsync().ConfigureAwait(false))
         {
             await SplitSeasonSixMigratorPostgresTests.DropDatabaseIfExistsAsync(With(this._shared, old.Name)).ConfigureAwait(false);
+        }
+
+        foreach (var season in new[] { "s9", "arena", "classic" })
+        {
+            await SplitSeasonSixMigratorPostgresTests.DropDatabaseIfExistsAsync(this.SeasonOf(season)).ConfigureAwait(false);
         }
 
         await SplitSeasonSixMigratorPostgresTests.DropDatabaseIfExistsAsync(this._realm).ConfigureAwait(false);
@@ -317,6 +323,211 @@ internal class SplitSeasonSixReturnPostgresTests
         Assert.That(await CountAsync(With(this._shared, old[0].Name), """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1000));
     }
 
+    /// <summary>
+    /// The bank details scenario: the host changes a setting on the Shared Host's panel while the move fails, corrects it in the
+    /// old mode, and the next move works. The correction counts, for every season.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SettingsOfAFailedMoveDontComeBackLaterAsync()
+    {
+        const string bank = "c4f1a7d2-3b8e-4e59-9a16-7d2e5b3c8f41";
+        await this.AddSeasonNineAsync().ConfigureAwait(false);
+        await this.AddSettingAsync(this._shared, bank, "account 1").ConfigureAwait(false);
+        await this.AddSettingAsync(this.SeasonNine, bank, "account 1").ConfigureAwait(false);
+        await RunAsync(this._shared, $"INSERT INTO hnmo.shared_plugin_setting VALUES ('{bank}', true, 'account 2', now());").ConfigureAwait(false);
+        await this.FailMovesAsync("RAISE EXCEPTION 'power cut';", "completed").ConfigureAwait(false);
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Ok, Is.False);
+
+        // The old mode starts: the change isn't lost, and the table is empty.
+        Assert.That(await SharedSettingsTransfer.BringBackAsync(this._shared).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await SettingAsync(this._shared, bank).ConfigureAwait(false), Is.EqualTo("account 2"));
+        Assert.That(await SettingAsync(this.SeasonNine, bank).ConfigureAwait(false), Is.EqualTo("account 2"));
+
+        await RunAsync(this._shared, $"""UPDATE config."PlugInConfiguration" SET "CustomConfiguration" = 'account 3' WHERE "TypeId" = '{bank}';""").ConfigureAwait(false);
+        await RunAsync(this._shared, "DROP TRIGGER fail_move ON hnmo.hnmo_split_migration;").ConfigureAwait(false);
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+        Assert.That(await CountAsync(this._shared, "SELECT count(*) FROM hnmo.shared_plugin_setting").ConfigureAwait(false), Is.Zero);
+        Assert.That(await SettingAsync(this._shared, bank).ConfigureAwait(false), Is.EqualTo("account 3"), "The Shared Host reads this one while its table is empty.");
+    }
+
+    /// <summary>
+    /// With Season 6.3 off, its data doesn't move. What the host set on the Shared Host's panel is there after the way back.
+    /// </summary>
+    /// <param name="hasWorld">Whether there is a Season 6.3 world at all.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SettingsComeBackWhileSeasonSixIsOffAsync(bool hasWorld)
+    {
+        const string name = "5b7e2c1a-9d43-4f6e-8a21-3c0f7d9b4e62";
+        const string website = "7a3e9c51-2d84-4b6f-9e07-51c8d2a4f6b3";
+        await this.AddSeasonNineAsync().ConfigureAwait(false);
+        await this.AddSettingAsync(this.SeasonNine, name, "old name").ConfigureAwait(false);
+        await this.AddSettingAsync(this.SeasonNine, website, "website").ConfigureAwait(false);
+        if (hasWorld)
+        {
+            await this.AddSettingAsync(this._shared, website, "stale").ConfigureAwait(false);
+        }
+        else
+        {
+            await RunAsync(this._shared, """TRUNCATE config."GameConfiguration" CASCADE;""").ConfigureAwait(false);
+        }
+
+        // The Shared Host starts: Season 9 was the main season, so its settings are the ones the host knows.
+        Assert.That(await SharedSettingsTransfer.TakeOverFromPrimarySeasonAsync(this._shared, "s9").ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await SharedSettingsTransfer.TakeOverFromPrimarySeasonAsync(this._shared, "s9").ConfigureAwait(false), Is.Zero);
+        var store = new PostgresSharedPlugInSettingsStore(this._shared);
+        Assert.That((await store.GetAsync(Guid.Parse(name)).ConfigureAwait(false))!.CustomConfiguration, Is.EqualTo("old name"));
+        if (!hasWorld)
+        {
+            Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.NothingToMove));
+        }
+
+        await store.UpsertAsync(new HNMO.Interfaces.SharedPlugInSettingRecord(Guid.Parse(name), true, "new name", DateTime.UtcNow)).ConfigureAwait(false);
+
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Ok, Is.True);
+
+        Assert.That(await SettingAsync(this.SeasonNine, name).ConfigureAwait(false), Is.EqualTo("new name"));
+        Assert.That(await SettingAsync(this.SeasonNine, website).ConfigureAwait(false), Is.EqualTo("website"));
+        Assert.That(await SettingAsync(this._shared, name).ConfigureAwait(false), Is.EqualTo(hasWorld ? "new name" : null));
+        Assert.That(await SettingAsync(this._shared, website).ConfigureAwait(false), Is.EqualTo(hasWorld ? "stale" : null), "Nobody changed it, so Season 6.3 keeps its own.");
+        Assert.That(await CountAsync(this._shared, "SELECT count(*) FROM hnmo.shared_plugin_setting").ConfigureAwait(false), Is.Zero);
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>
+    /// Both parts of the activity log, the Shared Host's bans and bank transfers, and what Season 6.3 wrote itself (news, gift
+    /// codes, second passwords) are there after the way back.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BothPartsOfTheDataComeBackAsync()
+    {
+        const string insert = "INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES";
+        await RunAsync(this._shared, $$"""{{insert}} ('activityLog.entry', 'before', '{"v":0}', now()), ('giftBox.send', 'gone', '{"v":0}', now());""").ConfigureAwait(false);
+        await this.MoveAsync().ConfigureAwait(false);
+        await RunAsync(this._shared, $$"""{{insert}} ('activityLog.entry', 'panel', '{"v":1}', now()), ('moderation.ban', 'y', '{"v":1}', now());""").ConfigureAwait(false);
+        await RunAsync(this._realm, $$"""DELETE FROM hnmo.player_feature_state WHERE scope_id = 'gone'; {{insert}} ('activityLog.entry', 'game', '{"v":2}', now()), ('giftBox.send', 'x', '{"v":2}', now());""").ConfigureAwait(false);
+        var shared = Path.Combine(this._save, "hnmo-state.json");
+        var realm = Path.Combine(this._save, "s6", "hnmo-state.json");
+        await SetSectionsAsync(shared, ("bankTopUps", "\"open\""), ("bankTopUpReceipts", "\"paid\""), ("websiteMail", "\"mail\"")).ConfigureAwait(false);
+        await SetSectionsAsync(realm, ("news", "\"post\""), ("giftCodes", "\"code\""), ("accountSafety", "\"locks\"")).ConfigureAwait(false);
+
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+
+        async Task<long> RowsAsync(string feature, string scope) => await CountAsync(this._shared, $"SELECT count(*) FROM hnmo.player_feature_state WHERE feature = '{feature}' AND scope_id = '{scope}'").ConfigureAwait(false);
+        foreach (var (feature, scope) in new[] { ("activityLog.entry", "before"), ("activityLog.entry", "panel"), ("activityLog.entry", "game"), ("moderation.ban", "y"), ("giftBox.send", "x") })
+        {
+            Assert.That(await RowsAsync(feature, scope).ConfigureAwait(false), Is.EqualTo(1), $"{feature} {scope}");
+        }
+
+        Assert.That(await RowsAsync("giftBox.send", "gone").ConfigureAwait(false), Is.Zero);
+        var sections = JsonNode.Parse(await File.ReadAllTextAsync(shared).ConfigureAwait(false))!["sections"]!.AsObject();
+        Assert.That(
+            new[] { "bankTopUps", "bankTopUpReceipts", "websiteMail", "news", "giftCodes", "accountSafety" }.Select(k => (string?)sections[k]),
+            Is.EqualTo(new[] { "open", "paid", "mail", "post", "code", "locks" }));
+    }
+
+    /// <summary>If both sides changed the same data, nothing is dropped silently: the way back stops and names it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DataWhichWasChangedTwiceStopsTheWayBackAsync()
+    {
+        const string insert = "INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES";
+        await this.MoveAsync().ConfigureAwait(false);
+        await RunAsync(this._shared, $$"""{{insert}} ('multiVault.account', 'x', '{"v":1}', now());""").ConfigureAwait(false);
+        await RunAsync(this._realm, $$"""{{insert}} ('multiVault.account', 'x', '{"v":2}', now());""").ConfigureAwait(false);
+
+        Assert.That(await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.ChangedTwice, "multiVault.account")));
+
+        Assert.That(await CountAsync(this._shared, """SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'multiVault.account' AND payload_json::text LIKE '%1%'""").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await CountAsync(this._realm, """SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'multiVault.account' AND payload_json::text LIKE '%2%'""").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>
+    /// A try which fails or loses the connection, also after the copy was committed, leaves the shared database as it was; the
+    /// next one works with the data of that time. A copy which can be deleted at once doesn't stay on the disk.
+    /// </summary>
+    /// <param name="status">The step which fails.</param>
+    /// <param name="losesConnection">Whether the connection is lost.</param>
+    /// <returns>The task.</returns>
+    [TestCase("copy_committed", false)]
+    [TestCase("copy_committed", true)]
+    [TestCase("completed", false)]
+    [TestCase("completed", true)]
+    public async Task AMoveWhichFailsAfterTheCommitIsRepeatedAsync(string status, bool losesConnection)
+    {
+        await this.FailMovesAsync(losesConnection ? "PERFORM pg_terminate_backend(pg_backend_pid());" : "RAISE EXCEPTION 'no';", status).ConfigureAwait(false);
+
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Ok, Is.False);
+
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.False);
+        Assert.That(await SplitSeasonSixMigratorPostgresTests.DatabaseExistsAsync(this._realm).ConfigureAwait(false), Is.EqualTo(losesConnection));
+        await RunAsync(this._shared, """DROP TRIGGER fail_move ON hnmo.hnmo_split_migration; UPDATE data."Character" SET "Experience" = 1500 WHERE "Name" = 'Hero';""").ConfigureAwait(false);
+
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+        Assert.That(await CountAsync(this._realm, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1500));
+        Assert.That(await this.ListOldAsync().ConfigureAwait(false), Has.Count.EqualTo(losesConnection ? 1 : 0));
+    }
+
+    /// <summary>The way back which loses the connection at its commit changes nothing, and works the next time.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AWayBackWhichLosesTheConnectionIsRepeatedAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await RunAsync(this._realm, """UPDATE data."Character" SET "Experience" = 9000 WHERE "Name" = 'Hero';""").ConfigureAwait(false);
+        await this.FailMovesAsync("PERFORM pg_terminate_backend(pg_backend_pid());", "rolled_back", "CONSTRAINT TRIGGER fail_move AFTER UPDATE", "DEFERRABLE INITIALLY DEFERRED").ConfigureAwait(false);
+
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Ok, Is.False);
+
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.True);
+        Assert.That(await CountAsync(this._shared, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1000));
+        await RunAsync(this._shared, "DROP TRIGGER fail_move ON hnmo.hnmo_split_migration;").ConfigureAwait(false);
+        await Task.Delay(1100).ConfigureAwait(false); // the names of the copies have the second
+
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+        Assert.That(await CountAsync(this._shared, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(9000));
+    }
+
+    /// <summary>Two moves at once: one does it, the other one waits and finds it done.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TwoMovesAtOnceMoveOnceAsync()
+    {
+        var results = await Task.WhenAll(
+            WorldDataMove.MoveAsync(this._shared, this._realm, this._save),
+            WorldDataMove.MoveAsync(this._shared, this._realm, this._save)).ConfigureAwait(false);
+
+        Assert.That(results.Select(r => r.Reason), Is.EquivalentTo(new[] { WorldDataMoveReason.Moved, WorldDataMoveReason.AlreadyDone }));
+        Assert.That(await this.ListOldAsync().ConfigureAwait(false), Is.Empty);
+        Assert.That(await CountAsync(this._realm, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1000));
+    }
+
+    /// <summary>The databases of Season 9, the Arena and Classic next to it aren't touched by the move and the way back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheOtherSeasonsAreNotTouchedAsync()
+    {
+        await this.AddSeasonNineAsync().ConfigureAwait(false);
+        foreach (var season in new[] { "arena", "classic" })
+        {
+            await RunAsync(this._shared, $"CREATE DATABASE \"{Name(this.SeasonOf(season))}\" TEMPLATE \"{Name(this.SeasonNine)}\";").ConfigureAwait(false);
+        }
+
+        await this.MoveAsync().ConfigureAwait(false);
+        await this.PlayInTheNewModeAsync().ConfigureAwait(false);
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+
+        foreach (var season in new[] { "s9", "arena", "classic" })
+        {
+            Assert.That(await CountAsync(this.SeasonOf(season), """SELECT "Experience" FROM data."Character" WHERE "Name" = 'NineHero'""").ConfigureAwait(false), Is.EqualTo(42), season);
+            Assert.That(await CountAsync(this.SeasonOf(season), """SELECT count(*) FROM data."Account" """).ConfigureAwait(false), Is.EqualTo(1), season);
+        }
+    }
+
     /// <summary>Daily VIP coins which weren't paid before the move are paid once, by the shared database.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -397,6 +608,26 @@ internal class SplitSeasonSixReturnPostgresTests
 
         Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
         Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.AlreadyDone));
+    }
+
+    /// <summary>
+    /// Without prepared transactions no season could start after the move, so it isn't begun. Runs only on a PostgreSQL with
+    /// <c>max_prepared_transactions = 0</c>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WithoutPreparedTransactionsNothingIsMovedAsync()
+    {
+        if (await ConnectionConfigurator.DetectPreparedTransactionsAsync(this._shared, CancellationToken.None).ConfigureAwait(false) != 0)
+        {
+            Assert.Ignore("max_prepared_transactions isn't 0 here.");
+        }
+
+        var result = await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+
+        Assert.That(result.Reason, Is.EqualTo(WorldDataMoveReason.NoPreparedTransactions));
+        Assert.That(await SplitSeasonSixMigratorPostgresTests.DatabaseExistsAsync(this._realm).ConfigureAwait(false), Is.False);
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.False);
     }
 
     /// <summary>A database user without the needed rights is named before anything is written.</summary>
@@ -484,6 +715,66 @@ internal class SplitSeasonSixReturnPostgresTests
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync().ConfigureAwait(false);
         return await SplitSeasonSixMigratorPostgresTests.ScalarIntAsync(conn, sql).ConfigureAwait(false);
+    }
+
+    private string SeasonNine => this.SeasonOf("s9");
+
+    private static async Task<string?> SettingAsync(string connectionString, string type)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand($"""SELECT "CustomConfiguration" FROM config."PlugInConfiguration" WHERE "TypeId" = '{type}';""", conn);
+        return await cmd.ExecuteScalarAsync().ConfigureAwait(false) as string;
+    }
+
+    private static async Task SetSectionsAsync(string path, params (string Key, string Json)[] sections)
+    {
+        var state = JsonNode.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false))!;
+        foreach (var (key, json) in sections)
+        {
+            state["sections"]![key] = JsonNode.Parse(json);
+        }
+
+        await File.WriteAllTextAsync(path, state.ToJsonString()).ConfigureAwait(false);
+    }
+
+    private string SeasonOf(string season) => With(this._shared, HNMO.Interfaces.HnmoSeasonInstance.DatabaseNameFor(season, Name(this._shared)));
+
+    private async Task AddSettingAsync(string connectionString, string type, string settings)
+        => await RunAsync(connectionString, $"""INSERT INTO config."PlugInConfiguration" ("Id", "GameConfigurationId", "TypeId", "IsActive", "CustomConfiguration") VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '{type}', true, '{settings}');""").ConfigureAwait(false);
+
+    /// <summary>Makes a step of the move fail, as the database sees it.</summary>
+    private async Task FailMovesAsync(string how, string status, string kind = "TRIGGER fail_move BEFORE UPDATE", string when = "")
+    {
+        await using (var conn = new NpgsqlConnection(this._shared))
+        {
+            await conn.OpenAsync().ConfigureAwait(false);
+            await using var ledger = new NpgsqlCommand(SplitSeasonSixMigrator.LedgerSchemaSql, conn);
+            await ledger.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        await RunAsync(
+            this._shared,
+            $"""
+             CREATE OR REPLACE FUNCTION hnmo.fail_move() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN {how} RETURN NEW; END $f$;
+             CREATE {kind} ON hnmo.hnmo_split_migration {when} FOR EACH ROW WHEN (NEW.status = '{status}') EXECUTE FUNCTION hnmo.fail_move();
+             ALTER TABLE hnmo.hnmo_split_migration ENABLE ALWAYS TRIGGER fail_move;
+             """).ConfigureAwait(false);
+    }
+
+    private async Task AddSeasonNineAsync()
+    {
+        await PostgresBootstrap.CreateDatabaseAsync(this.SeasonNine, CancellationToken.None).ConfigureAwait(false);
+        await using (var ef = new EntityDataContext { ConnectionStringOverride = this.SeasonNine })
+        {
+            await ef.Database.MigrateAsync().ConfigureAwait(false);
+        }
+
+        await PostgresBootstrap.EnsureSharedSchemaAsync(this.SeasonNine).ConfigureAwait(false);
+        await SplitSeasonSixMigratorPostgresTests.SeedSampleLegacyRowsAsync(this.SeasonNine).ConfigureAwait(false);
+        await RunAsync(this.SeasonNine, $"""INSERT INTO config."CharacterClass" SELECT (json_populate_record(NULL::config."CharacterClass", {RowJson("config", "CharacterClass", "'Id', '00000000-0000-0000-0000-0000000000c1', 'GameConfigurationId', '00000000-0000-0000-0000-000000000001'")})).*;""").ConfigureAwait(false);
+        await AddCharacterAsync(this.SeasonNine, Legacy, "NineHero", 42).ConfigureAwait(false);
+        NpgsqlConnection.ClearAllPools();
     }
 
     private async Task MoveAsync()

@@ -35,6 +35,9 @@ internal sealed partial class GameLauncher
     /// <summary>Gets or sets the run of the server program (tests).</summary>
     internal Func<IProgress<WorldDataMoveReport>, CancellationToken, Task<WorldDataMoveReportResult>>? MoveWorldDataForTests { get; set; }
 
+    /// <summary>Gets or sets what <see cref="AreTwoStepCommitsOffAsync"/> answers next to <see cref="MoveWorldDataForTests"/> (tests).</summary>
+    internal bool TwoStepCommitsAreOffForTests { get; set; }
+
     /// <summary>Gets why the data couldn't be brought back, when the last try didn't work.</summary>
     internal (string En, string Vi)? WorldDataNotReturned { get; private set; }
 
@@ -285,8 +288,14 @@ internal sealed partial class GameLauncher
             if (!seasonSixStarts)
             {
                 // Its data is moved when Season 6.3 is switched on (StartSecondaryDetailedUnlockedAsync).
-                logger.LogInformation("Season 6.3 is off; its data is moved into its own database when it's switched on.");
-                result = new WorldDataMoveReportResult(true, "later");
+                // The other seasons need the setting at once, though: without it none of them would start.
+                result = await this.AreTwoStepCommitsOffAsync(cancellationToken).ConfigureAwait(false)
+                    ? new WorldDataMoveReportResult(false, WorldDataMoveTexts.NoPreparedTransactions, "max_prepared_transactions = 0")
+                    : new WorldDataMoveReportResult(true, "later");
+                if (result.Ok)
+                {
+                    logger.LogInformation("Season 6.3 is off; its data is moved into its own database when it's switched on.");
+                }
             }
             else if (!await this.WaitForConfirmedUpdateAsync(progress, cancellationToken).ConfigureAwait(false))
             {
@@ -494,6 +503,26 @@ internal sealed partial class GameLauncher
         }
 
         return start;
+    }
+
+    /// <summary>Whether PostgreSQL can't take coins in a season and in the shared database at once. HNMO's own one always can.</summary>
+    private async Task<bool> AreTwoStepCommitsOffAsync(CancellationToken cancellationToken)
+    {
+        if (this.MoveWorldDataForTests is not null)
+        {
+            return this.TwoStepCommitsAreOffForTests;
+        }
+
+        try
+        {
+            var value = await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SHOW max_prepared_transactions;"], cancellationToken).ConfigureAwait(false);
+            return value.Trim() == "0";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            logger.LogWarning("Couldn't read PostgreSQL's max_prepared_transactions: {Reason}", ex.Message);
+            return false;
+        }
     }
 
     /// <summary>Reads the record of the move.</summary>

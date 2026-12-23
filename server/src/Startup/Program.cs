@@ -1743,7 +1743,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
-        if (HostMode is HnmoHostMode.Shared or HnmoHostMode.Realm || HnmoSeasonInstance.UsesSeparateSharedDatabase())
+        if (HostMode is HnmoHostMode.Shared or HnmoHostMode.Realm || HnmoSeasonInstance.IsSplitSeasonSixEnabled())
         {
             SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
         }
@@ -2114,6 +2114,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 }
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+                var primary = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.GetPrimarySeason() ?? HnmoSeasonInstance.SeasonSix;
+                if (await SharedSettingsTransfer.TakeOverFromPrimarySeasonAsync(sharedConn, primary).ConfigureAwait(false) is > 0 and var taken)
+                {
+                    this._logger.Information("Took over {Count} settings of the whole server from {Season}.", taken, primary);
+                }
+
                 SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(sharedConn));
             }
 
@@ -2272,9 +2278,33 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             await PostgresBootstrap.EnsureSharedSchemaAsync(connString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
             await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
+            await this.BringSharedSettingsBackAsync(connString, loggerFactory).ConfigureAwait(false);
         }
 
         return contextProvider;
+    }
+
+    /// <summary>
+    /// Without a Shared Host, the settings which the host changed on its panel go into the seasons before one reads them:
+    /// after a move of the world data which failed, and after a way back while Season 6.3 was off.
+    /// </summary>
+    private async Task BringSharedSettingsBackAsync(string connectionString, ILoggerFactory loggerFactory)
+    {
+        if (HostMode != HnmoHostMode.AllInOne || HnmoSeasonInstance.IsSplitSeasonSixEnabled())
+        {
+            return;
+        }
+
+        try
+        {
+            await SharedSettingsTransfer.BringBackAsync(
+                ConnectionConfigurator.SharedDatabaseConnectionString(connectionString, hostSetsPoolSize: true),
+                loggerFactory.CreateLogger(typeof(SharedSettingsTransfer))).ConfigureAwait(false);
+        }
+        catch (Npgsql.NpgsqlException ex)
+        {
+            this._logger.Warning(ex, "The settings which were changed on the shared admin panel couldn't be read; the next start tries it again.");
+        }
     }
 
     /// <summary>

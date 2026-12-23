@@ -55,7 +55,7 @@ public class WorldDataMoveTests
     [Test]
     public void EveryReasonIsExplained()
     {
-        string[] reasons = ["disk-full", "no-rights", "open-coin-transfers", "in-use", "shared-host-failed", "not-confirmed", "failed"];
+        string[] reasons = ["disk-full", "no-rights", "open-coin-transfers", "in-use", "no-prepared-transactions", "changed-twice", "shared-host-failed", "not-confirmed", "failed"];
         var texts = reasons.Select(reason => WorldDataMoveTexts.Explain(new("failed", 1, "1", reason, null, 900, 12))).ToList();
         var again = WorldDataMoveTexts.Notice(new("failed", 1, "1", "in-use"));
         var gaveUp = WorldDataMoveTexts.Notice(new("failed", 3, "1", "in-use"));

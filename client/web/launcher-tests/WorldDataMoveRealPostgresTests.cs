@@ -230,6 +230,28 @@ public sealed class WorldDataMoveRealPostgresTests
     }
 
     /// <summary>
+    /// With Season 6.3 off nothing is moved, but the other seasons couldn't start in the new mode when PostgreSQL doesn't allow
+    /// what the shared coins need. So they open in the old mode, and the host reads which setting is missing.
+    /// </summary>
+    [Test]
+    public async Task WithoutTwoStepCommitsTheOldModeStaysAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: false).ConfigureAwait(false);
+        host.Launcher.MoveWorldDataForTests = (_, _) => throw new InvalidOperationException("Season 6.3 is off.");
+        host.Launcher.TwoStepCommitsAreOffForTests = true;
+
+        await host.StartAsync().ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events()[^1], Is.EqualTo("START s9"));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.False);
+            Assert.That(WorldDataMoveState.Read(host.SaveDir)?.Reason, Is.EqualTo(WorldDataMoveTexts.NoPreparedTransactions));
+            Assert.That(host.Launcher.DescribeWorldDataMove()?.TextEn, Does.Contain("max_prepared_transactions"));
+        });
+    }
+
+    /// <summary>
     /// The host's command brings the data back while no program uses the database, and the games open in the old mode. HNMO
     /// doesn't move it again by itself; "Try again" does.
     /// </summary>

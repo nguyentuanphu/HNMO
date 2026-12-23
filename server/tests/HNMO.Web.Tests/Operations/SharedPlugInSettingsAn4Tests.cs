@@ -421,6 +421,30 @@ public sealed class SharedPlugInSettingsAn4Tests
     }
 
     /// <summary>
+    /// Without a Shared Host there is no other panel: each season saves its settings itself, as before the split. Season 9, the
+    /// Arena and Classic have a database of their own then too, which must not refuse them. A program reads its season once,
+    /// so this checks the season of the test run; set <c>HNMO_SEASON</c> before it for another one.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void ASeasonSavesItsSettingsWithoutASharedHost()
+    {
+        var split = Environment.GetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar);
+        try
+        {
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar, null);
+            Assert.DoesNotThrow(() => SharedPlugInSettingsAccess.EnsureWriteAllowed(typeof(GameNamePlugIn).GUID, HnmoHostMode.AllInOne));
+
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar, "1");
+            Assert.Throws<AdminOperationException>(() => SharedPlugInSettingsAccess.EnsureWriteAllowed(typeof(GameNamePlugIn).GUID, HnmoHostMode.AllInOne));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar, split);
+        }
+    }
+
+    /// <summary>
     /// Verifies <see cref="SetupWizardBrandAdapter"/> enforces <see cref="SharedPlugInSettingsAccess.EnsureWriteAllowed"/>
     /// and upserts the shared store when saving without an existing local row.
     /// </summary>
