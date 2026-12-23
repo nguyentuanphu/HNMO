@@ -637,13 +637,18 @@ void CServerSelWin::Show(bool bShow)
     {
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
         const auto endpoint = CurrentMetadataEndpoint();
-        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
+        // A client started on Season 9's port knows its realm already, but not the season's interface yet.
+        const bool needsSeasonNineTheme = cache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine &&
+                                          UI::RmlBridge::GetActiveThemeName() != "s9";
+        if ((!cache.Discovery().ok || needsSeasonNineTheme) && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
         {
             if (endpoint.ok)
             {
                 auto job = std::make_shared<RealmSwitchJob>();
                 job->seq = ++m_realmSwitchSeq;
                 job->initialDiscoveryOnly = true;
+                // A click on another realm's tab while this runs has to find the realm it is for.
+                job->targetRealm = cache.ActiveRealm();
                 job->fallbackPort = static_cast<uint16_t>(g_ServerPort);
                 job->endpoint = endpoint;
                 job->localS9Dir = std::filesystem::current_path() / "Data_S9";

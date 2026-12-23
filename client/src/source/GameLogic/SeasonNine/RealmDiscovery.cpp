@@ -1225,6 +1225,31 @@ RealmSessionCache& RealmSessionCache::Instance()
     return instance;
 }
 
+uint16_t ActivateRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort)
+{
+    if (!discovery.ok)
+    {
+        return connectPort;
+    }
+    auto& cache = RealmSessionCache::Instance();
+    std::optional<RealmKey> realm = FindRealmOfConnectPort(discovery, connectPort);
+    uint16_t port = connectPort;
+    if (!realm)
+    {
+        realm = PreferredDesktopRealm(discovery);
+        if (realm)
+        {
+            port = discovery.For(*realm).port;
+        }
+    }
+    if (realm)
+    {
+        cache.SwitchRealm(*realm, port);
+    }
+    cache.SetDiscovery(discovery);
+    return port;
+}
+
 RealmKey RealmSessionCache::ActiveRealm() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
