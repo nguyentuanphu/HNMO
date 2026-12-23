@@ -9,6 +9,7 @@
 #include "doctest.h"
 
 #include "Core/Globals/_enum.h"
+#include "Core/Utilities/Log/MuLogger.h"
 #include "Dotnet/Connection.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzOpenData.h"
@@ -31,6 +32,7 @@
 #include "UI/Windows/MsgWin.h"
 
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -237,6 +239,14 @@ void CreateGameWindows()
     static const bool isCreated = LoadBitmap(L"Interface\\message_back.tga", BITMAP_MESSAGE_WIN) &&
                                   g_pNewUISystem->Create() && g_pNewUISystem->LoadMainSceneInterface();
     REQUIRE(isCreated);
+    // As the client's end does (DestroyWindow() in Winmain.cpp): the windows go while the log is still there. Releasing
+    // their images writes to it, and the program's end destroys what was made last first.
+    static const bool isReleasedAtExit = []
+    {
+        mu::log::Get("render");
+        return std::atexit([] { g_pNewUISystem->Release(); }) == 0;
+    }();
+    REQUIRE(isReleasedAtExit);
 }
 
 std::wstring WithoutSpaces(std::wstring text)
