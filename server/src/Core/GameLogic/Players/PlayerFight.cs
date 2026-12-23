@@ -9,6 +9,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Skills;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.World;
@@ -150,6 +151,11 @@ internal sealed class PlayerFight : IDisposable
             {
                 this.QueueValue(Stats.CurrentMana);
             }
+        }
+
+        if (hit.Hit.TotalDamage > 0)
+        {
+            this._player.Disturb();
         }
 
         if (responsible != this._player)
@@ -336,6 +342,43 @@ internal sealed class PlayerFight : IDisposable
 
             this._lastDeath = null;
         }
+    }
+
+    /// <summary>Takes values for a skill, all or nothing.</summary>
+    /// <param name="costs">The attributes and the amounts.</param>
+    /// <returns><c>false</c>, if there isn't enough, or if the player is dead.</returns>
+    public bool TryPay(IReadOnlyList<(AttributeDefinition Attribute, float Amount)> costs)
+    {
+        lock (this._lock)
+        {
+            if (!this.IsAlive || costs.Any(x => this._attributes[x.Attribute] < x.Amount))
+            {
+                return false;
+            }
+
+            foreach (var (attribute, amount) in costs)
+            {
+                this.Change(attribute, this._attributes[attribute] - amount);
+            }
+        }
+
+        this._presence.Views.Start();
+        return true;
+    }
+
+    /// <summary>Takes the part of health and mana which an Electric Spike of a party member costs.</summary>
+    public void ShareElectricSpike()
+    {
+        lock (this._lock)
+        {
+            if (this.IsAlive)
+            {
+                this.Change(Stats.CurrentHealth, SkillCosts.GetHealthAfterElectricSpike(this._attributes[Stats.CurrentHealth]));
+                this.Change(Stats.CurrentMana, SkillCosts.GetManaAfterElectricSpike(this._attributes[Stats.CurrentMana]));
+            }
+        }
+
+        this._presence.Views.Start();
     }
 
     /// <inheritdoc />

@@ -138,6 +138,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public ILoginRules LoginRules { get; set; } = GameLogic.LoginRules.Instance;
 
+    /// <inheritdoc />
+    public ISkillRules SkillRules { get; set; } = GameLogic.SkillRules.Instance;
+
     /// <summary>Gets the players of the server which a test names.</summary>
     public List<Player> Players { get; } = [];
 

@@ -200,6 +200,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public ILoginRules LoginRules { get; init; } = GameLogic.LoginRules.Instance;
 
+    /// <inheritdoc />
+    public ISkillRules SkillRules { get; init; } = GameLogic.SkillRules.Instance;
+
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }
 

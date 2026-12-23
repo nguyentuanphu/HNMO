@@ -46,7 +46,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
         if (this.SelectTarget() is not { } target)
         {
-            return await this.StepAsync(this.SelectRandomStep()).ConfigureAwait(false);
+            return await this.ActWithoutTargetAsync().ConfigureAwait(false);
         }
 
         if (NpcAttack.IsInRange(monster.Position, target.Position, definition.AttackRange))
@@ -55,7 +55,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             return definition.AttackDelay;
         }
 
-        return await this.StepAsync(monster.CanWalk ? PathFinderPool.FindFirstStep(monster.CurrentMap.Terrain, monster.Position, target.Position, this.MayEnterSafezone()) : null).ConfigureAwait(false);
+        return await this.StepTowardsAsync(target.Position).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -74,6 +74,16 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <param name="target">The other one.</param>
     /// <returns><c>true</c> if it attacks.</returns>
     protected virtual bool IsEnemy(IAttackable target) => target.Kind == CombatantKind.Player && monster.SummonedBy is null;
+
+    /// <summary>Does what the monster does without a target: it walks around.</summary>
+    /// <returns>The time until it acts again.</returns>
+    protected virtual ValueTask<TimeSpan> ActWithoutTargetAsync() => this.StepAsync(this.SelectRandomStep());
+
+    /// <summary>Takes one step towards a place.</summary>
+    /// <param name="target">The place.</param>
+    /// <returns>The time until the monster acts again.</returns>
+    protected ValueTask<TimeSpan> StepTowardsAsync(Point target)
+        => this.StepAsync(monster.CanWalk ? PathFinderPool.FindFirstStep(monster.CurrentMap.Terrain, monster.Position, target, this.MayEnterSafezone()) : null);
 
     private bool MayEnterSafezone() => this.WalksInSafezone || monster.CurrentMap.Terrain.SafezoneMap[monster.Position.X, monster.Position.Y];
 

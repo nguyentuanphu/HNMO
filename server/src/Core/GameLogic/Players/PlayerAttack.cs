@@ -80,6 +80,17 @@ internal sealed class PlayerAttack : IDisposable
         return hit;
     }
 
+    /// <summary>Lets the effect of a skill work on somebody, without an attack.</summary>
+    /// <param name="target">The target.</param>
+    /// <param name="skill">The skill.</param>
+    /// <returns><c>true</c>, if the effect works.</returns>
+    public ValueTask<bool> ApplyEffectAsync(IAttackable target, AttackSkill skill) => this._effects.ApplyAsync(skill, this._player, target, default);
+
+    /// <summary>Gets what an effect changes, for effects which work at once.</summary>
+    /// <param name="definition">The kind of effect.</param>
+    /// <returns>The attributes and the values.</returns>
+    public IReadOnlyList<(AttributeDefinition Attribute, float Value)> GetEffectValues(MagicEffectDefinition definition) => this._effects.GetValues(definition);
+
     /// <inheritdoc />
     public void Dispose() => this._inventory.EquippedItemsChanged -= this.OnEquippedItemsChanged;
 

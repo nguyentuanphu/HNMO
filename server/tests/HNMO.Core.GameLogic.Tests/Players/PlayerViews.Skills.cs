@@ -7,9 +7,13 @@ namespace HNMO.GameLogic.Tests.Players;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.Character;
+using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
+using HNMO.Pathfinding;
 
 /// <content>What the client is told about skills.</content>
-internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLevelChangedPlugIn
+internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLevelChangedPlugIn, IShowSkillAnimationPlugIn, IShowSkillStageUpdatePlugIn,
+    IShowAnimationPlugIn, ITeleportPlugIn
 {
     /// <inheritdoc />
     public ValueTask AddSkillAsync(Skill skill) => this.Write($"skill +{skill.Number}");
@@ -22,4 +26,31 @@ internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLe
 
     /// <inheritdoc />
     public ValueTask MasterSkillLevelChangedAsync(SkillEntry learnedSkill) => this.Write($"master {learnedSkill.Skill!.Number} {learnedSkill.Level}");
+
+    /// <inheritdoc />
+    public ValueTask ShowSkillAnimationAsync(IAttacker attacker, IAttackable? target, Skill skill, bool effectApplied)
+        => this.ShowSkillAnimationAsync(attacker, target, skill.Number, effectApplied);
+
+    /// <inheritdoc />
+    public ValueTask ShowSkillAnimationAsync(IAttacker attacker, IAttackable? target, short skillNumber, bool effectApplied)
+        => this.Write($"{this.NameOf(attacker)} uses {skillNumber}{(target is null ? string.Empty : $" on {this.NameOf(target)}")}{(effectApplied ? "!" : string.Empty)}");
+
+    /// <inheritdoc />
+    public ValueTask ShowComboAnimationAsync(IAttacker attacker, IAttackable? target) => this.Write($"{this.NameOf(attacker)} combo");
+
+    /// <inheritdoc />
+    public ValueTask ShowNovaStartAsync(IAttacker attacker) => this.Write($"{this.NameOf(attacker)} charges");
+
+    /// <inheritdoc />
+    public ValueTask UpdateSkillStageAsync(IAttacker attacker, short skillNumber, byte stageNumber) => this.Write($"{this.NameOf(attacker)} {skillNumber} stage {stageNumber}");
+
+    /// <inheritdoc />
+    public ValueTask ShowAnimationAsync(IIdentifiable animatingObj, byte animation, IIdentifiable? targetObj, Direction direction)
+        => this.Write($"{this.NameOf(animatingObj)} animation {animation} {direction}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMonsterAttackAnimationAsync(IIdentifiable animatingObj, IIdentifiable? targetObj, Direction direction) => default;
+
+    /// <inheritdoc />
+    public ValueTask ShowTeleportedAsync() => this.Write($"teleported {this.Player.Position.X}/{this.Player.Position.Y}");
 }

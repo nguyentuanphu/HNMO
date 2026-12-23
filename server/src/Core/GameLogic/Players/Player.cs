@@ -184,6 +184,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this._position = value;
             if (isMoved)
             {
+                this.Disturb();
                 this._loaded?.Fight.OnMoved(this.IsInSafezone);
             }
         }
@@ -1374,9 +1375,19 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private Func<ValueTask> LeaveMap()
     {
         this._movement.Leave();
+        this.Disturb();
         var leaving = this._currentMap?.Remove(this);
         this._currentMap = null;
-        return leaving ?? (() => default);
+        var summon = Interlocked.Exchange(ref this._summon, null);
+        return async () =>
+        {
+            if (leaving is not null)
+            {
+                await leaving().ConfigureAwait(false);
+            }
+
+            await RemoveSummonAsync(summon).ConfigureAwait(false);
+        };
     }
 
     /// <summary>Unconfirmed: whoever is brought away while dead lives again.</summary>

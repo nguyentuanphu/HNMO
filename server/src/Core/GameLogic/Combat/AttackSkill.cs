@@ -29,6 +29,9 @@ public sealed record AttackSkill(DamageType DamageType, int AttackDamage)
     /// <summary>Gets the magic effect of the skill on its target, if there is one.</summary>
     public MagicEffectDefinition? Effect { get; init; }
 
+    /// <summary>Gets what the skill adds to its effect.</summary>
+    public IReadOnlyList<EffectPowerUp> AdditionalPowerUps { get; init; } = [];
+
     /// <summary>Gets the attributes of the skill itself; <c>null</c> if it has no such attributes.</summary>
     public ICombatAttributes? Attributes { get; init; }
 }

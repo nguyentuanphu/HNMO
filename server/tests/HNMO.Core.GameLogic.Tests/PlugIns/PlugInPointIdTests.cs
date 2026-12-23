@@ -45,6 +45,8 @@ internal class PlugInPointIdTests
         [typeof(IItemDropPlugIn)] = "EDB62A52-96BA-4ACA-9355-244834D53437",
         [typeof(INpcTalkStartedPlugIn)] = "3F7C2A90-6B1E-4D58-9A24-E81C05B7D3F6",
         [typeof(IPlayerTalkToNpcPlugIn)] = "95E5446D-10D9-4399-BF98-D32808D2BBD1",
+        [typeof(ITargetedSkillPlugin)] = "744CD623-1811-46EE-ABB2-2E9C016F0102",
+        [typeof(IAreaSkillPlugIn)] = "BAE1E31E-08EA-4B77-BE0E-89DECD9EAA29",
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
     };
 

@@ -25,6 +25,16 @@ public record FrustumBasedTargetFilter(float StartWidth, float EndWidth, float D
 
     private const double MinimumOverlap = 0.001;
 
+    /// <summary>Gets the rotation of a cone which points to a place.</summary>
+    /// <param name="attacker">The position of the attacker.</param>
+    /// <param name="target">The place.</param>
+    /// <returns>The rotation.</returns>
+    public static byte GetRotation(Point attacker, Point target)
+    {
+        var angle = Math.Atan2(attacker.X - target.X, target.Y - attacker.Y) * 180 / Math.PI;
+        return (byte)Math.Round(((angle + 180) % 360) * byte.MaxValue / 360);
+    }
+
     /// <summary>Determines whether the target is in the cone. Its edges and the tile of the attacker belong to it.</summary>
     /// <param name="attacker">The position of the attacker.</param>
     /// <param name="target">The position of the target.</param>

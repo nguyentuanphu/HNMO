@@ -198,6 +198,36 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         await GameMap.ShowAsync(shown).ConfigureAwait(false);
     }
 
+    /// <summary>Puts the player to another place in an instant. The others see it disappear and appear.</summary>
+    /// <param name="target">The place.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask TeleportAsync(Point target)
+    {
+        AreaChange? shown;
+        lock (this._gate)
+        {
+            if (this._player.CurrentMap is not { } map || !this.CanMove)
+            {
+                return;
+            }
+
+            this.Halt();
+            this._corrections.Reset();
+            this._player.IsTeleporting = true;
+            shown = map.QueueMove(this._player, target, MoveType.Teleport, MoveNotice.OnlyOthers);
+        }
+
+        try
+        {
+            await GameMap.ShowAsync(shown).ConfigureAwait(false);
+            await this._player.InvokeViewPlugInAsync<ITeleportPlugIn>(x => x.ShowTeleportedAsync()).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._player.IsTeleporting = false;
+        }
+    }
+
     /// <summary>Puts the player to another place, because the client asks for it.</summary>
     /// <param name="target">The place.</param>
     /// <returns>The task.</returns>
