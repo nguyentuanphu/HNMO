@@ -147,6 +147,15 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         var token = context.Request.Cookies[CookieName];
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
         context.Request.Headers[AuthMethodHeaderName] = session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password";
+        if (session.AuthMethod == WebsiteAuthMethod.Google && !IsPasswordlessPath(context.Request.Path))
+        {
+            // The game server would refuse the empty password as a wrong one. The page has to ask for the password instead.
+            context.Response.StatusCode = 403;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync("{\"error\":\"password_required\"}", context.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
         // Parse a bounded body before adding the account-bound identity. Caller fields cannot select another account.
         var maxBodyLength = MaxBodyLengthFor(context.Request.Path);
         var original = context.Request.Body;
@@ -169,7 +178,8 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         context.Request.ContentLength = injected.Length;
         context.Response.OnStarting(() =>
         {
-            if (context.Response.StatusCode == 401) this.Remove(token);
+            // A session without a password can't have a wrong one: whatever was refused, it stays.
+            if (context.Response.StatusCode == 401 && session.AuthMethod != WebsiteAuthMethod.Google) this.Remove(token);
             return Task.CompletedTask;
         });
         try { await next().ConfigureAwait(false); }
@@ -180,6 +190,9 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         new CookieOptions { HttpOnly = true, Secure = IsSecure(context), SameSite = SameSiteMode.Strict, Path = "/", MaxAge = TimeSpan.FromHours(8), IsEssential = true });
 
     // Revocation is server-side. A late response for an old token must not erase a newer browser cookie.
+
+    // Everything else of the account is checked with the password again by the game server.
+    private static bool IsPasswordlessPath(PathString path) => path.StartsWithSegments("/portal/account/live");
 
     // Only a local reverse proxy may supply origin metadata. Internet-supplied forwarding headers are ignored.
     private static bool IsLocalProxy(HttpContext context) => context.Connection.RemoteIpAddress is { } address

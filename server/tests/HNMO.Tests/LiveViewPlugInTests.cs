@@ -50,6 +50,7 @@ public sealed class LiveViewPlugInTests
             History = () => this._history,
             Subscriptions = () => this._subscriptions,
             IsLicensed = () => this._isLicensed,
+            RunInBackground = static work => work(),
             Push = (_, _, subscription, alert) => this._pushed.Add((subscription.CharacterName, alert)),
         };
         this._player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
@@ -165,6 +166,124 @@ public sealed class LiveViewPlugInTests
         Assert.That(this._pushed.Select(p => p.Alert.Type), leftOnPurpose ? Is.Empty : Is.EqualTo(new[] { nameof(LiveAlertEventType.Disconnected) }));
     }
 
+    /// <summary>
+    /// A player who left on their own and is back within some seconds is a new visit: then a lost connection is told, and
+    /// as what it is, not with the reason of the visit before.
+    /// </summary>
+    [Test]
+    public async Task TellsALostConnectionAfterAQuickReturnAsync()
+    {
+        await this.TickAsync(0).ConfigureAwait(false);
+        var character = this._player.SelectedCharacter!;
+        this._player.LiveSessionTracker.LeftOnPurpose = true;
+        this._player.LiveSessionTracker.StopReason = LiveStopReason.NoZen;
+        await this._player.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+        await this._player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+        await this.TickAsync(5).ConfigureAwait(false);
+        await this._player.GameContext.RemovePlayerAsync(this._player).ConfigureAwait(false);
+        await this.TickAsync(40).ConfigureAwait(false);
+        Assert.That(this._pushed.Select(p => p.Alert.Type), Is.EqualTo(new[] { nameof(LiveAlertEventType.Disconnected) }));
+    }
+
+    /// <summary>An error of the live view never reaches the pickup of an item, which still has to be recorded for the host.</summary>
+    [Test]
+    public void APickupNeverFailsBecauseOfTheLiveView()
+    {
+        this._plugIn.Settings = () => throw new InvalidOperationException("broken settings");
+        var item = new Mock<Item>();
+        item.SetupAllProperties();
+        item.Setup(i => i.ItemOptions).Returns([]);
+        item.Setup(i => i.ItemSetGroups).Returns([]);
+        item.Object.Definition = new ItemDefinition { Width = 1, Height = 1, Group = 14, Number = 13 };
+        Assert.That(() => this._plugIn.ItemPickedUp(this._player, item.Object), Throws.Nothing);
+        Assert.That(this._player.LiveSessionTracker.RareDrops, Is.EqualTo(1), "It has to be a drop which is told.");
+    }
+
+    /// <summary>The history is written seldom, only when something changed, when a character left and when the server stops.</summary>
+    [Test]
+    public async Task WritesTheHistorySeldomAsync()
+    {
+        var rows = new CountingRows();
+        this._history = new LiveDailyHistoryStore(rows);
+        await this.TickAsync(0).ConfigureAwait(false);
+        await this._plugIn.PlayerGainedExperienceAsync(this._player, 500, null!, false).ConfigureAwait(false);
+        await this.TickAsync(65).ConfigureAwait(false);
+        await this.TickAsync(130).ConfigureAwait(false);
+        Assert.That(this._history.Get("alice", "Hero").Sum(d => d.ExpGained), Is.EqualTo(500), "The website sees it at once.");
+        Assert.That(rows.Writes, Is.Zero);
+
+        await this.TickAsync(305).ConfigureAwait(false);
+        Assert.That(rows.Writes, Is.EqualTo(1));
+        Assert.That(this._history.SaveChanges(), Is.Zero, "Nothing changed since then.");
+
+        await this._plugIn.PlayerGainedExperienceAsync(this._player, 70, null!, false).ConfigureAwait(false);
+        this._plugIn.SaveHistoryNow(this._player.GameContext);
+        Assert.That(rows.Writes, Is.EqualTo(2));
+        Assert.That(new LiveDailyHistoryStore(rows).Get("alice", "Hero").Sum(d => d.ExpGained), Is.EqualTo(570));
+
+        await this._plugIn.PlayerGainedExperienceAsync(this._player, 30, null!, false).ConfigureAwait(false);
+        await this._player.GameContext.RemovePlayerAsync(this._player).ConfigureAwait(false);
+        await this.TickAsync(340).ConfigureAwait(false);
+        Assert.That(new LiveDailyHistoryStore(rows).Get("alice", "Hero").Sum(d => d.ExpGained), Is.EqualTo(600));
+    }
+
+    /// <summary>What couldn't be written is written the next time.</summary>
+    [Test]
+    public void KeepsTheHistoryWhenItCannotBeWritten()
+    {
+        var rows = new CountingRows { IsBroken = true };
+        var store = new LiveDailyHistoryStore(rows);
+        store.AddMany([("alice", "Hero", new LiveDailyHistoryEntry(LiveCharacterSessionTracker.ToSydneyDateKey(DateTimeOffset.UtcNow), 10, 0, 0, 0, 0, 0, 60))]);
+        Assert.That(() => store.SaveChanges(), Throws.InstanceOf<IOException>());
+        rows.IsBroken = false;
+        Assert.That(store.SaveChanges(), Is.EqualTo(1));
+        Assert.That(new LiveDailyHistoryStore(rows).Get("alice", "Hero"), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The settings and the subscriptions, for which the game asks all the time, don't wait while the state file is written,
+    /// and a change of the file from outside arrives.
+    /// </summary>
+    [Test]
+    public async Task ReadsTheSettingsWithoutWaitingForTheFileAsync()
+    {
+        var folder = Directory.CreateTempSubdirectory("hnmo-live-settings-");
+        try
+        {
+            var path = Path.Combine(folder.FullName, "state.json");
+            var state = HnmoStateStore.Open(path, null)!;
+            var settings = new LiveViewConfigStore(stateStore: state);
+            settings.Save(new LiveViewConfig { PushVipTier = 2 });
+            var subscriptions = new LiveAlertSubscriptionStore(stateStore: state);
+            Task<int> reading;
+            lock (state.SyncRoot)
+            {
+                reading = Task.Run(() => settings.Get().PushVipTier + subscriptions.ListForAccount("alice").Count);
+                Assert.That(reading.Wait(TimeSpan.FromSeconds(10)), Is.True, "The game waited for the file.");
+            }
+
+            Assert.That(await reading.ConfigureAwait(false), Is.EqualTo(2));
+            File.WriteAllText(path, File.ReadAllText(path).Replace("\"PushVipTier\":2", "\"PushVipTier\":3", StringComparison.Ordinal));
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(5));
+            settings.RefreshIfFileChanged();
+            Assert.That(settings.Get().PushVipTier, Is.EqualTo(3));
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    /// <summary>The VIP level counts the same for a character in the game and for a stored one: also VIP which the host gave without a membership.</summary>
+    [Test]
+    public void CountsTheVipOfTheHost()
+    {
+        var account = new HNMO.Persistence.BasicModel.Account { LoginName = "novipmbr" };
+        Assert.That(LiveSessionFacts.GetVipLevel(null, account, account.LoginName, DateTime.UtcNow), Is.Zero);
+        account.Attributes.Add(new HNMO.Persistence.BasicModel.StatAttribute(Stats.IsVip, 2));
+        Assert.That(LiveSessionFacts.GetVipLevel(null, account, account.LoginName, DateTime.UtcNow), Is.EqualTo(2));
+    }
+
     /// <summary>An offline session which ended itself says why.</summary>
     /// <param name="reason">The reason.</param>
     /// <param name="expected">A part of the English text.</param>
@@ -213,7 +332,7 @@ public sealed class LiveViewPlugInTests
         Assert.That(this._subscriptions.ListForEvent(LiveAlertEventType.VipEnding).Any(s => this._subscriptions.TryMarkEndOfVip(s, until.AddDays(30))), Is.False);
     }
 
-    /// <summary>The history adds up in each season's own file and is read again after a restart.</summary>
+    /// <summary>The history adds up in each season's own database and is read again after a restart.</summary>
     /// <param name="realm">The season.</param>
     [TestCase("s6")]
     [TestCase("s9")]
@@ -226,9 +345,12 @@ public sealed class LiveViewPlugInTests
         {
             var entry = new LiveDailyHistoryEntry(LiveCharacterSessionTracker.ToSydneyDateKey(DateTimeOffset.UtcNow), 10, 20, 5, 1, 0, 1, 60);
             var path = Path.Combine(folder.FullName, "hnmo-state.json");
-            var store = new LiveDailyHistoryStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(path, realm, LiveDailyHistoryStore.SectionKey));
+            HNMO.Persistence.IHnmoPlayerStateRowBackend Rows(string season) => HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(HnmoStateStore.ResolveRealmStateFilePath(path, season));
+            var store = new LiveDailyHistoryStore(Rows(realm));
             store.AddMany([("alice", "Hero", entry), ("alice", "Hero", entry)]);
-            var again = new LiveDailyHistoryStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(path, realm, LiveDailyHistoryStore.SectionKey));
+            store.SaveChanges();
+            Assert.That(new LiveDailyHistoryStore(Rows(realm == "s6" ? "s9" : "s6")).Get("alice", "Hero"), Is.Empty);
+            var again = new LiveDailyHistoryStore(Rows(realm));
             Assert.That(again.Get("alice", "Hero").Single(), Is.EqualTo(entry with { ExpGained = 20, ZenGained = 40, ZenSpent = 10, Kills = 2, RareDrops = 2, ActiveSeconds = 120 }));
         }
         finally
@@ -247,6 +369,36 @@ public sealed class LiveViewPlugInTests
         using var document = System.Text.Json.JsonDocument.Parse(LiveAlertPushQueue.BuildPayload(subscription with { Language = "vi" }, alert));
         Assert.That(document.RootElement.GetProperty("title").GetString(), Is.EqualTo(alert.TitleVi));
         Assert.That(document.RootElement.GetProperty("url").GetString(), Is.EqualTo("/home.html#live"));
+    }
+
+    private sealed class CountingRows : HNMO.Persistence.IHnmoPlayerStateRowBackend
+    {
+        private readonly HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend _rows = new();
+
+        public int Writes { get; private set; }
+
+        public bool IsBroken { get; set; }
+
+        public void EnsureSchema() => this._rows.EnsureSchema();
+
+        public IReadOnlyList<HNMO.Persistence.HnmoFeatureRow> LoadAll(string feature) => this._rows.LoadAll(feature);
+
+        public void UpsertBatch(IReadOnlyList<HNMO.Persistence.HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        {
+            if (this.IsBroken)
+            {
+                throw new IOException("The database is away.");
+            }
+
+            this.Writes++;
+            this._rows.UpsertBatch(upserts, deletes);
+        }
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => this._rows.ArchiveExpired(cutoffUtc, feature);
+
+        public int CountRows(string? feature = null) => this._rows.CountRows(feature);
+
+        public int CountArchivedRows(string? feature = null) => this._rows.CountArchivedRows(feature);
     }
 
     private ValueTask TickAsync(int seconds) => this._plugIn.TickAsync(this._player.GameContext, Start.AddSeconds(seconds));

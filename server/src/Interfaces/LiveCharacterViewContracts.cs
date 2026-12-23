@@ -109,6 +109,12 @@ public static class LiveErrorCodes
     /// <summary>A control action is already running for this character.</summary>
     public const string ControlBusy = "control_busy";
 
+    /// <summary>The control needs a living character.</summary>
+    public const string CharacterDead = "character_dead";
+
+    /// <summary>The control isn't possible while the character is in an event or a duel.</summary>
+    public const string CharacterInEvent = "character_in_event";
+
     /// <summary>The live 3D binary spectator relay is not yet bridged on this host.</summary>
     public const string SpectatorStreamUnavailable = "spectator_stream_unavailable";
 }
@@ -118,10 +124,10 @@ public static class LiveErrorCodes
 /// </summary>
 public static class LiveCharacterViewLimits
 {
-    /// <summary>Maximum MU Online account login name length.</summary>
+    /// <summary>Maximum account login name length.</summary>
     public const int MaxLoginNameLength = 10;
 
-    /// <summary>Maximum MU Online character name length.</summary>
+    /// <summary>Maximum character name length.</summary>
     public const int MaxCharacterNameLength = 10;
 
     /// <summary>Maximum number of markers returned in a single 2D mini-map snapshot.</summary>

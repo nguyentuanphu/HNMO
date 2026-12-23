@@ -66,7 +66,7 @@ public sealed class GoogleSessionAuthTests
         gCtx.Request.Method = "POST";
         gCtx.Request.Scheme = "http";
         gCtx.Request.Host = new HostString("localhost:8080");
-        gCtx.Request.Path = "/portal/account/overview";
+        gCtx.Request.Path = "/portal/account/live/state";
         gCtx.Request.Headers["X-HNMO-Session"] = "1";
         gCtx.Request.Headers[WebsiteSessions.AuthMethodHeaderName] = "password";
         gCtx.Request.Headers.Cookie = $"{WebsiteSessions.CookieName}={googleToken}";
@@ -78,6 +78,50 @@ public sealed class GoogleSessionAuthTests
             return Task.CompletedTask;
         });
         Assert.That(seenHeader, Is.EqualTo("google"));
+    }
+
+    /// <summary>
+    /// A session of a Google sign-in has no password: what needs one is answered here with <c>password_required</c>, and no
+    /// refusal of the game server ends the session. A session with a wrong password still ends.
+    /// </summary>
+    /// <param name="isGoogle">Whether it's a Google session.</param>
+    /// <param name="path">The path.</param>
+    /// <param name="isForwarded">Whether the game server is asked.</param>
+    /// <param name="isKept">Whether the session is there afterwards.</param>
+    [TestCase(true, "/portal/account/overview", false, true)]
+    [TestCase(true, "/portal/account/liveness", false, true)]
+    [TestCase(true, "/portal/login-ticket", false, true)]
+    [TestCase(true, "/portal/market/buy", false, true)]
+    [TestCase(true, "/portal/account/live/state", true, true)]
+    [TestCase(false, "/portal/account/overview", true, false)]
+    public async Task WebsiteSessions_AsksForThePasswordInsteadOfDroppingTheGoogleSessionAsync(bool isGoogle, string path, bool isForwarded, bool isKept)
+    {
+        var sessions = new WebsiteSessions(TimeProvider.System);
+        var token = sessions.Create("bob", isGoogle ? string.Empty : "old", isGoogle ? WebsiteAuthMethod.Google : WebsiteAuthMethod.Password, isGoogle ? DateTimeOffset.UtcNow : null)!;
+        var wasForwarded = false;
+        await using var app = WebApplication.CreateSlimBuilder(["--urls", "http://127.0.0.1:0"]).Build();
+        app.Use((context, next) => sessions.InvokeAsync(context, () => next(context)));
+        app.MapFallback(context =>
+        {
+            wasForwarded = true;
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        });
+        await app.StartAsync();
+        using var http = new HttpClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, app.Urls.First() + path) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+        request.Headers.Add("X-HNMO-Session", "1");
+        request.Headers.Add("Origin", app.Urls.First());
+        request.Headers.Add("Cookie", $"{WebsiteSessions.CookieName}={token}");
+        using var response = await http.SendAsync(request);
+        var answer = await response.Content.ReadAsStringAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(wasForwarded, Is.EqualTo(isForwarded));
+            Assert.That((int)response.StatusCode, Is.EqualTo(isForwarded ? 401 : 403));
+            Assert.That(answer, Is.EqualTo(isForwarded ? string.Empty : "{\"error\":\"password_required\"}"));
+            Assert.That(sessions.TryGet(token, out _), Is.EqualTo(isKept));
+        });
     }
 
     /// <summary>Verifies <c>POST /portal/google/session</c> establishes an HttpOnly cookie with <c>authMethod: "google"</c>.</summary>

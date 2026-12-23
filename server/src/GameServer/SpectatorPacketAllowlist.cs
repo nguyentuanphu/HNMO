@@ -7,7 +7,7 @@ namespace HNMO.GameServer;
 using System.Collections.Generic;
 
 /// <summary>
-/// Direction of a MU Online binary packet frame evaluated by <see cref="SpectatorPacketAllowlist"/>.
+/// Direction of a binary packet frame evaluated by <see cref="SpectatorPacketAllowlist"/>.
 /// </summary>
 public enum SpectatorPacketDirection
 {
@@ -27,7 +27,7 @@ public enum SpectatorPacketDirection
 public static class SpectatorPacketAllowlist
 {
     /// <summary>
-    /// Explicitly allowlisted ServerToClient primary packet codes (MU Online standard observer frames).
+    /// Explicitly allowlisted ServerToClient primary packet codes (standard observer frames).
     /// </summary>
     private static readonly HashSet<byte> AllowedServerToClientCodes =
     [

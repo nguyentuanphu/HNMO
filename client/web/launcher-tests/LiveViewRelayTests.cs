@@ -153,6 +153,42 @@ public sealed class LiveViewRelayTests
         Assert.That(socket.CloseStatusDescription, Is.EqualTo("session_expired"));
     }
 
+    /// <summary>An open view doesn't hold up the end of the website's program, and the page is told.</summary>
+    [Test]
+    public async Task ClosesTheViewWhenTheProgramStopsAsync()
+    {
+        this._spectate = async context =>
+        {
+            await WriteFrameAsync(context, 1, "{\"type\":\"hello\"}"u8.ToArray());
+            await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);
+        };
+        using var socket = await this.ConnectAsync();
+        await ReceiveAsync(socket);
+        var stopping = this._website.StopAsync();
+        Assert.That((await ReceiveAsync(socket)).Type, Is.EqualTo(WebSocketMessageType.Close));
+        Assert.That(socket.CloseStatus, Is.EqualTo(WebSocketCloseStatus.EndpointUnavailable));
+        Assert.That(socket.CloseStatusDescription, Is.EqualTo("server"));
+        await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>The events end with "server" when the website's program stops, instead of holding it up.</summary>
+    [Test]
+    public async Task EndsTheEventsWhenTheProgramStopsAsync()
+    {
+        this._update = _ => "{\"state\":{\"character\":{\"level\":10}}}";
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(this._address, "/stream?character=Hero"));
+        request.Headers.Add("Cookie", $"{WebsiteSessions.CookieName}={this._token}");
+        request.Headers.Add("Sec-Fetch-Site", "same-origin");
+        using var response = await this._http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
+        Assert.That(await reader.ReadLineAsync(), Is.EqualTo("event: state"));
+        var stopping = this._website.StopAsync();
+        var rest = await reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.That(rest, Does.Contain("event: error").And.Contain("\"server\""));
+        await stopping.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     /// <summary>The page gets events only for what is new, and the game server gets the numbers of what is known.</summary>
     [Test]
     public async Task StreamsOnlyWhatIsNewAsync()

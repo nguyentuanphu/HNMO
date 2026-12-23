@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using System.Threading.Channels;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
 
@@ -21,26 +20,11 @@ using HNMO.Interfaces;
 public sealed record SpectatorJoinResult(bool Accepted, SpectatorSession? Session, string? ErrorCode);
 
 /// <summary>
-/// Virtual read-only spectator attached to a character's live view stream.
-/// Never joins a <c>GameMap</c> as a real player, never kicks <c>/offlevel</c>, and is invisible to all other players.
-/// Every outbound binary frame is strictly filtered through <see cref="SpectatorPacketAllowlist"/>.
+/// The place of one viewer of a character, which counts for the limits. <see cref="LiveSpectatorRelay"/> does the work.
 /// </summary>
 public sealed class SpectatorSession : IDisposable
 {
-    /// <summary>Maximum queued outbound binary frames buffered per spectator before oldest frames are dropped.</summary>
-    public const int OutboundQueueCapacity = 64;
-
     private readonly Action<SpectatorSession> _onDispose;
-    private readonly Action<ReadOnlyMemory<byte>>? _sink;
-    private readonly Func<bool> _isFeatureAllowed;
-    private readonly Channel<ReadOnlyMemory<byte>> _outboundChannel = Channel.CreateBounded<ReadOnlyMemory<byte>>(
-        new BoundedChannelOptions(OutboundQueueCapacity)
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-            SingleReader = true,
-            SingleWriter = false,
-        });
-
     private int _disposed;
 
     internal SpectatorSession(
@@ -50,9 +34,7 @@ public sealed class SpectatorSession : IDisposable
         string characterName,
         DateTimeOffset startedUtc,
         DateTimeOffset expiresUtc,
-        Action<ReadOnlyMemory<byte>>? sink,
-        Action<SpectatorSession> onDispose,
-        Func<bool> isFeatureAllowed)
+        Action<SpectatorSession> onDispose)
     {
         this.SessionId = sessionId;
         this.RealmKey = realmKey;
@@ -60,13 +42,8 @@ public sealed class SpectatorSession : IDisposable
         this.CharacterName = characterName;
         this.StartedUtc = startedUtc;
         this.ExpiresUtc = expiresUtc;
-        this._sink = sink;
         this._onDispose = onDispose;
-        this._isFeatureAllowed = isFeatureAllowed;
     }
-
-    /// <summary>Gets the bounded outbound frame channel reader for asynchronous transport consumers.</summary>
-    public ChannelReader<ReadOnlyMemory<byte>> OutboundFrames => this._outboundChannel.Reader;
 
     /// <summary>Gets the unique opaque session identifier.</summary>
     public string SessionId { get; }
@@ -96,55 +73,11 @@ public sealed class SpectatorSession : IDisposable
     /// <returns><see langword="true"/> when expired.</returns>
     public bool IsExpired(DateTimeOffset nowUtc) => nowUtc >= this.ExpiresUtc;
 
-    /// <summary>
-    /// Attempts to forward a raw ServerToClient binary MU frame to this spectator.
-    /// Silently drops any frame whose opcode is not explicitly allowlisted by <see cref="SpectatorPacketAllowlist"/>.
-    /// </summary>
-    /// <param name="frame">Raw ServerToClient frame bytes.</param>
-    /// <param name="nowUtc">Optional timestamp for expiry check.</param>
-    /// <returns><see langword="true"/> if the frame passed the allowlist and was forwarded; otherwise <see langword="false"/>.</returns>
-    public bool TrySendServerFrame(ReadOnlyMemory<byte> frame, DateTimeOffset? nowUtc = null)
-    {
-        if (this.IsClosed || this.IsExpired(nowUtc ?? DateTimeOffset.UtcNow) || !this._isFeatureAllowed())
-        {
-            return false;
-        }
-
-        if (!SpectatorSessionManager.TryExtractPacketHeader(frame.Span, out var packetCode, out var subCode))
-        {
-            return false;
-        }
-
-        if (!SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, packetCode, subCode))
-        {
-            return false;
-        }
-
-        var copy = frame.ToArray();
-        this._outboundChannel.Writer.TryWrite(copy);
-
-        if (this._sink is { } sink)
-        {
-            try
-            {
-                sink(copy);
-            }
-            catch
-            {
-                this.Dispose();
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {
         if (Interlocked.Exchange(ref this._disposed, 1) == 0)
         {
-            this._outboundChannel.Writer.TryComplete();
             this._onDispose(this);
         }
     }
@@ -206,7 +139,7 @@ public sealed class SpectatorSessionManager
     public TimeSpan MaxDuration => this._maxDuration;
 
     /// <summary>
-    /// Extracts the primary MU Online opcode byte from a single exact plaintext framed packet.
+    /// Extracts the primary opcode byte from a single exact plaintext framed packet.
     /// Rejects encrypted <c>0xC3</c>/<c>0xC4</c> headers and any frame whose byte length does not equal its declared length.
     /// </summary>
     /// <param name="frame">Raw packet bytes.</param>
@@ -284,14 +217,12 @@ public sealed class SpectatorSessionManager
     /// <param name="realmKey">Realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
     /// <param name="loginName">Authenticated viewer account login name.</param>
     /// <param name="characterName">Observed character name.</param>
-    /// <param name="sink">Optional callback receiving allowlisted binary ServerToClient frames.</param>
     /// <param name="nowUtc">Optional clock override for deterministic tests.</param>
     /// <returns>Join outcome with active handle or <see cref="LiveErrorCodes.SpectatorLimitReached"/>.</returns>
     public SpectatorJoinResult TryJoin(
         string realmKey,
         string loginName,
         string characterName,
-        Action<ReadOnlyMemory<byte>>? sink = null,
         DateTimeOffset? nowUtc = null)
     {
         if (!this._isFeatureAllowed())
@@ -350,66 +281,10 @@ public sealed class SpectatorSessionManager
             }
 
             var id = Guid.NewGuid().ToString("N");
-            var session = new SpectatorSession(id, normalizedRealm, normalizedLogin, normalizedCharacter, now, now + maxDuration, sink, this.Remove, this._isFeatureAllowed);
+            var session = new SpectatorSession(id, normalizedRealm, normalizedLogin, normalizedCharacter, now, now + maxDuration, this.Remove);
             this._sessions[id] = session;
             return new SpectatorJoinResult(true, session, null);
         }
-    }
-
-    /// <summary>
-    /// Broadcasts a raw ServerToClient binary frame to every active spectator watching <paramref name="characterName"/>
-    /// on <paramref name="realmKey"/>, filtering strictly through <see cref="SpectatorPacketAllowlist"/>.
-    /// </summary>
-    /// <param name="realmKey">Realm key.</param>
-    /// <param name="characterName">Observed character name.</param>
-    /// <param name="frame">Raw ServerToClient frame bytes.</param>
-    /// <param name="nowUtc">Optional clock override.</param>
-    /// <returns>Number of spectators that received the frame.</returns>
-    public int BroadcastServerFrame(string realmKey, string characterName, ReadOnlyMemory<byte> frame, DateTimeOffset? nowUtc = null)
-    {
-        if (!this._isFeatureAllowed())
-        {
-            return 0;
-        }
-
-        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var normalizedRealm))
-        {
-            return 0;
-        }
-
-        var normalizedCharacter = characterName?.Trim() ?? string.Empty;
-        if (normalizedCharacter.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
-        {
-            return 0;
-        }
-
-        if (!TryExtractPacketHeader(frame.Span, out var code, out var subCode)
-            || !SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, code, subCode))
-        {
-            return 0;
-        }
-
-        var now = nowUtc ?? DateTimeOffset.UtcNow;
-        List<SpectatorSession> targets;
-        lock (this._gate)
-        {
-            this.PruneExpiredUnsafe(now);
-            targets = this._sessions.Values
-                .Where(s => string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(s.CharacterName, normalizedCharacter, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
-
-        var sent = 0;
-        foreach (var target in targets)
-        {
-            if (target.TrySendServerFrame(frame, now))
-            {
-                sent++;
-            }
-        }
-
-        return sent;
     }
 
     /// <summary>Removes expired spectator sessions and returns the number pruned.</summary>

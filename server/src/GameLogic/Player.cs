@@ -838,6 +838,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         else
         {
             this._selectedCharacter = character;
+
+            // How the last visit in the world ended says nothing about this one.
+            this.LiveSessionTracker.LeftOnPurpose = false;
+            this.LiveSessionTracker.StopReason = null;
             await this.OnPlayerEnteredWorldAsync().ConfigureAwait(false);
             await this.PlayerEnteredWorld.SafeInvokeAsync(this).ConfigureAwait(false);
 

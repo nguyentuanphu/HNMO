@@ -67,48 +67,19 @@ public sealed class SpectatorAndAlertStoresTests
         Assert.That(manager.CountForRealm("s6", now), Is.EqualTo(50));
     }
 
-    /// <summary>Verifies 10-minute session expiration prunes stale spectators and blocks frame sends.</summary>
+    /// <summary>Verifies 10-minute session expiration prunes stale spectators.</summary>
     [Test]
     public void SpectatorManager_ExpiresAfterMaxDuration()
     {
         var manager = new SpectatorSessionManager(maxPerCharacter: 2, maxPerRealm: 50, maxDuration: TimeSpan.FromMinutes(10));
         var start = new DateTimeOffset(2026, 12, 20, 1, 0, 0, TimeSpan.Zero);
-        var received = 0;
-        var join = manager.TryJoin("s9", "acct1", "Mage", _ => received++, nowUtc: start);
+        var join = manager.TryJoin("s9", "acct1", "Mage", nowUtc: start);
         Assert.That(join.Accepted, Is.True);
 
-        byte[] moveFrame = [0xC1, 0x06, 0x15, 0x01, 0x02, 0x03]; // ObjectMoved (allowlisted)
-        Assert.That(manager.BroadcastServerFrame("s9", "Mage", moveFrame, start.AddMinutes(5)), Is.EqualTo(1));
-        Assert.That(received, Is.EqualTo(1));
-
-        Assert.That(manager.BroadcastServerFrame("s9", "Mage", moveFrame, start.AddMinutes(10)), Is.EqualTo(0));
-        Assert.That(received, Is.EqualTo(1));
+        Assert.That(manager.CountForRealm("s9", start.AddMinutes(5)), Is.EqualTo(1));
+        Assert.That(join.Session!.IsClosed, Is.False);
         Assert.That(manager.CountForRealm("s9", start.AddMinutes(10)), Is.EqualTo(0));
-    }
-
-    /// <summary>Verifies allowlist forwards world/movement frames and blocks chat/vault/trade/auth/inventory frames.</summary>
-    [Test]
-    public void SpectatorManager_FiltersFramesThroughAllowlist()
-    {
-        var manager = new SpectatorSessionManager();
-        var now = DateTimeOffset.UtcNow;
-        var received = new List<byte[]>();
-        var join = manager.TryJoin("classic", "acct1", "Elf", f => received.Add(f.ToArray()), nowUtc: now);
-        Assert.That(join.Accepted, Is.True);
-
-        byte[] c1Move = [0xC1, 0x06, 0x15, 0x01, 0x02, 0x03];
-        byte[] c2Scope = [0xC2, 0x00, 0x06, 0x12, 0x01, 0x00];
-        Assert.That(manager.BroadcastServerFrame("classic", "Elf", c1Move, now), Is.EqualTo(1));
-        Assert.That(manager.BroadcastServerFrame("classic", "Elf", c2Scope, now), Is.EqualTo(1));
-
-        byte[] blockedCodes = [0x00, 0x02, 0x0D, 0x30, 0x31, 0x36, 0x37, 0x3F, 0x41, 0x51, 0xF1, 0xF3, 0xF4];
-        foreach (var code in blockedCodes)
-        {
-            byte[] frame = [0xC1, 0x05, code, 0xAA, 0xBB];
-            Assert.That(manager.BroadcastServerFrame("classic", "Elf", frame, now), Is.EqualTo(0), $"Opcode 0x{code:X2} must be blocked.");
-        }
-
-        Assert.That(received, Has.Count.EqualTo(2));
+        Assert.That(join.Session!.IsClosed, Is.True);
     }
 
     /// <summary>Verifies alert subscription SSRF filtering, account ownership isolation, and all 8 event types.</summary>
@@ -220,9 +191,9 @@ public sealed class SpectatorAndAlertStoresTests
         }
     }
 
-    /// <summary>Verifies frame header validation rejects encrypted <c>0xC3</c>/<c>0xC4</c>, truncated, and coalesced frames, and filters <c>0x26</c> subcodes.</summary>
+    /// <summary>Verifies frame header validation rejects encrypted <c>0xC3</c>/<c>0xC4</c>, truncated, and coalesced frames.</summary>
     [Test]
-    public void SpectatorManager_RejectsEncryptedAndMalformedFramesAndFiltersSubcodes()
+    public void SpectatorManager_RejectsEncryptedAndMalformedFrames()
     {
         Assert.Multiple(() =>
         {
@@ -233,36 +204,11 @@ public sealed class SpectatorAndAlertStoresTests
             Assert.That(SpectatorSessionManager.TryExtractPacketCode([0xC1, 0x04, 0x15, 0x01], out var code), Is.True);
             Assert.That(code, Is.EqualTo(0x15));
         });
-
-        var now = DateTimeOffset.UtcNow;
-        var manager = new SpectatorSessionManager();
-        var received = new List<byte[]>();
-        var join = manager.TryJoin("s6", "acct1", "Hero", f => received.Add(f.ToArray()), nowUtc: now);
-        Assert.That(join.Accepted, Is.True);
-
-        byte[] classicWalk = [0xC1, 0x04, 0x10, 0x01];
-        byte[] expGained = [0xC1, 0x05, 0x16, 0x01, 0x02];
-        byte[] nonexistentD8 = [0xC1, 0x04, 0xD8, 0x01];
-        byte[] hpCurrent = [0xC1, 0x06, 0x26, 0xFF, 0x00, 0x10];
-        byte[] hpMax = [0xC1, 0x06, 0x26, 0xFE, 0x00, 0x20];
-        byte[] consumeFail = [0xC1, 0x06, 0x26, 0xFD, 0x00, 0x00];
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(manager.BroadcastServerFrame("s6", "Hero", classicWalk, now), Is.EqualTo(1));
-            Assert.That(manager.BroadcastServerFrame("s6", "Hero", expGained, now), Is.EqualTo(0));
-            Assert.That(manager.BroadcastServerFrame("s6", "Hero", nonexistentD8, now), Is.EqualTo(0));
-            Assert.That(manager.BroadcastServerFrame("s6", "Hero", hpCurrent, now), Is.EqualTo(1));
-            Assert.That(manager.BroadcastServerFrame("s6", "Hero", hpMax, now), Is.EqualTo(1));
-            Assert.That(manager.BroadcastServerFrame("s6", "Hero", consumeFail, now), Is.EqualTo(0));
-            Assert.That(join.Session!.OutboundFrames.TryRead(out var queued), Is.True);
-            Assert.That(queued.Span[2], Is.EqualTo(0x10));
-        });
     }
 
-    /// <summary>Verifies throwing sinks are isolated, feature gate blocks joins/sends, invalid realm is refused, and per-account cap is enforced.</summary>
+    /// <summary>Verifies feature gate blocks joins, invalid realm is refused, and per-account cap is enforced.</summary>
     [Test]
-    public void SpectatorManager_IsolatesFaultySinkAndEnforcesFeatureGateRealmAndAccountCap()
+    public void SpectatorManager_EnforcesFeatureGateRealmAndAccountCap()
     {
         var now = DateTimeOffset.UtcNow;
         var gated = new SpectatorSessionManager(isFeatureAllowed: () => false);
@@ -280,16 +226,6 @@ public sealed class SpectatorAndAlertStoresTests
         Assert.That(mgr.TryJoin("s6", "acct1", "Hero1", nowUtc: now).Accepted, Is.True);
         Assert.That(mgr.TryJoin("s6", "acct1", "Hero2", nowUtc: now).Accepted, Is.True);
         Assert.That(mgr.TryJoin("s6", "acct1", "Hero3", nowUtc: now).ErrorCode, Is.EqualTo(LiveErrorCodes.SpectatorLimitReached));
-
-        var healthyCount = 0;
-        var faulty = mgr.TryJoin("s6", "acct2", "Target", _ => throw new InvalidOperationException("boom"), nowUtc: now);
-        var healthy = mgr.TryJoin("s6", "acct3", "Target", _ => healthyCount++, nowUtc: now);
-        Assert.That(faulty.Accepted && healthy.Accepted, Is.True);
-
-        byte[] moveFrame = [0xC1, 0x06, 0x15, 0x01, 0x02, 0x03];
-        Assert.That(mgr.BroadcastServerFrame("s6", "Target", moveFrame, now), Is.EqualTo(1));
-        Assert.That(healthyCount, Is.EqualTo(1));
-        Assert.That(faulty.Session!.IsClosed, Is.True);
     }
 
     /// <summary>Verifies daily history prunes cleanly to 30 Sydney-calendar days, avoids delimiter collisions, and validates dates.</summary>

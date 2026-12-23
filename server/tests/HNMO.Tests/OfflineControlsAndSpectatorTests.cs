@@ -46,7 +46,7 @@ public sealed class OfflineControlsAndSpectatorTests
     public async Task ExecuteSafeControl_EnforcesConfirmWarpsThenStopsAndTogglesSessionPickupAsync()
     {
         var account = new HNMO.Persistence.BasicModel.Account { LoginName = "hero_acct" };
-        var offline = new OfflinePlayer(CreateGameContext());
+        var offline = new OfflinePlayer(CreateGameContext()) { IsAlive = true };
         var acctProp = typeof(Player).GetProperty(nameof(Player.Account));
         acctProp!.SetValue(offline, account);
 
@@ -81,6 +81,95 @@ public sealed class OfflineControlsAndSpectatorTests
             Assert.That(townResult.Stopped, Is.True);
             Assert.That(events, Is.EqualTo(new[] { "warp", "stop:hero_acct" }));
         });
+    }
+
+    /// <summary>The character really stands in the town of a real map before its offline session is stopped.</summary>
+    [Test]
+    public async Task ReturnToTown_ArrivesBeforeItStopsAsync()
+    {
+        var offline = await CreateOfflinePlayerOnMapAsync().ConfigureAwait(false);
+        Assert.That(offline.Position.X, Is.Not.InRange(10, 13));
+        (bool IsOnMap, bool IsAlive, HNMO.Pathfinding.Point Position)? atTheStop = null;
+        var result = await OfflinePlayer.ExecuteSafeControlAsync(
+            offline,
+            new LiveControlRequest("return_to_town", Confirm: true),
+            warpToSafezoneAsync: static player => player.ReturnToTownAsync(),
+            stopOfflineAsync: _ =>
+            {
+                atTheStop = (offline.CurrentMap is not null, offline.IsAlive, offline.Position);
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Accepted, Is.True, result.Message);
+            Assert.That(result.Stopped, Is.True);
+            Assert.That(atTheStop?.IsOnMap, Is.True);
+            Assert.That(atTheStop?.IsAlive, Is.True);
+            Assert.That(atTheStop?.Position.X, Is.InRange(10, 13));
+            Assert.That(atTheStop?.Position.Y, Is.InRange(10, 13));
+        });
+    }
+
+    /// <summary>A dead character, or one in an event or a duel, isn't touched: no warp and no stop.</summary>
+    /// <param name="situation">The situation.</param>
+    /// <param name="error">The expected error code.</param>
+    [TestCase("dead", LiveErrorCodes.CharacterDead)]
+    [TestCase("event", LiveErrorCodes.CharacterInEvent)]
+    [TestCase("duel", LiveErrorCodes.CharacterInEvent)]
+    public async Task ReturnToTown_IsRefusedAsync(string situation, string error)
+    {
+        var offline = await CreateOfflinePlayerOnMapAsync().ConfigureAwait(false);
+        var position = offline.Position;
+        switch (situation)
+        {
+            case "dead":
+                offline.IsAlive = false;
+                break;
+            case "event":
+                offline.CurrentMiniGame = (HNMO.GameLogic.MiniGames.MiniGameContext)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(HNMO.GameLogic.MiniGames.BloodCastleContext));
+                break;
+            default:
+                offline.DuelRoom = (DuelRoom)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(DuelRoom));
+                break;
+        }
+
+        var isStopped = false;
+        var result = await OfflinePlayer.ExecuteSafeControlAsync(
+            offline,
+            new LiveControlRequest("return_to_town", Confirm: true),
+            warpToSafezoneAsync: static player => player.ReturnToTownAsync(),
+            stopOfflineAsync: _ =>
+            {
+                isStopped = true;
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.StatusCode, Is.EqualTo(409));
+            Assert.That(result.ErrorCode, Is.EqualTo(error));
+            Assert.That(isStopped, Is.False);
+            Assert.That(offline.Position, Is.EqualTo(position));
+        });
+    }
+
+    /// <summary>A warp which does nothing isn't reported as done, and the session goes on.</summary>
+    [Test]
+    public async Task ReturnToTown_FailsWhenTheWarpDoesNothingAsync()
+    {
+        var offline = await CreateOfflinePlayerOnMapAsync().ConfigureAwait(false);
+        await offline.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).ConfigureAwait(false);
+        var isStopped = false;
+        var result = await OfflinePlayer.ExecuteSafeControlAsync(
+            offline,
+            new LiveControlRequest("return_to_town", Confirm: true),
+            warpToSafezoneAsync: static player => player.ReturnToTownAsync(),
+            stopOfflineAsync: _ =>
+            {
+                isStopped = true;
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+        Assert.That(result.ErrorCode, Is.EqualTo("warp_failed"));
+        Assert.That(isStopped, Is.False);
     }
 
     /// <summary>Verifies <see cref="SpectatorPacketAllowlist"/> allows observer world/combat/effect frames and blocks chat, inventory, trade, auth, and ClientToServer packets.</summary>
@@ -145,7 +234,7 @@ public sealed class OfflineControlsAndSpectatorTests
         Assert.That(missingLogin.Accepted, Is.False);
 
         var account = new HNMO.Persistence.BasicModel.Account { LoginName = "hero_acct" };
-        var offline = new OfflinePlayer(CreateGameContext());
+        var offline = new OfflinePlayer(CreateGameContext()) { IsAlive = true };
         typeof(Player).GetProperty(nameof(Player.Account))!.SetValue(offline, account);
 
         var missingMgr = await OfflinePlayer.ExecuteSafeControlAsync(offline, new LiveControlRequest("stop_offlevel", Confirm: true));
@@ -184,6 +273,18 @@ public sealed class OfflineControlsAndSpectatorTests
             Assert.That(concurrent.StatusCode, Is.EqualTo(409));
             Assert.That(concurrent.ErrorCode, Is.EqualTo(LiveErrorCodes.ControlBusy));
         });
+    }
+
+    private static async ValueTask<OfflinePlayer> CreateOfflinePlayerOnMapAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var map = gameContext.Configuration.Maps.First();
+        map.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = map, X1 = 10, Y1 = 10, X2 = 13, Y2 = 13, IsSpawnGate = true });
+        var offline = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        offline.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "hero_acct" };
+        await offline.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = map, X1 = 100, Y1 = 100, X2 = 102, Y2 = 102 }).ConfigureAwait(false);
+        Assert.That(offline.CurrentMap, Is.Not.Null);
+        return offline;
     }
 
     private static IGameContext CreateGameContext()

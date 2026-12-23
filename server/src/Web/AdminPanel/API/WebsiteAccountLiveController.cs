@@ -16,6 +16,7 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.LiveView;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -24,6 +25,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Request payload for live character view read endpoints.</summary>
@@ -356,7 +358,10 @@ public sealed class WebsiteAccountLiveController(
             return allowed;
         }
 
-        var cancellationToken = this.HttpContext.RequestAborted;
+        // An open view would hold up the end of the program until the web server gives up waiting for it.
+        var stopping = (this.HttpContext.RequestServices?.GetService(typeof(IHostApplicationLifetime)) as IHostApplicationLifetime)?.ApplicationStopping ?? CancellationToken.None;
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(this.HttpContext.RequestAborted, stopping);
+        var cancellationToken = ending.Token;
         var loginName = request.LoginName!.Trim();
         var characterName = request.CharacterName!.Trim();
         var (_, server, serverErr) = await this.FindStateAsync(loginName, characterName, cancellationToken).ConfigureAwait(false);
@@ -390,7 +395,11 @@ public sealed class WebsiteAccountLiveController(
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException)
             {
-                // The viewer is gone.
+                // The viewer is gone, or the program ends. Then the cut connection tells the website that it isn't the normal end of the view.
+                if (stopping.IsCancellationRequested)
+                {
+                    this.HttpContext.Abort();
+                }
             }
         }
 
@@ -780,25 +789,21 @@ public sealed class WebsiteAccountLiveController(
             return (0, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
         }
 
-        var owned = account.Characters.Any(c => string.Equals(c.Name, characterName, StringComparison.OrdinalIgnoreCase));
-        if (!owned)
-        {
-            using var realmCtx = persistence.CreateNewPlayerContext(config);
-            if (await realmCtx.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } realmAccount)
-            {
-                owned = realmAccount.Characters.Any(c => string.Equals(c.Name, characterName, StringComparison.OrdinalIgnoreCase));
-            }
-        }
-
-        if (!owned)
+        // The characters, and the VIP which the host gave, belong to the account of the season.
+        using var realmCtx = SharedPersistenceResolver.IsSeparateProvider(persistence, shared) ? persistence.CreateNewPlayerContext(config) : null;
+        var realmAccount = realmCtx is null ? account : await realmCtx.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        if (!account.Characters.Concat(realmAccount?.Characters ?? []).Any(c => string.Equals(c.Name, characterName, StringComparison.OrdinalIgnoreCase)))
         {
             return (0, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
         }
 
-        var vipLevel = requiredVipTier > 0
-            ? (VipStateStore.OpenHost().GetActiveMembership(account.LoginName, DateTime.UtcNow)?.LevelId ?? 0)
-            : 0;
-        return (vipLevel, null);
+        if (requiredVipTier <= 0)
+        {
+            return (0, null);
+        }
+
+        var vipSettings = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
+        return (LiveSessionFacts.GetVipLevel(vipSettings, realmAccount, account.LoginName, DateTime.UtcNow), null);
     }
 
     private readonly record struct ControlRateKey(string Ip, string LoginName, string CharacterName);

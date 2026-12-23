@@ -48,12 +48,13 @@ export function installSessionTransport(): void {
   };
 }
 
+/** Whether the account page and the game can be opened without the password; a session of a Google sign-in only shows the live view. */
 export async function hasWebsiteSession(): Promise<boolean> {
   const response = await originalFetch('/portal/session', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error('Session availability could not be checked.');
   const body: unknown = await response.json();
   if (!body || typeof body !== 'object' || !('authenticated' in body) || typeof body.authenticated !== 'boolean') throw new Error('Session availability could not be checked.');
-  return body.authenticated;
+  return body.authenticated && !('authMethod' in body && body.authMethod === 'google');
 }
 
 /** The 15 s limit of a website call, with the caller's own abort (Cancel) on top. */
@@ -87,6 +88,7 @@ export async function requestLoginTicket(signal?: AbortSignal): Promise<{ ticket
   if (response.status === 401) return 'signed-out';
   const body: unknown = await response.json();
   throwIfAborted(signal);
+  if (response.status === 403 && body && typeof body === 'object' && 'error' in body && body.error === 'password_required') return 'signed-out';
   if (!response.ok || !body || typeof body !== 'object' || !('ticket' in body) || typeof body.ticket !== 'string' || !('loginName' in body) || typeof body.loginName !== 'string') throw new Error('Game entry was not confirmed.');
   return { ticket: body.ticket, loginName: body.loginName };
 }

@@ -36,6 +36,7 @@ public sealed class LiveSpectatorRelayTests
     private GameMap _map = null!;
     private Player? _found;
     private bool _isAllowed;
+    private bool _hasVip;
     private SpectatorSessionManager _sessions = null!;
 
     /// <summary>Puts a player on a map.</summary>
@@ -43,6 +44,7 @@ public sealed class LiveSpectatorRelayTests
     public async Task SetUpAsync()
     {
         this._isAllowed = true;
+        this._hasVip = true;
         this._sessions = new SpectatorSessionManager();
         var configuration = PlayerTestHelper.CreateGameConfiguration();
         configuration.InfoRange = 12;
@@ -159,6 +161,36 @@ public sealed class LiveSpectatorRelayTests
         Assert.That(all.Where(f => f.Kind == LiveSpectatorFrameKind.Packet).Select(f => System.Text.Encoding.UTF8.GetString(f.Data.Span)), Has.None.Contains("private text"));
     }
 
+    /// <summary>
+    /// The packets with which the server shows a player its own things never pass, whatever way they would come: here the
+    /// real ones are written to the connection of the viewer.
+    /// </summary>
+    /// <param name="kind">What the packets show.</param>
+    [TestCase("inventory")]
+    [TestCase("trade")]
+    [TestCase("shop")]
+    [TestCase("vault")]
+    [TestCase("party")]
+    [TestCase("whisper")]
+    public async Task KeepsThePacketsOfThePlayerAwayAsync(string kind)
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        this._playerOutput.SetLength(0);
+        await this.ShowPrivateAsync(kind).ConfigureAwait(false);
+        var data = this._playerOutput.ToArray();
+        Assert.That(data, Is.Not.Empty, "The server has to write something.");
+
+        var viewer = (RemotePlayer)typeof(LiveSpectatorRelay).GetField("_eyes", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(relay)!;
+        await viewer.Connection!.Output.WriteAsync(data).ConfigureAwait(false);
+        byte[] visible = [0xC1, 0x05, 0x14, 0x01, 0x77];
+        await viewer.Connection.Output.WriteAsync(visible).ConfigureAwait(false);
+        this._isAllowed = false;
+        var packets = (await reader.ReadToEndAsync().ConfigureAwait(false)).Where(f => f.Kind == LiveSpectatorFrameKind.Packet).Select(f => f.Data.ToArray()).ToList();
+        Assert.That(packets, Is.EqualTo(new[] { visible }), "Only the packet about the surroundings passes.");
+    }
+
     /// <summary>The view ends with a reason: switched off by the host, or the character is gone for some seconds.</summary>
     /// <param name="isSwitchedOff">Whether it's switched off.</param>
     /// <param name="reason">The expected reason.</param>
@@ -184,6 +216,38 @@ public sealed class LiveSpectatorRelayTests
         Assert.That(end.RootElement.GetProperty("reason").GetString(), Is.EqualTo(reason));
     }
 
+    /// <summary>The view ends some seconds after the VIP of the account ended.</summary>
+    [Test]
+    public async Task EndsWithTheVipAsync()
+    {
+        await using var relay = this.Open();
+        this._hasVip = false;
+        var last = (await new Reader(relay).ReadToEndAsync().ConfigureAwait(false))[^1];
+        Assert.That(System.Text.Encoding.UTF8.GetString(last.Data.Span), Does.Contain("\"vip_ended\""));
+    }
+
+    /// <summary>
+    /// The map may tell about an object when the viewer just left. The object must not keep the viewer, otherwise each
+    /// closed view would stay in the memory and get packets for ever.
+    /// </summary>
+    [Test]
+    public async Task IsNotKeptByAnObjectWhichAppearsTooLateAsync()
+    {
+        var relay = this.Open();
+        await new Reader(relay).NextPacketAsync(0x12).ConfigureAwait(false);
+        var npc = this.CreateNpc(new Point(101, 101));
+        await this._map.AddAsync(npc).ConfigureAwait(false);
+        Assert.That(npc.Observers, Does.Contain(relay));
+        this._isAllowed = false;
+        await new Reader(relay).ReadToEndAsync().ConfigureAwait(false);
+        SpinWait.SpinUntil(() => !npc.Observers.Contains(relay), TimeSpan.FromSeconds(10));
+        Assert.That(npc.Observers, Does.Not.Contain(relay));
+
+        await relay.LocateableAddedAsync(npc).ConfigureAwait(false);
+        Assert.That(npc.Observers, Does.Not.Contain(relay));
+        await relay.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>A closed view gives its place free for the next one.</summary>
     [Test]
     public async Task FreesItsPlaceAsync()
@@ -201,11 +265,43 @@ public sealed class LiveSpectatorRelayTests
         return manager;
     }
 
+    private async ValueTask ShowPrivateAsync(string kind)
+    {
+        var views = this._player.ViewPlugIns;
+        switch (kind)
+        {
+            case "inventory":
+                await views.GetPlugIn<HNMO.GameLogic.Views.Inventory.IUpdateInventoryListPlugIn>()!.UpdateInventoryListAsync().ConfigureAwait(false);
+                break;
+            case "trade":
+                await views.GetPlugIn<HNMO.GameLogic.Views.Trade.IShowTradeRequestPlugIn>()!.ShowTradeRequestAsync(this._player).ConfigureAwait(false);
+                await views.GetPlugIn<HNMO.GameLogic.Views.Trade.ISetTradeMoneyPlugIn>()!.SetTradeMoneyAsync(123).ConfigureAwait(false);
+                await views.GetPlugIn<HNMO.GameLogic.Views.Trade.IShowTradeRequestAnswerPlugIn>()!.ShowTradeRequestAnswerAsync(true).ConfigureAwait(false);
+                break;
+            case "shop":
+                await views.GetPlugIn<HNMO.GameLogic.Views.NPC.IShowMerchantStoreItemListPlugIn>()!.ShowMerchantStoreItemListAsync([], HNMO.GameLogic.Views.NPC.StoreKind.Normal).ConfigureAwait(false);
+                await views.GetPlugIn<HNMO.GameLogic.Views.PlayerShop.IShowShopItemListPlugIn>()!.ShowShopItemListAsync(this._player, false).ConfigureAwait(false);
+                break;
+            case "vault":
+                await views.GetPlugIn<HNMO.GameLogic.Views.Vault.IUpdateVaultMoneyPlugIn>()!.UpdateVaultMoneyAsync(false).ConfigureAwait(false);
+                await views.GetPlugIn<HNMO.GameLogic.Views.Vault.IUpdateVaultStatePlugIn>()!.UpdateStateAsync().ConfigureAwait(false);
+                break;
+            case "party":
+                await views.GetPlugIn<HNMO.GameLogic.Views.Party.IShowPartyRequestPlugIn>()!.ShowPartyRequestAsync(this._player).ConfigureAwait(false);
+                await views.GetPlugIn<HNMO.GameLogic.Views.Party.IPartyMemberRemovedPlugIn>()!.PartyMemberRemovedAsync(1).ConfigureAwait(false);
+                await views.GetPlugIn<HNMO.GameLogic.Views.IChatViewPlugIn>()!.ChatMessageAsync("private text", "Friend", HNMO.GameLogic.Views.ChatMessageType.Party).ConfigureAwait(false);
+                break;
+            default:
+                await views.GetPlugIn<HNMO.GameLogic.Views.IChatViewPlugIn>()!.ChatMessageAsync("private text", "Friend", HNMO.GameLogic.Views.ChatMessageType.Whisper).ConfigureAwait(false);
+                break;
+        }
+    }
+
     private LiveSpectatorRelay Open()
     {
         var joined = this._sessions.TryJoin("s6", "alice", "Hero");
         Assert.That(joined.Session, Is.Not.Null, joined.ErrorCode);
-        var relay = new LiveSpectatorRelay(this._context, joined.Session!, () => this._found, () => this._isAllowed);
+        var relay = new LiveSpectatorRelay(this._context, joined.Session!, () => this._found, () => this._isAllowed, _ => this._hasVip);
         relay.Start();
         return relay;
     }

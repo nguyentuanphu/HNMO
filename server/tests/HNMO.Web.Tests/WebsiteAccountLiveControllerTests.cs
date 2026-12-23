@@ -318,6 +318,53 @@ public sealed class WebsiteAccountLiveControllerTests
         });
     }
 
+    /// <summary>An open view doesn't hold up the end of the program.</summary>
+    [Test]
+    public async Task Spectate_EndsWhenTheProgramStopsAsync()
+    {
+        using var stopping = new CancellationTokenSource();
+        var lifetime = new Mock<Microsoft.Extensions.Hosting.IHostApplicationLifetime>();
+        lifetime.SetupGet(l => l.ApplicationStopping).Returns(stopping.Token);
+        var services = new Mock<IServiceProvider>();
+        services.Setup(s => s.GetService(typeof(Microsoft.Extensions.Hosting.IHostApplicationLifetime))).Returns(lifetime.Object);
+        var server = new FakeLiveServer("s6", "alice", "Hero", "offlevel", 1) { IsViewEndless = true };
+        var controller = CreateController(server);
+        controller.HttpContext.RequestServices = services.Object;
+        controller.Response.Body = new MemoryStream();
+        var viewing = controller.SpectateAsync(new WebsiteLiveQueryRequest("alice", null, "Hero")).AsTask();
+        await Task.WhenAny(viewing, Task.Delay(200)).ConfigureAwait(false);
+        Assert.That(viewing.IsCompleted, Is.False);
+        await stopping.CancelAsync().ConfigureAwait(false);
+        Assert.That(await viewing.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.InstanceOf<EmptyResult>());
+        Assert.That(server.IsViewClosed, Is.True);
+    }
+
+    /// <summary>VIP which the host gave to the account counts also while its character isn't in the game.</summary>
+    /// <param name="hasVip">Whether the account has VIP.</param>
+    /// <param name="status">The expected status.</param>
+    [TestCase(true, StatusCodes.Status200OK)]
+    [TestCase(false, StatusCodes.Status403Forbidden)]
+    public async Task History_CountsTheVipOfAStoredAccountAsync(bool hasVip, int status)
+    {
+        var account = new HNMO.Persistence.BasicModel.Account { LoginName = "alice", Characters = { new HNMO.Persistence.BasicModel.Character { Name = "Hero" } } };
+        if (hasVip)
+        {
+            account.Attributes.Add(new HNMO.Persistence.BasicModel.StatAttribute(HNMO.GameLogic.Attributes.Stats.IsVip, 1));
+        }
+
+        var playerCtx = new Mock<IPlayerContext>();
+        playerCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(account);
+        var persistence = new Mock<IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(playerCtx.Object);
+        var configs = new Mock<IDataSource<GameConfiguration>>();
+        configs.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
+        var settings = new LiveViewConfigStore();
+        settings.Save(new LiveViewConfig { StatsLootVipTier = 1 });
+        var controller = CreateController(new FakeLiveServer("s6", "other", "Other", "offlevel", 1), cfgStore: settings, persistence: persistence.Object, configurations: configs.Object);
+        var result = await controller.HistoryAsync(new WebsiteLiveQueryRequest("alice", null, "Hero")).ConfigureAwait(false);
+        Assert.That(((ObjectResult)result).StatusCode, Is.EqualTo(status));
+    }
+
     /// <summary>A refusal of the game server keeps its reason.</summary>
     /// <param name="error">The error code.</param>
     /// <param name="status">The expected status.</param>
@@ -394,6 +441,8 @@ public sealed class WebsiteAccountLiveControllerTests
         public string? SpectatorError { get; init; }
 
         public bool IsViewClosed { get; private set; }
+
+        public bool IsViewEndless { get; init; }
 
         public string Description => $"Fake {realm}";
 
@@ -492,15 +541,19 @@ public sealed class WebsiteAccountLiveControllerTests
         public ValueTask<LiveSpectatorOpenResult> OpenLiveSpectatorAsync(string loginName, string targetCharacter, string realmKey, CancellationToken cancellationToken)
             => ValueTask.FromResult(this.SpectatorError is { } error
                 ? new LiveSpectatorOpenResult(null, error)
-                : new LiveSpectatorOpenResult(new FakeView(() => this.IsViewClosed = true), null));
+                : new LiveSpectatorOpenResult(new FakeView(this.IsViewEndless, () => this.IsViewClosed = true), null));
 
-        private sealed class FakeView(Action closed) : ILiveSpectatorStream
+        private sealed class FakeView(bool isEndless, Action closed) : ILiveSpectatorStream
         {
             public async IAsyncEnumerable<LiveSpectatorFrame> ReadAllAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
             {
                 await Task.Yield();
                 yield return new LiveSpectatorFrame(LiveSpectatorFrameKind.Message, "{}"u8.ToArray());
                 yield return new LiveSpectatorFrame(LiveSpectatorFrameKind.Packet, new byte[] { 0xC1, 3, 0x14 });
+                if (isEndless)
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             public ValueTask DisposeAsync()

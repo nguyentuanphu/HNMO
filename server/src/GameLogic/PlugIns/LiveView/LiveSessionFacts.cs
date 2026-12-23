@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.LiveView;
 
 using HNMO.DataModel;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Offline;
@@ -23,21 +24,32 @@ public static class LiveSessionFacts
     public const string TimeLimit = "time_limit";
 
     /// <summary>
-    /// Gets the VIP level of the account.
+    /// Gets the VIP level of the account of a player in the game.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
     /// <param name="player">The player.</param>
     /// <param name="loginName">The login name of the account.</param>
     /// <returns>The VIP level; 0 without VIP.</returns>
     public static int GetVipLevel(IGameContext gameContext, Player player, string loginName)
+        => GetVipLevel(VipPlugIn.Get(gameContext)?.Configuration, player.Account, loginName, DateTime.UtcNow);
+
+    /// <summary>
+    /// Gets the VIP level of an account, in the game or not: its membership, otherwise the VIP which the host gave to the account.
+    /// </summary>
+    /// <param name="settings">The settings of the VIP memberships; <see langword="null"/>, if they are switched off.</param>
+    /// <param name="account">The account in the database of the season.</param>
+    /// <param name="loginName">The login name of the account.</param>
+    /// <param name="nowUtc">The current time.</param>
+    /// <returns>The VIP level; 0 without VIP.</returns>
+    public static int GetVipLevel(VipConfiguration? settings, Account? account, string loginName, DateTime nowUtc)
     {
-        if (VipPlugIn.Get(gameContext)?.Configuration is { Enabled: true }
-            && VipStateStore.OpenHost().GetActiveMembership(loginName, DateTime.UtcNow) is { LevelId: > 0 } membership)
+        if (settings is { Enabled: true }
+            && VipStateStore.OpenHost().GetActiveMembership(loginName, nowUtc) is { LevelId: > 0 } membership)
         {
             return membership.LevelId;
         }
 
-        return player.Attributes?[Stats.IsVip] is { } vip && vip > 0 ? Math.Max(1, (int)vip) : 0;
+        return account?.GetAccountAttributeValue(Stats.IsVip, nowUtc) is { } vip && vip > 0 ? Math.Max(1, (int)vip) : 0;
     }
 
     /// <summary>

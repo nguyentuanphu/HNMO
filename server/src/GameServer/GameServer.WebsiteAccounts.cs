@@ -227,7 +227,10 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
                 this._gameContext,
                 session,
                 () => this.FindOwnedPlayerIncludingOffline(session.LoginName, session.CharacterName),
-                static () => HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view") && LiveViewConfigStore.ForRealm(HnmoSeasonInstance.Current).Get().Enabled);
+                static () => HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view") && LiveViewConfigStore.ForRealm(HnmoSeasonInstance.Current).Get().Enabled,
+                player => LiveVipGateRules.IsPartAllowed(
+                    LiveSessionFacts.GetVipLevel(this._gameContext, player, session.LoginName),
+                    LiveViewConfigStore.ForRealm(HnmoSeasonInstance.Current).Get().RequiredVipTierFor(LiveViewParts.WatchLive)));
             relay.Start();
             this._logger.LogInformation("Live view opened for account {LoginName} character {CharacterName}.", session.LoginName, session.CharacterName);
             return ValueTask.FromResult(new LiveSpectatorOpenResult(relay, null));
@@ -246,7 +249,7 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
         var result = await OfflinePlayer.ExecuteSafeControlAsync(
             player,
             request,
-            warpToSafezoneAsync: offline => offline.WarpToSafezoneAsync().AsTask(),
+            warpToSafezoneAsync: static offline => offline.ReturnToTownAsync(),
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var safeAction = SanitizeActionForLog(request.Action);

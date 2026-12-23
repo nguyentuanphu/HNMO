@@ -11,10 +11,13 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 
 /// <summary>
 /// Account-bound Web Push subscription for live character view alerts.
@@ -80,6 +83,9 @@ public sealed class LiveAlertSubscriptionStore
     private readonly Func<bool> _isFeatureAllowed;
     private readonly List<LiveAlertSubscription> _subscriptions;
 
+    /// <summary>What <see cref="_subscriptions"/> holds, for the readers in the game: they must not wait while the state file is written.</summary>
+    private volatile IReadOnlyList<LiveAlertSubscription> _snapshot;
+
     /// <summary>Optional test hook overriding the base state file path used by <see cref="ForRealm"/>.</summary>
     internal static Func<string, string?>? DefaultStateFilePathProviderForTests { get; set; }
 
@@ -113,6 +119,7 @@ public sealed class LiveAlertSubscriptionStore
         this._stateStore = stateStore ?? (filePath is null ? null : HnmoStateStore.Open(filePath, SectionKey));
         this._isFeatureAllowed = isFeatureAllowed ?? (static () => HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view"));
         this._subscriptions = this.Load();
+        this._snapshot = [.. this._subscriptions];
     }
 
     /// <summary>Validates and upserts an account-bound push subscription.</summary>
@@ -290,26 +297,19 @@ public sealed class LiveAlertSubscriptionStore
     /// <summary>Lists subscriptions owned by <paramref name="loginName"/> (optionally filtered by character).</summary>
     /// <param name="loginName">Owning account login name.</param>
     /// <param name="characterName">Optional character filter.</param>
-    /// <param name="nowUtc">Optional clock override for TTL pruning.</param>
+    /// <param name="nowUtc">Optional clock override for the TTL.</param>
     /// <returns>Matching subscriptions (never includes another account's rows).</returns>
     public IReadOnlyList<LiveAlertSubscription> ListForAccount(string loginName, string? characterName = null, DateTimeOffset? nowUtc = null)
     {
         var trimmedLogin = loginName?.Trim() ?? string.Empty;
         var trimmedCharacter = string.IsNullOrWhiteSpace(characterName) ? null : characterName.Trim();
         var now = nowUtc ?? DateTimeOffset.UtcNow;
-        lock (this._stateStore?.SyncRoot ?? this._gate)
-        {
-            if (this.PruneExpiredUnsafe(now) > 0)
-            {
-                this.Save();
-            }
-
-            return this._subscriptions
-                .Where(s => string.Equals(s.LoginName, trimmedLogin, StringComparison.OrdinalIgnoreCase)
-                    && (trimmedCharacter is null
-                        || string.Equals(s.CharacterName, trimmedCharacter, StringComparison.OrdinalIgnoreCase)))
-                .ToList();
-        }
+        return this._snapshot
+            .Where(s => string.Equals(s.LoginName, trimmedLogin, StringComparison.OrdinalIgnoreCase)
+                && (trimmedCharacter is null
+                    || string.Equals(s.CharacterName, trimmedCharacter, StringComparison.OrdinalIgnoreCase))
+                && !IsExpired(s, now))
+            .ToList();
     }
 
     /// <summary>
@@ -319,10 +319,7 @@ public sealed class LiveAlertSubscriptionStore
     /// <returns>The subscriptions.</returns>
     public IReadOnlyList<LiveAlertSubscription> ListForEvent(LiveAlertEventType type)
     {
-        lock (this._stateStore?.SyncRoot ?? this._gate)
-        {
-            return this._subscriptions.Where(s => s.Events.Contains(type.ToString(), StringComparer.OrdinalIgnoreCase)).ToList();
-        }
+        return this._snapshot.Where(s => s.Events.Contains(type.ToString(), StringComparer.OrdinalIgnoreCase)).ToList();
     }
 
     /// <summary>
@@ -421,8 +418,10 @@ public sealed class LiveAlertSubscriptionStore
         }
     }
 
+    private static bool IsExpired(LiveAlertSubscription subscription, DateTimeOffset nowUtc) => nowUtc - subscription.UpdatedUtc > SubscriptionTtl;
+
     private int PruneExpiredUnsafe(DateTimeOffset nowUtc)
-        => this._subscriptions.RemoveAll(s => nowUtc - s.UpdatedUtc > SubscriptionTtl);
+        => this._subscriptions.RemoveAll(s => IsExpired(s, nowUtc));
 
     private List<LiveAlertSubscription> Load()
     {
@@ -446,6 +445,7 @@ public sealed class LiveAlertSubscriptionStore
 
     private void Save()
     {
+        this._snapshot = [.. this._subscriptions];
         this._stateStore?.WriteSection(SectionKey, this._subscriptions, JsonOptions);
     }
 }
@@ -460,11 +460,13 @@ public sealed record LiveCharacterHistoryEntry(string LoginName, string Characte
 
 /// <summary>
 /// Per-realm store retaining up to 30 Sydney-calendar days of offline farming history per character.
+/// It works in memory; <see cref="SaveChanges"/> writes one database row per changed character. So it's part of the
+/// database of the season and of its backups, and it never shares a lock with the state file.
 /// </summary>
 public sealed class LiveDailyHistoryStore
 {
-    /// <summary>Section key inside <see cref="HnmoStateStore"/>.</summary>
-    public const string SectionKey = "liveViewHistory";
+    /// <summary>The feature of the rows, see <see cref="HnmoFeatureRow"/>.</summary>
+    public const string FeatureKey = "liveViewHistory";
 
     /// <summary>Maximum distinct characters retained in one realm history store.</summary>
     public const int MaxCharacters = 10_000;
@@ -473,15 +475,16 @@ public sealed class LiveDailyHistoryStore
     private static readonly ConcurrentDictionary<string, LiveDailyHistoryStore> Shared = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly object _gate = new();
-    private readonly HnmoStateStore? _stateStore;
+    private readonly object _saveGate = new();
+    private readonly IHnmoPlayerStateRowBackend _rows;
+    private readonly HashSet<(string Login, string Character)> _changed = [];
     private readonly Dictionary<(string Login, string Character), List<LiveDailyHistoryEntry>> _byCharacter;
 
     /// <summary>Initializes a new instance of the <see cref="LiveDailyHistoryStore"/> class.</summary>
-    /// <param name="filePath">Optional state file path (null for in-memory tests).</param>
-    /// <param name="stateStore">Optional pre-opened <see cref="HnmoStateStore"/>.</param>
-    public LiveDailyHistoryStore(string? filePath = null, HnmoStateStore? stateStore = null)
+    /// <param name="rows">The rows of the season's database (null for in-memory tests).</param>
+    public LiveDailyHistoryStore(IHnmoPlayerStateRowBackend? rows = null)
     {
-        this._stateStore = stateStore ?? (filePath is null ? null : HnmoStateStore.Open(filePath, SectionKey));
+        this._rows = rows ?? HnmoPlayerStateRowStoreRegistry.GetBackend(null);
         this._byCharacter = this.Load();
     }
 
@@ -499,7 +502,7 @@ public sealed class LiveDailyHistoryStore
         {
             var basePath = LiveAlertSubscriptionStore.DefaultStateFilePathProviderForTests?.Invoke(key)
                            ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
-            return new LiveDailyHistoryStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(basePath, key, SectionKey));
+            return new LiveDailyHistoryStore(HnmoPlayerStateRowStoreRegistry.GetBackend(HnmoStateStore.ResolveRealmStateFilePath(basePath, key)));
         });
     }
 
@@ -532,7 +535,7 @@ public sealed class LiveDailyHistoryStore
         }
 
         var key = BuildKey(trimmedLogin, trimmedCharacter);
-        lock (this._stateStore?.SyncRoot ?? this._gate)
+        lock (this._gate)
         {
             this.PruneAllByAgeUnsafe(cutoff);
 
@@ -558,12 +561,12 @@ public sealed class LiveDailyHistoryStore
             }
 
             PruneListUnsafe(list, cutoff);
-            this.Save();
+            this._changed.Add(key);
         }
     }
 
     /// <summary>
-    /// Adds new values to the days which are saved already, with one write for all characters.
+    /// Adds new values to the days which are known already.
     /// </summary>
     /// <param name="additions">The new values.</param>
     /// <param name="todaySydney">The current day.</param>
@@ -571,9 +574,9 @@ public sealed class LiveDailyHistoryStore
     {
         ArgumentNullException.ThrowIfNull(additions);
         var cutoff = (todaySydney ?? GetCurrentSydneyDate()).AddDays(-(LiveCharacterSessionTracker.MaxDailyHistoryDays - 1));
-        lock (this._stateStore?.SyncRoot ?? this._gate)
+        lock (this._gate)
         {
-            var hasChanged = this.PruneAllByAgeUnsafe(cutoff);
+            this.PruneAllByAgeUnsafe(cutoff);
             foreach (var (loginName, characterName, day) in additions)
             {
                 if (!TryParseSydneyDate(day.DateSydney, out var date) || date < cutoff)
@@ -611,13 +614,61 @@ public sealed class LiveDailyHistoryStore
                         saved.ActiveSeconds + day.ActiveSeconds);
                 }
 
-                hasChanged = true;
+                this._changed.Add(key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes the characters which changed since the last call. It waits for the database, so it's never called by
+    /// something which the game waits for. When it fails, the next call writes the same characters again.
+    /// </summary>
+    /// <returns>The number of written characters.</returns>
+    public int SaveChanges()
+    {
+        lock (this._saveGate)
+        {
+            List<(string Login, string Character)> keys;
+            List<HnmoFeatureRow> upserts = [];
+            List<(string Feature, string ScopeId)> deletes = [];
+            lock (this._gate)
+            {
+                keys = [.. this._changed];
+                this._changed.Clear();
+                foreach (var key in keys)
+                {
+                    if (this._byCharacter.TryGetValue(key, out var days))
+                    {
+                        var payload = JsonSerializer.Serialize(new LiveCharacterHistoryEntry(key.Login, key.Character, days), JsonOptions);
+                        upserts.Add(new HnmoFeatureRow(FeatureKey, BuildScopeId(key), payload, DateTime.UtcNow));
+                    }
+                    else
+                    {
+                        deletes.Add((FeatureKey, BuildScopeId(key)));
+                    }
+                }
             }
 
-            if (hasChanged)
+            if (keys.Count == 0)
             {
-                this.Save();
+                return 0;
             }
+
+            try
+            {
+                this._rows.UpsertBatch(upserts, deletes);
+            }
+            catch
+            {
+                lock (this._gate)
+                {
+                    this._changed.UnionWith(keys);
+                }
+
+                throw;
+            }
+
+            return keys.Count;
         }
     }
 
@@ -630,13 +681,9 @@ public sealed class LiveDailyHistoryStore
     {
         var key = BuildKey(loginName ?? string.Empty, characterName ?? string.Empty);
         var cutoff = (todaySydney ?? GetCurrentSydneyDate()).AddDays(-(LiveCharacterSessionTracker.MaxDailyHistoryDays - 1));
-        lock (this._stateStore?.SyncRoot ?? this._gate)
+        lock (this._gate)
         {
-            if (this.PruneAllByAgeUnsafe(cutoff))
-            {
-                this.Save();
-            }
-
+            this.PruneAllByAgeUnsafe(cutoff);
             return this._byCharacter.TryGetValue(key, out var list)
                 ? list.OrderByDescending(e => e.DateSydney, StringComparer.Ordinal).ToList()
                 : [];
@@ -645,6 +692,10 @@ public sealed class LiveDailyHistoryStore
 
     private static (string Login, string Character) BuildKey(string loginName, string characterName)
         => (loginName.Trim().ToLowerInvariant(), characterName.Trim().ToLowerInvariant());
+
+    // With the length in front, "a:b" with "c" is something else than "a" with "b:c".
+    private static string BuildScopeId((string Login, string Character) key)
+        => string.Create(CultureInfo.InvariantCulture, $"{key.Login.Length}:{key.Login}:{key.Character}");
 
     private static bool TryParseSydneyDate(string? dateText, out DateOnly parsed)
         => DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
@@ -662,9 +713,8 @@ public sealed class LiveDailyHistoryStore
         }
     }
 
-    private bool PruneAllByAgeUnsafe(DateOnly cutoff)
+    private void PruneAllByAgeUnsafe(DateOnly cutoff)
     {
-        var changed = false;
         List<(string Login, string Character)>? emptyKeys = null;
         foreach (var (k, list) in this._byCharacter)
         {
@@ -672,7 +722,7 @@ public sealed class LiveDailyHistoryStore
             PruneListUnsafe(list, cutoff);
             if (list.Count != before)
             {
-                changed = true;
+                this._changed.Add(k);
             }
 
             if (list.Count == 0)
@@ -687,64 +737,49 @@ public sealed class LiveDailyHistoryStore
             foreach (var k in emptyKeys)
             {
                 this._byCharacter.Remove(k);
-                changed = true;
+                this._changed.Add(k);
             }
         }
-
-        return changed;
     }
 
     private Dictionary<(string Login, string Character), List<LiveDailyHistoryEntry>> Load()
     {
         var result = new Dictionary<(string Login, string Character), List<LiveDailyHistoryEntry>>();
-        if (this._stateStore is null)
+        var cutoff = GetCurrentSydneyDate().AddDays(-(LiveCharacterSessionTracker.MaxDailyHistoryDays - 1));
+        foreach (var row in this._rows.LoadAll(FeatureKey))
         {
-            return result;
-        }
-
-        try
-        {
-            var records = this._stateStore.ReadSection<List<LiveCharacterHistoryEntry>>(SectionKey, JsonOptions);
-            if (records is null)
+            LiveCharacterHistoryEntry? record;
+            try
             {
-                return result;
+                record = JsonSerializer.Deserialize<LiveCharacterHistoryEntry>(row.PayloadJson, JsonOptions);
+            }
+            catch (JsonException)
+            {
+                // One damaged row doesn't cost the history of the others.
+                continue;
             }
 
-            var cutoff = GetCurrentSydneyDate().AddDays(-(LiveCharacterSessionTracker.MaxDailyHistoryDays - 1));
-            foreach (var record in records)
+            if (record is null || string.IsNullOrWhiteSpace(record.LoginName) || string.IsNullOrWhiteSpace(record.CharacterName))
             {
-                if (record is null || string.IsNullOrWhiteSpace(record.LoginName) || string.IsNullOrWhiteSpace(record.CharacterName))
-                {
-                    continue;
-                }
-
-                var entries = record.Entries ?? [];
-                PruneListUnsafe(entries, cutoff);
-                if (entries.Count > 0)
-                {
-                    result[BuildKey(record.LoginName, record.CharacterName)] = entries;
-                }
+                continue;
             }
-        }
-        catch (JsonException)
-        {
-            return [];
+
+            var key = BuildKey(record.LoginName, record.CharacterName);
+            var entries = record.Entries ?? [];
+            var savedDays = entries.Count;
+            PruneListUnsafe(entries, cutoff);
+            if (entries.Count != savedDays)
+            {
+                this._changed.Add(key);
+            }
+
+            if (entries.Count > 0)
+            {
+                result[key] = entries;
+            }
         }
 
         return result;
-    }
-
-    private void Save()
-    {
-        if (this._stateStore is null)
-        {
-            return;
-        }
-
-        var records = this._byCharacter
-            .Select(pair => new LiveCharacterHistoryEntry(pair.Key.Login, pair.Key.Character, pair.Value))
-            .ToList();
-        this._stateStore.WriteSection(SectionKey, records, JsonOptions);
     }
 }
 
@@ -756,12 +791,17 @@ public sealed class LiveViewConfigStore
     /// <summary>Section key inside <see cref="HnmoStateStore"/>.</summary>
     public const string SectionKey = "liveViewConfig";
 
+    /// <summary>How often the file is looked at for a change from outside.</summary>
+    internal static readonly TimeSpan FileCheckInterval = TimeSpan.FromSeconds(5);
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly ConcurrentDictionary<string, LiveViewConfigStore> Shared = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly object _gate = new();
     private readonly HnmoStateStore? _stateStore;
-    private LiveViewConfig _config;
+    private volatile LiveViewConfig _config;
+    private DateTime _fileTimeUtc;
+    private long _nextFileCheck;
 
     /// <summary>Initializes a new instance of the <see cref="LiveViewConfigStore"/> class.</summary>
     /// <param name="filePath">Optional state file path (null for in-memory tests).</param>
@@ -769,7 +809,9 @@ public sealed class LiveViewConfigStore
     public LiveViewConfigStore(string? filePath = null, HnmoStateStore? stateStore = null)
     {
         this._stateStore = stateStore ?? (filePath is null ? null : HnmoStateStore.Open(filePath, SectionKey));
+        this._fileTimeUtc = this.ReadFileTime();
         this._config = this.Load();
+        this._nextFileCheck = Environment.TickCount64 + (long)FileCheckInterval.TotalMilliseconds;
     }
 
     /// <summary>Returns the shared config store for <paramref name="realmKey"/>.</summary>
@@ -790,14 +832,23 @@ public sealed class LiveViewConfigStore
         });
     }
 
-    /// <summary>Gets the active <see cref="LiveViewConfig"/>.</summary>
+    /// <summary>
+    /// Gets the active <see cref="LiveViewConfig"/>. The game asks for it all the time, so it never waits for the file:
+    /// a change of the file is looked for in the background and is there with one of the next calls.
+    /// </summary>
     /// <returns>Current configuration snapshot.</returns>
     public LiveViewConfig Get()
     {
-        lock (this._stateStore?.SyncRoot ?? this._gate)
+        var next = Volatile.Read(ref this._nextFileCheck);
+        var now = Environment.TickCount64;
+        if (this._stateStore is not null
+            && now >= next
+            && Interlocked.CompareExchange(ref this._nextFileCheck, now + (long)FileCheckInterval.TotalMilliseconds, next) == next)
         {
-            return this._config;
+            _ = Task.Run(this.RefreshIfFileChanged);
         }
+
+        return this._config;
     }
 
     /// <summary>Saves an updated <see cref="LiveViewConfig"/> (clamped to safe bounds).</summary>
@@ -812,6 +863,33 @@ public sealed class LiveViewConfigStore
             this._config = normalized;
         }
     }
+
+    /// <summary>
+    /// Reads the settings again when the file changed since they were read.
+    /// </summary>
+    internal void RefreshIfFileChanged()
+    {
+        try
+        {
+            var fileTimeUtc = this.ReadFileTime();
+            if (fileTimeUtc == this._fileTimeUtc)
+            {
+                return;
+            }
+
+            lock (this._stateStore?.SyncRoot ?? this._gate)
+            {
+                this._config = this.Load();
+                this._fileTimeUtc = fileTimeUtc;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The file is in use; it's looked at again in a few seconds.
+        }
+    }
+
+    private DateTime ReadFileTime() => this._stateStore is { } store ? File.GetLastWriteTimeUtc(store.FilePath) : default;
 
     private LiveViewConfig Load()
     {

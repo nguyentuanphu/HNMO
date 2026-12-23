@@ -37,7 +37,12 @@ public sealed class LiveViewPlugIn :
 
     private const string FeatureId = "ultimate-autoplay:live-view";
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>How often the new values are added to the history which the website shows.</summary>
+    private static readonly TimeSpan HistoryInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>How often the changed history is written; it's also written when a character left and when the server stops.</summary>
+    private static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan VipCheckInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan VipNoticeTime = TimeSpan.FromHours(24);
 
@@ -61,6 +66,9 @@ public sealed class LiveViewPlugIn :
     /// <summary>Gets or sets what sends an alert to a browser; tests replace it.</summary>
     internal Action<IGameContext, LiveAlertSubscriptionStore, LiveAlertSubscription, LiveAlertEntry> Push { get; set; } = static (context, store, subscription, alert)
         => LiveAlertPushQueue.Shared.Add(store, subscription, alert, EventAlertsPlugIn.GetSettings(context), context.LoggerFactory.CreateLogger<LiveViewPlugIn>());
+
+    /// <summary>Gets or sets what runs the work with files and the database, for which the game must not wait; tests replace it.</summary>
+    internal Action<Action> RunInBackground { get; set; } = static work => Task.Run(work);
 
     /// <summary>
     /// Gets the active plug-in of a game context.
@@ -130,24 +138,51 @@ public sealed class LiveViewPlugIn :
     }
 
     /// <summary>
-    /// Records an item which the player picked up from the ground.
+    /// Records an item which the player picked up from the ground. It never throws, because the caller still has to record
+    /// the pickup for the host.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="item">The item.</param>
     public void ItemPickedUp(Player player, Item item)
     {
-        if (!IsWatched(player, out _, out _))
+        try
+        {
+            if (!IsWatched(player, out _, out _))
+            {
+                return;
+            }
+
+            var snapshot = LiveItemSnapshotBuilder.FromItem(item, HnmoSeasonInstance.Current, slot: -1);
+            player.LiveSessionTracker.RecordLoot(snapshot);
+            if (LiveCharacterSessionTracker.IsRare(snapshot))
+            {
+                var level = snapshot.Level > 0 ? $" +{snapshot.Level}" : string.Empty;
+                this.Report(player, LiveAlertEventType.RareDrop, TimeSpan.FromMinutes(1), (snapshot.NameEn + level, snapshot.NameVi + level));
+            }
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogWarning(ex, "The live view could not record a picked up item.");
+        }
+    }
+
+    /// <summary>
+    /// Writes the history of all characters of the game context now, because its server stops.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    public void SaveHistoryNow(IGameContext gameContext)
+    {
+        if (!this._states.TryGetValue(gameContext, out var state))
         {
             return;
         }
 
-        var snapshot = LiveItemSnapshotBuilder.FromItem(item, HnmoSeasonInstance.Current, slot: -1);
-        player.LiveSessionTracker.RecordLoot(snapshot);
-        if (LiveCharacterSessionTracker.IsRare(snapshot))
+        lock (state)
         {
-            var level = snapshot.Level > 0 ? $" +{snapshot.Level}" : string.Empty;
-            this.Report(player, LiveAlertEventType.RareDrop, TimeSpan.FromMinutes(1), (snapshot.NameEn + level, snapshot.NameVi + level));
+            this.TakeAllUnsaved(state);
         }
+
+        this.StoreHistory(state, this.IsEnabled(), gameContext.LoggerFactory.CreateLogger<LiveViewPlugIn>());
     }
 
     /// <summary>
@@ -164,11 +199,32 @@ public sealed class LiveViewPlugIn :
             return;
         }
 
+        var players = (await gameContext.GetPlayersAsync().ConfigureAwait(false)).Concat(gameContext.OfflinePlayerManager?.OfflinePlayers ?? []).Distinct();
+        lock (state)
+        {
+            this.LookAtAll(state, gameContext, players, nowUtc);
+        }
+    }
+
+    private static bool IsWatched(Player player, out string loginName, out string characterName)
+    {
+        loginName = player.Account?.LoginName ?? string.Empty;
+        characterName = player.SelectedCharacter?.Name ?? string.Empty;
+        return loginName.Length > 0
+            && characterName.Length > 0
+            && player.Account is { IsBot: false, IsTemplate: false }
+            && player.CurrentMap is not null
+            && !player.PlayerState.CurrentState.IsDisconnectedOrFinished();
+    }
+
+    private bool IsEnabled() => this.IsLicensed() && this.Settings().Enabled;
+
+    private void LookAtAll(WatchState state, IGameContext gameContext, IEnumerable<Player> players, DateTimeOffset nowUtc)
+    {
         var elapsed = state.LastTickUtc == default ? 0 : (int)Math.Round(Math.Min(60, (nowUtc - state.LastTickUtc).TotalSeconds));
         state.LastTickUtc = nowUtc;
         var logger = gameContext.LoggerFactory.CreateLogger<LiveViewPlugIn>();
         var isEnabled = this.IsEnabled();
-        var players = (await gameContext.GetPlayersAsync().ConfigureAwait(false)).Concat(gameContext.OfflinePlayerManager?.OfflinePlayers ?? []).Distinct();
         foreach (var player in players)
         {
             if (!IsWatched(player, out var loginName, out var characterName))
@@ -187,43 +243,30 @@ public sealed class LiveViewPlugIn :
             }
         }
 
+        var hasSomeoneLeft = false;
         foreach (var left in state.Watched.Values.Where(entry => nowUtc - entry.LastSeenUtc >= ReturnTime).ToList())
         {
+            hasSomeoneLeft = true;
             state.Watched.Remove(left.LoginName);
             state.TakeUnsaved(left);
             this.ReportLeft(gameContext, left, isEnabled, nowUtc);
         }
 
-        if (nowUtc - state.LastSaveUtc >= SaveInterval)
+        var isSaveDue = hasSomeoneLeft || nowUtc - state.LastSaveUtc >= SaveInterval;
+        if (isSaveDue || nowUtc - state.LastHistoryUtc >= HistoryInterval)
         {
-            state.LastSaveUtc = nowUtc;
-            foreach (var entry in state.Watched.Values)
-            {
-                state.TakeUnsaved(entry);
-            }
-
-            this.SaveHistory(state, isEnabled, logger);
+            state.LastHistoryUtc = nowUtc;
+            state.LastSaveUtc = isSaveDue ? nowUtc : state.LastSaveUtc;
+            this.TakeAllUnsaved(state);
+            this.RunInBackground(() => this.StoreHistory(state, isEnabled, logger, isSaveDue));
         }
 
         if (isEnabled && nowUtc - state.LastVipCheckUtc >= VipCheckInterval)
         {
             state.LastVipCheckUtc = nowUtc;
-            this.CheckEndOfVip(gameContext, nowUtc);
+            this.RunInBackground(() => this.CheckEndOfVip(gameContext, nowUtc, logger));
         }
     }
-
-    private static bool IsWatched(Player player, out string loginName, out string characterName)
-    {
-        loginName = player.Account?.LoginName ?? string.Empty;
-        characterName = player.SelectedCharacter?.Name ?? string.Empty;
-        return loginName.Length > 0
-            && characterName.Length > 0
-            && player.Account is { IsBot: false, IsTemplate: false }
-            && player.CurrentMap is not null
-            && !player.PlayerState.CurrentState.IsDisconnectedOrFinished();
-    }
-
-    private bool IsEnabled() => this.IsLicensed() && this.Settings().Enabled;
 
     private void LookAt(WatchState state, Player player, string loginName, string characterName, int elapsed, bool isEnabled, DateTimeOffset nowUtc)
     {
@@ -239,13 +282,6 @@ public sealed class LiveViewPlugIn :
             entry = new WatchedCharacter(player, loginName, characterName);
             state.Watched[loginName] = entry;
             elapsed = 0;
-        }
-
-        if (nowUtc - entry.LastSeenUtc > TickInterval + TickInterval)
-        {
-            // It was away, for example at the character selection.
-            tracker.LeftOnPurpose = false;
-            tracker.StopReason = null;
         }
 
         entry.LastSeenUtc = nowUtc;
@@ -358,28 +394,61 @@ public sealed class LiveViewPlugIn :
         }
     }
 
-    private void SaveHistory(WatchState state, bool isEnabled, ILogger logger)
+    private void TakeAllUnsaved(WatchState state)
     {
-        if (state.Unsaved.Count == 0)
+        foreach (var entry in state.Watched.Values)
         {
-            return;
+            state.TakeUnsaved(entry);
         }
+    }
 
-        var unsaved = state.Unsaved.ToList();
-        state.Unsaved.Clear();
-        if (!isEnabled)
+    private void StoreHistory(WatchState state, bool isEnabled, ILogger logger, bool isSaveDue = true)
+    {
+        // One after the other, so that the last one at the stop of the server finds everything.
+        lock (state.StoreGate)
         {
-            return;
-        }
+            List<(string LoginName, string CharacterName, LiveDailyHistoryEntry Day)> unsaved;
+            lock (state)
+            {
+                unsaved = [.. state.Unsaved];
+                state.Unsaved.Clear();
+            }
 
+            try
+            {
+                if (isEnabled && unsaved.Count > 0)
+                {
+                    var store = this.History();
+                    store.AddMany(unsaved);
+                    unsaved.Clear();
+                }
+
+                if (isEnabled && isSaveDue)
+                {
+                    this.History().SaveChanges();
+                }
+            }
+            catch (Exception ex)
+            {
+                // The store keeps what it has for the next time; what it couldn't take yet waits here.
+                logger.LogWarning(ex, "The history of the live view could not be saved now.");
+                lock (state)
+                {
+                    state.Unsaved.AddRange(unsaved);
+                }
+            }
+        }
+    }
+
+    private void CheckEndOfVip(IGameContext gameContext, DateTimeOffset nowUtc, ILogger logger)
+    {
         try
         {
-            this.History().AddMany(unsaved);
+            this.CheckEndOfVip(gameContext, nowUtc);
         }
         catch (Exception ex)
         {
-            // The store keeps the values and writes them with the next ones.
-            logger.LogWarning(ex, "The history of the live view could not be saved now.");
+            logger.LogWarning(ex, "The live view could not look for the end of the VIP.");
         }
     }
 
@@ -426,7 +495,11 @@ public sealed class LiveViewPlugIn :
 
     private sealed class WatchState
     {
+        public object StoreGate { get; } = new();
+
         public DateTimeOffset LastTickUtc { get; set; }
+
+        public DateTimeOffset LastHistoryUtc { get; set; }
 
         public DateTimeOffset LastSaveUtc { get; set; }
 

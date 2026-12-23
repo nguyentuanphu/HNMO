@@ -736,6 +736,17 @@ public class OfflinePlayer : Player
                         return new(false, 503, HNMO.Interfaces.LiveErrorCodes.LiveViewDisabled, offline.PickupEnabled, false, "Offline player manager is unavailable.");
                     }
 
+                    if (!offline.IsAlive)
+                    {
+                        return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterDead, offline.PickupEnabled, false, "The character is dead. Try again after it is revived.");
+                    }
+
+                    if (offline.CurrentMiniGame is not null || offline.DuelRoom is not null)
+                    {
+                        // A warp ends in the map of the event again.
+                        return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterInEvent, offline.PickupEnabled, false, "The character is in an event. Try again after it.");
+                    }
+
                     if (warpToSafezoneAsync is not null)
                     {
                         try
@@ -783,6 +794,33 @@ public class OfflinePlayer : Player
                 // Player disposed while control ran.
             }
         }
+    }
+
+    /// <summary>
+    /// Warps the character to its safe zone.
+    /// </summary>
+    /// <returns>The task.</returns>
+    /// <exception cref="InvalidOperationException">The character didn't get there, for example because the map is closed.</exception>
+    public async Task ReturnToTownAsync()
+    {
+        // The warp itself doesn't tell when it did nothing. There is no game client to wait for: the character enters the map during the warp.
+        var hasArrived = false;
+        this.PlayerEnteredMap += OnEnteredMap;
+        try
+        {
+            await this.WarpToSafezoneAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            this.PlayerEnteredMap -= OnEnteredMap;
+        }
+
+        if (!hasArrived)
+        {
+            throw new InvalidOperationException("The character could not be warped to the safe zone.");
+        }
+
+        void OnEnteredMap(object? sender, (Player Player, GameMap Map) args) => hasArrived = true;
     }
 
     private async ValueTask SetupCharacterAsync(Character character)

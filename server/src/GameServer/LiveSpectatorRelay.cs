@@ -40,6 +40,9 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
     /// <summary>The time in which a character which can't be found (a map change, or the change to the offline mode) may come back.</summary>
     private static readonly TimeSpan ReturnTime = TimeSpan.FromSeconds(5);
 
+    /// <summary>How often the VIP of the account is looked at again.</summary>
+    private static readonly TimeSpan VipCheckInterval = TimeSpan.FromSeconds(10);
+
     /// <summary>The version which the web client announces in every season.</summary>
     private static readonly byte[] WebClientVersion = "20404"u8.ToArray();
 
@@ -49,9 +52,10 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
     private readonly SpectatorSession _session;
     private readonly Func<Player?> _findPlayer;
     private readonly Func<bool> _isAllowed;
+    private readonly Func<Player, bool> _hasVip;
     private readonly RemotePlayer _eyes;
     private readonly ObserverToWorldViewAdapter _adapter;
-    private GameMap? _map;
+    private volatile GameMap? _map;
     private ushort _followedId;
     private bool _isFollowedOffline;
     private string? _endReason;
@@ -65,11 +69,13 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
     /// <param name="session">The session which counts for the limits.</param>
     /// <param name="findPlayer">Finds the character; it's another object after a login or after the start of the offline mode.</param>
     /// <param name="isAllowed">Tells whether the live view is still switched on.</param>
-    public LiveSpectatorRelay(IGameServerContext gameContext, SpectatorSession session, Func<Player?> findPlayer, Func<bool> isAllowed)
+    /// <param name="hasVip">Tells whether the VIP of the account is still enough.</param>
+    public LiveSpectatorRelay(IGameServerContext gameContext, SpectatorSession session, Func<Player?> findPlayer, Func<bool> isAllowed, Func<Player, bool> hasVip)
     {
         this._session = session;
         this._findPlayer = findPlayer;
         this._isAllowed = isAllowed;
+        this._hasVip = hasVip;
         this.Logger = gameContext.LoggerFactory.CreateLogger<LiveSpectatorRelay>();
 
         // It never joins the game: it's only the receiver for which the server writes its packets.
@@ -128,7 +134,21 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
     }
 
     /// <inheritdoc />
-    public ValueTask LocateableAddedAsync(ILocateable item) => this._adapter.LocateableAddedAsync(item);
+    public async ValueTask LocateableAddedAsync(ILocateable item)
+    {
+        // The map may still tell about an object after this left it. Then the object would keep this as an observer for ever.
+        if (this._map is not { } map || (item.CurrentMap is { } itemMap && itemMap != map))
+        {
+            return;
+        }
+
+        await this._adapter.LocateableAddedAsync(item).ConfigureAwait(false);
+        if (this._map != map && item is IObservable observable)
+        {
+            await this._adapter.LocateableRemovedAsync(item).ConfigureAwait(false);
+            await observable.RemoveObserverAsync(this).ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     public ValueTask LocateableRemovedAsync(ILocateable item) => this._adapter.LocateableRemovedAsync(item);
@@ -187,6 +207,7 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
     {
         using var timer = new PeriodicTimer(FollowInterval);
         var lastSeenUtc = DateTimeOffset.UtcNow;
+        var lastVipCheckUtc = lastSeenUtc;
         do
         {
             var now = DateTimeOffset.UtcNow;
@@ -210,6 +231,16 @@ internal sealed class LiveSpectatorRelay : ILiveSpectatorStream, IWorldObserver,
             if (this._findPlayer() is { CurrentMap: { } map, Id: not 0 } player)
             {
                 lastSeenUtc = now;
+                if (now - lastVipCheckUtc >= VipCheckInterval)
+                {
+                    lastVipCheckUtc = now;
+                    if (!this._hasVip(player))
+                    {
+                        this.End("vip_ended");
+                        return;
+                    }
+                }
+
                 await this.StayWithAsync(player, map).ConfigureAwait(false);
             }
             else if (now - lastSeenUtc > ReturnTime)

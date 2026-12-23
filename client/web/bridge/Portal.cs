@@ -1173,7 +1173,9 @@ internal sealed class Portal(
             return;
         }
 
+        var stopping = StoppingToken(context);
         using (lease)
+        using (var opening = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping))
         {
             try
             {
@@ -1181,7 +1183,7 @@ internal sealed class Portal(
                     target,
                     "api/website/account/live/spectate",
                     new { loginName = target.Session.LoginName, characterName = target.CharacterName },
-                    context.RequestAborted).ConfigureAwait(false);
+                    opening.Token).ConfigureAwait(false);
                 if (!upstream.IsSuccessStatusCode)
                 {
                     await AnswerLiveRefusalAsync(context, upstream).ConfigureAwait(false);
@@ -1190,9 +1192,10 @@ internal sealed class Portal(
 
                 await using var frames = await upstream.Content.ReadAsStreamAsync(context.RequestAborted).ConfigureAwait(false);
                 using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-                await this.RelaySpectatorFramesAsync(socket, frames, target, context.RequestAborted).ConfigureAwait(false);
+                await this.RelaySpectatorFramesAsync(socket, frames, target, stopping, context.RequestAborted).ConfigureAwait(false);
             }
-            catch (HttpRequestException) when (!context.Response.HasStarted)
+            catch (Exception ex) when (!context.Response.HasStarted
+                && (ex is HttpRequestException || (ex is OperationCanceledException && stopping.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)))
             {
                 await AnswerLiveErrorAsync(context, StatusCodes.Status502BadGateway, "server").ConfigureAwait(false);
             }
@@ -1203,12 +1206,15 @@ internal sealed class Portal(
         }
     }
 
-    private async Task RelaySpectatorFramesAsync(System.Net.WebSockets.WebSocket socket, Stream frames, LiveTarget target, CancellationToken cancellationToken)
+    private async Task RelaySpectatorFramesAsync(System.Net.WebSockets.WebSocket socket, Stream frames, LiveTarget target, CancellationToken stopping, CancellationToken cancellationToken)
     {
         // The game server ends the view after its own limit; the few seconds more only matter when it doesn't.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stop.CancelAfter(LiveSpectatorLeaseRegistry.MaxDuration + TimeSpan.FromSeconds(15));
         using var sending = new SemaphoreSlim(1, 1);
+
+        // Without this the open view would hold up the end of the program. The browser gets a close message, as when the game server is gone.
+        await using var stoppingRegistration = stopping.Register(EndSending).ConfigureAwait(false);
         var listening = ListenAsync();
         var watching = WatchSessionAsync();
         var reason = (Status: System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, Text: "end");
@@ -1243,6 +1249,10 @@ internal sealed class Portal(
         else if (watching.IsCompletedSuccessfully && watching.Result)
         {
             reason = (System.Net.WebSockets.WebSocketCloseStatus.PolicyViolation, "session_expired");
+        }
+        else if (stopping.IsCancellationRequested)
+        {
+            reason = (System.Net.WebSockets.WebSocketCloseStatus.EndpointUnavailable, "server");
         }
         else
         {
@@ -1467,6 +1477,10 @@ internal sealed class Portal(
         }
     }
 
+    // Requested when the program ends: a view which stays open would hold up the end until the server gives up waiting for it.
+    private static CancellationToken StoppingToken(HttpContext context)
+        => (context.RequestServices?.GetService(typeof(IHostApplicationLifetime)) as IHostApplicationLifetime)?.ApplicationStopping ?? CancellationToken.None;
+
     // Server-Sent Events of one character: "state" (with the bag only when it changed), "minimap", "loot" and "alert",
     // each only when there is something new, and a keepalive comment every 15 seconds.
     internal async Task LiveStreamAsync(HttpContext context)
@@ -1489,8 +1503,9 @@ internal sealed class Portal(
             return;
         }
 
+        var stopping = StoppingToken(context);
         using (lease)
-        using (var duration = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted))
+        using (var duration = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping))
         {
             duration.CancelAfter(LiveSpectatorLeaseRegistry.MaxDuration);
             var stream = new LiveEventStream(context.Response);
@@ -1515,7 +1530,7 @@ internal sealed class Portal(
             {
                 try
                 {
-                    await stream.WriteErrorAsync("duration_limit", context.RequestAborted).ConfigureAwait(false);
+                    await stream.WriteErrorAsync(stopping.IsCancellationRequested ? "server" : "duration_limit", context.RequestAborted).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is OperationCanceledException or IOException)
                 {
