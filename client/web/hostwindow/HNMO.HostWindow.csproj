@@ -9,7 +9,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
     <WarningsAsErrors>nullable;CS4014</WarningsAsErrors>
+    <!-- Trimmed: 15 MB of download in place of 41. This program's own parts stay whole, because they are read and written as JSON. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
+
+  <ItemGroup>
+    <TrimmerRootAssembly Include="HNMO.HostWindow" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.3" />

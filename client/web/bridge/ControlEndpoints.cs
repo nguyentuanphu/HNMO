@@ -838,6 +838,7 @@ internal static class ControlEndpoints
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
+                backupFailure = BackupAlarm.Read(saveDir) is { } failed ? new { at = failed.At, automatic = failed.Automatic } : null,
                 backupTotalBytes = backups.Sum(b => b.SizeBytes),
                 recentEvents = HostRecentEvents.Snapshot(saveDir, 8),
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
@@ -1508,6 +1509,15 @@ internal static class ControlEndpoints
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
                 var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                if (databaseDump)
+                {
+                    BackupAlarm.Worked(saveDir);
+                }
+                else if (launcher is not null)
+                {
+                    BackupAlarm.Failed(saveDir, automatic: false);
+                }
+
                 var backupKind = isManual ? "Manual backup" : "Backup";
                 HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
@@ -1515,6 +1525,11 @@ internal static class ControlEndpoints
             catch (Exception ex)
             {
                 logger.LogError(ex, "Backup failed.");
+                if (ex is not OperationCanceledException)
+                {
+                    BackupAlarm.Failed(saveDir, automatic: false);
+                }
+
                 return Results.BadRequest(new { message = ex.Message, messageKey = "backupFailed" });
             }
             finally

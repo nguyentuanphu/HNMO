@@ -551,7 +551,7 @@ internal sealed partial class HostWindow
     // ---------- Everyday actions ----------
     private async Task BackUpAsync()
     {
-        var ok = await this.RunAsync(
+        await this.RunAsync(
             "backup-now",
             this.T("Backing up… this can take a few minutes", "Đang sao lưu… có thể mất vài phút"),
             async () =>
@@ -568,11 +568,6 @@ internal sealed partial class HostWindow
                     : this.T($"Backup created ({file}) — configuration only (database offline).", $"Đã tạo bản sao lưu ({file}) — chỉ cấu hình (CSDL ngoại tuyến)."));
             },
             this.T("Backup created.", "Đã tạo bản sao lưu.")).ConfigureAwait(true);
-        if (!ok && this._session.Settings.AlertBackupFailed)
-        {
-            HostSystem.Alert(this.T("The backup failed.", "Sao lưu thất bại."));
-        }
-
         await this._session.RefreshAsync().ConfigureAwait(true);
     }
 

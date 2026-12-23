@@ -305,6 +305,43 @@ public static class TrayState
         }
     }
 
+    /// <summary>
+    /// The alert about a failed backup, once per failure: HNMO makes its daily backup by itself, so nobody sees it fail.
+    /// </summary>
+    /// <param name="rootDir">The HNMO folder; save/logs/backup-told.txt keeps what was told.</param>
+    /// <param name="summary">The host window's status.</param>
+    /// <param name="told">The failure told last by this window, also when the file can't be written (a full disk).</param>
+    /// <param name="language">The window's language.</param>
+    /// <returns>The text, or <c>null</c> when there is nothing new.</returns>
+    public static string? NewBackupAlert(string rootDir, JsonElement summary, ref string? told, string? language)
+    {
+        if (summary.ValueKind != JsonValueKind.Object || !summary.TryGetProperty("backupFailure", out var failure) || failure.ValueKind != JsonValueKind.Object
+            || !failure.TryGetProperty("at", out var atEl) || atEl.ValueKind != JsonValueKind.String || atEl.GetString() is not { Length: > 0 } at || at == told)
+        {
+            return null;
+        }
+
+        told = at;
+        try
+        {
+            var file = Path.Combine(rootDir, "save", "logs", "backup-told.txt");
+            if (File.Exists(file) && File.ReadAllText(file).Trim() == at)
+            {
+                return null;
+            }
+
+            File.WriteAllText(file, at);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Told again after the next start of the window at worst.
+        }
+
+        return failure.TryGetProperty("automatic", out var auto) && auto.ValueKind == JsonValueKind.True
+            ? L("The automatic backup failed: the players' data was not saved. Try \"Back up now\"; launcher.log says why.", "Sao lưu tự động thất bại: dữ liệu người chơi chưa được lưu. Hãy thử \"Sao lưu ngay\"; xem lý do trong launcher.log.", language)
+            : L("The backup failed: the players' data was not saved. launcher.log says why.", "Sao lưu thất bại: dữ liệu người chơi chưa được lưu. Xem lý do trong launcher.log.", language);
+    }
+
     public static string StatusText(TrayStatus status, CultureInfo? culture = null) => status switch
     {
         TrayStatus.Starting => L("HNMO is starting...", "HNMO đang khởi động...", culture),

@@ -22,6 +22,7 @@ internal sealed class HostSession : IDisposable
     private DateTime _minuteReads = DateTime.MinValue;
     private string? _lastError;
     private bool _busy;
+    private string? _backupTold;
     private bool _polling;
     private bool _reading;
 
@@ -464,6 +465,11 @@ internal sealed class HostSession : IDisposable
         if (HostData.Part(data, "disk") is { } disk && HostData.Flag(disk, "isLowDisk") == true && this.Settings.AlertDiskLow && this._alerted.Add("disk"))
         {
             HostSystem.Alert(TrayState.L("Disk space is low.", "Dung lượng ổ đĩa sắp hết.", this.Settings.Language));
+        }
+
+        if (this.Settings.AlertBackupFailed && TrayState.NewBackupAlert(this.Root, data, ref this._backupTold, this.Settings.Language) is { } backup)
+        {
+            HostSystem.Alert(backup);
         }
     }
 

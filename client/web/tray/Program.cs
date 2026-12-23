@@ -68,6 +68,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _stopping;
     private bool _readyNotified;
     private bool _diskAlerted;
+    private string? _backupTold;
     private bool _hostStopped;
     private bool _pollInFlight;
     private bool _lifecycleBusy;
@@ -979,6 +980,11 @@ internal sealed class TrayAppContext : ApplicationContext
             {
                 this._diskAlerted = true;
                 this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.L("Disk space is low.", "Dung lượng ổ đĩa sắp hết.", this.Settings.Language), ToolTipIcon.Warning);
+            }
+
+            if (this.Settings.AlertBackupFailed && TrayState.NewBackupAlert(this._rootDir, root, ref this._backupTold, this.Settings.Language) is { } backupAlert)
+            {
+                this._notifyIcon.ShowBalloonTip(10000, "HNMO", backupAlert, ToolTipIcon.Warning);
             }
 
             if (await this.GetJsonAsync("/api/control/hub-link/status").ConfigureAwait(true) is { } hubLink)
