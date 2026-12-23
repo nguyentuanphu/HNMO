@@ -183,6 +183,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <summary>Gets the errors.</summary>
     public TestLogger Logger { get; } = new();
 
+    /// <summary>Gets a value indicating whether somebody has ended the logging of the whole server.</summary>
+    public bool IsDisposed { get; private set; }
+
     /// <summary>Gets the class of the characters.</summary>
     public Model.CharacterClass Class { get; }
 
@@ -292,9 +295,7 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-    }
+    public void Dispose() => this.IsDisposed = true;
 
     /// <summary>Makes a map known by its present number.</summary>
     /// <param name="map">The map.</param>

@@ -99,7 +99,8 @@ namespace HNMO.Core.PlugIns
 
             try
             {
-                using var serviceContainer = new ServiceContainer(this._serviceProvider);
+                // It isn't disposed, because it would dispose the logger factory of the whole server.
+                var serviceContainer = new ServiceContainer(this._serviceProvider);
                 serviceContainer.AddService(typeof(PlugInManager), this.Manager);
                 serviceContainer.AddService(typeof(ILoggerFactory), this.LoggerFactory);
                 if (this._clientVersionProvider is not null)

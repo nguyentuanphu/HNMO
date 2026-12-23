@@ -313,7 +313,8 @@ namespace HNMO.Core.PlugIns
                 {
                     handler = CachedHandlers.GetOrAdd(plugInType, type =>
                     {
-                        using var serviceContainer = new ServiceContainer(this._serviceProvider);
+                        // It isn't disposed, because it would dispose the logger factory of the whole server.
+                        var serviceContainer = new ServiceContainer(this._serviceProvider);
                         serviceContainer.AddService(typeof(PlugInManager), this.Manager);
                         serviceContainer.AddService(typeof(ILoggerFactory), this.LoggerFactory);
                         return (THandler)ActivatorUtilities.CreateInstance(serviceContainer, type);
@@ -321,7 +322,8 @@ namespace HNMO.Core.PlugIns
                 }
                 else
                 {
-                    using var serviceContainer = new ServiceContainer(this._serviceProvider);
+                    // It isn't disposed, because it would dispose the logger factory of the whole server.
+                    var serviceContainer = new ServiceContainer(this._serviceProvider);
                     serviceContainer.AddService(typeof(PlugInManager), this.Manager);
                     serviceContainer.AddService(typeof(ILoggerFactory), this.LoggerFactory);
                     serviceContainer.AddService(typeof(IClientVersionProvider), this._clientVersionProvider);

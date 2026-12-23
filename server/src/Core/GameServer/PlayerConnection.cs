@@ -19,16 +19,20 @@ using Microsoft.Extensions.Logging;
 public sealed class PlayerConnection : IAsyncDisposable
 {
     private readonly Player _player;
-    private readonly Connection _connection;
+    private readonly IConnection _connection;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerConnection"/> class. Create it before the connection begins to receive.</summary>
     /// <param name="player">The player.</param>
     /// <param name="connection">The connection of its client.</param>
-    public PlayerConnection(Player player, Connection connection)
+    public PlayerConnection(Player player, IConnection connection)
     {
         this._player = player;
         this._connection = connection;
-        connection.IdleProbeRequested += this.AskClient;
+        if (connection is Connection watched)
+        {
+            watched.IdleProbeRequested += this.AskClient;
+        }
+
         connection.Disconnected += player.DisconnectAsync;
         player.PlayerDisconnected += this.CloseAsync;
     }

@@ -43,6 +43,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private readonly AsyncLocal<TaskCompletionSource?> _leavingFlow = new();
     private readonly PlayerMovement _movement;
     private readonly IRandomizer _random;
+    private readonly Lazy<ICustomPlugInContainer<IViewPlugIn>> _viewPlugIns;
     private volatile Loaded? _loaded;
     private volatile PlayerFight? _fight;
     private volatile GameMap? _currentMap;
@@ -64,10 +65,16 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <param name="viewPlugIns">The views of the client.</param>
     /// <param name="random">The random source; by default the static one.</param>
     public Player(IGameContext gameContext, ICustomPlugInContainer<IViewPlugIn> viewPlugIns, IRandomizer? random = null)
+        : this(gameContext, random) => this._viewPlugIns = new(viewPlugIns);
+
+    /// <summary>Initializes a new instance of the <see cref="Player"/> class whose views are made by <see cref="CreateViewPlugInContainer"/>.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <param name="random">The random source; by default the static one.</param>
+    protected Player(IGameContext gameContext, IRandomizer? random = null)
     {
         this._random = random ?? Rand.GetRandomizer();
         this.GameContext = gameContext;
-        this.ViewPlugIns = viewPlugIns;
+        this._viewPlugIns = new(this.CreateViewPlugInContainer);
         this.Logger = gameContext.LoggerFactory.CreateLogger<Player>();
         this.PersistenceContext = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
         this._persistence = new(this.PersistenceContext, this.Logger);
@@ -84,7 +91,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     public IGameContext GameContext { get; }
 
     /// <inheritdoc />
-    public ICustomPlugInContainer<IViewPlugIn> ViewPlugIns { get; }
+    public ICustomPlugInContainer<IViewPlugIn> ViewPlugIns => this._viewPlugIns.Value;
 
     /// <inheritdoc />
     public ILogger Logger { get; }
@@ -258,6 +265,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Gets a value indicating whether the packets of the client are ignored.</summary>
     public bool IsDroppingPackets => this.SavesDisabled;
+
+    /// <summary>Gets a value indicating whether the client can show that the store opens again after the character has entered the world.</summary>
+    public virtual bool IsPlayerStoreOpeningAfterEnterSupported => false;
 
     /// <summary>Gets a value indicating whether the character gains master experience; <c>null</c> without a character in the world.</summary>
     internal bool? IsGainingMasterExperience => this._loaded?.Progress.IsGainingMasterExperience;
@@ -584,7 +594,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     public void UpdateShieldRecovery() => this._loaded?.Fight.UpdateShieldRecovery();
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         await this.DisconnectAsync().ConfigureAwait(false);
         if (this._gone.Task.IsCompleted || !this.IsInsideOfOwnWork)
@@ -609,6 +619,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             // The turns aren't disposed: a late save has nothing to do, but it must not fail.
             this._persistence.TryBlockSaves();
             this.PersistenceContext.Dispose();
+            this.OnDisposed();
         }
     }
 
@@ -1006,6 +1017,15 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         // two players who kill each other would otherwise wait for each other.
         var time = this.GameContext.Clock.Delay(ReturnDelay);
         ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.RunLoggedAsync(() => this.DieAsync(loaded, death, hitNotice, time)), null);
+    }
+
+    /// <summary>Makes the views of the client. It's called once, when the views are needed for the first time.</summary>
+    /// <returns>The views.</returns>
+    protected virtual ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => throw new NotSupportedException("This player has no views.");
+
+    /// <summary>Is called after the player has left, is saved, and nothing of it is needed any more.</summary>
+    protected virtual void OnDisposed()
+    {
     }
 
     /// <summary>Changes the state. A plug-in which fails is only logged.</summary>

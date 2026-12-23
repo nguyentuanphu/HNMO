@@ -39,6 +39,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\GameServer\HNMO.Core.GameServer.csproj" />
+    <ProjectReference Include="..\HNMO.Core.GameLogic.Tests\HNMO.Core.GameLogic.Tests.csproj" />
     <ProjectReference Include="..\..\src\Core\Persistence.InMemory\HNMO.Core.Persistence.InMemory.csproj" />
   </ItemGroup>
 
