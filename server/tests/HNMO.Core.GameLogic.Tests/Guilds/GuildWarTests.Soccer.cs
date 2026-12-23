@@ -60,11 +60,67 @@ internal partial class GuildWarTests
         await this.PlayAsync().ConfigureAwait(false);
         await this["A"].MoveAsync(new(78, 70)).ConfigureAwait(false);
         this.TakeLogs();
+        foreach (var attribute in new[] { Attributes.Stats.MinimumPhysBaseDmg, Attributes.Stats.MaximumPhysBaseDmg, Attributes.Stats.AttackRatePvm, Attributes.Stats.AttackDamageIncrease, Attributes.Stats.SkillMultiplier })
+        {
+            this["A"].Attributes!.AddElement(new HNMO.AttributeSystem.SimpleElement(attribute == Attributes.Stats.AttackRatePvm ? 10000 : 50, HNMO.AttributeSystem.AggregateType.AddRaw), attribute);
+        }
+
         var ball = this.Ball;
-        var hit = await this["A"].AttackAsync(ball, hasSkill ? new AttackSkill(DamageType.Physical, 0) : null).ConfigureAwait(false);
+        var hit = await this["A"].AttackAsync(ball, hasSkill ? new AttackSkill(DamageType.Physical, 100) : null).ConfigureAwait(false);
         Assert.That((ball.Position, hit!.Value.Hit.TotalDamage, ball.IsAlive, ball.CurrentHealth), Is.EqualTo((new Point((byte)(80 + moved), 70), 0u, true, 1)));
         Assert.That((ball.LastDeath, ball.Damages.Count), Is.EqualTo(((DeathInformation?)null, 0)));
         Assert.That(this["A"].GuildWarContext!.Score.FirstGuildScore, Is.Zero);
+    }
+
+    /// <summary>Whoever is on another map when the match ends stays there. The dead of the match would come back anywhere on the ground.</summary>
+    [Test]
+    public async Task IsElsewhereAtEndAsync()
+    {
+        this.AddField();
+        await this.PlayAsync().ConfigureAwait(false);
+        var args = new SpawnGateSelectionArgs();
+        await new SoccerSpawnGatePlugIn().SelectSpawnGateAsync(this["A"], args).ConfigureAwait(false);
+        Assert.That((args.Gate!.X1, args.Gate.X2, args.Gate.Y1, args.Gate.Y2, args.Gate.Map), Is.EqualTo(((byte)60, (byte)100, (byte)60, (byte)80, this._field.Definition)));
+        await this["A"].WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 30, 30, 30, 30)).ConfigureAwait(false);
+        await this["A"].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        this["B"].GuildStatus = null;
+        await this.ArriveAsync("B").ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That((this["A"].CurrentMap, this["A"].Position, this["A"].IsInGuildWar), Is.EqualTo((this._world.SecondMap, new Point(30, 30), false)));
+    }
+
+    /// <summary>They play on the map with the lowest number which has a ground for soccer.</summary>
+    [Test]
+    public async Task ManyFieldsAsync()
+    {
+        this.AddField();
+        foreach (var (number, type) in new[] { (9, BattleType.Soccer), (2, BattleType.Normal) })
+        {
+            var map = new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = (short)number, TerrainData = this._field.Definition.TerrainData };
+            map.BattleZone = new Model.BattleZoneDefinition { Id = Guid.NewGuid(), Type = type, Ground = this._field.BattleZone.Ground };
+            this._world.Configuration.Maps.Add(map);
+            this._world.AddMap(new SoccerGameMap(map, map.BattleZone, logger: this._world.Logger));
+        }
+
+        await this.PlayAsync().ConfigureAwait(false);
+        Assert.That(this["A"].CurrentMap, Is.SameAs(this._field));
+    }
+
+    /// <summary>It's a goal as soon as the ball reaches the first tile of it, also if the kick would carry it on.</summary>
+    [Test]
+    public async Task GoalInTheMiddleOfKickAsync()
+    {
+        this.AddField();
+        await this.PlayAsync().ConfigureAwait(false);
+        await this["A"].MoveAsync(new(70, 70)).ConfigureAwait(false);
+        foreach (var isSkill in new[] { true, false, false, false, false, false, false, true })
+        {
+            await this.Ball.TakeHitAsync(new HitResult(default) { IsFromSkill = isSkill }, this["A"]).ConfigureAwait(false);
+        }
+
+        // It was on the tile 95. The first tile of the goal is 96.
+        Assert.That((this["A"].GuildWarContext!.Score.SecondGuildScore, this.Ball.Position), Is.EqualTo((0, new Point(80, 70))));
+        Assert.That(this["A"].GuildWarContext!.Score.FirstGuildScore, Is.EqualTo(20));
     }
 
     /// <summary>On the same tile, the ball moves to where the player looks. From another map nothing happens. A pet kicks for its owner.</summary>
