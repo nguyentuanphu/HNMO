@@ -2,10 +2,12 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "Core/Globals/_define.h"  // MAX_USERNAME_SIZE, MAX_PASSWORD_SIZE
 
+#include "Network/Reconnect/ConnectionLoss.h"
 #include "Network/Reconnect/Rediscovery.h"
 #include "Network/Reconnect/StandbyCheck.h"
 #include "Network/Server/ConnectionKind.h"
@@ -85,6 +87,12 @@ public:
     void RequestBegin();  // detector asks to start reconnect (begins probing)
     void Begin();         // performs the teardown between frames; the main loop calls it once m_beginPending is set
     void Update();        // per-frame driver (runs in the scene-update phase)
+    // The connection closed where the session can't be resumed: back to the login screen, which says why.
+    void RequestReturnToLogin(LostIn where);
+    void NoteKicked(); // the host ends this session: no reconnect, and the login screen says so
+    // The server refused a login. True when it was the reconnect's and it goes on trying (nothing to show); a refusal
+    // that won't pass ends the reconnect, and the caller tells the player.
+    bool HandleLoginRefusal(uint8_t result);
     void RequestCancel(); // dialog's Cancel button; processed by Update()
 
     // Read by ReconnectDialog.
@@ -137,6 +145,9 @@ private:
     bool m_cancelRequested = false;    // Cancel clicked, Abort not yet run
     bool m_abortAfterTeardown = false; // cancel during Probing: tear down, then abort
     bool m_hasSession = false;
+    bool m_kicked = false;             // the host ended the session; until the login screen said so
+    int m_loginRefusals = 0;           // refused logins of this reconnect
+    std::optional<LossNotice> m_notice; // for the login screen, once this reconnect ended there
     bool m_muHelperWasActive = false; // MU Helper state to restore after reconnect
     Phase m_phase = Phase::Idle;
     double m_phaseStartTime = 0.0;

@@ -68,9 +68,20 @@ bool IsServerListShown()
     return g_ServerSelWin.IsVisible();
 }
 
+bool IsLoginScreenUp()
+{
+    return CSceneUICoordinator::Instance().IsLoginScene();
+}
+
 void ShowMessage(int messageCode)
 {
     CSceneUICoordinator::Instance().PopUpMsgWin(messageCode);
+}
+
+void ShowMessage(int messageCode, std::wstring_view text)
+{
+    std::wstring message(text);
+    CSceneUICoordinator::Instance().PopUpMsgWin(messageCode, message.data());
 }
 
 void CloseMessage()

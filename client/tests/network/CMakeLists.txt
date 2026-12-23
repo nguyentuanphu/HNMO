@@ -147,6 +147,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_connection_loss
+    SOURCES
+        test_connection_loss.cpp
+)
+
+mu_add_test(
     NAME test_connection_lifecycle
     SOURCES
         test_connection_lifecycle.cpp

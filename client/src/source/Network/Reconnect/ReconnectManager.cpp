@@ -7,6 +7,7 @@
 #include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Network/EndpointForLog.h"
+#include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/Rediscovery.h"
 #include "Network/Reconnect/StandbyCheck.h"
 #include "Network/Server/ConnectionInfoPacket.h"
@@ -99,6 +100,8 @@ void ReconnectManager::CacheServer(const wchar_t* ip, unsigned short port, uint6
     }
     m_serverPort = port;
 
+    m_kicked = false; // a new session
+
     // A server pick names the server; a reconnect's own dial or a map server change keeps the ID known for this
     // Realm session, and a greeting of another Realm session forgets it (an ID of the old list means nothing there).
     if (serverId >= 0)
@@ -166,11 +169,57 @@ void ReconnectManager::RequestBegin()
     // that connection opens do we tear down and re-login over it. This just sets state, so it's safe
     // to call from the render path.
     m_active = true;
+    m_loginRefusals = 0;
+    m_notice.reset();
     m_budget.Reset();
     EnterPhase(Phase::Probing);
     // Connect straight away instead of waiting out the first interval, so a brief
     // blip recovers quickly.
     m_phaseStartTime = WorldTime - PROBE_INTERVAL_MS;
+}
+
+void ReconnectManager::RequestReturnToLogin(LostIn where)
+{
+    if (m_active || m_beginPending)
+    {
+        return;
+    }
+
+    // As Cancel in the world: the teardown runs between frames (Begin), then Abort.
+    m_notice = NoticeAfterLoss(where, m_kicked);
+    m_kicked = false;
+    m_active = true;
+    m_phase = Phase::Probing;
+    m_abortAfterTeardown = true;
+    m_beginPending = true;
+}
+
+void ReconnectManager::NoteKicked()
+{
+    ClearSession();
+    m_kicked = true;
+}
+
+bool ReconnectManager::HandleLoginRefusal(uint8_t result)
+{
+    if (!m_active || m_phase != Phase::LoggingIn)
+    {
+        return false;
+    }
+
+    ++m_loginRefusals;
+    if (TriesAgainAfterRefusal(result, m_loginRefusals))
+    {
+        return true; // UpdateLoggingIn tries again after its timeout
+    }
+
+    // The connection stays for a login by hand, as after any refused login on this screen.
+    mu::log::Get("network")->info("NET: reconnect ended: login refused ({}) after {} tries", result, m_loginRefusals);
+    m_active = false;
+    m_phase = Phase::Idle;
+    m_standby.reset();
+    m_rediscovery.reset();
+    return false;
 }
 
 void ReconnectManager::Begin()
@@ -747,6 +796,7 @@ void ReconnectManager::GiveUp()
         Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort), m_budget.Rediscoveries());
     m_rediscovery.reset();
     m_standby.reset();
+    m_notice = LossNotice::Disconnected;
     if (SceneFlag == MAIN_SCENE)
     {
         // Still in the world: the teardown runs between frames (Begin), then Abort, as for Cancel.
@@ -788,6 +838,12 @@ void ReconnectManager::Abort()
     m_phase = Phase::Idle;
     m_standby.reset();
     m_rediscovery.reset();
+
+    if (m_notice.has_value())
+    {
+        LoginSceneReconnect::Instance().ReturnedAfterLoss(*m_notice);
+        m_notice.reset();
+    }
 
     // Begin() already released the in-game data, so this only needs to land on a
     // usable login screen and reconnect to the server for a manual login. It

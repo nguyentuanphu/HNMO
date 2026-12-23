@@ -100,6 +100,27 @@ void GameLoginSceneLink::ShowFailure()
     UI::LoginScene::ShowMessage(MESSAGE_SERVER_LOST_RECONNECT);
 }
 
+void GameLoginSceneLink::ShowNotice(LossNotice notice)
+{
+    switch (notice)
+    {
+    case LossNotice::Disconnected:
+        ShowFailure();
+        return;
+    case LossNotice::SignInAgain:
+        UI::LoginScene::ShowMessage(MESSAGE_SERVER_LOST_RECONNECT, I18N::Game::DisconnectedSignInAgain);
+        return;
+    case LossNotice::Kicked:
+        UI::LoginScene::ShowMessage(MESSAGE_SERVER_LOST_RECONNECT, I18N::Game::DisconnectedByTheHost);
+        return;
+    }
+}
+
+bool GameLoginSceneLink::IsScreenReady() const
+{
+    return UI::LoginScene::IsLoginScreenUp();
+}
+
 bool GameLoginSceneLink::IsFailureShown() const
 {
     return UI::LoginScene::IsShowingMessage(MESSAGE_SERVER_LOST_RECONNECT);

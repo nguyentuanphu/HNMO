@@ -241,4 +241,49 @@
   <data name="LoginServerBusy" xml:space="preserve">
     <value>Máy chủ đang bận. Vui lòng thử lại sau.</value>
   </data>
+  <data name="Disconnected sign in again" xml:space="preserve">
+    <value>Bạn đã mất kết nối tới máy chủ. Vui lòng đăng nhập lại.</value>
+  </data>
+  <data name="Disconnected by the host" xml:space="preserve">
+    <value>Bạn đã bị chủ máy chủ ngắt kết nối.</value>
+  </data>
+  <data name="You are disconnected from the server." xml:space="preserve">
+    <value>Bạn đã mất kết nối tới máy chủ.</value>
+  </data>
+  <data name="Reconnect" xml:space="preserve">
+    <value>Kết nối lại</value>
+  </data>
+  <data name="Exit" xml:space="preserve">
+    <value>Thoát</value>
+  </data>
+  <data name="Reconnected after connection lost" xml:space="preserve">
+    <value>Đã kết nối lại: kết nối tới máy chủ vừa bị mất.</value>
+  </data>
+  <data name="Your account is already connected" xml:space="preserve">
+    <value>Tài khoản này đang được đăng nhập.</value>
+  </data>
+  <data name="The server is full" xml:space="preserve">
+    <value>Máy chủ đã đầy.</value>
+  </data>
+  <data name="Connection lost" xml:space="preserve">
+    <value>Mất kết nối</value>
+  </data>
+  <data name="Checking server availability" xml:space="preserve">
+    <value>Đang kiểm tra máy chủ</value>
+  </data>
+  <data name="Connecting to the server" xml:space="preserve">
+    <value>Đang kết nối tới máy chủ</value>
+  </data>
+  <data name="Logging in" xml:space="preserve">
+    <value>Đang đăng nhập</value>
+  </data>
+  <data name="Loading character list" xml:space="preserve">
+    <value>Đang tải danh sách nhân vật</value>
+  </data>
+  <data name="Entering the game" xml:space="preserve">
+    <value>Đang vào trò chơi</value>
+  </data>
+  <data name="Retrying in seconds" xml:space="preserve">
+    <value>Đang thử lại sau %d giây...</value>
+  </data>
 </root>

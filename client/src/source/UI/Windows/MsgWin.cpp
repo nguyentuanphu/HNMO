@@ -306,7 +306,7 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
         lpszMsg = I18N::Game::YouAreDisconnectedFromTheServer;
         break;
     case MESSAGE_SERVER_LOST_RECONNECT:
-        lpszMsg = I18N::Game::YouAreDisconnectedFromTheServer;
+        lpszMsg = pszMsg != nullptr ? pszMsg : static_cast<const wchar_t*>(I18N::Game::YouAreDisconnectedFromTheServer);
         eType = MWT_BTN_BOTH;
         break;
     case MESSAGE_VERSION:

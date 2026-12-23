@@ -9339,6 +9339,12 @@
   <data name="Reconnected after connection lost" xml:space="preserve">
     <value>Reconnected: the connection to the server was lost.</value>
   </data>
+  <data name="Disconnected sign in again" xml:space="preserve">
+    <value>You are disconnected from the server. Please sign in again.</value>
+  </data>
+  <data name="Disconnected by the host" xml:space="preserve">
+    <value>You were disconnected by the host.</value>
+  </data>
   <data name="Reconnect" xml:space="preserve">
     <value>Reconnect</value>
   </data>

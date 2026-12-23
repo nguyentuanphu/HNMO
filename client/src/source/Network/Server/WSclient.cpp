@@ -800,7 +800,12 @@ void ReceiveJoinServer(const BYTE* ReceiveBuffer)
             Core::Platform::ClearOneTimeLoginTicket();
             g_ErrorReport.Write(L"Connecting error. ");
             g_ErrorReport.WriteCurrentTime();
-            UI::LoginScene::ShowMessage(MESSAGE_SERVER_LOST);
+            // Refused before the login (a server that starts or stops): Reconnect leads to the server list. A running
+            // reconnect tries again by itself.
+            if (!ReconnectManager::Instance().IsActive())
+            {
+                LoginSceneReconnect::Instance().OnServerUnreachable(LoginServer::Game);
+            }
         }
         else if (actual < received)
         {
@@ -1248,14 +1253,17 @@ void ResetClientToLoginScene()
     App::Control::Events::RecordDisconnected("the game session was torn down");
 
     // Mirror of the in-game logout path (see ReceiveLogOut, case 2): release the
-    // active game session and return to a clean login scene. The auto-reconnect
-    // flow always runs this from MAIN_SCENE, so the teardown is unconditional.
-    CryWolfMVPInit();
-    StopMusic();
-    AllStopSound();
-    UI::Inventory::RestorePickedItem();
-    MUHelper::g_MuHelper.EndSession();
-    ReleaseMainData();
+    // active game session and return to a clean login scene. The world's data is
+    // only there in MAIN_SCENE; a loss on the character list comes here without it.
+    if (SceneFlag == MAIN_SCENE)
+    {
+        CryWolfMVPInit();
+        StopMusic();
+        AllStopSound();
+        UI::Inventory::RestorePickedItem();
+        MUHelper::g_MuHelper.EndSession();
+        ReleaseMainData();
+    }
 
     g_GuildCache.Reset();
     memset(GuildMark[MARK_EDIT].Mark, 0, sizeof(GuildMark[MARK_EDIT].Mark));
@@ -13475,6 +13483,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             if (Data->Value != 0x01 && Data->Value != 0x20)
             {
                 Core::Platform::ClearOneTimeLoginTicket();
+                if (ReconnectManager::Instance().HandleLoginRefusal(Data->Value))
+                {
+                    break;
+                }
             }
             switch (Data->Value)
             {
@@ -14146,15 +14158,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         }
         else if (subcode == 0x2B)
         {
-            // HnmoKickNotice: host/admin disconnected this player; suppress auto-reconnect.
-            ReconnectManager::Instance().ClearSession();
-            extern std::wstring g_strSelectedML;
-            const bool isVi = (g_strSelectedML == L"Vie" || g_strSelectedML == L"VIE" || g_strSelectedML == L"vi");
-            const wchar_t* msg = isVi
-                ? L"Bạn đã bị chủ máy chủ ngắt kết nối."
-                : L"You were disconnected by the host.";
-            mu::ui::window::CreateOkMessageBox(msg);
-            g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", msg);
+            // HnmoKickNotice: host/admin disconnected this player; no auto-reconnect. The server closes the connection
+            // next, and the login screen says why (a box in the world would go with the world).
+            ReconnectManager::Instance().NoteKicked();
+            g_ConsoleDebug->Write(MCD_RECEIVE, L"%ls", static_cast<const wchar_t*>(I18N::Game::DisconnectedByTheHost));
         }
         else if (!bIsC1C3 && subcode == 0x57)
         {
