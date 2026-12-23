@@ -57,6 +57,12 @@ internal class ChatAndMovementHandlerTests : HandlerTestBase
         Assert.That((this.Player.Rotation, this.Player.Position), Is.EqualTo((Direction.SouthEast, new Point(100, 110))));
         await this.SendAsync("C1 D4 65 6E 50").ConfigureAwait(false);
         Assert.That(this.Player.Rotation, Is.EqualTo(Direction.NorthEast));
+
+        var place = this.Player.Position;
+        await this.SendAsync($"C1 D4 {place.X:X2} {place.Y:X2} 03 34 50").ConfigureAwait(false);
+        Assert.That(this.Player.IsWalking, Is.True);
+        await this.SendAsync($"C1 D4 {place.X:X2} {place.Y:X2} 30").ConfigureAwait(false);
+        Assert.That(this.Player.IsWalking, Is.False);
     }
 
     /// <summary>VP-WALK-02: the directions are in halves of bytes, the first one in the upper half.</summary>
@@ -164,6 +170,22 @@ internal class ChatAndMovementHandlerTests : HandlerTestBase
         this.Problems.Clear();
     }
 
+    /// <summary>Without a number of a gate the wizard teleports itself.</summary>
+    /// <param name="version">The version of the client.</param>
+    /// <param name="packet">The packet.</param>
+    [TestCase(6, "C3 1C 00 0000 67 6E")]
+    [TestCase(0, "C3 1C 00 67 6E")]
+    public async Task TeleportAsync(int version, string packet)
+    {
+        await this.EnterAsync(version == 0 ? Classic : SeasonSix).ConfigureAwait(false);
+        var skill = new Model.Skill { Id = Guid.NewGuid(), Number = 6, Name = "Teleport", SkillType = SkillType.Other, Range = 6 };
+        this.World.Configuration.Skills.Add(skill);
+        this.Player.SkillList!.Learn(skill);
+        await this.SendAsync(packet).ConfigureAwait(false);
+        Assert.That(this.Player.Position, Is.EqualTo(new Point(103, 110)));
+        this.Problems.Clear();
+    }
+
     /// <summary>The list of warps. The player is told if there is no such place.</summary>
     /// <param name="packet">The packet.</param>
     /// <param name="isThere">Whether the player warps.</param>
@@ -231,6 +253,13 @@ internal class ChatAndMovementHandlerTests : HandlerTestBase
 
         await this.WaitAsync().ConfigureAwait(false);
         Assert.That(string.Join('|', views.TakeLog()).Split("ab").Length - 1, Is.InRange(14, 17));
+        for (var i = 0; i < 30; i++)
+        {
+            await this.Connection.ReceiveAsync(Hex($"C1 0F 00 {Text("X", 10)} {Text("cd", 2)}")).ConfigureAwait(false);
+        }
+
+        await this.WaitAsync().ConfigureAwait(false);
+        Assert.That(string.Join('|', views.TakeLog()).Split("cd").Length - 1, Is.LessThan(5));
         await other.DisposeAsync().ConfigureAwait(false);
     }
 

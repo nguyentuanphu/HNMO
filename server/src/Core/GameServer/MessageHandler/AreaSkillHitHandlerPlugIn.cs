@@ -40,11 +40,38 @@ public class AreaSkillHitHandlerPlugIn : AreaSkillHitHandlerPlugInBase, IPacketH
             return;
         }
 
-        // Only the use of such a skill has a number.
-        var isNumbered = message.SkillId != 0 && definition.SkillType == SkillType.AreaSkillExplicitHits;
-        for (var i = 0; i < message.TargetCount; i++)
+        var validator = player.SkillHitValidator;
+        if (definition.SkillType != SkillType.AreaSkillExplicitHits)
         {
-            await this.HitAsync(player, skill, message[i].TargetId, isNumbered ? message[i].AnimationCounter : (byte)0).ConfigureAwait(false);
+            for (var i = 0; i < message.TargetCount; i++)
+            {
+                await this.HitAsync(player, skill, message[i].TargetId, 0).ConfigureAwait(false);
+            }
+        }
+        else if (message.TargetCount > 0 && validator.IsHitCounterValid(number, message[0].AnimationCounter, message.HitCounter))
+        {
+            var isCounted = false;
+            try
+            {
+                for (var i = 0; i < message.TargetCount; i++)
+                {
+                    var state = validator.IsHitValid(number, message[i].AnimationCounter);
+                    isCounted |= state != SkillHitState.Unknown;
+                    if (state != SkillHitState.Valid)
+                    {
+                        break;
+                    }
+
+                    await this.HitAsync(player, skill, message[i].TargetId, message[i].AnimationCounter).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                if (isCounted)
+                {
+                    validator.IncreaseCounterAfterHit();
+                }
+            }
         }
     }
 }

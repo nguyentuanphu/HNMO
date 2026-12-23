@@ -63,7 +63,7 @@ public class RageSkillAttackAction
 
         var center = named?.Position ?? player.Position;
         var targets = SelectTargets(player, named, center, SkillUse.GetEnemies(player, center, skill.Range).Where(x => IsTargetInReach(player.Position, x.Position, skill.Range)));
-        player.SkillHitValidator.RegisterArea(skillId, player.Position, center, skill.Range);
+        player.SkillHitValidator.RegisterArea(skillId, center, skill.Range);
         player.RegisterForCombo(entry);
         await player.InvokeViewPlugInAsync<IShowRageAttackRangePlugIn>(x => x.ShowRageAttackRangeAsync(skillId, targets)).ConfigureAwait(false);
     }

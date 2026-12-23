@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.PlugIns;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AnimationCounters;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
@@ -34,7 +35,7 @@ internal class PlugInPointIdTests
         [typeof(IMonsterItemDroppedPlugIn)] = "0AA658CC-0716-455E-800F-7275EEAD6752",
         [typeof(IGuildCreatingPlugIn)] = "2D7F5B19-E863-4C21-8A4D-9F0C3E6B7D58",
         [typeof(IGuildJoinRequestingPlugIn)] = "8E4A1D63-2C95-4B07-A3F8-6D2B9E5C1A70",
-        [typeof(IGuildRelationshipRequestingPlugIn)] = "7D2C6A5F-91E4-4B38-8C0B-52F7A3E61D94",
+        [typeof(IGuildRelationshipChangingPlugIn)] = "C61E8A4F-5D30-4B92-B7E5-1A9D4C2F8E06",
         [typeof(IPartyRequestingPlugIn)] = "5B9E2C81-4A37-4F60-9D12-8C3E7A1B6F24",
         [typeof(IMonsterItemDropPlugIn)] = "2E90D8A9-96BD-41FF-82B9-7A9D97CE817E",
         [typeof(IMonsterMoneyDroppedPlugIn)] = "6F2B8C1D-5E4A-4F9B-A3D7-0C1E2B3A4D5F",
@@ -58,6 +59,7 @@ internal class PlugInPointIdTests
         [typeof(INpcTalkStartedPlugIn)] = "3F7C2A90-6B1E-4D58-9A24-E81C05B7D3F6",
         [typeof(IPlayerTalkToNpcPlugIn)] = "95E5446D-10D9-4399-BF98-D32808D2BBD1",
         [typeof(ITargetedSkillPlugin)] = "744CD623-1811-46EE-ABB2-2E9C016F0102",
+        [typeof(ISkillAnimationCounterStrategy)] = "09DE8B97-7398-4AC6-8981-5E3D9AB77C9E",
         [typeof(IAreaSkillPlugIn)] = "BAE1E31E-08EA-4B77-BE0E-89DECD9EAA29",
         [typeof(IPeriodicMiniGameStartPlugIn)] = "D88FFCCF-5C57-49E0-8E05-1C75A95A9AF2",
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",

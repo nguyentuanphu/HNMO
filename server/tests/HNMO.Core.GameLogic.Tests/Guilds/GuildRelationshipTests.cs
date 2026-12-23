@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.Guilds;
 
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
@@ -208,7 +209,7 @@ internal class GuildRelationshipTests : ActionTestBase
     [Test]
     public async Task PreventedAsync()
     {
-        this.World.PlugInManager.RegisterPlugIn<IGuildRelationshipRequestingPlugIn, Prevention>();
+        this.World.PlugInManager.RegisterPlugIn<IGuildRelationshipChangingPlugIn, Prevention>();
         await this.RequestAsync(Alliance, Join).ConfigureAwait(false);
         Assert.That((this.Views.TakeLog(), this._otherViews.TakeLog()), Is.EqualTo((Array.Empty<string>(), Array.Empty<string>())));
         Assert.That(Prevention.Last, Is.EqualTo("A M Alliance Join"));
@@ -235,16 +236,35 @@ internal class GuildRelationshipTests : ActionTestBase
         Assert.That(this.Servers.TakeLog().Where(x => x.StartsWith("Remove")), Is.EqualTo(removed is null ? Array.Empty<string>() : [$"RemoveAllianceAsync {removed}"]));
     }
 
-    /// <summary>With another guild master as the target, the guild of that one is removed.</summary>
+    /// <summary>Another guild master is asked for the end of an alliance, but a yes fails for both and nothing changes.</summary>
+    [Test]
+    public async Task AskOtherToLeaveAsync()
+    {
+        this.PrepareAlliance("leader");
+        await this.RequestAsync(Alliance, Leave).ConfigureAwait(false);
+        Assert.That((this.Views.TakeLog(), this._otherViews.TakeLog()), Is.EqualTo((Array.Empty<string>(), new[] { "Leave Alliance with A?" })));
+        this.Servers.TakeLog();
+        await this.AnswerAsync(Alliance, Leave, true).ConfigureAwait(false);
+        var expected = new[] { $"Leave Alliance Failed {this.Player.Id}" };
+        Assert.That((this.Views.TakeLog(), this._otherViews.TakeLog()), Is.EqualTo((expected, expected)));
+        Assert.That(this.Servers.TakeLog(), Has.None.Contains("AllianceAsync"));
+    }
+
+    /// <summary>With itself as the target the guild leaves without a question. Nothing else is possible with itself.</summary>
     /// <param name="situation">The situation.</param>
+    /// <param name="type">The kind of relation.</param>
+    /// <param name="request">Whether it begins or ends.</param>
     /// <param name="expected">What the player sees.</param>
-    [TestCase("leader", "Leave Alliance True")]
-    [TestCase("member", "Leave Alliance NoAuthorization")]
-    public async Task RemoveOtherAsync(string situation, string expected)
+    [TestCase("member", Alliance, Leave, "Leave Alliance True")]
+    [TestCase("no master", Alliance, Leave, "Leave Alliance NoAuthorization")]
+    [TestCase("member", Alliance, Join, "Join Alliance Failed")]
+    [TestCase("member", Hostility, Leave, "Leave Hostility Failed")]
+    public async Task SelfAsync(string situation, GuildRelationshipType type, GuildRelationshipRequestType request, string expected)
     {
         this.PrepareAlliance(situation);
-        await this.RequestAsync(Alliance, Leave).ConfigureAwait(false);
-        Assert.That((this.Views.TakeLog(), this._otherViews.TakeLog()), Is.EqualTo((new[] { expected }, Array.Empty<string>())));
+        await this._action.RequestAsync(this.Player, this.Player.Id, type, request).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog().Single(), Does.StartWith(expected));
+        Assert.That(this.Servers.TakeLog().Contains("RemoveAllianceAsync 4"), Is.EqualTo(expected.EndsWith("True", StringComparison.Ordinal)));
     }
 
     private void PrepareAlliance(string situation)
@@ -273,13 +293,13 @@ internal class GuildRelationshipTests : ActionTestBase
 
     [Guid("5C2B7F0E-3D41-4A6C-9E88-1F0A6B7C2D35")]
     [PlugIn]
-    private sealed class Prevention : IGuildRelationshipRequestingPlugIn
+    private sealed class Prevention : IGuildRelationshipChangingPlugIn
     {
         public static string? Last { get; private set; }
 
-        public ValueTask GuildRelationshipRequestingAsync(GuildRelationshipRequestingArgs args)
+        public ValueTask GuildRelationshipChangingAsync(Player requester, Player target, GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType, CancelEventArgs args)
         {
-            Last = $"{args.Requester.Name} {args.Target.Name} {args.RelationshipType} {args.RequestType}";
+            Last = $"{requester.Name} {target.Name} {relationshipType} {requestType}";
             args.Cancel = true;
             return default;
         }

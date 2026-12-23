@@ -11,7 +11,6 @@ using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Tells the raven what it has to do.</summary>
-/// <remarks>Unconfirmed: the numbers 2 and 3. The packets name them the other way round.</remarks>
 [PlugIn]
 [Guid("9C084343-72D2-4517-9267-4A270CB53146")]
 [MinimumClient(0, 97, ClientLanguage.Invariant)]
@@ -35,8 +34,8 @@ public class PetCommandRequestHandlerPlugIn : PlayerPacketHandler, IPacketHandle
         {
             0 => PetBehaviour.Idle,
             1 => PetBehaviour.AttackRandom,
-            2 => PetBehaviour.AttackTarget,
-            3 => PetBehaviour.AttackWithOwner,
+            2 => PetBehaviour.AttackWithOwner,
+            3 => PetBehaviour.AttackTarget,
             _ => null,
         };
         if (behaviour is { } known)

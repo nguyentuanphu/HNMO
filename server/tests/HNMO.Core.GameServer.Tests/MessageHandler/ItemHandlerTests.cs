@@ -52,6 +52,39 @@ internal class ItemHandlerTests : HandlerTestBase
         this.Problems.Clear();
     }
 
+    /// <summary>The windows for combining share their items, but only the one of the NPC is open.</summary>
+    /// <param name="kind">The storage of the client.</param>
+    /// <param name="window">The window of the NPC.</param>
+    /// <param name="isMoved">Whether the item goes there.</param>
+    [TestCase(3, NpcWindow.ChaosMachine, true)]
+    [TestCase(3, NpcWindow.PetTrainer, true)]
+    [TestCase(5, NpcWindow.ChaosMachine, false)]
+    [TestCase(5, NpcWindow.PetTrainer, true)]
+    [TestCase(6, NpcWindow.ElphisRefinery, true)]
+    [TestCase(7, NpcWindow.RefineStoneMaking, true)]
+    [TestCase(8, NpcWindow.RemoveJohOption, true)]
+    [TestCase(9, NpcWindow.ChaosCardCombination, true)]
+    [TestCase(10, NpcWindow.CherryBlossomBranchesAssembly, true)]
+    [TestCase(11, NpcWindow.SeedMaster, true)]
+    [TestCase(12, NpcWindow.SeedMaster, true)]
+    [TestCase(12, NpcWindow.SeedResearcher, false)]
+    [TestCase(13, NpcWindow.SeedResearcher, true)]
+    [TestCase(14, NpcWindow.SeedResearcher, true)]
+    [TestCase(15, NpcWindow.CombineLuckyItem, true)]
+    [TestCase(16, NpcWindow.CombineLuckyItem, true)]
+    public async Task OpenStorageAsync(int kind, NpcWindow window, bool isMoved)
+    {
+        this.Jewel(20, this.Bag);
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.TalkAsync(window, 7).ConfigureAwait(false);
+        var packets = await this.SendAsync($"C3 24 00 14 {Item12} {kind:X2} 00").ConfigureAwait(false);
+        Assert.That(this.Player.TemporaryStorage!.Items.Count(), Is.EqualTo(isMoved ? 1 : 0));
+        Assert.That(packets.Single(x => CodeOf(x) == "24")[3] == 0xFF, Is.EqualTo(!isMoved));
+
+        await this.SendAsync($"C3 24 {kind:X2} 00 {Item12} 00 16").ConfigureAwait(false);
+        Assert.That(this.Player.TemporaryStorage.Items, Is.Empty);
+    }
+
     /// <summary>All windows in which items are combined are the same storage.</summary>
     [Test]
     public void Storages()
@@ -136,7 +169,13 @@ internal class ItemHandlerTests : HandlerTestBase
 
         this.World.Clock.Advance(10_000);
         Assert.That((await this.SendTooOftenAsync("C3 32 04", 10).ConfigureAwait(false))[^1], Is.EqualTo(Hex("C1 04 32 FF")));
+        await this.SendAsync("C3 32 03").ConfigureAwait(false);
+        Assert.That(this.Player.Inventory.Items, Is.Empty);
+        this.World.Clock.Advance(10_000);
+        await this.SendAsync("C3 32 03").ConfigureAwait(false);
         Assert.That((await this.SendTooOftenAsync("C3 33 60", 10).ConfigureAwait(false))[^1][..4], Is.EqualTo(Hex("C3 08 33 00")));
+        await this.SendAsync($"C3 33 {this.Player.Inventory.Items.Single().ItemSlot:X2}").ConfigureAwait(false);
+        Assert.That(this.Player.Inventory.Items, Is.Not.Empty);
     }
 
     /// <summary>VP-REPAIR-01 and 02: one item or all of them.</summary>

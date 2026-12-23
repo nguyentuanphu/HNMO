@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Guild;
 
+using System.ComponentModel;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Guild;
@@ -18,7 +19,10 @@ public class GuildRelationshipChangeAction
     /// <param name="relationshipType">The kind of relation.</param>
     /// <param name="requestType">Whether it begins or ends.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the end of an alliance with somebody else removes the guild of the other one without a question. Kinds which don't exist fail.</remarks>
+    /// <remarks>
+    /// With itself as the target the guild leaves its alliance, without a question. Another one is asked, but as before an alliance
+    /// can't end in this way: a yes fails. Unconfirmed: kinds which don't exist fail.
+    /// </remarks>
     public async ValueTask RequestAsync(Player player, ushort targetPlayerId, GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType)
     {
         if (player.GameContext is not IGameServerContext { GuildServer: { } guilds })
@@ -26,22 +30,18 @@ public class GuildRelationshipChangeAction
             return;
         }
 
-        var target = await player.GetObservingPlayerWithIdAsync(targetPlayerId).ConfigureAwait(false);
+        var target = targetPlayerId == player.Id ? player : await player.GetObservingPlayerWithIdAsync(targetPlayerId).ConfigureAwait(false);
         var refusal = await FindRefusalAsync(player, target, guilds, relationshipType, requestType).ConfigureAwait(false);
-        if (refusal is null && relationshipType == GuildRelationshipType.Alliance && requestType == GuildRelationshipRequestType.Leave)
+        if (refusal is null && target == player)
         {
-            if (player.GuildStatus is { } own && target!.GuildStatus is { } other)
-            {
-                await RemoveFromAllianceAsync(player, guilds, own.GuildId, other.GuildId).ConfigureAwait(false);
-            }
-
+            await this.RequestLeaveAllianceAsync(player).ConfigureAwait(false);
             return;
         }
 
-        if (refusal is null && player.GameContext.PlugInManager.GetPlugInPoint<IGuildRelationshipRequestingPlugIn>() is { } plugIn)
+        if (refusal is null && player.GameContext.PlugInManager.GetPlugInPoint<IGuildRelationshipChangingPlugIn>() is { } plugIn)
         {
-            var args = new GuildRelationshipRequestingArgs(player, target!, relationshipType, requestType);
-            await plugIn.GuildRelationshipRequestingAsync(args).ConfigureAwait(false);
+            var args = new CancelEventArgs();
+            await plugIn.GuildRelationshipChangingAsync(player, target!, relationshipType, requestType, args).ConfigureAwait(false);
             if (args.Cancel)
             {
                 return;
@@ -160,6 +160,11 @@ public class GuildRelationshipChangeAction
             return GuildRelationshipChangeResultType.GuildNotFound;
         }
 
+        if (target == player && (relationshipType, requestType) == (GuildRelationshipType.Alliance, GuildRelationshipRequestType.Leave))
+        {
+            return null;
+        }
+
         if (target?.GuildStatus is not { Position: GuildPosition.GuildMaster, GuildId: var targetId } || targetId == guildId)
         {
             return GuildRelationshipChangeResultType.Failed;
@@ -194,7 +199,7 @@ public class GuildRelationshipChangeAction
             return GuildRelationshipChangeResultType.NoAuthorization;
         }
 
-        // Unconfirmed: the limit is this value of the player who asks. Without it there is no limit.
+        // The limit is this value of the player who asks. Without it there is no limit.
         var maximum = player.Attributes?[Stats.MaximumAllianceSize] ?? 0;
         var size = isInAlliance ? (await guilds.GetAllianceGuildsAsync(guildId).ConfigureAwait(false)).Count + 1 : 2;
         return maximum > 0 && size > maximum ? GuildRelationshipChangeResultType.MaximumNumberOfGuildsInAllianceReached : null;
@@ -207,6 +212,11 @@ public class GuildRelationshipChangeAction
             return await guilds.SetHostilityAsync(guildId, targetId, requestType == GuildRelationshipRequestType.Join).ConfigureAwait(false)
                 ? GuildRelationshipChangeResultType.Success
                 : GuildRelationshipChangeResultType.Failed;
+        }
+
+        if (requestType == GuildRelationshipRequestType.Leave)
+        {
+            return GuildRelationshipChangeResultType.Failed;
         }
 
         return await guilds.CreateAllianceAsync(guildId, targetId).ConfigureAwait(false) switch

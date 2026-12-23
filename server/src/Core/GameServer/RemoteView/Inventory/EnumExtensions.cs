@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.Inventory;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Network.Packets;
@@ -38,6 +39,28 @@ public static class EnumExtensions
         ItemStorageKind.ChaosMachine or (>= ItemStorageKind.PetTrainer and <= ItemStorageKind.LuckyItemRefinery) => Storages.ChaosMachine,
         _ => null,
     };
+
+    /// <summary>Checks whether the player can use a storage of the client now. The windows for combining share their items, but only one is open.</summary>
+    /// <param name="storage">The storage of the client.</param>
+    /// <param name="player">The player.</param>
+    /// <returns><c>false</c> if it belongs to the window of another NPC.</returns>
+    public static bool IsOpenFor(this ItemStorageKind storage, Player player)
+    {
+        NpcWindow? window = storage switch
+        {
+            ItemStorageKind.PetTrainer => NpcWindow.PetTrainer,
+            ItemStorageKind.Refinery => NpcWindow.ElphisRefinery,
+            ItemStorageKind.Smelting => NpcWindow.RefineStoneMaking,
+            ItemStorageKind.ItemRestore => NpcWindow.RemoveJohOption,
+            ItemStorageKind.ChaosCardMaster => NpcWindow.ChaosCardCombination,
+            ItemStorageKind.CherryBlossomSpirit => NpcWindow.CherryBlossomBranchesAssembly,
+            ItemStorageKind.SeedCrafting or ItemStorageKind.SeedSphereCrafting => NpcWindow.SeedMaster,
+            ItemStorageKind.SeedMountCrafting or ItemStorageKind.SeedUnmountCrafting => NpcWindow.SeedResearcher,
+            ItemStorageKind.LuckyItemTrade or ItemStorageKind.LuckyItemRefinery => NpcWindow.CombineLuckyItem,
+            _ => null,
+        };
+        return window is null || player.OpenedNpc?.Definition.NpcWindow == window;
+    }
 
     /// <summary>Gets the reason of the client why an item stays on the ground.</summary>
     /// <param name="reason">The reason of the server.</param>

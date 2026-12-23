@@ -76,14 +76,11 @@ public partial class Player
             && this._loaded is { } loaded
             && Storage.TryMoveMoney(vault.ItemStorage, loaded.Inventory.ItemStorage, amount, this.MaximumMoney);
 
-    /// <summary>Opens the vault for good, after the right number was given.</summary>
-    internal void UnlockVault() => this._unlockedVault = this.Account;
-
     /// <summary>Gets one of the storages.</summary>
     /// <param name="storage">Which one.</param>
     /// <returns>The storage; <c>null</c> if the player can't use it now.</returns>
     /// <remarks>What was left in the window of an NPC can only be taken out while such a window is open.</remarks>
-    internal Storage? GetStorage(Storages storage) => storage switch
+    public Storage? GetStorage(Storages storage) => storage switch
     {
         Storages.Inventory => this._loaded?.Inventory,
         Storages.PersonalStore => this._loaded?.Shop,
@@ -92,6 +89,9 @@ public partial class Player
         Storages.ChaosMachine => this.BackupInventory is not null && this.IsTalkingAt(NpcWindows.IsCrafting) ? this._loaded?.Temporary : null,
         _ => null,
     };
+
+    /// <summary>Opens the vault for good, after the right number was given.</summary>
+    internal void UnlockVault() => this._unlockedVault = this.Account;
 
     /// <summary>Gives an item its whole durability back.</summary>
     /// <param name="item">The item, which is in the inventory.</param>

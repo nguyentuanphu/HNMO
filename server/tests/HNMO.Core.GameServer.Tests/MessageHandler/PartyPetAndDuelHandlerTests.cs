@@ -74,10 +74,10 @@ internal class PartyPetAndDuelHandlerTests : HandlerTestBase
     /// <param name="expected">The order which the pet gets.</param>
     [TestCase("C1 A7 00 00 0304", PetBehaviour.Idle)]
     [TestCase("C1 A7 00 01 0304", PetBehaviour.AttackRandom)]
-    [TestCase("C1 A7 00 02 0304", PetBehaviour.AttackTarget)]
-    [TestCase("C1 A7 00 7A 0304", PetBehaviour.AttackTarget)]
-    [TestCase("C1 A7 00 03 0304", PetBehaviour.AttackWithOwner)]
-    [TestCase("C1 A7 00 F3 0304", PetBehaviour.AttackWithOwner)]
+    [TestCase("C1 A7 00 02 0304", PetBehaviour.AttackWithOwner)]
+    [TestCase("C1 A7 00 7A 0304", PetBehaviour.AttackWithOwner)]
+    [TestCase("C1 A7 00 03 0304", PetBehaviour.AttackTarget)]
+    [TestCase("C1 A7 00 F3 0304", PetBehaviour.AttackTarget)]
     [TestCase("C1 A7 00 04 0304", null)]
     [TestCase("C1 A7 00 01 03", null)]
     public async Task PetOrderAsync(string packet, PetBehaviour? expected)

@@ -76,7 +76,10 @@ internal class SkillHandlerTests : HandlerTestBase
     [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 02 0304 05 0304", 0, TestName = "VP-SKILL-02: a target is missing")]
     [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 01 0304 06", 0)]
     [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 08 65 6E 01 01 0304 05", 0)]
-    [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 00", "C3 DB 00 00 65 6E 01 01 0304 05", 1)]
+    [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 00 65 6E 01 01 0304 05", 1)]
+    [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 00", "C3 DB 00 09 65 6E 01 01 0304 00", 1)]
+    [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 02 0304 05 0304 06", 1)]
+    [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 02 0304 06 0304 05", 0)]
     [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00", "C3 DB 00 09 65 6E 01 01 0304 00", 0)]
     [TestCase("6.3", "C3 1E 00 08 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 01 0304 05", 0)]
     [TestCase("6.3", "C3 1E 00 09 65 6E 07 00 00 00 00 05", "C3 DB 00 09 65 6E 01 00", 0)]
@@ -122,6 +125,34 @@ internal class SkillHandlerTests : HandlerTestBase
         }
 
         Assert.That(count, Is.EqualTo(uses));
+    }
+
+    /// <summary>The numbers of the uses go up one by one. A packet with hits counts too, if one of them belongs to a use.</summary>
+    [Test]
+    public async Task CountedUsesAsync()
+    {
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.LearnAsync(9, SkillType.AreaSkillExplicitHits).ConfigureAwait(false);
+        var target = await this.SpawnAsync(101).ConfigureAwait(false);
+        Assert.That(await this.UseAsync(49).ConfigureAwait(false), Is.True);
+        await this.SendAsync(WithTarget("C3 DB 00 09 65 6E 01 01 0304 31", target)).ConfigureAwait(false);
+        Assert.That(Lost(target), HasHits(1));
+        Assert.That((await this.UseAsync(50).ConfigureAwait(false), await this.UseAsync(1).ConfigureAwait(false)), Is.EqualTo((false, true)));
+
+        // The same packet, hits of an unknown use, and one without targets don't count.
+        foreach (var packet in new[] { "C3 DB 00 09 65 6E 01 01 0304 31", "C3 DB 00 09 65 6E 02 01 0304 07", "C3 DB 00 09 65 6E 03 00" })
+        {
+            await this.SendAsync(WithTarget(packet, target)).ConfigureAwait(false);
+        }
+
+        Assert.That(Lost(target), HasHits(1));
+        Assert.That(await this.UseAsync(2).ConfigureAwait(false), Is.True);
+
+        // Too late, but it counts.
+        this.World.Clock.Shift += TimeSpan.FromSeconds(11);
+        await this.SendAsync(WithTarget("C3 DB 00 09 65 6E 01 01 0304 02", target)).ConfigureAwait(false);
+        Assert.That(Lost(target), HasHits(1));
+        Assert.That((await this.UseAsync(3).ConfigureAwait(false), await this.UseAsync(4).ConfigureAwait(false)), Is.EqualTo((false, true)));
     }
 
     /// <summary>The place, the direction and the named target reach the skill.</summary>
@@ -231,6 +262,10 @@ internal class SkillHandlerTests : HandlerTestBase
         this.Connection.TakePackets();
         return result;
     }
+
+    /// <summary>Uses the skill 9 with a number.</summary>
+    private async Task<bool> UseAsync(byte counter)
+        => (await this.SendAsync($"C3 1E 00 09 65 6E 07 00 00 00 00 {counter:X2}").ConfigureAwait(false)).Any(x => CodeOf(x) == "1E");
 
     private async Task<Model.Skill> LearnAsync(short number, SkillType type)
     {

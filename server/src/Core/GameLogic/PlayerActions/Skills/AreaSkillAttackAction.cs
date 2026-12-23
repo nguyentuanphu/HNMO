@@ -44,7 +44,7 @@ public class AreaSkillAttackAction
         }
 
         rotation = AreaSkillTargetSelector.CorrectRotationForLockedTarget(player, skill, extraTargetId, rotation);
-        player.SkillHitValidator.RegisterArea(skillId, player.Position, targetAreaCenter, skill.Range);
+        player.SkillHitValidator.RegisterArea(skillId, targetAreaCenter, skill.Range);
         var isCombo = player.RegisterForCombo(entry);
         await player.ForEachWorldObserverAsync<IShowAreaSkillAnimationPlugIn>(x => x.ShowAreaSkillAnimationAsync(player, skill, targetAreaCenter, rotation), true).ConfigureAwait(false);
         if (isCombo)

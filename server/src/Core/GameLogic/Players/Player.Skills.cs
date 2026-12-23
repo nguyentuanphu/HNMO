@@ -11,6 +11,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Skills;
+using HNMO.GameLogic.PlugIns.AnimationCounters;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
 
@@ -24,7 +25,7 @@ public partial class Player
     private Monster? _summon;
 
     /// <summary>Gets the areas on which the player just used skills. The client may only name targets there.</summary>
-    public SkillHitValidator SkillHitValidator => field ??= new(this.GameContext.Clock);
+    public SkillHitValidator SkillHitValidator => field ??= new(this.GameContext.Clock, this.GameContext.PlugInManager.GetStrategy<short, ISkillAnimationCounterStrategy>);
 
     /// <summary>Gets the monster which fights for the player.</summary>
     public Monster? Summon => Volatile.Read(ref this._summon);

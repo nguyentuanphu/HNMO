@@ -7,21 +7,17 @@ namespace HNMO.GameServer.MessageHandler.Items;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
-using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameServer.RemoteView;
-using HNMO.GameServer.RemoteView.Inventory;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Moves an item. The packet has the item in it, whose length depends on the version of the client.</summary>
 [PlugIn]
 [Guid("C499C596-7711-4971-BC83-7ABD9E6B5553")]
-public class ItemMoveHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
+public class ItemMoveHandlerPlugIn : ItemMoveHandlerPlugInBase, IPacketHandlerPlugIn
 {
     private const int HeadLength = 5;
     private const int DefaultItemLength = 12;
-
-    private readonly MoveItemAction _action = new();
 
     /// <inheritdoc />
     public override byte Key => ItemMoveRequest.Code;
@@ -36,10 +32,10 @@ public class ItemMoveHandlerPlugIn : PlayerPacketHandler, IPacketHandlerPlugIn
     protected override async ValueTask HandleAsync(Player player, Memory<byte> packet)
     {
         ItemMoveRequest message = packet;
-        var target = packet[(HeadLength + ((player as RemotePlayer)?.ItemSerializer.NeededSpace ?? DefaultItemLength))..];
-        if (target.Length >= 2 && message.FromStorage.Convert() is { } from && ((ItemStorageKind)target.Span[0]).Convert() is { } to)
+        var target = HeadLength + ((player as RemotePlayer)?.ItemSerializer.NeededSpace ?? DefaultItemLength);
+        if (packet.Length >= target + 2)
         {
-            await this._action.MoveItemAsync(player, message.FromSlot, from, target.Span[1], to).ConfigureAwait(false);
+            await this.MoveAsync(player, message.FromSlot, message.FromStorage, packet.Span[target + 1], (ItemStorageKind)packet.Span[target]).ConfigureAwait(false);
         }
     }
 }

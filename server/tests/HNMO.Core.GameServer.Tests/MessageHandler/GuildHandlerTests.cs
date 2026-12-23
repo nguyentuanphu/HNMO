@@ -197,11 +197,11 @@ internal class GuildHandlerTests : HandlerTestBase
         Assert.That(this.Servers.TakeLog(), Is.EqualTo(new[] { "SetHostilityAsync 9 4 True" }));
     }
 
-    /// <summary>The end of an alliance: with the own number the guild leaves itself, with a name another one is removed.</summary>
+    /// <summary>The end of an alliance: with the own number the guild leaves itself, and with a name another one is removed. Another guild master is only asked.</summary>
     /// <param name="packet">The packet; "0304" is the player, and "0305" the other one.</param>
     /// <param name="removed">The guild which is removed.</param>
     [TestCase("C1 E5 01 02 0304", 4)]
-    [TestCase("C1 E5 01 02 0305", 9)]
+    [TestCase("C1 E5 01 02 0305", null)]
     [TestCase("C1 E5 01 01 0304", null)]
     [TestCase("C1 E5 02 02 0304", null)]
     [TestCase("C1 EB 01 4265617273000000", 9)]

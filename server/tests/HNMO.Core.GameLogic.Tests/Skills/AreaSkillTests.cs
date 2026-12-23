@@ -9,6 +9,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AnimationCounters;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
@@ -433,12 +434,12 @@ internal sealed class AreaSkillTests : SkillUseTestBase
         Assert.That(Lost(target) > 0, Is.EqualTo(isHit));
     }
 
-    /// <summary>A target near the player can be named too, if the skill was aimed at another place.</summary>
+    /// <summary>A target near the player can't be named, if the skill was aimed at another place.</summary>
     [Test]
     public async Task NamedNearPlayerAsync()
     {
         this.LearnExact(9, SkillType.AreaSkillExplicitHits);
-        var (near, far) = (await this.SpawnAsync(94, 100).ConfigureAwait(false), await this.SpawnAsync(93, 100).ConfigureAwait(false));
+        var (near, far) = (await this.SpawnAsync(112, 100).ConfigureAwait(false), await this.SpawnAsync(99, 100).ConfigureAwait(false));
         await Action.AttackAsync(this.Player, 0, 9, new(106, 100), 0).ConfigureAwait(false);
         foreach (var target in new[] { near, far })
         {
@@ -448,21 +449,63 @@ internal sealed class AreaSkillTests : SkillUseTestBase
         Assert.That((Hits(near), Hits(far)), Is.EqualTo((1, 0)));
     }
 
-    /// <summary>The last sixteen uses are known. The same number can come again after a second.</summary>
+    /// <summary>The uses are counted from 1 to 50, for all skills together. The first number can be any, and 0 isn't counted.</summary>
     [Test]
-    public void KnownUses()
+    public void CountedUses()
     {
         var validator = new SkillHitValidator(this.World.Clock);
-        for (byte i = 1; i <= 17; i++)
-        {
-            Assert.That(validator.TryRegisterAnimation(9, i), Is.True);
-            validator.RegisterArea(9, new(100, 100), new(100, 100), 4);
-        }
-
-        Assert.That((validator.IsTargetInArea(9, new(101, 100), 1), validator.IsTargetInArea(9, new(101, 100), 2)), Is.EqualTo((false, true)));
-        Assert.That(validator.TryRegisterAnimation(9, 17), Is.False);
+        bool[] results =
+        [
+            validator.TryRegisterAnimation(20, 51),
+            validator.TryRegisterAnimation(20, 0),
+            validator.TryRegisterAnimation(20, 49),
+            validator.TryRegisterAnimation(20, 49),
+            validator.TryRegisterAnimation(20, 0),
+            validator.TryRegisterAnimation(21, 50),
+            validator.TryRegisterAnimation(20, 51),
+            validator.TryRegisterAnimation(20, 1),
+        ];
+        Assert.That(results, Is.EqualTo(new[] { false, true, true, false, true, true, false, true }));
+        validator.IncreaseCounterAfterHit();
+        Assert.That((validator.TryRegisterAnimation(20, 2), validator.TryRegisterAnimation(20, 3)), Is.EqualTo((false, true)));
+        Assert.That((validator.IsHitValid(20, 49), validator.IsHitValid(21, 49)), Is.EqualTo((SkillHitState.Valid, SkillHitState.Unknown)));
+        this.World.Clock.Shift += TimeSpan.FromSeconds(10);
+        Assert.That(validator.IsHitValid(20, 3), Is.EqualTo(SkillHitState.Valid));
         this.World.Clock.Shift += TimeSpan.FromSeconds(1);
-        Assert.That(validator.TryRegisterAnimation(9, 17), Is.True);
+        Assert.That(validator.IsHitValid(20, 3), Is.EqualTo(SkillHitState.TooOld));
+    }
+
+    /// <summary>A packet with hits which comes again within a second is dropped.</summary>
+    [Test]
+    public void RepeatedHits()
+    {
+        var validator = new SkillHitValidator(this.World.Clock);
+        bool[] results = [validator.IsHitCounterValid(9, 1, 7), validator.IsHitCounterValid(9, 1, 7), validator.IsHitCounterValid(9, 1, 8), validator.IsHitCounterValid(9, 2, 7), validator.IsHitCounterValid(8, 1, 7)];
+        Assert.That(results, Is.EqualTo(new[] { true, false, true, true, true }));
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(999);
+        Assert.That(validator.IsHitCounterValid(9, 1, 7), Is.False);
+        this.World.Clock.Shift += TimeSpan.FromMilliseconds(1);
+        Assert.That(validator.IsHitCounterValid(9, 1, 7), Is.True);
+    }
+
+    /// <summary>Some skills count in their own way.</summary>
+    /// <param name="skill">The number of the skill.</param>
+    /// <param name="isZeroCounted">Whether a use with the number 0 counts.</param>
+    /// <param name="isLast">Whether a hit with the number 0 belongs to the last use.</param>
+    [TestCase((ushort)8, true, true)]
+    [TestCase((ushort)9, true, false)]
+    [TestCase((ushort)235, false, true)]
+    [TestCase((ushort)20, false, false)]
+    public void OwnCounters(ushort skill, bool isZeroCounted, bool isLast)
+    {
+        var plugIns = this.World.PlugInManager;
+        plugIns.RegisterPlugIn<ISkillAnimationCounterStrategy, TwisterAnimationCounterStrategy>();
+        plugIns.RegisterPlugIn<ISkillAnimationCounterStrategy, EvilSpiritAnimationCounterStrategy>();
+        plugIns.RegisterPlugIn<ISkillAnimationCounterStrategy, MultiShotAnimationCounterStrategy>();
+        var validator = this.Player.SkillHitValidator;
+        Assert.That(validator.TryRegisterAnimation(skill, 5), Is.True);
+        Assert.That(validator.IsHitValid(skill, 0), Is.EqualTo(isLast ? SkillHitState.Valid : SkillHitState.Unknown));
+        Assert.That(validator.TryRegisterAnimation(skill, 0), Is.EqualTo(!isZeroCounted));
     }
 
     /// <summary>A skill can reach less far around its place than the player can aim.</summary>
