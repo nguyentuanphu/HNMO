@@ -180,7 +180,12 @@ test('the tries go on until Cancel; with a valid website session Cancel lands on
   expect(await page.evaluate(() => sessionStorage.getItem('hnmo.reconnect'))).toBeNull();
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.locator('body.stage-world')).toHaveCount(1, { timeout: 120_000 });
-  await expect(page.locator('#stageServers .server-row:not(.server-row-sizer)').first()).toBeVisible({ timeout: 30_000 });
+  // With one world its servers are there at once; with several the player picks the world first.
+  const rows = page.locator('#stageServers .server-row:not(.server-row-sizer)');
+  const worlds = page.locator('#stageServers .server-group-btn');
+  await expect(rows.or(worlds).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await rows.first().isVisible())) await worlds.first().click();
+  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${shots}/reconnect-cancel-server-choice.png` });
 });

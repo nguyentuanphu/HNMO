@@ -1,4 +1,4 @@
-// HNMO Item Market in-game window (F6 or NPC 547 Julia): browse/search/filter listings, sell bag items into
+// HNMO Item Market in-game window (F6, or the NPC the host chose): browse/search/filter listings, sell bag items into
 // escrow, cancel own listings, and claim bought items or earned Zen.
 // Uses F5 38 (HnmoMarketCommand) and F5 39 (HnmoMarketState).
 

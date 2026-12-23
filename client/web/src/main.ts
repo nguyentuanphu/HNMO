@@ -2866,7 +2866,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'm' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void moveWindow.toggle(); }
+    if (event.key.toLowerCase() === 'm' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void moveWindow.toggle(); }
   });
   inventory.onChange(() => moveWindow.refresh());
   stats.onChange(() => moveWindow.refresh());
@@ -3015,7 +3015,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { missions.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'j' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); missions.toggle(); }
+    if (event.key.toLowerCase() === 'j' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); missions.toggle(); }
   });
   // HNMO's world bosses (N): the line on the screen while a boss is alive, the window, the announcements in the chat.
   const worldBosses = new WorldBossWindow({
@@ -3105,7 +3105,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.key.toLowerCase() === 'm' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); marriage.toggle(); }
   });
   window.addEventListener('hnmo-marriage-open', () => { if (!realmFeatures().isClassic) marriage.open(); });
-  // HNMO's item market (F6, or NPC 547 Market Julia): escrow listings for Zen or CashShop coins.
+  // HNMO's item market (F6, or the NPC the host chose): escrow listings for Zen or CashShop coins.
   const market = new MarketWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
@@ -3406,7 +3406,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   for (const bytes of earlyPackets) giftCodes.handle(bytes);
   giftCodes.start();
   window.addEventListener('hnmo-gift-codes-open', () => giftCodes.open());
-  // HNMO's top-up milestones ("thưởng mốc nạp", U key): cumulative VND rewards claimed once per step.
+  // HNMO's top-up milestones ("thưởng mốc nạp", Alt+T; U is the menu's, as on the desktop): cumulative VND rewards claimed once per step.
   const topUpMilestones = new TopUpMilestonesWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
@@ -3417,7 +3417,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   topUpMilestones.requestState();
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'u' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (event.key.toLowerCase() === 't' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       topUpMilestones.toggle();
     }

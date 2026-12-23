@@ -81,7 +81,7 @@ public sealed class MarketConfiguration
     [Range(1, 720)]
     public int ExpiryHours { get; set; } = 168;
 
-    /// <summary>Gets or sets the NPC number that opens the Item Market when talked to (default 547 Market Union Member Julia).</summary>
+    /// <summary>Gets or sets the number of an NPC without a window of its own that opens the Item Market when talked to. The default, 547, is Market Union Member Julia: she keeps her own window, the trip to the Loren Market.</summary>
     [Range(0, 10000)]
     public short MarketNpcNumber { get; set; } = 547;
 

@@ -1,4 +1,4 @@
-// In-game Top-up milestones window ("thưởng mốc nạp"): opened with U key or touch "More" menu.
+// In-game Top-up milestones window ("thưởng mốc nạp"): opened with Alt+T or touch "More" menu.
 
 import { currentLanguage } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
@@ -114,7 +114,7 @@ export class TopUpMilestonesWindow {
     const L = (en: string, v: string): string => (vi ? v : en);
     const fmt = (n: number): string => n.toLocaleString(vi ? 'vi-VN' : 'en-AU');
 
-    this.panel.setTitle(L('Top-up milestones (U)', 'Thưởng mốc nạp (U)'));
+    this.panel.setTitle(L('Top-up milestones (Alt+T)', 'Thưởng mốc nạp (Alt+T)'));
     const body = this.panel.body;
     body.replaceChildren();
 
