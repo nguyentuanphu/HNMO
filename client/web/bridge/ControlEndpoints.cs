@@ -712,20 +712,7 @@ internal static class ControlEndpoints
                     var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
                     var tsUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
                     var tsQr = tsUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tsUrl);
-                    string? lanIp = null;
-                    try
-                    {
-                        lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
-                                && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-                            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                            .Select(a => a.Address)
-                            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
-                    }
-                    catch (System.Net.NetworkInformation.NetworkInformationException)
-                    {
-                    }
-
+                    var lanIp = HomeNetwork.FindAddress();
                     var lan = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
                     return (lan, tsUrl, tsQr);
                 });
