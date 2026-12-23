@@ -5140,7 +5140,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure cumulative VND top-up reward tiers so accounts can claim one-time Coin, Zen, and Item bundles automatically on the account page or in game.</value>
   </data>
   <data name="PageHelpTextVaultChaosRewards" xml:space="preserve">
-    <value>Configure custom Chaos Machine combination rates shown live to players, Extra Vault unlocks/coin pricing (/vault), and level-specific Mini-Game rewards.</value>
+    <value>Decide how often the Chaos Machine works, how many vaults (/vault) players have and what the events give.</value>
   </data>
   <data name="PageHelpTextWorldEditor" xml:space="preserve">
     <value>Inspect any map inside the Three.js 3D viewport, paint terrain walk/safe/water/light flags, place spawns, gates, and 3D objects, regenerate minimaps, and save changes synchronously to server &amp; web client.</value>

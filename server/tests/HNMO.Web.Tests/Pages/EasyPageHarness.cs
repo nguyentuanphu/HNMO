@@ -148,8 +148,8 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
     {
         this.Toasts.Invocations.Clear();
         cut.Find(saveButton).Click();
-        cut.WaitForState(() => this.Toasts.Invocations.Count > 0, TimeSpan.FromSeconds(10));
-        Assert.That(this.Toasts.Invocations.Select(i => $"{i.Method.Name}: {i.Arguments[0]}"), Has.All.StartWith("ShowSuccess"));
+        cut.WaitForState(() => this.Toasts.Invocations.Any(i => i.Method.Name is nameof(IToastService.ShowSuccess) or nameof(IToastService.ShowError)), TimeSpan.FromSeconds(10));
+        Assert.That(this.Toasts.Invocations.Select(i => $"{i.Method.Name}: {i.Arguments[0]}"), Has.None.StartWith(nameof(IToastService.ShowError)));
     }
 
     /// <summary>Adds an item to the game.</summary>

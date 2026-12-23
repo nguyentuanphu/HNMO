@@ -5180,7 +5180,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình các mốc tích lũy nạp VND để tài khoản nhận gói thưởng một lần (Xu, Zen, Vật phẩm) trên trang tài khoản hoặc trong game.</value>
   </data>
   <data name="PageHelpTextVaultChaosRewards" xml:space="preserve">
-    <value>Cấu hình tỉ lệ xoay Chaos hiển thị trực tiếp cho người chơi, số rương mở rộng &amp; giá mở bằng xu (/vault) và phần thưởng từng cấp Minigame.</value>
+    <value>Chọn tỷ lệ thành công của Máy Chaos, số rương (/vault) của người chơi và phần thưởng sự kiện.</value>
   </data>
   <data name="PageHelpTextWorldEditor" xml:space="preserve">
     <value>Xem bản đồ bằng không gian 3D Three.js, tô vùng cấm đi/an toàn/nước/ánh sáng, đặt bãi quái, cổng và vật thể 3D, tạo lại minimap và lưu đồng bộ cho máy chủ lẫn web game.</value>
