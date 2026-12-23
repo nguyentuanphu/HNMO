@@ -88,9 +88,9 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
 
     /// <summary>Begins its time. It's called without a lock after <see cref="OnAdded"/>.</summary>
     /// <remarks>Unconfirmed: whether the time begins before or after the drop is shown.</remarks>
-    internal void StartTime() => _ = this.WaitForEndAsync();
+    internal void StartTime() => _ = BackgroundWork.StartAsync(this.WaitForEndAsync);
 
-    /// <summary>Is called when it's removed from the map.</summary>
+    /// <summary>Is called when it's removed from the map, or when the game ends.</summary>
     internal void OnRemoved()
     {
         lock (this._lock)

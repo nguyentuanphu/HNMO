@@ -31,7 +31,7 @@ internal sealed class NpcHeartbeat(IClock clock, ILogger logger, Func<ValueTask<
     {
         var running = CancellationTokenSource.CreateLinkedTokenSource(this._disposed.Token);
         Interlocked.Exchange(ref this._running, running)?.Cancel();
-        _ = this.RunAsync(first, running.Token);
+        _ = BackgroundWork.StartAsync(() => this.RunAsync(first, running.Token));
     }
 
     /// <inheritdoc />

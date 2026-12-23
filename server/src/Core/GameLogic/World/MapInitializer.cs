@@ -52,6 +52,11 @@ public sealed class MapInitializer : IMapInitializer
         {
             for (var i = 0; i < area.Quantity; i++)
             {
+                if (this._gameContext.IsEnded)
+                {
+                    return;
+                }
+
                 try
                 {
                     await this.SpawnAsync(map, area, area.MonsterDefinition!).ConfigureAwait(false);
@@ -64,6 +69,11 @@ public sealed class MapInitializer : IMapInitializer
         }
     }
 
+    private static string? GetIntelligenceName(MonsterDefinition definition) => definition.IntelligenceTypeName?.Split(',')[0].Split('.')[^1].Trim();
+
+    private void LogUnknown(string name, MonsterDefinition definition)
+        => this._logger.LogWarning("The behaviour {Name} of monster {Monster} is unknown.", name, definition.Number);
+
     private async ValueTask SpawnAsync(GameMap map, MonsterSpawnArea area, MonsterDefinition definition)
     {
         var (realm, clock) = (this._gameContext.Realm, this._gameContext.Clock);
@@ -73,6 +83,11 @@ public sealed class MapInitializer : IMapInitializer
                 await map.AddAsync(new NonPlayerCharacter(area, definition, map) { Position = this.SelectPlace(map, area), Rotation = area.Direction }).ConfigureAwait(false);
                 break;
             case NpcObjectKind.Trap:
+                if (GetIntelligenceName(definition) is { Length: > 0 } trapName && trapName != nameof(AreaTrapIntelligence))
+                {
+                    this.LogUnknown(trapName, definition);
+                }
+
                 await new Trap(area, definition, map, realm, clock: clock, randomizer: this._random).SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.Monster or NpcObjectKind.Guard:
@@ -90,7 +105,7 @@ public sealed class MapInitializer : IMapInitializer
     /// <remarks>Unconfirmed: the stored name can be the name of the type with or without its namespace. An unknown name is logged.</remarks>
     private Func<Monster, INpcIntelligence>? GetIntelligence(MonsterDefinition definition)
     {
-        var name = definition.IntelligenceTypeName?.Split(',')[0].Split('.')[^1].Trim();
+        var name = GetIntelligenceName(definition);
         if (name == nameof(BasicMonsterIntelligence))
         {
             return null;
@@ -98,7 +113,7 @@ public sealed class MapInitializer : IMapInitializer
 
         if (!string.IsNullOrEmpty(name) && name != nameof(GuardIntelligence))
         {
-            this._logger.LogWarning("The behaviour {Name} of monster {Monster} is unknown.", name, definition.Number);
+            this.LogUnknown(name, definition);
             name = null;
         }
 

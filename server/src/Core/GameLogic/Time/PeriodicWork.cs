@@ -26,7 +26,10 @@ internal sealed class PeriodicWork(IClock clock, ILogger logger, Func<TimeSpan> 
         if (this._running is null)
         {
             this._running = new();
-            this.End = this.RunAsync(this.End, this._running.Token);
+            var (previous, token) = (this.End, this._running.Token);
+#pragma warning disable VSTHRD003 // It's the end of an earlier run of the same work, which doesn't need any thread.
+            this.End = BackgroundWork.StartAsync(() => this.RunAsync(previous, token));
+#pragma warning restore VSTHRD003
         }
     }
 

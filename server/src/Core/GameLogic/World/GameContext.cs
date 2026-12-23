@@ -23,6 +23,8 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     private const int DefaultRecoveryInterval = 3000;
 
+    private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(10);
+
     private readonly Lock _lock = new();
     private readonly Dictionary<(short Number, int Discriminator), TaskCompletionSource<GameMap?>> _maps = [];
     private readonly HashSet<Player> _players = [];
@@ -30,10 +32,12 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _tasks;
     private readonly PeriodicWork _recovery;
     private readonly PeriodicWork _eachSecond;
+    private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private IMapInitializer? _mapInitializer;
     private ExperienceAward? _leveling;
     private DropCatalog? _dropCatalog;
-    private bool _isDisposed;
+    private volatile bool _isDisposed;
 
     /// <summary>Initializes a new instance of the <see cref="GameContext"/> class.</summary>
     /// <param name="configuration">The configuration.</param>
@@ -199,6 +203,9 @@ public class GameContext : IGameContext, IAsyncDisposable
         }
     }
 
+    /// <summary>Gets a value indicating whether the game ends or has ended.</summary>
+    internal bool IsEnded => this._isDisposed;
+
     private IReadOnlyList<Player> Players
     {
         get
@@ -212,7 +219,7 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <summary>Adds a player. It's removed when it leaves the game.</summary>
     /// <param name="player">The player.</param>
-    /// <returns><c>false</c> if it has left already, or if the game has ended.</returns>
+    /// <returns><c>false</c> if it's in already, if it has left, or if the game has ended.</returns>
     public bool TryAddPlayer(Player player)
     {
         lock (this._lock)
@@ -250,7 +257,10 @@ public class GameContext : IGameContext, IAsyncDisposable
         => this.Players.FirstOrDefault(x => string.Equals(x.Account?.LoginName, loginName, StringComparison.Ordinal));
 
     /// <inheritdoc />
-    /// <remarks>Whoever needs a map for the first time waits until its monsters are there. If it can't be made, the next one tries again.</remarks>
+    /// <remarks>
+    /// Whoever needs a map for the first time waits until its monsters are there. If it can't be made, the next one tries again.
+    /// A plug-in which hears of these monsters and asks for the same map gets it before it's ready.
+    /// </remarks>
     public async ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition)
     {
         if (!this.HasMap(definition))
@@ -273,6 +283,14 @@ public class GameContext : IGameContext, IAsyncDisposable
                 source = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 this._maps.Add(key, source);
                 isFirst = true;
+            }
+        }
+
+        for (var making = this._mapInMaking.Value; making is not null; making = making.Outer)
+        {
+            if (making.Source == source && !source.Task.IsCompleted)
+            {
+                return making.Map;
             }
         }
 
@@ -315,29 +333,51 @@ public class GameContext : IGameContext, IAsyncDisposable
     }
 
     /// <summary>Ends the game: all players leave and are saved, and all monsters end.</summary>
-    /// <returns>The task.</returns>
+    /// <returns>A task which ends after all that, also for a second caller.</returns>
+    /// <remarks>
+    /// It waits for every save. For a periodic task and for a map which is just made it only waits a while, because they can hang, or can
+    /// be the caller.
+    /// </remarks>
     public async ValueTask DisposeAsync()
     {
+        bool isFirst;
         lock (this._lock)
         {
-            if (this._isDisposed)
+            isFirst = !this._isDisposed;
+            if (isFirst)
             {
-                return;
+                this._isDisposed = true;
+                this._tasks.Stop();
+                this._recovery.Stop();
+                this._eachSecond.Stop();
             }
-
-            this._isDisposed = true;
-            this._tasks.Stop();
-            this._recovery.Stop();
-            this._eachSecond.Stop();
         }
 
-#pragma warning disable VSTHRD003 // Nobody who runs them waits for the end of the game.
-        await Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End).ConfigureAwait(false);
-#pragma warning restore VSTHRD003
-        await Task.WhenAll(this.Players.Select(this.DisconnectAsync)).ConfigureAwait(false);
-        foreach (var map in this.Maps)
+        if (!isFirst)
         {
-            Clear(map);
+            await this.WaitForAsync(this._end.Task).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await Task.WhenAll(this.Players.Select(this.DisconnectAsync)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End)).ConfigureAwait(false);
+            List<Task> maps;
+            lock (this._lock)
+            {
+                maps = [.. this._maps.Values.Select(x => x.Task)];
+            }
+
+            await this.WaitForAsync(Task.WhenAll(maps)).ConfigureAwait(false);
+            foreach (var map in this.Maps)
+            {
+                this.Clear(map);
+            }
+        }
+        finally
+        {
+            this._end.SetResult();
         }
 
         GC.SuppressFinalize(this);
@@ -348,30 +388,55 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <returns><c>true</c> if it does.</returns>
     protected virtual bool HasMap(GameMapDefinition definition) => definition.IsActive;
 
-    private static void Clear(GameMap map)
+    /// <summary>Ends everything on a map. One which can't end doesn't keep the others.</summary>
+    private void Clear(GameMap map)
     {
-        foreach (var npc in map.GetObjects().OfType<NPC.NonPlayerCharacter>().OfType<IDisposable>())
+        foreach (var item in map.GetObjects())
         {
-            npc.Dispose();
+            try
+            {
+                (item as MapDrop)?.OnRemoved();
+                if (item is NPC.NonPlayerCharacter and IDisposable npc)
+                {
+                    npc.Dispose();
+                }
+            }
+            catch (Exception exception)
+            {
+                this._logger.LogError(exception, "Something on map {Number} can't end.", map.Definition.Number);
+            }
         }
+    }
+
+    private async ValueTask WaitForAsync(Task task)
+    {
+        using var isDone = new CancellationTokenSource();
+        var limit = this.Clock.Delay(EndLimit, isDone.Token);
+#pragma warning disable VSTHRD003 // If it needs the caller, the limit ends it.
+        if (await Task.WhenAny(task, limit).ConfigureAwait(false) == limit)
+#pragma warning restore VSTHRD003
+        {
+            this._logger.LogError("The game ends although something still runs.");
+        }
+
+        await isDone.CancelAsync().ConfigureAwait(false);
     }
 
     private async ValueTask MakeMapAsync(GameMapDefinition definition, (short Number, int Discriminator) key, TaskCompletionSource<GameMap?> source)
     {
+        GameMap? map = null;
         try
         {
-            var map = this.MapInitializer.CreateMap(definition);
+            map = this.MapInitializer.CreateMap(definition);
+            this._mapInMaking.Value = new(map, source, this._mapInMaking.Value);
             await this.MapInitializer.InitializeAsync(map).ConfigureAwait(false);
-            bool isLate;
             lock (this._lock)
             {
-                isLate = this._isDisposed;
-                source.SetResult(isLate ? null : map);
-            }
-
-            if (isLate)
-            {
-                Clear(map);
+                if (!this._isDisposed)
+                {
+                    source.SetResult(map);
+                    return;
+                }
             }
         }
         catch (Exception exception)
@@ -382,8 +447,15 @@ public class GameContext : IGameContext, IAsyncDisposable
             }
 
             this._logger.LogError(exception, "Map {Number} can't be made.", definition.Number);
-            source.SetResult(null);
         }
+
+        // Nobody gets this map, so nothing may go on there.
+        if (map is not null)
+        {
+            this.Clear(map);
+        }
+
+        source.SetResult(null);
     }
 
     private void Remove(Player player)
@@ -406,6 +478,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         try
         {
             await player.DisconnectAsync().ConfigureAwait(false);
+            await player.WaitForSaveAsync().ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -445,6 +518,8 @@ public class GameContext : IGameContext, IAsyncDisposable
             }
         }
     }
+
+    private sealed record MapInMaking(GameMap Map, TaskCompletionSource<GameMap?> Source, MapInMaking? Outer);
 
     private sealed class FixedDropRates : IDropRateSource
     {

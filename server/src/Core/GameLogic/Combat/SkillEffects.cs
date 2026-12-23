@@ -11,8 +11,8 @@ using HNMO.GameLogic.Attributes;
 
 /// <summary>What the skills of an attacker do to a target besides the damage.</summary>
 /// <remarks>
-/// Unconfirmed: the order of the draws is the resistance, the two of the push by lightning, the chance of the effect; a skill
-/// without an element can't be resisted; a miss works too, except for bleeding; all values are those of the moment of the hit;
+/// The draws are the resistance, unless the skill has no element, and then the two of the push by lightning. Unconfirmed: the chance of
+/// the effect comes after them; a miss works too, except for bleeding; all values are those of the moment of the hit;
 /// the settings for a fight between players count if there are any, or else the normal ones; an effect poisons or bleeds if it
 /// changes the attribute for that. Missing: the effects of learned master skills.
 /// </remarks>
@@ -111,7 +111,10 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
         foreach (var relationship in definition.RelatedValues)
         {
             var input = attributes.GetOrCreateAttribute(relationship.GetInputAttribute());
-            value += new AttributeRelationshipElement([input], relationship.GetOperandElement(attributes), relationship.InputOperator).Value;
+
+            // It listens to the attributes of the attacker until it's disposed.
+            using var element = new AttributeRelationshipElement([input], relationship.GetOperandElement(attributes), relationship.InputOperator);
+            value += element.Value;
         }
 
         return definition.MaximumValue is { } maximum ? Math.Min(value, maximum) : value;
