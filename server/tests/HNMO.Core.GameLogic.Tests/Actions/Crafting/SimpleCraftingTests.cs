@@ -296,6 +296,23 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         Assert.That(this.Left, Is.EqualTo(new[] { item }));
     }
 
+    /// <summary>A requirement with an option goes before one without, so that the right item stays.</summary>
+    [Test]
+    public async Task OptionsFirstAsync()
+    {
+        var gear = this.Kind(7, 9, 2);
+        this.Require(null);
+        this.Require(null, x =>
+        {
+            x.SuccessResult = MixResult.StaysAsIs;
+            x.RequiredItemOptions.Add(new Model.ItemOptionType { Id = ItemOptionTypes.Luck.Id });
+        });
+        var item = await this.PutAsync(0, gear, 0, 1, (Luck, 0)).ConfigureAwait(false);
+        await this.PutAsync(1, gear).ConfigureAwait(false);
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Has.One.EqualTo("mix Success"));
+        Assert.That(this.Left, Is.EqualTo(new[] { item }));
+    }
+
     /// <summary>CRAFT-CHAOS-WEAPON-001: after a failure the item loses levels, and here also its skill and luck.</summary>
     /// <param name="result">What a failure does to the item.</param>
     [TestCase(MixResult.ChaosWeaponAndFirstWingsDowngradedRandom)]

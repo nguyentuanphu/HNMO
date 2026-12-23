@@ -64,7 +64,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 
         // The new item can depend on the used up ones, and these may lose their options when they are deleted.
         var usedUp = await ChangeItemsAsync(player, window, items, isSuccess).ConfigureAwait(false);
-        var results = isSuccess ? this.CreateOrModifyResultItems(items, player, socketSlot, successRate) : [];
+        var results = isSuccess ? await this.CreateOrModifyResultItemsAsync(items, player, socketSlot, successRate).ConfigureAwait(false) : [];
         foreach (var item in results.Except(window.Items).ToList())
         {
             if (!await window.AddItemAsync(item).ConfigureAwait(false))
@@ -153,7 +153,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     /// <param name="socketSlot">The socket.</param>
     /// <param name="successRate">The chance in percent.</param>
     /// <returns>The new and the changed items. The first one is shown.</returns>
-    protected abstract IReadOnlyList<Item> CreateOrModifyResultItems(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate);
+    protected abstract ValueTask<IReadOnlyList<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate);
 
     /// <summary>Checks the rest before something is paid.</summary>
     /// <param name="requiredItems">The items.</param>

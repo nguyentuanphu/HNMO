@@ -21,7 +21,7 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
 
     /// <inheritdoc />
     /// <remarks>
-    /// Unconfirmed: kinds which the recipe names go first, and an item counts for the first requirement which it fits and which isn't
+    /// Unconfirmed: kinds which the recipe names go first, then those which need most options, and an item counts for the first requirement which it fits and which isn't
     /// complete yet; pieces of a stack count one by one; a maximum of 0 means that there is none; and which result belongs to which reason.
     /// </remarks>
     public override CraftingResult? TryGetRequiredItems(Player player, out IList<CraftingRequiredItemLink> items, out byte successRateByItems)
@@ -29,7 +29,7 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         items = [];
         successRateByItems = 0;
         var rest = player.TemporaryStorage?.Items.ToList() ?? [];
-        foreach (var requirement in this.Settings.RequiredItems.OrderBy(x => x.PossibleItems.Count == 0))
+        foreach (var requirement in this.Settings.RequiredItems.OrderBy(x => x.PossibleItems.Count == 0).ThenByDescending(x => x.RequiredItemOptions.Count))
         {
             var found = new List<Item>();
             var pieces = 0;
@@ -109,7 +109,7 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
     }
 
     /// <inheritdoc />
-    protected override IReadOnlyList<Item> CreateOrModifyResultItems(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
+    protected override ValueTask<IReadOnlyList<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
     {
         var results = this.GetActiveResults();
         if (this.Settings.ResultItemSelect != ResultItemSelection.All && results.SelectRandom(player.Random) is { } selected)
@@ -117,9 +117,10 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
             results = [selected];
         }
 
-        return [.. results.SelectMany(x => x.ItemDefinition is { } definition
+        IReadOnlyList<Item> items = [.. results.SelectMany(x => x.ItemDefinition is { } definition
             ? [this.CreateResultItem(player, x, definition, successRate)]
             : ModifyItems(player, x, requiredItems))];
+        return new(items);
     }
 
     /// <summary>Rolls the luck option of a new item.</summary>
