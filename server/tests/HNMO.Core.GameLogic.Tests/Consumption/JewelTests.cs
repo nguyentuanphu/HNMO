@@ -171,18 +171,19 @@ internal class JewelTests
         Assert.That(random.Draws[1], Is.EqualTo($"int 0..{range}"));
     }
 
-    /// <summary>The first draw comes before the filter: it can use up the jewel, though no option fits.</summary>
+    /// <summary>Without an option which fits, the jewel is kept, and nothing is drawn (BUG-ACTIONS-10, which is repaired here).</summary>
     [Test]
-    public void HarmonyDrawsBeforeItFilters()
+    public void HarmonyFiltersBeforeItDraws()
     {
-        var failed = new ScriptedRandomSource(0.6);
-        Assert.That(HarmonyJewel.Apply(true, 0, 0, 0, [new HarmonyCandidate<string>("1", 1, 9)], failed).Outcome, Is.EqualTo(Failed));
-        Assert.That(failed.Draws, Is.EqualTo(new[] { "double" }));
-
-        var succeeded = new ScriptedRandomSource(0.4);
-        Assert.That(HarmonyJewel.Apply(true, 0, 0, 0, [new HarmonyCandidate<string>("1", 1, 9)], succeeded), Is.EqualTo((Succeeded, (HarmonyCandidate<string>?)null)));
-        Assert.That(succeeded.Draws, Is.EqualTo(new[] { "double" }));
+        var random = new ScriptedRandomSource();
+        Assert.That(HarmonyJewel.Apply(true, 0, 0, 0, [new HarmonyCandidate<string>("1", 1, 9)], random), Is.EqualTo((Rejected, (HarmonyCandidate<string>?)null)));
+        Assert.That(random.Draws, Is.Empty);
     }
+
+    /// <summary>The host can change the chance.</summary>
+    [Test]
+    public void HarmonyWithAnotherChance()
+        => Assert.That(HarmonyJewel.Apply(true, 0, 0, 0, [new HarmonyCandidate<string>("1", 1, 0)], new ScriptedRandomSource(0.7, 0), 0.7).Outcome, Is.EqualTo(Succeeded));
 
     /// <summary>A refine stone goes to the next defined level, or back to the lowest one (UPG-REFINE-001).</summary>
     /// <param name="isHigher">If set to <c>true</c>, it is the Higher Refine Stone.</param>

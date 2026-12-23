@@ -24,6 +24,10 @@ public class MagicEffect(MagicEffectDefinition definition, TimeSpan duration, IR
     /// <summary>Gets how long it lasts.</summary>
     public TimeSpan Duration { get; } = duration;
 
+    /// <summary>Gets or sets a value indicating whether it goes on after the player has left and come back.</summary>
+    /// <remarks>Missing: nobody saves it yet.</remarks>
+    public bool KeepsAcrossLogout { get; set; }
+
     /// <summary>Gets what it does to attributes.</summary>
     public IReadOnlyList<EffectPowerUp> PowerUps { get; } = powerUps;
 

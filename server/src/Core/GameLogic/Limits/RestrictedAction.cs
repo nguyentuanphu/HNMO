@@ -27,4 +27,7 @@ public enum RestrictedAction
 
     /// <summary>Items are changed by an NPC.</summary>
     Craft,
+
+    /// <summary>A jewel or a stone is used on an item.</summary>
+    Upgrade,
 }

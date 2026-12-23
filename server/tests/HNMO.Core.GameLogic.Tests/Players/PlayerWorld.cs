@@ -124,6 +124,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     /// <inheritdoc />
     public ICastleSiegeTaxProvider CastleSiegeTaxes { get; set; } = new CastleSiegeTaxProvider();
 
+    /// <inheritdoc />
+    public IRateTuning RateTuning { get; set; } = GameLogic.RateTuning.Instance;
+
     /// <summary>Gets or sets the random source of the next players.</summary>
     public IRandomizer Random { get; set; } = new RecordingRandomSource(1);
 

@@ -196,7 +196,7 @@ internal sealed partial class PlayerViews : ICustomPlugInContainer<IViewPlugIn>,
     public ValueTask DeactivateMagicEffectAsync(MagicEffect effect, IAttackable affectedObject) => this.Write($"{this.NameOf(affectedObject)} effect {effect.Id} off");
 
     /// <inheritdoc />
-    public ValueTask ItemDurabilityChangedAsync(Item item, bool causedByConsumption) => this.Write($"durability {item.Durability:0}");
+    public ValueTask ItemDurabilityChangedAsync(Item item, bool causedByConsumption) => this.Write($"durability {item.Durability:0}{(causedByConsumption ? " by use" : string.Empty)}");
 
     /// <inheritdoc />
     public ValueTask AddExperienceAsync(int gainedExperience, IAttackable? killedObject, ExperienceType experienceType)

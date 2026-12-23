@@ -45,13 +45,21 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
             await movable.MoveAsync(place).ConfigureAwait(false);
         }
 
-        if (skill.Effect is { } definition && this.Create(definition, attacker, target, hit) is { } effect)
+        if (skill.Effect is { } definition && this.Create(definition, attacker, target, hit, IsPvp(attacker, target)) is { } effect)
         {
             await target.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
         }
 
         return true;
     }
+
+    /// <summary>Makes an effect which somebody gives to itself, for example with a potion.</summary>
+    /// <param name="definition">The kind of effect.</param>
+    /// <param name="owner">Who gets it.</param>
+    /// <returns>The effect; <c>null</c> if it wouldn't last, or if the chance decided against it.</returns>
+    internal MagicEffect? CreateOwn(MagicEffectDefinition definition, IAttackable owner) => this.Create(definition, owner, owner, default, false);
+
+    private static bool IsPvp(ICombatant attacker, ICombatant target) => target.Kind == CombatantKind.Player && (attacker.Owner ?? attacker).Kind == CombatantKind.Player;
 
     private static bool Changes(IReadOnlyList<EffectPowerUp> powerUps, AttributeDefinition attribute) => powerUps.Any(x => x.Target.Equals(attribute));
 
@@ -63,9 +71,8 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
         return definition.DurationDependsOnTargetLevel && divisor > 0 ? target.Attributes[CombatAttribute.Level] / divisor : 0;
     }
 
-    private MagicEffect? Create(MagicEffectDefinition definition, ICombatant attacker, IAttackable target, HitInfo hit)
+    private MagicEffect? Create(MagicEffectDefinition definition, ICombatant attacker, IAttackable target, HitInfo hit, bool isPvp)
     {
-        var isPvp = target.Kind == CombatantKind.Player && (attacker.Owner ?? attacker).Kind == CombatantKind.Player;
         var chance = isPvp ? definition.ChancePvp ?? definition.Chance : definition.Chance;
         if (chance is not null && !random.NextRandomBool(this.GetValue(chance)))
         {

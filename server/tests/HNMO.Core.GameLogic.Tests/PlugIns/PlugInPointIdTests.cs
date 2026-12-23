@@ -35,6 +35,7 @@ internal class PlugInPointIdTests
         [typeof(IItemStackedPlugIn)] = "FCDE60E9-6183-4833-BF59-CE907F9EECCD",
         [typeof(IItemSoldToMerchantPlugIn)] = "42107B17-0C86-4163-A80F-88CEE929CE3F",
         [typeof(IItemSoldToOtherPlayerPlugIn)] = "5899A530-FC78-4A6E-82EB-7267A95107D6",
+        [typeof(IItemConsumeHandlerPlugIn)] = "420FB26E-CE78-4942-8589-3A416EF4E31F",
         [typeof(IItemDropPlugIn)] = "EDB62A52-96BA-4ACA-9355-244834D53437",
         [typeof(INpcTalkStartedPlugIn)] = "3F7C2A90-6B1E-4D58-9A24-E81C05B7D3F6",
         [typeof(IPlayerTalkToNpcPlugIn)] = "95E5446D-10D9-4399-BF98-D32808D2BBD1",

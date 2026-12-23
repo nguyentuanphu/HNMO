@@ -28,10 +28,10 @@ internal abstract class ActionTestBase
     protected TestRestrictions Restrictions { get; private set; } = null!;
 
     /// <summary>Gets the player.</summary>
-    protected Player Player { get; private set; } = null!;
+    protected Player Player { get; private protected set; } = null!;
 
     /// <summary>Gets what the client of the player is told.</summary>
-    protected PlayerViews Views { get; private set; } = null!;
+    protected PlayerViews Views { get; private protected set; } = null!;
 
     /// <summary>Sets the money of the player.</summary>
     protected int Money

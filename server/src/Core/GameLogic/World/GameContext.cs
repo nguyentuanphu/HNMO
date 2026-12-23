@@ -187,6 +187,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public ICastleSiegeTaxProvider CastleSiegeTaxes { get; init; } = new CastleSiegeTaxProvider();
 
+    /// <inheritdoc />
+    public IRateTuning RateTuning { get; init; } = GameLogic.RateTuning.Instance;
+
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }
 

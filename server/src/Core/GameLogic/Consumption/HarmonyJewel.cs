@@ -17,8 +17,9 @@ public static class HarmonyJewel
     /// <param name="requiredAgility">The required agility of the item.</param>
     /// <param name="candidates">The options which are defined for the item.</param>
     /// <param name="randomizer">The source of random numbers.</param>
-    /// <returns>The outcome and the added option. It is <c>null</c> after a success, if no option fits to the item.</returns>
-    public static (ConsumeOutcome Outcome, HarmonyCandidate<T>? Added) Apply<T>(bool isAllowed, int itemLevel, int requiredStrength, int requiredAgility, IEnumerable<HarmonyCandidate<T>> candidates, IRandomizer randomizer)
+    /// <param name="chance">The chance, from 0 to 1.</param>
+    /// <returns>The outcome and the added option. Without an option which fits to the item, the jewel is kept, and nothing is drawn (BUG-ACTIONS-10).</returns>
+    public static (ConsumeOutcome Outcome, HarmonyCandidate<T>? Added) Apply<T>(bool isAllowed, int itemLevel, int requiredStrength, int requiredAgility, IEnumerable<HarmonyCandidate<T>> candidates, IRandomizer randomizer, double chance = Chance)
         where T : class
     {
         if (!isAllowed)
@@ -26,14 +27,19 @@ public static class HarmonyJewel
             return (ConsumeOutcome.Rejected, null);
         }
 
-        if (!randomizer.NextRandomBool(Chance))
+        var fitting = candidates.Where(candidate => candidate.BaseLevel <= itemLevel
+            && (candidate.Reduces != ReducedRequirement.Strength || requiredStrength != 0)
+            && (candidate.Reduces != ReducedRequirement.Agility || requiredAgility != 0)).ToList();
+        if (fitting.Count == 0)
+        {
+            return (ConsumeOutcome.Rejected, null);
+        }
+
+        if (!randomizer.NextRandomBool(chance))
         {
             return (ConsumeOutcome.Failed, null);
         }
 
-        var fitting = candidates.Where(candidate => candidate.BaseLevel <= itemLevel
-            && (candidate.Reduces != ReducedRequirement.Strength || requiredStrength != 0)
-            && (candidate.Reduces != ReducedRequirement.Agility || requiredAgility != 0)).ToList();
         return (ConsumeOutcome.Succeeded, fitting.SelectWeightedRandom(fitting.Select(candidate => candidate.Weight), randomizer));
     }
 }

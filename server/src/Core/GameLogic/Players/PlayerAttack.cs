@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Threading;
 using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 
 /// <summary>The attacks of a character in the world, and what they cost its weapons and ammunition.</summary>
@@ -41,6 +42,11 @@ internal sealed class PlayerAttack : IDisposable
         attributes.AddElement(this._ammunition, Stats.AmmunitionAmount);
         this.CountAmmunition();
     }
+
+    /// <summary>Makes an effect which the player gives to itself.</summary>
+    /// <param name="definition">The kind of effect.</param>
+    /// <returns>The effect; <c>null</c> if it wouldn't last.</returns>
+    public MagicEffect? CreateOwnEffect(MagicEffectDefinition definition) => this._effects.CreateOwn(definition, this._player);
 
     /// <summary>Attacks a target.</summary>
     /// <param name="target">The target.</param>

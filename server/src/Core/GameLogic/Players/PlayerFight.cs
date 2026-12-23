@@ -199,18 +199,28 @@ internal sealed class PlayerFight : IDisposable
 
     /// <summary>Gives health, up to the maximum. The dead stay dead.</summary>
     /// <param name="amount">The health.</param>
-    public void Heal(uint amount)
+    public void Heal(uint amount) => this.Recover(Stats.CurrentHealth, Stats.MaximumHealth, amount);
+
+    /// <summary>Gives back a value, up to its maximum. The dead get nothing.</summary>
+    /// <param name="current">The value.</param>
+    /// <param name="maximum">Its maximum.</param>
+    /// <param name="amount">How much it gets.</param>
+    /// <returns><c>false</c> if the character is dead.</returns>
+    public bool Recover(AttributeDefinition current, AttributeDefinition maximum, double amount)
     {
         lock (this._lock)
         {
-            var health = this._attributes[Stats.CurrentHealth];
-            if (this.IsAlive)
+            if (!this.IsAlive)
             {
-                this.Change(Stats.CurrentHealth, Math.Max(health, Math.Min(this._attributes[Stats.MaximumHealth], health + amount)));
+                return false;
             }
+
+            var value = this._attributes[current];
+            this.Change(current, Math.Max(value, (float)Math.Min(this._attributes[maximum], value + amount)));
         }
 
         this._presence.Views.Start();
+        return true;
     }
 
     /// <summary>Takes a part of the shield, by the shield burn of Season 9.</summary>

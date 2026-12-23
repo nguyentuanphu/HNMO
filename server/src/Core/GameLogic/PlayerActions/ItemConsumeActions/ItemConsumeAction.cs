@@ -1,0 +1,73 @@
+// <copyright file="ItemConsumeAction.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
+
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views.Inventory;
+
+/// <summary>Uses an item of the bag, such as a potion or a jewel.</summary>
+public class ItemConsumeAction
+{
+    private static readonly ItemIdentifier AnyWithEffect = new(0xFF, 0xFF);
+
+    /// <summary>Uses an item.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="inventorySlot">The slot of the item.</param>
+    /// <param name="inventoryTargetSlot">The slot of the item on which it's used. Most items don't need one.</param>
+    /// <param name="fruitUsage">What a fruit has to do.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>
+    /// It's only saved with the next periodic save. Unconfirmed: what the use does is shown before the item is taken away. The text of
+    /// the spec says so, but its vectors show both orders.
+    /// </remarks>
+    public ValueTask HandleConsumeRequestAsync(Player player, byte inventorySlot, byte inventoryTargetSlot, FruitUsage fruitUsage)
+        => player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (player.Inventory is not { } inventory
+                || inventory.GetItem(inventorySlot) is not { } item
+                || GetHandler(player, item) is not { } handler
+                || !await handler.ConsumeItemAsync(player, item, inventory.GetItem(inventoryTargetSlot), fruitUsage).ConfigureAwait(false))
+            {
+                player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
+                return;
+            }
+
+            await TakeOneAsync(player, inventory, item).ConfigureAwait(false);
+        });
+
+    private static IItemConsumeHandlerPlugIn? GetHandler(Player player, Item item)
+    {
+        if (item.Definition is not { } definition
+            || player.GameContext.PlugInManager.GetStrategyProvider<ItemIdentifier, IItemConsumeHandlerPlugIn>() is not { } handlers)
+        {
+            return null;
+        }
+
+        return handlers[new(definition.Group, definition.Number)] ?? (definition.ConsumeEffect is null ? null : handlers[AnyWithEffect]);
+    }
+
+    private static async ValueTask TakeOneAsync(Player player, IInventoryStorage inventory, Item item)
+    {
+        lock (inventory.ItemStorage)
+        {
+            item.Durability -= 1;
+        }
+
+        if (item.Durability > 0)
+        {
+            player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, true));
+            return;
+        }
+
+        var slot = item.ItemSlot;
+        if (await inventory.RemoveItemAsync(item).ConfigureAwait(false))
+        {
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+        }
+    }
+}

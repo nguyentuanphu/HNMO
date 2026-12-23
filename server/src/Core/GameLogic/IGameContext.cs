@@ -83,6 +83,9 @@ public interface IGameContext
     /// <summary>Gets what adds taxes to prices.</summary>
     ICastleSiegeTaxProvider CastleSiegeTaxes { get; }
 
+    /// <summary>Gets what knows how the host has changed the chances of jewels.</summary>
+    IRateTuning RateTuning { get; }
+
     /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
     /// <param name="definition">The definition of the map.</param>
     /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>
