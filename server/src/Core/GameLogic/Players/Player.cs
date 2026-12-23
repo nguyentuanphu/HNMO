@@ -29,12 +29,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 {
     private readonly Lock _lock = new();
     private readonly PlayerPersistence _persistence;
+    private readonly TaskCompletionSource _gone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly AsyncLocal<TaskCompletionSource?> _leavingFlow = new();
     private readonly PlayerMovement _movement;
     private volatile Loaded? _loaded;
     private volatile GameMap? _currentMap;
-    private GameMap? _destination;
+    private Destination? _destination;
     private GameMapDefinition? _place;
     private int _isDisconnected;
+    private TaskCompletionSource _left = new();
 
     /// <summary>Initializes a new instance of the <see cref="Player"/> class.</summary>
     /// <param name="gameContext">The running game.</param>
@@ -47,6 +50,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         this.PersistenceContext = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
         this._persistence = new(this.PersistenceContext, this.Logger);
         this._persistence.Saving += this.WritePlace;
+        this._left.SetResult();
         this._movement = new(this, this._lock, gameContext.Clock);
     }
 
@@ -186,7 +190,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this.Position = new(character.PositionX, character.PositionY);
         }
 
-        if (!await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
+        if (!await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
         {
             this.Unload(loaded);
             return false;
@@ -195,18 +199,24 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         // Unconfirmed: which views are shown in which order.
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
-        ValueTask coming;
+        Func<ValueTask> coming;
         lock (this._lock)
         {
-            if (this._loaded != loaded || this._place is null)
+            if (this._loaded != loaded || loaded.IsLeaving)
             {
                 return false;
             }
 
-            coming = this.ComeToAsync(map);
+            if (this._destination is not null || this._currentMap is not null)
+            {
+                // Something has already sent the player elsewhere.
+                return true;
+            }
+
+            coming = this.ComeTo(map);
         }
 
-        await coming.ConfigureAwait(false);
+        await this.RunLoggedAsync(coming).ConfigureAwait(false);
         await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
         return true;
     }
@@ -221,21 +231,25 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             || await this.GameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } map
             || map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2)) is not { } target
             || (this.PlayerState.CurrentState != GameLogic.PlayerState.ChangingMap
-                && !await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false)))
+                && !await this.TryAdvanceAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false)))
         {
             return false;
         }
 
-        ValueTask<bool> leaving;
+        Func<ValueTask> leaving;
         lock (this._lock)
         {
-            if (this._place is null)
+            if (this._loaded is not { IsLeaving: false })
             {
                 return false;
             }
 
-            leaving = this.LeaveMapAsync();
-            this._destination = map;
+            leaving = this.LeaveMap();
+            this._destination = new(map);
+
+            // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
+            this.Vault = null;
+            this.BackupInventory = null;
             this._place = map.Definition;
             this.Position = target;
             if (gate.Direction != Direction.Undefined)
@@ -244,7 +258,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             }
         }
 
-        await leaving.ConfigureAwait(false);
+        await this.RunLoggedAsync(leaving).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IMapChangePlugIn>(x => x.MapChangeAsync()).ConfigureAwait(false);
         return true;
     }
@@ -253,45 +267,69 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <returns>The task.</returns>
     public async ValueTask ClientReadyAfterMapChangeAsync()
     {
-        ValueTask coming;
+        if (this._destination is not { } destination)
+        {
+            return;
+        }
+
+        // The state comes first, because a plug-in can send the player away again as soon as it arrives.
+        await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        Func<ValueTask> coming;
         lock (this._lock)
         {
-            if (this._destination is not { } map)
+            if (this._destination != destination)
             {
                 return;
             }
 
             this._destination = null;
-            coming = this.ComeToAsync(map);
+            coming = this.ComeTo(destination.Map);
         }
 
-        await coming.ConfigureAwait(false);
-        await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        await this.RunLoggedAsync(coming).ConfigureAwait(false);
         await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Takes the character out of the world and saves it. The connection stays.</summary>
-    /// <returns>The task.</returns>
+    /// <returns>A task which ends after the save, also if somebody else has begun with it.</returns>
     public async ValueTask RemoveFromGameAsync()
     {
-        Loaded loaded;
-        ValueTask<bool> leaving;
+        Loaded? loaded;
+        TaskCompletionSource left;
+        Func<ValueTask> leaving;
         lock (this._lock)
         {
-            if (this._loaded is not { } current)
+            loaded = this._loaded is { IsLeaving: false } current ? current : null;
+            if (loaded is null)
             {
-                return;
+                left = this._left;
+                leaving = () => default;
             }
-
-            loaded = current;
-            leaving = this.LeaveMapAsync();
-            this._destination = null;
+            else
+            {
+                loaded.IsLeaving = true;
+                left = this._left = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                leaving = this.LeaveMap();
+                this._destination = null;
+            }
         }
 
-        await this.RunLoggedAsync(async () => await leaving.ConfigureAwait(false)).ConfigureAwait(false);
-        await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.PutBackItemsAsync(loaded))).ConfigureAwait(false);
-        await this.SaveProgressAsync().ConfigureAwait(false);
-        this.Unload(loaded);
+        if (loaded is null)
+        {
+            await this.WaitUnlessInsideAsync(left).ConfigureAwait(false);
+            return;
+        }
+
+        this._leavingFlow.Value = left;
+        try
+        {
+            await this.RunLoggedAsync(leaving).ConfigureAwait(false);
+            await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.CloseCharacterAsync(loaded))).ConfigureAwait(false);
+        }
+        finally
+        {
+            left.SetResult();
+        }
     }
 
     /// <summary>Leaves the game.</summary>
@@ -303,16 +341,18 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             return;
         }
 
-        await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Disconnected).ConfigureAwait(false);
+        await this.TryAdvanceAsync(GameLogic.PlayerState.Disconnected).ConfigureAwait(false);
         try
         {
             await this.RemoveFromGameAsync().ConfigureAwait(false);
         }
         finally
         {
-            await this.PlayerDisconnected.SafeInvokeAsync(this).ConfigureAwait(false);
-            await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Finished).ConfigureAwait(false);
+            this._gone.SetResult();
         }
+
+        await this.RunLoggedAsync(() => this.PlayerDisconnected.SafeInvokeAsync(this)).ConfigureAwait(false);
+        await this.TryAdvanceAsync(GameLogic.PlayerState.Finished).ConfigureAwait(false);
     }
 
     /// <summary>Leaves the game without saving, because it's unknown what the database has kept.</summary>
@@ -321,7 +361,10 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     {
         if (this._persistence.TryBlockSaves())
         {
-            await this.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(PlayerMessage.DatabaseInterruptedLogInAgain, MessageType.BlueNormal)).ConfigureAwait(false);
+            // It doesn't wait for the client, which may never answer.
+            var queue = MapPresence.Of(this).Views;
+            queue.Add(() => this.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(PlayerMessage.DatabaseInterruptedLogInAgain, MessageType.BlueNormal)));
+            queue.Start();
         }
 
         await this.DisconnectAsync().ConfigureAwait(false);
@@ -383,7 +426,11 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     public async ValueTask DisposeAsync()
     {
         await this.DisconnectAsync().ConfigureAwait(false);
+        await this.WaitUnlessInsideAsync(this._gone).ConfigureAwait(false);
         this._movement.Dispose();
+
+        // The turns aren't disposed: a late save has nothing to do, but it must not fail.
+        this._persistence.TryBlockSaves();
         this.PersistenceContext.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -396,6 +443,25 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()));
     }
 
+    /// <summary>Changes the state. A plug-in which fails is only logged.</summary>
+    private async ValueTask<bool> TryAdvanceAsync(State state)
+    {
+        var isAdvanced = false;
+        await this.RunLoggedAsync(async () => isAdvanced = await this.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false)).ConfigureAwait(false);
+        return isAdvanced || this.PlayerState.CurrentState == state;
+    }
+
+    /// <summary>Waits until the player has left, but not inside of what has to end before.</summary>
+    private async ValueTask WaitUnlessInsideAsync(TaskCompletionSource left)
+    {
+        if (!this._persistence.IsInside && !WorkQueue.IsInside && this._leavingFlow.Value is not { Task.IsCompleted: false })
+        {
+#pragma warning disable VSTHRD003 // Another caller does it, and it doesn't need this one.
+            await left.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        }
+    }
+
     private async ValueTask RunLoggedAsync(Func<ValueTask> action)
     {
         try
@@ -406,8 +472,21 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            this.Logger.LogError(ex, "Something failed while a player left the world.");
+            this.Logger.LogError(ex, "Something failed while a player came to a place or left it.");
         }
+    }
+
+    /// <summary>Ends the character and saves it, as one step for everybody who changes stored data.</summary>
+    private async ValueTask CloseCharacterAsync(Loaded loaded)
+    {
+        await this.RunLoggedAsync(() => this.PutBackItemsAsync(loaded)).ConfigureAwait(false);
+        if (!this.SavesDisabled)
+        {
+            this.WritePlace();
+        }
+
+        this.Unload(loaded);
+        await this.SaveProgressAsync().ConfigureAwait(false);
     }
 
     /// <summary>Takes care that no item which was put aside gets lost.</summary>
@@ -430,6 +509,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
                 this.Logger.LogError("There is no place for the item {Item} which was put aside.", item.GetId());
                 lock (loaded.Inventory.ItemStorage)
                 {
+                    // With its old number it could be worn the next time.
+                    item.ItemSlot = StorageLayout.NoSlot;
                     loaded.Inventory.ItemStorage.Items.Add(item);
                 }
             }
@@ -447,24 +528,34 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
             this._loaded = null;
             this._place = null;
+            this._destination = null;
             this.Vault = null;
+            this.BackupInventory = null;
+        }
+
+        lock (loaded.Inventory.ItemStorage)
+        {
+            // Whoever has begun to change the money ends before the save.
         }
 
         loaded.Attributes.Dispose();
     }
 
-    private ValueTask ComeToAsync(GameMap map)
+    /// <summary>Puts the player on a map. The caller holds the lock, and shows it without the lock.</summary>
+    private Func<ValueTask> ComeTo(GameMap map)
     {
+        var coming = map.Add(this);
         this._currentMap = map;
-        return map.AddAsync(this);
+        return coming;
     }
 
-    private ValueTask<bool> LeaveMapAsync()
+    /// <summary>Takes the player from the map. The caller holds the lock, and shows it without the lock.</summary>
+    private Func<ValueTask> LeaveMap()
     {
         this._movement.Leave();
-        var leaving = this._currentMap?.RemoveAsync(this) ?? default;
+        var leaving = this._currentMap?.Remove(this);
         this._currentMap = null;
-        return leaving;
+        return leaving ?? (() => default);
     }
 
     private void WritePlace()
@@ -473,9 +564,10 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         {
             if (this._loaded is { } loaded && this._place is { } place)
             {
+                var position = this.Position;
                 loaded.Character.CurrentMap = place;
-                loaded.Character.PositionX = this.Position.X;
-                loaded.Character.PositionY = this.Position.Y;
+                loaded.Character.PositionX = position.X;
+                loaded.Character.PositionY = position.Y;
             }
         }
     }
@@ -489,8 +581,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
         lock (storage)
         {
+            // Money which comes after the last save would be lost.
             var result = storage.Money + change;
-            if (result < 0 || (change > 0 && result > limit))
+            if (this.Inventory?.ItemStorage != storage || result < 0 || (change > 0 && result > limit))
             {
                 return false;
             }
@@ -504,5 +597,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         return true;
     }
 
-    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary);
+    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary)
+    {
+        /// <summary>Gets or sets a value indicating whether the character is just being taken out of the world.</summary>
+        public bool IsLeaving { get; set; }
+    }
+
+    /// <summary>A way to a map. The same map can be the destination again later.</summary>
+    private sealed class Destination(GameMap map)
+    {
+        public GameMap Map { get; } = map;
+    }
 }

@@ -23,6 +23,9 @@ internal sealed class WorkQueue
     private readonly Queue<Entry> _entries = [];
     private bool _isRunning;
 
+    /// <summary>Gets a value indicating whether the caller is a part of what any queue is just doing.</summary>
+    public static bool IsInside => CurrentEntry.Value is { IsRunning: true };
+
     /// <summary>Gets a value indicating whether the caller is a part of what this queue is just doing.</summary>
     public bool IsCaller => CurrentEntry.Value is { IsRunning: true } entry && entry.Queue == this;
 
@@ -34,7 +37,7 @@ internal sealed class WorkQueue
     /// <returns>The task. It fails if the work failed.</returns>
     public static async ValueTask WaitAsync(TaskCompletionSource done)
     {
-        if (CurrentEntry.Value is not { IsRunning: true })
+        if (!IsInside)
         {
 #pragma warning disable VSTHRD003 // Another thread may be doing it. It never waits here, because it's inside of a queue.
             await done.Task.ConfigureAwait(false);

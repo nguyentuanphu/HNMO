@@ -11,7 +11,7 @@ using HNMO.Pathfinding;
 
 /// <summary>Can refuse the walks which clients ask for.</summary>
 /// <remarks>Unconfirmed: the parameters, the id and the texts of the plug-in point.</remarks>
-[Guid("0B1A5C52-3C0E-4E57-9B57-3A9C1B1C7F64")]
+[Guid("90D91C0D-5E7D-4908-A9C6-D18A4C4EEA04")]
 [PlugInPoint("Walk request validation", "Is called before a player walks. It can refuse the walk.")]
 public interface IWalkRequestValidationPlugIn
 {

@@ -9,7 +9,7 @@ using HNMO.Core.PlugIns;
 
 /// <summary>Is called when a refused walk puts the client back.</summary>
 /// <remarks>Unconfirmed: the parameters, the id and the texts of the plug-in point.</remarks>
-[Guid("F1F0B0D4-8D8A-4B5C-A3C5-0F2C8E3D9B26")]
+[Guid("B8ED165D-4A63-4D24-864B-738673D82A95")]
 [PlugInPoint("Movement state reset", "Is called when the walk of a player was refused.")]
 public interface IMovementStateResetPlugIn
 {

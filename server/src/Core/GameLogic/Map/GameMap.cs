@@ -55,7 +55,65 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <param name="obj">The object.</param>
     /// <returns>The task. It fails if a plug-in failed, but the object is on the map then.</returns>
     /// <exception cref="InvalidOperationException">The object is already on a map, a drop was there before, or there is no free number.</exception>
-    public async ValueTask AddAsync(ILocateable obj)
+    public async ValueTask AddAsync(ILocateable obj) => await this.Add(obj)().ConfigureAwait(false);
+
+    /// <summary>Removes an object. Its number is free again at once.</summary>
+    /// <param name="obj">The object.</param>
+    /// <returns><c>false</c> if it isn't on the map.</returns>
+    public async ValueTask<bool> RemoveAsync(ILocateable obj)
+    {
+        if (this.Remove(obj) is not { } show)
+        {
+            return false;
+        }
+
+        await show().ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Moves an object and shows it.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="target">The new position.</param>
+    /// <param name="moveType">How it moves.</param>
+    /// <param name="notice">Who is told about the move.</param>
+    /// <returns><c>false</c> if the object isn't on the map. Its position stays then.</returns>
+    public ValueTask<bool> MoveAsync(ILocateable obj, Point target, MoveType moveType, MoveNotice notice = MoveNotice.Everybody)
+        => ShowAsync(this.QueueMove(obj, target, moveType, notice));
+
+    /// <summary>Looks who sees an object after a step of its walk has already changed the position.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="notice">Who is told that it walks. Not every step is told, so by default nobody.</param>
+    /// <returns><c>false</c> if the object isn't on the map.</returns>
+    public ValueTask<bool> UpdatePositionAsync(ILocateable obj, MoveNotice notice = MoveNotice.Nobody)
+        => ShowAsync(this.QueueMove(obj, null, MoveType.Walk, notice));
+
+    /// <summary>Gets everybody around a tile who can be attacked, sector by sector.</summary>
+    /// <remarks>Unconfirmed: the distance is rounded down, and the dead aren't left out.</remarks>
+    /// <param name="center">The tile.</param>
+    /// <param name="range">The largest distance.</param>
+    /// <returns>Those who are there at the moment.</returns>
+    public IReadOnlyList<IAttackable> GetAttackablesInRange(Point center, int range)
+        => [.. this._areaOfInterest.GetObjectsAround(center, range).OfType<IAttackable>().Where(x => (int)center.EuclideanDistanceTo(x.Position) <= range)];
+
+    /// <summary>Shows a change. Call it without holding a lock.</summary>
+    /// <param name="change">The change, if there is one.</param>
+    /// <returns><c>false</c> without a change.</returns>
+    internal static async ValueTask<bool> ShowAsync(AreaChange? change)
+    {
+        if (change is null)
+        {
+            return false;
+        }
+
+        await change.ShowAsync().ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Adds an object at its position, but doesn't show it yet.</summary>
+    /// <param name="obj">The object.</param>
+    /// <returns>Shows it and tells the plug-ins. Call it once, and without holding a lock.</returns>
+    /// <exception cref="InvalidOperationException">The object is already on a map, a drop was there before, or there is no free number.</exception>
+    internal Func<ValueTask> Add(ILocateable obj)
     {
         var presence = MapPresence.Of(obj);
         AreaChange change;
@@ -88,13 +146,13 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         }
 
         (obj as MapDrop)?.StartTime();
-        await ShowAsync(change, presence.Events, told).ConfigureAwait(false);
+        return () => ShowAsync(change, presence.Events, told);
     }
 
-    /// <summary>Removes an object. Its number is free again at once.</summary>
+    /// <summary>Removes an object, but doesn't show it yet.</summary>
     /// <param name="obj">The object.</param>
-    /// <returns><c>false</c> if it isn't on the map.</returns>
-    public async ValueTask<bool> RemoveAsync(ILocateable obj)
+    /// <returns>Shows it and tells the plug-ins. Call it once, and without holding a lock; <c>null</c> if the object isn't on the map.</returns>
+    internal Func<ValueTask>? Remove(ILocateable obj)
     {
         var presence = MapPresence.Of(obj);
         AreaChange change;
@@ -103,7 +161,7 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         {
             if (presence.Map != this || this._areaOfInterest.Remove(obj) is not { } removal)
             {
-                return false;
+                return null;
             }
 
             change = removal;
@@ -119,33 +177,16 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
             presence.Map = null;
         }
 
-        await ShowAsync(change, presence.Events, told).ConfigureAwait(false);
-        return true;
+        return () => ShowAsync(change, presence.Events, told);
     }
 
-    /// <summary>Moves an object and shows it.</summary>
+    /// <summary>Moves an object, but doesn't show it yet.</summary>
     /// <param name="obj">The object.</param>
-    /// <param name="target">The new position.</param>
+    /// <param name="target">The new position; <c>null</c> if a walk has already changed it.</param>
     /// <param name="moveType">How it moves.</param>
     /// <param name="notice">Who is told about the move.</param>
-    /// <returns><c>false</c> if the object isn't on the map. Its position stays then.</returns>
-    public ValueTask<bool> MoveAsync(ILocateable obj, Point target, MoveType moveType, MoveNotice notice = MoveNotice.Everybody)
-        => ShowAsync(this._areaOfInterest.Move(obj, target, moveType, notice));
-
-    /// <summary>Looks who sees an object after a step of its walk has already changed the position.</summary>
-    /// <param name="obj">The object.</param>
-    /// <param name="notice">Who is told that it walks. Not every step is told, so by default nobody.</param>
-    /// <returns><c>false</c> if the object isn't on the map.</returns>
-    public ValueTask<bool> UpdatePositionAsync(ILocateable obj, MoveNotice notice = MoveNotice.Nobody)
-        => ShowAsync(this._areaOfInterest.Move(obj, null, MoveType.Walk, notice));
-
-    /// <summary>Gets everybody around a tile who can be attacked, sector by sector.</summary>
-    /// <remarks>Unconfirmed: the distance is rounded down, and the dead aren't left out.</remarks>
-    /// <param name="center">The tile.</param>
-    /// <param name="range">The largest distance.</param>
-    /// <returns>Those who are there at the moment.</returns>
-    public IReadOnlyList<IAttackable> GetAttackablesInRange(Point center, int range)
-        => [.. this._areaOfInterest.GetObjectsAround(center, range).OfType<IAttackable>().Where(x => (int)center.EuclideanDistanceTo(x.Position) <= range)];
+    /// <returns>The change to show; <c>null</c> if the object isn't on the map.</returns>
+    internal AreaChange? QueueMove(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice) => this._areaOfInterest.Move(obj, target, moveType, notice);
 
     /// <summary>Shows something about an object to all others who see it. It doesn't wait for clients.</summary>
     /// <param name="obj">The object.</param>
@@ -204,17 +245,6 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// not use the map or a walker.</param>
     /// <returns>The change to show; <c>null</c> without a step.</returns>
     internal AreaChange? QueueStep(ILocateable obj, MoveNotice notice, Func<bool> step) => this._areaOfInterest.Step(obj, notice, step);
-
-    private static async ValueTask<bool> ShowAsync(AreaChange? change)
-    {
-        if (change is null)
-        {
-            return false;
-        }
-
-        await change.ShowAsync().ConfigureAwait(false);
-        return true;
-    }
 
     private static async ValueTask ShowAsync(AreaChange change, WorkQueue events, TaskCompletionSource told)
     {

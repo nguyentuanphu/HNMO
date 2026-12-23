@@ -15,7 +15,7 @@ using HNMO.DataModel.Entities;
 /// </remarks>
 public sealed class BackupItemStorage
 {
-    private readonly IStorage _storage;
+    private readonly Storage _storage;
     private readonly List<(Item Item, byte Slot, double Durability)> _items;
     private readonly int _money;
 
@@ -23,7 +23,7 @@ public sealed class BackupItemStorage
     /// <param name="storage">The storage.</param>
     public BackupItemStorage(IStorage storage)
     {
-        this._storage = storage;
+        this._storage = storage as Storage ?? throw new ArgumentException("Unknown kind of storage.", nameof(storage));
         lock (storage.ItemStorage)
         {
             this._items = [.. storage.Extensions.Prepend(storage).SelectMany(x => x.Items).Select(x => (x, x.ItemSlot, x.Durability))];
@@ -31,33 +31,8 @@ public sealed class BackupItemStorage
         }
     }
 
-    /// <summary>Brings back the items and the money.</summary>
+    /// <summary>Brings back the items and the money, while nobody else can change the storage.</summary>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
-    public async ValueTask<bool> RestoreAsync()
-    {
-        this._storage.Clear();
-        this._storage.ItemStorage.Money = this._money;
-        var isComplete = true;
-        foreach (var (item, slot, durability) in this._items)
-        {
-            item.Durability = durability;
-            if (await this._storage.AddItemAsync(slot, item).ConfigureAwait(false))
-            {
-                continue;
-            }
-
-            isComplete = false;
-            if (!await this._storage.AddItemAsync(item).ConfigureAwait(false))
-            {
-                // It stays stored without a place, so that it isn't lost.
-                item.ItemSlot = slot;
-                lock (this._storage.ItemStorage)
-                {
-                    this._storage.ItemStorage.Items.Add(item);
-                }
-            }
-        }
-
-        return isComplete;
-    }
+    /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
+    public ValueTask<bool> RestoreAsync() => new(this._storage.Restore(this._items, this._money));
 }
