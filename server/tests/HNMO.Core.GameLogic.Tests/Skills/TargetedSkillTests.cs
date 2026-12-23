@@ -294,6 +294,47 @@ internal sealed class TargetedSkillTests : SkillUseTestBase
         Assert.That(summon.Position.EuclideanDistanceTo(this.Player.Position), Is.LessThanOrEqualTo(moved + 0.5));
     }
 
+    /// <summary>Some skills need no target from the client: the player itself, or its whole party.</summary>
+    /// <param name="kind">The kind of target.</param>
+    /// <param name="expected">Who gets the effect.</param>
+    [TestCase(SkillTarget.ImplicitPlayer, "me")]
+    [TestCase(SkillTarget.ImplicitParty, "me other")]
+    public async Task ImplicitEffectAsync(SkillTarget kind, string expected)
+    {
+        var skill = this.Learn(27, SkillType.Buff);
+        skill.Target = kind;
+        GiveEffect(skill, 7, Stats.DefenseBase, 5);
+        var (other, _) = await this.EnterAsync("B", 101, 100).ConfigureAwait(false);
+        await using var gone = other.ConfigureAwait(false);
+        this.World.PartyManager.CreateParty(this.Player, other);
+        this.Views.TakeLog();
+        await this.UseAsync(kind == SkillTarget.ImplicitPlayer ? other : this.Player, 27).ConfigureAwait(false);
+        Assert.That((this.Player.MagicEffectList.HasEffect(7), other.MagicEffectList.HasEffect(7)), Is.EqualTo((true, expected == "me other")));
+        Assert.That(this.Mana(), Is.EqualTo(90));
+    }
+
+    /// <summary>Some skills move their target by one tile, others don't.</summary>
+    /// <param name="isMoved">Whether it's such a skill.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task MovesTargetAsync(bool isMoved)
+    {
+        this.Learn(4, mana: 0).MovesTarget = isMoved;
+        var target = await this.SpawnAsync(102, 100, 1000000).ConfigureAwait(false);
+        var places = new HashSet<Point>();
+        for (var i = 0; i < 20; i++)
+        {
+            var before = target.Position;
+            await this.UseAsync(target, 4).ConfigureAwait(false);
+            Assert.That(target.Position.EuclideanDistanceTo(before), Is.LessThan(2));
+            places.Add(target.Position);
+            await target.MoveAsync(new(102, 100)).ConfigureAwait(false);
+        }
+
+        Assert.That(places, isMoved ? Has.Count.GreaterThan(2) : Is.EqualTo(new[] { new Point(102, 100) }));
+        Assert.That(this.Player.Position, Is.EqualTo(new Point(100, 100)));
+    }
+
     /// <summary>Three skills in their order complete a combo, if the character can do it.</summary>
     /// <param name="isAvailable">Whether it can.</param>
     [TestCase(true)]

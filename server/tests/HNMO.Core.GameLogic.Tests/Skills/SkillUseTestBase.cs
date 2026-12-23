@@ -121,6 +121,19 @@ internal abstract class SkillUseTestBase : ActionTestBase
         return this.TakeUses();
     }
 
+    /// <summary>Makes a combo of three skills, which the player can do.</summary>
+    /// <param name="skills">The skills.</param>
+    protected void AddCombo(params Model.Skill[] skills)
+    {
+        this.World.Class.ComboDefinition = new Model.SkillComboDefinition { Id = Guid.NewGuid() };
+        for (var i = 0; i < 3; i++)
+        {
+            this.World.Class.ComboDefinition.Steps.Add(new Model.SkillComboStep { Id = Guid.NewGuid(), Order = i == 0 ? 1 : 2, Skill = skills[i] });
+        }
+
+        this.Add(Stats.IsSkillComboAvailable, 1);
+    }
+
     /// <summary>Lets time pass in steps of half a second. What runs in the background can follow.</summary>
     /// <param name="seconds">The time.</param>
     /// <returns>The task.</returns>

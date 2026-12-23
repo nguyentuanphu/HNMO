@@ -85,6 +85,18 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
         }
 
         Assert.That(Lost(target), Is.InRange(damage, damage * 1.5));
+        Assert.That(ending != "dead" || this.Mana() == 99, Is.True);
+    }
+
+    /// <summary>Nova can't begin in the safe zone.</summary>
+    [Test]
+    public async Task NovaInSafezoneAsync()
+    {
+        this.AddNova();
+        this.Learn(40);
+        this.World.FirstMap.Terrain.SafezoneMap[100, 100] = true;
+        await new TargetedSkillAction().PerformSkillAsync(this.Player, this.Player, 58).ConfigureAwait(false);
+        Assert.That((this.Views.TakeLog(), this.World.Clock.RunningDelays), Is.EqualTo((Array.Empty<string>(), 0)));
     }
 
     /// <summary>A strengthened soul barrier costs mana by the level of the strengthener, also for the mastery.</summary>
@@ -230,6 +242,20 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
         Assert.That(target.MagicEffectList.HasEffect(55), Is.EqualTo(isPoisoned));
     }
 
+    /// <summary>Without damage, the shape has no effect.</summary>
+    [Test]
+    public async Task TransformationWithoutDamageAsync()
+    {
+        var skill = new Model.Skill { Id = Guid.NewGuid(), Number = 1 };
+        GiveEffect(skill, 55, Stats.DefenseBase, 1);
+        this.World.Configuration.Monsters.Add(new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = 7, AttackSkill = skill });
+        this.Add(Stats.TransformationSkin, 7);
+        this.Add(Stats.AttackDamageIncrease, -this.Player.Attributes![Stats.AttackDamageIncrease]);
+        var target = await this.SpawnAsync(101, 100).ConfigureAwait(false);
+        await new HitAction().HitAsync(this.Player, target, 120, Direction.East).ConfigureAwait(false);
+        Assert.That((Lost(target), target.MagicEffectList.HasEffect(55)), Is.EqualTo((0f, false)));
+    }
+
     /// <summary>A player teleports within the range of its skill.</summary>
     /// <param name="x">The column of the place.</param>
     /// <param name="obstacle">What refuses it.</param>
@@ -261,7 +287,9 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
         await new WizardTeleportAction().TryTeleportWithSkillAsync(this.Player, new(x, 100)).ConfigureAwait(false);
         var isDone = obstacle is null;
         Assert.That((this.Player.Position.X, this.Mana(), this.Player.IsTeleporting), Is.EqualTo((isDone ? x : (byte)100, isDone ? 90f : 100f, false)));
-        Assert.That(this.Views.TakeLog().Contains($"teleported {x}/100"), Is.EqualTo(isDone));
+        var log = this.Views.TakeLog();
+        Assert.That(log.Contains($"teleported {x}/100"), Is.EqualTo(isDone));
+        Assert.That(log.Contains("me Instant 100/100"), Is.EqualTo(!isDone));
     }
 
     /// <summary>A party member can be teleported by another one.</summary>
