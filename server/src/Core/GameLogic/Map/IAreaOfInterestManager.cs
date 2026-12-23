@@ -40,6 +40,14 @@ public interface IAreaOfInterestManager
     /// <returns>The change; <c>null</c> if the object isn't there. Its position stays then.</returns>
     AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice);
 
+    /// <summary>Lets an object take a step of its walk.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="notice">Who is told about the walk.</param>
+    /// <param name="step">Changes the position of the object. It returns <c>false</c> if the object can't take the step anymore. It must
+    /// not use the map or a walker.</param>
+    /// <returns>The change; <c>null</c> without a step.</returns>
+    AreaChange? Step(ILocateable obj, MoveNotice notice, Func<bool> step);
+
     /// <summary>Shows something about an object to all others who see it now, in order with its coming and going.</summary>
     /// <param name="obj">The object.</param>
     /// <param name="show">Shows it to one of them.</param>

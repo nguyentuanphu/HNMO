@@ -81,45 +81,14 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
 
     /// <inheritdoc />
     public AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice)
-    {
-        var change = new Change();
-        lock (this._lock)
+        => this.Step(obj, moveType, notice, () =>
         {
-            if (!this._entries.TryGetValue(obj, out var entry))
-            {
-                return null;
-            }
-
             obj.Position = target ?? obj.Position;
-            var staying = this.ChangeBucket(entry, change);
-            if (entry.Observer is { } observer)
-            {
-                var (leaving, entering) = this.Watch(entry, observer, this.GetBucketsAround(obj.Position, observer));
-                if (leaving.Count > 0)
-                {
-                    change.Disappear(entry, leaving);
-                }
+            return true;
+        });
 
-                if (entering.Count > 0)
-                {
-                    change.Appear(entry, entering, false);
-                }
-
-                if (notice == MoveNotice.Everybody)
-                {
-                    staying.Add(entry);
-                }
-            }
-
-            if (notice != MoveNotice.Nobody)
-            {
-                var moved = new NumberedObject(obj);
-                staying.ForEach(watcher => change.Show(watcher, x => watcher == entry || moved.IsCurrent ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default));
-            }
-
-            return change.Finish(entry.Bucket);
-        }
-    }
+    /// <inheritdoc />
+    public AreaChange? Step(ILocateable obj, MoveNotice notice, Func<bool> step) => this.Step(obj, MoveType.Walk, notice, step);
 
     /// <inheritdoc />
     public IReadOnlyList<ILocateable> GetObjectsAround(Point center, int range)
@@ -145,6 +114,46 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             foreach (var watcher in this.GetWatchers(entry.Bucket).Where(x => x != entry))
             {
                 change.Show(watcher, x => numbered.IsCurrent && !watcher.NotShown.Contains(numbered.Id) ? show(x) : default);
+            }
+
+            return change.Finish(entry.Bucket);
+        }
+    }
+
+    private AreaChange? Step(ILocateable obj, MoveType moveType, MoveNotice notice, Func<bool> step)
+    {
+        var change = new Change();
+        lock (this._lock)
+        {
+            if (!this._entries.TryGetValue(obj, out var entry) || !step())
+            {
+                return null;
+            }
+
+            var staying = this.ChangeBucket(entry, change);
+            if (entry.Observer is { } observer)
+            {
+                var (leaving, entering) = this.Watch(entry, observer, this.GetBucketsAround(obj.Position, observer));
+                if (leaving.Count > 0)
+                {
+                    change.Disappear(entry, leaving);
+                }
+
+                if (entering.Count > 0)
+                {
+                    change.Appear(entry, entering, false);
+                }
+
+                if (notice == MoveNotice.Everybody)
+                {
+                    staying.Add(entry);
+                }
+            }
+
+            if (notice != MoveNotice.Nobody)
+            {
+                var moved = new NumberedObject(obj);
+                staying.ForEach(watcher => change.Show(watcher, x => watcher == entry || (moved.IsCurrent && !watcher.NotShown.Contains(moved.Id)) ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default));
             }
 
             return change.Finish(entry.Bucket);

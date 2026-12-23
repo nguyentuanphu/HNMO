@@ -194,6 +194,87 @@ internal class MagicEffectsListTests
         Assert.That(() => this._clock.RunningDelays, Is.Zero.After(3000, 5));
     }
 
+    /// <summary>A duration for which nobody can wait is refused, and nothing of the effect stays.</summary>
+    /// <param name="milliseconds">The duration.</param>
+    [TestCase(-1)]
+    [TestCase(-5)]
+    [TestCase(60L * 24 * 60 * 60 * 1000)]
+    public void ImpossibleDuration(long milliseconds)
+    {
+        using var list = new MagicEffectsList(this._npc, this._npc.Attributes, SystemClock.Instance, this._logger);
+        Assert.That(
+            async () => await list.AddEffectAsync(new MagicEffect(CreateDefinition(55), TimeSpan.FromMilliseconds(milliseconds), Create(55, -20).PowerUps)).ConfigureAwait(false),
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
+        Assert.That((this.Defense, list.ActiveEffects.Count, this._logger.Errors.Count), Is.EqualTo((100f, 0, 0)));
+    }
+
+    /// <summary>The dead take no effects. What outlasts the death ends at the return, unseen by those who never saw the monster.</summary>
+    [Test]
+    public async Task DeadTakesNoEffectsAsync()
+    {
+        var staying = Create(56, -5);
+        staying.Definition.StopByDeath = false;
+        await this._npc.MagicEffectList.AddEffectAsync(staying).ConfigureAwait(false);
+        await this._npc.TakeHitAsync(DeadlyHit, TestCombatant.Player()).ConfigureAwait(false);
+        await this._npc.MagicEffectList.AddEffectAsync(Create(55, -20)).ConfigureAwait(false);
+        Assert.That(this._npc.HasEffect(55), Is.False);
+        var visitor = new TestObserver { Position = new Point(10, 10) };
+        await this._map.AddAsync(visitor).ConfigureAwait(false);
+        await FlushAsync(visitor).ConfigureAwait(false);
+        visitor.TakeLog();
+        this._clock.Advance(5000);
+        Assert.That(() => this._npc.IsAlive, Is.True.After(3000, 5));
+        await Task.Delay(20).ConfigureAwait(false);
+        await FlushAsync(visitor).ConfigureAwait(false);
+        Assert.That(visitor.TakeLog(), Has.None.Contains("effect"));
+        await this._npc.MagicEffectList.AddEffectAsync(Create(55, -20)).ConfigureAwait(false);
+        Assert.That(this._npc.HasEffect(55), Is.True);
+    }
+
+    /// <summary>Nobody sees an effect on something which has already gone.</summary>
+    [Test]
+    public async Task EffectWhileLeavingAsync()
+    {
+        for (var round = 0; round < 1000; round++)
+        {
+            var id = this._npc.Id;
+            await Task.WhenAll(
+                Task.Run(() => this._npc.MagicEffectList.AddEffectAsync(Create(55, -1)).AsTask()),
+                Task.Run(() => this._map.RemoveAsync(this._npc).AsTask())).ConfigureAwait(false);
+            var log = await this.TakeLogAsync().ConfigureAwait(false);
+            Assert.That(log[^1], Does.StartWith("out"), string.Join(" | ", log) + $" ({id})");
+            await this._npc.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
+            await this._npc.SpawnAsync().ConfigureAwait(false);
+            await this.TakeLogAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Whoever has an effect sees it, also a secret one.</summary>
+    /// <param name="isSecret">Whether others don't get to know it.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task OwnerSeesItsEffectsAsync(bool isSecret)
+    {
+        var owner = new ObservingNpc(this._npc.SpawnArea, this._npc.Definition, this._map, this._clock);
+        await owner.SpawnAsync().ConfigureAwait(false);
+        await this.TakeLogAsync().ConfigureAwait(false);
+        var effect = Create(55, -1);
+        effect.Definition.InformObservers = !isSecret;
+        await owner.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
+        await FlushAsync(owner.Views).ConfigureAwait(false);
+        Assert.That(() => owner.Views.TakeLog(), Is.EqualTo(new[] { $"effect 55 on {owner.Id}" }).After(1000, 100));
+        Assert.That(await this.TakeLogAsync().ConfigureAwait(false), Has.Length.EqualTo(isSecret ? 0 : 1));
+        owner.Dispose();
+    }
+
+    /// <summary>The number 255 is possible.</summary>
+    [Test]
+    public async Task HighestNumberAsync()
+    {
+        await this._npc.MagicEffectList.AddEffectAsync(Create(255, -20)).ConfigureAwait(false);
+        Assert.That(this._npc.HasEffect(255), Is.True);
+    }
+
     /// <summary>Whatever happens at the same time, in the end each value is as it was, and observers know the truth.</summary>
     [Test]
     public async Task ManyChangesAtTheSameTimeAsync()
@@ -229,6 +310,8 @@ internal class MagicEffectsListTests
 
     private static TestEffect Create(short number, float defense) => new(CreateDefinition(number), defense);
 
+    private static async Task FlushAsync(TestObserver observer) => await observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
+
     private async Task<string[]> TakeLogAsync()
     {
         await this._observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
@@ -249,4 +332,12 @@ internal class MagicEffectsListTests
 
     private sealed class TestNpc(DataModel.Configuration.MonsterSpawnArea area, DataModel.Configuration.MonsterDefinition definition, GameMap map, IClock clock)
         : AttackableNpcBase(area, definition, map, clock);
+
+    private sealed class ObservingNpc(DataModel.Configuration.MonsterSpawnArea area, DataModel.Configuration.MonsterDefinition definition, GameMap map, IClock clock)
+        : AttackableNpcBase(area, definition, map, clock), IWorldObserver
+    {
+        public TestObserver Views { get; } = new();
+
+        public HNMO.Core.PlugIns.ICustomPlugInContainer<HNMO.Core.PlugIns.IViewPlugIn> ViewPlugIns => this.Views;
+    }
 }

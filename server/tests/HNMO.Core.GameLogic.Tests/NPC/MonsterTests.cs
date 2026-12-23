@@ -465,6 +465,219 @@ internal class MonsterTests
         Assert.That((honest.Hits.Count, outlaw.Hits.Count, monster.Hits.Count, summoned.Hits.Count), Is.EqualTo((0, 1, 1, 0)));
     }
 
+    /// <summary>A summoned monster leaves its owner and other players alone, but fights back against others.</summary>
+    [Test]
+    public async Task SummonedMonsterAsync()
+    {
+        var map = this.CreateMap();
+        var owner = await AddAsync(map, new TestTarget(11, 10)).ConfigureAwait(false);
+        var other = await AddAsync(map, new TestTarget(10, 11)).ConfigureAwait(false);
+        var summoned = new Monster(CreateArea(), CreateDefinition(), map, RealmKind.SeasonSix, null, this._clock, new RecordingRandomSource(1)) { SummonedBy = owner };
+        this._disposables.Add(summoned);
+        await summoned.SpawnAsync().ConfigureAwait(false);
+        await summoned.TakeHitAsync(new(new HitInfo(1, 0, DamageAttributes.Undefined)), owner).ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That((summoned.Kind, summoned.Owner, owner.Hits.Count, other.Hits.Count), Is.EqualTo((CombatantKind.SummonedMonster, owner, 0, 0)));
+        await summoned.TakeHitAsync(new(new HitInfo(1, 0, DamageAttributes.Undefined)), other).ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That((owner.Hits.Count, other.Hits.Count), Is.EqualTo((0, 1)));
+    }
+
+    /// <summary>It fights back against a summoned monster itself, but against the owner of a pet.</summary>
+    /// <param name="kind">What hits the monster.</param>
+    /// <param name="isOwner">Whether the owner becomes the target.</param>
+    [TestCase(CombatantKind.SummonedMonster, false)]
+    [TestCase(CombatantKind.Pet, true)]
+    public async Task FightsBackAsync(CombatantKind kind, bool isOwner)
+    {
+        var map = this.CreateMap();
+        var owner = await AddAsync(map, new TestTarget(11, 10)).ConfigureAwait(false);
+        var attacker = await AddAsync(map, new TestTarget(10, 11, kind) { Owner = owner }).ConfigureAwait(false);
+        var intelligence = default(BasicMonsterIntelligence);
+        var monster = this.Create(map, x => intelligence = new(x));
+        await monster.SpawnAsync().ConfigureAwait(false);
+        await monster.TakeHitAsync(new(new HitInfo(1000, 0, DamageAttributes.Undefined)), attacker).ConfigureAwait(false);
+        Assert.That((intelligence!.Target, monster.LastDeath!.Killer), Is.EqualTo(((IAttackable)(isOwner ? owner : attacker), (ICombatant)owner)));
+    }
+
+    /// <summary>Guards walk through a safezone, and whoever stands in one gets out of it. Other monsters don't walk into it.</summary>
+    /// <param name="isGuard">Whether it's a guard.</param>
+    /// <param name="depth">How many tiles of the safezone are left and right of the monster; -1 if there is only one in its way.</param>
+    /// <param name="expected">Where it is after a step.</param>
+    [TestCase(true, 2, 11)]
+    [TestCase(false, 2, 11)]
+    [TestCase(true, -1, 11)]
+    [TestCase(false, -1, 10)]
+    public async Task SafezoneAsync(bool isGuard, int depth, int expected)
+    {
+        for (var x = 0; x < 256; x++)
+        {
+            this.SetTile(x, 9, 4);
+            this.SetTile(x, 11, 4);
+        }
+
+        for (var x = 10 - depth; x <= 10 + depth; x++)
+        {
+            this.SetTile(x, 10, 1);
+        }
+
+        if (depth < 0)
+        {
+            this.SetTile(11, 10, 1);
+        }
+
+        var map = this.CreateMap();
+        await AddAsync(map, new TestTarget(14, 10) { IsOutlaw = true }).ConfigureAwait(false);
+        var monster = this.Create(map, isGuard ? x => new GuardIntelligence(x) : null);
+        await monster.SpawnAsync().ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That(monster.Position, Is.EqualTo(new Point((byte)expected, 10)));
+    }
+
+    /// <summary>A monster which appeared in a safezone also wanders there.</summary>
+    [Test]
+    public async Task WandersInSafezoneAsync()
+    {
+        for (var i = 0; i < 256 * 256; i++)
+        {
+            this._terrain[HeaderLength + i] = 1;
+        }
+
+        var monster = await this.SpawnAsync(this.CreateMap(), x => x.MoveRange = 3).ConfigureAwait(false);
+        var places = new HashSet<Point>();
+        for (var i = 0; i < 20; i++)
+        {
+            await this.PassAsync(600, 5).ConfigureAwait(false);
+            places.Add(monster.Position);
+        }
+
+        Assert.That(places, Has.Count.GreaterThan(2));
+    }
+
+    /// <summary>Others are told once about a walk, not about each step.</summary>
+    [Test]
+    public async Task WalkIsShownOnceAsync()
+    {
+        var map = this.CreateMap();
+        var observer = await AddAsync(map, new TestTarget(14, 14)).ConfigureAwait(false);
+        var monster = await this.SpawnAsync(map, x => x.ViewRange = 0).ConfigureAwait(false);
+        await monster.WalkToAsync(new Point(12, 10), new[] { Step(10, 11), Step(11, 12) }).ConfigureAwait(false);
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(monster.Position, Is.EqualTo(new Point(12, 10)));
+        Assert.That(observer.Log, Is.EqualTo(new[] { "Walk 11/10" }));
+    }
+
+    /// <summary>Impossible configured times don't end the acting.</summary>
+    /// <param name="milliseconds">The time.</param>
+    [TestCase(-1)]
+    [TestCase(-5)]
+    [TestCase(60L * 24 * 60 * 60 * 1000)]
+    public async Task ImpossibleTimesAsync(long milliseconds)
+    {
+        var acts = 0;
+        var time = TimeSpan.FromMilliseconds(milliseconds);
+        var monster = this.Create(this.CreateMap(), _ => new SlowIntelligence(() => acts++, time), x => x.MoveDelay = time);
+        await monster.SpawnAsync().ConfigureAwait(false);
+        for (var i = 0; i < 3; i++)
+        {
+            await this.PassAsync(milliseconds < 0 ? 100 : (int)TimeSpan.FromDays(1).TotalMilliseconds).ConfigureAwait(false);
+        }
+
+        Assert.That((acts, this._clock.Delays.All(x => x is >= 100 and <= 24 * 60 * 60 * 1000)), Is.EqualTo((3, true)));
+    }
+
+    /// <summary>A target which takes long doesn't stop a trap or a monster, and an error of a target is logged.</summary>
+    [Test]
+    public async Task SlowTargetAsync()
+    {
+        var map = this.CreateMap();
+        var end = new TaskCompletionSource();
+        var slow = await AddAsync(map, new TestTarget(11, 10) { OnHit = () => new(end.Task) }).ConfigureAwait(false);
+        var failing = await AddAsync(map, new TestTarget(10, 11) { OnHit = () => throw new NotSupportedException() }).ConfigureAwait(false);
+        var trap = new Trap(CreateArea(), CreateDefinition(x => x.AttackRange = 2), map, RealmKind.SeasonSix, clock: this._clock, randomizer: new RecordingRandomSource(1));
+        this._disposables.Add(trap);
+        await trap.SpawnAsync().ConfigureAwait(false);
+        for (var i = 0; i < 3; i++)
+        {
+            await this.PassAsync(1600).ConfigureAwait(false);
+        }
+
+        end.SetResult();
+        Assert.That((slow.Hits.Count, failing.Hits.Count, this._logger.Errors.Count(x => x is NotSupportedException)), Is.EqualTo((3, 3, 3)));
+        this._logger.Errors.Clear();
+    }
+
+    /// <summary>Nobody sees a dead monster walk, and it lies where it died.</summary>
+    [Test]
+    public async Task WalkAndDeathAsync()
+    {
+        for (var round = 0; round < 3000; round++)
+        {
+            var map = this.CreateMap();
+            var observer = new TestObserver { Position = new Point(10, 10) };
+            await map.AddAsync(observer).ConfigureAwait(false);
+            using var monster = new Monster(CreateArea(), CreateDefinition(x => x.ViewRange = 0), map, RealmKind.SeasonSix, null, this._clock, new RecordingRandomSource(1));
+            await monster.SpawnAsync().ConfigureAwait(false);
+            await RaceAsync(
+                round,
+                () => monster.WalkToAsync(new Point(11, 10), new[] { Step(10, 11) }),
+                () => monster.TakeHitAsync(new(new HitInfo(1000, 0, DamageAttributes.Undefined)), TestCombatant.Player())).ConfigureAwait(false);
+            await observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
+            Assert.That(observer.TakeLog()[^1], Does.StartWith("killed"));
+            Assert.That(monster.LastDeath!.Position, Is.EqualTo(monster.Position));
+        }
+    }
+
+    /// <summary>Whoever is pushed while beginning to walk is where it was pushed, and everybody knows it.</summary>
+    [Test]
+    public async Task WalkAndPushAsync()
+    {
+        for (var round = 0; round < 3000; round++)
+        {
+            var map = this.CreateMap();
+            var observer = new TestObserver { Position = new Point(10, 10) };
+            await map.AddAsync(observer).ConfigureAwait(false);
+            using var monster = new Monster(CreateArea(), CreateDefinition(x => x.ViewRange = 0), map, RealmKind.SeasonSix, null, this._clock, new RecordingRandomSource(1));
+            await monster.SpawnAsync().ConfigureAwait(false);
+            await RaceAsync(
+                round,
+                () => monster.WalkToAsync(new Point(11, 10), new[] { Step(10, 11) }),
+                () => monster.MoveAsync(new Point(10, 14))).ConfigureAwait(false);
+            await observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
+            Assert.That(monster.Position, Is.EqualTo(new Point(10, 14)));
+            Assert.That(observer.TakeLog()[^1], Does.Contain("Instant"));
+        }
+    }
+
+    /// <summary>A second appearance is refused and doesn't change when the monster acts.</summary>
+    [Test]
+    public async Task SecondSpawnAsync()
+    {
+        var map = this.CreateMap();
+        var monster = await this.SpawnAsync(map, x => x.ViewRange = 0).ConfigureAwait(false);
+        var trap = new Trap(CreateArea(), CreateDefinition(), map, RealmKind.SeasonSix, clock: this._clock);
+        this._disposables.Add(trap);
+        await trap.SpawnAsync().ConfigureAwait(false);
+        Assert.That(async () => await monster.SpawnAsync().ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(async () => await trap.SpawnAsync().ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(this._clock.Delays, Has.Count.EqualTo(2));
+    }
+
+    /// <summary>A monster comes back even if forgetting its last life fails.</summary>
+    [Test]
+    public async Task ErrorAtItsReturnAsync()
+    {
+        var map = this.CreateMap();
+        var monster = this.Create(map, _ => new ForgetfulIntelligence());
+        await monster.SpawnAsync().ConfigureAwait(false);
+        await monster.TakeHitAsync(new(new HitInfo(1000, 0, DamageAttributes.Undefined)), TestCombatant.Player()).ConfigureAwait(false);
+        await this.PassAsync(5000).ConfigureAwait(false);
+        Assert.That(() => monster.IsAlive, Is.True.After(3000, 5));
+        Assert.That(map.GetAttackablesInRange(new Point(10, 10), 1), Is.EqualTo(new[] { monster }));
+        Assert.That(this._logger.Errors.OfType<NotSupportedException>(), Is.Not.Empty);
+        this._logger.Errors.Clear();
+    }
+
     /// <summary>A trap hits all players in its range who aren't in a safezone, again and again.</summary>
     [Test]
     public async Task TrapAsync()
@@ -492,6 +705,23 @@ internal class MonsterTests
     }
 
     private static WalkingStep Step(byte from, byte to) => new(new Point(from, 10), new Point(to, 10), new Point(from, 10).GetDirectionTo(new Point(to, 10)));
+
+    /// <summary>Does two things as much at the same time as possible.</summary>
+    private static async Task RaceAsync(int round, Func<ValueTask> first, Func<ValueTask> second)
+    {
+        using var barrier = new System.Threading.Barrier(2);
+        var pause = round % 40 * 15;
+        await Task.WhenAll(
+            Task.Run(() => RunAsync(first, round % 80 < 40 ? pause : 0)),
+            Task.Run(() => RunAsync(second, round % 80 < 40 ? 0 : pause))).ConfigureAwait(false);
+
+        async Task RunAsync(Func<ValueTask> action, int spins)
+        {
+            barrier.SignalAndWait();
+            System.Threading.Thread.SpinWait(spins);
+            await action().ConfigureAwait(false);
+        }
+    }
 
     private static async Task<TestTarget> AddAsync(GameMap map, TestTarget target)
     {
@@ -577,5 +807,16 @@ internal class MonsterTests
         public void Forget()
         {
         }
+    }
+
+    private sealed class ForgetfulIntelligence : INpcIntelligence
+    {
+        public ValueTask<TimeSpan> ActAsync() => new(TimeSpan.FromSeconds(1));
+
+        public void RegisterHit(ICombatant attacker)
+        {
+        }
+
+        public void Forget() => throw new NotSupportedException();
     }
 }

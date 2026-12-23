@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.NPC;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// The attack of a monster or a trap.
@@ -24,7 +25,7 @@ internal static class NpcAttack
     /// <returns><c>true</c> if it's in range.</returns>
     public static bool IsInRange(Point from, Point to, int range) => (int)from.EuclideanDistanceTo(to) <= range;
 
-    /// <summary>Shows the attack and hits the target.</summary>
+    /// <summary>Shows the attack and hits the target. It doesn't wait until the target is done with the hit; an error of it is logged.</summary>
     /// <typeparam name="TAttacker">The type of the attacker.</typeparam>
     /// <param name="attacker">The attacker.</param>
     /// <param name="target">The target.</param>
@@ -41,6 +42,19 @@ internal static class NpcAttack
         await attacker.CurrentMap.NotifyAsync(
             attacker,
             x => x.ShowAsync<IShowAnimationPlugIn>(view => view.ShowMonsterAttackAnimationAsync(attacker, target, direction))).ConfigureAwait(false);
-        await target.TakeHitAsync(hit, attacker).ConfigureAwait(false);
+        _ = HitAsync(attacker, target, hit);
+    }
+
+    private static async Task HitAsync<TAttacker>(TAttacker attacker, IAttackable target, HitResult hit)
+        where TAttacker : NonPlayerCharacter, IAttacker
+    {
+        try
+        {
+            await target.TakeHitAsync(hit, attacker).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            attacker.CurrentMap.Logger.LogError(exception, "The hit of monster {Number} failed.", attacker.Definition.Number);
+        }
     }
 }

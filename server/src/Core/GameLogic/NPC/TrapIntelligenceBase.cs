@@ -7,6 +7,9 @@ namespace HNMO.GameLogic.NPC;
 /// <summary>
 /// The behaviour of a trap: after each attack delay it hits all its targets.
 /// </summary>
+/// <remarks>
+/// Unconfirmed: it also hits the invisible. Not here yet: traps which only hit those in their lane.
+/// </remarks>
 /// <param name="trap">The trap.</param>
 public abstract class TrapIntelligenceBase(Trap trap) : INpcIntelligence
 {

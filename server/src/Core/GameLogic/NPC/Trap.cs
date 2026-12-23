@@ -63,6 +63,11 @@ public class Trap : NonPlayerCharacter, IAttacker, IDisposable
     /// <returns>The task.</returns>
     public async ValueTask SpawnAsync()
     {
+        if (MapPresence.Of(this).Map is not null)
+        {
+            throw new InvalidOperationException("The trap is already on the map.");
+        }
+
         try
         {
             await this.CurrentMap.AddAsync(this).ConfigureAwait(false);
