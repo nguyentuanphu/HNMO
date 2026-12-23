@@ -77,8 +77,13 @@ internal sealed class FormulaTests
     [Test]
     public void TooDeep()
     {
-        var formula = new string('(', 100000) + "1" + new string(')', 100000);
-        Assert.That(() => new ItemPriceFormulas().Evaluate(formula, default), Throws.InvalidOperationException);
+        string formula;
+        foreach (var depth in new[] { 100, 100000 })
+        {
+            formula = new string('(', depth) + "1" + new string(')', depth);
+            Assert.That(() => new ItemPriceFormulas().Evaluate(formula, default), Throws.InvalidOperationException);
+        }
+
         formula = new string('(', 50) + "1" + new string(')', 50);
         Assert.That(new ItemPriceFormulas().Evaluate(formula, default), Is.EqualTo(1));
     }
