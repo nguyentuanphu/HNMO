@@ -15,7 +15,7 @@ internal class MiniGameEntryTests
         IsAvailable = true,
         FulfillsMapRequirements = true,
         HasTicket = true,
-        HasFreePlace = true,
+        IsOpen = true,
         Level = 200,
         MinimumLevel = 200,
         MaximumLevel = 200,
@@ -42,7 +42,8 @@ internal class MiniGameEntryTests
             (entry => entry with { HasTicket = false }, EnterResult.Failed),
             (entry => entry with { Money = 499 }, EnterResult.NotEnoughMoney),
             (entry => entry with { IsRefusedAsOutlaw = true }, EnterResult.PlayerKillerCantEnter),
-            (entry => entry with { HasFreePlace = false }, EnterResult.Full),
+            (entry => entry with { IsInGuildWar = true }, EnterResult.Failed),
+            (entry => entry with { IsOpen = false }, EnterResult.NotOpen),
         ];
 
         var broken = Allowed;
