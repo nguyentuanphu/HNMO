@@ -38,6 +38,7 @@ async function routeWebsite(page: Page, snapshot: unknown): Promise<void> {
   await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'HNMO', links: {} } }));
   await page.route('**/website/settings', (route) => route.fulfill({ json: { googleClientId: '' } }));
   await page.route('**/website/data', (route) => route.fulfill({ json: snapshot }));
+  await page.route('**/data/seasons.json', (route) => route.fulfill({ status: 503 }));
   await page.route('**/website/details', (route) => route.fulfill({ status: 503 }));
   await page.route('**/website/news', (route) => route.fulfill({ json: { v: 1, enabled: false, posts: [] } }));
 }
@@ -69,6 +70,73 @@ test('the website shows each world with its season and lets players pick S6.3 or
   await expect(worlds.locator('.season-picker')).toContainText('Phiên bản');
   await expect(worlds.locator('.season-picker button[data-season="all"]')).toHaveText('Tất cả');
   await expect(worlds.locator('.world-card')).toContainText('Khởi Nguyên');
+});
+
+test('the website shows every season which is on, Arena too, and numbers the servers like the game', async ({ page }) => {
+  const names = { s6: 'S6.3', s9: 'S9', arena: 'Arena', classic: 'Classic' } as const;
+  const own = (season: keyof typeof names, experienceRate: number) => ({
+    updatedAt: new Date().toISOString(),
+    worlds: [{ ...world('main', 'Origin', 'Khởi Nguyên', 0), season, seasonBadge: names[season], servers: [0, 1].map((id) => ({ id, players: 1, capacity: 100, isRunning: true })) }],
+    servers: [0, 1].map((id) => ({ ...server(id, `Server ${id}`), season, experienceRate: experienceRate + id })),
+  });
+  const asked: string[] = [];
+  await routeWebsite(page, own('s6', 10));
+  await page.route('**/data/seasons.json', (route) => route.fulfill({ json: { connect: { s6: 1, s9: 2, arena: 3, classic: 4 } } }));
+  for (const [season, rate] of [['s9', 20], ['arena', 30], ['classic', 40]] as const)
+    await page.route(`**/website/data/${season}`, (route) => { asked.push(season); return route.fulfill({ json: own(season, rate) }); });
+  await page.goto('/home.html');
+  await page.locator('#en').click();
+
+  const worlds = page.locator('#worlds-group');
+  await expect(worlds.locator('.season-picker button')).toHaveText(['All', 'S6.3', 'S9', 'Arena', 'Classic']);
+  await expect(worlds.locator('.season-badge.season-arena')).toHaveText('Arena');
+  await expect(worlds.locator('.world-servers button')).toHaveText(Array(4).fill(['Server 1 (1/100)', 'Server 2 (1/100)']).flat());
+
+  // The second server of Arena: its own numbers, not those of another season's server with the same id.
+  await worlds.locator('.world-card').nth(2).locator('.world-servers button').nth(1).click();
+  await expect(page.locator('#stats .stat').nth(1)).toContainText('31×');
+  await expect(worlds.locator('[aria-current="true"]')).toHaveCount(1);
+  await expect(page.locator('#server-guide-season')).toHaveText('Arena');
+  await expect(page.locator('#server option:checked')).toHaveText('Origin · Arena · Server 2');
+  await page.locator('#server').selectOption({ label: 'Origin · S9 · Server 1' });
+  await expect(page.locator('#stats .stat').nth(1)).toContainText('20×');
+  await expect(page.locator('#server-guide-season')).toHaveText('S9');
+
+  await page.locator('#vi').click();
+  await expect(worlds.locator('.world-servers button').first()).toHaveText('Máy chủ 1 (1/100)');
+  expect(asked.sort()).toEqual(['arena', 'classic', 's9']);
+});
+
+test('a Season 9 world inside the Season 6.3 server does not hide the real Season 9', async ({ page }) => {
+  await routeWebsite(page, { ...TWO_SEASONS, servers: [{ ...server(0, 'Classic'), season: 's6' }, { ...server(5, 'New lands'), season: 's9' }] });
+  await page.route('**/data/seasons.json', (route) => route.fulfill({ json: { connect: { s6: 1, s9: 2 } } }));
+  await page.route('**/website/data/s9', (route) => route.fulfill({ json: {
+    updatedAt: new Date().toISOString(), worlds: [world('main', 'Elveland', 'Elveland', 0, 's9')], servers: [{ ...server(0, 'Server 0'), season: 's9' }],
+  } }));
+  await page.goto('/home.html');
+  await page.locator('#en').click();
+  await expect(page.locator('#worlds-group .world-card')).toHaveCount(3);
+  await expect(page.locator('#worlds-group')).toContainText('Elveland');
+});
+
+test('choosing a season on the website also chooses one of its servers', async ({ page }) => {
+  await routeWebsite(page, {
+    updatedAt: new Date().toISOString(),
+    worlds: [
+      { ...world('main', 'Origin', 'Khởi Nguyên', 0, 's6'), servers: [0, 1, 2].map((id) => ({ id, players: 1, capacity: 100, isRunning: true })) },
+      world('nine', 'Acheron', 'Acheron Mới', 0, 's9'),
+    ],
+    servers: [...[0, 1, 2].map((id) => ({ ...server(id, `Server ${id}`), season: 's6', experienceRate: 10 + id })), { ...server(0, 'Server 0'), season: 's9', experienceRate: 90 }],
+  });
+  await page.goto('/home.html');
+  await page.locator('#en').click();
+  const worlds = page.locator('#worlds-group');
+  await worlds.locator('.world-servers button').nth(2).click();
+  await expect(page.locator('#stats .stat').nth(1)).toContainText('12×');
+  await worlds.locator('.season-picker button[data-season="s9"]').click();
+  await expect(page.locator('#stats .stat').nth(1)).toContainText('90×');
+  await expect(page.locator('#server option:checked')).toHaveText('Acheron · S9 · Server 1');
+  await expect(worlds.locator('[aria-current="true"]')).toHaveCount(1);
 });
 
 test('a server without seasons shows every world as S6.3 and no season choice', async ({ page }) => {
