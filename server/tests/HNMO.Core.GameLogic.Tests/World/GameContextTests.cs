@@ -314,8 +314,16 @@ internal class GameContextTests : GameContextTestBase
         await this.PassAsync(1000).ConfigureAwait(false);
         await this.PassAsync(1000).ConfigureAwait(false);
         Assert.That(() => player.Attributes![Stats.ShieldRecoveryHiatus], Is.GreaterThan(0).After(2000, 5));
-        await this.PassAsync(1000, 60).ConfigureAwait(false);
-        Assert.That(() => this.Game.SelfDefense.RemoveExpired(), Is.Empty.After(200));
+        var views = new[] { (PlayerViews)player.ViewPlugIns, (PlayerViews)other.ViewPlugIns };
+        views[0].TakeLog();
+        views[1].TakeLog();
+        await this.PassAsync(61_000, 61).ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That(views.Select(x => x.TakeLog().Count(line => line.StartsWith("BlueNormal", StringComparison.Ordinal))), Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(this.Game.SelfDefense.RemoveExpired(), Is.Empty);
+        Assert.That((this.Game.PartyManager.CreateParty(player, other) is not null, player.Attributes![Stats.NearbyPartyMemberCount]), Is.EqualTo((true, 0f)));
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(() => player.Attributes![Stats.NearbyPartyMemberCount], Is.EqualTo(1).After(2000, 5));
     }
 
     /// <summary>The periodic tasks are called every second, an error stops nothing, and nothing comes after the end.</summary>

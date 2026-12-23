@@ -247,6 +247,20 @@ internal class SkillEffectsTests
         Assert.That(() => target.CurrentHealth, Is.EqualTo(970).After(2000, 5));
     }
 
+    /// <summary>The poison of a trap follows the clock of the trap.</summary>
+    [Test]
+    public async Task PoisonOfTrapAsync()
+    {
+        var target = await this.SpawnAsync().ConfigureAwait(false);
+        var definition = MonsterAttributeTests.CreateDefinition((Stats.PoisonDamageMultiplier, 0.03f));
+        definition.AttackSkill = Skill(Effect(55, 10, ModelBuilder.PowerUp(Stats.IsPoisoned, 1)));
+        using var trap = new Trap(new Model.MonsterSpawnArea { X1 = 101, X2 = 101, Y1 = 100, Y2 = 100 }, definition, this._world.FirstMap, RealmKind.SeasonSix, clock: this._world.Clock);
+        await trap.AttackAsync(target).ConfigureAwait(false);
+        Assert.That(() => target.HasEffect(55), Is.True.After(2000, 5));
+        this._world.Clock.Advance(3000);
+        Assert.That(() => target.CurrentHealth, Is.EqualTo(970).After(2000, 5));
+    }
+
     /// <summary>A bleeding target loses a part of the damage every second. A miss doesn't let it bleed.</summary>
     /// <param name="number">The number of the effect.</param>
     /// <param name="damage">The damage of the hit.</param>

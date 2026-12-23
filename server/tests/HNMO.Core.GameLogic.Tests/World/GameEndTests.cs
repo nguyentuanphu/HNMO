@@ -196,6 +196,49 @@ internal class GameEndTests : GameContextTestBase
         Assert.That(seen, Is.Null, "The heartbeat of the monster carries the flow of whoever made the map.");
     }
 
+    /// <summary>The same for whoever starts the periodic works, and for a drop.</summary>
+    [Test]
+    public async Task LongWorkDoesNotBelongToWhoeverStartsItAsync()
+    {
+        var seen = new List<string?>();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(new TaskPlugIn
+        {
+            Work = _ =>
+            {
+                seen.Add(Flow.Value);
+                return default;
+            },
+        });
+        var map = await this.Game.GetMapAsync(Map(5)).ConfigureAwait(false);
+        var drop = new DroppedMoney(10, new(100, 100), map!, TimeSpan.FromMilliseconds(500), null, this.World.Clock);
+        drop.Expired += () =>
+        {
+            seen.Add(Flow.Value);
+            return default;
+        };
+        Flow.Value = "caller";
+        this.Game.ResumePeriodicTasks();
+        await map!.AddAsync(drop).ConfigureAwait(false);
+        Flow.Value = null;
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(() => seen, Is.EqualTo(new string?[] { null, null }).After(2000, 5));
+    }
+
+    /// <summary>A player whose shield can't be updated doesn't keep the others from it.</summary>
+    [Test]
+    public async Task OneShieldFailsAsync()
+    {
+        this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(60, Tests.Bridge.ModelBuilder.Stored(Stats.MaximumShield)) { Id = Guid.NewGuid() });
+        var first = await this.EnterAsync().ConfigureAwait(false);
+        var second = await this.EnterAsync().ConfigureAwait(false);
+        first.Attributes!.GetOrCreateAttribute(Stats.ShieldRecoveryHiatus).ValueChanged += (_, _) => throw new InvalidOperationException("Test");
+        this.Game.ResumePeriodicTasks();
+        await this.PassAsync(1000).ConfigureAwait(false);
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(() => second.Attributes![Stats.ShieldRecoveryHiatus], Is.GreaterThan(0).After(2000, 5));
+        Assert.That(this.World.Logger.Errors, Is.Not.Empty);
+    }
+
     /// <summary>The same if the map gets ready after the end.</summary>
     [Test]
     public async Task OneMonsterOfALateMapCannotEndAsync()

@@ -493,7 +493,14 @@ public class GameContext : IGameContext, IAsyncDisposable
     {
         foreach (var player in this.Players)
         {
-            player.UpdateShieldRecovery();
+            try
+            {
+                player.UpdateShieldRecovery();
+            }
+            catch (Exception exception)
+            {
+                this._logger.LogError(exception, "The shield of a player couldn't be updated.");
+            }
         }
 
         foreach (var notice in this.SelfDefense.RemoveExpired())
