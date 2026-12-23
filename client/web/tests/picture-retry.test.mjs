@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { completeLater, retryQuickFailures } from '../public/js/ui/pictureRetry.js';
 import { syncImages } from '../public/js/ui/fieldEventDocs.js';
 import { pictureOf } from '../public/js/ui/miniMap.js';
@@ -265,4 +266,12 @@ test('the wait between two attempts stays within its limit', async () => {
   let left = 7;
   await completeLater(async () => ({ complete: --left === 0 }), () => true, () => undefined, c);
   assert.equal(Math.max(...c.waited), 60_000);
+});
+
+test('a frame picture that is missing is left out of the frame, not asked for as "null"', async () => {
+  const { cssUrl } = await import('../public/js/ui/rcssUnits.js');
+  assert.equal(cssUrl('blob:a'), 'url("blob:a")');
+  assert.equal(cssUrl(null), 'none');
+  const frames = readFileSync(new URL('../src/ui/rml.ts', import.meta.url), 'utf8').match(/async function ninepatchCss[\s\S]*?async function replaceAsync/)[0];
+  assert.doesNotMatch(frames, /url\("\$\{/);
 });

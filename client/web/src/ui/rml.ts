@@ -8,7 +8,7 @@ import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
-import { remToDocumentRem } from './rcssUnits.js';
+import { cssUrl, remToDocumentRem } from './rcssUnits.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
 const ROOT = '/data/Interface/RmlUi';
@@ -452,11 +452,11 @@ async function ninepatchCss(args: string, sprites: Sprites, limit?: RetryLimit):
   const inner = sprites.get(innerName);
   if (!outer) return '';
   const url = await spriteUrl(outer.src, outer.rect, limit);
-  if (!inner) return `background: url("${url}") 0 0 / 100% 100% no-repeat;`;
+  if (!inner) return `background: ${cssUrl(url)} 0 0 / 100% 100% no-repeat;`;
   const [ox, oy, ow, oh] = outer.rect;
   const [ix, iy, iw, ih] = inner.rect;
   const top = iy - oy, left = ix - ox, right = ox + ow - (ix + iw), bottom = oy + oh - (iy + ih);
-  return `border-style: solid; border-color: transparent; border-image: url("${url}") ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${top}px ${right}px ${bottom}px ${left}px;`;
+  return `border-style: solid; border-color: transparent; border-image: ${cssUrl(url)} ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${top}px ${right}px ${bottom}px ${left}px;`;
 }
 
 // tiled-box / tiled-horizontal(left, centre, right): drawn as stacked backgrounds.
@@ -465,18 +465,18 @@ async function tiledCss(kind: string, args: string, sprites: Sprites, limit?: Re
   const urls = await Promise.all(names.map((n) => { const sprite = sprites.get(n); return sprite ? spriteUrl(sprite.src, sprite.rect, limit) : null; }));
   const sizes = names.map((n) => sprites.get(n)?.rect ?? [0, 0, 0, 0]);
   if (kind === 'tiled-horizontal' && urls.length >= 3) {
-    return `background: url("${urls[0]}") left top / ${sizes[0][2]}px 100% no-repeat, url("${urls[2]}") right top / ${sizes[2][2]}px 100% no-repeat, url("${urls[1]}") left top / auto 100% repeat-x;`;
+    return `background: ${cssUrl(urls[0])} left top / ${sizes[0][2]}px 100% no-repeat, ${cssUrl(urls[2])} right top / ${sizes[2][2]}px 100% no-repeat, ${cssUrl(urls[1])} left top / auto 100% repeat-x;`;
   }
   if (kind === 'tiled-box' && urls.length >= 9) {
     const [tl, t, tr, l, c, r, bl, b, br] = urls;
     const [, , tlw, tlh] = sizes[0];
     const [, , brw, brh] = sizes[8];
-    return `background: url("${tl}") left top no-repeat, url("${tr}") right top no-repeat, url("${bl}") left bottom no-repeat, url("${br}") right bottom no-repeat,`
-      + ` url("${t}") ${tlw}px top / calc(100% - ${tlw + brw}px) ${tlh}px no-repeat, url("${b}") ${tlw}px bottom / calc(100% - ${tlw + brw}px) ${brh}px no-repeat,`
-      + ` url("${l}") left ${tlh}px / ${tlw}px calc(100% - ${tlh + brh}px) no-repeat, url("${r}") right ${tlh}px / ${brw}px calc(100% - ${tlh + brh}px) no-repeat,`
-      + ` url("${c}") ${tlw}px ${tlh}px / calc(100% - ${tlw + brw}px) calc(100% - ${tlh + brh}px) no-repeat;`;
+    return `background: ${cssUrl(tl)} left top no-repeat, ${cssUrl(tr)} right top no-repeat, ${cssUrl(bl)} left bottom no-repeat, ${cssUrl(br)} right bottom no-repeat,`
+      + ` ${cssUrl(t)} ${tlw}px top / calc(100% - ${tlw + brw}px) ${tlh}px no-repeat, ${cssUrl(b)} ${tlw}px bottom / calc(100% - ${tlw + brw}px) ${brh}px no-repeat,`
+      + ` ${cssUrl(l)} left ${tlh}px / ${tlw}px calc(100% - ${tlh + brh}px) no-repeat, ${cssUrl(r)} right ${tlh}px / ${brw}px calc(100% - ${tlh + brh}px) no-repeat,`
+      + ` ${cssUrl(c)} ${tlw}px ${tlh}px / calc(100% - ${tlw + brw}px) calc(100% - ${tlh + brh}px) no-repeat;`;
   }
-  return urls[0] ? `background: url("${urls[0]}") 0 0 / 100% 100% no-repeat;` : '';
+  return urls[0] ? `background: ${cssUrl(urls[0])} 0 0 / 100% 100% no-repeat;` : '';
 }
 
 async function replaceAsync(text: string, pattern: RegExp, replacer: (match: string, ...groups: string[]) => Promise<string>): Promise<string> {
