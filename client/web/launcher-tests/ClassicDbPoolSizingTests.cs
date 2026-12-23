@@ -158,6 +158,10 @@ public sealed class ClassicDbPoolSizingTests
             Assert.That(await env.ReadProgramCountForPidAsync(season, pid).ConfigureAwait(false), Is.EqualTo(3), $"{season} initial 3-realm start must use HNMO_DB_PROGRAM_COUNT=3");
         }
 
+        // The host was told before which seasons restart: exactly those get a new process below.
+        Assert.That(SeasonSwitchRestarts.Get(env.Launcher.StartedForPrograms(), ["s6", "s9", "arena", "classic"]), Is.EqualTo(new[] { "s6", "s9", "arena" }));
+        Assert.That(SeasonSwitchRestarts.Get(env.Launcher.StartedForPrograms(), ["s6", "s9"]), Is.Empty);
+
         // Enable Classic 0.97d in live HostSettings and sync via /api/control/seasons/sync.
         env.SaveSettings(s6Enabled: true, s9Enabled: true, arenaEnabled: true, classicEnabled: true);
         using var enableResp = await env.Http.PostAsJsonAsync("/api/control/seasons/sync", new { }).ConfigureAwait(false);

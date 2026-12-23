@@ -551,6 +551,9 @@ public class TrayStateTests
     public void RealmPlayersImpactText_ReadsNaturallyForZeroAndMore()
     {
         Assert.That(TrayState.RealmPlayersImpactText(0, "en"), Is.EqualTo("No players are online there."));
+        Assert.That(TrayState.SwitchRestartsText([], "en"), Is.Empty);
+        Assert.That(TrayState.SwitchRestartsText(["Season 6.3", "Arena"], "en"), Does.StartWith(" This also restarts: Season 6.3, Arena. "));
+        Assert.That(TrayState.SwitchRestartsText(["Season 6.3"], "vi"), Does.StartWith(" Việc này cũng khởi động lại: Season 6.3. "));
         Assert.That(TrayState.RealmPlayersImpactText(0, "vi"), Is.EqualTo("Không có người chơi online ở đó."));
         Assert.That(TrayState.RealmPlayersImpactText(3, "en"), Does.StartWith("3 player(s) online there"));
         foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })

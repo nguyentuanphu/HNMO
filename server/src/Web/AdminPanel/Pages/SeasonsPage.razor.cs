@@ -26,7 +26,7 @@ public partial class SeasonsPage : IDisposable
 {
     internal static TimeSpan SwitchTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
-    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null)
+    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null, int StartedForPrograms = 0)
     {
         public bool IsComingUp => this.Waiting || this.State is "starting" or "restarting";
     }
@@ -202,13 +202,7 @@ public partial class SeasonsPage : IDisposable
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var startingNames = this._realmStatuses.Values
             .Where(r => r.IsComingUp)
-            .Select(r => r.Season.ToLowerInvariant() switch
-            {
-                HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
-                HnmoSeasonInstance.SeasonNine => "Season 9",
-                HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
-                _ => "Season 6.3",
-            })
+            .Select(r => SeasonLabel(r.Season))
             .Distinct()
             .ToArray();
 
@@ -217,6 +211,44 @@ public partial class SeasonsPage : IDisposable
             ? $"Đang khởi động {joined} — các realm đang chạy vẫn hoạt động bình thường. Lần khởi động đầu tiên mất vài phút."
             : $"Starting {joined} — other running realms stay up. First-time realm initialization may take a few minutes.";
     }
+
+    private static string SeasonLabel(string season) => season.ToLowerInvariant() switch
+    {
+        HnmoSeasonInstance.Classic => L("Classic 0.97d", "Cổ điển 0.97d"),
+        HnmoSeasonInstance.SeasonNine => "Season 9",
+        HnmoSeasonInstance.Arena => L("Arena", "Đấu trường (Arena)"),
+        _ => "Season 6.3",
+    };
+
+    /// <summary>Which running seasons restart when the changed switches are saved.</summary>
+    /// <returns>The warning, or <c>null</c>.</returns>
+    private string? RestartsText()
+    {
+        if (this._switching || this._settings is null || this._initialSettingsSnapshot is null || this._errors.Count > 0)
+        {
+            return null;
+        }
+
+        var on = HnmoSeasonInstance.EnabledPlayableSeasons(this._settings);
+        if (on.SequenceEqual(HnmoSeasonInstance.EnabledPlayableSeasons(this._initialSettingsSnapshot)))
+        {
+            return null;
+        }
+
+        var restarts = SeasonSwitchRestarts.Get(
+            this._realmStatuses.Values.ToDictionary(r => r.Season, r => r.StartedForPrograms, StringComparer.OrdinalIgnoreCase),
+            on.Where(s => s != HnmoSeasonInstance.SeasonNine || this.SeasonNineDataAvailable).ToArray());
+        if (restarts.Count == 0)
+        {
+            return null;
+        }
+
+        var names = string.Join(", ", restarts.Select(SeasonLabel));
+        return L(
+            $"Saving this also restarts: {names}. Players there are saved and disconnected until their season runs again.",
+            $"Lưu thay đổi này cũng khởi động lại: {names}. Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.");
+    }
+
     private void ValidateSeasonSelection()
     {
         if (this._settings is null)
@@ -706,7 +738,8 @@ public partial class SeasonsPage : IDisposable
                 var lastError = item.TryGetProperty("lastError", out var lEl) && lEl.ValueKind == JsonValueKind.String ? lEl.GetString() : null;
                 updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason, lastError, item.TryGetProperty("waiting", out var wEl) && wEl.ValueKind == JsonValueKind.True,
                     item.TryGetProperty("closedPortsEn", out var cEn) && cEn.ValueKind == JsonValueKind.String ? cEn.GetString() : null,
-                    item.TryGetProperty("closedPortsVi", out var cVi) && cVi.ValueKind == JsonValueKind.String ? cVi.GetString() : null);
+                    item.TryGetProperty("closedPortsVi", out var cVi) && cVi.ValueKind == JsonValueKind.String ? cVi.GetString() : null,
+                    item.TryGetProperty("startedForPrograms", out var sfEl) && sfEl.ValueKind == JsonValueKind.Number ? sfEl.GetInt32() : 0);
             }
 
             this._realmStatuses = updated;

@@ -1381,6 +1381,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <returns>Running realm keys.</returns>
     internal IReadOnlySet<string> RunningRealmsForControl() => this.RunningRealmsSnapshot();
 
+    /// <summary>Gets the running seasons with the number of programs each was started for (<see cref="SeasonSwitchRestarts"/>).</summary>
+    /// <returns>The seasons and numbers.</returns>
+    internal IReadOnlyDictionary<string, int> StartedForPrograms()
+    {
+        var started = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (this._server is { HasExited: false })
+        {
+            started[HnmoSeasonInstance.SeasonSix] = this._primaryLaunchedProgramCount;
+        }
+
+        foreach (var s in this._secondary)
+        {
+            if (s.Process is { HasExited: false })
+            {
+                started[s.Season] = s.LaunchedProgramCount;
+            }
+        }
+
+        return started;
+    }
+
     internal Task<SeasonAdmissionDecision> CheckAdmissionForStartAsync(string? targetSeason, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -1418,6 +1439,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(s6StartedTicks, TimeSpan.Zero)).TotalSeconds)
             : null;
         var s6ConnectPort = live.ConnectServerPort;
+        var startedFor = this.StartedForPrograms();
         var s6Online = onlineCounts is not null && onlineCounts.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Cnt) ? s6Cnt : 0;
 
         var s6Closed = s6Running && s6Readiness is not null ? RealmReadinessState.DescribeClosedPorts(s6Readiness.ClosedPorts) : null;
@@ -1443,6 +1465,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 notOpen = s6Closed is not null || (s6State == "failed" && !IsOffOnPurpose(this._downReason)),
                 connectServerPort = s6ConnectPort,
                 adminUrl = this.SeasonSixAdminUrl(),
+                startedForPrograms = startedFor.GetValueOrDefault(HnmoSeasonInstance.SeasonSix),
             },
         };
 
@@ -1491,6 +1514,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 notOpen = closed is not null || HasNotStarted(s),
                 connectServerPort = s.ConnectPort(),
                 adminUrl = s.AdminUrl(),
+                startedForPrograms = startedFor.GetValueOrDefault(s.Season),
             });
         }
 

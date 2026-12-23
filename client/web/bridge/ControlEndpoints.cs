@@ -922,7 +922,8 @@ internal static class ControlEndpoints
                     after,
                     launcher?.AdmissionServiceForControl() ?? admission,
                     running(),
-                    options.SeasonNineDataAvailable),
+                    options.SeasonNineDataAvailable,
+                    startedForPrograms: launcher?.StartedForPrograms()),
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
             });
         });
@@ -2219,7 +2220,7 @@ internal static class ControlEndpoints
         {
             var admission = launcher?.AdmissionServiceForControl() ?? new HNMO.Integrity.SeasonAdmissionService(saveDir);
             var running = launcher?.RunningRealmsForControl() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            return HostWindowSupport.EvaluateSwitches(hostSettings, admission, running, options.SeasonNineDataAvailable);
+            return HostWindowSupport.EvaluateSwitches(hostSettings, admission, running, options.SeasonNineDataAvailable, startedForPrograms: launcher?.StartedForPrograms());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
         {

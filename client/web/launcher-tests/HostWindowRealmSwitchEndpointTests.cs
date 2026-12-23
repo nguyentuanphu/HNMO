@@ -378,6 +378,46 @@ public class HostWindowRealmSwitchEndpointTests
         }
     }
 
+    /// <summary>
+    /// The fourth program makes the other three restart, and taking one of four away too. The switch says so before,
+    /// also for a season which was started for four programs while another one has crashed since.
+    /// </summary>
+    [Test]
+    public void EvaluateSwitches_NamesTheSeasonsWhichRestart()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-switch-restarts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var admission = new HNMO.Integrity.SeasonAdmissionService(root, linkStatusReader: () => new HostHubLinkStatus(true, null, null, [], null, "linked"));
+            IReadOnlyList<string> Restarts(string off, string season, Dictionary<string, int> started, bool nineData = true)
+            {
+                var current = new HostSettings { SeasonSixEnabled = off != "s6", SeasonNineEnabled = off != "s9", ArenaEnabled = off != "arena", ClassicEnabled = off != "classic" };
+                return HostWindowSupport.EvaluateSwitches(current, admission, started.Keys.ToHashSet(), nineData, startedForPrograms: started).Single(s => s.Season == season).Restarts;
+            }
+
+            var four = new Dictionary<string, int> { ["s6"] = 4, ["s9"] = 4, ["arena"] = 4, ["classic"] = 4 };
+            foreach (var season in four.Keys)
+            {
+                var others = four.Keys.Where(k => k != season).ToArray();
+                Assert.That(Restarts(season, season, others.ToDictionary(k => k, _ => 3)), Is.EqualTo(others), $"{season} on");
+                Assert.That(Restarts("none", season, four), Is.EqualTo(others), $"{season} off");
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(Restarts("classic", "arena", new() { ["s6"] = 3, ["s9"] = 3, ["arena"] = 3 }), Is.Empty, "three to two");
+                Assert.That(Restarts("none", "classic", new() { ["s6"] = 4, ["s9"] = 4 }), Is.EqualTo(new[] { "s6", "s9" }), "two have crashed");
+                Assert.That(Restarts("classic", "classic", new() { ["s6"] = 2, ["arena"] = 2 }, nineData: false), Is.Empty, "Season 9 has no data and doesn't run");
+                Assert.That(Restarts("classic", "classic", []), Is.Empty, "nothing runs");
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     /// <summary>#753 review: the summary's hostAccountReady is <c>false</c> when the admin panel still needs its first account.</summary>
     [Test]
     public async Task ProbeHostAccountReady_IsFalse_WhenTheAdminPanelNeedsTheFirstAccountAsync()

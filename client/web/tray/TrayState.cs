@@ -538,6 +538,24 @@ public static class TrayState
         ? L("No players are online there.", "Không có người chơi online ở đó.", language)
         : L($"{playersOnline} player(s) online there will be saved and disconnected.", $"{playersOnline} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.", language);
 
+    /// <summary>What switching one season on or off does to the other running ones, to put behind the question.</summary>
+    /// <param name="seasonNames">The names of the seasons which restart for it.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>One sentence with a space before it, or nothing.</returns>
+    public static string SwitchRestartsText(IReadOnlyCollection<string> seasonNames, string? language = null)
+    {
+        if (seasonNames.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var names = string.Join(", ", seasonNames);
+        return " " + L(
+            $"This also restarts: {names}. Players there are saved and disconnected until their season runs again.",
+            $"Việc này cũng khởi động lại: {names}. Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
+            language);
+    }
+
     /// <summary>A control operation as <c>/api/control/operations/{id}</c> and HTTP 202 answers report it.</summary>
     /// <param name="OperationId">Operation id (to poll).</param>
     /// <param name="State"><c>accepted</c>, <c>done</c> or <c>failed</c>.</param>

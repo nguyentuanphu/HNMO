@@ -14,7 +14,7 @@ internal sealed record RealmRow(string Season, string Name, string State, int On
 }
 
 /// <summary>The "Starts with HNMO" switch of one season.</summary>
-internal sealed record SwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi)
+internal sealed record SwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts)
 {
     public string? Reason(string language) => language == "vi" ? this.ReasonVi ?? this.ReasonEn : this.ReasonEn ?? this.ReasonVi;
 }
@@ -201,7 +201,10 @@ internal sealed class HostData
         {
             if (Text(s, "season") is { Length: > 0 } season)
             {
-                this.Switches.Add(new SwitchRow(season, Flag(s, "enabled") == true, Flag(s, "canToggle") == true, Text(s, "reasonEn"), Text(s, "reasonVi")));
+                this.Switches.Add(new SwitchRow(season, Flag(s, "enabled") == true, Flag(s, "canToggle") == true, Text(s, "reasonEn"), Text(s, "reasonVi"),
+                    s.TryGetProperty("restarts", out var restarts) && restarts.ValueKind == JsonValueKind.Array
+                        ? restarts.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => r.GetString()!).ToArray()
+                        : []));
             }
         }
 

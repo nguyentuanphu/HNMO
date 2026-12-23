@@ -17,7 +17,7 @@ internal sealed record HostBackupEntry(string FileName, long SizeBytes, string C
 internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
-internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi);
+internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
 
 /// <summary>
 /// Host window, mock-up v3 (owner 21 Dec 2026): a top bar (status, server name, Admin panel, Web game, Start / Restart /
@@ -1122,7 +1122,10 @@ internal sealed class HostWindowForm : Form
                     sw.TryGetProperty("enabled", out var en) && en.ValueKind == JsonValueKind.True,
                     sw.TryGetProperty("canToggle", out var ct) && ct.ValueKind == JsonValueKind.True,
                     sw.TryGetProperty("reasonEn", out var re) && re.ValueKind == JsonValueKind.String ? re.GetString() : null,
-                    sw.TryGetProperty("reasonVi", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString() : null));
+                    sw.TryGetProperty("reasonVi", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString() : null,
+                    sw.TryGetProperty("restarts", out var rs) && rs.ValueKind == JsonValueKind.Array
+                        ? rs.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => r.GetString()!).ToArray()
+                        : []));
             }
         }
 
@@ -2417,6 +2420,7 @@ internal sealed class HostWindowForm : Form
         var question = wanted
             ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
             : TurnOffRealmQuestion(name, online, this.CurrentLanguage);
+        question += TrayState.SwitchRestartsText(sw.Restarts.Select(s => RealmDisplayNameStatic(s, this.CurrentLanguage)).ToArray(), this.CurrentLanguage);
         if (!this.ConfirmAction(question, name))
         {
             return;

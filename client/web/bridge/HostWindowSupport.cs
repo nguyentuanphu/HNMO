@@ -16,7 +16,8 @@ internal sealed record HostWindowRealmEnabledDto(string? Season, bool Enabled);
 /// <param name="ReasonKey">Why the switch can't be flipped (empty when it can).</param>
 /// <param name="ReasonEn">English reason text.</param>
 /// <param name="ReasonVi">Vietnamese reason text.</param>
-internal sealed record HostWindowRealmSwitch(string Season, bool Enabled, bool CanToggle, string? ReasonKey, string? ReasonEn, string? ReasonVi);
+/// <param name="Restarts">The other running seasons which restart when the switch is flipped (<see cref="SeasonSwitchRestarts"/>).</param>
+internal sealed record HostWindowRealmSwitch(string Season, bool Enabled, bool CanToggle, string? ReasonKey, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
 
 /// <summary>Outcome of evaluating or applying a realm switch change.</summary>
 internal sealed record HostWindowRealmSwitchDecision(bool Allowed, int StatusCode, string? ReasonKey, string? ReasonEn, string? ReasonVi);
@@ -82,13 +83,16 @@ internal static class HostWindowSupport
     /// <param name="admission">The admission service the launcher uses.</param>
     /// <param name="running">Realms running now.</param>
     /// <param name="seasonNineDataAvailable">Whether Data_S9 ships in this install.</param>
+    /// <param name="unknownProbeSeasons">Optional canonical seasons whose pre-1.0.8 database probe failed.</param>
+    /// <param name="startedForPrograms">The running seasons with the number of programs each was started for.</param>
     /// <returns>One switch per realm.</returns>
     internal static IReadOnlyList<HostWindowRealmSwitch> EvaluateSwitches(
         HostSettings current,
         ISeasonAdmissionService admission,
         IReadOnlySet<string> running,
         bool seasonNineDataAvailable,
-        IReadOnlySet<string>? unknownProbeSeasons = null)
+        IReadOnlySet<string>? unknownProbeSeasons = null,
+        IReadOnlyDictionary<string, int>? startedForPrograms = null)
     {
         var isHubLinked = SafeIsLinked(admission);
         var unknown = unknownProbeSeasons ?? SafeUnknownProbeSeasons(admission, current, isHubLinked);
@@ -98,7 +102,9 @@ internal static class HostWindowSupport
             var enabled = IsEnabled(current, season);
             var proposed = WithSwitch(AdmissionCopy(current), season, !enabled);
             var decision = Evaluate(current, proposed, admission, running, seasonNineDataAvailable, isHubLinked, currentlyBoundPorts: null, checkPorts: false, unknownProbeSeasons: unknown);
-            list.Add(new HostWindowRealmSwitch(season, enabled, decision.Allowed, decision.ReasonKey, decision.ReasonEn, decision.ReasonVi));
+            var on = HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Where(s => seasonNineDataAvailable || s != HnmoSeasonInstance.SeasonNine).ToArray();
+            var restarts = decision.Allowed && startedForPrograms is not null ? SeasonSwitchRestarts.Get(startedForPrograms, on) : [];
+            list.Add(new HostWindowRealmSwitch(season, enabled, decision.Allowed, decision.ReasonKey, decision.ReasonEn, decision.ReasonVi, restarts));
         }
 
         return list;
