@@ -9,7 +9,7 @@ using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Views.Character;
 
 /// <summary>Lets a player spend points for master skills.</summary>
-/// <remarks>Unconfirmed: all required skills must be known at any level, and a request which isn't possible is ignored.</remarks>
+/// <remarks>The classic realm has no master skills. Unconfirmed: all required skills must be known at any level, and a request which isn't possible is ignored.</remarks>
 public class AddMasterPointAction
 {
     /// <summary>Learns a master skill, or raises its level.</summary>
@@ -18,7 +18,8 @@ public class AddMasterPointAction
     /// <returns>The task.</returns>
     public ValueTask AddMasterPointAsync(Player player, ushort skillId) => player.RunPersistenceExclusiveAsync(() =>
     {
-        if (player.SelectedCharacter is not { CharacterClass: { IsMasterClass: true } characterClass } character
+        if (player.GameContext.Realm == RealmKind.Classic
+            || player.SelectedCharacter is not { CharacterClass: { IsMasterClass: true } characterClass } character
             || player.SkillList is not { } skills
             || player.GameContext.Configuration.Skills.FirstOrDefault(x => x.Number == skillId) is not { MasterDefinition: { } definition } skill
             || !skill.QualifiedCharacters.Contains(characterClass))

@@ -15,8 +15,8 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>The skills of a character in the world.</summary>
 /// <remarks>
-/// Unconfirmed: a worn item gives its skill whatever the skill says about classes, and the client isn't told about master skills here,
-/// because its list has none.
+/// Unconfirmed: a worn item gives its skill whatever the skill says about classes, and also when it's broken. The client isn't told
+/// about master skills here, because its list has none. A master skill without an effect has the one of the skill which it replaces.
 /// </remarks>
 public sealed class SkillList : ISkillList, IDisposable
 {
@@ -52,7 +52,7 @@ public sealed class SkillList : ISkillList, IDisposable
         }
 
         inventory.EquippedItemsChanged += this.OnEquippedItemsChanged;
-        this.UpdateSkillsOfItems();
+        this.UpdateSkillsOfItems(false);
     }
 
     /// <inheritdoc />
@@ -119,8 +119,10 @@ public sealed class SkillList : ISkillList, IDisposable
     {
         var definition = skill.Skill ?? throw new ArgumentException("The entry has no skill.", nameof(skill));
         var known = this.GetWithReplaced(skill);
-        return definition.ToAttackSkill() with
+        var result = definition.ToAttackSkill();
+        return result with
         {
+            Effect = result.Effect ?? known.Select(x => x.Skill!.MagicEffectDef).FirstOrDefault(x => x is not null),
             MasterValues = [.. known.Where(x => x.Skill!.MasterDefinition is { TargetAttribute: null }).Select(x => x.CalculateValue())],
             Attributes = SkillAttributeSystem.Create(definition, known, this._attributes),
         };
@@ -142,9 +144,9 @@ public sealed class SkillList : ISkillList, IDisposable
         }
     }
 
-    private void OnEquippedItemsChanged(object? sender, EquippedItemsChangedEventArgs e) => this.UpdateSkillsOfItems();
+    private void OnEquippedItemsChanged(object? sender, EquippedItemsChangedEventArgs e) => this.UpdateSkillsOfItems(true);
 
-    private void UpdateSkillsOfItems()
+    private void UpdateSkillsOfItems(bool isShown)
     {
         lock (this._lock)
         {
@@ -158,6 +160,10 @@ public sealed class SkillList : ISkillList, IDisposable
             var before = this._skills;
             this._ofItems = given.ConvertAll(x => this._ofItems.Find(entry => entry.Skill == x) ?? new SkillEntry { Skill = x });
             this.Update();
+            if (!isShown)
+            {
+                return;
+            }
 
             // The list follows the lock, so that the client never gets an older change after a newer one.
             foreach (var old in before.Except(this._skills).Select(x => x.Skill!).ToList())
