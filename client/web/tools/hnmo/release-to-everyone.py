@@ -3,7 +3,7 @@
 
 A new release goes to the testers first: the release job uploads it, tells the hub with "test" and stores its signed
 latest file next to it (publish-latest-file.sh --store). The button in the hub's console makes the version public there
-(GET <hub>/api/latest). This script, run every few minutes and by hand, brings the two other public places after it:
+(GET <hub>/api/latest). This script, started by hand after the button, brings the two other public places after it:
 https://download.hnmo.au/latest.json (what every host reads) and the files on the GitHub release page.
 
 It signs nothing and needs no signing key: it only copies what the release job stored, after it checked, on the stored files:
@@ -19,7 +19,7 @@ owner went back there) is left as it is; that way is publish-latest-file.sh --wi
   HUB_URL=... R2_BUCKET=... (and the other R2 variables) GITHUB_REPOSITORY=owner/repo GH_TOKEN=... release-to-everyone.py [--check-only]
 
 Exit codes: 0 done, or nothing to do; 1 the hub, the storage or GitHub did not answer; 2 usage or secrets; 4 a check failed,
-nothing was written; 5 latest.json is written, the mirror failed (the next run tries it again).
+nothing was written; 5 latest.json is written, the mirror failed (start the job again).
 """
 from __future__ import annotations
 
@@ -346,7 +346,7 @@ def follow(env: dict[str, str], check_only: bool) -> int:
             try:
                 mirror(env, work, list(heads), commit, page is not None)
             except NoAnswer as e:
-                print(f'::error::latest.json names HNMO {version}, but the GitHub release page was not updated ({e}). The next run tries again.')
+                print(f'::error::latest.json names HNMO {version}, but the GitHub release page was not updated ({e}). Start this job again.')
                 return 5
             print(f'The GitHub release page has the files of HNMO {version}.')
     return 0
@@ -373,7 +373,7 @@ def main(argv: list[str]) -> int:
         print(f'::error::{e}. Nothing was written.')
         return 4
     except NoAnswer as e:
-        print(f'::error::{e}. Nothing was written; the next run tries again.')
+        print(f'::error::{e}. Nothing was written; start this job again.')
         return 1
 
 
