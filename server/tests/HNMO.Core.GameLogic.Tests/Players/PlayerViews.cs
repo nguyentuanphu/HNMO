@@ -21,6 +21,9 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     /// <summary>Gets or sets the player.</summary>
     public Player Player { get; set; } = null!;
 
+    /// <summary>Gets or sets what happens when the client gets its stats.</summary>
+    public Func<ValueTask>? OnStats { get; set; }
+
     /// <summary>Returns the entries since the last call.</summary>
     /// <returns>The entries.</returns>
     public string[] TakeLog()
@@ -62,7 +65,11 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     public ValueTask ShowMessageAsync(string message, MessageType messageType) => this.Write($"{messageType}: {message}");
 
     /// <inheritdoc />
-    public ValueTask UpdateCharacterStatsAsync() => this.Write("stats");
+    public async ValueTask UpdateCharacterStatsAsync()
+    {
+        await this.Write("stats").ConfigureAwait(false);
+        await (this.OnStats?.Invoke() ?? default).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public ValueTask UpdateInventoryListAsync() => this.Write("items");

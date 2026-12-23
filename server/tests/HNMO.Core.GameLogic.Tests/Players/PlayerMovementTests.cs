@@ -207,9 +207,58 @@ internal class PlayerMovementTests
         await this.WalkAsync(100, 108).ConfigureAwait(false);
         this.ExpectPosition(101);
         await (leaves ? this._player.DisconnectAsync() : new ValueTask(this._player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).AsTask())).ConfigureAwait(false);
+        Assert.That(this._player.IsWalking, Is.False);
         this._world.Clock.Advance(StepDelay + 1);
         await Task.Delay(30).ConfigureAwait(false);
         Assert.That((this._player.IsWalking, (int)this._player.Position.X), Is.EqualTo((false, leaves ? 101 : 20)));
+    }
+
+    /// <summary>A warp while the walk is checked counts more than the walk.</summary>
+    [Test]
+    public async Task WarpDuringTheCheckAsync()
+    {
+        this._plugIn.OnValidate = async () =>
+        {
+            await this._player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 100, 100, 100, 100)).ConfigureAwait(false);
+            await this._player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        };
+        await this.WalkAsync(100, 105).ConfigureAwait(false);
+        await Task.Delay(30).ConfigureAwait(false);
+        Assert.That((this._player.IsWalking, (int)this._player.Position.X, this._player.CurrentMap), Is.EqualTo((false, 100, this._world.SecondMap)));
+    }
+
+    /// <summary>After a move by the server, small corrections are free again.</summary>
+    /// <param name="isMoved">Whether the server moves the player in between.</param>
+    /// <param name="charged">The number of corrections which count as a step.</param>
+    [TestCase(false, 1)]
+    [TestCase(true, 0)]
+    public async Task MoveForgetsCorrectionsAsync(bool isMoved, int charged)
+    {
+        for (var x = 101; x < 105; x++)
+        {
+            if (x == 104 && isMoved)
+            {
+                await this._player.MoveAsync(this._player.Position).ConfigureAwait(false);
+            }
+
+            await this.WalkAsync(x, 108).ConfigureAwait(false);
+            await this._player.StopWalkAtAsync(new((byte)x, 100)).ConfigureAwait(false);
+        }
+
+        Assert.That(this._plugIn.Steps.Count(x => x.StartsWith("103-104")), Is.EqualTo(charged));
+    }
+
+    /// <summary>In a safezone everybody walks at the lowest speed.</summary>
+    /// <param name="isInSafezone">Whether it's a safezone.</param>
+    /// <param name="delay">The time of a step.</param>
+    [TestCase(true, 333)]
+    [TestCase(false, 166)]
+    public async Task SafezoneSpeedAsync(bool isInSafezone, int delay)
+    {
+        this._player.Attributes![Stats.MovementSpeed] = 24;
+        this._player.CurrentMap!.Terrain.SafezoneMap[100, 100] = isInSafezone;
+        await this.WalkAsync(100, 101).ConfigureAwait(false);
+        Assert.That(() => this._plugIn.Steps.ToArray(), Is.EqualTo(new[] { $"100-101 {delay}" }).After(2000, 5));
     }
 
     /// <summary>A dead player doesn't go on.</summary>
@@ -246,13 +295,15 @@ internal class PlayerMovementTests
 
         public bool Refuses { get; set; }
 
+        public Func<ValueTask>? OnValidate { get; set; }
+
         public void WalkStepPerformed(Player player, WalkingStep step, TimeSpan stepDelay)
             => this.Steps.Add(FormattableString.Invariant($"{step.From.X}-{step.To.X} {(int)stepDelay.TotalMilliseconds}"));
 
         public ValueTask ValidateWalkRequestAsync(Player player, Point target, ReadOnlyMemory<WalkingStep> steps, CancelEventArgs args)
         {
             args.Cancel = this.Refuses;
-            return default;
+            return this.OnValidate?.Invoke() ?? default;
         }
 
         public ValueTask ResetMovementStateAsync(Player player)

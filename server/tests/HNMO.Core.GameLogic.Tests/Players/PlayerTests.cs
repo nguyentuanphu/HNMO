@@ -114,6 +114,50 @@ internal class PlayerTests
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { "map", "me here" }));
     }
 
+    /// <summary>What the client did before it had a character doesn't matter afterwards.</summary>
+    [Test]
+    public async Task WalksBeforeTheWorldAsync()
+    {
+        var (player, views) = await this._world.LogInAsync().ConfigureAwait(false);
+        await player.WalkToAsync(new(22, 20), default).ConfigureAwait(false);
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
+        Assert.That(views.TakeLog(), Has.None.Contains("Instant"));
+    }
+
+    /// <summary>Whoever leaves while entering the world doesn't come to the map.</summary>
+    [Test]
+    public async Task LeavesWhileEnteringAsync()
+    {
+        var (player, views) = await this._world.LogInAsync().ConfigureAwait(false);
+        views.OnStats = player.DisconnectAsync;
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.False);
+        Assert.That((player.CurrentMap, player.Id), Is.EqualTo(((GameMap?)null, (ushort)0)));
+    }
+
+    /// <summary>Whoever goes back to the selection between two maps doesn't arrive any more.</summary>
+    [Test]
+    public async Task LeavesBetweenTheMapsAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.Id), Is.EqualTo(((GameMap?)null, (ushort)0)));
+    }
+
+    /// <summary>A gate turns the player, unless it has no direction.</summary>
+    [Test]
+    public async Task GateTurnsAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var gate = PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20);
+        gate.Direction = DataModel.Configuration.Direction.North;
+        await player.WarpToAsync(gate).ConfigureAwait(false);
+        gate.Direction = DataModel.Configuration.Direction.Undefined;
+        await player.WarpToAsync(gate).ConfigureAwait(false);
+        Assert.That(player.Rotation, Is.EqualTo(DataModel.Configuration.Direction.North));
+    }
+
     /// <summary>A gate without a free tile leads nowhere.</summary>
     [Test]
     public async Task BlockedGateAsync()
@@ -243,6 +287,33 @@ internal class PlayerTests
         Assert.That((added.Count(x => x), player.Money), Is.EqualTo((33, 990)));
     }
 
+    /// <summary>No change gets lost between others.</summary>
+    [Test]
+    public async Task ManyChangesOfMoneyAsync()
+    {
+        this._world.Configuration.MaximumInventoryMoney = 0;
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            for (var i = 0; i < 20_000; i++)
+            {
+                player.TryAddMoney(3);
+                player.TryRemoveMoney(1);
+            }
+        }))).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(160_000));
+    }
+
+    /// <summary>Who has more than the maximum can still pay.</summary>
+    [Test]
+    public async Task PaysAboveTheMaximumAsync()
+    {
+        var character = this._world.Character();
+        character.Inventory!.Money = 5000;
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        Assert.That((player.TryAddMoney(-1), player.TryRemoveMoney(1), player.TryAddMoney(1), player.Money), Is.EqualTo((true, true, false, 4998)));
+    }
+
     /// <summary>Without a character, there is no money.</summary>
     [Test]
     public async Task NoMoneyWithoutCharacterAsync()
@@ -276,6 +347,63 @@ internal class PlayerTests
         var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
         Assert.That((player.ShopStorage!.Items.Count, player.Inventory!.Items.Count), Is.EqualTo((1, 1)));
         Assert.That(player.Attributes![Stats.MovementSpeedUnderwater], Is.EqualTo(5));
+    }
+
+    /// <summary>The vault has 120 slots, or 240 if it's extended. It's gone when the player leaves the world.</summary>
+    /// <param name="isExtended">Whether the vault is extended.</param>
+    /// <param name="slots">The number of slots.</param>
+    [TestCase(false, 120)]
+    [TestCase(true, 240)]
+    public async Task VaultAsync(bool isExtended, int slots)
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        player.Account!.IsVaultExtended = isExtended;
+        Assert.That(player.Vault, Is.Null);
+        var vault = player.OpenVault();
+        Assert.That((player.Vault, vault!.FreeSlots.Count), Is.EqualTo((vault, slots)));
+        Assert.That(vault.ItemStorage, Is.SameAs(player.Account.Vault).And.Not.Null);
+        player.CloseVault();
+        Assert.That(player.Vault, Is.Null);
+        player.OpenVault();
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That((player.Vault, player.OpenVault()), Is.EqualTo(((IStorage?)null, (IStorage?)null)));
+    }
+
+    /// <summary>Who leaves during a trade or a craft gets back what was in the bag before, before it's saved.</summary>
+    [Test]
+    public async Task RestoresTheBackupAsync()
+    {
+        var character = this._world.Character();
+        character.Inventory!.Items.Add(NewItem(20));
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        player.TryAddMoney(500);
+        player.BackupInventory = new(player.Inventory!);
+        var item = player.Inventory!.Items.Single();
+        await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
+        await player.TemporaryStorage!.AddItemAsync(3, item).ConfigureAwait(false);
+        player.TryRemoveMoney(200);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That((character.Inventory.Items.Single(), item.ItemSlot, character.Inventory.Money, player.BackupInventory), Is.EqualTo((item, (byte)20, 500, (BackupItemStorage?)null)));
+    }
+
+    /// <summary>Put-aside items without a backup go back to the bag. If it's full, they stay stored anyway.</summary>
+    /// <param name="isFull">Whether the bag is full.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task KeepsPutAsideItemsAsync(bool isFull)
+    {
+        var character = this._world.Character();
+        for (byte slot = 12; isFull && slot < 76; slot++)
+        {
+            character.Inventory!.Items.Add(NewItem(slot));
+        }
+
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        var item = NewItem(0);
+        await player.TemporaryStorage!.AddItemAsync(3, item).ConfigureAwait(false);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That(character.Inventory!.Items.Count(x => x == item), Is.EqualTo(1));
+        Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(isFull ? 1 : 0));
     }
 
     private static Model.Item NewItem(byte slot)

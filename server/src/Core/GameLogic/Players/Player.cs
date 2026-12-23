@@ -86,6 +86,12 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <summary>Gets the items which are put aside, for example for a craft or a trade.</summary>
     public IStorage? TemporaryStorage => this._loaded?.Temporary;
 
+    /// <summary>Gets the open vault of the account.</summary>
+    public IStorage? Vault { get; private set; }
+
+    /// <summary>Gets or sets what the bag was like before an open trade or craft. It's brought back if the player leaves meanwhile.</summary>
+    public BackupItemStorage? BackupInventory { get; set; }
+
     /// <summary>Gets the money of the character.</summary>
     public int Money => this.Inventory?.ItemStorage.Money ?? 0;
 
@@ -282,17 +288,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this._destination = null;
         }
 
-        try
-        {
-            await leaving.ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // A plug-in which fails must not cost the progress of the player.
-        catch (Exception ex)
-#pragma warning restore CA1031
-        {
-            this.Logger.LogError(ex, "Something failed while a player left the map.");
-        }
-
+        await this.RunLoggedAsync(async () => await leaving.ConfigureAwait(false)).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.PutBackItemsAsync(loaded))).ConfigureAwait(false);
         await this.SaveProgressAsync().ConfigureAwait(false);
         this.Unload(loaded);
     }
@@ -328,6 +325,31 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
 
         await this.DisconnectAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Opens the vault of the account. The caller checks whether that's allowed.</summary>
+    /// <returns>The vault; <c>null</c> without a character in the world.</returns>
+    public IStorage? OpenVault()
+    {
+        lock (this._lock)
+        {
+            if (this._loaded is null || this.Account is not { } account)
+            {
+                return null;
+            }
+
+            account.Vault ??= this.PersistenceContext.CreateNew<ItemStorage>();
+            return this.Vault = new Storage(account.IsVaultExtended ? StorageLayout.ExtendedVault : StorageLayout.Vault, account.Vault);
+        }
+    }
+
+    /// <summary>Closes the vault.</summary>
+    public void CloseVault()
+    {
+        lock (this._lock)
+        {
+            this.Vault = null;
+        }
     }
 
     /// <summary>Gives money to the character.</summary>
@@ -374,6 +396,46 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()));
     }
 
+    private async ValueTask RunLoggedAsync(Func<ValueTask> action)
+    {
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // What fails, such as a plug-in, must not cost the progress of the player.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(ex, "Something failed while a player left the world.");
+        }
+    }
+
+    /// <summary>Takes care that no item which was put aside gets lost.</summary>
+    /// <remarks>Unconfirmed: items without a backup go to any free place, and stay stored without a place if there is none.</remarks>
+    private async ValueTask PutBackItemsAsync(Loaded loaded)
+    {
+        if (this.BackupInventory is { } backup)
+        {
+            this.BackupInventory = null;
+            loaded.Temporary.Clear();
+            await backup.RestoreAsync().ConfigureAwait(false);
+            return;
+        }
+
+        foreach (var item in loaded.Temporary.Items)
+        {
+            await loaded.Temporary.RemoveItemAsync(item).ConfigureAwait(false);
+            if (!await loaded.Inventory.AddItemAsync(item).ConfigureAwait(false))
+            {
+                this.Logger.LogError("There is no place for the item {Item} which was put aside.", item.GetId());
+                lock (loaded.Inventory.ItemStorage)
+                {
+                    loaded.Inventory.ItemStorage.Items.Add(item);
+                }
+            }
+        }
+    }
+
     private void Unload(Loaded loaded)
     {
         lock (this._lock)
@@ -385,6 +447,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
             this._loaded = null;
             this._place = null;
+            this.Vault = null;
         }
 
         loaded.Attributes.Dispose();
