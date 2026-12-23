@@ -197,6 +197,14 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <returns>The change to show; <c>null</c> if the object isn't on the map.</returns>
     internal AreaChange? QueueNotice(ILocateable obj, Func<IWorldObserver, ValueTask> show) => this._areaOfInterest.Notify(obj, show);
 
+    /// <summary>Lets an object take a step of its walk. It's shown with the result.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="notice">Who is told about the walk.</param>
+    /// <param name="step">Changes the position of the object. It returns <c>false</c> if the object can't take the step anymore. It must
+    /// not use the map or a walker.</param>
+    /// <returns>The change to show; <c>null</c> without a step.</returns>
+    internal AreaChange? QueueStep(ILocateable obj, MoveNotice notice, Func<bool> step) => this._areaOfInterest.Step(obj, notice, step);
+
     private static async ValueTask<bool> ShowAsync(AreaChange? change)
     {
         if (change is null)

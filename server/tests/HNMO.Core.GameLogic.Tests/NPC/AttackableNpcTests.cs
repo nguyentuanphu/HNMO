@@ -637,6 +637,35 @@ internal class AttackableNpcTests
         }
     }
 
+    /// <summary>Who never saw a dead monster doesn't see it move either.</summary>
+    [Test]
+    public async Task DeadOneIsPushedAsync()
+    {
+        var witness = await this.AddObserverAsync().ConfigureAwait(false);
+        using var npc = await this.KillAsync().ConfigureAwait(false);
+        var visitor = await this.AddObserverAsync().ConfigureAwait(false);
+        await this._map.MoveAsync(npc, new Point(12, 10), MoveType.Instant).ConfigureAwait(false);
+        await FlushAsync(witness, visitor).ConfigureAwait(false);
+        Assert.That((witness.TakeLog().Count(x => x.StartsWith("moved")), visitor.TakeLog().Count(x => x.StartsWith("moved"))), Is.EqualTo((1, 0)));
+    }
+
+    /// <summary>Nobody sees a hit on something which has already gone.</summary>
+    [Test]
+    public async Task HitWhileLeavingAsync()
+    {
+        var observer = await this.AddObserverAsync().ConfigureAwait(false);
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        for (var round = 0; round < 2000; round++)
+        {
+            await Task.WhenAll(
+                Task.Run(() => npc.TakeHitAsync(Hit(1), this._player).AsTask()),
+                Task.Run(() => this._map.RemoveAsync(npc).AsTask())).ConfigureAwait(false);
+            await FlushAsync(observer).ConfigureAwait(false);
+            Assert.That(observer.TakeLog()[^1], Does.StartWith("out"));
+            await npc.SpawnAsync().ConfigureAwait(false);
+        }
+    }
+
     private static async Task FlushAsync(params TestObserver[] observers)
     {
         foreach (var observer in observers)

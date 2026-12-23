@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.NPC;
 
+using System.Collections.Concurrent;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.World;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.Logging;
 /// <remarks>
 /// It begins to act one move delay after it appeared.
 /// Unconfirmed: a frozen monster doesn't walk, but attacks; stunned or asleep it does nothing.
+/// Not here yet: its health doesn't regenerate, and a summoned one doesn't follow its owner.
 /// </remarks>
 public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWalkerSubject
 {
@@ -23,6 +25,9 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     private readonly INpcIntelligence _intelligence;
     private readonly Walker _walker;
     private readonly NpcHeartbeat _heartbeat;
+
+    // The steps which were taken, but not shown yet.
+    private readonly ConcurrentQueue<AreaChange> _steps = [];
     private WalkingStep _firstStep;
 
     /// <summary>Initializes a new instance of the <see cref="Monster"/> class.</summary>
@@ -82,6 +87,11 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <inheritdoc />
     public override async ValueTask SpawnAsync()
     {
+        if (this.IsOnMap)
+        {
+            throw new InvalidOperationException("The monster is already on the map.");
+        }
+
         try
         {
             await base.SpawnAsync().ConfigureAwait(false);
@@ -139,17 +149,21 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <inheritdoc />
     void IWalkerSubject.TakeStep(WalkingStep step)
     {
-        // Something else may have moved it in between.
-        if (this.Position == step.From)
+        // Others see it in the same order in which it is pushed, dies and walks.
+        if (this.CurrentMap.QueueStep(this, step == this._firstStep ? MoveNotice.Everybody : MoveNotice.Nobody, () => this.TryStep(step)) is { } change)
         {
-            this.Position = step.To;
-            this.Rotation = step.Direction;
+            this._steps.Enqueue(change);
         }
     }
 
     /// <inheritdoc />
     async ValueTask IWalkerSubject.OnStepPerformedAsync(WalkingStep step, TimeSpan delay)
-        => await this.CurrentMap.UpdatePositionAsync(this, step == this._firstStep ? MoveNotice.Everybody : MoveNotice.Nobody).ConfigureAwait(false);
+    {
+        while (this._steps.TryDequeue(out var change))
+        {
+            await change.ShowAsync().ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     void IWalkerSubject.OnWalkFailed(Exception exception)

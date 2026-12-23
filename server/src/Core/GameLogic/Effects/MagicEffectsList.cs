@@ -15,7 +15,12 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 /// <remarks>
 /// Unconfirmed: an effect always replaces the one with the same number, also a stronger one, and it isn't shown that the old one
-/// ended; the sub type of an effect has no meaning; whoever has an effect always sees it, others only if its definition says so.
+/// ended; the sub type of an effect has no meaning; whoever has an effect always sees it, others only if its definition says so;
+/// the dead take no new effects; when an effect on the maximum of health ends, the health stays as it is.
+/// <para>
+/// Whoever leaves the map keeps its effects until their time is over. Not here yet: those who come later don't get to know which
+/// effects are active. The caller must not begin an effect of less than a second (gamelogic-core 5.5).
+/// </para>
 /// </remarks>
 /// <param name="owner">Who has the effects.</param>
 /// <param name="attributes">The attributes of the owner.</param>
@@ -29,8 +34,9 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
     private readonly Lock _lock = new();
     private readonly SortedDictionary<short, (MagicEffect Effect, CancellationTokenSource End)> _effects = [];
 
-    // Filled under the lock, so that everything is shown in the order in which it happened.
-    private readonly WorkQueue _views = new();
+    // It's taken before the lock, so that everything is shown in the order in which it happened, and only while the owner is on
+    // the map.
+    private readonly MapPresence _presence = MapPresence.Of(owner);
     private bool _isDisposed;
 
     /// <summary>Gets all effects, ordered by their numbers.</summary>
@@ -59,36 +65,46 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
         }
     }
 
-    /// <summary>Begins an effect. After the end of the owner nothing happens.</summary>
+    /// <summary>Begins an effect. If the owner is dead or disposed, nothing happens.</summary>
     /// <param name="effect">The effect.</param>
     /// <returns>A task which ends when the views are on their way.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The number of the effect isn't between 0 and <see cref="MaximumNumber"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The number of the effect isn't between 0 and <see cref="MaximumNumber"/>, or the clock can't wait for its duration.
+    /// </exception>
     public async ValueTask AddEffectAsync(MagicEffect effect)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(effect.Id, nameof(effect));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(effect.Id, MaximumNumber, nameof(effect));
+        ArgumentOutOfRangeException.ThrowIfLessThan(effect.Duration, TimeSpan.Zero, nameof(effect));
         var end = new CancellationTokenSource();
-        TaskCompletionSource shown;
-        lock (this._lock)
+        var time = clock.Delay(effect.Duration, end.Token);
+        var views = new List<AreaChange>();
+        lock (this._presence.Gate)
         {
-            if (this._isDisposed)
+            // Under the gate it can't die in between.
+            var isDead = owner is { IsAlive: false, LastDeath: not null };
+            lock (this._lock)
             {
-                return;
-            }
+                if (isDead || this._isDisposed)
+                {
+                    _ = end.CancelAsync();
+                    return;
+                }
 
-            this.TakeOut(effect.Id);
-            foreach (var powerUp in effect.PowerUps)
-            {
-                attributes.AddElement(powerUp.Element, powerUp.Target);
-            }
+                this.TakeOut(effect.Id);
+                foreach (var powerUp in effect.PowerUps)
+                {
+                    attributes.AddElement(powerUp.Element, powerUp.Target);
+                }
 
-            this._effects.Add(effect.Id, (effect, end));
-            shown = this._views.Add(() => this.ShowAsync<IActivateMagicEffectPlugIn>(effect, x => x.ActivateMagicEffectAsync(effect, owner)));
+                this._effects.Add(effect.Id, (effect, end));
+                this.QueueView<IActivateMagicEffectPlugIn>(effect, x => x.ActivateMagicEffectAsync(effect, owner), views);
+            }
         }
 
         _ = this.WorkAsync(effect, end.Token);
-        _ = this.EndLaterAsync(effect, end.Token);
-        await this.WaitForViewsAsync(shown).ConfigureAwait(false);
+        _ = this.EndLaterAsync(effect, time, end.Token);
+        await this.ShowAsync(views).ConfigureAwait(false);
     }
 
     /// <summary>Ends an effect before its time.</summary>
@@ -119,23 +135,23 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
 
     private async ValueTask<bool> RemoveAsync(Predicate<MagicEffect> condition, bool isTimeOver = false)
     {
-        TaskCompletionSource? shown = null;
-        lock (this._lock)
+        var isActive = false;
+        var views = new List<AreaChange>();
+        lock (this._presence.Gate)
         {
-            foreach (var effect in this._effects.Values.Select(x => x.Effect).Where(x => condition(x)).ToList())
+            lock (this._lock)
             {
-                this.TakeOut(effect.Id, isTimeOver);
-                shown = this._views.Add(() => this.ShowAsync<IDeactivateMagicEffectPlugIn>(effect, x => x.DeactivateMagicEffectAsync(effect, owner)));
+                foreach (var effect in this._effects.Values.Select(x => x.Effect).Where(x => condition(x)).ToList())
+                {
+                    isActive = true;
+                    this.TakeOut(effect.Id, isTimeOver);
+                    this.QueueView<IDeactivateMagicEffectPlugIn>(effect, x => x.DeactivateMagicEffectAsync(effect, owner), views);
+                }
             }
         }
 
-        if (shown is null)
-        {
-            return false;
-        }
-
-        await this.WaitForViewsAsync(shown).ConfigureAwait(false);
-        return true;
+        await this.ShowAsync(views).ConfigureAwait(false);
+        return isActive;
     }
 
     private void TakeOut(short number, bool isTimeOver = false)
@@ -157,26 +173,26 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
         }
     }
 
-    private async ValueTask WaitForViewsAsync(TaskCompletionSource shown)
-    {
-        this._views.Start();
-        await WorkQueue.WaitAsync(shown).ConfigureAwait(false);
-    }
-
-    private async ValueTask ShowAsync<TView>(MagicEffect effect, Func<TView, ValueTask> action)
+    private void QueueView<TView>(MagicEffect effect, Func<TView, ValueTask> action, List<AreaChange> views)
         where TView : class, IViewPlugIn
     {
-        if (effect.Definition.InformObservers && owner is IObservable observable)
+        if (owner is IWorldObserver observer)
         {
-            await observable.ForEachWorldObserverAsync(action, true).ConfigureAwait(false);
+            this._presence.Views.Add(() => observer.ShowAsync(action));
         }
-        else if (owner is IWorldObserver observer)
+
+        if (effect.Definition.InformObservers && owner.CurrentMap?.QueueNotice(owner, x => x.ShowAsync(action)) is { } notice)
         {
-            await observer.InvokeViewPlugInAsync(action).ConfigureAwait(false);
+            views.Add(notice);
         }
-        else
+    }
+
+    private async ValueTask ShowAsync(List<AreaChange> views)
+    {
+        this._presence.Views.Start();
+        foreach (var view in views)
         {
-            // Nobody gets to know it.
+            await view.ShowAsync().ConfigureAwait(false);
         }
     }
 
@@ -196,11 +212,13 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
         }
     }
 
-    private async Task EndLaterAsync(MagicEffect effect, CancellationToken cancellationToken)
+    private async Task EndLaterAsync(MagicEffect effect, Task time, CancellationToken cancellationToken)
     {
         try
         {
-            await clock.Delay(effect.Duration, cancellationToken).ConfigureAwait(false);
+#pragma warning disable VSTHRD003 // It's the time which began together with the effect.
+            await time.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
             await this.RemoveAsync(x => x == effect, true).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

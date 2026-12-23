@@ -56,13 +56,16 @@ internal sealed class TestTarget : ObservableObject, IBucketMapObserver, IAttack
 
     public bool IsOutlaw { get; set; }
 
+    /// <summary>Gets or sets what happens at a hit.</summary>
+    public Func<ValueTask>? OnHit { get; set; }
+
     public DeathInformation? LastDeath => null;
 
     public CombatantKind Kind => this._combatant.Kind;
 
     public ICombatAttributes Attributes => this._combatant.Attributes;
 
-    public ICombatant? Owner => null;
+    public ICombatant? Owner { get; init; }
 
     public bool HasEffect(short number) => false;
 
@@ -73,7 +76,7 @@ internal sealed class TestTarget : ObservableObject, IBucketMapObserver, IAttack
     public ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
     {
         this.Hits.Enqueue((hit, attacker));
-        return default;
+        return this.OnHit?.Invoke() ?? default;
     }
 
     public T? GetPlugIn<T>()
