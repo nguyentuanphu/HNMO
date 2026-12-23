@@ -71,25 +71,17 @@ public static class AttributeSystemExtensions
         var result = value.ConstantValue;
         if (relations?.Any() ?? false)
         {
-            var elements = relations
-                .Select(r => new AttributeRelationshipElement(
-                    new[] { attributeSystem.GetOrCreateAttribute(r.InputAttribute ?? throw new InvalidOperationException($"InputAttribute value not set for AttributeRelationship {r.GetId()}.")) },
+            // It must not listen to the attributes before the effect is active, and has to let go of them afterwards:
+            // most of these elements are made for a single cast.
+            return new ComposedElement(
+                targetDefinition,
+                result?.AggregateType ?? AggregateType.AddRaw,
+                value.MaximumValue,
+                result,
+                relations.Select(r => (
+                    (IElement)attributeSystem.GetOrCreateAttribute(r.InputAttribute ?? throw new InvalidOperationException($"InputAttribute value not set for AttributeRelationship {r.GetId()}.")),
                     r.GetOperandElement(attributeSystem),
-                    r.InputOperator)
-                {
-                    AggregateType = result.AggregateType,
-                })
-                .Cast<IElement>();
-
-            if (value.ConstantValue is not null)
-            {
-                elements = elements.Concat(value.ConstantValue.GetAsEnumerable());
-            }
-
-            var composableResult = new ComposableAttribute(targetDefinition, result.AggregateType, value.MaximumValue);
-
-            elements.ForEach(element => composableResult.AddElement(element));
-            return composableResult;
+                    r.InputOperator)));
         }
 
         if (result is null)
