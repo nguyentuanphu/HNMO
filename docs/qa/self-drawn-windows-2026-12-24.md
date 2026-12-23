@@ -150,7 +150,7 @@ the entries are also in the older touch menu (`ui/touchControls.ts:27`).
 | Jewel bank | F7 (3273); phone menu (`ui/mobileHud.ts:348`) | nothing | F7 is free (Shift+F7 only in builds with the debug console, `muConsoleDebug.cpp:95`) |
 | Leftovers | F10 (3059); by itself when the server sends its state (`ui/leftoversWindow.ts:137`); phone menu (`ui/mobileHud.ts:349`) | nothing | **F10 is taken**: camera zoom lock (`Winmain.cpp:742`, `:1522`) |
 | Lucky number | L (3099); phone menu (`ui/mobileHud.ts:357`) | nothing | L is free, except while the inventory or a shop is open: repair (`MyInventory.cpp:754`, `NPCShop.cpp:231`). Alt+L is Season 9 matching (`HotKey.cpp:49`) |
-| Market | F6 (3124); the market NPC, when the server answers "Open" (`ui/marketWindow.ts:197`); phone menu (`ui/mobileHud.ts:346`) | nothing | **F6 is taken**: it hides the friend and letter windows (`SocialWindowManager.cpp:302`) |
+| Market | F6 (3124); phone menu (`ui/mobileHud.ts:346`) | nothing | **F6 is taken**: it hides the friend and letter windows (`SocialWindowManager.cpp:302`) |
 | Marriage | Shift+M (3112); phone menu (`ui/mobileHud.ts:341`) | nothing | **Shift+M is taken**: M opens the move list and does not look at Shift (`HotKey.cpp:348`) |
 | Mount chain | Shift+U (3068); phone menu (`ui/mobileHud.ts:332`) | nothing | **Shift+U is taken**: U opens the window menu and does not look at Shift (`HotKey.cpp:320`) |
 | News | no window: a panel on the login screen (4565, `ui/newsPanel.ts:119`) and lines in the chat (3609) | nothing | no key |
@@ -174,6 +174,10 @@ shop or the vault is open; the web avoids this for K only.
 **Taken:** A, B, M and U ignore Alt and Shift, so Alt+A, Alt+B, Alt+M, Shift+M and Shift+U would work if these new
 combinations are checked before the plain letter, as Alt+U already is. F1, F6, F8, F9, F10 and J have a real function of their
 own today; for these windows a key must be chosen, or rows in the window menu (U), which needs no key.
+
+**The market NPC opens nothing in the web game** (read in the code, not tried): the window waits for the answer "Open"
+(`ui/marketWindow.ts:197`), but the server sends the market's state without it when the player talks to the NPC
+(`MarketPlugIn.cs:177`).
 
 **Two windows on one key in the web game** (read in the code, not tried): Shift+M also opens the move list (2876), Shift+U
 also the top-up rewards (3427), Shift+J also the missions (3025), and U opens the top-up rewards and the window menu (3427, 3891).
