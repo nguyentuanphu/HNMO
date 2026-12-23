@@ -25,6 +25,9 @@ internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLe
     public ValueTask UpdateSkillListAsync() => this.Write($"skills {string.Join(' ', this.Player.SkillList!.Skills.Select(x => x.Skill!.Number))}".TrimEnd());
 
     /// <inheritdoc />
+    public Skill? GetSkillByIndex(byte index) => this.Player.SkillList!.Skills.ElementAtOrDefault(index)?.Skill;
+
+    /// <inheritdoc />
     public ValueTask MasterSkillLevelChangedAsync(SkillEntry learnedSkill) => this.Write($"master {learnedSkill.Skill!.Number} {learnedSkill.Level}");
 
     /// <inheritdoc />

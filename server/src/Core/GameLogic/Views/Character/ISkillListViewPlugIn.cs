@@ -24,4 +24,9 @@ public interface ISkillListViewPlugIn : IViewPlugIn
     /// <summary>Shows the whole list.</summary>
     /// <returns>The task.</returns>
     ValueTask UpdateSkillListAsync();
+
+    /// <summary>Gets a skill by its place in the list of the client. Old clients use skills with it.</summary>
+    /// <param name="index">The place.</param>
+    /// <returns>The skill; <c>null</c> if there is none.</returns>
+    Skill? GetSkillByIndex(byte index);
 }

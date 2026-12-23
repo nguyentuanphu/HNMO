@@ -75,6 +75,15 @@ public abstract class SkillListViewPlugInBase(RemotePlayer player) : ISkillListV
         return this.SendListAsync(numbers);
     }
 
+    /// <inheritdoc />
+    public Skill? GetSkillByIndex(byte index)
+    {
+        lock (this._lock)
+        {
+            return index < this._skills.Count ? this._skills[index] : null;
+        }
+    }
+
     /// <summary>Shows a new skill.</summary>
     /// <param name="index">Its place.</param>
     /// <param name="number">Its number.</param>

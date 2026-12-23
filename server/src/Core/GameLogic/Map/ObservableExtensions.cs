@@ -67,6 +67,13 @@ public static class ObservableExtensions
         }
     }
 
+    /// <summary>Determines whether somebody sees an object at this moment.</summary>
+    /// <param name="observable">The object.</param>
+    /// <param name="observer">The observer.</param>
+    /// <returns><c>true</c>, if it's seen.</returns>
+    public static async ValueTask<bool> IsObservedByAsync(this IObservable observable, IWorldObserver observer)
+        => (await observable.GetObserversAsync().ConfigureAwait(false)).Contains(observer);
+
     /// <summary>Gets the others who see an object at this moment.</summary>
     /// <param name="observable">The object.</param>
     /// <returns>The observers.</returns>
