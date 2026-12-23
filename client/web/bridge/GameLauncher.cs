@@ -371,6 +371,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private int _lastPercent;
     private int _stopped;
     private volatile bool _intentionalStop;
+
+    /// <summary>Whether HNMO starts again after the current stop, although it isn't a restart (a restore, an update).</summary>
+    private volatile bool _startsAgainAfterStop;
+
     private volatile bool _primaryIntentionalStop;
     private volatile string? _downReason;
 
@@ -3725,7 +3729,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     Error: ex.Message);
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 var err = stopReport.Error
@@ -3889,7 +3893,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 return new RestoreExecutionOutcome(
@@ -4643,6 +4647,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public void RequestShutdownStop() => this.StopNowSync();
 
+    /// <summary>The next stop is for an update, which starts HNMO again.</summary>
+    internal void MarkStopForUpdate() => this._startsAgainAfterStop = true;
+
     internal Task<ShutdownOutcome> RequestShutdownStopAsync(CancellationToken cancellationToken = default)
     {
         lock (this._shutdownSyncGate)
@@ -4947,6 +4954,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (report.Ok, report.Error);
     }
 
+    /// <summary>Stops everything for a restore, which starts HNMO again afterwards.</summary>
+    private async Task<StopAllReport> StopForRestoreUnlockedAsync()
+    {
+        this._startsAgainAfterStop = true;
+        try
+        {
+            return await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._startsAgainAfterStop = false;
+        }
+    }
+
     private async Task<StopAllReport> StopNowWithReportUnlockedAsync(bool stopDatabase, bool forRestart, CancellationToken cancellationToken)
     {
         this._intentionalStop = true;
@@ -5219,6 +5240,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             "Season 6.3",
             this.SeasonSixAdminUrl(),
             this._serverShutdownToken,
+            forRestart || this._startsAgainAfterStop,
             () => this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, forRestart ? "restarting" : "stopping"),
             cancellationToken,
             allowForceKill,
@@ -5280,6 +5302,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             secondary.Name,
             secondary.AdminUrl(),
             secondary.ShutdownToken,
+            forRestart || this._startsAgainAfterStop,
             () => this.WebReadiness?.Reset(secondary.Season, forRestart ? "restarting" : "stopping"),
             cancellationToken,
             allowForceKill,
@@ -5327,6 +5350,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         string name,
         string adminUrl,
         string? shutdownToken,
+        bool startsAgain,
         Action resetReadiness,
         CancellationToken cancellationToken,
         bool allowForceKill = true,
@@ -5513,6 +5537,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
                         req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                        if (startsAgain)
+                        {
+                            // The server then keeps this folder's place on the computer (AdminPanelEdgeProtection.StartsAgainHeader).
+                            req.Headers.TryAddWithoutValidation("X-HNMO-Starts-Again", "1");
+                        }
+
                         return req;
                     },
                     process,

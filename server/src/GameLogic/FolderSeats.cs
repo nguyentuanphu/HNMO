@@ -41,8 +41,14 @@ public sealed class FolderSeats
 
     private const string Extension = ".seat";
 
-    /// <summary>The entry for programs of a version which didn't list itself in the file.</summary>
+    /// <summary>
+    /// The entry for programs which may run without being listed: of a version which didn't list itself, or lost from the
+    /// file because it couldn't be read or locked. It keeps the seat for <see cref="Expiry"/>.
+    /// </summary>
     private const string UnlistedProgram = "unlisted";
+
+    /// <summary>How long a program which stops waits for the lock: it must not hold up the end of the server.</summary>
+    private static readonly TimeSpan LeaveLockWait = TimeSpan.FromSeconds(1);
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -59,6 +65,8 @@ public sealed class FolderSeats
     private readonly string _program;
 
     private long? _lastTick;
+
+    private DateTime? _lastSince;
 
     /// <summary>Initializes a new instance of the <see cref="FolderSeats"/> class.</summary>
     /// <param name="directory">The directory of the seats (<see cref="DefaultDirectory"/>; another one in tests).</param>
@@ -147,14 +155,23 @@ public sealed class FolderSeats
             // instead of taking a seat back from a folder which got it meanwhile. Measured on the steady clock: a clock set
             // back or forward doesn't count as a hang.
             this._started = now;
+            this._lastSince = null;
         }
 
         this._lastTick = tick;
         // Not limited to "not after now": with the clock set back every start is after it, and moving the younger folders'
         // starts to now would put them ahead of the older ones.
         var started = this._started;
+        var hadFile = File.Exists(this.OwnFile);
         var own = ReadSeat(this.OwnFile);
-        var since = own is { } kept && IsLive(kept, now, tick) && kept.Since < started ? kept.Since : started;
+        var ownIsLive = own is not null && IsLive(own, now, tick);
+        var since = ownIsLive && own!.Since < started ? own.Since : started;
+        if (this._lastSince is { } mine && mine < since)
+        {
+            // The file is gone or can't be read, but this program never stopped beating: the folder keeps its place.
+            since = mine;
+        }
+
         if (this.LegacyFolderCode is { } legacy && legacy != this.FolderCode)
         {
             // The seat this folder held under its code up to 1.0.5 (before the upgrade): its start counts, the file goes.
@@ -162,6 +179,7 @@ public sealed class FolderSeats
             if (ReadSeat(legacyFile) is { } previous && IsLive(previous, now, tick) && previous.Since < since)
             {
                 since = previous.Since;
+                hadFile = true;
             }
 
             try
@@ -174,7 +192,14 @@ public sealed class FolderSeats
             }
         }
 
-        var programs = OtherPrograms(own, tick);
+        this._lastSince = since;
+        var programs = this.OtherPrograms(own, tick);
+        if (guard is null || (hadFile && !ownIsLive))
+        {
+            // Another program of the folder may be missing in this list.
+            programs[UnlistedProgram] = tick;
+        }
+
         programs[this._program] = tick;
         this.Write(new SeatRecord { Folder = this.FolderCode, Machine = this.MachineId, Path = this.FolderPath, Since = since, Beat = now, Tick = tick, Programs = programs });
 
@@ -194,6 +219,7 @@ public sealed class FolderSeats
     {
         // Switched on again later, the folder lines up by its start once more.
         this._lastTick = null;
+        this._lastSince = null;
         this._started = this._processStart;
         try
         {
@@ -216,14 +242,14 @@ public sealed class FolderSeats
     {
         try
         {
-            using var guard = this.TakeLock();
+            using var guard = this.TakeLock(LeaveLockWait);
             if (guard is null || ReadSeat(this.OwnFile) is not { Programs: { } listed } own || !listed.ContainsKey(this._program))
             {
                 return;
             }
 
             var tick = this._tickMs();
-            var others = OtherPrograms(own, tick);
+            var others = this.OtherPrograms(own, tick);
             if (others.Count == 0)
             {
                 File.Delete(this.OwnFile);
@@ -256,7 +282,7 @@ public sealed class FolderSeats
             .ToDictionary(p => p.Key, p => p.Value);
     }
 
-    private IDisposable? TakeLock()
+    private IDisposable? TakeLock(TimeSpan? wait = null)
     {
         try
         {
@@ -277,7 +303,7 @@ public sealed class FolderSeats
             // The lock below still works for this user.
         }
 
-        return SharedStateFile.Lock(this.LockFile);
+        return SharedStateFile.Lock(this.LockFile, wait);
     }
 
     /// <summary>The live seat files of this computer.</summary>

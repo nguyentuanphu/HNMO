@@ -1190,6 +1190,11 @@ internal static class ControlEndpoints
 
             logger.LogInformation("Stopping HNMO (asked from {Page}).", ctx.Request.Headers.Referer.ToString());
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+            if (ctx.Request.Query["update"] == "1")
+            {
+                launcher?.MarkStopForUpdate();
+            }
+
             var outcome = launcher is not null
                 ? await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false)
                 : GameLauncher.CreateNoLauncherShutdownOutcome();

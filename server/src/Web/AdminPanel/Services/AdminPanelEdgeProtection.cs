@@ -41,6 +41,9 @@ public static class AdminPanelEdgeProtection
     /// <summary>Internal launcher route for graceful save and shutdown.</summary>
     public const string ShutdownPath = "/api/internal/shutdown";
 
+    /// <summary>The launcher sends this header with a stop when it starts the server again right after it (GameLauncher.cs).</summary>
+    public const string StartsAgainHeader = "X-HNMO-Starts-Again";
+
     /// <summary>Internal launcher route for saving all online players without stopping the realm.</summary>
     public const string SavePlayersPath = "/api/internal/save-players";
 

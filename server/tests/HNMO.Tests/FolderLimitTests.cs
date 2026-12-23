@@ -353,6 +353,26 @@ public class FolderLimitTests
         Assert.That(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B").Refresh(1).HasSeat, Is.True);
     }
 
+    /// <summary>A restart keeps the folder's place: a folder which waits must not get in between.</summary>
+    [Test]
+    public void AStopWhichStartsAgainKeepsThePlace()
+    {
+        var seatDir = Path.Combine(this._dir.FullName, "seats");
+        DeveloperHub.ChangeState(s => s.FolderLimits = new HubFolderLimits { Enforce = true, ReceivedUtc = this._now });
+        FolderSeat.Configure(this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A"), null);
+        Assert.That(FolderSeat.Evaluate(this._now).HasSeat, Is.True);
+        this._now += TimeSpan.FromSeconds(5);
+        var waiting = this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B");
+
+        FolderSeat.KeepForRestart();
+        FolderSeat.Leave();
+
+        Assert.That(LicensedPlayerLimit.TryAdmit(null, "test0"), Is.False, "the stopped program lets nobody in");
+        Assert.That(waiting.Refresh(1).HasSeat, Is.False);
+        this._now += TimeSpan.FromSeconds(30);
+        Assert.That(this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A").Refresh(1).HasSeat, Is.True, "the new program");
+    }
+
     /// <summary>(d) i312 H1: the folder limit defaults ON (1 folder) and unsigned FolderLimits=false does not relax it.</summary>
     [Test]
     public void WithTheSwitchOffNothingChanges()

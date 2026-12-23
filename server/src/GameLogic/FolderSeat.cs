@@ -27,6 +27,7 @@ public static class FolderSeat
     private static bool _developerMachineLogged;
     private static bool _subscribedToPolicyChanges;
     private static bool _left;
+    private static bool _startsAgain;
     private static FileStream? _fallbackSlotLock;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
@@ -65,6 +66,18 @@ public static class FolderSeat
     }
 
     /// <summary>
+    /// HNMO starts again right after this stop (a restart, a restore or an update): <see cref="Leave"/> then keeps the
+    /// seat, so that a folder which waits doesn't take the place of one which is back in a moment.
+    /// </summary>
+    public static void KeepForRestart()
+    {
+        lock (Sync)
+        {
+            _startsAgain = true;
+        }
+    }
+
+    /// <summary>
     /// This program has stopped its game servers and ends now: it gives its part of the folder's seat back, so that another
     /// HNMO folder can take players without waiting for <see cref="FolderSeats.Expiry"/>. It doesn't check or beat again,
     /// and where the limit is on it lets nobody in any more.
@@ -86,7 +99,10 @@ public static class FolderSeat
             if (_seats is { } seats && status.Enforced)
             {
                 Volatile.Write(ref _status, new FolderSeatStatus(true, false, status.Allowed, status.MachineId, []));
-                seats.Leave();
+                if (!_startsAgain)
+                {
+                    seats.Leave();
+                }
             }
         }
     }
@@ -239,6 +255,7 @@ public static class FolderSeat
             UpdatePolicySubscriptionLocked(false);
             _seats = null;
             _left = false;
+            _startsAgain = false;
             _logger = null;
             _directoryFailed = false;
             _developerMachineLogged = false;

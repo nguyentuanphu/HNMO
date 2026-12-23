@@ -134,6 +134,44 @@ public class FolderSeatLeaveTests
         Assert.That(this.Program(Second, "s6").Refresh(1).HasSeat, Is.False);
     }
 
+    /// <summary>The seat file is lost while two seasons run: the folder keeps its place, and the first season to stop doesn't give it away.</summary>
+    [Test]
+    public void ALostSeatFileNeitherLosesThePlaceNorGivesItAway()
+    {
+        var stopping = this.Program(First, "s6");
+        var running = this.Program(First, "s9");
+        stopping.Refresh(1);
+        running.Refresh(1);
+        this._now += TimeSpan.FromSeconds(10);
+        var waiting = this.Program(Second, "s6");
+        File.WriteAllText(stopping.OwnFile, "not a seat");
+
+        Assert.That(stopping.Refresh(1).HasSeat, Is.True);
+        Assert.That(waiting.Refresh(1).HasSeat, Is.False);
+        stopping.Leave();
+
+        Assert.That(waiting.Refresh(1).HasSeat, Is.False, "the other season may still run and wasn't in the new list");
+        Assert.That(running.Refresh(1).HasSeat, Is.True);
+    }
+
+    /// <summary>Without the lock the list isn't changed, and the seat ends by its expiry; the server doesn't wait long for it.</summary>
+    [Test]
+    public void ALockHeldByAnotherProgramKeepsTheSeat()
+    {
+        var stopping = this.Program(First, "s6");
+        stopping.Refresh(1);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        using (new FileStream(HNMO.Interfaces.SharedStateFile.LockFileOf(stopping.LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            stopping.Leave();
+        }
+
+        Assert.That(waited.Elapsed, Is.LessThan(TimeSpan.FromSeconds(4)));
+        Assert.That(this.Program(Second, "s6").Refresh(1).HasSeat, Is.False);
+        this._now += FolderSeats.Expiry;
+        Assert.That(this.Program(Second, "s6").Refresh(1).HasSeat, Is.True);
+    }
+
     private FolderSeats Program(string folder, string season)
         => new(this._dir.FullName, "machine1", folder, "/srv/" + folder[..1], () => this._now, this._now, program: season);
 }

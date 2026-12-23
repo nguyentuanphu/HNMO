@@ -3708,7 +3708,7 @@ internal static class UpdateApplier
         UpdaterHostToken.Add(http, saveDir);
         try
         {
-            await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown", null).ConfigureAwait(false);
+            await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown?update=1", null).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
