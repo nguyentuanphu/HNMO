@@ -39,7 +39,7 @@ public partial class InternetCheckCard : ComponentBase
         {
             "web" => L("Web game", "Game web"),
             "connect" => L("server list", "danh sách máy chủ"),
-            "classicConnect" => L("server list for older desktop games", "danh sách máy chủ cho bản game cũ"),
+            "classicConnect" => L("server list for the old Windows game", "danh sách máy chủ cho bản game Windows cũ"),
             "chat" => L("friends chat", "chat bạn bè"),
             "httpsRoot" => L("Website (https)", "Trang web (https)"),
             "seasonsJson" => L("Website: list of seasons", "Trang web: danh sách season"),
@@ -54,15 +54,17 @@ public partial class InternetCheckCard : ComponentBase
         return $"{L(descriptor.DisplayName, descriptor.DisplayNameVi)}: {part}";
     }
 
-    private static string StateText(InternetCheckState state) => state switch
+    private static string StateText(InternetCheckItem item) => item.State switch
     {
+        InternetCheckState.Closed when item.IsOptional => L("Closed (that is fine)", "Đang đóng (không sao)"),
         InternetCheckState.Open => L("Open", "Đang mở"),
         InternetCheckState.Closed => L("Closed", "Đang đóng"),
         _ => L("Not tested", "Chưa kiểm tra được"),
     };
 
-    private static string StateClass(InternetCheckState state) => state switch
+    private static string StateClass(InternetCheckItem item) => item.State switch
     {
+        InternetCheckState.Closed when item.IsOptional => "text-muted",
         InternetCheckState.Open => "text-success",
         InternetCheckState.Closed => "text-danger",
         _ => "text-muted",
@@ -70,7 +72,7 @@ public partial class InternetCheckCard : ComponentBase
 
     private static string Summary(IReadOnlyList<InternetCheckItem> items)
     {
-        var closed = items.Count(i => i.State == InternetCheckState.Closed);
+        var closed = items.Count(i => i.State == InternetCheckState.Closed && !i.IsOptional);
         var untested = items.Count(i => i.State == InternetCheckState.NotTested);
         if (closed > 0)
         {
@@ -79,7 +81,7 @@ public partial class InternetCheckCard : ComponentBase
 
         return untested > 0
             ? L($"Nothing is closed, but {untested} of {items.Count} could not be tested.", $"Không có mục nào bị đóng, nhưng {untested} trong {items.Count} mục chưa kiểm tra được.")
-            : L("Everything can be reached from the internet.", "Tất cả đều kết nối được từ Internet.");
+            : L("Everything players need can be reached from the internet.", "Mọi thứ người chơi cần đều kết nối được từ Internet.");
     }
 
     private bool IsLinked() =>

@@ -65,7 +65,7 @@ public sealed class InternetCheckTests
     [Test]
     public void AsksForThePublicPortsOfTheRunningSeasons()
     {
-        var plan = InternetCheckPlan.Create(new HostSettings(), AllFour);
+        var plan = Plan(new HostSettings(), AllFour);
 
         Assert.That(plan.Request!["seasons"]!.AsArray().Select(s => (string)s!), Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
         Assert.That((int)plan.Request["webPort"]!, Is.EqualTo(8080));
@@ -81,35 +81,83 @@ public sealed class InternetCheckTests
     [Test]
     public void AsksOnlyForSeasonsWhichRun()
     {
-        var plan = InternetCheckPlan.Create(new HostSettings { WebPort = 8180 }, [8180, 44706, 46201]);
+        var plan = Plan(new HostSettings { WebPort = 8180 }, [8180, 44706, 46201]);
 
         Assert.That(plan.Request!["seasons"]!.AsArray().Select(s => (string)s!), Is.EqualTo(new[] { "classic" }));
         Assert.That(plan.Request.ContainsKey("chatPort"), Is.True, "the hub tries the usual port when it isn't named");
         Assert.That(plan.Request["chatPort"], Is.Null);
         Assert.That(plan.Request.ContainsKey("webPort"), Is.True);
         Assert.That(plan.Request["webPort"], Is.Null, "the hub refuses the whole check for a port it doesn't know");
-        Assert.That(plan.NotTested.Select(i => (i.Role, i.Port, i.State)), Is.EqualTo(new[] { ("web", 8180, InternetCheckState.NotTested) }));
-        Assert.That(InternetCheckPlan.Create(new HostSettings(), [8080, 8095]).Request, Is.Null, "no season runs");
+        Assert.That(plan.NotTested.Select(i => (i.Role, i.Port, i.State)), Does.Contain(("web", 8180, InternetCheckState.NotTested)));
+        var nothing = Plan(new HostSettings(), [8080, 8095]);
+        Assert.That(nothing.Request, Is.Null, "no season runs");
+        Assert.That(nothing.NotTested, Is.Empty);
     }
 
     /// <summary>The hub takes six game servers; the others are named as not tested, not left out silently.</summary>
     [Test]
     public void NamesGameServersBeyondTheHubsLimit()
     {
-        var plan = InternetCheckPlan.Create(new HostSettings(), [44406, .. Enumerable.Range(45901, 8)]);
+        var plan = Plan(new HostSettings(), [44406, .. Enumerable.Range(45901, 8)]);
 
         Assert.That(plan.Request!["gamePorts"]!.AsArray(), Has.Count.EqualTo(6));
         Assert.That(plan.NotTested.Where(i => i.Role == "game").Select(i => i.Port), Is.EqualTo(new[] { 45907, 45908 }));
     }
 
-    /// <summary>A list port which the hub doesn't know would let it refuse everything.</summary>
+    /// <summary>A list port which the hub doesn't know would let it refuse everything: all public ports are named as not tested.</summary>
     [Test]
     public void AChangedListPortIsNamedAsNotTested()
     {
-        var plan = InternetCheckPlan.Create(new HostSettings { ConnectServerPort = 40000 }, [8080, 40000, 45901]);
+        var plan = Plan(new HostSettings { ConnectServerPort = 40000 }, [8080, 40000, 45901, 45980]);
 
         Assert.That(plan.Request, Is.Null);
-        Assert.That(plan.NotTested.Select(i => i.Port), Is.EqualTo(new[] { 40000 }));
+        Assert.That(plan.NotTested.Select(i => (i.Role, i.Port)), Is.EquivalentTo(new[] { ("web", 8080), ("connect", 40000), ("game", 45901), ("chat", 45980) }));
+    }
+
+    /// <summary>After a changed setting without a restart the season still runs, on its old list port.</summary>
+    [Test]
+    public void ASeasonWithAnotherListPortStillRuns()
+    {
+        var plan = Plan(new HostSettings { ConnectServerPort = 44410 }, [8080, 44406, 45901, 45980]);
+
+        Assert.That(plan.Request!["seasons"]!.AsArray().Select(s => (string)s!), Is.EqualTo(new[] { "s6" }));
+        Assert.That(plan.NotTested.Single().Role, Is.EqualTo("connect"));
+        Assert.That(plan.NotTested.Single().HelpEn, Does.Contain("restart"));
+        Assert.That(plan.Read(JsonNode.Parse("""{"items":[{"role":"connect","realm":"s6","port":44410,"status":"fail"}]}""")), Is.Empty);
+    }
+
+    /// <summary>Behind an own web server or a tunnel the web game listens on this computer only: that is not a closed port.</summary>
+    [Test]
+    public void AWebGameBehindAnOwnWebServerIsNotCalledClosed()
+    {
+        var plan = InternetCheckPlan.Create(
+            new HostSettings(),
+            [new IPEndPoint(IPAddress.Loopback, 8080), new IPEndPoint(IPAddress.IPv6Any, 44406), new IPEndPoint(IPAddress.Any, 45901), new IPEndPoint(IPAddress.Any, 45980)]);
+
+        Assert.That(plan.Request!["webPort"], Is.Null);
+        Assert.That(plan.NotTested.Single().Role, Is.EqualTo("web"));
+        Assert.That(plan.NotTested.Single().En, Does.Contain("only on this computer"));
+        Assert.That(Plan(new HostSettings(), [44406, 45901, 45980]).Request!["webPort"], Is.Null, "nothing listens there");
+    }
+
+    /// <summary>What isn't tried is said, so that nobody reads that everything is open.</summary>
+    [Test]
+    public void UnusualGameAndChatPortsAreNamed()
+    {
+        var old = Plan(new HostSettings(), [8080, 44406, 55901, 55980]);
+        Assert.That(old.NotTested.Select(i => (i.Role, i.Season, i.Port)), Is.EquivalentTo(new[] { ("game", (string?)"s6", 0), ("chat", "s6", 0) }));
+
+        var different = Plan(new HostSettings(), [8080, 44406, 45901, 45981, 44506, 46001, 46080]);
+        Assert.That((int)different.Request!["chatPort"]!, Is.EqualTo(45980));
+        Assert.That(different.NotTested.Select(i => (i.Role, i.Season, i.Port)), Is.EqualTo(new[] { ("chat", (string?)"s6", 45981) }));
+    }
+
+    /// <summary>The admin panels and the database are never tried, wherever the host put them.</summary>
+    [Test]
+    public void NeverAsksForTheAdminPanelsOrTheDatabase()
+    {
+        var plan = Plan(new HostSettings { AdminPort = 45950, DatabasePort = 45960 }, [8080, 44406, 45901, 45950, 45951, 45953, 45960, 45980]);
+        Assert.That(plan.Request!["gamePorts"]!.AsArray().Select(p => (int)p!), Is.EqualTo(new[] { 45901 }));
     }
 
     /// <summary>Only a website which the host really set with https is opened.</summary>
@@ -121,14 +169,16 @@ public sealed class InternetCheckTests
     [TestCase("localhost", null)]
     [TestCase("https://localhost", null)]
     [TestCase("https://192.168.1.5", null)]
+    [TestCase("https://play.example.com:8443", null)]
+    [TestCase("https://user:secret@play.example.com", null)]
     public void OpensOnlyAnHttpsWebsite(string address, string? domain) =>
-        Assert.That((string?)InternetCheckPlan.Create(new HostSettings { PublicAddress = address }, AllFour).Request!["domain"], Is.EqualTo(domain));
+        Assert.That((string?)Plan(new HostSettings { PublicAddress = address }, AllFour).Request!["domain"], Is.EqualTo(domain));
 
     /// <summary>Not every season has the same number of game servers: ports on which nothing listens here aren't reported as closed.</summary>
     [Test]
     public void LeavesOutPortsWhichNobodyUses()
     {
-        var plan = InternetCheckPlan.Create(new HostSettings(), AllFour);
+        var plan = Plan(new HostSettings(), AllFour);
         var items = plan.Read(JsonNode.Parse("""
             {"items":[
               {"role":"connect","realm":"classic","port":44706,"status":"pass","detailEn":"open","detailVi":"mở"},
@@ -158,7 +208,7 @@ public sealed class InternetCheckTests
         SaveLink();
         var hub = new Hub((HttpStatusCode.OK, """{"items":[{"role":"web","realm":null,"port":8080,"status":"pass","detailEn":"open","detailVi":"mở"}]}"""));
 
-        var result = await DeveloperHub.CheckFromInternetAsync(InternetCheckPlan.Create(new HostSettings(), AllFour), new HttpClient(hub)).ConfigureAwait(false);
+        var result = await DeveloperHub.CheckFromInternetAsync(Plan(new HostSettings(), AllFour), new HttpClient(hub)).ConfigureAwait(false);
 
         Assert.That(result.ProblemEn, Is.Null);
         Assert.That(result.Items.Single().State, Is.EqualTo(InternetCheckState.Open));
@@ -180,12 +230,12 @@ public sealed class InternetCheckTests
             (HttpStatusCode.Forbidden, """{"error":"domain-target-forbidden","detailEn":"points elsewhere","detailVi":"trỏ nơi khác"}"""),
             (HttpStatusCode.OK, """{"items":[{"role":"web","port":8080,"status":"pass","detailEn":"open","detailVi":"mở"}]}"""));
 
-        var plan = InternetCheckPlan.Create(new HostSettings { PublicAddress = "https://play.example.com" }, AllFour);
+        var plan = Plan(new HostSettings { PublicAddress = "https://play.example.com" }, AllFour);
         var result = await DeveloperHub.CheckFromInternetAsync(plan, new HttpClient(hub)).ConfigureAwait(false);
 
         Assert.That(hub.Bodies[0].ContainsKey("domain"), Is.True);
         Assert.That(hub.Bodies[1].ContainsKey("domain"), Is.False);
-        Assert.That(result.Items.Select(i => (i.Role, i.State, i.Vi)), Is.EqualTo(new[] { ("web", InternetCheckState.Open, "mở"), ("httpsRoot", InternetCheckState.Closed, "trỏ nơi khác") }));
+        Assert.That(result.Items.Select(i => (i.Role, i.State, i.Vi)), Is.EqualTo(new[] { ("web", InternetCheckState.Open, "mở"), ("httpsRoot", InternetCheckState.NotTested, "trỏ nơi khác") }));
     }
 
     /// <summary>Whatever goes wrong, the host reads a reason in both languages, and never the details of an error.</summary>
@@ -201,7 +251,7 @@ public sealed class InternetCheckTests
     public async Task SaysWhyTheCheckWasNotPossible(HttpStatusCode? status, string body, string english)
     {
         SaveLink();
-        var result = await DeveloperHub.CheckFromInternetAsync(InternetCheckPlan.Create(new HostSettings(), AllFour), new HttpClient(new Hub((status, body)))).ConfigureAwait(false);
+        var result = await DeveloperHub.CheckFromInternetAsync(Plan(new HostSettings(), AllFour), new HttpClient(new Hub((status, body)))).ConfigureAwait(false);
 
         Assert.That(result.Items, Is.Empty);
         Assert.That(result.ProblemEn, Does.Contain(english).And.Not.Contain("secret").And.Not.Contain("<"));
@@ -214,16 +264,19 @@ public sealed class InternetCheckTests
     public async Task SendsNothingWhenThereIsNothingToAsk()
     {
         var hub = new Hub();
-        var plan = InternetCheckPlan.Create(new HostSettings(), AllFour);
+        var plan = Plan(new HostSettings(), AllFour);
         Assert.That((await DeveloperHub.CheckFromInternetAsync(plan, new HttpClient(hub)).ConfigureAwait(false)).ProblemEn, Does.Contain("not linked"));
 
         SaveLink();
-        Assert.That((await DeveloperHub.CheckFromInternetAsync(InternetCheckPlan.Create(new HostSettings(), []), new HttpClient(hub)).ConfigureAwait(false)).ProblemEn, Does.Contain("No season"));
+        Assert.That((await DeveloperHub.CheckFromInternetAsync(Plan(new HostSettings(), []), new HttpClient(hub)).ConfigureAwait(false)).ProblemEn, Does.Contain("No season"));
 
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
         Assert.That((await DeveloperHub.CheckFromInternetAsync(plan, new HttpClient(hub)).ConfigureAwait(false)).ProblemEn, Does.Contain("off"));
         Assert.That(hub.Bodies, Is.Empty);
     }
+
+    private static InternetCheckPlan Plan(HostSettings settings, IEnumerable<int> ports) =>
+        InternetCheckPlan.Create(settings, ports.Select(p => new IPEndPoint(IPAddress.Any, p)));
 
     private static void SaveLink() => File.WriteAllText(
         DeveloperHub.StateFile!,

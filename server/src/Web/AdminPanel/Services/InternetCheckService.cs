@@ -22,7 +22,7 @@ public sealed class InternetCheckService(IHostSettingsService settings) : IInter
     public Task<InternetCheckResult> RunAsync()
     {
         // Every season runs as its own program on this computer: what really listens is the same for all of them.
-        var listening = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Select(e => e.Port);
+        var listening = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
         return DeveloperHub.CheckFromInternetAsync(InternetCheckPlan.Create(settings.Load(), listening));
     }
 }

@@ -22,6 +22,9 @@ public static partial class DeveloperHub
     private static readonly Lazy<HttpClient> InternetCheckClient = new(() => new HttpClient(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+
+        // Through a proxy the hub would try the proxy's ports.
+        UseProxy = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(1),
         ConnectCallback = ConnectOverIPv4FirstAsync,
     })
@@ -62,8 +65,8 @@ public static partial class DeveloperHub
         InternetCheckItem? website = null;
         if (request.ContainsKey("domain") && Refusal(answer) is { Code: "invalid-domain" or "https-only" or "domain-target-forbidden" } refusal)
         {
-            // The ports can still be tried.
-            website = new InternetCheckItem("httpsRoot", null, 443, InternetCheckState.Closed, refusal.En, refusal.Vi);
+            // The hub didn't open it, which says nothing about the website. The ports can still be tried.
+            website = new InternetCheckItem("httpsRoot", null, 443, InternetCheckState.NotTested, refusal.En, refusal.Vi);
             request.Remove("domain");
             (status, answer) = await AskAsync(client, hub, request).ConfigureAwait(false);
         }
