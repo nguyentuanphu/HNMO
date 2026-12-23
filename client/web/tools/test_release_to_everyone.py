@@ -44,6 +44,7 @@ if args[:2] == ['s3', 'cp']:
         if not os.path.exists(path(src)): sys.exit(missing)
         shutil.copyfile(path(src), dst)
     else:
+        if os.environ.get('FAKE_FAIL_PUT') and dst.split('/', 3)[3] == os.environ['FAKE_FAIL_PUT']: sys.exit('HTTP 503')
         os.makedirs(os.path.dirname(path(dst)), exist_ok=True); shutil.copyfile(src, path(dst))
         open(os.path.join(root, '_puts.log'), 'a').write(dst.split('/', 3)[3] + '\n')
 elif args[:2] == ['s3api', 'head-object']:
@@ -66,9 +67,11 @@ def put(rest):
 if a[0] == 'api' and '-X' not in a:
     if not state['exists']: sys.exit('gh: Not Found (HTTP 404)')
     print(json.dumps({'assets': [{'name': n, 'digest': d} for n, d in state['assets'].items()]}))
+elif a[0] == 'api' and state.get('fail') == 'tag': sys.exit('HTTP 502')
 elif a[0] == 'api': state['sha'] = next(x for x in a if x.startswith('sha='))[4:]
 elif a[:2] == ['release', 'upload']:
-    if state.get('fail'): sys.exit('HTTP 502')
+    if state.get('fail') == 'upload': sys.exit('HTTP 502')
+    if state.get('fail') == 'last': put(a[3:-2]); json.dump(state, open(state_path, 'w')); sys.exit('HTTP 502')
     put(a[3:])
 elif a[:2] == ['release', 'create']: state['exists'] = True; state['sha'] = a[a.index('--target') + 1]; put(a[3:])
 elif a[:2] == ['release', 'edit']: pass
@@ -108,6 +111,7 @@ class ReleaseToEveryoneTests(unittest.TestCase):
         old = {name: f'old {name}'.encode() for name in ('HNMO.zip', 'HNMO-client.zip')}
         for name, data in old.items():
             self.store(name, data, OLD)
+        old['HNMO-windows.zip'] = old['HNMO.zip']
         self.before = {'exists': True, 'sha': 'old', 'assets': {n: 'sha256:' + hashlib.sha256(d).hexdigest() for n, d in old.items()}}
         self.gh.write_text(json.dumps(self.before))
         self.put_latest(OLD, self.bucket)
@@ -124,24 +128,59 @@ class ReleaseToEveryoneTests(unittest.TestCase):
         target.write_bytes(data)
         Path(f'{target}.sha256').write_text(hashlib.sha256(data).hexdigest())
 
+    def package(self, target: str) -> Path:
+        """A signed package's folder HNMO, its manifest pair stored as upload-release.sh does; returns the folder it is in."""
+        folder = tp.make_package(self.tmp / target, target)
+        tp.quiet(tp.ps.sign_folder, str(folder), target, {'HNMO_SIGNING_KEY_FILE': str(self.key)}, False, str(self.pub))
+        shutil.rmtree(folder / 'save', ignore_errors=True)  # a release archive holds no save folder
+        os.rename(folder, self.tmp / target / 'HNMO')
+        for name in ('manifest.json', 'manifest.json.sig'):
+            stored = name if target == 'portable' else name.replace('manifest', f'manifest-{target}')
+            self.store(stored, (self.tmp / target / 'HNMO' / name).read_bytes())
+        return self.tmp / target
+
+    def pack(self, target: str, name: str) -> Path:
+        out = self.tmp / name
+        out.unlink(missing_ok=True)
+        command = ['tar', '-czf', str(out), 'HNMO'] if name.endswith('.tar.gz') else ['zip', '-qr', str(out), 'HNMO']
+        subprocess.run(command, cwd=self.tmp / target, check=True)
+        return out
+
+    def deb(self) -> bytes:
+        root = self.tmp / 'deb'
+        shutil.rmtree(root, ignore_errors=True)
+        (root / 'DEBIAN').mkdir(parents=True)
+        (root / 'usr/lib/hnmo').mkdir(parents=True)
+        shutil.copy(self.pack('linux-x64', 'inner.zip'), root / 'usr/lib/hnmo/HNMO.zip')
+        (root / 'DEBIAN/control').write_text('Package: hnmo\nVersion: 1.0.3\nArchitecture: amd64\nMaintainer: x\nDescription: x\n')
+        subprocess.run(['dpkg-deb', '--root-owner-group', '--build', str(root), str(self.tmp / 'x.deb')], check=True, capture_output=True)
+        return (self.tmp / 'x.deb').read_bytes()
+
     def store_release(self):
         env = {'HNMO_SIGNING_KEY_FILE': str(self.key)}
-        folder = tp.make_package(self.tmp / 'build', 'portable')
-        tp.quiet(tp.ps.sign_folder, str(folder), 'portable', env, False, str(self.pub))
-        shutil.rmtree(folder / 'save', ignore_errors=True)  # a release zip holds no save folder
-        os.rename(folder, self.tmp / 'build' / 'HNMO')
-        subprocess.run(['zip', '-qr', str(self.tmp / 'HNMO.zip'), 'HNMO'], cwd=self.tmp / 'build', check=True)
-        self.store('HNMO.zip', (self.tmp / 'HNMO.zip').read_bytes())
-        for name in ('manifest.json', 'manifest.json.sig'):
-            self.store(name, (self.tmp / 'build' / 'HNMO' / name).read_bytes())
+        for target in ('portable', 'win-x64', 'linux-x64'):
+            self.package(target)
+        # As pack-per-os-archives does: HNMO.zip is the Windows package, while manifest.json is the portable folder's.
+        windows = self.pack('win-x64', 'HNMO-windows-x64.zip').read_bytes()
+        self.store('HNMO.zip', windows)
+        self.store('HNMO-windows-x64.zip', windows)
+        self.store('HNMO-linux-x64.tar.gz', self.pack('linux-x64', 'l.tar.gz').read_bytes())
+        self.store('HNMO-linux-x64.deb', self.deb())
         client = self.tmp / 'HNMO-client.zip'
         client.write_bytes(b'the client')
         tp.quiet(tp.ps.sign_client, str(client), NEW, tp.SHA, str(self.tmp / 'c.json'), str(self.tmp / 'c.sig'), env, False, str(self.pub))
         self.store('HNMO-client.zip', client.read_bytes())
         self.store('HNMO-client.manifest.json', (self.tmp / 'c.json').read_bytes())
         self.store('HNMO-client.manifest.json.sig', (self.tmp / 'c.sig').read_bytes())
-        self.store('HNMO-linux-x64.deb', b'a deb')
         self.put_latest(NEW, self.bucket / 'releases' / NEW)
+
+    def store_macos(self):
+        self.package('macos')
+        app = self.tmp / 'mac' / 'Start HNMO.app/Contents/Resources'
+        app.mkdir(parents=True)
+        shutil.copy(self.pack('macos', 'mac.zip'), app / 'HNMO.zip')
+        subprocess.run(['zip', '-qr', str(self.tmp / 'HNMO-macos.zip'), 'Start HNMO.app'], cwd=self.tmp / 'mac', check=True)
+        self.store('HNMO-macos.zip', (self.tmp / 'HNMO-macos.zip').read_bytes())
 
     def put_latest(self, version: str, folder: Path):
         notes = self.tmp / 'notes.json'
@@ -176,7 +215,8 @@ class ReleaseToEveryoneTests(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertEqual(self.public(), NEW)
         self.assertEqual(self.mirror()['sha'], tp.SHA, 'the tag names the commit the client was built from')
-        self.assertEqual(sorted(self.mirror()['assets']), ['HNMO-client.zip', 'HNMO-linux-x64.deb', 'HNMO-windows.zip', 'HNMO.zip'])
+        self.assertEqual(sorted(self.mirror()['assets']), ['HNMO-client.zip', 'HNMO-linux-x64.deb', 'HNMO-linux-x64.tar.gz',
+                                                           'HNMO-windows-x64.zip', 'HNMO-windows.zip', 'HNMO.zip'])
         puts = (self.tmp / 'r2' / '_puts.log').read_text()
         code, text = self.run_script()
         self.assertEqual(code, 0, text)
@@ -198,7 +238,7 @@ class ReleaseToEveryoneTests(unittest.TestCase):
         self.assert_untouched(NEWER)
 
     def test_a_changed_archive_stops_everything(self):
-        for name in ('HNMO.zip', 'HNMO-client.zip', 'HNMO-linux-x64.deb'):
+        for name in ('HNMO.zip', 'HNMO-client.zip', 'HNMO-linux-x64.deb', 'HNMO-linux-x64.tar.gz'):
             with self.subTest(name=name):
                 target = self.bucket / 'releases' / NEW / name
                 good = target.read_bytes()
@@ -210,14 +250,50 @@ class ReleaseToEveryoneTests(unittest.TestCase):
                 target.write_bytes(good)
 
     def test_a_changed_archive_with_a_changed_checksum_still_fails_the_signature(self):
-        other = self.tmp / 'other'
-        shutil.copytree(self.tmp / 'build', other)
-        (other / 'HNMO' / 'server' / 'HNMO.Startup.dll').write_bytes(b'swapped')
-        subprocess.run(['zip', '-qr', str(self.tmp / 'swapped.zip'), 'HNMO'], cwd=other, check=True)
-        self.store('HNMO.zip', (self.tmp / 'swapped.zip').read_bytes())
-        code, text = self.run_script()
-        self.assertEqual(code, 4, text)
+        stored = {p: p.read_bytes() for p in (self.bucket / 'releases' / NEW).iterdir()}
+        for target, program in (('win-x64', 'web/HNMO.exe'), ('linux-x64', 'web/HNMO')):
+            (self.tmp / target / 'HNMO' / program).write_bytes(b'swapped')
+        swapped = {'HNMO.zip': self.pack('win-x64', 'x.zip').read_bytes(), 'HNMO-windows-x64.zip': self.pack('win-x64', 'x.zip').read_bytes(),
+                   'HNMO-linux-x64.tar.gz': self.pack('linux-x64', 'x.tar.gz').read_bytes(), 'HNMO-linux-x64.deb': self.deb()}
+        for name, data in swapped.items():
+            with self.subTest(name=name):
+                self.store(name, data)
+                code, text = self.run_script()
+                self.assertEqual(code, 4, text)
+                self.assertIn(name, text)
+                self.assert_untouched()
+                for path, before in stored.items():
+                    path.write_bytes(before)
+
+    def test_the_archive_of_another_system_is_refused(self):
+        self.store('HNMO-linux-x64.tar.gz', self.pack('win-x64', 'w.tar.gz').read_bytes())
+        self.assertEqual(self.run_script()[0], 4)
         self.assert_untouched()
+
+    def test_macos_files_that_come_later_are_mirrored_later(self):
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertNotIn('HNMO-macos.zip', self.mirror()['assets'])
+        self.store_macos()
+        self.hub = [(200, {'tag_name': NEW, 'macos_available': True, 'macos_tag_name': NEW})]
+        code, text = self.run_script()
+        self.assertEqual(code, 0, text)
+        self.assertIn('HNMO-macos.zip', self.mirror()['assets'])
+        self.assertIn('Nothing to do', self.run_script()[1])
+
+    def test_a_signature_that_was_not_written_is_repaired(self):
+        code, text = self.run_script(FAKE_FAIL_PUT='latest.json.sig')
+        self.assertNotEqual(code, 0, text)
+        self.assertEqual(self.run_script()[0], 0)
+        self.assertEqual((self.bucket / 'latest.json.sig').read_bytes(), (self.bucket / 'releases' / NEW / 'latest.json.sig').read_bytes())
+
+    def test_a_version_from_before_the_testers_needs_no_stored_latest_file(self):
+        self.assertEqual(self.run_script()[0], 0)
+        for name in ('latest.json', 'latest.json.sig'):
+            (self.bucket / 'releases' / NEW / name).unlink()
+        self.gh.write_text(json.dumps(self.before))
+        code, text = self.run_script()
+        self.assertEqual(code, 0, text)
+        self.assertEqual(self.mirror()['sha'], tp.SHA)
 
     def test_a_missing_checksum_or_file_stops_everything(self):
         (self.bucket / 'releases' / NEW / 'HNMO-linux-x64.deb.sha256').unlink()
@@ -250,14 +326,18 @@ class ReleaseToEveryoneTests(unittest.TestCase):
         self.assert_untouched()
 
     def test_a_failed_mirror_is_tried_again_and_does_not_hide_latest(self):
-        state = self.mirror() | {'fail': True}
-        self.gh.write_text(json.dumps(state))
-        code, text = self.run_script()
-        self.assertEqual(code, 5, text)
-        self.assertEqual(self.public(), NEW)
-        self.gh.write_text(json.dumps(state | {'fail': False}))
-        self.assertEqual(self.run_script()[0], 0)
-        self.assertEqual(self.mirror()['sha'], tp.SHA)
+        for fail in ('upload', 'tag', 'last'):  # nothing uploaded; the tag not moved; only the last file missing
+            with self.subTest(fail=fail):
+                self.put_latest(OLD, self.bucket)
+                self.gh.write_text(json.dumps(self.before | {'fail': fail}))
+                code, text = self.run_script()
+                self.assertEqual(code, 5, text)
+                self.assertEqual(self.public(), NEW)
+                self.gh.write_text(json.dumps(self.mirror() | {'fail': ''}))
+                self.assertEqual(self.run_script()[0], 0)
+                self.assertEqual(self.mirror()['sha'], tp.SHA)
+                self.assertEqual(len(self.mirror()['assets']), 6)
+                self.assertIn('Nothing to do', self.run_script()[1])
 
     def test_by_hand_it_can_only_look(self):
         code, text = self.run_script('--check-only')

@@ -8,8 +8,9 @@ https://download.hnmo.au/latest.json (what every host reads) and the files on th
 
 It signs nothing and needs no signing key: it only copies what the release job stored, after it checked, on the stored files:
   - every archive has the size and SHA-256 recorded at its upload;
-  - HNMO.zip is a signed package of this version (both signatures, every file in it), and the stored manifest is its own;
-  - the desktop client is signed for this version; the macOS archive holds the stored, signed macOS manifest;
+  - every archive is opened: it holds a signed package of this version for its system (both signatures, every file in it),
+    with the manifest that is stored for that system (HNMO.zip is the Windows package, or the portable one without per-OS files);
+  - the desktop client is signed for this version;
   - the latest file is signed and names this version (publish-latest-file.sh checks it once more).
 One fault, and nothing is written. It never goes back: a storage that already names a newer version than the hub (the
 owner went back there) is left as it is; that way is publish-latest-file.sh --withdraw, by hand, after going back on the hub
@@ -28,6 +29,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,10 +39,21 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 MIRROR = 'hnmo-latest'
-REQUIRED = ('HNMO.zip', 'HNMO-client.zip')
-OPTIONAL = ('HNMO-windows-x64.zip', 'HNMO-linux.deb', 'HNMO-linux-x64.deb', 'HNMO-linux-x64.tar.gz', 'HNMO-linux-arm64.deb',
-            'HNMO-linux-arm64.tar.gz')
+# Each archive and the packages it may hold; the stored manifest of a package is manifest-<target>.json, the portable's manifest.json.
 MACOS = 'HNMO-macos.zip'
+CLIENT = 'HNMO-client.zip'
+OLD_NAME = 'HNMO-windows.zip'  # HNMO.zip under its old name on the release page: earlier links keep working
+REQUIRED = ('HNMO.zip', CLIENT)
+ARCHIVES = {
+    'HNMO.zip': ('win-x64', 'portable'),
+    'HNMO-windows-x64.zip': ('win-x64',),
+    'HNMO-linux.deb': ('linux-x64', 'portable'),
+    'HNMO-linux-x64.deb': ('linux-x64',),
+    'HNMO-linux-x64.tar.gz': ('linux-x64',),
+    'HNMO-linux-arm64.deb': ('linux-arm64',),
+    'HNMO-linux-arm64.tar.gz': ('linux-arm64',),
+    MACOS: ('macos',),
+}
 NOTES = ('Windows: extract HNMO-windows-x64.zip and open Start HNMO.bat. Desktop game client for players (Windows): extract '
          'HNMO-client.zip and open HNMO Launcher.exe. macOS: extract HNMO-macos.zip and open Start HNMO.app. Ubuntu and '
          'Debian: install HNMO-linux-x64.deb (or HNMO-linux-arm64.deb) and open HNMO from the applications menu. Other Linux '
@@ -64,7 +77,8 @@ def load(name: str, *path: str):
 
 
 signing = load('package_signing', 'package-signing.py')
-macos_zip = load('verify_macos_zip', 'hnmo', 'verify-macos-zip.py')
+latest = load('write_latest_file', 'write-latest-file.py')
+MACOS_INNER = load('verify_macos_zip', 'hnmo', 'verify-macos-zip.py').INNER_ZIP_PATH
 
 
 def number(version: str) -> tuple[int, ...]:
@@ -157,61 +171,114 @@ def check_manifest(data: bytes, signature: bytes, version: str, keys: list[bytes
         raise CheckFailed(f'{name} is not for {version}')
 
 
+def unpack(path: str, folder: str) -> str:
+    """Unpacks an archive into the empty `folder`; returns its HNMO folder. unzip and tar keep the programs' executable
+    flags, which the manifest names too; a .deb and the macOS app hold the package as an HNMO.zip inside."""
+    os.makedirs(folder)
+    name, inner = os.path.basename(path), None
+    if name.endswith('.tar.gz'):
+        command = ['tar', '-xzf', path, '-C', folder]
+    elif name.endswith('.deb'):
+        command, inner = ['dpkg-deb', '-x', path, folder], 'usr/lib/hnmo/HNMO.zip'
+    elif name == MACOS:
+        command, inner = ['unzip', '-q', path, MACOS_INNER, '-d', folder], MACOS_INNER
+    else:
+        command = ['unzip', '-q', path, '-d', folder]
+    if subprocess.run(command, check=False).returncode != 0:
+        raise CheckFailed(f'{name} can not be unpacked')
+    if inner:
+        package = os.path.join(folder, 'package')
+        if subprocess.run(['unzip', '-q', os.path.join(folder, inner), '-d', package], check=False).returncode != 0:
+            raise CheckFailed(f'{name} can not be unpacked')
+        os.remove(os.path.join(folder, inner))
+        folder = package
+    return os.path.join(folder, 'HNMO')
+
+
 def check_release(storage: Storage, version: str, heads: dict[str, dict], work: str, keys: list[bytes], revoked: set[str]) -> str:
     """Downloads the stored release into `work` and checks it; returns the commit it was built from."""
     base = f'releases/{version}'
-    small = ['manifest.json', 'manifest.json.sig', 'HNMO-client.manifest.json', 'HNMO-client.manifest.json.sig', 'latest.json',
-             'latest.json.sig']
-    if MACOS in heads:
-        small += ['manifest-macos.json', 'manifest-macos.json.sig']
-    for name in [*small, *heads]:
-        path = os.path.join(work, name)
-        if not storage.get(f'{base}/{name}', path):
+
+    def at(name: str) -> str:
+        return os.path.join(work, name)
+
+    def stored(name: str) -> bytes | None:
+        return read(at(name)) if os.path.exists(at(name)) or storage.get(f'{base}/{name}', at(name)) else None
+
+    def manifest_of(target: str) -> bytes | None:
+        name = 'manifest.json' if target == 'portable' else f'manifest-{target}.json'
+        data = stored(name)
+        if data is not None:
+            check_manifest(data, stored(f'{name}.sig') or b'', version, keys, revoked, name)
+        return data
+
+    if manifest_of('portable') is None:
+        raise CheckFailed('manifest.json is missing')
+    checked: dict[str, tuple[str, str]] = {}  # the same bytes under two names (HNMO.zip, HNMO-windows-x64.zip) are fetched and opened once
+    for name, head in heads.items():
+        digest = recorded(head, name)
+        twin, held = checked.get(digest, ('', ''))
+        if twin and held in ARCHIVES.get(name, ()):
+            os.link(at(twin), at(name))
+            continue
+        if not storage.get(f'{base}/{name}', at(name)):
             raise CheckFailed(f'{name} is missing')
-        if name in heads and (os.path.getsize(path) != heads[name].get('ContentLength') or sha256(path) != recorded(heads[name], name)):
+        if os.path.getsize(at(name)) != head.get('ContentLength') or sha256(at(name)) != digest:
             raise CheckFailed(f'{name} is not the file that was uploaded')
-    at = lambda name: os.path.join(work, name)  # noqa: E731
-
-    check_manifest(read(at('manifest.json')), read(at('manifest.json.sig')), version, keys, revoked, 'manifest.json')
-    # unzip and not zipfile: it keeps the programs' executable flags, which the manifest names too.
-    if subprocess.run(['unzip', '-q', at('HNMO.zip'), '-d', at('package')], check=False).returncode != 0:
-        raise CheckFailed('HNMO.zip can not be unpacked')
-    folder = os.path.join(at('package'), 'HNMO')
-    if not os.path.isfile(os.path.join(folder, 'manifest.json')) or read(os.path.join(folder, 'manifest.json')) != read(at('manifest.json')):
-        raise CheckFailed('HNMO.zip does not hold the stored manifest.json')
-    target = (json.loads(read(at('manifest.json'))).get('buildMetadata') or {}).get('packageTarget') or ''
-    try:
-        signing.verify_folder(folder, target, keys, revoked)
-    except (signing.VerifyError, ValueError) as e:
-        raise CheckFailed(f'HNMO.zip: {e}') from None
-    subprocess.run(['rm', '-rf', at('package')], check=True)
-
-    try:
-        signing.verify_client(at('HNMO-client.zip'), at('HNMO-client.manifest.json'), at('HNMO-client.manifest.json.sig'), keys, revoked,
-                              expected_version=version)
-    except (signing.VerifyError, ValueError) as e:
-        raise CheckFailed(f'HNMO-client.zip: {e}') from None
-    if MACOS in heads:
-        check_manifest(read(at('manifest-macos.json')), read(at('manifest-macos.json.sig')), version, keys, revoked, 'manifest-macos.json')
         try:
-            macos_zip.verify_macos_zip(at(MACOS), None, sha256(at('manifest-macos.json')))
-        except (RuntimeError, ValueError) as e:
-            raise CheckFailed(f'{MACOS}: {e}') from None
+            if name == CLIENT:
+                for part in ('HNMO-client.manifest.json', 'HNMO-client.manifest.json.sig'):
+                    if stored(part) is None:
+                        raise CheckFailed(f'{part} is missing')
+                signing.verify_client(at(name), at('HNMO-client.manifest.json'), at('HNMO-client.manifest.json.sig'), keys, revoked,
+                                      expected_version=version)
+                continue
+            folder = unpack(at(name), at('unpacked'))
+            own = os.path.join(folder, 'manifest.json')
+            data = read(own) if os.path.isfile(own) else None
+            target = next((t for t in ARCHIVES[name] if data is not None and data == manifest_of(t)), None)
+            if target is None:
+                raise CheckFailed(f'{name} does not hold the stored manifest of its system')
+            signing.verify_folder(folder, target, keys, revoked)
+            shutil.rmtree(at('unpacked'))
+        except (signing.VerifyError, ValueError) as e:
+            raise CheckFailed(f'{name}: {e}') from None
+        checked[digest] = (name, target)
     commit = json.loads(read(at('HNMO-client.manifest.json'))).get('commit')
     if not isinstance(commit, str) or not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise CheckFailed('the client names no commit')
     return commit
 
 
+def public_latest(storage: Storage, work: str, keys: list[bytes], revoked: set[str]) -> tuple[str, bool]:
+    """The version the public latest.json names ('' without one), and whether its signature fits: a write that stopped
+    between the file and its signature leaves a pair no host takes."""
+    path = os.path.join(work, 'public.json')
+    if not storage.get('latest.json', path):
+        return '', False
+    data = read(path)
+    version = json.loads(data).get('version')
+    if not is_version(version):
+        raise CheckFailed('the public latest.json names no version')
+    if not storage.get('latest.json.sig', f'{path}.sig'):
+        return version, False
+    try:
+        latest.check(data, read(f'{path}.sig'), keys, signing, version, revoked)
+    except (signing.VerifyError, ValueError):
+        return version, False
+    return version, True
+
+
 def mirror(env: dict[str, str], work: str, names: list[str], commit: str, page_exists: bool) -> None:
-    old_name = os.path.join(work, 'HNMO-windows.zip')  # the same file under the old name: earlier links keep working
+    """The files last: a run that stops half way leaves a file whose digest differs, so the next run goes on."""
+    old_name = os.path.join(work, OLD_NAME)
     if not os.path.exists(old_name):
         os.link(os.path.join(work, 'HNMO.zip'), old_name)
-    files = [os.path.join(work, name) for name in [*names, 'HNMO-windows.zip']]
+    files = [os.path.join(work, name) for name in [*names, OLD_NAME]]
     if page_exists:
-        steps = (('release', 'upload', MIRROR, *files, '--clobber'),
-                 ('api', '-X', 'PATCH', f"repos/{env['GITHUB_REPOSITORY']}/git/refs/tags/{MIRROR}", '-f', f'sha={commit}', '-F', 'force=true'),
-                 ('release', 'edit', MIRROR, '--latest', '--title', 'HNMO', '--notes', NOTES))
+        steps = (('api', '-X', 'PATCH', f"repos/{env['GITHUB_REPOSITORY']}/git/refs/tags/{MIRROR}", '-f', f'sha={commit}', '-F', 'force=true'),
+                 ('release', 'edit', MIRROR, '--latest', '--title', 'HNMO', '--notes', NOTES),
+                 ('release', 'upload', MIRROR, *files, '--clobber'))
     else:
         steps = (('release', 'create', MIRROR, *files, '--target', commit, '--latest', '--title', 'HNMO', '--notes', NOTES),)
     for step in steps:
@@ -227,31 +294,32 @@ def follow(env: dict[str, str], check_only: bool) -> int:
         return 0
     version, has_macos = offered
     with tempfile.TemporaryDirectory(prefix='hnmo-everyone-') as work:
-        now = ''
-        if storage.get('latest.json', os.path.join(work, 'public.json')):
-            now = json.loads(read(os.path.join(work, 'public.json'))).get('version')
-            if not is_version(now):
-                raise CheckFailed('the public latest.json names no version')
+        keys, revoked = signing.default_trust()
+        if env.get('HNMO_LATEST_PUBLIC_KEY'):
+            keys = [read(env['HNMO_LATEST_PUBLIC_KEY'])]
+        now, signed = public_latest(storage, work, keys, revoked)
+        announced = now == version and signed
         if now and number(now) > number(version):
             print(f'::notice::latest.json already names HNMO {now} and the hub offers {version}: this never goes back by itself.')
             return 0
 
         heads: dict[str, dict] = {}
-        for name in (*REQUIRED, *OPTIONAL, *([MACOS] if has_macos else [])):
+        for name in (*REQUIRED, *(n for n in ARCHIVES if n not in REQUIRED and (n != MACOS or has_macos))):
             head = storage.head(f'releases/{version}/{name}')
             if head is not None:
                 heads[name] = head
             elif name in REQUIRED:
                 raise CheckFailed(f'{name} is missing')
         page = mirror_digests(env)
-        mirrored = page is not None and all(page.get(name) == f'sha256:{recorded(head, name)}' for name, head in heads.items())
-        if now == version and mirrored and not check_only:
+        wanted = {name: recorded(head, name) for name, head in heads.items()}
+        wanted[OLD_NAME] = wanted['HNMO.zip']
+        mirrored = page is not None and all(page.get(name) == f'sha256:{digest}' for name, digest in wanted.items())
+        for name in sorted((page or {}).keys() & ARCHIVES.keys() - heads.keys() - {MACOS}):
+            print(f'::warning::HNMO {version} has no {name}: the release page keeps the one of an older version.')
+        if announced and mirrored and not check_only:
             print(f'Nothing to do: HNMO {version} is public everywhere.')
             return 0
 
-        keys, revoked = signing.default_trust()
-        if env.get('HNMO_LATEST_PUBLIC_KEY'):
-            keys = [read(env['HNMO_LATEST_PUBLIC_KEY'])]
         try:
             commit = check_release(storage, version, heads, work, keys, revoked)
         except signing.VerifyError as e:
@@ -262,15 +330,17 @@ def follow(env: dict[str, str], check_only: bool) -> int:
         if again is None or again[0] != version:
             print(f'::notice::The hub no longer offers HNMO {version}. Nothing was written.')
             return 0
-        # publish-latest-file.sh checks the pair before it writes; here also for --check-only and before the mirror.
-        latest = load('write_latest_file', 'write-latest-file.py')
-        try:
-            latest.check(read(os.path.join(work, 'latest.json')), read(os.path.join(work, 'latest.json.sig')), keys, signing, version, revoked)
-        except (signing.VerifyError, ValueError) as e:
-            raise CheckFailed(f'latest.json: {e}') from None
+        if not announced:  # publish-latest-file.sh checks the pair again; here for --check-only and before the first write
+            for name in ('latest.json', 'latest.json.sig'):
+                if not storage.get(f'releases/{version}/{name}', os.path.join(work, name)):
+                    raise CheckFailed(f'{name} is missing next to the release')
+            try:
+                latest.check(read(os.path.join(work, 'latest.json')), read(os.path.join(work, 'latest.json.sig')), keys, signing, version, revoked)
+            except (signing.VerifyError, ValueError) as e:
+                raise CheckFailed(f'latest.json: {e}') from None
         if check_only:
             return 0
-        if now != version:
+        if not announced:
             code = subprocess.run(['bash', os.path.join(HERE, 'publish-latest-file.sh'), version, work], check=False, env=env).returncode
             if code != 0:
                 return 0 if code == 10 else 4 if code in (4, 6) else 1
