@@ -260,6 +260,20 @@ internal class StorageTests
         Assert.That(items.Select(x => x.ItemSlot), Is.EqualTo(new byte[] { 2, 3, 20 }));
     }
 
+    /// <summary>If a listener fails, the others are told of the same item too.</summary>
+    [Test]
+    public async Task SecondListenerAsync()
+    {
+        this.Stored(2);
+        var inventory = new InventoryStorage(this._stored, 0);
+        var backup = new BackupItemStorage(inventory);
+        var told = new List<bool>();
+        inventory.EquippedItemsChanged += (_, _) => throw new InvalidOperationException();
+        inventory.EquippedItemsChanged += (_, e) => told.Add(e.IsEquipped);
+        Assert.That(async () => await backup.RestoreAsync().ConfigureAwait(false), Throws.InstanceOf<AggregateException>());
+        Assert.That(told, Is.EqualTo(new[] { false, true }));
+    }
+
     /// <summary>An item which went to another part of the same list isn't stored twice.</summary>
     [Test]
     public async Task BackupOfASoldItemAsync()

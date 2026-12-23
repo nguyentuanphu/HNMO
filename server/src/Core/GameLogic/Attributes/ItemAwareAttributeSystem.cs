@@ -14,7 +14,9 @@ using Microsoft.Extensions.Logging;
 /// The attributes of a character: its stored values, those of its class, and what its worn items add.
 /// </summary>
 /// <remarks>
-/// It follows the items which are put on and taken off. After another change of a worn item, call <see cref="Refresh"/>.
+/// It follows the items which are put on and taken off. Whoever changes the level, the durability, the options or the set of a worn
+/// item has to call <see cref="Refresh"/>, because an item doesn't tell of its changes. Unconfirmed: the values of the account
+/// count too, and of a value which is stored twice only the first one counts, with those of the character before.
 /// </remarks>
 public sealed class ItemAwareAttributeSystem : AttributeSystem, IAttributeSystem, IDisposable
 {

@@ -69,6 +69,9 @@ public class Storage : IStorage
         }
     }
 
+    /// <summary>Gets or sets another storage with the same list of items, such as the shop of the bag.</summary>
+    internal Storage? OtherPart { get; set; }
+
     private IEnumerable<byte> OwnSlots => Enumerable.Range(this._grid.Layout.FirstSlot, this._grid.Layout.SlotCount).Select(x => (byte)x);
 
     /// <inheritdoc />
@@ -230,7 +233,11 @@ public class Storage : IStorage
             foreach (var (item, slot, durability) in items)
             {
                 // It can be in another part of the same list now.
-                this.ItemStorage.Items.Remove(item);
+                if (this.ItemStorage.Items.Remove(item))
+                {
+                    this.OtherPart?._grid.Remove(item.ItemSlot);
+                }
+
                 this.ItemStorage.Items.Add(item);
                 item.Durability = durability;
                 item.ItemSlot = slot;
@@ -285,7 +292,7 @@ public class Storage : IStorage
         {
             this.OnChanged(slot, item, isAdded);
         }
-#pragma warning disable CA1031 // The others have to be told too. The caller gets it at the end.
+#pragma warning disable CA1031 // The other items have to be told too. The caller gets it at the end.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
