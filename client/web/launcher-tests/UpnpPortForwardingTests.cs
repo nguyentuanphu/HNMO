@@ -464,7 +464,7 @@ public sealed class UpnpPortForwardingTests
             // Authorized loopback calls round-trip cleanly.
             client.DefaultRequestHeaders.TryAddWithoutValidation(HostSetupSecret.HeaderName, token);
             var ports = await client.GetFromJsonAsync<List<UpnpPortMappingRequest>>("/api/control/upnp/ports", JsonOptions);
-            Assert.That(ports, Has.Count.EqualTo(4));
+            Assert.That(ports, Has.Count.EqualTo(3), "the web game only when the host chose it");
 
             var applyResp = await client.PostAsJsonAsync("/api/control/upnp/apply", new UpnpApplyOptions(true, true, true, 3600, true), JsonOptions);
             Assert.That(applyResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));

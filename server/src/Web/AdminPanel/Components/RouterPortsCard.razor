@@ -61,12 +61,12 @@
                 <div class="d-flex flex-wrap gap-2">
                     @if (this._status?.Enabled == true)
                     {
-                        <button type="button" class="btn btn-sm btn-outline-danger" id="router-ports-close" disabled="@(this._busy || !this.CanChange)" @onclick="this.CloseAsync">@L("Close the ports", "Đóng cổng")</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="router-ports-again" disabled="@(this._busy || !this.CanChange)" @onclick="this.TryAgainAsync">@L("Try again now", "Thử lại ngay")</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="router-ports-close" title="@L("Close the ports in the router and stop opening them", "Đóng các cổng trên router và ngừng mở")" disabled="@(this._busy || !this.CanChange)" @onclick="this.CloseAsync">@L("Close the ports", "Đóng cổng")</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="router-ports-again" title="@L("Ask the router again", "Hỏi lại router")" disabled="@(this._busy || !this.CanChange)" @onclick="this.TryAgainAsync">@L("Try again now", "Thử lại ngay")</button>
                     }
                     else
                     {
-                        <button type="button" class="btn btn-sm btn-primary" id="router-ports-open" disabled="@(this._busy || !this.CanChange || !this._understood)" @onclick="this.OpenAsync">@(this._busy ? L("Asking the router…", "Đang hỏi router…") : L("Open the ports", "Mở cổng"))</button>
+                        <button type="button" class="btn btn-sm btn-primary" id="router-ports-open" title="@L("Ask the router to open the ports of the running seasons", "Nhờ router mở cổng của các season đang chạy")" disabled="@(this._busy || !this.CanChange || !this._understood)" @onclick="this.OpenAsync">@(this._busy ? L("Asking the router…", "Đang hỏi router…") : L("Open the ports", "Mở cổng"))</button>
                     }
                 </div>
             </div>
