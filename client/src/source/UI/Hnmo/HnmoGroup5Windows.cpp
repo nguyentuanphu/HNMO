@@ -2,11 +2,14 @@
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 
 #include "Network/Server/WSclient.h"
+#include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <string>
 
 namespace mu::ui::hnmo
 {
@@ -53,11 +56,22 @@ void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlM
     evStruct.RegisterMember("done", &CommunityEventItem::done);
     c.RegisterArray<std::vector<CommunityEventItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("discord_on", &model.discordOn);
     c.Bind("can_link", &model.canLink);
     c.Bind("can_claim_discord", &model.canClaimDiscord);
     c.Bind("has_discord_url", &model.hasDiscordUrl);
+    c.Bind("discord_done", &model.discordDone);
+    c.Bind("discord_code", &model.discordCode);
+    c.Bind("off", &model.off);
+    c.Bind("off_label", &model.offLabel);
+    c.Bind("can_zalo", &model.canZalo);
+    c.Bind("has_zalo_url", &model.hasZaloUrl);
+    c.Bind("zalo_done", &model.zaloDone);
+    c.Bind("zalo_code", &model.zaloCode);
+    c.Bind("zalo_input", &model.zaloInput);
+    c.Bind("zalo_placeholder", &model.zaloPlaceholder);
     c.Bind("zalo_on", &model.zaloOn);
     c.Bind("no_events", &model.noEvents);
     c.Bind("has_code_events", &model.hasCodeEvents);
@@ -85,6 +99,10 @@ void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlM
     c.Bind("events", &model.events);
     c.Bind("owed", &model.owed);
 
+    c.BindEventCallback("cm_gift", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        Close();
+        CHnmoGiftCodesWindow::Instance().Open();
+    });
     c.BindEventCallback("cm_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (SocketClient != nullptr)
             SocketClient->ToGameServer()->SendHnmoCommunityAction(HnmoCommunityActionType::ClaimRewards, u"");
@@ -102,12 +120,14 @@ void CHnmoCommunityWindow::BindModel(Rml::DataModelConstructor& c, CommunityRmlM
 void CHnmoCommunityWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
+    SyncField(b, &CommunityRmlModel::title, "title", Tx("Community", "Cộng đồng"));
     SyncField(b, &CommunityRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &CommunityRmlModel::eventsHead, "events_head", Tx("Community events", "Sự kiện cộng đồng"));
     SyncField(b, &CommunityRmlModel::noEventsLabel, "no_events_label", Tx("No events active.", "Chưa có sự kiện."));
     SyncField(b, &CommunityRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
     SyncField(b, &CommunityRmlModel::takeLabel, "take_label", Tx("Claim", "Nhận"));
     SyncField(b, &CommunityRmlModel::enterLabel, "enter_label", Tx("Submit", "Gửi"));
+    SyncField(b, &CommunityRmlModel::giftLabel, "gift_label", Tx("Gift code", "Mã quà"));
     SyncField(b, &CommunityRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
@@ -167,12 +187,19 @@ void CHnmoGuildLevelsWindow::BindModel(Rml::DataModelConstructor& c, GuildLevels
     ladStruct.RegisterMember("mine", &GuildLadderItem::mine);
     c.RegisterArray<std::vector<GuildLadderItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("in_guild", &model.inGuild);
     c.Bind("has_ladder", &model.hasLadder);
     c.Bind("has_owed", &model.hasOwed);
     c.Bind("loading_label", &model.loadingLabel);
     c.Bind("none_label", &model.noneLabel);
+    c.Bind("guild_name", &model.guildName);
+    c.Bind("level_text", &model.levelText);
+    c.Bind("bar_width", &model.barWidth);
+    c.Bind("xp_text", &model.xpText);
+    c.Bind("rank_text", &model.rankText);
+    c.Bind("mine_text", &model.mineText);
     c.Bind("buff_head", &model.buffHead);
     c.Bind("buff_text", &model.buffText);
     c.Bind("next_text", &model.nextText);
@@ -195,6 +222,7 @@ void CHnmoGuildLevelsWindow::BindModel(Rml::DataModelConstructor& c, GuildLevels
 void CHnmoGuildLevelsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
+    SyncField(b, &GuildLevelsRmlModel::title, "title", Tx("Guild level", "Cấp bang hội"));
     SyncField(b, &GuildLevelsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &GuildLevelsRmlModel::noneLabel, "none_label", Tx("Not in a guild.", "Chưa vào bang hội."));
     SyncField(b, &GuildLevelsRmlModel::buffHead, "buff_head", Tx("Guild buff", "Buff bang hội"));
@@ -220,7 +248,26 @@ bool CHnmoGuildLevelsWindow::HandlePacket(const std::uint8_t* data, std::size_t 
     }
     SyncField(b, &GuildLevelsRmlModel::loading, "loading", false);
     SyncField(b, &GuildLevelsRmlModel::inGuild, "in_guild", JsonBool(j, "inGuild", false));
-    SyncField(b, &GuildLevelsRmlModel::guildLine, "guild_line", JsonStr(j, "guildName"));
+    const int level = JsonInt(j, "level");
+    const int xp = JsonInt(j, "xp");
+    const int levelXp = JsonInt(j, "levelXp");
+    const int nextXp = JsonInt(j, "nextXp");
+    const int rank = JsonInt(j, "rank");
+    // The top level has no next one: its gauge is full.
+    const bool hasNext = nextXp > levelXp;
+    const int percent =
+        hasNext ? static_cast<int>(100LL * std::clamp(xp - levelXp, 0, nextXp - levelXp) / (nextXp - levelXp)) : 100;
+    const Rml::String xpHead = Tx("Guild XP: ", "XP bang: ") + std::to_string(xp);
+    SyncField(b, &GuildLevelsRmlModel::guildName, "guild_name", JsonStr(j, "guildName"));
+    SyncField(b, &GuildLevelsRmlModel::levelText, "level_text", Tx("Level ", "Cấp ") + std::to_string(level));
+    SyncField(b, &GuildLevelsRmlModel::barWidth, "bar_width", std::to_string(percent) + "%");
+    SyncField(b, &GuildLevelsRmlModel::xpText, "xp_text",
+              hasNext ? xpHead + " / " + std::to_string(nextXp) : xpHead + Tx(" (top level)", " (cấp cao nhất)"));
+    SyncField(b, &GuildLevelsRmlModel::rankText, "rank_text",
+              rank > 0 ? Tx("This week: rank ", "Tuần này: hạng ") + std::to_string(rank)
+                       : Tx("This week: no points yet.", "Tuần này: chưa có điểm."));
+    SyncField(b, &GuildLevelsRmlModel::mineText, "mine_text",
+              Tx("Your part this week: ", "Phần của bạn tuần này: ") + std::to_string(JsonInt(j, "myWeekXp")));
     SyncField(b, &GuildLevelsRmlModel::hasLadder, "has_ladder", !ladder.empty());
     SyncField(b, &GuildLevelsRmlModel::ladder, "ladder", std::move(ladder));
     return true;

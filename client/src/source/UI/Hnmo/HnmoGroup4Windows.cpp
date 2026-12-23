@@ -38,6 +38,7 @@ void CHnmoGiftCodesWindow::BindModel(Rml::DataModelConstructor& c, GiftCodesRmlM
     lineStruct.RegisterMember("line", &GiftCodeLineItem::line);
     c.RegisterArray<std::vector<GiftCodeLineItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("has_owed", &model.hasOwed);
     c.Bind("has_recent", &model.hasRecent);
     c.Bind("result_ok", &model.resultOk);
@@ -71,6 +72,7 @@ void CHnmoGiftCodesWindow::BindModel(Rml::DataModelConstructor& c, GiftCodesRmlM
 void CHnmoGiftCodesWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
+    SyncField(b, &GiftCodesRmlModel::title, "title", Tx("Gift code", "Mã quà"));
     SyncField(b, &GiftCodesRmlModel::introText, "intro_text", Tx("Enter a gift code to redeem.", "Nhập mã quà tặng để nhận."));
     SyncField(b, &GiftCodesRmlModel::codePlaceholder, "code_placeholder", Tx("Gift code", "Mã quà"));
     SyncField(b, &GiftCodesRmlModel::enterLabel, "enter_label", Tx("Redeem", "Nhận"));

@@ -5,6 +5,7 @@
 #include <doctest.h>
 
 #include "RmlLayoutFixture.h"
+#include "UI/RmlBridge/ThemeInheritance.h"
 
 #include <array>
 #include <filesystem>
@@ -19,7 +20,8 @@ constexpr std::array Windows = {
     "arena_window",       "bug_report_window", "escrow_window",        "gift_box_window",    "guide_window",
     "jewel_bank_window",  "leftovers_window",  "lucky_number_window",  "market_window",      "marriage_window",
     "mount_chain_window", "news_window",       "party_options_window", "season_plan_window", "settings_window",
-    "timetable_window",   "vip_window"};
+    "timetable_window",   "vip_window",        "hnmo_missions",        "hnmo_gift_codes",    "hnmo_community",
+    "hnmo_guild_levels",  "hnmo_onboarding",   "hnmo_top_races",       "hnmo_world_bosses"};
 constexpr const char* AutoplayBar = "ultimate_autoplay_window";
 
 const std::filesystem::path& RmlRoot()
@@ -68,8 +70,13 @@ void CheckPictures(Rml::ElementDocument& document, const char* selector, bool re
 // Its list, made longer than its box: the scrollbar's parts are the game's.
 void CheckScrollbar(Rml::ElementDocument& document, UI::Tests::RmlLayoutFixture& fixture)
 {
-    Rml::Element* list = document.QuerySelector(".hnmo-scroll");
-    REQUIRE(list != nullptr);
+    Rml::ElementList lists;
+    document.QuerySelectorAll(lists, ".hnmo-scroll");
+    REQUIRE_FALSE(lists.empty());
+    Rml::Element* list = lists.front();
+    // A window with tabs has a list per tab, and its model shows one of them.
+    for (size_t other = 1; other < lists.size(); ++other)
+        lists[other]->SetProperty("display", "none");
     auto filler = document.CreateElement("div");
     filler->SetProperty("display", "block");
     filler->SetProperty("height", "3000px");
@@ -183,6 +190,40 @@ TEST_CASE("an HNMO window with a long list stays on the screen, its parts inside
             }
 }
 
+TEST_CASE("the progress bars, tabs and calendar days of the HNMO windows are the game's pictures [ui][styling][data]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    for (const char* theme : Themes)
+        for (const auto& [name, parts] : {std::pair{"hnmo_missions", ".mi-bar, .mi-fill, .mi-tab, .mi-day"},
+                                          std::pair{"hnmo_guild_levels", ".gl-bar, .gl-fill"},
+                                          std::pair{"hnmo_onboarding", ".ob-bar, .ob-fill"}})
+        {
+            CAPTURE(std::string(theme));
+            CAPTURE(std::string(name));
+            Rml::ElementDocument* document = fixture.Load(theme, name);
+            CheckPictures(*document, parts);
+            document->Close();
+            fixture.Refresh();
+        }
+}
+
+TEST_CASE("the new-player guide keeps its place at the right edge, the guild levels their width [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    const float dp = fixture.context->GetDensityIndependentPixelRatio();
+    for (const char* theme : Themes)
+    {
+        CAPTURE(std::string(theme));
+        Rml::Element* guide = fixture.Load(theme, "hnmo_onboarding")->GetElementById("panel");
+        CHECK(guide->GetAbsoluteOffset(Rml::BoxArea::Border).x + guide->GetBox().GetSize(Rml::BoxArea::Border).x ==
+              doctest::Approx(1024.f - 8.f * dp).epsilon(0.002));
+        Rml::Element* levels = fixture.Load(theme, "hnmo_guild_levels")->GetElementById("panel");
+        CHECK(levels->GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(260.f * dp).epsilon(0.005));
+    }
+}
+
 TEST_CASE("the Ultimate Auto Play bar is drawn from the game's pictures in every theme [ui][styling][data]")
 {
     UI::Tests::RmlLayoutFixture fixture;
@@ -233,6 +274,21 @@ TEST_CASE("every picture of the HNMO windows is in the Season 6.3 and the Season
                 CAPTURE(name->str());
                 CHECK(std::regex_search(text, std::regex(name->str() + R"(:\s+\d+px\s+\d+px\s+\d+px\s+\d+px;)")));
             }
+        }
+    }
+}
+
+TEST_CASE("every colour the shared HNMO sheets name is a token of the theme they stand in [ui][styling][data]")
+{
+    const std::regex token(R"(token\(([\w-]+)\))");
+    const UI::RmlBridge::ThemeInheritance legacy(RmlRoot() / "themes" / "legacy");
+    for (const char* sheet : {"hnmo_window.rcss", "ultimate_autoplay_window.rcss"})
+    {
+        const std::string text = UI::Tests::ReadFile(RmlRoot() / "themes" / "legacy" / sheet);
+        for (auto it = std::sregex_iterator(text.begin(), text.end(), token); it != std::sregex_iterator(); ++it)
+        {
+            CAPTURE((*it)[1].str());
+            CHECK(legacy.GetSetting("Tokens", (*it)[1].str()).has_value());
         }
     }
 }

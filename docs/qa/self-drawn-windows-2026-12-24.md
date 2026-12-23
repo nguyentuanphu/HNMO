@@ -2,7 +2,7 @@
 
 This list names every window of the desktop client that still draws something of our own instead of the game's own
 picture. Fixed so far: the Season 9 character screen (section 1) and the HNMO
-windows that had no frame (section 2a).
+windows (sections 2a and 2b).
 
 **How the pictures were made.** The desktop client was not running: it cannot run on the machine this was made on. The
 pictures are drawn from the window's own files (RML and RCSS) and the art files with `client/tools/rml_preview.py`, a
@@ -23,7 +23,7 @@ the program's icon (`client/src/bin/HNMOIcon.png`, `HNMOIcon1024.png`, `icon1.ic
 | Group | Windows | Has an original in the data |
 | --- | --- | --- |
 | HNMO windows whose style sheet did not load (2a): fixed | 18 | only frame and buttons |
-| HNMO windows with our own rows (2b) | 7 | only frame and buttons |
+| HNMO windows with our own rows (2b): fixed | 7 | only frame and buttons |
 | Season 9 windows on the right frame, inside ours (3) | 25 | yes |
 | Season 9 windows fully our own (4) | 52 | 51 yes, the rest no picture found |
 | Flat parts in Season 6.3, Arena and Classic (5) | 12 | mostly no: flat in the game too |
@@ -114,25 +114,48 @@ Ultimate Auto Play bar, desktop and web, before and after:
 
 ![Auto Play bar](self-drawn-windows-2026-12-24/hnmo-autoplay-bar.jpg)
 
-### 2b. Framed, with our own rows inside
+### 2b. Framed, with our own rows inside: fixed
 
-**Found while fixing 2a, not fixed.** In the client's interface engine these seven windows show their frame, but no text, and
-white boxes for buttons. Their styles stand inside the document, where `token(...)` is not replaced (so there is no font)
-and the button picture's path points to the wrong folder. The pictures below come from the preview, which hides this. The
-shared template of 2a would solve it.
+The 7 windows: Community, Gift code, Guild level, Missions, New-player guide, Top races, World bosses.
 
-In Season 6.3, Arena and Classic the frame and buttons are the game's; the rows, borders and bars inside are ours. In
-Season 9 the frame is ours too.
+**Cause.** In the client's interface engine these windows showed their frame, but no text, and white boxes for buttons.
+Their styles stood inside the document, where `token(...)` is not replaced (so there was no font) and the button picture's
+path pointed to the wrong folder. The rows, borders and bars were our own drawing.
 
-| Window | Where the player sees it | Drawn by | Original in the data | 6.3 | Season 9 |
-| --- | --- | --- | --- | --- | --- |
-| Community rewards | no way to open it found | `hnmo_community.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-community.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-community.jpg) |
-| Gift codes | no way to open it found | `hnmo_gift_codes.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-gift-codes.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-gift-codes.jpg) |
-| Guild levels | no way to open it found | `hnmo_guild_levels.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-guild-levels.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-guild-levels.jpg) |
-| Missions | only from the Guide, which nothing opens (2c) | `hnmo_missions.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-missions.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-missions.jpg) |
-| New player path | only from the Guide, which nothing opens (2c) | `hnmo_onboarding.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-onboarding.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-onboarding.jpg) |
-| Top races | no way to open it found | `hnmo_top_races.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-top-races.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-top-races.jpg) |
-| World bosses | no way to open it found | `hnmo_world_bosses.rml`, `themes/modern/window_shell.rcss` | window: no; frame and buttons: yes | ![](self-drawn-windows-2026-12-24/hnmo-world-bosses.jpg) | ![](self-drawn-windows-2026-12-24/s9-hnmo-world-bosses.jpg) |
+**Now.** They use the shared template of 2a and its sheet, in all seasons and in the web game. Besides the pictures of 2a:
+
+| Part | The game's picture |
+| --- | --- |
+| Progress bar and its filling | `Newui_Pet_Lifebar01.jpg`, `Double_bar(Y).jpg` |
+| Tabs of the missions window | `newui_guild_tab04.tga` |
+| Days of the login calendar; the golden one is a claimed day | `newui_skillbox.jpg`, `newui_skillbox2.jpg` |
+
+Also corrected: each window has the game's close button; a long list no longer makes a window higher than the screen, on
+the desktop or in the web game; on a phone held upright the guide's buttons stay inside its frame. The desktop windows
+now have a title, and the guild level window shows the guild's name, level and experience: the desktop had no value for them.
+
+**Left.** The desktop fills only a part of what the web game shows in these windows (for example the login calendar and
+the Discord and Zalo parts stay hidden). That is missing program code, not drawing.
+
+Before, English:
+
+![Before](self-drawn-windows-2026-12-24/hnmo-rows-before.jpg)
+
+After, Season 6.3 look, English:
+
+![After, English](self-drawn-windows-2026-12-24/hnmo-rows-after-en.jpg)
+
+After, Season 9 look, Vietnamese:
+
+![After, Vietnamese](self-drawn-windows-2026-12-24/hnmo-rows-after-vi.jpg)
+
+After, at 640x360 and 1920x1080:
+
+![After, other sizes](self-drawn-windows-2026-12-24/hnmo-rows-sizes.jpg)
+
+In the web game, Vietnamese, and the guide on a phone:
+
+![Web game](self-drawn-windows-2026-12-24/hnmo-rows-web.jpg)
 
 ### 2c. How the windows open: web game and desktop
 

@@ -74,6 +74,41 @@
 	hnmo-check-on:  0px  0px 15px 15px;
 	hnmo-check-off: 0px 15px 15px 15px;
 }
+/* A gauge and its filling (the pet's life bar, with the yellow filling of the double bars). */
+@spritesheet hnmo-bar-sheet
+{
+	src: "../../../Newui_Pet_Lifebar01.jpg";
+	hnmo-bar-l:   0px 0px 10px 12px;
+	hnmo-bar-m:  70px 0px  2px 12px;
+	hnmo-bar-r: 141px 0px 10px 12px;
+}
+@spritesheet hnmo-bar-fill-sheet
+{
+	src: "../../../Double_bar(Y).jpg";
+	hnmo-bar-fill: 1px 0px 164px 7px;
+}
+/* The guild window's tab: behind, and the chosen one. */
+@spritesheet hnmo-tab-sheet
+{
+	src: "../../../newui_guild_tab04.tga";
+	hnmo-tab-off: 0px  0px 56px 22px;
+	hnmo-tab-on:  0px 22px 56px 22px;
+}
+/* The skill bar's box: grey, and the golden one of a chosen skill. */
+@spritesheet hnmo-day-sheet
+{
+	src: "../../../newui_skillbox.jpg";
+	hnmo-day-off-l:  0px 0px 14px 38px;
+	hnmo-day-off-m: 14px 0px  4px 38px;
+	hnmo-day-off-r: 18px 0px 14px 38px;
+}
+@spritesheet hnmo-day-on-sheet
+{
+	src: "../../../newui_skillbox2.jpg";
+	hnmo-day-on-l:  0px 0px 14px 38px;
+	hnmo-day-on-m: 14px 0px  4px 38px;
+	hnmo-day-on-r: 18px 0px 14px 38px;
+}
 
 /* The text size where the theme sets no native one (modern, Season 9). */
 body { font-size: 9dp; }
@@ -134,7 +169,7 @@ div { display: block; }
 /* The list scrolls before the window reaches the bar at the foot of the screen. */
 .hnmo-scroll { max-height: calc(100vh - 210dp); min-height: 42dp; padding: 0 4dp; }
 .hnmo-hotkey { text-align: center; color: token(text-muted); }
-.hnmo-note { margin: 5dp 0; text-align: center; color: token(text-muted); }
+.hnmo-note { display: block; margin: 5dp 0; text-align: center; color: token(text-muted); }
 .hnmo-section { padding: 4dp 0; }
 .hnmo-section-head { display: block; font-weight: bold; color: token(accent-gold); }
 .hnmo-section-body { display: block; }
@@ -194,3 +229,75 @@ div { display: block; }
 .hnmo-offer.selected .hnmo-check { decorator: image(hnmo-check-on); }
 .hnmo-status { padding: 4dp 0; text-align: center; color: token(text-hint); }
 .hnmo-btn-primary { font-weight: bold; color: token(accent-gold); }
+
+/* The missions, guide, races, world bosses, gift code, community and guild level windows. Their width: 350dp, or the
+   one the window names on its body (data-panel; a class there would be lost to the template's own). The new-player guide stands at the right edge, below the map's name. */
+#panel[data-panel="260"] { width: 260dp; margin-left: -130dp; top: 60dp; }
+#panel[data-panel="300"] { width: 300dp; margin-left: -150dp; }
+#panel[data-panel="390"] { width: 390dp; margin-left: -195dp; }
+#panel[data-panel="side"] { width: 250dp; margin-left: 0; left: auto; right: 8dp; top: 96dp; }
+#panel[data-panel="tabs"] .hnmo-scroll { max-height: calc(100vh - 236dp); min-height: 16dp; }
+#panel[data-panel="side"] .hnmo-title { left: 34dp; right: 34dp; }
+/* Where the web game limits its height (a phone), its list gives way, never its buttons. On the page
+   the document's own root element stands between the content and its parts. */
+#panel[data-panel="side"], #panel[data-panel="side"] .hnmo-content, #panel[data-panel="side"] rml { display: flex; flex-direction: column; }
+#panel[data-panel="side"] .hnmo-content, #panel[data-panel="side"] rml { flex: 0 1 auto; min-height: 0; }
+#panel[data-panel="side"] .hnmo-footer { flex: 0 0 auto; }
+#panel[data-panel="side"] .hnmo-scroll { flex: 0 1 auto; max-height: calc(100vh - 266dp); }
+
+.hnmo-line { display: block; }
+.hnmo-muted { color: token(text-muted); }
+.hnmo-hint, .hnmo-line.mine { color: token(text-hint); }
+.hnmo-info { color: token(text-info); }
+.hnmo-center { text-align: center; }
+.hnmo-gap { margin-top: 6dp; }
+.hnmo-code { display: block; text-align: center; font-weight: bold; color: token(text-hint); }
+.hnmo-line.done, .hnmo-line.claimed { color: token(text-success); }
+.hnmo-step { color: token(text-muted); }
+.hnmo-step.current { color: token(text-primary); }
+.hnmo-result { margin: 4dp 0; text-align: center; color: token(text-error); }
+
+/* A list entry of several lines, parted from the next one like a row. */
+.hnmo-block { padding: 4dp 0 6dp 0; decorator: image(hnmo-line repeat-x left bottom); }
+.hnmo-row-side { flex: 0 0 auto; min-width: 66dp; margin-left: 4dp; text-align: center; }
+
+.hnmo-bar {
+	box-sizing: border-box;
+	height: 12dp;
+	margin: 3dp 0;
+	padding: 2dp 3dp;
+	decorator: tiled-horizontal(hnmo-bar-l, hnmo-bar-m, hnmo-bar-r);
+}
+.hnmo-bar-fill { height: 8dp; decorator: image(hnmo-bar-fill); }
+
+.hnmo-tabs { display: flex; justify-content: center; margin-bottom: 4dp; }
+.hnmo-tab {
+	flex: 0 0 auto;
+	width: 74dp;
+	height: 22dp;
+	line-height: 22dp;
+	text-align: center;
+	white-space: nowrap;
+	color: token(text-muted);
+	cursor: pointer;
+	pointer-events: auto;
+	decorator: image(hnmo-tab-off);
+}
+.hnmo-tab:hover { color: token(text-primary); }
+.hnmo-tab.selected { color: token(accent-gold); decorator: image(hnmo-tab-on); }
+
+.hnmo-days { display: flex; flex-wrap: wrap; justify-content: center; margin: 3dp 0; }
+.hnmo-day {
+	box-sizing: border-box;
+	width: 44dp;
+	height: 38dp;
+	margin: 1dp;
+	padding-top: 6dp;
+	line-height: 13dp;
+	text-align: center;
+	color: token(text-muted);
+	decorator: tiled-horizontal(hnmo-day-off-l, hnmo-day-off-m, hnmo-day-off-r);
+}
+.hnmo-day.big { color: token(text-hint); }
+.hnmo-day.next { font-weight: bold; color: token(accent-gold); }
+.hnmo-day.claimed { color: token(text-primary); decorator: tiled-horizontal(hnmo-day-on-l, hnmo-day-on-m, hnmo-day-on-r); }

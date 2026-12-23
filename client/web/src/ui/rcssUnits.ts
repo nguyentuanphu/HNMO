@@ -12,6 +12,28 @@ export function remToDocumentRem(text: string): string {
 }
 
 /**
+ * "calc(100vh - 210px)": the screen less some of the document's units. RmlUi counts both in the document's scale; on
+ * the page the document is scaled as a whole (--root-scale), so the screen's part is divided by that scale.
+ */
+export function screenLessDocument(text: string): string {
+  return text.replace(/calc\(100(v[hw]) - (\d+px)\)/g, 'calc(100$1 / var(--root-scale, 1) - $2)');
+}
+
+/** One decorator of an RCSS list: its kind, its arguments and the box it is painted on ("" for the usual one). */
+export interface DecoratorPart { kind: string; args: string; area: string }
+
+/** The decorators of a "decorator:" value, the uppermost first, as in CSS. */
+export function decoratorList(value: string): DecoratorPart[] {
+  return [...value.matchAll(/([\w-]+)\(([^()]*)\)\s*((?:border|padding|content)-box)?/g)]
+    .map(([, kind, args, area]) => ({ kind, args, area: area ?? '' }));
+}
+
+/** The layers of a "background: ...;" declaration, each on the given paint area. */
+export function onPaintArea(background: string, area: string): string {
+  return background.replace(/^background:\s*|\s*;\s*$/g, '').replace(/,(?![^(]*\))/g, area ? ` ${area},` : ',') + (area ? ` ${area}` : '');
+}
+
+/**
  * RmlUi's tiled-horizontal decorator as a CSS background: the two ends at their own widths, the middle stretched
  * between them. It never lies under the ends, whose transparent edges would show it.
  */

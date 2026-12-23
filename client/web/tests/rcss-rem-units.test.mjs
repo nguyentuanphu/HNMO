@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { remToDocumentRem, tiledHorizontalCss } from '../public/js/ui/rcssUnits.js';
+import { decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from '../public/js/ui/rcssUnits.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const RMLUI = path.resolve(__dirname, '../../src/bin/Data/Interface/RmlUi');
@@ -74,4 +74,20 @@ test('a tiled-horizontal frame stretches its middle between its ends, never unde
   assert.ok(css.includes('url("l") left top / 26px 100% no-repeat'));
   assert.ok(css.includes('url("r") right top / 20px 100% no-repeat'));
   assert.ok(css.includes('url("m") 26px top / calc(100% - 46px) 100% no-repeat'));
+});
+
+test('the screen less some of the document\'s own units is measured in the document\'s units', () => {
+  // The panel is drawn scaled up (setScale): the screen's height must come down by the same scale, or a long list
+  // makes the window higher than the screen.
+  assert.equal(screenLessDocument('max-height: calc(100vh - 210px);'), 'max-height: calc(100vh / var(--root-scale, 1) - 210px);');
+  assert.equal(screenLessDocument('max-width: calc(100vw - 38px);'), 'max-width: calc(100vw / var(--root-scale, 1) - 38px);');
+  assert.equal(screenLessDocument('--px: calc(100vh / 480);'), '--px: calc(100vh / 480);');
+});
+
+test('a list of decorators, each on its own paint area, becomes one background', () => {
+  assert.deepEqual(decoratorList('tiled-box(a, b, c) padding-box, image(back cover left top) content-box'), [
+    { kind: 'tiled-box', args: 'a, b, c', area: 'padding-box' }, { kind: 'image', args: 'back cover left top', area: 'content-box' }]);
+  assert.deepEqual(decoratorList('image(line)'), [{ kind: 'image', args: 'line', area: '' }]);
+  assert.equal(onPaintArea('background: url("a") left top no-repeat, url("b") 0 0 / calc(100% - 4px) 100% no-repeat;', 'content-box'),
+    'url("a") left top no-repeat content-box, url("b") 0 0 / calc(100% - 4px) 100% no-repeat content-box');
 });

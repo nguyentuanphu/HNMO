@@ -64,6 +64,7 @@ void CHnmoWorldBossWindow::BindModel(Rml::DataModelConstructor& c, WorldBossesRm
     rowStruct.RegisterMember("top", &WorldBossRowItem::top);
     c.RegisterArray<std::vector<WorldBossRowItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("has_owed", &model.hasOwed);
@@ -87,6 +88,7 @@ void CHnmoWorldBossWindow::BindModel(Rml::DataModelConstructor& c, WorldBossesRm
 void CHnmoWorldBossWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
+    SyncField(b, &WorldBossesRmlModel::title, "title", Tx("World bosses", "Boss thế giới"));
     SyncField(b, &WorldBossesRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &WorldBossesRmlModel::emptyLabel, "empty_label", Tx("No world bosses active.", "Chưa có boss."));
     SyncField(b, &WorldBossesRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
@@ -169,6 +171,7 @@ void CHnmoTopRacesWindow::BindModel(Rml::DataModelConstructor& c, TopRacesRmlMod
     rowStruct.RegisterMember("prizes", &TopRaceRowItem::prizes);
     c.RegisterArray<std::vector<TopRaceRowItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("has_upcoming", &model.hasUpcoming);
@@ -197,6 +200,7 @@ void CHnmoTopRacesWindow::BindModel(Rml::DataModelConstructor& c, TopRacesRmlMod
 void CHnmoTopRacesWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
+    SyncField(b, &TopRacesRmlModel::title, "title", Tx("Top races", "Đua top"));
     SyncField(b, &TopRacesRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &TopRacesRmlModel::emptyLabel, "empty_label", Tx("No active races.", "Chưa có đua top."));
     SyncField(b, &TopRacesRmlModel::upcomingHead, "upcoming_head", Tx("Upcoming", "Sắp diễn ra"));

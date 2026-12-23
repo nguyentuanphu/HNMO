@@ -8,7 +8,7 @@ import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
-import { remToDocumentRem, tiledHorizontalCss } from './rcssUnits.js';
+import { decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 
 const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
@@ -380,10 +380,12 @@ async function imageCss(this: { sprites: Sprites; sheetUrl: string }, arg: strin
   const tokens = arg.trim().split(/\s+/);
   const name = tokens[0].replace(/["']/g, '');
   const sprite = this.sprites.get(name);
-  if (tokens.includes('cover')) {
+  const natural = tokens.find((t) => t === 'repeat-x' || t === 'no-repeat');
+  if (tokens.includes('cover') || natural) {
     const srcUrl = sprite ? sprite.src : new URL(name, `http://x${this.sheetUrl}`).pathname;
     const cut = await spriteUrl(srcUrl, sprite?.rect ?? null);
     if (!cut) return 'background: none;';
+    if (natural) return `background: url("${cut}") ${tokens.slice(tokens.indexOf(natural) + 1).join(' ') || 'left top'} ${natural};`;
     const align = tokens.slice(tokens.indexOf('cover') + 1).filter((t) => t !== 'flip-horizontal').join(' ') || 'center center';
     return `background: url("${cut}") ${align} / cover no-repeat;`;
   }
@@ -497,7 +499,7 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     .replace(/token\(([\w-]+)\)/g, (_, name: string) => tokenValues[name] ?? 'inherit')
     .replace(/(\d)dp\b/g, '$1px');
   // A rem is the document's root font size (negative lengths too): a variable set on open (rcssUnits.ts).
-  text = remToDocumentRem(text)
+  text = screenLessDocument(remToDocumentRem(text))
     .replace(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+(?:\.\d+)?)\s*\)/g, (all: string, r: string, g: string, b: string, a: string) => (a.includes('.') ? all : `rgba(${r}, ${g}, ${b}, ${(Number(a) / 255).toFixed(3)})`))
     // RCSS colours with alpha 0-255 in four hex pairs are the same as CSS's #rrggbbaa.
     .replace(/font-effect:\s*outline\(\s*([\d.]+px)\s+([^)]+)\)\s*;/g, (_, w: string, c: string) => outlineShadow(w, c.trim()))
@@ -507,13 +509,22 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     .replace(/tab-index:[^;]*;/g, '')
     .replace(/drag:[^;]*;/g, '')
     .replace(/nav[\w-]*:[^;]*;/g, '');
-  text = await replaceAsync(text, /decorator:\s*([\w-]+)\(([^;]*)\)\s*;/g, async (_, kind, args) => {
+  text = await replaceAsync(text, /decorator:\s*([\w-]+)\(([^;()]*)\)\s*;/g, async (_, kind, args) => {
     if (kind === 'image' || kind === 'additive-image') {
       const css = await imageCss.call({ sprites, sheetUrl }, args);
       return kind === 'additive-image' ? `${css} mix-blend-mode: screen;` : css;
     }
     if (kind === 'ninepatch') return ninepatchCss(args, sprites);
     return tiledCss(kind, args, sprites);
+  });
+  // Several decorators in one rule, or one with its own paint area (HNMO's window frame: the message box over its back).
+  text = await replaceAsync(text, /decorator:\s*([\w-]+\([^;]*)\s*;/g, async (_, value) => {
+    const layers = await Promise.all(decoratorList(value).map(async ({ kind, args, area }) => {
+      const css = kind === 'image' ? await imageCss.call({ sprites, sheetUrl }, args.replace('scale-none', 'no-repeat')) : await tiledCss(kind, args, sprites);
+      return /^background: url/.test(css) ? onPaintArea(css, area) : '';
+    }));
+    const drawn = layers.filter(Boolean).join(', ');
+    return drawn ? `background: ${drawn};` : '';
   });
   return text.replace(/decorator:\s*none\s*;/g, 'background-image: none;');
 }

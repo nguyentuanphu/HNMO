@@ -54,6 +54,10 @@ void CHnmoOnboardingWindow::BindModel(Rml::DataModelConstructor& c, OnboardingRm
     stepStruct.RegisterMember("current", &OnboardingStepItem::current);
     c.RegisterArray<std::vector<OnboardingStepItem>>();
 
+    c.Bind("positioned", &model.positioned);
+    c.Bind("root_x", &model.rootX);
+    c.Bind("root_y", &model.rootY);
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("running", &model.running);
     c.Bind("has_owed", &model.hasOwed);
@@ -96,6 +100,7 @@ void CHnmoOnboardingWindow::BindModel(Rml::DataModelConstructor& c, OnboardingRm
 void CHnmoOnboardingWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
+    SyncField(b, &OnboardingRmlModel::title, "title", Tx("New-player guide", "Hướng dẫn tân thủ"));
     SyncField(b, &OnboardingRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &OnboardingRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Phần thưởng chờ nhận"));
     SyncField(b, &OnboardingRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
@@ -220,6 +225,7 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
     dayStruct.RegisterMember("big", &MissionDayItem::big);
     c.RegisterArray<std::vector<MissionDayItem>>();
 
+    c.Bind("title", &model.title);
     c.Bind("loading", &model.loading);
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("streak_claimable", &model.streakClaimable);
@@ -249,6 +255,8 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
     c.Bind("invite_text", &model.inviteText);
     c.Bind("invite_code", &model.inviteCode);
     c.Bind("invite_button", &model.inviteButton);
+    c.Bind("invite_input", &model.inviteInput);
+    c.Bind("invite_placeholder", &model.invitePlaceholder);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("rows", &model.rows);
     c.Bind("days", &model.days);
@@ -278,6 +286,7 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
 void CHnmoMissionsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
+    SyncField(b, &MissionsRmlModel::title, "title", Tx("Missions", "Nhiệm vụ"));
     SyncField(b, &MissionsRmlModel::dailyLabel, "daily_label", Tx("Daily", "Hằng ngày"));
     SyncField(b, &MissionsRmlModel::weeklyLabel, "weekly_label", Tx("Weekly", "Hằng tuần"));
     SyncField(b, &MissionsRmlModel::coinsLabel, "coins_label", Tx("Coins", "Xu thưởng"));
