@@ -1195,6 +1195,7 @@ app.Logger.LogInformation(
     gameFiles.Root,
     gameFiles.UsingPacks ? $"{gameFiles.PackCount} packs, {gameFiles.PackedEntryCount} entries" : "loose files");
 
+var relayRefusals = new RepeatedWarning(TimeProvider.System, TimeSpan.FromHours(1));
 app.Map("/relay", async context =>
 {
     if (!context.WebSockets.IsWebSocketRequest)
@@ -1221,7 +1222,11 @@ app.Map("/relay", async context =>
     var address = await ResolveAllowedAsync(host).ConfigureAwait(false);
     if (address is null)
     {
-        app.Logger.LogWarning("Refused relay to {Host}:{Port}, it isn't an allowed host.", host, port);
+        if (relayRefusals.ShouldLog(port, $"host {host[..Math.Min(host.Length, 253)]}"))
+        {
+            app.Logger.LogWarning("Refused relay to {Host}:{Port}, it isn't an allowed host.", host, port);
+        }
+
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
@@ -1238,7 +1243,11 @@ app.Map("/relay", async context =>
         IsRefusedRelayPort);
     if (decision.Target is null)
     {
-        app.Logger.LogWarning("Refused relay to {Host}:{Port}: {Reason}.", host, port, decision.Refusal);
+        if (relayRefusals.ShouldLog(port, decision.Refusal))
+        {
+            app.Logger.LogWarning("Refused relay to {Host}:{Port}: {Reason}.", host, port, decision.Refusal);
+        }
+
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }

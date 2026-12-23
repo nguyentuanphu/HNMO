@@ -290,6 +290,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private string? DownReasonOf(string season) =>
         season == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(season)?.DownReason;
 
+    /// <summary>Whether the season doesn't run because the start left it off although the host has it on (no Hub link).</summary>
+    internal bool IsLeftOffAndDown(string season) => this.IsLeftOff(season) && !this.IsRealmRunningUnlocked(season);
+
     private bool IsLeftOff(string season) =>
         this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
 
@@ -4350,6 +4353,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return Task.CompletedTask;
         }
 
+        this.StopWhenTheHostStops();
+
         // Closing the window (Windows) or the terminal (SIGHUP) ends this program at once, without the
         // usual shutdown: stop the game server and the database right here, or they stay behind.
         // Note: in plain console-window mode on Windows, close/logoff only gives ~5 s before the OS kills the process;
@@ -4735,6 +4740,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._lifecycleLock.Release();
         }
     }
+
+    /// <summary>
+    /// Saves the players and stops the seasons as soon as this program is asked to end (a service, Ctrl+C, the computer
+    /// shuts down). <see cref="StopAsync"/> alone is too late: before it, the web server waits until every open game page
+    /// is closed, and the players only leave when their season ends. That used up all the time a service gets.
+    /// </summary>
+    private void StopWhenTheHostStops()
+        => lifetime.ApplicationStopping.Register(() => _ = Task.Run(() => this.StopAsync(CancellationToken.None)));
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -7926,7 +7939,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 secondary.DownReason = cancelledByStop ? "stopped" : "failed";
                 secondary.LastError = errMsg;
                 this.WebReadiness?.Reset(secondary.Season, cancelledByStop ? "stopped" : "failed");
-                logger.LogError(ex, "{Name} couldn't start; Season 6.3 runs on.", secondary.Name);
+                logger.LogError(ex, "{Name} couldn't start{Rest}.", secondary.Name, this.IsSeasonSixRunning ? "; Season 6.3 runs on" : string.Empty);
                 return cancelledByStop
                     ? DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", errMsg, $"Đã hủy bật {secondary.Name} vì có yêu cầu dừng.")
                     : earlyExit

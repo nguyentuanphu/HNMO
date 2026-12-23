@@ -1968,6 +1968,13 @@ internal static class ControlEndpoints
 
         var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
+        // A season which is on but which the start left off (no Hub link) doesn't run, so the list doesn't call it on. The
+        // launcher's note may be older than the settings: a season which may run by now counts as on.
+        bool KeptOff(string season) => launcher?.IsLeftOffAndDown(season) == true && (live is null || !HnmoSeasonInstance.IsPlayableSeason(live, season));
+        s9Effective = s9Effective && !KeptOff(HnmoSeasonInstance.SeasonNine);
+        classicEnabled = classicEnabled && !KeptOff(HnmoSeasonInstance.Classic);
+        arenaEnabled = arenaEnabled && !KeptOff(HnmoSeasonInstance.Arena);
+
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
         var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;
         var arenaPort = connectBase + HnmoSeasonInstance.ArenaPortOffset;
@@ -2796,7 +2803,13 @@ internal static class ControlEndpoints
                 {
                     RunSystemTool("systemctl", "--user disable hnmo.service");
                     File.Delete(unit);
-                    RunSystemTool("systemctl", "--user daemon-reload");
+
+                    // While HNMO runs as this service, systemd must keep what the file said: after a reload the next stop would
+                    // end the database together with the game servers, before they saved their players.
+                    if (!IsServiceActive())
+                    {
+                        RunSystemTool("systemctl", "--user daemon-reload");
+                    }
                 }
             }
         }
@@ -2804,6 +2817,12 @@ internal static class ControlEndpoints
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
         }
+    }
+
+    private static bool IsServiceActive()
+    {
+        using var process = Process.Start(new ProcessStartInfo("systemctl", "--user is-active --quiet hnmo.service") { UseShellExecute = false });
+        return process is null || !process.WaitForExit(15_000) || process.ExitCode == 0;
     }
 
     private static void RunElevatedSystemTool(string fileName, string arguments)
