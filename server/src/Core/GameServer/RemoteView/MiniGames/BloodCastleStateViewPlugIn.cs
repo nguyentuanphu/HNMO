@@ -1,0 +1,38 @@
+// <copyright file="BloodCastleStateViewPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameServer.RemoteView.MiniGames;
+
+using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.MiniGames;
+using HNMO.Network.Packets.ServerToClient;
+
+/// <summary>Shows how far a game in the Blood Castle is.</summary>
+/// <remarks>Unconfirmed: the seconds are rounded up, and what stands for no owner and no item.</remarks>
+/// <param name="player">The player who sees it.</param>
+[PlugIn]
+[Guid("75A44740-FEE8-447A-BBA4-081A2410E408")]
+public class BloodCastleStateViewPlugIn(RemotePlayer player) : IBloodCastleStateViewPlugin
+{
+    /// <inheritdoc />
+    public ValueTask UpdateStateAsync(BloodCastleStatus status, TimeSpan remainingTime, int maxMonster, int curMonster, IIdentifiable? questItemOwner, Item? questItem)
+        => player.Connection.SendBloodCastleStateAsync(
+            status switch
+            {
+                BloodCastleStatus.Started => BloodCastleState.Status.BloodCastleStarted,
+                BloodCastleStatus.GateNotDestroyed => BloodCastleState.Status.BloodCastleGateNotDestroyed,
+                BloodCastleStatus.GateDestroyed => BloodCastleState.Status.BloodCastleGateDestroyed,
+                _ => BloodCastleState.Status.BloodCastleEnded,
+            },
+            remainingTime.ToSeconds().ToShort(),
+            maxMonster.ToShort(),
+            curMonster.ToShort(),
+            questItemOwner?.GetId(player) ?? CastleStates.NoOwner,
+            questItem?.Level ?? CastleStates.NoItem);
+}
