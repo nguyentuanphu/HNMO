@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
@@ -228,11 +229,11 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         }
     }
 
-    /// <summary>Puts the player to another place, because the client asks for it.</summary>
+    /// <summary>Puts the player to another place, because the client asks for it. That's only possible while a developer debugs the server; otherwise the client is put back.</summary>
     /// <param name="target">The place.</param>
     /// <returns>The task.</returns>
     public ValueTask MoveByClientRequestAsync(Point target)
-        => this._player.CurrentMap is null ? default : this.CanMove ? this.MoveAsync(target) : this.HoldAsync();
+        => this._player.CurrentMap is null ? default : Debugger.IsAttached && this.CanMove ? this.MoveAsync(target) : this.HoldAsync();
 
     /// <summary>Ends the walk for a change of the map. The caller holds the gate.</summary>
     public void Leave()

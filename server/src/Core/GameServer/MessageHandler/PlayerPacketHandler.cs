@@ -16,8 +16,11 @@ public abstract class PlayerPacketHandler : IPacketHandlerPlugInBase
     /// <inheritdoc />
     public virtual bool IsEncryptionExpected => false;
 
+    /// <summary>Gets the length which a packet needs. A shorter one is ignored, because it lacks something.</summary>
+    protected virtual int MinimumLength => 0;
+
     /// <inheritdoc />
-    public ValueTask HandlePacketAsync(object player, Memory<byte> packet) => this.HandleAsync((Player)player, packet);
+    public ValueTask HandlePacketAsync(object player, Memory<byte> packet) => packet.Length < this.MinimumLength ? default : this.HandleAsync((Player)player, packet);
 
     /// <summary>Handles a packet.</summary>
     /// <param name="player">The player whose client has sent it.</param>

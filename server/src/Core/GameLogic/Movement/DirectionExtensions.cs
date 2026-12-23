@@ -36,4 +36,25 @@ public static class DirectionExtensions
             _ => Direction.North,
         };
     }
+
+    /// <summary>Gets the next tile in a direction.</summary>
+    /// <param name="from">The tile.</param>
+    /// <param name="direction">The direction.</param>
+    /// <returns>The next tile; the same one if there is no such direction.</returns>
+    public static Point CalculateTargetPoint(this Point from, Direction direction)
+    {
+        var (x, y) = direction switch
+        {
+            Direction.West => (-1, -1),
+            Direction.SouthWest => (0, -1),
+            Direction.South => (1, -1),
+            Direction.SouthEast => (1, 0),
+            Direction.East => (1, 1),
+            Direction.NorthEast => (0, 1),
+            Direction.North => (-1, 1),
+            Direction.NorthWest => (-1, 0),
+            _ => (0, 0),
+        };
+        return new(unchecked((byte)(from.X + x)), unchecked((byte)(from.Y + y)));
+    }
 }

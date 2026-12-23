@@ -99,7 +99,7 @@ internal class PlayerMovementTests
         Assert.That(this._views.TakeLog(), Is.EqualTo(new[] { "me Instant 101/100" }));
         this._player.Attributes[attribute] = 0;
         await this._player.MoveByClientRequestAsync(new(105, 100)).ConfigureAwait(false);
-        Assert.That(this._views.TakeLog(), Is.EqualTo(new[] { "me Instant 105/100" }));
+        Assert.That(this._views.TakeLog(), Is.EqualTo(new[] { "me Instant 101/100" }), "Without a debugger, nobody can jump.");
     }
 
     /// <summary>A plug-in can refuse a walk.</summary>
