@@ -83,6 +83,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this._left.SetResult();
         this._movement = new(this, this._lock, gameContext.Clock);
         this.MuHelper = new(this);
+        this.PlayerState.StateChanged += (_, e) => _ = this.RunLoggedAsync(
+            () => gameContext.PlugInManager.GetPlugInPoint<IPlayerStateChangedPlugIn>()?.PlayerStateChangedAsync(this, e.Previous, e.Current) ?? default);
     }
 
     /// <summary>Occurs once, when the player has left the game and the connection has to be closed.</summary>
@@ -148,6 +150,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Gets what lets the helper of the client play.</summary>
     public MuHelper.MuHelper MuHelper { get; }
+
+    /// <summary>Gets or sets how the helper plays for the character, if its client has made settings.</summary>
+    public MuHelper.IMuHelperSettings? MuHelperSettings { get; set; }
 
     /// <summary>Gets the room in which the player fights or watches a duel, also while it's only a question.</summary>
     public DuelRoom? DuelRoom => this._duelRoom;

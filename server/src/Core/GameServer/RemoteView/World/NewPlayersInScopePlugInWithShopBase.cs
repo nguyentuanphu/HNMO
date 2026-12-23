@@ -5,11 +5,11 @@
 namespace HNMO.GameServer.RemoteView.World;
 
 using HNMO.GameLogic;
+using HNMO.GameLogic.Views.Gens;
 using HNMO.GameLogic.Views.PlayerShop;
 
 /// <summary>Shows players who come into sight, and their shops.</summary>
 /// <param name="player">The player who sees them.</param>
-/// <remarks>Missing: the view of the Gens follows after the guilds; its interface doesn't exist yet.</remarks>
 public abstract class NewPlayersInScopePlugInWithShopBase(RemotePlayer player) : NewPlayersInScopePlugInBase(player)
 {
     /// <inheritdoc />
@@ -21,5 +21,9 @@ public abstract class NewPlayersInScopePlugInWithShopBase(RemotePlayer player) :
         }
 
         await base.ShowDetailsAsync(players).ConfigureAwait(false);
+        if (players.Where(x => x.GensMember is not null).ToList() is { Count: > 0 } members)
+        {
+            await this.Player.InvokeViewPlugInAsync<IAssignPlayersToGensPlugIn>(x => x.AssignPlayersToGensAsync(members)).ConfigureAwait(false);
+        }
     }
 }
