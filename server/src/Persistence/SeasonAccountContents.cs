@@ -6,10 +6,11 @@ namespace HNMO.Persistence;
 
 using System.Threading;
 
-/// <summary>What an account owns in the seasons other than Season 6.3.</summary>
+/// <summary>What an account owns; the characters and vault items are those of the seasons other than Season 6.3.</summary>
 /// <param name="Characters">The number of characters.</param>
 /// <param name="VaultItems">The number of items in the vaults.</param>
-public readonly record struct SeasonAccountContent(int Characters, int VaultItems);
+/// <param name="HasOtherValuables">Whether it owns something else of value: Zen, VIP time, bought articles, stored jewels or an additional storage.</param>
+public readonly record struct SeasonAccountContent(int Characters, int VaultItems, bool HasOtherValuables = false);
 
 /// <summary>
 /// Reads what the shared accounts own in the seasons which have a database of their own (Season 9, Arena, Classic
@@ -18,7 +19,8 @@ public readonly record struct SeasonAccountContent(int Characters, int VaultItem
 public interface ISeasonAccountContents
 {
     /// <summary>
-    /// Reads the accounts which own at least one character or vault item in one of these seasons. A season which was
+    /// Reads the accounts which own at least one character, vault item or other valuable in one of these seasons. Of
+    /// Season 6.3 only the other valuables are read, its characters and items come with the account. A season which was
     /// never set up has none; any other season which can't be read is an error, never "nothing found".
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>

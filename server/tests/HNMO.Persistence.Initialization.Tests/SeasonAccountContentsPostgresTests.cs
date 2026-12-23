@@ -83,6 +83,7 @@ internal class SeasonAccountContentsPostgresTests
     public async Task UnreadableSeasonIsAnErrorAsync()
     {
         await this.CreateSeasonAsync(HnmoSeasonInstance.Classic, "player", 1, 0).ConfigureAwait(false);
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "six", 0, 0).ConfigureAwait(false);
         await this.ExecuteAsync("postgres", $"ALTER DATABASE \"{this.NameOf(HnmoSeasonInstance.Classic)}\" ALLOW_CONNECTIONS false").ConfigureAwait(false);
 
         Assert.That(async () => await this.ReadAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false), Throws.InstanceOf<NpgsqlException>());
@@ -112,8 +113,33 @@ internal class SeasonAccountContentsPostgresTests
     [Test]
     public async Task DatabaseWithoutTablesIsAnErrorAsync()
     {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "six", 0, 0).ConfigureAwait(false);
         await this.ExecuteAsync("postgres", $"CREATE DATABASE \"{this.NameOf(HnmoSeasonInstance.SeasonNine)}\"").ConfigureAwait(false);
         Assert.That(async () => await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Throws.InstanceOf<PostgresException>());
+    }
+
+    /// <summary>Everything else of value counts, in Season 6.3 as well, also when a switched-off season lacks newer tables.</summary>
+    /// <param name="season">The season whose database holds it.</param>
+    /// <param name="sql">Adds it for the account.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherValuablesCountAsync(
+        [Values(HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Classic)] string season,
+        [Values(
+            "UPDATE data.\"ItemStorage\" SET \"Money\" = 1",
+            "INSERT INTO data.\"AccountAttributeGrant\" (\"Id\", \"AccountId\", \"Value\") SELECT gen_random_uuid(), \"Id\", 1 FROM data.\"Account\"",
+            "INSERT INTO data.\"JewelBankBalance\" (\"Id\", \"AccountId\", \"JewelKey\", \"Count\") SELECT gen_random_uuid(), \"Id\", 'bless', 1 FROM data.\"Account\"",
+            "CREATE SCHEMA IF NOT EXISTS hnmo; CREATE TABLE IF NOT EXISTS hnmo.player_feature_state (feature TEXT, scope_id TEXT, payload_json JSONB, updated_at_utc TIMESTAMPTZ); INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('multiVault.storage', 'PLAYER:2', '{}', now())")] string sql)
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "player", 0, 0).ConfigureAwait(false);
+        await this.CreateSeasonAsync(HnmoSeasonInstance.Classic, "Player", 0, 0).ConfigureAwait(false);
+        await this.ExecuteAsync(this.NameOf(HnmoSeasonInstance.Classic), "DROP TABLE data.\"CashShopStorageItem\"").ConfigureAwait(false);
+        Assert.That(await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.Empty);
+
+        await this.ExecuteAsync(this.NameOf(season), sql).ConfigureAwait(false);
+
+        var contents = await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
+        Assert.That(contents["player"], Is.EqualTo(new SeasonAccountContent(0, 0, true)));
     }
 
     private string NameOf(string season) => HnmoSeasonInstance.DatabaseNameFor(season, this._database);

@@ -105,7 +105,7 @@ public sealed class MaintenanceToolsTests
         var preview = await this._ops.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false);
         Assert.That(preview.Select(p => p.LoginName), Is.EqualTo(new[] { "emptyold" }));
 
-        var deleted = await this._ops.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false);
+        var deleted = await this._ops.PurgeInactiveAccountsAsync(90, emptyOnly: true, preview.Select(p => p.LoginName).ToList(), default).ConfigureAwait(false);
         Assert.That(deleted, Is.EqualTo(1));
         var (purgeAudit, _) = await this._audit.ReadAsync(0, 50).ConfigureAwait(false);
         Assert.That(purgeAudit.Any(e => e.Operation == "maintenance_purge_inactive_accounts"), Is.True);

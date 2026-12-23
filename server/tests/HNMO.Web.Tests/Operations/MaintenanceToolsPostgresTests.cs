@@ -106,10 +106,17 @@ public sealed class MaintenanceToolsPostgresTests(string openSeason)
         var preview = await operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false);
         Assert.That(preview.Select(a => a.LoginName), Is.EqualTo(new[] { "empty" }));
 
+        // Zen in the storage of another season protects the account as well.
+        var otherSeason = this.NameOf(openSeason == HnmoSeasonInstance.SeasonSix ? HnmoSeasonInstance.Classic : openSeason);
+        const string Zen = "UPDATE data.\"ItemStorage\" SET \"Money\" = {0} WHERE \"Id\" = (SELECT \"VaultId\" FROM data.\"Account\" WHERE \"LoginName\" = 'empty') RETURNING 1";
+        await this.ReadNumberAsync(otherSeason, string.Format(Zen, 5)).ConfigureAwait(false);
+        Assert.That(await operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false), Has.None.Matches<MaintenanceAccountCandidate>(a => a.LoginName == "empty"));
+        await this.ReadNumberAsync(otherSeason, string.Format(Zen, 0)).ConfigureAwait(false);
+
         var withVaults = await operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
         Assert.That(withVaults.Select(a => (a.LoginName, a.VaultItemCount)), Is.EquivalentTo(new[] { ("empty", 0), ("sixvault", 2) }));
 
-        Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, Logins, default).ConfigureAwait(false), Is.EqualTo(1));
 
         const string Banned = "SELECT count(*) FROM data.\"Account\" WHERE \"State\" = {0}";
         var six = this.NameOf(HnmoSeasonInstance.SeasonSix);

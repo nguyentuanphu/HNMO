@@ -52,6 +52,7 @@ public partial class MaintenanceTools : ComponentBase
     {
         await this.RunAsync(async () =>
         {
+            this._inactiveCandidates = [];
             this._inactiveCandidates = await this.Operations.PreviewInactiveAccountsAsync(this._minInactiveDays, this._emptyOnly, default).ConfigureAwait(true);
             this._inactivePreviewed = true;
         }).ConfigureAwait(true);
@@ -61,7 +62,7 @@ public partial class MaintenanceTools : ComponentBase
     {
         await this.RunAsync(async () =>
         {
-            var removed = await this.Operations.PurgeInactiveAccountsAsync(this._minInactiveDays, this._emptyOnly, default).ConfigureAwait(true);
+            var removed = await this.Operations.PurgeInactiveAccountsAsync(this._minInactiveDays, this._emptyOnly, this._inactiveCandidates.Select(a => a.LoginName).ToList(), default).ConfigureAwait(true);
             this._inactiveCandidates = await this.Operations.PreviewInactiveAccountsAsync(this._minInactiveDays, this._emptyOnly, default).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L($"Deleted {removed} inactive account(s).", $"Đã xóa {removed} tài khoản không hoạt động."));
         }).ConfigureAwait(true);
@@ -90,6 +91,7 @@ public partial class MaintenanceTools : ComponentBase
     {
         await this.RunAsync(async () =>
         {
+            this._expIssues = [];
             this._expIssues = await this.Operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(true);
             this._expPreviewed = true;
         }).ConfigureAwait(true);

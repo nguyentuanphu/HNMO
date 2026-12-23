@@ -34,7 +34,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
 
-    private static readonly string[] Logins = ["empty", "HasChar", "haschar", "hasitem", "sixchar", "byhand", "alice", "oldnote", "bought", "topup", "welcome"];
+    private static readonly string[] Logins = ["empty", "HasChar", "haschar", "hasitem", "sixchar", "byhand", "alice", "oldnote", "bought", "topup", "welcome", "zen", "vip", "stored", "banned", "second"];
 
     private ISeasonAccountContents? _previousContents;
     private InMemoryPersistenceContextProvider _shared = null!;
@@ -131,7 +131,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         var all = await operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
         Assert.That(all.Select(a => (a.LoginName, a.VaultItemCount)), Is.EquivalentTo(new[] { ("empty", 0), ("hasitem", 3) }));
 
-        Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, Logins, default).ConfigureAwait(false), Is.EqualTo(1));
         Assert.That(await this.ReadStateAsync("HasChar").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
         Assert.That(await this.ReadStateAsync("hasitem").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
         Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Banned));
@@ -146,7 +146,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         SeasonAccountContents.Current = new Contents(null);
 
         Assert.That(async () => await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
-        Assert.That(async () => await this._operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await this._operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, Logins, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
     }
 
@@ -190,6 +190,93 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
         var listed = await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
         Assert.That(listed.Select(a => a.LoginName), Is.EqualTo(new[] { "welcome" }));
+    }
+
+    /// <summary>Zen, VIP time and what a season's database names as valuable protect an account; so does a ban by the host.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountWithValuablesIsNeverListedAsync()
+    {
+        foreach (var login in new[] { "empty", "zen", "vip", "stored", "banned" })
+        {
+            await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
+        }
+
+        using (var context = this._shared.CreateNewPlayerContext(this._sharedConfiguration))
+        {
+            (await context.GetAccountByLoginNameAsync("zen").ConfigureAwait(false))!.Vault!.Money = 1;
+            (await context.GetAccountByLoginNameAsync("banned").ConfigureAwait(false))!.State = AccountState.Banned;
+            var grant = context.CreateNew<AccountAttributeGrant>();
+            grant.ValidUntil = DateTime.UtcNow.AddDays(1);
+            (await context.GetAccountByLoginNameAsync("vip").ConfigureAwait(false))!.AttributeGrants.Add(grant);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        SeasonAccountContents.Current = new Contents(new(StringComparer.OrdinalIgnoreCase) { ["stored"] = new SeasonAccountContent(0, 0, true) });
+        var listed = await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
+        Assert.That(listed.Select(a => a.LoginName), Is.EqualTo(new[] { "empty" }));
+    }
+
+    /// <summary>Only accounts from the preview are marked, and nobody who is online or comes back meanwhile stays banned.</summary>
+    /// <param name="cameBack">Whether the player signs in during the clean-up; otherwise he is online before.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReturningPlayerIsNotBannedAsync([Values] bool cameBack)
+    {
+        foreach (var login in new[] { "empty", "second", "alice" })
+        {
+            await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
+        }
+
+        var asked = 0;
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(() =>
+            !cameBack || ++asked > 2 ? new Dictionary<string, byte> { ["ALICE"] = 0 } : new Dictionary<string, byte>());
+        var operations = this.CreateOperations(this._season, this._seasonConfiguration, loginServer.Object);
+
+        Assert.That(await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty", "alice"], default).ConfigureAwait(false), Is.EqualTo(1));
+
+        Assert.That(await this.ReadStateAsync("empty").ConfigureAwait(false), Is.EqualTo(AccountState.Banned));
+        Assert.That(await this.ReadStateAsync("alice").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+        Assert.That(await this.ReadStateAsync("second").ConfigureAwait(false), Is.EqualTo(AccountState.Normal), "It wasn't in the preview.");
+        Assert.That(AccountDeletionStore.FindByLogin("alice"), Is.Null);
+        Assert.That(AccountDeletionStore.FindByLogin("empty"), Is.Not.Null);
+    }
+
+    /// <summary>When the clean-up fails half-way, the accounts which it banned already are free again.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FailureHalfWayTakesEverythingBackAsync()
+    {
+        foreach (var login in new[] { "empty", "second" })
+        {
+            await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
+        }
+
+        var asked = 0;
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(() =>
+            ++asked > 1 ? throw new InvalidOperationException("The login server is away.") : new Dictionary<string, byte>());
+        var operations = this.CreateOperations(this._season, this._seasonConfiguration, loginServer.Object);
+
+        Assert.That(async () => await operations.PurgeInactiveAccountsAsync(90, emptyOnly: true, ["empty", "second"], default).ConfigureAwait(false), Throws.InvalidOperationException);
+
+        foreach (var login in new[] { "empty", "second" })
+        {
+            Assert.That(await this.ReadStateAsync(login).ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+            Assert.That(AccountDeletionStore.FindByLogin(login), Is.Null);
+        }
+    }
+
+    /// <summary>A character above a level limit which the host lowered later keeps the experience it earned.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CharacterAboveALoweredLimitKeepsItsExperienceAsync()
+    {
+        await AddAccountAsync(this._season, this._seasonConfiguration, "alice", "Alice", 390, ExperienceAboveSeasonLimit).ConfigureAwait(false);
+        Assert.That(await this._operations.PreviewExperienceIssuesAsync(default).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this._operations.FixExperienceIssuesAsync(default).ConfigureAwait(false), Is.Zero);
+        Assert.That(await ReadExperienceAsync(this._season, this._seasonConfiguration, "alice").ConfigureAwait(false), Is.EqualTo(ExperienceAboveSeasonLimit));
     }
 
     /// <summary>
@@ -314,7 +401,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
         return (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.State;
     }
 
-    private MaintenanceToolsOperations CreateOperations(InMemoryPersistenceContextProvider persistence, GameConfiguration configuration)
+    private MaintenanceToolsOperations CreateOperations(InMemoryPersistenceContextProvider persistence, GameConfiguration configuration, ILoginServer? loginServer = null)
     {
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
@@ -323,7 +410,8 @@ public sealed class MaintenanceToolsOtherSeasonTests
             source.Object,
             AdminOperationTestServices.CreateExecutor(),
             new FixedTimeProvider(),
-            new SharedAccounts(this._shared));
+            new SharedAccounts(this._shared),
+            loginServer);
     }
 
     private AccountWriteOperations CreateAccountOperations()

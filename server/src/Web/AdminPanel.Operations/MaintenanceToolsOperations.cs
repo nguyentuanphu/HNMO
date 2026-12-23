@@ -26,12 +26,14 @@ using PersistenceIdentifiable = HNMO.Persistence.IIdentifiable;
 /// <param name="executor">Authorization and audit executor.</param>
 /// <param name="timeProvider">Clock provider.</param>
 /// <param name="sharedPersistence">Optional shared-account persistence provider (<c>hnmo</c>).</param>
+/// <param name="loginServer">Tells who is online; nobody who plays is touched.</param>
 public sealed class MaintenanceToolsOperations(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> configurations,
     AdminOperationExecutor executor,
     TimeProvider timeProvider,
-    ISharedPersistenceContextProvider? sharedPersistence = null)
+    ISharedPersistenceContextProvider? sharedPersistence = null,
+    ILoginServer? loginServer = null)
 {
     private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
 
@@ -48,30 +50,44 @@ public sealed class MaintenanceToolsOperations(
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var elsewhere = await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false);
-        return (await this.LoadInactiveAccountsAsync(context, elsewhere, minInactiveDays, emptyOnly, cancellationToken).ConfigureAwait(false))
-            .Select(a => new MaintenanceAccountCandidate(
-                (a as PersistenceIdentifiable)?.Id ?? Guid.Empty,
-                a.LoginName,
-                a.RegistrationDate,
-                a.Characters.Count + elsewhere.GetValueOrDefault(a.LoginName).Characters,
-                (a.Vault?.Items.Count ?? 0) + elsewhere.GetValueOrDefault(a.LoginName).VaultItems,
-                a.WCoinC + a.WCoinP + a.GoblinPoints))
+        var result = new List<MaintenanceAccountCandidate>();
+        foreach (var login in await this.ListInactiveLoginsAsync(config, elsewhere, minInactiveDays, cancellationToken).ConfigureAwait(false))
+        {
+            using var context = this.SharedPersistence.CreateNewPlayerContext(config);
+            if (await TryLoadAsync(context, login, cancellationToken).ConfigureAwait(false) is { } account
+                && await OwnsNothingAsync(context, account, elsewhere, emptyOnly, cancellationToken).ConfigureAwait(false))
+            {
+                result.Add(new MaintenanceAccountCandidate(
+                    (account as PersistenceIdentifiable)?.Id ?? Guid.Empty,
+                    account.LoginName,
+                    account.RegistrationDate,
+                    0,
+                    (account.Vault?.Items.Count ?? 0) + elsewhere.GetValueOrDefault(account.LoginName).VaultItems,
+                    0));
+            }
+        }
+
+        return result
             .OrderBy(c => c.RegistrationDateUtc)
             .ThenBy(c => c.LoginName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
-    /// <summary>Deletes matching inactive accounts after dry-run preview and records an audit entry.</summary>
-    /// <param name="minInactiveDays">Minimum days since registration.</param>
-    /// <param name="emptyOnly">When true, delete only empty accounts.</param>
+    /// <summary>
+    /// Bans the previewed accounts which are still inactive and own nothing, and marks them for the final deletion after
+    /// the retention time. Records an audit entry.
+    /// </summary>
+    /// <param name="minInactiveDays">Minimum days since the last sign-in.</param>
+    /// <param name="emptyOnly">When true, only accounts without vault items.</param>
+    /// <param name="previewed">The accounts which the host saw in the preview; no other account is touched.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Number of deleted accounts.</returns>
+    /// <returns>Number of marked accounts.</returns>
     [NotExposedToAgents("Destructive maintenance cleanup requires interactive dry-run confirmation in admin panel.")]
     public ValueTask<int> PurgeInactiveAccountsAsync(
         int minInactiveDays,
         bool emptyOnly,
+        IReadOnlyCollection<string> previewed,
         CancellationToken cancellationToken) =>
         executor.ExecuteAsync(
             AdminRoles.Administrator,
@@ -80,51 +96,66 @@ public sealed class MaintenanceToolsOperations(
             async _ =>
             {
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                var shared = this.SharedPersistence;
-                using var context = shared.CreateNewPlayerContext(config);
                 var elsewhere = await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false);
-                var targets = await this.LoadInactiveAccountsAsync(context, elsewhere, minInactiveDays, emptyOnly, cancellationToken).ConfigureAwait(false);
-                var now = timeProvider.GetUtcNow().UtcDateTime;
+                var seen = previewed.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var started = timeProvider.GetUtcNow().UtcDateTime;
                 var retention = AccountDeletionStore.GetRetentionDays();
-                var pending = new List<AccountDeletionStore.DeletedAccountRecord>();
-                foreach (var account in targets)
+                var marked = new List<AccountDeletionStore.DeletedAccountRecord>();
+                try
                 {
-                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                    foreach (var login in (await this.ListInactiveLoginsAsync(config, elsewhere, minInactiveDays, cancellationToken).ConfigureAwait(false)).Where(seen.Contains))
                     {
-                        continue;
+                        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
+                        if (await TryLoadAsync(context, login, cancellationToken).ConfigureAwait(false) is not { } account
+                            || IsProtected(account)
+                            || !await OwnsNothingAsync(context, account, elsewhere, emptyOnly, cancellationToken).ConfigureAwait(false)
+                            || (await this.GetOnlineLoginsAsync().ConfigureAwait(false)).Contains(account.LoginName))
+                        {
+                            continue;
+                        }
+
+                        // The note comes first: an account which is banned without one can't be found and restored.
+                        var note = new AccountDeletionStore.DeletedAccountRecord
+                        {
+                            LoginName = account.LoginName,
+                            DeletedAtUtc = started,
+                            PurgeAfterUtc = started.AddDays(retention),
+                            DeletedBy = AccountDeletionStore.MaintenanceActor,
+                            AllSeasonsChecked = true,
+                            Reason = $"Inactive account cleanup (>{minInactiveDays} days)",
+                            PreviousState = account.State,
+                        };
+                        AccountDeletionStore.Upsert(note);
+                        marked.Add(note);
+                        await this.SetStateAsync(context, config, account, AccountState.Banned, cancellationToken).ConfigureAwait(false);
                     }
 
-                    var previousState = account.State;
-                    account.State = AccountState.Banned;
-                    pending.Add(new AccountDeletionStore.DeletedAccountRecord
+                    // Somebody may have come back while the accounts were looked at.
+                    var online = await this.GetOnlineLoginsAsync().ConfigureAwait(false);
+                    var lastLogins = AccountDeletionStore.LoadLastLogins();
+                    var ownedNow = await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false);
+                    foreach (var note in marked.ToList())
                     {
-                        LoginName = account.LoginName,
-                        DeletedAtUtc = now,
-                        PurgeAfterUtc = now.AddDays(retention),
-                        DeletedBy = AccountDeletionStore.MaintenanceActor,
-                        AllSeasonsChecked = true,
-                        Reason = $"Inactive account cleanup (>{minInactiveDays} days)",
-                        PreviousState = previousState,
-                    });
-                }
-
-                if (pending.Count > 0)
-                {
-                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                    foreach (var rec in pending)
-                    {
-                        await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
-                            persistence,
-                            shared,
-                            config,
-                            rec.LoginName,
-                            shadow => shadow.State = AccountState.Banned,
-                            cancellationToken).ConfigureAwait(false);
-                        AccountDeletionStore.Upsert(rec);
+                        if (online.Contains(note.LoginName)
+                            || (lastLogins.TryGetValue(note.LoginName, out var lastLogin) && lastLogin >= started)
+                            || ownedNow.GetValueOrDefault(note.LoginName) != elsewhere.GetValueOrDefault(note.LoginName))
+                        {
+                            await this.UndoAsync(config, note).ConfigureAwait(false);
+                            marked.Remove(note);
+                        }
                     }
                 }
+                catch
+                {
+                    foreach (var note in marked)
+                    {
+                        await this.UndoAsync(config, note).ConfigureAwait(false);
+                    }
 
-                return pending.Count;
+                    throw;
+                }
+
+                return marked.Count;
             },
             cancellationToken);
 
@@ -227,6 +258,8 @@ public sealed class MaintenanceToolsOperations(
                 var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var expTable = GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel);
                 var matches = InspectExperienceIssues(accounts, expTable, config.MaximumLevel).ToList();
+                var online = await this.GetOnlineLoginsAsync().ConfigureAwait(false);
+                matches.RemoveAll(match => online.Contains(match.Issue.AccountLogin));
                 foreach (var item in matches)
                 {
                     item.Character.Experience = item.Issue.FixedExperience;
@@ -253,7 +286,7 @@ public sealed class MaintenanceToolsOperations(
         var result = new List<Account>();
         foreach (var entry in listed)
         {
-            if (await context.GetAccountByLoginNameAsync(entry.LoginName, cancellationToken).ConfigureAwait(false) is { } account)
+            if (await TryLoadAsync(context, entry.LoginName, cancellationToken).ConfigureAwait(false) is { } account)
             {
                 result.Add(account);
             }
@@ -261,6 +294,43 @@ public sealed class MaintenanceToolsOperations(
 
         return result;
     }
+
+    /// <summary>
+    /// Loads an account with its characters and items. Two accounts whose names differ only in upper and lower case
+    /// can't be told apart, so both are left alone.
+    /// </summary>
+    private static async ValueTask<Account?> TryLoadAsync(IPlayerContext context, string loginName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Whether nothing would be lost with the account. A player with a character in any season always loses something.</summary>
+    private static async ValueTask<bool> OwnsNothingAsync(
+        IPlayerContext context,
+        Account account,
+        IReadOnlyDictionary<string, SeasonAccountContent> elsewhere,
+        bool emptyOnly,
+        CancellationToken cancellationToken)
+    {
+        var other = elsewhere.GetValueOrDefault(account.LoginName);
+        return account.Characters.Count == 0
+            && other.Characters == 0
+            && !other.HasOtherValuables
+            && (!emptyOnly || ((account.Vault?.Items.Count ?? 0) == 0 && other.VaultItems == 0))
+            && !await AccountValuables.HasAnyAsync(context, account, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Whether the clean-up never touches the account: bots, templates, the staff, and those the host banned himself.</summary>
+    private static bool IsProtected(Account account)
+        => account.IsBot || account.IsTemplate
+            || account.State is AccountState.GameMaster or AccountState.GameMasterInvisible or AccountState.Banned or AccountState.TemporarilyBanned;
 
     /// <summary>Lists all accounts, read-only and without their characters and items.</summary>
     private static async ValueTask<List<Account>> ListAccountsAsync(IPlayerContext context, CancellationToken cancellationToken)
@@ -343,7 +413,13 @@ public sealed class MaintenanceToolsOperations(
             foreach (var ch in acc.Characters)
             {
                 var rawLevel = (int)(ch.Attributes.FirstOrDefault(a => a.Definition?.Id == Stats.Level.Id)?.Value ?? 1f);
-                var level = Math.Clamp(rawLevel, 1, Math.Max(1, (int)maximumLevel));
+                if (rawLevel > maximumLevel)
+                {
+                    // The host lowered the level limit later; this experience was earned and must stay.
+                    continue;
+                }
+
+                var level = Math.Max(1, rawLevel);
                 var minExp = level < expTable.Length ? expTable[level] : 0;
                 var maxExp = level < maximumLevel && level + 1 < expTable.Length
                     ? Math.Max(minExp, expTable[level + 1] - 1)
@@ -380,59 +456,61 @@ public sealed class MaintenanceToolsOperations(
     }
 
     /// <summary>
-    /// Finds the inactive accounts. The list of accounts comes without characters and items, so it only decides which
-    /// accounts are worth a look; each of these is loaded fully and judged again.
+    /// Finds the accounts nobody signed in to for some time. The list of accounts comes without characters and items, so
+    /// each account must still be loaded and judged.
     /// </summary>
-    private async ValueTask<List<Account>> LoadInactiveAccountsAsync(
-        IPlayerContext context,
+    private async ValueTask<List<string>> ListInactiveLoginsAsync(
+        GameConfiguration config,
         IReadOnlyDictionary<string, SeasonAccountContent> elsewhere,
         int minInactiveDays,
-        bool emptyOnly,
         CancellationToken cancellationToken)
     {
+        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var listed = await ListAccountsAsync(context, cancellationToken).ConfigureAwait(false);
-        var candidates = this.FilterInactiveAccounts(listed, elsewhere, minInactiveDays, emptyOnly).ToList();
-        var loaded = await LoadFullyAsync(context, candidates, cancellationToken).ConfigureAwait(false);
-        var result = new List<Account>();
-        foreach (var account in this.FilterInactiveAccounts(loaded, elsewhere, minInactiveDays, emptyOnly).ToList())
-        {
-            if (!await AccountCoins.HasAnyAsync(context, account, cancellationToken).ConfigureAwait(false))
-            {
-                result.Add(account);
-            }
-        }
-
-        return result;
+        var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-Math.Clamp(minInactiveDays, 1, 36500));
+        var lastLogins = AccountDeletionStore.LoadLastLogins();
+        var marked = AccountDeletionStore.LoadAll().Select(r => r.LoginName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return listed
+            .Where(a => !IsProtected(a)
+                && !marked.Contains(a.LoginName)
+                && (lastLogins.TryGetValue(a.LoginName, out var lastLogin) ? lastLogin : a.RegistrationDate) <= cutoff
+                && elsewhere.GetValueOrDefault(a.LoginName) is { Characters: 0, HasOtherValuables: false })
+            .Select(a => a.LoginName)
+            .ToList();
     }
 
-    private IEnumerable<Account> FilterInactiveAccounts(
-        IReadOnlyList<Account> accounts,
-        IReadOnlyDictionary<string, SeasonAccountContent> elsewhere,
-        int minInactiveDays,
-        bool emptyOnly)
+    private async ValueTask<HashSet<string>> GetOnlineLoginsAsync()
+        => loginServer is null
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            : (await loginServer.GetSnapshotAsync().ConfigureAwait(false)).Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private async ValueTask SetStateAsync(IPlayerContext context, GameConfiguration config, Account account, AccountState state, CancellationToken cancellationToken)
     {
-        var days = Math.Clamp(minInactiveDays, 1, 36500);
-        var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-days);
-        var lastLogins = AccountDeletionStore.LoadLastLogins();
-        return accounts.Where(a =>
+        account.State = state;
+        if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (a.IsBot || a.IsTemplate || a.State == AccountState.GameMaster || a.State == AccountState.GameMasterInvisible)
-            {
-                return false;
-            }
+            throw new InvalidOperationException("The account could not be saved.");
+        }
 
-            if (AccountDeletionStore.FindByLogin(a.LoginName) is not null)
-            {
-                return false;
-            }
+        await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+            persistence,
+            this.SharedPersistence,
+            config,
+            account.LoginName,
+            shadow => shadow.State = state,
+            cancellationToken).ConfigureAwait(false);
+    }
 
-            var activityAt = lastLogins.TryGetValue(a.LoginName, out var lastLogin) ? lastLogin : a.RegistrationDate;
+    /// <summary>Takes a mark back. The note goes last, so that the host can still restore the account when this fails.</summary>
+    private async ValueTask UndoAsync(GameConfiguration config, AccountDeletionStore.DeletedAccountRecord note)
+    {
+        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
+        if (await TryLoadAsync(context, note.LoginName, CancellationToken.None).ConfigureAwait(false) is { } account
+            && account.State != note.PreviousState)
+        {
+            await this.SetStateAsync(context, config, account, note.PreviousState, CancellationToken.None).ConfigureAwait(false);
+        }
 
-            // A player with a character in any season is never listed: nobody deletes characters by a clean-up.
-            return activityAt <= cutoff
-                && a.Characters.Count == 0
-                && elsewhere.GetValueOrDefault(a.LoginName).Characters == 0
-                && (!emptyOnly || ((a.Vault?.Items.Count ?? 0) == 0 && !elsewhere.ContainsKey(a.LoginName)));
-        });
+        AccountDeletionStore.Remove(note.LoginName);
     }
 }

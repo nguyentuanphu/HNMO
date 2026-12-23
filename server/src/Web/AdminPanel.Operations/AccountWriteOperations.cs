@@ -479,7 +479,7 @@ public sealed class AccountWriteOperations(
 
     /// <summary>
     /// Whether an account which the clean-up marked must not be deleted: it has characters in any season, vault items in
-    /// a season other than Season 6.3, or coins, or the note comes from a version which took real players for empty accounts.
+    /// a season other than Season 6.3, or other valuables, or the note comes from a version which took real players for empty accounts.
     /// </summary>
     private static async ValueTask<bool> MustBeKeptAsync(
         IPlayerContext context,
@@ -490,7 +490,7 @@ public sealed class AccountWriteOperations(
         => IsOldNoteOfTheCleanUp(record)
             || account.Characters.Count > 0
             || elsewhere.ContainsKey(account.LoginName)
-            || await AccountCoins.HasAnyAsync(context, account, cancellationToken).ConfigureAwait(false);
+            || await AccountValuables.HasAnyAsync(context, account, cancellationToken).ConfigureAwait(false);
 
     private static bool IsOldNoteOfTheCleanUp(AccountDeletionStore.DeletedAccountRecord record)
         => record.DeletedBy == AccountDeletionStore.MaintenanceActor && !record.AllSeasonsChecked;
