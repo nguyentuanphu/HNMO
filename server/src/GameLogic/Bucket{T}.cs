@@ -74,12 +74,20 @@ public sealed class Bucket<T> : IEnumerable<T>
     /// Removes the specified item.
     /// </summary>
     /// <param name="item">The item.</param>
+    /// <param name="condition">
+    /// The optional condition which must still be met when the item is removed. It's checked while no one else can change this bucket.
+    /// </param>
     /// <returns>The success.</returns>
-    public async ValueTask<bool> RemoveAsync(T item)
+    public async ValueTask<bool> RemoveAsync(T item, Func<bool>? condition = null)
     {
         bool result;
         using (await this._locker.WriterLockAsync().ConfigureAwait(false))
         {
+            if (condition is not null && !condition())
+            {
+                return false;
+            }
+
             result = this._innerList.Remove(item);
         }
 

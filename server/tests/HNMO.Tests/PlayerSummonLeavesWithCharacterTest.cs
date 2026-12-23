@@ -82,6 +82,29 @@ public class PlayerSummonLeavesWithCharacterTest
         Assert.That(nextMap.GetNpcsInRange(new Point(60, 60), 3), Is.Empty);
     }
 
+    /// <summary>
+    /// A summon which is walking when its owner leaves the map stops, so the walk can't change its place on the next map.
+    /// </summary>
+    [Test]
+    public async ValueTask SummonStopsWalkingWhenItLeavesTheMapAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var movement = new PlayerSummon(player);
+        await movement.CreateAsync(CreateMonsterDefinition()).ConfigureAwait(false);
+        var summon = movement.Current!.Value.Monster;
+        var start = summon.Position;
+        var next = new Point((byte)(start.X + 1), start.Y);
+        var target = new Point((byte)(start.X + 2), start.Y);
+        var steps = new[] { new WalkingStep(start, next, Direction.South), new WalkingStep(next, target, Direction.South) };
+        await summon.WalkToAsync(target, steps).ConfigureAwait(false);
+        var rest = new WalkingStep[16];
+        Assert.That(await summon.GetStepsAsync(rest).ConfigureAwait(false), Is.GreaterThan(0), "is walking");
+
+        await movement.RemoveFromMapAsync(player.CurrentMap!).ConfigureAwait(false);
+
+        Assert.That(await summon.GetStepsAsync(rest).ConfigureAwait(false), Is.EqualTo(0));
+    }
+
     private static MonsterDefinition CreateMonsterDefinition()
     {
         var monsterDefinition = new MonsterDefinition

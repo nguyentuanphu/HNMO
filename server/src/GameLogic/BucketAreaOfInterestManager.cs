@@ -34,6 +34,7 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
         if (obj is IHasBucketInformation bucketInfo)
         {
             var entry = new MapEntry(this);
+            bucketInfo.MapEntry?.End();
             bucketInfo.OldBucket = null;
             bucketInfo.NewBucket = newBucket;
             bucketInfo.MapEntry = entry;
@@ -119,13 +120,18 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
     /// <inheritdoc/>
     public async ValueTask MoveObjectAsync(ILocateable obj, Point target, AsyncLock moveLock, MoveType moveType, bool notifyMovedObject = true, bool notifyObservers = true)
     {
-        if (!this.IsOnThisMap(obj))
+        var entry = (obj as IHasBucketInformation)?.MapEntry;
+        if (!this.IsOnThisMap(obj, entry))
         {
             // The object left this map just before, e.g. a player went through a gate while a walk request was under way.
             return;
         }
 
-        var differentBucket = await this.MoveObjectOnMapAsync(obj, target, moveLock, moveType).ConfigureAwait(false);
+        var differentBucket = await this.MoveObjectOnMapAsync(obj, entry, target, moveLock, moveType).ConfigureAwait(false);
+        if (!this.IsOnThisMap(obj, entry))
+        {
+            return;
+        }
 
         if (notifyObservers && obj is IObservable observable)
         {
@@ -157,7 +163,7 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
         List<Bucket<ILocateable>> newbuckets; // New buckets for observation
         lock (player.ObservingBuckets)
         {
-            if (!this.IsOnThisMap(player))
+            if (!this.IsOnThisMap(player, (player as IHasBucketInformation)?.MapEntry))
             {
                 return;
             }
@@ -195,10 +201,11 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
     /// Determines whether the object is on this map. Objects without bucket information are always assumed to be.
     /// </summary>
     /// <param name="obj">The object.</param>
+    /// <param name="entry">The stay on the map, to which the check applies.</param>
     /// <returns><c>true</c>, if it's on this map.</returns>
-    private bool IsOnThisMap(object obj) => obj is not IHasBucketInformation bucketInfo || (bucketInfo.MapEntry is { IsActive: true } entry && ReferenceEquals(entry.Owner, this));
+    private bool IsOnThisMap(object obj, MapEntry? entry) => obj is not IHasBucketInformation || (entry is { IsActive: true } && ReferenceEquals(entry.Owner, this));
 
-    private async ValueTask<bool> MoveObjectOnMapAsync(ILocateable obj, Point target, AsyncLock moveLock, MoveType moveType)
+    private async ValueTask<bool> MoveObjectOnMapAsync(ILocateable obj, MapEntry? entry, Point target, AsyncLock moveLock, MoveType moveType)
     {
         if (moveType == MoveType.Walk)
         {
@@ -226,15 +233,10 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
             var oldPosition = obj.Position;
             Bucket<ILocateable>? oldBucket;
             Bucket<ILocateable> newBucket = this.Map[target];
-            MapEntry? entry = null;
-            if (obj is IHasBucketInformation bucketInfo)
+            Func<bool>? isStillOnMap = null;
+            if (obj is IHasBucketInformation bucketInfo && entry is not null)
             {
-                entry = bucketInfo.MapEntry;
-                if (entry is null || !ReferenceEquals(entry.Owner, this))
-                {
-                    return false;
-                }
-
+                isStillOnMap = () => entry.IsActive;
                 lock (entry.SyncRoot)
                 {
                     if (!entry.IsActive)
@@ -264,10 +266,10 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
 
             if (oldBucket is not null)
             {
-                await oldBucket.RemoveAsync(obj).ConfigureAwait(false);
+                await oldBucket.RemoveAsync(obj, isStillOnMap).ConfigureAwait(false);
             }
 
-            return await newBucket.AddAsync(obj, entry is null ? null : () => entry.IsActive).ConfigureAwait(false);
+            return await newBucket.AddAsync(obj, isStillOnMap).ConfigureAwait(false);
         }
     }
 }
