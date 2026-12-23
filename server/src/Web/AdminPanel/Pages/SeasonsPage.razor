@@ -105,6 +105,7 @@
                         <label class="form-check-label" for="season-six-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.SeasonSix)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.SeasonSix)
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Live) && !string.IsNullOrWhiteSpace(s6Live.LastError))
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-s6-error">@s6Live.LastError</div>
@@ -162,7 +163,7 @@
                                 : "Season 9 data pack (Data/packs/s9) is not included in this build.")
                         </div>
                     }
-                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9Status) && !string.IsNullOrWhiteSpace(s9Status.DownReason))
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9Status) && !string.IsNullOrWhiteSpace(s9Status.DownReason) && !(s9Status.DownReason == "port-in-use" && s9Status.ClosedPortsEn is not null))
                     {
                         <div class="small text-danger mb-1" id="season-s9-down-reason">@FormatDownReason(s9Status.DownReason)</div>
                     }
@@ -177,6 +178,7 @@
                         <label class="form-check-label" for="season-nine-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.SeasonNine)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.SeasonNine)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (s9Panel?.Url is { } s9Url)
                         {
@@ -215,7 +217,7 @@
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-arena-error">@arenaErrLive.LastError</div>
                     }
-                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaStatus) && !string.IsNullOrWhiteSpace(arenaStatus.DownReason))
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaStatus) && !string.IsNullOrWhiteSpace(arenaStatus.DownReason) && !(arenaStatus.DownReason == "port-in-use" && arenaStatus.ClosedPortsEn is not null))
                     {
                         <div class="small text-danger mb-1" id="season-arena-down-reason">@FormatDownReason(arenaStatus.DownReason)</div>
                     }
@@ -230,6 +232,7 @@
                         <label class="form-check-label" for="arena-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.Arena)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.Arena)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (arenaPanel?.Url is { } arenaUrl)
                         {
@@ -275,7 +278,7 @@
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-classic-error">@classicErrLive.LastError</div>
                     }
-                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicStatus) && !string.IsNullOrWhiteSpace(classicStatus.DownReason))
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicStatus) && !string.IsNullOrWhiteSpace(classicStatus.DownReason) && !(classicStatus.DownReason == "port-in-use" && classicStatus.ClosedPortsEn is not null))
                     {
                         <div class="small text-danger mb-1" id="season-classic-down-reason">@FormatDownReason(classicStatus.DownReason)</div>
                     }
@@ -290,6 +293,7 @@
                         <label class="form-check-label" for="classic-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
                     @this.SwitchProgress(HnmoSeasonInstance.Classic)
+                    @this.ClosedPortsNote(HnmoSeasonInstance.Classic)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (classicPanel?.Url is { } classicUrl)
                         {
@@ -340,6 +344,14 @@ else
 }
 
 @code {
+    /// <summary>The ports of a season which another program holds.</summary>
+    private RenderFragment ClosedPortsNote(string season) => @<text>
+        @if (this._realmStatuses.TryGetValue(season, out var live) && live.ClosedPortsEn is { } closedPortsEn)
+        {
+            <div class="alert alert-warning py-1 px-2 small mb-2" id="@($"season-{season}-closed-ports")">@L(closedPortsEn, live.ClosedPortsVi ?? closedPortsEn)</div>
+        }
+    </text>;
+
     /// <summary>The progress of a season that is being switched, right below its switch.</summary>
     private RenderFragment SwitchProgress(string season) => @<text>
         @if (this.ProgressText(season) is { } progress)

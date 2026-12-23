@@ -17,6 +17,18 @@ using NUnit.Framework;
 public class TrayStateTests
 {
     [Test]
+    public void TheReadyNoticeNamesSeasonsWithAClosedPort()
+    {
+        Assert.That(TrayState.ReadyNotice([], "en"), Is.EqualTo("HNMO is ready."));
+        Assert.That(TrayState.ReadyNotice([], "vi"), Is.EqualTo("HNMO đã sẵn sàng."));
+        Assert.That(TrayState.ReadyNotice(["Season 9", "Arena"], "en"), Does.Contain("Season 9, Arena").And.Not.Contain("ready"));
+        Assert.That(TrayState.ReadyNotice(["Arena"], "vi"), Does.Contain("Arena").And.Not.Contain("sẵn sàng"));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, 1, "en"), Does.Not.Contain("ready").And.Length.LessThan(64));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, 1, "vi"), Does.Not.Contain("sẵn sàng").And.Length.LessThan(64));
+        Assert.That(TrayState.StatusText(TrayStatus.Ready, 0, "vi"), Is.EqualTo("HNMO đã sẵn sàng"));
+    }
+
+    [Test]
     public void ReadsConfiguredPortsAndFallsBackOnMissingOrInvalidSettings()
     {
         var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-test-" + Guid.NewGuid().ToString("N"));

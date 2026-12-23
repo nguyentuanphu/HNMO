@@ -26,7 +26,7 @@ public partial class SeasonsPage : IDisposable
 {
     internal static TimeSpan SwitchTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
-    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false)
+    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false, string? ClosedPortsEn = null, string? ClosedPortsVi = null)
     {
         public bool IsComingUp => this.Waiting || this.State is "starting" or "restarting";
     }
@@ -690,7 +690,9 @@ public partial class SeasonsPage : IDisposable
                 var firstStart = item.TryGetProperty("firstStartNote", out var fEl) && fEl.ValueKind == JsonValueKind.True;
                 var downReason = item.TryGetProperty("downReason", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString() : null;
                 var lastError = item.TryGetProperty("lastError", out var lEl) && lEl.ValueKind == JsonValueKind.String ? lEl.GetString() : null;
-                updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason, lastError, item.TryGetProperty("waiting", out var wEl) && wEl.ValueKind == JsonValueKind.True);
+                updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason, lastError, item.TryGetProperty("waiting", out var wEl) && wEl.ValueKind == JsonValueKind.True,
+                    item.TryGetProperty("closedPortsEn", out var cEn) && cEn.ValueKind == JsonValueKind.String ? cEn.GetString() : null,
+                    item.TryGetProperty("closedPortsVi", out var cVi) && cVi.ValueKind == JsonValueKind.String ? cVi.GetString() : null);
             }
 
             this._realmStatuses = updated;

@@ -464,7 +464,7 @@ public class SeasonsPageTests
                 try
                 {
                     var context = await listener.GetContextAsync().ConfigureAwait(false);
-                    var json = """{"realmStatuses":[{"season":"s6","state":"ready","firstStartNote":false},{"season":"classic","state":"starting","elapsedSeconds":4,"firstStartNote":true}]}""";
+                    var json = """{"realmStatuses":[{"season":"s6","state":"ready","firstStartNote":false},{"season":"classic","state":"starting","elapsedSeconds":4,"firstStartNote":true,"closedPortsEn":"Port 44706 is closed","closedPortsVi":"Cổng 44706 đang đóng"}]}""";
                     var bytes = System.Text.Encoding.UTF8.GetBytes(json);
                     context.Response.ContentType = "application/json";
                     context.Response.ContentLength64 = bytes.Length;
@@ -493,6 +493,8 @@ public class SeasonsPageTests
             var banner = cut.Find("#seasons-starting-banner");
             Assert.That(banner.TextContent, Does.Contain(expectedRealmLabel));
             Assert.That(banner.TextContent, Does.Not.Contain("Season 9"));
+            Assert.That(cut.Find("#season-classic-closed-ports").TextContent, Is.EqualTo(cultureName == "vi" ? "Cổng 44706 đang đóng" : "Port 44706 is closed"));
+            Assert.That(cut.FindAll("#season-s6-closed-ports"), Is.Empty);
         }
         finally
         {

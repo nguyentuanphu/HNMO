@@ -302,11 +302,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            // At the same time: a connect server which waits for a taken port doesn't hold up the others.
+            var starts = this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask());
             if (ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
             {
-                await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+                starts = starts.Concat(this._gameServers.Values.Select(g => g.StartAsync().AsTask()));
             }
+
+            await Task.WhenAll(starts.ToList()).ConfigureAwait(false);
         }
     }
 

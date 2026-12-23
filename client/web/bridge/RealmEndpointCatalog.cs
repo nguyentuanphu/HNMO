@@ -64,6 +64,9 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
 
     public IReadOnlyList<RealmSource> Sources => this._sources();
 
+    /// <summary>Gets what is told about each snapshot which was read.</summary>
+    public Action<RealmEndpointSnapshot>? SnapshotRead { get; init; }
+
     /// <inheritdoc/>
     public bool HasSnapshot => this.Current().Any();
 
@@ -78,6 +81,7 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     {
         this._snapshots[snapshot.Realm] = snapshot;
         this._errors.TryRemove(snapshot.Realm, out _);
+        this.SnapshotRead?.Invoke(snapshot);
     }
 
     /// <summary>Forgets a Realm (it was disabled).</summary>

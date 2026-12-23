@@ -9,7 +9,7 @@ param(
   [string] $ExpectedPublicIp = '',
   [string[]] $PublicTcpPorts = @('80', '443', '44406', '45901', '45902', '45903', '45904', '45905', '45906', '45980'),
   [string[]] $PublicUdpPorts = @(),
-  [string[]] $InternalTcpPorts = @('8080', '8095', '8096', '8097', '55432', '54406', '55901', '55902', '55903', '55904', '55905', '55906', '55980'),
+  [string[]] $InternalTcpPorts = @('8080', '8095', '8096', '8097', '55432', '30405', '30406', '31901', '31902', '31903', '31904', '31905', '31906', '31980'),
   [switch] $IncludeSeasonNinePorts,
   [switch] $IncludeArenaPorts,
   [switch] $IncludeClassicPorts,
@@ -288,15 +288,15 @@ try {
 
 if ($IncludeSeasonNinePorts) {
   $resolvedPublicTcpPorts += @(44506, 46001, 46002, 46003, 46004, 46005, 46006, 46080)
-  $resolvedInternalTcpPorts += @(54506, 56001, 56002, 56003, 56004, 56005, 56006, 56080)
+  $resolvedInternalTcpPorts += @(30505, 30506, 32001, 32002, 32003, 32004, 32005, 32006, 32080)
 }
 if ($IncludeArenaPorts) {
   $resolvedPublicTcpPorts += @(44606, 46101, 46102, 46103, 46104, 46105, 46106, 46180)
-  $resolvedInternalTcpPorts += @(54606, 56101, 56102, 56103, 56104, 56105, 56106, 56180)
+  $resolvedInternalTcpPorts += @(30605, 30606, 32101, 32102, 32103, 32104, 32105, 32106, 32180)
 }
 if ($IncludeClassicPorts) {
   $resolvedPublicTcpPorts += @(44706, 46201, 46202, 46203, 46204, 46205, 46206, 46280)
-  $resolvedInternalTcpPorts += @(8098, 54706, 56201, 56202, 56203, 56204, 56205, 56206, 56280)
+  $resolvedInternalTcpPorts += @(8098, 30705, 30706, 32201, 32202, 32203, 32204, 32205, 32206, 32280)
 }
 [int[]] $PublicTcpPorts = @($resolvedPublicTcpPorts | Select-Object -Unique)
 [int[]] $PublicUdpPorts = @($resolvedPublicUdpPorts | Select-Object -Unique)
