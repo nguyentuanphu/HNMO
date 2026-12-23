@@ -165,7 +165,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
                 ItemSlot = StoreSlot,
                 CoinType = CashShopCoinType.WCoinC,
                 Price = 30,
-                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+                CreatedAtUtc = DateTime.UtcNow, // young: a server left over from another test must not settle it
                 State = PendingPlayerStoreSaleState.Pending,
             }),
             Is.True);
@@ -363,7 +363,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
                 ItemSlot = StoreSlot,
                 CoinType = CashShopCoinType.WCoinC,
                 Price = 30,
-                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+                CreatedAtUtc = DateTime.UtcNow, // young: a server left over from another test must not settle it
                 State = PendingPlayerStoreSaleState.Pending,
             }),
             Is.True);
@@ -426,7 +426,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
                 ItemSlot = StoreSlot,
                 CoinType = CashShopCoinType.WCoinC,
                 Price = 30,
-                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+                CreatedAtUtc = DateTime.UtcNow, // young: a server left over from another test must not settle it
                 State = PendingPlayerStoreSaleState.Pending,
             }),
             Is.True);
@@ -482,7 +482,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
                 ItemSlot = StoreSlot,
                 CoinType = CashShopCoinType.WCoinC,
                 Price = 30,
-                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+                CreatedAtUtc = DateTime.UtcNow, // young: a server left over from another test must not settle it
                 State = PendingPlayerStoreSaleState.Pending,
             }),
             Is.True);
@@ -660,7 +660,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
                 ItemSlot = StoreSlot,
                 CoinType = CashShopCoinType.WCoinC,
                 Price = 30,
-                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+                CreatedAtUtc = DateTime.UtcNow, // young: a server left over from another test must not settle it
                 State = PendingPlayerStoreSaleState.Pending,
             }),
             Is.True);
@@ -739,7 +739,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
             ItemSlot = StoreSlot,
             CoinType = CashShopCoinType.WCoinC,
             Price = 30,
-            CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+            CreatedAtUtc = DateTime.UtcNow, // young: a server left over from another test must not settle it
             State = PendingPlayerStoreSaleState.Pending,
         }), Is.True);
         Assert.That(PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
@@ -755,7 +755,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
             ItemSlot = StoreSlot,
             CoinType = CashShopCoinType.WCoinC,
             Price = 25,
-            CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+            CreatedAtUtc = DateTime.UtcNow, // young: a server left over from another test must not settle it
             State = PendingPlayerStoreSaleState.Pending,
         }), Is.True);
 

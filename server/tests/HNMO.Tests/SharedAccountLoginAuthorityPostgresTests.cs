@@ -407,8 +407,14 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
     private void AssertLoginOutcome(Player player, LoginResult expected, bool expectAuthenticated)
     {
+        string logs;
+        lock (this._capturedLogs)
+        {
+            logs = string.Join('\n', this._capturedLogs); // the servers still write while the test reads
+        }
+
         Mock.Get(player.ViewPlugIns.GetPlugIn<IShowLoginResultPlugIn>()!)
-            .Verify(p => p.ShowLoginResultAsync(expected), Times.Once(), $"Captured logs:\n{string.Join('\n', this._capturedLogs)}");
+            .Verify(p => p.ShowLoginResultAsync(expected), Times.Once(), $"Captured logs:\n{logs}");
         if (expectAuthenticated)
         {
             Assert.That(player.Account, Is.Not.Null);
