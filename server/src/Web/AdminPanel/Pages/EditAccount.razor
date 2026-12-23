@@ -20,6 +20,7 @@
 
     @if (this.Type == typeof(Account) && this.Model is Account vipAccount)
     {
+        <AccountLoginName LoginName="@vipAccount.LoginName" CanWrite="@this.CanWrite" />
         <AccountVipStatus LoginName="@vipAccount.LoginName" />
     }
 

@@ -93,6 +93,44 @@ public static class LoginRenameRequests
         }
     }
 
+    /// <summary>Tells whether an account may have its old name in one place and the new one in another. No season may open then.</summary>
+    /// <param name="saveDirectory">The save folder of the package.</param>
+    /// <returns><c>true</c>, if a change was interrupted, or if nobody can tell because the file is damaged.</returns>
+    public static bool IsUnfinished(string saveDirectory)
+    {
+        try
+        {
+            return Read(saveDirectory).Any(static r => r.State is LoginRenameState.Running or LoginRenameState.Undoing);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Ends what was interrupted, after a backup was restored: every account has one name again, the one of the backup.</summary>
+    /// <param name="saveDirectory">The save folder of the package.</param>
+    /// <param name="nowUtc">The time.</param>
+    public static void EndInterrupted(string saveDirectory, DateTime nowUtc)
+    {
+        lock (Gate)
+        {
+            var path = Path.Combine(saveDirectory, FileName);
+            try
+            {
+                if (IsUnfinished(saveDirectory))
+                {
+                    WriteFile(path, [.. ReadFile(path).Select(r => r.State is LoginRenameState.Running or LoginRenameState.Undoing ? r with { State = LoginRenameState.Refused, EndedUtc = nowUtc, Reason = LoginRenameReason.Restored } : r)]);
+                }
+            }
+            catch (InvalidDataException)
+            {
+                // Nothing in it matters any more.
+                File.Move(path, path + ".damaged", overwrite: true);
+            }
+        }
+    }
+
     private static bool IsSame(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     private static List<LoginRenameRequest> ReadFile(string path)

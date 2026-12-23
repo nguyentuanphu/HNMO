@@ -18,7 +18,7 @@ using Lifecycle = MultiRealmRealPostgresAndConcurrencyTests;
 /// </summary>
 [TestFixture]
 [NonParallelizable]
-public sealed class WorldDataMoveRealPostgresTests
+public sealed partial class WorldDataMoveRealPostgresTests
 {
     private const string ServerSource = """
         using System;
@@ -40,6 +40,19 @@ public sealed class WorldDataMoveRealPostgresTests
                 string mode = Environment.GetEnvironmentVariable("HNMO_HOST_MODE");
                 if (mode == "shared") season = "shared";
                 string[] cfg = File.ReadAllLines("stub-config.txt");
+                if (Array.IndexOf(args, "--rename-login-names") >= 0) {
+                    string how = File.Exists("rename.txt") ? File.ReadAllText("rename.txt").Trim() : "done";
+                    string backup = "-";
+                    foreach (string arg in args) if (arg.StartsWith("--backup=")) backup = arg.Substring(9);
+                    Event("RENAME " + backup);
+                    if (how == "crash") return 134;
+                    string list = Path.Combine(Path.GetDirectoryName(Environment.GetEnvironmentVariable("HNMO_SETTINGS_FILE")), "login-renames.json");
+                    string text = File.ReadAllText(list);
+                    foreach (string old in new[] { "waiting", "running" }) text = text.Replace("\"" + old + "\"", "\"" + how + "\"");
+                    File.WriteAllText(list, how == "damaged" ? "{" : text);
+                    return how == "done" ? 0 : 1;
+                }
+
                 if (Array.IndexOf(args, "--move-world-data") >= 0) {
                     string behavior = File.Exists("move.txt") ? File.ReadAllText("move.txt").Trim() : "ok";
                     Event("MOVE " + season + " " + Environment.GetEnvironmentVariable("HNMO_SPLIT_S6_DB"));

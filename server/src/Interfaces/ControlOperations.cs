@@ -268,7 +268,8 @@ public static class ControlOperations
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
     /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
     /// (<c>restore-snapshots/</c>), the single-file bundle extraction cache (<c>bundle-extract/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
-    /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, process ids, lock files (a restore
+    /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, the changes of login names which
+    /// wait (a restored one would be carried out again), process ids, lock files (a restore
     /// over a held one stopped half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
     /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
     /// holds secrets and has to be kept private.
@@ -298,6 +299,7 @@ public static class ControlOperations
             || rel.StartsWith("bundle-extract/", StringComparison.OrdinalIgnoreCase)
             || rel.Equals("bundle-extract", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(LoginRenameRequests.FileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))

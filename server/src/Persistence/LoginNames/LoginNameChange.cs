@@ -140,6 +140,10 @@ public sealed class LoginNameChange
         => state.HasHashedRowKey ? key == Hash(this.NewName)
             : state.RowKey is { } place && IsTaken(place.Use) && Find(key, place.Format, this.NewName) is not null;
 
+    /// <summary>Notes a place which stays with the old name, because the new one is there already.</summary>
+    /// <param name="place">The place.</param>
+    public void Keep(string place) => this._kept.Add(place);
+
     /// <summary>Writes a login name as a place has it.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="nameCase">How the place writes it.</param>
@@ -282,9 +286,10 @@ public sealed class LoginNameChange
                 continue;
             }
 
+            var index = json.IndexOf(old);
             var value = json[old];
-            json.Remove(old);
-            json[renamed!] = value;
+            json.RemoveAt(index);
+            json.Insert(index, renamed!, value);
             changed = true;
         }
 
