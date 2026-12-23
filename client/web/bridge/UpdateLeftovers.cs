@@ -1,0 +1,210 @@
+// <copyright file="UpdateLeftovers.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+/// <summary>
+/// Takes away what a finished update leaves in save/updates (about 2.6 GB). The installer can't do it: it is the program of
+/// the old version, and it runs from there. So the version which runs cleans, also what an earlier version left:
+/// <list type="bullet">
+/// <item>the downloaded files (&lt;version&gt;/files) and the installer (runner) as soon as no update is unsettled;</item>
+/// <item>the version from before (&lt;version&gt;/backup) <see cref="KeepOldVersion"/> after the update, while the new version
+/// answers. HNMO itself never goes back after an update is confirmed; until then a host can still do it by hand.</item>
+/// </list>
+/// Nothing goes while a journal or a marker says that an update may still go back, while an installer or another start
+/// works, nor for a version newer than the installed one (downloaded for the next quiet time).
+/// </summary>
+internal static class UpdateLeftovers
+{
+    /// <summary>How long the version from before a confirmed update stays.</summary>
+    internal static readonly TimeSpan KeepOldVersion = TimeSpan.FromDays(7);
+
+    private const string FilesFolderName = "files";
+    private const string BackupFolderName = "backup";
+
+    // A folder gets this ending in one step, under the start lock, and is deleted after it: a folder without it is always
+    // whole, and no start waits while gigabytes are deleted.
+    private const string RemovingSuffix = ".removing";
+
+    private static readonly Lock InstallerGate = new();
+    private static bool _installerStarted;
+
+    /// <summary>
+    /// Makes and starts an installer of this program, never while its folder is being cleaned. Once it started, its folder
+    /// is left alone: it doesn't hold its lock yet, and this program ends soon.
+    /// </summary>
+    /// <param name="start">Makes the installer's folder and starts it.</param>
+    internal static void StartInstaller(Action start)
+    {
+        lock (InstallerGate)
+        {
+            start();
+            _installerStarted = true;
+        }
+    }
+
+    /// <summary>Forgets an installer started (tests).</summary>
+    internal static void ResetForTest()
+    {
+        lock (InstallerGate)
+        {
+            _installerStarted = false;
+        }
+    }
+
+    /// <summary>Cleans once the installer which started this version has ended, and then regularly, until HNMO stops.</summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="runsWell">Whether this version answers now.</param>
+    /// <param name="cancellationToken">Ends with the launcher.</param>
+    /// <param name="wait">The wait between two looks (tests).</param>
+    /// <returns>The task.</returns>
+    internal static async Task KeepCleanAsync(string root, Func<Task<bool>> runsWell, CancellationToken cancellationToken, TimeSpan? wait = null)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(wait ?? TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(false);
+                if (!HasUnsettledUpdate(root))
+                {
+                    Clean(root, await runsWell().ConfigureAwait(false), DateTime.UtcNow);
+                    await Task.Delay(wait ?? TimeSpan.FromHours(1), cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // HNMO stops
+        }
+    }
+
+    /// <summary>Takes away what no update needs any more. Stopped half-way, the next call goes on.</summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="runsWell">Whether the installed version answers now.</param>
+    /// <param name="nowUtc">The time.</param>
+    /// <param name="lockWait">How long to wait for another start (tests).</param>
+    /// <returns>How many folders went, and their size.</returns>
+    internal static (int Folders, long Bytes) Clean(string root, bool runsWell, DateTime nowUtc, TimeSpan? lockWait = null)
+    {
+        var updates = Path.Combine(root, "save", "updates");
+        if (!Directory.Exists(updates))
+        {
+            return (0, 0);
+        }
+
+        var folders = 0;
+        long bytes = 0;
+        var goes = new List<string>();
+        try
+        {
+            using var startLock = UpdateApplier.HoldStartLock(root, lockWait ?? TimeSpan.FromSeconds(2));
+            if (startLock is null || HasUnsettledUpdate(root) || HnmoUpdater.ReadVersion(root) is not { } installed || !Version.TryParse(installed, out _))
+            {
+                return (0, 0);
+            }
+
+            var hasOwnBackup = Directory.Exists(Path.Combine(updates, installed, BackupFolderName));
+            foreach (var folder in Directory.EnumerateDirectories(updates))
+            {
+                var version = Path.GetFileName(folder);
+                if (!Version.TryParse(version, out _) || HnmoUpdater.IsNewer(version, installed) || IsLink(folder))
+                {
+                    continue;
+                }
+
+                SetAside(Path.Combine(folder, FilesFolderName));
+                var backup = Path.Combine(folder, BackupFolderName);
+                var superseded = hasOwnBackup && version != installed;
+                SetAside(backup, superseded || (runsWell && nowUtc - InstalledUtc(folder) >= KeepOldVersion));
+            }
+
+            lock (InstallerGate)
+            {
+                SetAside(Path.Combine(updates, UpdateApplier.RunnerFolderName), !_installerStarted && !UpdateApplier.IsRunnerInUse(root));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the next look goes on
+        }
+
+        goes.ForEach(Remove);
+        if (folders > 0)
+        {
+            UpdateApplier.AppendUpdateLog(Path.Combine(root, "save"), $"Took away {folders} folder(s) of finished updates in save/updates: {bytes / 1048576.0:0.0} MB free again.");
+        }
+
+        return (folders, bytes);
+
+        // Also what an earlier cleaning set aside but didn't delete to the end.
+        void SetAside(string folder, bool goesNow = true)
+        {
+            var removing = folder + RemovingSuffix;
+            var left = Directory.Exists(removing);
+            if (!left && goesNow && Directory.Exists(folder) && !IsLink(folder))
+            {
+                try
+                {
+                    Directory.Move(folder, removing);
+                    left = true;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // a file still in use (Windows): the next look takes it
+                }
+            }
+
+            if (left && !IsLink(removing))
+            {
+                goes.Add(removing);
+            }
+        }
+
+        void Remove(string folder)
+        {
+            try
+            {
+                var size = SizeOf(folder);
+                Directory.Delete(folder, recursive: true);
+                folders++;
+                bytes += size;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // a file still in use (Windows): the next look takes it
+            }
+        }
+    }
+
+    /// <summary>Whether an installer works, or an update may still go back; a folder which can't be read counts as one.</summary>
+    private static bool HasUnsettledUpdate(string root)
+    {
+        var updates = Path.Combine(root, "save", "updates");
+        if (!Directory.Exists(updates))
+        {
+            return false;
+        }
+
+        try
+        {
+            return UpdateApplier.IsRunnerInUse(root)
+                || UpdatePaths.GoesThroughLink(root, updates)
+                || Directory.EnumerateDirectories(updates).Any(d => File.Exists(Path.Combine(d, UpdateApplier.VerifyFileName)) || File.Exists(Path.Combine(d, UpdateApplier.JournalFileName)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>When the update was installed: its plan is written right before. Without a plan, the time of the backup.</summary>
+    private static DateTime InstalledUtc(string folder)
+    {
+        var plan = Path.Combine(folder, "plan.json");
+        return File.Exists(plan) ? File.GetLastWriteTimeUtc(plan) : Directory.GetLastWriteTimeUtc(Path.Combine(folder, BackupFolderName));
+    }
+
+    private static bool IsLink(string folder) => new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint);
+
+    private static long SizeOf(string folder) =>
+        new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Sum(f => f.Length);
+}
