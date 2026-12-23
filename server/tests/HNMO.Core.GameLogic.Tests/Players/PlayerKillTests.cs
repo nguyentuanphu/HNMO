@@ -357,6 +357,23 @@ internal class PlayerKillTests
         await victim.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>A hit of a player or of its helper gives the right of self-defense, but reflected damage doesn't.</summary>
+    /// <param name="kind">What hits.</param>
+    /// <param name="isReflected">Whether the damage is reflected.</param>
+    [TestCase(CombatantKind.Player, false)]
+    [TestCase(CombatantKind.Pet, false)]
+    [TestCase(CombatantKind.SummonedMonster, false)]
+    [TestCase(CombatantKind.Player, true)]
+    public async Task RightOfSelfDefenseAsync(CombatantKind kind, bool isReflected)
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        var (victim, _) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        ICombatant attacker = kind == CombatantKind.Player ? this._player : new Helper(kind, this._player);
+        await victim.TakeHitAsync(new(new HitInfo(1, 0, isReflected ? DamageAttributes.Reflected : DamageAttributes.Undefined)), attacker).ConfigureAwait(false);
+        Assert.That(this._player.GameContext.SelfDefense.IsActive(this._player, victim), Is.EqualTo(!isReflected));
+        await victim.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>Whoever dies by its own doing is no outlaw, and isn't told that somebody killed it.</summary>
     [Test]
     public async Task OwnDeathAsync()
