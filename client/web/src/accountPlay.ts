@@ -17,6 +17,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     playDesktop: 'Play on desktop',
     downloadDesktop: 'Get the desktop client',
     seasonLabel: 'Season',
+    seasonStopped: 'Not running right now',
     realmLabel: 'Choose realm',
     pressDesktopAgain: 'then press Play on desktop again.',
     signedInMsg: 'Signed in. Click Play now to enter the game.',
@@ -39,6 +40,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     playDesktop: 'Chơi trên máy tính',
     downloadDesktop: 'Tải game máy tính',
     seasonLabel: 'Phiên bản',
+    seasonStopped: 'Hiện không chạy',
     realmLabel: 'Chọn máy chủ (Realm)',
     pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
     signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
@@ -70,18 +72,37 @@ let selectedRealm = requestedPlaySeason;
 /** The player chose it here (else "Play now" keeps to the address's season, or leaves the choice to the game). */
 let realmPicked = false;
 
+/** The seasons a player can choose now (none known yet: null). */
+function runningSeasons(): string[] | null {
+  const seasons = Array.isArray(latestLauncherInfo?.seasons) ? latestLauncherInfo.seasons : [];
+  const running = seasons
+    .filter((s) => s && typeof s.id === 'string' && s.enabled !== false && s.state !== 'off' && s.online !== false)
+    .map((s) => s.id.toLowerCase());
+  return running.length ? running : null;
+}
+
+/**
+ * The realm the page shows and starts: the choice, or while that season isn't running the first one that is. The choice
+ * itself stays, so it's back when its season is.
+ */
+function realmNow(): string {
+  const running = runningSeasons();
+  if (!running || running.includes(selectedRealm)) return selectedRealm;
+  return running.includes('s6') ? 's6' : running[0];
+}
+
 function pickRealm(id: string): void {
   selectedRealm = id.toLowerCase();
   realmPicked = true;
   renderRealmCards();
   showRealmInList();
-  updatePlayDownloadLinks(selectedRealm);
+  updatePlayDownloadLinks(realmNow());
 }
 
 /** The season list shows the chosen realm, when it offers it. */
 function showRealmInList(): void {
   const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
-  const option = select && [...select.options].find((o) => o.value.toLowerCase() === selectedRealm);
+  const option = select && [...select.options].find((o) => o.value.toLowerCase() === realmNow());
   if (select && option) select.value = option.value;
 }
 
@@ -95,7 +116,7 @@ function updatePlayDownloadLinks(explicitSeason?: string): void {
   const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
   const realmBox = document.getElementById('playRealmBox');
   const candidate = explicitSeason
-    || (selectedRealm && realmBox && !realmBox.hidden ? selectedRealm : '')
+    || (realmBox && !realmBox.hidden ? realmNow() : '')
     || (select && !select.hidden && select.value ? select.value : '')
     || resolveDesktopLaunchTarget(location.search, latestLauncherInfo).season;
   applyDesktopDownloadLinks(document, candidate || 's6');
@@ -115,12 +136,9 @@ function renderRealmCards(): void {
     return;
   }
 
-  if (!seasons.some((s) => s.id.toLowerCase() === selectedRealm)) {
-    selectedRealm = seasons[0].id.toLowerCase();
-  }
-
+  const shown = realmNow();
   container.replaceChildren();
-  container.dataset.selectedRealm = selectedRealm;
+  container.dataset.selectedRealm = shown;
   for (const s of seasons) {
     const id = s.id.toLowerCase();
     const badge = String(s.badge || (id === 'classic' ? '0.97d' : id === 's9' ? 'S9' : id === 'arena' ? 'Arena' : 'S6.3'));
@@ -129,7 +147,9 @@ function renderRealmCards(): void {
     btn.type = 'button';
     btn.className = 'play-realm-card';
     btn.id = `play-realm-${id}`;
-    btn.setAttribute('aria-pressed', String(id === selectedRealm));
+    btn.setAttribute('aria-pressed', String(id === shown));
+    const stopped = s.online === false;
+    btn.disabled = stopped;
     const head = document.createElement('span');
     head.className = 'play-realm-head';
     const title = document.createElement('span');
@@ -139,17 +159,17 @@ function renderRealmCards(): void {
     tag.textContent = badge;
     head.append(title, tag);
     btn.append(head);
-    if (desc) {
+    if (desc || stopped) {
       const detail = document.createElement('span');
       detail.className = 'play-realm-desc';
-      detail.textContent = String(desc);
+      detail.textContent = stopped ? pt('seasonStopped') : String(desc);
       btn.append(detail);
     }
     btn.addEventListener('click', () => { pickRealm(id); });
     container.append(btn);
   }
   box.hidden = false;
-  updatePlayDownloadLinks(selectedRealm);
+  updatePlayDownloadLinks(shown);
 }
 
 function applyPlayLanguage(): void {
@@ -307,7 +327,7 @@ function syncDesktopSeasonOptions(info: LauncherInfoPayload | null): void {
     return;
   }
 
-  const resolved = resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selectedRealm)}`, info);
+  const resolved = resolveDesktopLaunchTarget(`?season=${encodeURIComponent(realmNow())}`, info);
   select.replaceChildren(
     ...list.map((s) => {
       const option = document.createElement('option');
@@ -318,8 +338,6 @@ function syncDesktopSeasonOptions(info: LauncherInfoPayload | null): void {
   );
   select.value = list.some((s) => s.id === resolved.season) ? resolved.season : list[0].id;
   select.hidden = false;
-  // Without the realm cards the list is the only place that shows the choice: what it shows is what starts.
-  if (document.getElementById('playRealmBox')?.hidden !== false) selectedRealm = select.value.toLowerCase();
   updatePlayDownloadLinks(select.value);
 }
 
@@ -335,7 +353,7 @@ async function launchDesktopAsync(): Promise<void> {
   const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
   const realmBox = document.getElementById('playRealmBox');
   const selectedFromDropdown = select && !select.hidden && select.value ? select.value : '';
-  const selected = selectedRealm && realmBox && !realmBox.hidden ? selectedRealm : selectedFromDropdown;
+  const selected = realmBox && !realmBox.hidden ? realmNow() : selectedFromDropdown;
   const { season, port } = selected
     ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selected)}`, info)
     : resolveDesktopLaunchTarget(location.search, info);
@@ -491,7 +509,7 @@ byId('playNowButton').addEventListener('click', async () => {
     const info = latestLauncherInfo ?? (await fetchLauncherInfoAsync());
     const realmBox = document.getElementById('playRealmBox');
     const season = selectedRealm && (realmPicked || (realmBox && !realmBox.hidden))
-      ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selectedRealm)}`, info).season
+      ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(realmNow())}`, info).season
       : new URLSearchParams(location.search).get('season');
     const seasonSuffix = season ? `&season=${encodeURIComponent(season)}` : '';
     location.href = `/index.html#ticket=${ticket}&account=${account}${seasonSuffix}`;

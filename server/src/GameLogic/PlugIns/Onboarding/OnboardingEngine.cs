@@ -68,7 +68,6 @@ public sealed class OnboardingEngine
         lock (this.Store.Lock)
         {
             var state = this.GetOrCreate(characterId, login, name, nowUtc, true);
-            state.CreatedHere = true;
             if (!kit.Enabled || !this.CanReserve(state, characterId, login, out claimAccount))
             {
                 return 0;
@@ -86,6 +85,7 @@ public sealed class OnboardingEngine
             if (this.Store.Data.Characters.TryGetValue(characterId, out var state))
             {
                 this.Reserve(state, characterId, login, claimAccount);
+                state.CreatedHere = true;
             }
 
             return kit.PointsEnabled ? Math.Max(0, kit.LevelUpPoints) : 0;
@@ -441,6 +441,7 @@ public sealed class OnboardingEngine
             if (kitClaim != OnboardingClaim.Claimed)
             {
                 state.KitGiven = true;
+                state.KitWithoutMoney = !money;
                 this.Store.Changed();
                 return null;
             }

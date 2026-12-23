@@ -4,7 +4,7 @@
 import { currentLanguage } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
-import { refusedInArena } from './serverAnswer.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface MarriageStatePayload {
   v: number;
@@ -127,7 +127,7 @@ export class MarriageWindow {
 
     const s = this.state;
     if (!s) {
-      body.append(el('p', L('Loading marriage information...', 'Đang tải thông tin Kết hôn...'), 'hnmo-muted'));
+      body.append(loadingLine(el('p', L('Loading marriage information...', 'Đang tải thông tin Kết hôn...'), 'hnmo-muted')));
       return;
     }
 

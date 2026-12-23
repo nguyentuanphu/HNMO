@@ -37,6 +37,18 @@ const SIGNED_OUT_ANSWERS = 3;
 /** The automatic tries of one run (with their waits about four and a half minutes). */
 export const MAX_TRIES = 20;
 
+/** Played on for this long after coming back, the next loss is a new one. */
+export const SETTLED_MS = 30_000;
+
+/**
+ * The try a lost connection starts with: the first, or the next one when it was lost on the way back or right after it (a
+ * server that lets the player in and drops them again isn't asked at once and without end).
+ */
+export function attemptAfterLoss(onTheWay: { attempt: number } | null, back: { attempt: number; at: number } | null, now: number): number {
+  if (onTheWay) return onTheWay.attempt + 1;
+  return back && now - back.at < SETTLED_MS ? back.attempt + 1 : 0;
+}
+
 const STORAGE_KEY = 'hnmo.reconnect';
 /** A plan not saved again for this long is forgotten (a tab closed on the box, then opened much later). */
 const PLAN_LIFETIME_MS = 10 * 60_000;
@@ -98,6 +110,7 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) =>
 export class Reconnector {
   private runController: AbortController | null = null;
   private hurried = false;
+  private broughtForward = false;
 
   constructor(private readonly driver: ReconnectDriver) {}
 
@@ -129,19 +142,22 @@ export class Reconnector {
     const now = this.driver.now ?? (() => performance.now());
     let signedOut = 0;
     try {
-      for (let attempt = plan.attempt; ; attempt++) {
+      // A try the player brought forward (tryNow) doesn't count: looking at the page often mustn't spend them.
+      for (let attempt = plan.attempt; ; attempt += this.broughtForward ? 0 : 1) {
         if (attempt >= MAX_TRIES && this.driver.gaveUp) {
           controller.abort();
           this.driver.gaveUp(plan);
           return;
         }
         this.hurried = false;
+        this.broughtForward = false;
         // The wait before this try, counted to a deadline (a blocked event loop doesn't stretch it) for the box's countdown.
         const deadline = now() + retryDelay(attempt) * 1000;
         for (;;) {
           if (signal.aborted) return;
           const remaining = deadline - now();
-          if (remaining <= 0 || this.hurried) break;
+          if (remaining <= 0) break;
+          if (this.hurried) { this.broughtForward = true; break; }
           this.driver.show('probing', Math.ceil(remaining / 1000));
           await sleep(Math.min(1000, remaining), signal);
         }

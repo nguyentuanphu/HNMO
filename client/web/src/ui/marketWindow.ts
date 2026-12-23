@@ -6,7 +6,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
-import { refusedInArena } from './serverAnswer.js';
+import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export type MarketCurrencyName = 'Zen' | 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 
@@ -219,7 +219,7 @@ export class MarketWindow {
       const p = document.createElement('p');
       p.className = 'hnmo-muted';
       p.textContent = tx('Loading marketplace…', 'Đang tải Chợ Vật Phẩm…');
-      body.append(p);
+      body.append(loadingLine(p));
       return;
     }
 

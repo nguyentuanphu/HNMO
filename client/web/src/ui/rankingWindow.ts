@@ -5,7 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
-import { refusedInArena } from './serverAnswer.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 export interface RankingCharacterEntry {
   rank: number;
@@ -106,6 +106,7 @@ export class RankingWindow {
   private state: RankingStatePayload | null = null;
   private activeTab: RankingTab = 'characters';
   private loading = false;
+  private readonly answer = new AnswerWait(() => { if (this.panel.isOpen()) this.render(); });
   private classicMode = false;
 
   setClassicMode(classic: boolean): void {
@@ -132,6 +133,7 @@ export class RankingWindow {
       const pkt = read<{ Json: string }>('ServerToClient', 'HnmoRankingState', bytes);
       this.state = JSON.parse(pkt.Json) as RankingStatePayload;
       this.loading = false;
+      this.answer.stop();
       if (this.panel.isOpen()) this.render();
     } catch {
       // Ignore malformed snapshot frames.
@@ -141,6 +143,7 @@ export class RankingWindow {
   /** Requests the latest rankings from the server. */
   requestRefresh(): void {
     this.loading = true;
+    this.answer.start();
     this.send('HnmoRankingCommand', { Action: 0, Payload: this.activeTab });
     if (this.panel.isOpen()) this.render();
   }
@@ -154,6 +157,7 @@ export class RankingWindow {
 
   /** Closes the rankings panel. */
   close(): void {
+    this.answer.stop();
     this.panel.close();
   }
 
@@ -182,7 +186,7 @@ export class RankingWindow {
       leftSummary.innerHTML = formatMyRankSummaryHtml(my, this.classicMode);
     } else {
       leftSummary.textContent = this.loading
-        ? tx('Loading server rankings…', 'Đang tải bảng xếp hạng…')
+        ? (this.answer.isLate ? this.answer.label : tx('Loading server rankings…', 'Đang tải bảng xếp hạng…'))
         : tx('Server leaderboards', 'Bảng xếp hạng máy chủ');
     }
     summary.appendChild(leftSummary);
@@ -248,7 +252,7 @@ export class RankingWindow {
     if (!s) {
       const waiting = document.createElement('p');
       waiting.className = 'hnmo-muted';
-      waiting.textContent = tx('Waiting for server rankings…', 'Đang chờ dữ liệu xếp hạng từ máy chủ…');
+      waiting.textContent = this.answer.isLate ? this.answer.label : tx('Waiting for server rankings…', 'Đang chờ dữ liệu xếp hạng từ máy chủ…');
       body.appendChild(waiting);
       return;
     }

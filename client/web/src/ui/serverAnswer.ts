@@ -30,6 +30,14 @@ export function refusedInArena(quiet = false): boolean {
 /** How long a window waits for the server's state before it says that there's none. */
 export const ANSWER_WAIT_MS = 8000;
 
+const notAvailable = (): string => tx('Not available on this server right now.', 'Hiện không dùng được trên máy chủ này.');
+
+/** Marks a window's "Loading…" line: it changes to "not available" when the window still shows it after the wait. */
+export function loadingLine<T extends HTMLElement>(line: T): T {
+  setTimeout(() => { if (line.isConnected) line.textContent = notAvailable(); }, ANSWER_WAIT_MS);
+  return line;
+}
+
 /** The label of a window which asked the server for its state: loading, then "not available" when nothing came. */
 export class AnswerWait {
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -60,7 +68,7 @@ export class AnswerWait {
 
   get label(): string {
     return this.late
-      ? tx('Not available on this server right now.', 'Hiện không dùng được trên máy chủ này.')
+      ? notAvailable()
       : tx('Loading...', 'Đang tải...');
   }
 }

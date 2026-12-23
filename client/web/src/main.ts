@@ -158,7 +158,7 @@ import type { CharacterListEntry } from './net/session.js';
 import { Connection, ConnectionError } from './net/connection.js';
 import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
-import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
+import { attemptAfterLoss, clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { gaveUpLines, LOSS_TEXTS, refusalOf } from './net/connectionLoss.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
 import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
@@ -2177,7 +2177,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (leavingPage) return;
     const again = resuming; // lost again on the way back: the next try, not the first
     resuming = null;
-    const plan: ResumePlan = { ...comeBack, character: comeBack.character || again?.character || '', attempt: again ? again.attempt + 1 : 0, lostAt: Date.now() };
+    const plan: ResumePlan = { ...comeBack, character: comeBack.character || again?.character || '', attempt: attemptAfterLoss(again, cameBack, performance.now()), lostAt: Date.now() };
     if (!connection.closedByGame && !closedByServer) { startReconnect(plan); return; }
     setStatus('');
     void askHowToGoOn(plan, [kickMessage ?? LOSS_TEXTS.disconnected]);
@@ -4246,6 +4246,8 @@ function consumePasswordSwitch(): { account: string; password: string; resume: b
 let reconnectPassword: { account: string; password: string } | null = null;
 /** The plan being come back to after the reload, until the world is there again (or Cancel). */
 let resuming: ResumePlan | null = null;
+/** The last come-back: which try it was, and when it was over. */
+let cameBack: { attempt: number; at: number } | null = null;
 let reconnectBox: ReconnectDialog | null = null;
 let reconnector: Reconnector | null = null;
 
@@ -4273,6 +4275,7 @@ function resumeStep(step: ReconnectStep): void {
 
 /** The come-back is over (in the world again, or on the character list): the box and the plan go. */
 function endResume(): void {
+  if (resuming) cameBack = { attempt: resuming.attempt, at: performance.now() };
   resuming = null;
   clearResumePlan();
   closeReconnectBox();

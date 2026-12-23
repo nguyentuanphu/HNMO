@@ -56,6 +56,34 @@ test('the realm cards and the season list show the same choice', async ({ page }
   expect((await desktopLink(page)).get('season')).toBe('arena');
 });
 
+test('a season that is not running now is shown but not chosen, and its choice comes back with it', async ({ page }) => {
+  const seasons = ALL.map((s) => (s.id === 's9' ? { ...s, online: false } : { ...s }));
+  await openPlay(page, seasons, '?season=s9');
+  await expect(page.locator('#play-realm-s9')).toBeDisabled();
+  await expect(page.locator('#play-realm-s6')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#desktopSeasonSelect')).toHaveValue('s6');
+  await expect(page.locator('#downloadDesktopLink')).toHaveAttribute('href', '/download/client?season=s6');
+  expect((await desktopLink(page)).get('season')).toBe('s6');
+  // It runs again: the next look at the server shows the player's own choice.
+  seasons.find((s) => s.id === 's9')!.online = true;
+  await desktopLink(page);
+  await expect(page.locator('#play-realm-s9')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#desktopSeasonSelect')).toHaveValue('s9');
+  await expect(page.locator('#downloadDesktopLink')).toHaveAttribute('href', '/download/client?season=s9');
+});
+
+test('without the realm cards a short stop of the chosen season does not lose the choice', async ({ page }) => {
+  const seasons = ALL.slice(0, 3).map((s) => ({ ...s }));
+  await openPlay(page, seasons);
+  await page.locator('#desktopSeasonSelect').selectOption('s9');
+  seasons[1].online = false;
+  expect((await desktopLink(page)).get('season')).toBe('s6');
+  await expect(page.locator('#desktopSeasonSelect')).toHaveValue('s6');
+  seasons[1].online = true;
+  expect((await desktopLink(page)).get('season')).toBe('s9');
+  await expect(page.locator('#desktopSeasonSelect')).toHaveValue('s9');
+});
+
 test('the season of the address is the first choice', async ({ page }) => {
   await openPlay(page, ALL, '?season=s9');
   await expect(page.locator('#desktopSeasonSelect')).toHaveValue('s9');

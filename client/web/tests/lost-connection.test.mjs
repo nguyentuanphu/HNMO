@@ -117,6 +117,27 @@ test('the automatic tries end after a while and the player is asked; "try now" e
   assert.ok(clock <= 1000 && RETRY_DELAYS_S[4] === 16);
 });
 
+test('looking at the page again brings the next try forward without using one up', async () => {
+  const { Reconnector, MAX_TRIES } = await load('net/reconnect.js');
+  const plan = { account: 'test2', relay: 'ws://x/relay', connect: { host: '127.0.0.1', port: 44406 }, column: 's6', serverId: 0, character: 'Hero', attempt: 0, lostAt: 0 };
+  let clock = 0, probes = 0, looks = 0;
+  const run = new Reconnector({
+    show: () => {}, now: () => clock, cancelled: () => {}, resume: () => {}, gaveUp: () => {}, ticket: async () => 'signed-out',
+    sleep: async (ms) => { clock += ms; if (looks < 5) { looks++; run.tryNow(); } },
+    probe: async () => { if (++probes > 200) run.stop(); throw new Error('down'); },
+  });
+  await run.run(plan);
+  assert.equal(probes, MAX_TRIES + 5, 'the five tries by hand come on top');
+});
+
+test('a server that lets the player in and drops them at once is not asked without end', async () => {
+  const { attemptAfterLoss, SETTLED_MS } = await load('net/reconnect.js');
+  assert.equal(attemptAfterLoss(null, null, 1000), 0, 'the first loss');
+  assert.equal(attemptAfterLoss({ attempt: 3 }, null, 1000), 4, 'lost on the way back');
+  assert.equal(attemptAfterLoss(null, { attempt: 3, at: 1000 }, 1000 + SETTLED_MS - 1), 4, 'lost right after coming back');
+  assert.equal(attemptAfterLoss(null, { attempt: 3, at: 1000 }, 1000 + SETTLED_MS), 0, 'played on for a while: a new loss');
+});
+
 test('every text of a lost connection has its Vietnamese', async () => {
   const { LOSS_TEXTS } = await load('net/connectionLoss.js');
   const { texts } = JSON.parse(readFileSync(path.join(web, 'public/data/lang/vi.json'), 'utf8'));

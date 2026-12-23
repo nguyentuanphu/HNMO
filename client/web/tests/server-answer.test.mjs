@@ -34,6 +34,15 @@ test('in the Arena a window of the home server is refused with a line in the cha
   assert.equal(lines.length, 1);
 });
 
+test('every window that shows "Loading" for an HNMO state gives up after a while', () => {
+  const folder = new URL('../src/ui/', import.meta.url);
+  const forever = readdirSync(folder).filter((name) => name.endsWith('.ts') && name !== 'serverAnswer.ts').filter((name) => {
+    const source = readFileSync(new URL(name, folder), 'utf8');
+    return /'Hnmo[A-Za-z]+(Request|Command)'/.test(source) && /['"`]Loading/.test(source) && !/AnswerWait\(|loadingLine\(|loadTimedOut/.test(source);
+  });
+  assert.deepEqual(forever, []);
+});
+
 test('every window that asks for an HNMO state asks the Arena rule first', () => {
   // The Arena answers only the ticket login, its own window and bug reports (ArenaRules.AllowsHnmoMessage). The others
   // here have no window of their own that waits: the stacks and pages of the bag and vault, the add stats panel (which

@@ -105,8 +105,15 @@ function renderClasses(): void {
   if (meta?.classes.some((c) => String(c.number) === chosen)) select.value = chosen;
 }
 
+/** The status line, kept as a function so that a language switch shows the same line in the other language. */
+let status: () => string = () => '';
+function setStatus(text: () => string): void {
+  status = text;
+  el('calc-status').textContent = text();
+}
+
 function showCalculatedFor(result: CalcResult): void {
-  el('calc-status').textContent = t(`Calculated for ${result.className}.`, `Đã tính cho ${result.classNameVi}.`);
+  setStatus(() => t(`Calculated for ${result.className}.`, `Đã tính cho ${result.classNameVi}.`));
 }
 
 const t = (en: string, vi: string) => (lang === 'vi' ? vi : en);
@@ -139,7 +146,8 @@ function applyStaticLabels(): void {
   );
   if (meta) renderClasses();
   renderSlots();
-  if (lastResult) { renderResult(lastResult); showCalculatedFor(lastResult); }
+  if (lastResult) renderResult(lastResult);
+  setStatus(status);
 }
 
 function renderSlots(): void {
@@ -307,8 +315,7 @@ function calculatorEndpoint(): string {
 }
 
 async function runCalculation(): Promise<void> {
-  const status = el('calc-status');
-  status.textContent = t('Computing...', 'Đang tính...');
+  setStatus(() => t('Computing...', 'Đang tính...'));
   try {
     const res = await fetch(calculatorEndpoint(), {
       method: 'POST',
@@ -316,14 +323,14 @@ async function runCalculation(): Promise<void> {
       body: JSON.stringify(buildInputPayload()),
     });
     if (!res.ok) {
-      status.textContent = t('Could not load data right now. Please try again.', 'Chưa tải được dữ liệu lúc này. Vui lòng thử lại.');
+      setStatus(() => t('Could not load data right now. Please try again.', 'Chưa tải được dữ liệu lúc này. Vui lòng thử lại.'));
       return;
     }
     const result = (await res.json()) as CalcResult;
     renderResult(result);
     showCalculatedFor(result);
   } catch {
-    status.textContent = t('Server unavailable.', 'Máy chủ không phản hồi.');
+    setStatus(() => t('Server unavailable.', 'Máy chủ không phản hồi.'));
   }
 }
 
@@ -347,7 +354,7 @@ async function init(): Promise<void> {
         await runCalculation();
       }
     } catch {
-      el('calc-status').textContent = t('Server metadata unavailable.', 'Chưa tải được dữ liệu máy chủ.');
+      setStatus(() => t('Server metadata unavailable.', 'Chưa tải được dữ liệu máy chủ.'));
     }
   }
 
@@ -379,7 +386,7 @@ async function init(): Promise<void> {
     });
     const url = `${window.location.origin}${window.location.pathname}?${p.toString()}`;
     void navigator.clipboard?.writeText(url);
-    el('calc-status').textContent = t('Copied build link!', 'Đã sao chép liên kết!');
+    setStatus(() => t('Copied build link!', 'Đã sao chép liên kết!'));
   });
 
   if (params.has('lvl')) el<HTMLInputElement>('calc-level').value = params.get('lvl') ?? '400';

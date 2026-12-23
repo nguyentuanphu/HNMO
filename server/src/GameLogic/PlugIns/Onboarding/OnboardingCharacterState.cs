@@ -46,7 +46,7 @@ public sealed class OnboardingCharacterState
     /// <summary>Gets or sets the stat points or skills when the current step started (for the steps which count new ones).</summary>
     public int? Baseline { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the character was created while the plug-in ran (it gets the kit's stat points then).</summary>
+    /// <summary>Gets or sets a value indicating whether the character was created while the plug-in ran and got the kit's stat points then.</summary>
     public bool CreatedHere { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the starter kit is this character's (given, or waiting for the first login).</summary>
