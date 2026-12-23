@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Map;
 using HNMO.Persistence;
@@ -18,10 +19,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>A small world with two maps for tests of players.</summary>
-internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFactory
+internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFactory, IDropRateSource
 {
     private readonly Dictionary<short, GameMap> _maps = [];
     private SelfDefenseRegister<Player>? _selfDefense;
+    private DropCatalog? _dropCatalog;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerWorld"/> class.</summary>
     public PlayerWorld()
@@ -72,6 +74,21 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     public IOutlawRules OutlawRules { get; set; } = GameLogic.OutlawRules.For(RealmKind.SeasonSix);
 
     /// <inheritdoc />
+    public DropCatalog DropCatalog => this._dropCatalog ??= new(this.Configuration);
+
+    /// <inheritdoc />
+    public IDropRateSource DropRates => this;
+
+    /// <inheritdoc />
+    public IKillMoney KillMoney => GameLogic.KillMoney.Instance;
+
+    /// <summary>Gets or sets the multipliers of drops.</summary>
+    public DropRates Rates { get; set; } = GameLogic.DropRates.Default;
+
+    /// <summary>Gets or sets the money table.</summary>
+    public ZenTableEntry? ZenTable { get; set; }
+
+    /// <inheritdoc />
     public SelfDefenseRegister<Player> SelfDefense => this._selfDefense ??= new(this.Clock);
 
     /// <summary>Gets or sets the random source of the next players.</summary>
@@ -98,6 +115,12 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
         await (this.BeforeMap?.Invoke() ?? default).ConfigureAwait(false);
         return this._maps.GetValueOrDefault(definition.Number);
     }
+
+    /// <inheritdoc />
+    DropRates IDropRateSource.GetRates(GameMap map) => this.Rates;
+
+    /// <inheritdoc />
+    ZenTableEntry? IDropRateSource.GetZenTable(GameMap map) => this.ZenTable;
 
     /// <summary>Makes a gate to a map.</summary>
     /// <param name="map">The map.</param>

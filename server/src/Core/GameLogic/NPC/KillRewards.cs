@@ -29,38 +29,42 @@ public sealed class KillRewards
     /// <summary>Gives the rewards for a kill.</summary>
     /// <param name="monster">The killed monster.</param>
     /// <param name="death">What is known about its death.</param>
-    /// <returns>The task.</returns>
+    /// <returns>The calculated experience of all, even if a player couldn't take all of it.</returns>
     /// <remarks>
     /// Unconfirmed: if experience is shared, others get theirs even if the killer isn't a player.
     /// </remarks>
-    public async ValueTask GiveAsync(AttackableNpcBase monster, DeathInformation death)
+    public async ValueTask<long> GiveAsync(AttackableNpcBase monster, DeathInformation death)
     {
         var isSummoned = monster.Kind == CombatantKind.SummonedMonster;
         var killer = death.Killer as Player;
         killer?.OnKilledMonster(death.Striker, (int)monster.Attributes[Stats.Level], isSummoned);
         if (isSummoned)
         {
-            return;
+            return 0;
         }
+
+        var sum = 0L;
 
         if (DamageExperienceShare.Split(death.Damages, this._isSharedByDamage) is { } groups)
         {
             foreach (var group in groups)
             {
-                await this.GiveExperienceAsync(group.Representative as Player, monster, group.Share).ConfigureAwait(false);
+                sum += await this.GiveExperienceAsync(group.Representative as Player, monster, group.Share).ConfigureAwait(false);
             }
         }
         else
         {
-            await this.GiveExperienceAsync(killer, monster, 1).ConfigureAwait(false);
+            sum = await this.GiveExperienceAsync(killer, monster, 1).ConfigureAwait(false);
         }
+
+        return sum;
     }
 
-    private async ValueTask GiveExperienceAsync(Player? player, AttackableNpcBase monster, double share)
+    private async ValueTask<int> GiveExperienceAsync(Player? player, AttackableNpcBase monster, double share)
     {
         if (player?.Attributes is not { } attributes || player.IsGainingMasterExperience is not { } isMaster)
         {
-            return;
+            return 0;
         }
 
         var level = monster.Attributes[Stats.Level];
@@ -84,5 +88,7 @@ public sealed class KillRewards
         {
             await gained.PlayerGainedExperienceAsync(player, result, monster).ConfigureAwait(false);
         }
+
+        return result;
     }
 }

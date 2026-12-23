@@ -79,9 +79,9 @@ internal class AttackableNpcTests
         using var npc = await this.KillAsync().ConfigureAwait(false);
         this._clock.Advance(999);
         await Task.Delay(20).ConfigureAwait(false);
-        Assert.That(npc.Drops, Is.Empty);
+        Assert.That(npc.DropDeaths, Is.Empty);
         this._clock.Advance(1);
-        Assert.That(() => npc.Drops.ToArray(), Is.EqualTo(npc.Deaths).After(3000, 5));
+        Assert.That(() => npc.DropDeaths.ToArray(), Is.EqualTo(npc.Deaths).After(3000, 5));
     }
 
     /// <summary>Hits take health; who dealt how much is known in the order of the first hit. Pets count for their owner.</summary>
@@ -177,7 +177,7 @@ internal class AttackableNpcTests
         using var npc = await this.KillAsync(area => area.SpawnTrigger = SpawnTrigger.OnceAtEventStart).ConfigureAwait(false);
         this._clock.Advance(60_000);
         Assert.That(() => this._map.GetObject(MapObjectNumbers.FirstObjectNumber), Is.Null.After(3000, 5));
-        Assert.That((npc.IsAlive, npc.Drops.Count), Is.EqualTo((false, 1)));
+        Assert.That((npc.IsAlive, npc.DropDeaths.Count), Is.EqualTo((false, 1)));
     }
 
     /// <summary>What doesn't come back lies on the map for a second. An error with its drops changes nothing.</summary>
@@ -204,7 +204,7 @@ internal class AttackableNpcTests
         using var npc = await this.KillAsync(area => area.SpawnTrigger = SpawnTrigger.OnceAtEventStart).ConfigureAwait(false);
         npc.Dispose();
         Assert.That(() => this._map.GetObject(MapObjectNumbers.FirstObjectNumber), Is.Null.After(3000, 5));
-        Assert.That(npc.Drops, Is.Empty);
+        Assert.That(npc.DropDeaths, Is.Empty);
     }
 
     /// <summary>What was taken off the map while it was dead stays away.</summary>
@@ -384,8 +384,8 @@ internal class AttackableNpcTests
         npc.OnDeath = () => Assert.That((npc.IsAlive, npc.LastDeath), Is.EqualTo((false, npc.Deaths[^1])));
         await npc.TakeHitAsync(Hit(100), new TestCombatant(CombatantKind.Pet) { Owner = this._player }).ConfigureAwait(false);
         this._clock.Advance(1000);
-        Assert.That(() => npc.Drops.Count, Is.EqualTo(1).After(3000, 5));
-        Assert.That((npc.Drops[0].Killer, npc.Drops[0].Position), Is.EqualTo((this._player, place)));
+        Assert.That(() => npc.DropDeaths.Count, Is.EqualTo(1).After(3000, 5));
+        Assert.That((npc.DropDeaths[0].Killer, npc.DropDeaths[0].Position), Is.EqualTo((this._player, place)));
         await WaitForReturnAsync(npc).ConfigureAwait(false);
         Assert.That(npc.LastDeath, Is.Null, "It doesn't keep the players in memory.");
         Assert.That(this._logger.Errors, Is.Empty);
@@ -469,7 +469,7 @@ internal class AttackableNpcTests
         Assert.That(npc.Deaths, Has.Count.EqualTo(1));
         Assert.That(this._logger.Errors, Has.One.InstanceOf<ArgumentOutOfRangeException>());
         Assert.That(() => this._map.GetObject(MapObjectNumbers.FirstObjectNumber), Is.Null.After(5000, 10));
-        Assert.That(npc.Drops, Has.Count.EqualTo(1));
+        Assert.That(npc.DropDeaths, Has.Count.EqualTo(1));
     }
 
     /// <summary>What would come back leaves the map, too, if it's disposed while it's dead.</summary>
@@ -549,10 +549,10 @@ internal class AttackableNpcTests
         Assert.That(() => npc.Deaths.Count, Is.EqualTo(1).After(3000, 5));
         this._clock.Advance(5000);
         await Task.Delay(30).ConfigureAwait(false);
-        Assert.That((npc.IsAlive, npc.Drops.Count), Is.EqualTo((false, 0)));
+        Assert.That((npc.IsAlive, npc.DropDeaths.Count), Is.EqualTo((false, 0)));
         goOn.SetResult();
         await hit.WaitAsync(Limit).ConfigureAwait(false);
-        Assert.That(() => npc.IsAlive && npc.Drops.Count == 1, Is.True.After(3000, 5));
+        Assert.That(() => npc.IsAlive && npc.DropDeaths.Count == 1, Is.True.After(3000, 5));
     }
 
     /// <summary>A slow client who came while it was dead doesn't see that one, but sees it once after its return.</summary>
@@ -740,7 +740,7 @@ internal class AttackableNpcTests
     {
         public List<DeathInformation> Deaths { get; } = [];
 
-        public List<DeathInformation> Drops { get; } = [];
+        public List<DeathInformation> DropDeaths { get; } = [];
 
         public Action? OnDeath { get; set; }
 
@@ -757,7 +757,7 @@ internal class AttackableNpcTests
 
         protected override ValueTask OnDropAsync(DeathInformation death)
         {
-            this.Drops.Add(death);
+            this.DropDeaths.Add(death);
             this.OnDrop?.Invoke();
             return default;
         }

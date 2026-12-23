@@ -21,6 +21,9 @@ internal class PlugInPointIdTests
         [typeof(ICharacterMasterLevelUpPlugIn)] = "4F63B5A9-2E4E-4F0F-8A6B-19B7A9E1D4C3",
         [typeof(IExperienceCalculationPlugIn)] = "35B0F1F6-EE79-4C0E-9C5C-6A9E0F8DCB70",
         [typeof(IPlayerGainedExperiencePlugIn)] = "D5A0F2F1-3C1E-4E60-9E8B-59A6EF8A0C21",
+        [typeof(IMonsterItemDroppedPlugIn)] = "0AA658CC-0716-455E-800F-7275EEAD6752",
+        [typeof(IMonsterItemDropPlugIn)] = "2E90D8A9-96BD-41FF-82B9-7A9D97CE817E",
+        [typeof(IMonsterMoneyDroppedPlugIn)] = "6F2B8C1D-5E4A-4F9B-A3D7-0C1E2B3A4D5F",
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
     };
 

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Bridge;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -41,6 +42,15 @@ public interface IGameContext
 
     /// <summary>Gets the rules for the points of an outlaw.</summary>
     IOutlawRules OutlawRules { get; }
+
+    /// <summary>Gets what monsters can drop. After a change of the configuration it's another one.</summary>
+    DropCatalog DropCatalog { get; }
+
+    /// <summary>Gets the multipliers of drops.</summary>
+    IDropRateSource DropRates { get; }
+
+    /// <summary>Gets the rule for the money of a kill.</summary>
+    IKillMoney KillMoney { get; }
 
     /// <summary>Gets who may defend against whom.</summary>
     SelfDefenseRegister<Player> SelfDefense { get; }

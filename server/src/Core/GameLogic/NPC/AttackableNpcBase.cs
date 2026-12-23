@@ -126,6 +126,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <summary>Gets what the killer and others get for its death, if anything.</summary>
     public KillRewards? Rewards { get; init; }
 
+    /// <summary>Gets what it drops after its death, if anything.</summary>
+    public KillDrops? Drops { get; init; }
+
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
 
@@ -369,8 +372,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         _ = this.TryStartReturnTime(out var returnTime);
         await this.RunLoggedAsync(this.MagicEffectList.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
-        await this.RunLoggedAsync(() => this.Rewards?.GiveAsync(this, death) ?? default).ConfigureAwait(false);
-        _ = this.RunLoggedAsync(() => this.EndAsync(death, dropTime, returnTime is null));
+        var experience = 0L;
+        await this.RunLoggedAsync(async () => experience = await (this.Rewards?.GiveAsync(this, death) ?? default).ConfigureAwait(false)).ConfigureAwait(false);
+        _ = this.RunLoggedAsync(() => this.EndAsync(death, experience, dropTime, returnTime is null));
         if (returnTime is not null)
         {
             _ = this.RunLoggedAsync(() => this.ReturnAsync(returnTime));
@@ -399,11 +403,12 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     }
 
 #pragma warning disable VSTHRD003 // Both wait for a time of the clock, which doesn't need any thread.
-    private async ValueTask EndAsync(DeathInformation death, Task dropTime, bool isLeaving)
+    private async ValueTask EndAsync(DeathInformation death, long experience, Task dropTime, bool isLeaving)
     {
         try
         {
             await dropTime.ConfigureAwait(false);
+            await (this.Drops?.DropAsync(this, death, experience) ?? default).ConfigureAwait(false);
             await this.OnDropAsync(death).ConfigureAwait(false);
         }
         finally
