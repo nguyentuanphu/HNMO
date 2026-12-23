@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Trade;
 
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Trade;
 
 /// <summary>Changes the money which a player offers.</summary>
@@ -23,8 +24,9 @@ public class TradeMoneyAction
             return;
         }
 
+        await BaseTradeAction.ResetAgreementAsync(player, partner).ConfigureAwait(false);
+        player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
         player.Show<IRequestedTradeMoneyHasBeenSetPlugIn>(x => x.RequestedTradeMoneyHasBeenSetAsync());
         partner.Show<ISetTradeMoneyPlugIn>(x => x.SetTradeMoneyAsync(moneyAmount));
-        await BaseTradeAction.ResetAgreementAsync(player, partner).ConfigureAwait(false);
     });
 }

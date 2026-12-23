@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Trade;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Trade;
 using Microsoft.Extensions.Logging;
@@ -26,7 +27,7 @@ public class TradeButtonAction : BaseTradeAction
     /// <summary>Handles the button of a player.</summary>
     /// <param name="trader">The player.</param>
     /// <param name="tradeButtonState">What the player wants. Nobody can press the red button.</param>
-    /// <returns>The task.</returns>
+    /// <returns>The task. If the player is just changing stored data, it doesn't wait for the exchange.</returns>
     public async ValueTask TradeButtonChangedAsync(ITrader trader, TradeButtonState tradeButtonState)
     {
         if (trader is not Player player || player.TradeSession is not { } session || session.GetPartner(player) is not Player partner)
@@ -47,6 +48,16 @@ public class TradeButtonAction : BaseTradeAction
 
         partner.Show<IChangeTradeButtonStatePlugIn>(x => x.ChangeTradeButtonStateAsync(tradeButtonState));
 
+        if (HasAgreed(player) && HasAgreed(partner))
+        {
+            await RunForBothAsync(player, () => TryFinishAsync(player, partner, session)).ConfigureAwait(false);
+        }
+    }
+
+    private static bool HasAgreed(Player player) => player.PlayerState.CurrentState == PlayerState.TradeButtonPressed;
+
+    private static async ValueTask TryFinishAsync(Player player, Player partner, TradeSession session)
+    {
         // Somebody can agree again while the last try ends, so it's asked again after each one.
         while (HasAgreed(player) && HasAgreed(partner) && session.TryBeginFinish())
         {
@@ -61,19 +72,12 @@ public class TradeButtonAction : BaseTradeAction
         }
     }
 
-    private static bool HasAgreed(Player player) => player.PlayerState.CurrentState == PlayerState.TradeButtonPressed;
-
     private static async ValueTask CloseAsync(Player player, Player partner, TradeSession session, Outcome outcome)
     {
         if (outcome == Outcome.Unknown)
         {
             // They are saved never again, so nothing is given back.
-            var leaving = PersistenceTurns.DisconnectWithoutSaveAsync(player, partner);
-            if (!player.IsChangingStoredData)
-            {
-                await leaving.ConfigureAwait(false);
-            }
-
+            await PersistenceTurns.DisconnectWithoutSaveAsync(player, partner).ConfigureAwait(false);
             return;
         }
 
@@ -88,8 +92,7 @@ public class TradeButtonAction : BaseTradeAction
 
     private static async ValueTask<Outcome> FinishAsync(Player player, Player partner, TradeSession session)
     {
-        // Whoever has a turn already can only take the other one. The partner never waits for it, see the base class.
-        var (first, second) = player.IsChangingStoredData ? (player, partner) : PersistenceTurns.Sort(player, partner);
+        var (first, second) = PersistenceTurns.Sort(player, partner);
         try
         {
             return await first.RunPersistenceExclusiveAsync(
@@ -157,6 +160,12 @@ public class TradeButtonAction : BaseTradeAction
             {
                 first.ForgetOffer();
                 second.ForgetOffer();
+                foreach (var item in toFirst.Concat(toSecond))
+                {
+                    // It was the price in the store of the other one.
+                    ShopPrice.Set(item, null);
+                }
+
                 return Outcome.Success;
             }
 

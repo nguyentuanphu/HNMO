@@ -621,7 +621,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <param name="text">The text.</param>
     internal void ShowMessage(string text) => this.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal));
 
-    /// <summary>Changes the offered money.</summary>
+    /// <summary>Changes the offered money. The caller shows it.</summary>
     /// <param name="amount">The whole offer.</param>
     /// <returns><c>false</c> if that's not possible.</returns>
     internal bool TryChangeOffer(uint amount)
@@ -640,10 +640,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             }
 
             (storage.Money, this.TradingMoney) = (offer.Money, offer.TradingMoney);
+            return true;
         }
-
-        this.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
-        return true;
     }
 
     /// <summary>The offer belongs to the other one now.</summary>
@@ -1268,7 +1266,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             items.AddRange(backup.PutAsideBefore);
         }
 
-        foreach (var item in items.Distinct())
+        foreach (var item in items)
         {
             lock (loaded.Inventory.ItemStorage)
             {

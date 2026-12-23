@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 /// <summary>Checks the password of an account.</summary>
 internal static class AccountPassword
 {
-    /// <summary>Checks the password. That takes time on purpose, so it must not happen while stored data is changed.</summary>
+    /// <summary>Checks the password. That takes time on purpose, but only the player who gives it waits for it.</summary>
     /// <param name="player">The player.</param>
     /// <param name="password">The password.</param>
     /// <returns><c>true</c> if it's the one of the account.</returns>

@@ -9,7 +9,7 @@ using HNMO.GameLogic.Views.Vault;
 /// <summary>Sets the PIN of the vault.</summary>
 /// <remarks>
 /// Unconfirmed: the vault stays unlocked for whoever sets the PIN, until the account logs out, and a wrong password is answered like the one
-/// for removing the PIN. Missing: the PIN of the safety of accounts.
+/// for removing the PIN. The caller checks before that the vault is open, and that the PIN has four digits. Missing: the PIN of the safety of accounts.
 /// </remarks>
 public class SetVaultPinAction
 {

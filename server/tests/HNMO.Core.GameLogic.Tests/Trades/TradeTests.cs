@@ -89,8 +89,8 @@ internal class TradeTests
         await OfferAsync(this[1], 50).ConfigureAwait(false);
         Assert.That((this[0].Money, this[0].TradingMoney, this[1].Money, this[1].TradingMoney), Is.EqualTo((300, 200, 450, 50)));
         this.AssertViews(
-            ["trade money set", "trade button Red", "trade for 50", "trade button Red"],
-            ["trade for 200", "trade button Red", "trade money set", "trade button Red"]);
+            ["trade button Red", "trade money set", "trade button Red", "trade for 50"],
+            ["trade button Red", "trade for 200", "trade button Red", "trade money set"]);
         await PressAsync(this[0]).ConfigureAwait(false);
         await PressAsync(this[1]).ConfigureAwait(false);
         this.AssertFree();
@@ -166,6 +166,64 @@ internal class TradeTests
         Assert.That(this[0].TradeSession, Is.Not.Null);
         await PressAsync(this[0]).ConfigureAwait(false);
         Assert.That((this[0].Money, this[1].Money), Is.EqualTo((490, 510)));
+    }
+
+    /// <summary>The new offer takes the place of the old one, and both have to agree again (TRADE-MONEY-001).</summary>
+    [Test]
+    public async Task MoneyAsync()
+    {
+        this._world.Configuration.MaximumInventoryMoney = 2_000_000_000;
+        this[0].TryAddMoney(4_999_500);
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], 1_000_000).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        this.TakeViews();
+        await OfferAsync(this[0], 3_500_000).ConfigureAwait(false);
+        Assert.That((this[0].Money, this[0].TradingMoney), Is.EqualTo((1_500_000, 3_500_000)));
+        Assert.That((this[0].PlayerState.CurrentState, this[1].PlayerState.CurrentState), Is.EqualTo((PlayerState.TradeOpened, PlayerState.TradeOpened)));
+        Thread.Sleep(50);
+        Assert.That(this._all.Take(2).Select(x => x.Views.TakeLog()), Is.EqualTo(new[] { new[] { "trade button Red", "money 1500000", "trade money set" }, ["trade button Red", "trade for 3500000"] }));
+    }
+
+    /// <summary>The turns are always taken in the same order (TRADE-ATOMIC-COMMIT-001), also if one of the two is just changing something.</summary>
+    /// <param name="isFirst">Whether the one whose turn is taken first is busy, or the other one.</param>
+    /// <param name="isInside">Whether the last one agrees while changing stored data.</param>
+    [Test]
+    public async Task OrderOfTheTurnsAsync([Values] bool isFirst, [Values] bool isInside)
+    {
+        // Whoever has asked for the trade has the lower number.
+        await this.OpenAsync().ConfigureAwait(false);
+        var (busy, other) = isFirst ? (this[0], this[1]) : (this[1], this[0]);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        var pressing = Task.CompletedTask;
+        await busy.RunPersistenceExclusiveAsync(async () =>
+        {
+            using (ExecutionContext.SuppressFlow())
+            {
+                pressing = Task.Run(() => (isInside && isFirst ? this[1].RunPersistenceExclusiveAsync(() => PressAsync(this[1])) : PressAsync(this[1])).AsTask());
+            }
+
+            await Task.Delay(100).ConfigureAwait(false);
+            var changing = other.RunPersistenceExclusiveAsync(() => default).AsTask();
+            await Task.Delay(50).ConfigureAwait(false);
+            Assert.That(changing.IsCompleted, Is.EqualTo(isFirst));
+        }).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await pressing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        this.AssertFree();
+    }
+
+    /// <summary>Items don't keep the price which they had in the store of the other one.</summary>
+    [Test]
+    public async Task PriceIsForgottenAsync()
+    {
+        var axe = this.AddItem(0);
+        axe.StorePrice = 7;
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        await PressAsync(this[1]).ConfigureAwait(false);
+        this.AssertFree();
+        Assert.That((this[1].Inventory!.Items.Single(), axe.StorePrice), Is.EqualTo(((Item)axe, (int?)null)));
     }
 
     /// <summary>Nobody offers more than there is, or more than the most which anybody can have.</summary>

@@ -131,7 +131,17 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
             return false;
         }
 
-        await show().ConfigureAwait(false);
+        try
+        {
+            await show().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // It lies there nevertheless.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(ex, "A drop on the map {Map} wasn't told to everybody.", this.Definition.Number);
+        }
+
         return true;
     }
 

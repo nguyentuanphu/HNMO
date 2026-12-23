@@ -47,22 +47,28 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
 
         var isOneOfMany = sourceItem.IsStackable() && sourceItem.Durability > 1;
         var place = player.Position;
-        var isOpen = await player.TryGiveAwayAsync(sourceItem, isOneOfMany ? 1 : null, async () =>
+        var effect = ItemDropEffect.Undefined;
+        if (!await player.TryGiveAwayAsync(sourceItem, isOneOfMany ? 1 : null, OpenAsync).ConfigureAwait(false))
         {
-            var (isDropped, effect) = await this.TryOpenAsync(player, map, place, possible).ConfigureAwait(false);
-            if (isDropped && isOneOfMany)
-            {
-                player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(sourceItem, true));
-            }
+            return;
+        }
 
-            if (isDropped && effect != ItemDropEffect.Undefined)
-            {
-                await player.ForEachWorldObserverAsync<IShowItemDropEffectPlugIn>(x => x.ShowEffectAsync(effect, place), true).ConfigureAwait(false);
-            }
+        cancelArgs.Success = !isOneOfMany;
+        if (isOneOfMany)
+        {
+            player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(sourceItem, true));
+        }
 
+        if (effect != ItemDropEffect.Undefined)
+        {
+            await player.ForEachWorldObserverAsync<IShowItemDropEffectPlugIn>(x => x.ShowEffectAsync(effect, place), true).ConfigureAwait(false);
+        }
+
+        async ValueTask<bool> OpenAsync()
+        {
+            (var isDropped, effect) = await this.TryOpenAsync(player, map, place, possible).ConfigureAwait(false);
             return isDropped;
-        }).ConfigureAwait(false);
-        cancelArgs.Success = isOpen && !isOneOfMany;
+        }
     }
 
     /// <summary>Puts the content on the ground.</summary>

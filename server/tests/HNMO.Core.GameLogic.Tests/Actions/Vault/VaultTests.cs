@@ -25,6 +25,15 @@ internal class VaultTests : ActionTestBase
         this.World.Configuration.MaximumVaultMoney = 600;
     }
 
+    /// <summary>Without a setting, the vault has no limit, like the bag.</summary>
+    [Test]
+    public async Task WithoutMaximumAsync()
+    {
+        this.World.Configuration.MaximumVaultMoney = 0;
+        await this.TalkAsync(NpcWindow.VaultStorage).ConfigureAwait(false);
+        Assert.That((this.Player.TryDepositVaultMoney(500), this.Player.Vault!.ItemStorage.Money), Is.EqualTo((true, 500)));
+    }
+
     /// <summary>VAULT-PIN-001: only the right PIN unlocks the vault.</summary>
     /// <param name="pin">The PIN which the player enters.</param>
     /// <param name="isRight">Whether it's right.</param>

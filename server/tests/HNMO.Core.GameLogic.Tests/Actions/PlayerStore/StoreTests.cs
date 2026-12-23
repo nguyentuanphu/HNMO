@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -19,6 +20,7 @@ using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.Trades;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.PlayerShop;
+using HNMO.GameLogic.Views.Trade;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests the personal stores.</summary>
@@ -458,6 +460,116 @@ internal class StoreTests : ActionTestBase
             var buying = () => new BuyRequestAction().BuyItemAsync(buyer, seller, (byte)(Slot + i));
             await (isInside ? buyer.RunPersistenceExclusiveAsync(buying) : buying()).ConfigureAwait(false);
         });
+    }
+
+    /// <summary>A purchase and a trade of the same two players at the same time never wait for each other for ever.</summary>
+    /// <param name="isAccepting">Whether the trade is just accepted, or the last one agrees.</param>
+    [Test]
+    public async Task BuyWhileTradingAsync([Values] bool isAccepting)
+    {
+        for (var i = 0; i < 40; i++)
+        {
+            await this.OfferAsync(Slot, 1).ConfigureAwait(false);
+            await this.OpenAsync("A").ConfigureAwait(false);
+            await new TradeRequestAction().RequestTradeAsync(this.Player, this._buyer).ConfigureAwait(false);
+            if (!isAccepting)
+            {
+                await new TradeAcceptAction().HandleTradeAcceptAsync(this._buyer, true).ConfigureAwait(false);
+                await new TradeButtonAction().TradeButtonChangedAsync(this.Player, TradeButtonState.Checked).ConfigureAwait(false);
+            }
+
+            // Each packet has the turn of the buyer.
+            await Task.Run(async () =>
+            {
+                await this._buyer.RunPersistenceExclusiveAsync(async () =>
+                {
+                    await new BuyRequestAction().BuyItemAsync(this._buyer, this.Player, Slot).ConfigureAwait(false);
+                    await Task.Delay(i % 3).ConfigureAwait(false);
+                    await (isAccepting
+                        ? new TradeAcceptAction().HandleTradeAcceptAsync(this._buyer, true)
+                        : new TradeButtonAction().TradeButtonChangedAsync(this._buyer, TradeButtonState.Checked)).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            if (isAccepting)
+            {
+                Assert.That(() => this.Player.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened).After(5000, 2));
+                Assert.That(() => this._buyer.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened).After(5000, 2));
+                await new TradeCancelAction().CancelTradeAsync(this.Player).ConfigureAwait(false);
+            }
+
+            Assert.That(() => (this.Player.TradeSession, this._buyer.TradeSession), Is.EqualTo(((TradeSession?)null, (TradeSession?)null)).After(5000, 2));
+            Assert.That(() => this.Player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(5000, 2));
+            Assert.That(() => this._buyer.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(5000, 2));
+            foreach (var player in new[] { this.Player, this._buyer })
+            {
+                await player.RunPersistenceExclusiveAsync(() => default).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            }
+
+            await new CloseStoreAction().CloseStoreAsync(this.Player).ConfigureAwait(false);
+            if (this.Player.ShopStorage!.GetItem(Slot) is { } left)
+            {
+                await this.Player.ShopStorage.RemoveItemAsync(left).ConfigureAwait(false);
+            }
+
+            foreach (var item in this._buyer.Inventory!.Items.ToList())
+            {
+                await this._buyer.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            }
+        }
+
+        Assert.That(this.Player.Money + this._buyer.Money, Is.EqualTo(1000));
+    }
+
+    /// <summary>
+    /// Nobody pays another price than the shown one, or gets another item, though the seller changes them before the purchase comes. The
+    /// buyer sees the new list and can try again.
+    /// </summary>
+    /// <param name="isItem">Whether there is another item, or only another price.</param>
+    [Test]
+    public async Task ChangedAfterTheListAsync([Values] bool isItem)
+    {
+        var item = await this.OfferAsync(Slot, 1).ConfigureAwait(false);
+        await this.OpenAsync("Shop").ConfigureAwait(false);
+        await new StoreItemListRequestAction().RequestStoreItemListAsync(this._buyer, this.Player).ConfigureAwait(false);
+        await new CloseStoreAction().CloseStoreAsync(this.Player).ConfigureAwait(false);
+        if (isItem)
+        {
+            await this.Player.ShopStorage!.RemoveItemAsync(item).ConfigureAwait(false);
+            item = await this.OfferAsync(Slot, 1).ConfigureAwait(false);
+        }
+        else
+        {
+            await new SetItemPriceAction().SetPriceAsync(this.Player, Slot, 499).ConfigureAwait(false);
+        }
+
+        await this.OpenAsync("Shop").ConfigureAwait(false);
+        this._buyerViews.TakeLog();
+        await this.BuyAsync(Slot).ConfigureAwait(false);
+        Assert.That((this._buyer.Money, this._buyer.Inventory!.Items.Count()), Is.EqualTo((500, 0)));
+        Assert.That(this._buyerViews.TakeLog(), Is.EqualTo(new[] { $"bought from A {(isItem ? ItemBuyResult.ItemBlock : ItemBuyResult.NameMismatchOrPriceMissing)}", "items of A 1 update" }));
+        await this.BuyAsync(Slot).ConfigureAwait(false);
+        Assert.That((this._buyer.Money, this._buyer.Inventory.Items.Single()), Is.EqualTo((isItem ? 499 : 1, (Item)item)));
+    }
+
+    /// <summary>Without a list, the price at the moment of the request counts.</summary>
+    [Test]
+    public async Task ChangedAfterTheRequestAsync()
+    {
+        var item = await this.OfferAsync(Slot, 1).ConfigureAwait(false);
+        await this.OpenAsync("Shop").ConfigureAwait(false);
+        var buying = Task.CompletedTask;
+        await this.Player.RunPersistenceExclusiveAsync(async () =>
+        {
+            using (ExecutionContext.SuppressFlow())
+            {
+                buying = Task.Run(() => this.BuyAsync(Slot));
+            }
+
+            await Task.Delay(100).ConfigureAwait(false);
+            item.StorePrice = 499;
+        }).ConfigureAwait(false);
+        await buying.ConfigureAwait(false);
+        Assert.That((this._buyer.Money, item.StorePrice), Is.EqualTo((500, (int?)499)));
     }
 
     private void TakeLogs()
