@@ -53,12 +53,7 @@ public static class ObservableExtensions
     {
         // It's read before the observers. If the object leaves in between, it's either still the right number or 0 at once.
         var numbered = observable is ILocateable obj ? new NumberedObject(obj) : null;
-        List<IWorldObserver> observers;
-        using (await observable.ObserverLock.ReaderLockAsync().ConfigureAwait(false))
-        {
-            observers = [.. observable.Observers.Where(x => x != observable)];
-        }
-
+        var observers = await observable.GetObserversAsync().ConfigureAwait(false);
         if (includeThis && observable is IWorldObserver self)
         {
             observers.Add(self);
@@ -69,6 +64,17 @@ public static class ObservableExtensions
             var queue = MapPresence.Of(observer).Views;
             queue.Add(() => observer == observable || numbered is null or { IsCurrent: true } ? observer.ShowAsync(action) : default);
             queue.Start();
+        }
+    }
+
+    /// <summary>Gets the others who see an object at this moment.</summary>
+    /// <param name="observable">The object.</param>
+    /// <returns>The observers.</returns>
+    internal static async ValueTask<List<IWorldObserver>> GetObserversAsync(this IObservable observable)
+    {
+        using (await observable.ObserverLock.ReaderLockAsync().ConfigureAwait(false))
+        {
+            return [.. observable.Observers.Where(x => x != observable)];
         }
     }
 

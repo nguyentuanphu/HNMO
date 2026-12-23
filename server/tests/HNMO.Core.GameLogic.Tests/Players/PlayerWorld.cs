@@ -30,6 +30,8 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     {
         this.Configuration.InfoRange = 12;
         this.Configuration.MaximumInventoryMoney = 1000;
+        this.Configuration.MaximumPartySize = 5;
+        this.PartyManager = new PartyManager(this.Configuration);
         this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, new ResolvedItemStatProfile(this.Configuration));
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
         this.Class = new() { Id = Guid.NewGuid(), Number = 1 };
@@ -90,6 +92,9 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
 
     /// <inheritdoc />
     public SelfDefenseRegister<Player> SelfDefense => this._selfDefense ??= new(this.Clock);
+
+    /// <inheritdoc />
+    public IPartyManager PartyManager { get; }
 
     /// <summary>Gets or sets the random source of the next players.</summary>
     public IRandomizer Random { get; set; } = new RecordingRandomSource(1);

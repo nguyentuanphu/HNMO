@@ -340,7 +340,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         {
             if (reference.TryGetTarget(out var attacker))
             {
-                result.Add(new(attacker, null, damage));
+                result.Add(new(attacker, (attacker as Player)?.Party, damage));
             }
         }
 

@@ -11,6 +11,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.Party;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
 using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
@@ -19,7 +20,8 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObjectMovedPlugIn, IMapChangePlugIn, IUpdateMoneyPlugIn,
     INewPlayersInScopePlugIn, IObjectsOutOfScopePlugIn, GameLogic.Views.IShowMessagePlugIn, IUpdateCharacterStatsPlugIn, IUpdateInventoryListPlugIn,
     IShowHitPlugIn, IObjectGotKilledPlugIn, IRespawnAfterDeathPlugIn, IUpdateStatsPlugIn, IShowEffectPlugIn, IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn,
-    IItemDurabilityChangedPlugIn, IAddExperiencePlugIn, IUpdateLevelPlugIn, IUpdateCharacterHeroStatePlugIn
+    IItemDurabilityChangedPlugIn, IAddExperiencePlugIn, IUpdateLevelPlugIn, IUpdateCharacterHeroStatePlugIn,
+    IUpdatePartyListPlugIn, IPartyMemberRemovedPlugIn, IPartyHealthViewPlugIn, IShowPartyRequestPlugIn
 {
     private readonly ConcurrentQueue<string> _log = new();
 
@@ -38,6 +40,9 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     /// <summary>Gets for each group of players who came whether they were new in the world.</summary>
     public List<bool> Spawned { get; } = [];
 
+    /// <summary>Gets or sets a value indicating whether the client shows old values of the party.</summary>
+    public bool IsPartyHealthOutdated { get; set; }
+
     /// <summary>Returns the entries since the last call.</summary>
     /// <returns>The entries.</returns>
     public string[] TakeLog()
@@ -54,6 +59,39 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     /// <inheritdoc />
     public T? GetPlugIn<T>()
         where T : class, IViewPlugIn => this as T;
+
+    /// <inheritdoc />
+    public ValueTask UpdatePartyListAsync()
+    {
+        var members = this.Player.Party?.PartyList.Select(x => x.IsConnected ? x.Name : $"({x.Name})") ?? [];
+        this._log.Enqueue($"party {string.Join(' ', members)}");
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask PartyMemberRemovedAsync(byte index)
+    {
+        this._log.Enqueue($"party without {index}");
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask ShowPartyRequestAsync(IPartyMember requester)
+    {
+        this._log.Enqueue($"party with {requester.Name}?");
+        return default;
+    }
+
+    /// <inheritdoc />
+    public bool IsHealthUpdateNeeded() => this.IsPartyHealthOutdated;
+
+    /// <inheritdoc />
+    public ValueTask UpdatePartyHealthAsync()
+    {
+        this._log.Enqueue($"party health {string.Join(' ', this.Player.Party!.PartyList.Select(x => x.CurrentHealth))}");
+        this.IsPartyHealthOutdated = false;
+        return default;
+    }
 
     /// <inheritdoc />
     public ValueTask ObjectMovedAsync(ILocateable movedObject, MoveType moveType)

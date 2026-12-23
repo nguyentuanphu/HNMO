@@ -24,10 +24,10 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// <summary>Somebody who is connected to the server, with the selected character.</summary>
 /// <remarks>
 /// The lock protects which character is on which map. It's never held while something is awaited. Changes of the stored data
-/// belong into <see cref="RunPersistenceExclusiveAsync"/>. Missing: the information about the bucket, and the interfaces for the
-/// party and the trade, which come with these parts. It's only disposed asynchronously, because it's saved then.
+/// belong into <see cref="RunPersistenceExclusiveAsync"/>. Missing: the information about the bucket, and the interface for the
+/// trade, which comes with this part. It's only disposed asynchronously, because it's saved then.
 /// </remarks>
-public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAttackable, IAttacker, IOutlaw, IAsyncDisposable
+public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAttackable, IAttacker, IOutlaw, IPartyMember, IAsyncDisposable
 {
     /// <summary>The time between the death and the return. Unconfirmed: the spec has no value.</summary>
     public static readonly TimeSpan ReturnDelay = TimeSpan.FromSeconds(5);
@@ -41,6 +41,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     private volatile Loaded? _loaded;
     private volatile PlayerFight? _fight;
     private volatile GameMap? _currentMap;
+    private volatile Party? _party;
     private Destination? _destination;
     private GameMapDefinition? _place;
     private int _isDisconnected;
@@ -108,6 +109,30 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
 
     /// <summary>Gets the money of the character.</summary>
     public int Money => this.Inventory?.ItemStorage.Money ?? 0;
+
+    /// <summary>Gets the party.</summary>
+    public Party? Party => this._party;
+
+    /// <summary>Gets or sets who has asked last whether the player joins a party, until there is an answer.</summary>
+    public Player? LastPartyRequester { get; set; }
+
+    /// <summary>Gets the name of the character. Without a character it's empty.</summary>
+    public string Name => this.SelectedCharacter?.Name ?? string.Empty;
+
+    /// <inheritdoc />
+    bool IPartyMember.IsConnected => true;
+
+    /// <inheritdoc />
+    uint IPartyMember.CurrentHealth => this.GetWhole(Stats.CurrentHealth);
+
+    /// <inheritdoc />
+    uint IPartyMember.MaximumHealth => this.GetWhole(Stats.MaximumHealth);
+
+    /// <inheritdoc />
+    uint IPartyMember.CurrentMana => this.GetWhole(Stats.CurrentMana);
+
+    /// <inheritdoc />
+    uint IPartyMember.MaximumMana => this.GetWhole(Stats.MaximumMana);
 
     /// <inheritdoc cref="IIdentifiable.Id" />
     public ushort Id { get; set; }
@@ -254,7 +279,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         // Unconfirmed: which views are shown in which order.
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
-        Func<ValueTask> coming;
+        Func<ValueTask>? coming;
         lock (this._lock)
         {
             if (this._loaded != loaded || loaded.IsLeaving)
@@ -262,17 +287,17 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
                 return false;
             }
 
-            if (this._destination is not null || this._currentMap is not null)
-            {
-                // Something has already sent the player elsewhere.
-                return true;
-            }
-
-            coming = this.ComeTo(map);
+            // Something can have sent the player elsewhere already.
+            coming = this._destination is null && this._currentMap is null ? this.ComeTo(map) : null;
         }
 
-        await this.RunLoggedAsync(coming).ConfigureAwait(false);
-        await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
+        if (coming is not null)
+        {
+            await this.RunLoggedAsync(coming).ConfigureAwait(false);
+            await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
+        }
+
+        await this.RunLoggedAsync(() => this.GameContext.PartyManager.OnMemberReconnectedAsync(this)).ConfigureAwait(false);
         return true;
     }
 
@@ -396,6 +421,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         try
         {
             await this.RunLoggedAsync(leaving).ConfigureAwait(false);
+            this.GameContext.PartyManager.OnMemberLeft(this, loaded.Character.Id, Volatile.Read(ref this._isDisconnected) != 0);
             await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.CloseCharacterAsync(loaded))).ConfigureAwait(false);
         }
         finally
@@ -557,6 +583,62 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         this.ChangeHeroStatus(x => this.GameContext.OutlawRules.AddMonsterKill(x, monsterLevel, isSummoned));
     }
 
+    /// <summary>Shows something, without waiting for the client.</summary>
+    /// <typeparam name="TView">The view.</typeparam>
+    /// <param name="action">Uses the view.</param>
+    internal void Show<TView>(Func<TView, ValueTask> action)
+        where TView : class, IViewPlugIn
+    {
+        var queue = MapPresence.Of(this).Views;
+        queue.Add(() => this.ShowAsync(action));
+        queue.Start();
+    }
+
+    /// <summary>Shows a blue message, without waiting for the client.</summary>
+    /// <param name="text">The text.</param>
+    internal void ShowMessage(string text) => this.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal));
+
+    /// <summary>Joins a party. Only the party calls it.</summary>
+    /// <param name="party">The party.</param>
+    /// <returns><c>false</c> without a character in the world, or if there is a party already.</returns>
+    internal bool TryJoin(Party party)
+    {
+        lock (this._lock)
+        {
+            if (this._party is not null || this._loaded is not { IsLeaving: false })
+            {
+                return false;
+            }
+
+            this._party = party;
+            return true;
+        }
+    }
+
+    /// <summary>Leaves a party. Only the party calls it.</summary>
+    internal void LeaveParty()
+    {
+        lock (this._lock)
+        {
+            this._party = null;
+            this._loaded?.Fight.SetNearbyMembers(0);
+        }
+    }
+
+    /// <summary>Sets how many members of the party are nearby.</summary>
+    /// <param name="party">The party for which they were counted.</param>
+    /// <param name="count">Their number.</param>
+    internal void SetNearbyMembers(Party party, int count)
+    {
+        lock (this._lock)
+        {
+            if (this._party == party)
+            {
+                this._loaded?.Fight.SetNearbyMembers(count);
+            }
+        }
+    }
+
     /// <summary>Does something which the dead can't do. No death comes in between.</summary>
     /// <param name="action">What has to be done. It must not use the map or the walker.</param>
     /// <returns><c>false</c> if no character is loaded, or if it's dead.</returns>
@@ -629,6 +711,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
     }
 
+    private uint GetWhole(AttributeSystem.AttributeDefinition attribute) => (uint)Math.Max(0, this.Attributes?[attribute] ?? 0);
+
     private Loaded Load(Character character)
     {
         character.Inventory ??= this.PersistenceContext.CreateNew<ItemStorage>();
@@ -654,6 +738,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             await this.TryAdvanceAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false);
         }
 
+        this.LastPartyRequester = null;
         PlayerKilling.OnKilled(this, death.Killer);
         this.CloseVault();
         await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this._loaded == loaded ? this.PutBackItemsAsync(loaded) : default)).ConfigureAwait(false);
@@ -789,6 +874,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             this._destination = null;
             this.Vault = null;
             this.BackupInventory = null;
+            this.LastPartyRequester = null;
         }
 
         lock (loaded.Inventory.ItemStorage)

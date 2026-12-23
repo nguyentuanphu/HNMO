@@ -19,4 +19,10 @@ public sealed record PartyExperienceMember(
     float GameRate,
     float CharacterRate,
     RandomExperienceRange Range,
-    Func<double, double>? Adjust = null);
+    Func<double, double>? Adjust = null)
+{
+    /// <summary>Gets the share before any adjustment. It's calculated in single precision.</summary>
+    /// <param name="perLevel">The experience for each level.</param>
+    /// <returns>The share.</returns>
+    internal double GetShare(float perLevel) => perLevel * this.TotalLevel * this.GameRate * this.CharacterRate;
+}

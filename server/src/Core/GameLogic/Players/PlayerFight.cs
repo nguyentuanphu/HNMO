@@ -45,6 +45,7 @@ internal sealed class PlayerFight : IDisposable
     private readonly ShieldRecoveryCounter _shieldRecovery;
     private readonly SimpleElement _hiatus = new();
     private readonly SimpleElement _isInSafezone = new();
+    private readonly SimpleElement _nearbyMembers = new();
     private volatile DeathInformation? _lastDeath;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerFight"/> class.</summary>
@@ -65,6 +66,7 @@ internal sealed class PlayerFight : IDisposable
         this.CombatAttributes = new RealmAttributes(player.GameContext.Realm, new CombatAttributes(attributes));
         this.MagicEffects = new(player, attributes, clock, player.Logger);
         attributes.AddElement(this._isInSafezone, Stats.IsInSafezone);
+        attributes.AddElement(this._nearbyMembers, Stats.NearbyPartyMemberCount);
         attributes.AddElement(this._hiatus, Stats.ShieldRecoveryHiatus);
         this._shieldRecovery = new(clock, this.CombatAttributes[CombatAttribute.MaximumShield]);
 
@@ -236,6 +238,10 @@ internal sealed class PlayerFight : IDisposable
         this._shieldRecovery.Update();
         this._hiatus.Value = this._shieldRecovery.Hiatus;
     }
+
+    /// <summary>Sets how many members of the party are nearby.</summary>
+    /// <param name="count">Their number.</param>
+    public void SetNearbyMembers(int count) => this._nearbyMembers.Value = count;
 
     /// <summary>The player is at another place now.</summary>
     /// <param name="isInSafezone">Whether the place is safe.</param>

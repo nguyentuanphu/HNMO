@@ -1,0 +1,61 @@
+// <copyright file="PartyRequestAction.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions.Party;
+
+using System.Globalization;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.Party;
+
+/// <summary>Asks another player to join the party.</summary>
+/// <remarks>
+/// Missing until their parts are there: events without parties, players who don't want any requests, and bots and offline players,
+/// who agree at once.
+/// </remarks>
+public class PartyRequestAction
+{
+    /// <summary>Asks a player.</summary>
+    /// <param name="player">The one who asks.</param>
+    /// <param name="toRequest">The one who is asked.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: nobody is told anything if the other player is busy, or if somebody asks the own player.</remarks>
+    public async ValueTask HandlePartyRequestAsync(Player player, Player toRequest)
+    {
+        if (player == toRequest)
+        {
+            return;
+        }
+
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IPartyRequestingPlugIn>() is { } plugIn)
+        {
+            var args = new PartyRequestingArgs(player, toRequest);
+            await plugIn.PartyRequestingAsync(args).ConfigureAwait(false);
+            if (args.Cancel)
+            {
+                return;
+            }
+        }
+
+        if (toRequest.Party is not null || toRequest.LastPartyRequester is not null)
+        {
+            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerIsAlreadyInParty, toRequest.Name));
+        }
+        else if (player.Party is { } party && party.PartyMaster != player)
+        {
+            player.ShowMessage(PlayerMessage.YouAreNotPartyMaster);
+        }
+        else if (await toRequest.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false))
+        {
+            // Nobody else gets here meanwhile, because of the state.
+            toRequest.LastPartyRequester = player;
+            toRequest.Show<IShowPartyRequestPlugIn>(x => x.ShowPartyRequestAsync(player));
+            player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.RequestedPlayerForParty, toRequest.Name));
+        }
+        else
+        {
+            // The player is busy.
+        }
+    }
+}

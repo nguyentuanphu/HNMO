@@ -265,6 +265,66 @@ internal class PlayerKillTests
         await other.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Members who see the killer share by their level, others of the party get nothing. If the experience is shared by damage, all
+    /// members together get the part for their damage.
+    /// </summary>
+    /// <param name="isFar">Whether the other one is on another map.</param>
+    /// <param name="share">The part of the damage which the party made; 0 if the experience isn't shared by damage.</param>
+    [TestCase(false, 0)]
+    [TestCase(true, 0)]
+    [TestCase(false, 60)]
+    public async Task PartyExperienceAsync(bool isFar, int share)
+    {
+        this._world.ExperienceRates = new(2, 3);
+        await this.EnterAsync(3).ConfigureAwait(false);
+        var (member, _) = await this._world.EnterAsync(this.CreateCharacter(10)).ConfigureAwait(false);
+        var (stranger, _) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        this._world.PartyManager.CreateParty(member, this._player);
+        if (isFar)
+        {
+            await member.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 5, 5, 5, 5)).ConfigureAwait(false);
+        }
+
+        var before = this.GetExperience(this._player, member, stranger);
+        var monster = await this.SpawnAsync(50, isShared: share > 0).ConfigureAwait(false);
+        if (share > 0)
+        {
+            await monster.TakeHitAsync(Hit((uint)(100 - share)), stranger).ConfigureAwait(false);
+            await monster.TakeHitAsync(Hit(10), member).ConfigureAwait(false);
+        }
+
+        await monster.TakeHitAsync(Hit(500), this._player).ConfigureAwait(false);
+        PartyExperienceMember[] members = isFar ? [new(1, 3, 2, 1, new(0, 0))] : [new(1, 10, 2, 1, new(0, 0)), new(1, 3, 2, 1, new(0, 0))];
+        var expected = PartyExperience.Split(new(50, false, 1), members, share > 0 ? share / 100.0 : 1, new ScriptedRandomSource());
+        var gained = this.GetExperience(this._player, member, stranger).Zip(before, (after, x) => after - x).ToArray();
+        Assert.That(gained[..2], Is.EqualTo(isFar ? new long[] { expected[0], 0 } : [expected[1], expected[0]]));
+        Assert.That(gained[2], share > 0 ? Is.GreaterThan(0) : Is.Zero);
+        await member.DisposeAsync().ConfigureAwait(false);
+        await stranger.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Plug-ins change and hear of the part of each member. Who can't gain any experience gets none, but its part still counts.</summary>
+    [Test]
+    public async Task PartyExperiencePlugInsAsync()
+    {
+        var plugIn = new ExperiencePlugIn();
+        await this.EnterAsync(400).ConfigureAwait(false);
+        var (member, _) = await this._world.EnterAsync(this.CreateCharacter(100)).ConfigureAwait(false);
+        this._world.PartyManager.CreateParty(member, this._player);
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IExperienceCalculationPlugIn>(plugIn);
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerGainedExperiencePlugIn>(plugIn);
+        PartyExperienceMember[] members = [new(1, 100, 1, 1, new(0, 0), x => x * 2), new(1, 400, 1, 1, new(0, 0), x => x * 2)];
+        var expected = PartyExperience.Split(new(50, false, 1), members, 1, new ScriptedRandomSource());
+        var monster = await this.SpawnAsync(50).ConfigureAwait(false);
+        var rewards = new KillRewards(this._world, false, new ScriptedRandomSource());
+        var sum = await rewards.GiveAsync(monster, new(this._player, new HitInfo(500, 0, default), [], default)).ConfigureAwait(false);
+        Assert.That(plugIn.Log, Is.EqualTo(expected.Select(x => $"gained {x}")));
+        Assert.That(sum, Is.EqualTo(expected.Sum()));
+        Assert.That(this._player.SelectedCharacter!.Experience, Is.Zero);
+        await member.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>A new level gives points and fills up everything. Everybody sees it.</summary>
     [Test]
     public async Task LevelUpAsync()
@@ -454,6 +514,8 @@ internal class PlayerKillTests
         InputOperator = InputOperator.Multiply,
         InputOperand = 1,
     };
+
+    private long[] GetExperience(params Player[] players) => [.. players.Select(x => x.SelectedCharacter!.Experience)];
 
     private static HitResult Hit(uint health) => new(new HitInfo(health, 0, DamageAttributes.Undefined));
 

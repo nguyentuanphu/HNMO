@@ -77,6 +77,24 @@ public static class PartyExperience
             return [];
         }
 
+        var perLevel = GetPerLevel(monster, members, damageShare, randomizer, bonus);
+        return members.Select(member => RandomExperienceRange.ToInteger(member.Adjust?.Invoke(member.GetShare(perLevel)) ?? member.GetShare(perLevel))).ToArray();
+    }
+
+    /// <summary>Calculates the experience for each level of the members, with at most one draw for the whole party.</summary>
+    /// <param name="monster">The killed monster.</param>
+    /// <param name="members">The members who take part, in the order of the party. There has to be one at least.</param>
+    /// <param name="damageShare">The part of the damage the party dealt; 1 when experience isn't shared by damage.</param>
+    /// <param name="randomizer">The random source.</param>
+    /// <param name="bonus">Replaces <see cref="DefaultBonus"/>.</param>
+    /// <returns>The experience in single precision, before the rates of the members.</returns>
+    internal static float GetPerLevel(
+        KilledMonster monster,
+        IReadOnlyList<PartyExperienceMember> members,
+        double damageShare,
+        IRandomizer randomizer,
+        Func<int, bool, double>? bonus)
+    {
         var levelSum = members.Sum(member => (int)member.TotalLevel);
         var isSetParty = IsSetParty(members.Select(member => member.ClassNumber).ToArray());
         var pool = BaseExperience.Of(monster.Level, levelSum / members.Count, monster.IsSummoned)
@@ -84,14 +102,6 @@ public static class PartyExperience
             * monster.MapMultiplier;
         var total = members[0].Range.Roll(pool, randomizer);
 
-        // The shares are calculated in single precision.
-        var perLevel = (float)total / levelSum * (float)Math.Clamp(damageShare, 0, 1);
-        return members.Select(member => GetShare(member, perLevel)).ToArray();
-    }
-
-    private static int GetShare(PartyExperienceMember member, float perLevel)
-    {
-        double share = perLevel * member.TotalLevel * member.GameRate * member.CharacterRate;
-        return RandomExperienceRange.ToInteger(member.Adjust?.Invoke(share) ?? share);
+        return (float)total / levelSum * (float)Math.Clamp(damageShare, 0, 1);
     }
 }

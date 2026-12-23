@@ -175,6 +175,19 @@ internal class KillDropsTests
         Assert.That(((DroppedItem)this.Drops().Single()).Owners, Is.EqualTo(new[] { isFirstOwner ? one : two }));
     }
 
+    /// <summary>Everybody in the party of the owner who is in the game may take the drops.</summary>
+    [Test]
+    public async Task PartyOwnsDropsAsync()
+    {
+        var one = await this.EnterAsync().ConfigureAwait(false);
+        var two = await this.EnterAsync(this._world.Character(102)).ConfigureAwait(false);
+        var three = await this.EnterAsync(this._world.Character(103)).ConfigureAwait(false);
+        this._world.PartyManager.CreateParty(two, one)!.Add(three);
+        await three.DisconnectAsync().ConfigureAwait(false);
+        await this.KillAsync(one, this.Group(this._axe), this.Group(SpecialItemType.Money)).ConfigureAwait(false);
+        Assert.That(this.Drops().Select(x => x.Owners), Is.EqualTo(new[] { new[] { two, one }, new[] { two, one } }));
+    }
+
     /// <summary>Without a player there are no drops, and a summoned monster never leaves any.</summary>
     /// <param name="isSummoned">Whether the monster was summoned.</param>
     [Test]

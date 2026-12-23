@@ -29,6 +29,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly ILogger _logger;
     private readonly PeriodicWork _tasks;
     private readonly PeriodicWork _recovery;
+    private readonly PeriodicWork _parties;
     private IMapInitializer? _mapInitializer;
     private ExperienceAward? _leveling;
     private DropCatalog? _dropCatalog;
@@ -59,9 +60,11 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.ItemPowerUpFactory = new ItemPowerUpFactory(configuration, new ResolvedItemStatProfile(configuration));
         this.OutlawRules = GameLogic.OutlawRules.For(realm);
         this.SelfDefense = new(this.Clock);
+        this.PartyManager = new PartyManager(configuration);
         this.FeaturePlugIns = new(plugInManager);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
+        this._parties = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
     }
 
     /// <inheritdoc />
@@ -148,6 +151,10 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <inheritdoc />
     public SelfDefenseRegister<Player> SelfDefense { get; }
+
+    /// <inheritdoc />
+    /// <remarks>Unconfirmed: the health of the members is looked at once per second.</remarks>
+    public IPartyManager PartyManager { get; }
 
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }
@@ -282,6 +289,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         {
             this._tasks.Stop();
             this._recovery.Stop();
+            this._parties.Stop();
         }
     }
 
@@ -294,6 +302,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             {
                 this._tasks.Start();
                 this._recovery.Start();
+                this._parties.Start();
             }
         }
     }
@@ -312,10 +321,11 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._isDisposed = true;
             this._tasks.Stop();
             this._recovery.Stop();
+            this._parties.Stop();
         }
 
 #pragma warning disable VSTHRD003 // Nobody who runs them waits for the end of the game.
-        await Task.WhenAll(this._tasks.End, this._recovery.End).ConfigureAwait(false);
+        await Task.WhenAll(this._tasks.End, this._recovery.End, this._parties.End).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
         await Task.WhenAll(this.Players.Select(this.DisconnectAsync)).ConfigureAwait(false);
         foreach (var map in this.Maps)

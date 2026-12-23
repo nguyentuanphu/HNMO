@@ -30,7 +30,7 @@ public sealed class KillDrops
     /// <param name="gainedExperience">The experience of all who gained some for the kill.</param>
     /// <returns>The task.</returns>
     /// <remarks>
-    /// The player who made the most damage may take the drops. Unconfirmed: the one who hit first, if two made the same; without
+    /// The player who made the most damage may take the drops, and everybody in its party. Unconfirmed: the latter; the one who hit first, if two made the same; without
     /// any player, and for a summoned monster, there are no drops; the groups are those of this player; the money comes first, and
     /// everything lies where the monster died. Missing: a setting lets the money go to the players at once instead of the ground.
     /// </remarks>
@@ -75,6 +75,8 @@ public sealed class KillDrops
             .Select(x => x.DropItemGroup)
             .OfType<HNMO.DataModel.Configuration.DropItemGroup>();
 
+    private static IReadOnlyCollection<Player> GetOwners(Player player) => player.Party is { } party ? [.. party.PartyList.OfType<Player>()] : [player];
+
     private DefaultDropGenerator GetGenerator(DropCatalog catalog)
     {
         // Two monsters can die at the same time. At worst, both make a generator.
@@ -90,7 +92,7 @@ public sealed class KillDrops
 
     private async ValueTask DropMoneyAsync(AttackableNpcBase monster, DeathInformation death, Player player, uint amount)
     {
-        var drop = new DroppedMoney(amount, death.Position, monster.CurrentMap, this._gameContext.Configuration.MoneyDropDuration, [player], this._gameContext.Clock);
+        var drop = new DroppedMoney(amount, death.Position, monster.CurrentMap, this._gameContext.Configuration.MoneyDropDuration, GetOwners(player), this._gameContext.Clock);
         await monster.CurrentMap.AddAsync(drop).ConfigureAwait(false);
         if (this._gameContext.PlugInManager.GetPlugInPoint<IMonsterMoneyDroppedPlugIn>() is { } plugIn)
         {
@@ -111,7 +113,7 @@ public sealed class KillDrops
             return;
         }
 
-        var drop = new DroppedItem(item, death.Position, monster.CurrentMap, this._gameContext.Configuration.ItemDropDuration, [player], this._gameContext.Clock);
+        var drop = new DroppedItem(item, death.Position, monster.CurrentMap, this._gameContext.Configuration.ItemDropDuration, GetOwners(player), this._gameContext.Clock);
         await monster.CurrentMap.AddAsync(drop).ConfigureAwait(false);
         if (this._gameContext.PlugInManager.GetPlugInPoint<IMonsterItemDroppedPlugIn>() is { } after)
         {
