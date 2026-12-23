@@ -326,11 +326,77 @@ public class GameMapTest
         Assert.That(player.Object.ObservingBuckets, Is.Empty);
     }
 
+    /// <summary>
+    /// The player leaves the map and comes back to it, e.g. by a respawn, while its step to another zone is under way:
+    /// it's there exactly once.
+    /// </summary>
+    [Test]
+    public async ValueTask LeavingAndReturningDuringAMoveLeavesOneEntryAsync()
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var player = this.GetPlayerWithBuckets();
+        player.Object.Position = new Point(100, 100);
+        await map.AddAsync(player.Object).ConfigureAwait(false);
+        var other = this.GetPlayer();
+        other.Object.Position = new Point(100, 100);
+        await map.AddAsync(other.Object).ConfigureAwait(false);
+        var returned = false;
+        other.Setup(o => o.LocateableRemovedAsync(player.Object)).Returns(async () =>
+        {
+            if (!returned)
+            {
+                returned = true;
+                await map.RespawnAsync(player.Object).ConfigureAwait(false);
+            }
+        });
+
+        await map.MoveAsync(player.Object, new Point(110, 110), new AsyncLock(), MoveType.Instant).ConfigureAwait(false);
+
+        Assert.That(returned, "returned during the move");
+        var seen = await this.SeenByNewcomerAsync(map, new Point(110, 110)).ConfigureAwait(false);
+        Assert.That(seen.Count(o => o == player.Object), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The player leaves the map between the two zones of a step. Who sees both zones took the first message for a step,
+    /// so it has to be told again when the player is gone.
+    /// </summary>
+    [Test]
+    public async ValueTask LeavingDuringAMoveIsToldToObserversOfTheNextZoneAsync()
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var player = this.GetPlayerWithBuckets();
+        player.Object.Position = new Point(100, 100);
+        await map.AddAsync(player.Object).ConfigureAwait(false);
+        var other = this.GetPlayer();
+        other.Object.Position = new Point(100, 100);
+        await map.AddAsync(other.Object).ConfigureAwait(false);
+        var left = false;
+        var toldWhenGone = 0;
+        other.Setup(o => o.LocateableRemovedAsync(player.Object)).Returns(async () =>
+        {
+            if (left)
+            {
+                toldWhenGone += ((IHasBucketInformation)player.Object).NewBucket is null && player.Object.Id != 0 ? 1 : 0;
+                return;
+            }
+
+            left = true;
+            await map.RemoveAsync(player.Object).ConfigureAwait(false);
+            Assert.That(toldWhenGone, Is.GreaterThan(0), "told before the removal is complete");
+        });
+
+        await map.MoveAsync(player.Object, new Point(110, 110), new AsyncLock(), MoveType.Instant).ConfigureAwait(false);
+
+        Assert.That(left, "left during the move");
+    }
+
     private Mock<ITestPlayer> GetPlayerWithBuckets()
     {
         var player = this.GetPlayer();
         player.As<IHasBucketInformation>().SetupProperty(p => p.NewBucket);
         player.As<IHasBucketInformation>().SetupProperty(p => p.OldBucket);
+        player.As<IHasBucketInformation>().SetupProperty(p => p.MapEntry);
         return player;
     }
 
