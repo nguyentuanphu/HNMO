@@ -7,6 +7,8 @@ export interface PictureRetryOptions {
   waits?: readonly number[];
   /** No further attempt once this many ms have passed since the first one started. */
   withinMs?: number;
+  /** Called after each failed attempt, before the wait for the next one. */
+  onFailure?: () => void;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -21,8 +23,67 @@ export async function retryQuickFailures<T>(load: () => Promise<T>, options: Pic
     try {
       return await load();
     } catch (error) {
+      options.onFailure?.();
       if (attempt >= waits.length || now() - start + waits[attempt] > withinMs) throw error;
       await sleep(waits[attempt]);
     }
   }
+}
+
+/** One time limit for everything that waits for pictures which are asked for again, e.g. a whole document. */
+export interface RetryLimit {
+  /**
+   * The picture, or null when it isn't there once the time is up (its load goes on for the next one who asks). The time
+   * starts with the first failure, so a picture that is only slow is waited for. `failed` resolves when a request fails.
+   */
+  wait<T>(picture: Promise<T | null>, failed: Promise<void> | undefined): Promise<T | null>;
+  /** True once a picture was given up. */
+  gaveUp(): boolean;
+}
+
+export function createRetryLimit(limitMs = 1500, options: Pick<PictureRetryOptions, 'now' | 'sleep'> = {}): RetryLimit {
+  const now = options.now ?? (() => performance.now());
+  const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const late = Symbol('late');
+  let deadline: number | undefined;
+  let gaveUp = false;
+  return {
+    async wait<T>(picture: Promise<T | null>, failed: Promise<void> | undefined): Promise<T | null> {
+      if (!failed) return picture;
+      const timeUp = failed.then(async () => {
+        deadline ??= now() + limitMs;
+        const left = deadline - now();
+        if (left > 0) await sleep(left);
+        return late;
+      });
+      const result = await Promise.race([picture, timeUp]);
+      if (result !== late) return result as T | null;
+      gaveUp = true;
+      return null;
+    },
+    gaveUp: () => gaveUp,
+  };
+}
+
+/** How long to leave a failed picture alone: a wait that doubles with each failure in a row. */
+export interface FailureWaits {
+  failed(url: string): void;
+  /** The server answered (with the picture, or that there is none): forget the failures. */
+  loaded(url: string): void;
+  hasFailed(url: string): boolean;
+  mustWait(url: string): boolean;
+}
+
+export function createFailureWaits(firstMs = 2000, longestMs = 60_000, now: () => number = () => performance.now()): FailureWaits {
+  const failures = new Map<string, { waitMs: number; until: number }>();
+  return {
+    failed(url) {
+      const last = failures.get(url);
+      const waitMs = last ? Math.min(last.waitMs * 2, longestMs) : firstMs;
+      failures.set(url, { waitMs, until: now() + waitMs });
+    },
+    loaded(url) { failures.delete(url); },
+    hasFailed: (url) => failures.has(url),
+    mustWait: (url) => now() < (failures.get(url)?.until ?? 0),
+  };
 }
