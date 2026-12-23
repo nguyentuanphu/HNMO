@@ -392,6 +392,142 @@ private:
 
 TEST_SUITE("Reconnect manager [reconnect]")
 {
+    TEST_CASE("a reconnect logs in again after a refusal that passes")
+    {
+        for (const BYTE refusal : {AlreadyConnected, ServerFull, ServerBusy})
+        {
+            CAPTURE(static_cast<int>(refusal));
+            LostClient client;
+            client.StartReconnect();
+            REQUIRE(client.SendsLogin());
+
+            client.server.AnswerLogin(refusal);
+            client.Settles([] { return false; });
+            client.Frame(LoginTimeoutMs + 1.0);
+            CHECK(client.manager.GetPhase() == Phase::Retrying);
+            client.Frame(RetryIntervalMs + 1.0);
+            CHECK(client.SendsLogin());
+        }
+    }
+
+    TEST_CASE("a reconnect logs in again when the server drops it before the login's answer")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+
+        client.ServerDrops();
+        client.Frame(RetryIntervalMs + 1.0);
+        CHECK(client.SendsLogin());
+    }
+
+    TEST_CASE("a reconnect logs in again when the server drops it on the character list")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        client.ReachesCharacterScene();
+
+        SUBCASE("before the list arrived") {}
+        SUBCASE("with the list there")
+        {
+            CurrentProtocolState = RECEIVE_CHARACTERS_LIST;
+        }
+        SUBCASE("which never arrives")
+        {
+            client.Frame(LoginTimeoutMs + 1.0);
+        }
+
+        client.server.CloseClient();
+        CHECK(client.Settles([] { return SceneFlag == LOG_IN_SCENE && LogIn == 0; }));
+        client.Frame(RetryIntervalMs + 1.0);
+        CHECK(client.SendsLogin());
+    }
+
+    TEST_CASE("the character list is torn down between frames, not by the update in the middle of one")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        client.ReachesCharacterScene();
+
+        client.manager.RequestCancel();
+        client.manager.Update();
+        CHECK(SceneFlag == CHARACTER_SCENE);
+        client.manager.Begin();
+        CHECK(SceneFlag == LOG_IN_SCENE);
+        CHECK(LogIn == 0);
+        CHECK_FALSE(client.manager.IsActive());
+    }
+
+    TEST_CASE("a reconnect whose logins are never answered ends on the login screen")
+    {
+        LostClient client;
+        client.StartReconnect();
+        while (client.logins <= MaxReconnectLogins && client.SendsLogin())
+        {
+            client.Frame(LoginTimeoutMs + 1.0);
+            client.Frame(RetryIntervalMs + 1.0);
+        }
+        CHECK(client.logins == MaxReconnectLogins);
+        CHECK_FALSE(client.manager.IsActive());
+    }
+
+    TEST_CASE("a reconnect that may not dial its server any more ends on the login screen")
+    {
+        LostClient client;
+        constexpr int FramesOfAMinute = 60;
+        const auto forbidDialling = [] {
+            GameLogic::SeasonNine::RealmSessionCache::Instance().BeginRefresh(
+                GameLogic::SeasonNine::RealmKey::SeasonSix);
+        };
+
+        SUBCASE("while the world is still there")
+        {
+            forbidDialling();
+            client.StartReconnect();
+        }
+        SUBCASE("between two logins")
+        {
+            client.StartReconnect();
+            REQUIRE(client.SendsLogin());
+            client.ServerDrops();
+            forbidDialling();
+        }
+
+        for (int second = 0; second < FramesOfAMinute; ++second)
+        {
+            client.Frame(1000.0);
+        }
+        CHECK_FALSE(client.manager.IsActive());
+        CHECK(SceneFlag == LOG_IN_SCENE);
+    }
+
+    TEST_CASE("the player stays on the character list when the reconnect can't enter with the character")
+    {
+        LostClient client;
+        client.StartReconnect();
+        REQUIRE(client.SendsLogin());
+        client.ReachesCharacterScene();
+
+        SUBCASE("it is gone") {}
+        SUBCASE("it is blocked")
+        {
+            wcscpy_s(CharactersClient[0].ID, L"Hero");
+            CharactersClient[0].CtlCode = CTLCODE_01BLOCKCHAR;
+        }
+
+        CurrentProtocolState = RECEIVE_CHARACTERS_LIST;
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            client.Frame();
+        }
+        CHECK_FALSE(client.manager.IsActive());
+        CHECK(SceneFlag == CHARACTER_SCENE);
+        REQUIRE(SocketClient != nullptr);
+        CHECK(SocketClient->State() != Network::ConnectionState::Closed);
+    }
+
     TEST_CASE("the teardown needs no connection object")
     {
         // A map server that could not be reached leaves none (FinishFailedConnect).

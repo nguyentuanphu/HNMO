@@ -169,7 +169,7 @@ void ReconnectManager::RequestBegin()
     // that connection opens do we tear down and re-login over it. This just sets state, so it's safe
     // to call from the render path.
     m_active = true;
-    m_loginRefusals = 0;
+    m_loginsSent = 0;
     m_notice.reset();
     m_budget.Reset();
     EnterPhase(Phase::Probing);
@@ -207,18 +207,14 @@ bool ReconnectManager::HandleLoginRefusal(uint8_t result)
         return false;
     }
 
-    ++m_loginRefusals;
-    if (TriesAgainAfterRefusal(result, m_loginRefusals))
+    if (TriesAgainAfterRefusal(result, m_loginsSent))
     {
         return true; // UpdateLoggingIn tries again after its timeout
     }
 
     // The connection stays for a login by hand, as after any refused login on this screen.
-    mu::log::Get("network")->info("NET: reconnect ended: login refused ({}) after {} tries", result, m_loginRefusals);
-    m_active = false;
-    m_phase = Phase::Idle;
-    m_standby.reset();
-    m_rediscovery.reset();
+    mu::log::Get("network")->info("NET: reconnect ended: login refused ({}) after {} tries", result, m_loginsSent);
+    End();
     return false;
 }
 
@@ -278,21 +274,7 @@ void ReconnectManager::Update()
         m_cancelRequested = false;
         if (m_active)
         {
-            if ((m_phase == Phase::Probing || m_phase == Phase::Rediscovering) && SceneFlag == MAIN_SCENE)
-            {
-                // The game world is still loaded; its teardown must run between
-                // frames (not mid-render), after which we land on the login
-                // screen. m_beginPending defers it: the main loop calls Begin()
-                // each frame and it fires once the flag is set.
-                m_rediscovery.reset();
-                m_phase = Phase::Probing; // Begin() runs the teardown, then Abort()
-                m_abortAfterTeardown = true;
-                m_beginPending = true;
-            }
-            else
-            {
-                Abort();
-            }
+            LeaveForLoginScreen();
         }
         return;
     }
@@ -302,12 +284,13 @@ void ReconnectManager::Update()
         m_abortStale = false;
         if (m_active)
         {
-            Abort();
+            LeaveForLoginScreen();
         }
         return;
     }
 
-    if (!m_active)
+    // With m_beginPending the teardown comes next, between frames (Begin).
+    if (!m_active || m_beginPending)
     {
         return;
     }
@@ -327,12 +310,6 @@ void ReconnectManager::Update()
 
 void ReconnectManager::UpdateProbing()
 {
-    // The server is back; waiting for Begin() to run between frames.
-    if (m_beginPending)
-    {
-        return;
-    }
-
     if (!m_standby)
     {
         if (ElapsedMs() >= PROBE_INTERVAL_MS)
@@ -371,8 +348,7 @@ void ReconnectManager::StartStandby()
     }
     if (!CanDialCachedSession())
     {
-        m_standby.reset();
-        m_phaseStartTime = WorldTime;
+        OnFailedDial(Phase::Probing);
         return;
     }
     // The cached address works both as an IP literal and as a host name.
@@ -382,6 +358,10 @@ void ReconnectManager::StartStandby()
     wcscpy_s(m_standbyIp, _countof(m_standbyIp), m_serverIp);
     m_standby = OpenConnectionForLater(m_serverIp, m_serverPort, m_standbyKind);
     m_phaseStartTime = WorldTime;
+    if (!m_standby)
+    {
+        OnFailedDial(Phase::Probing);
+    }
 }
 
 void ReconnectManager::PollStandby()
@@ -429,7 +409,6 @@ void ReconnectManager::UpdateConnecting()
     // to 0 by the teardown, so it takes the login branch).
     if (CurrentProtocolState == RECEIVE_JOIN_SERVER_SUCCESS)
     {
-        m_budget.OnServerAnswered();
         // The greeting arrived over a connection dialled for a Realm session: if that session is no longer the
         // current one, the credentials stay home and the connection is dialled again (or not, see UpdateRetrying).
         if (IsCachedSessionStale())
@@ -439,28 +418,17 @@ void ReconnectManager::UpdateConnecting()
         }
         if (!CanDialCachedSession())
         {
-            EnterPhase(Phase::Retrying);
+            DeleteSocket();
+            OnFailedDial(Phase::Retrying);
             return;
         }
 
         // One login per attempt, only over the connection that was greeted and is still open.
-        if (SocketClient == nullptr ||
-            !CanSendReconnectLogin(SocketClient->State(), SocketClient->GetHandle(), m_loginSent))
+        if (CanSendReconnectLogin(SocketClient->State(), SocketClient->GetHandle(), m_loginSent))
         {
+            SendCachedLogin();
             return;
         }
-        m_loginSent = true;
-
-        g_LoginWin.Show(false);
-
-        LogIn = 1;
-        wcscpy_s(LogInID, _countof(LogInID), m_username);
-        SyncSkillCooldownAccount(LogInID);
-        CurrentProtocolState = REQUEST_LOG_IN;
-        SocketClient->ToGameServer()->SendLogin(m_username, m_password, Version, Serial);
-
-        EnterPhase(Phase::LoggingIn);
-        return;
     }
 
     if (ElapsedMs() > CONNECT_TIMEOUT_MS)
@@ -469,11 +437,52 @@ void ReconnectManager::UpdateConnecting()
     }
 }
 
+void ReconnectManager::SendCachedLogin()
+{
+    m_budget.OnServerAnswered();
+    m_loginSent = true;
+    ++m_loginsSent;
+
+    g_LoginWin.Show(false);
+
+    LogIn = 1;
+    wcscpy_s(LogInID, _countof(LogInID), m_username);
+    SyncSkillCooldownAccount(LogInID);
+    CurrentProtocolState = REQUEST_LOG_IN;
+    SocketClient->ToGameServer()->SendLogin(m_username, m_password, Version, Serial);
+
+    EnterPhase(Phase::LoggingIn);
+}
+
+void ReconnectManager::OnFailedLogin()
+{
+    if (m_loginsSent >= MaxReconnectLogins)
+    {
+        GiveUp();
+        return;
+    }
+
+    if (SceneFlag != LOG_IN_SCENE)
+    {
+        // The login got as far as another scene. Begin() tears that down between frames, and the login scene it
+        // creates dials again. The connection stays until then: the teardown closes it.
+        m_beginPending = true;
+        return;
+    }
+
+    // Without its connection a late answer can't reach the next attempt, and with LogIn back at 0 that attempt's
+    // greeting is one for a login again.
+    DeleteSocket();
+    LogIn = 0;
+    CurrentProtocolState = REQUEST_JOIN_SERVER;
+    EnterPhase(Phase::Retrying);
+}
+
 void ReconnectManager::UpdateLoggingIn()
 {
     if (!IsSocketAlive())
     {
-        EnterPhase(Phase::Retrying);
+        OnFailedLogin();
         return;
     }
 
@@ -490,12 +499,9 @@ void ReconnectManager::UpdateLoggingIn()
     // "logged in" right after the crash and rejects the re-login. Retry - it
     // clears within a few seconds. (The player can Cancel if credentials are
     // genuinely wrong.)
-    // On login timeout, tear down the socket before retrying so a delayed login reply cannot race
-    // with UpdateRetrying's fresh dial and wipe a live CHARACTER_SCENE session.
     if (ElapsedMs() > LOGIN_TIMEOUT_MS)
     {
-        DeleteSocket();
-        EnterPhase(Phase::Retrying);
+        OnFailedLogin();
     }
 }
 
@@ -503,7 +509,7 @@ void ReconnectManager::UpdateSelectingChar()
 {
     if (!IsSocketAlive())
     {
-        EnterPhase(Phase::Retrying);
+        OnFailedLogin();
         return;
     }
 
@@ -513,9 +519,9 @@ void ReconnectManager::UpdateSelectingChar()
         return;
     }
 
-    // The character is gone (deleted on another client?) - fall back to manual
-    // selection rather than looping forever.
-    Abort();
+    // The character is gone (deleted on another client?) or blocked (StartGame
+    // said so) - the player picks from the list, over this connection.
+    End();
 }
 
 void ReconnectManager::UpdateJoining()
@@ -541,23 +547,36 @@ void ReconnectManager::UpdateJoining()
     // Loading can be slow, so only retry if the socket actually died.
     if (!IsSocketAlive())
     {
-        EnterPhase(Phase::Retrying);
+        OnFailedLogin();
     }
 }
 
 void ReconnectManager::UpdateRetrying()
 {
+    if (IsCachedSessionStale())
+    {
+        // A realm switch already updated RealmSessionCache without calling Abort(); end reconnect
+        // without killing whatever SocketClient the new realm opened.
+        End();
+        return;
+    }
+
+    if (SceneFlag == MAIN_SCENE)
+    {
+        EnterPhase(Phase::Joining);
+        return;
+    }
+    if (SceneFlag == CHARACTER_SCENE && CurrentProtocolState == RECEIVE_CHARACTERS_LIST)
+    {
+        EnterPhase(Phase::SelectingChar);
+        return;
+    }
     if (SceneFlag != LOG_IN_SCENE || LogIn != 0)
     {
-        // A delayed login completed on its own or a new realm/session already replaced login state;
-        // do not tear down a live SocketClient behind it.
-        if (SceneFlag == MAIN_SCENE)
+        // A login that isn't this reconnect's is under way: leave its connection alone while it can still go through.
+        if (!IsSocketAlive() || ElapsedMs() > LOGIN_TIMEOUT_MS)
         {
-            EnterPhase(Phase::Joining);
-        }
-        else if (SceneFlag == CHARACTER_SCENE && CurrentProtocolState == RECEIVE_CHARACTERS_LIST)
-        {
-            EnterPhase(Phase::SelectingChar);
+            OnFailedLogin();
         }
         return;
     }
@@ -567,23 +586,9 @@ void ReconnectManager::UpdateRetrying()
         return;
     }
 
-    if (IsCachedSessionStale())
-    {
-        // A realm switch already updated RealmSessionCache without calling Abort(); end reconnect
-        // without killing whatever SocketClient the new realm opened.
-        m_active = false;
-        m_beginPending = false;
-        m_cancelRequested = false;
-        m_abortAfterTeardown = false;
-        m_phase = Phase::Idle;
-        m_standby.reset();
-        m_rediscovery.reset();
-        return;
-    }
-
     if (!CanDialCachedSession())
     {
-        EnterPhase(Phase::Retrying);
+        OnFailedDial(Phase::Retrying);
         return;
     }
 
@@ -657,6 +662,11 @@ void ReconnectManager::StartRediscovery(Phase returnPhase)
     // By the connect server's original host (config.ini or the launcher's /u), so the OS resolves a name again.
     // A connect server connection is not encrypted, and it never carries a login.
     m_rediscovery = OpenConnectionForLater(szServerIpAddress, g_ServerPort, ConnectionKind::ConnectServer);
+    if (!m_rediscovery)
+    {
+        ResumeDialling(returnPhase);
+        return;
+    }
     m_rediscovery->StartReceiving();
     mu::log::Get("network")->info(
         "NET: reconnect rediscovery {}/{}: {} did not answer {} times; asking the connect server {} for server {}",
@@ -792,20 +802,11 @@ void ReconnectManager::GiveUp()
 {
     Core::Platform::ClearOneTimeLoginTicket();
     mu::log::Get("network")->info(
-        "NET: reconnect gave up: {} did not answer after {} rediscoveries; back to the login screen",
-        Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort), m_budget.Rediscoveries());
-    m_rediscovery.reset();
-    m_standby.reset();
+        "NET: reconnect gave up on {} after {} logins and {} rediscoveries; back to the login screen",
+        Network::DescribeEndpointForLog(mu_wchar_to_utf8(m_serverIp), m_serverPort), m_loginsSent,
+        m_budget.Rediscoveries());
     m_notice = LossNotice::Disconnected;
-    if (SceneFlag == MAIN_SCENE)
-    {
-        // Still in the world: the teardown runs between frames (Begin), then Abort, as for Cancel.
-        m_phase = Phase::Probing;
-        m_abortAfterTeardown = true;
-        m_beginPending = true;
-        return;
-    }
-    Abort();
+    LeaveForLoginScreen();
 }
 
 bool ReconnectManager::TrySelectCachedCharacter()
@@ -821,16 +822,15 @@ bool ReconnectManager::TrySelectCachedCharacter()
         {
             SelectedHero = i;
             StartGame();   // -> LOADING_SCENE -> MAIN_SCENE (sends SelectCharacter)
-            return true;
+            return SceneFlag != CHARACTER_SCENE; // a blocked character stays on the list
         }
     }
 
     return false;
 }
 
-void ReconnectManager::Abort()
+void ReconnectManager::End()
 {
-    Core::Platform::ClearOneTimeLoginTicket();
     m_active = false;
     m_beginPending = false;
     m_cancelRequested = false;
@@ -838,6 +838,29 @@ void ReconnectManager::Abort()
     m_phase = Phase::Idle;
     m_standby.reset();
     m_rediscovery.reset();
+}
+
+void ReconnectManager::LeaveForLoginScreen()
+{
+    if (SceneFlag == LOG_IN_SCENE)
+    {
+        Abort();
+        return;
+    }
+
+    // The world or the character list is still there; its teardown must run
+    // between frames (not mid-render): Begin() runs it, then Abort().
+    m_standby.reset();
+    m_rediscovery.reset();
+    m_phase = Phase::Probing;
+    m_abortAfterTeardown = true;
+    m_beginPending = true;
+}
+
+void ReconnectManager::Abort()
+{
+    Core::Platform::ClearOneTimeLoginTicket();
+    End();
 
     if (m_notice.has_value())
     {

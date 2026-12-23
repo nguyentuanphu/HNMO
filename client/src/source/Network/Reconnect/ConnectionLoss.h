@@ -56,9 +56,9 @@ inline LossNotice NoticeAfterLoss(LostIn where, bool kicked)
     return where == LostIn::World ? LossNotice::SignInAgain : LossNotice::Disconnected;
 }
 
-// How many logins a reconnect sends into refusals that pass by themselves. A try takes about 15 seconds, so they
-// last longer than the server keeps a lost session (two minutes by default).
-constexpr int MaxPassingRefusals = 12;
+// How many logins one reconnect sends, whether they are refused or never answered. A try takes about 15 seconds, so
+// they last longer than the server keeps a lost session (two minutes by default).
+constexpr int MaxReconnectLogins = 12;
 
 // A login answer that may be another one a moment later: the old session is still on the server, the server is full
 // or busy. The others (wrong password, blocked, a new version needed ...) stay as they are.
@@ -70,8 +70,8 @@ inline bool IsPassingLoginRefusal(std::uint8_t result)
     return result == AlreadyConnected || result == ServerFull || result == ServerBusy;
 }
 
-// Whether the reconnect logs in again after its `refusals`-th refused login; otherwise it ends and the player reads why.
-inline bool TriesAgainAfterRefusal(std::uint8_t result, int refusals)
+// Whether the reconnect logs in again after its `logins`-th login was refused; otherwise the player reads why.
+inline bool TriesAgainAfterRefusal(std::uint8_t result, int logins)
 {
-    return IsPassingLoginRefusal(result) && refusals < MaxPassingRefusals;
+    return IsPassingLoginRefusal(result) && logins < MaxReconnectLogins;
 }

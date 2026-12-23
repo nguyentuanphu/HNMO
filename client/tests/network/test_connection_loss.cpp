@@ -31,8 +31,8 @@ TEST_CASE("A reconnect logs in again only into refusals that pass, and not for e
     for (const int passing : {0x03, 0x04, 0x07})
     {
         CHECK(TriesAgainAfterRefusal(static_cast<std::uint8_t>(passing), 1));
-        CHECK(TriesAgainAfterRefusal(static_cast<std::uint8_t>(passing), MaxPassingRefusals - 1));
-        CHECK_FALSE(TriesAgainAfterRefusal(static_cast<std::uint8_t>(passing), MaxPassingRefusals));
+        CHECK(TriesAgainAfterRefusal(static_cast<std::uint8_t>(passing), MaxReconnectLogins - 1));
+        CHECK_FALSE(TriesAgainAfterRefusal(static_cast<std::uint8_t>(passing), MaxReconnectLogins));
     }
     for (const int final : {0x00, 0x02, 0x05, 0x06, 0x08, 0x09, 0x0a, 0x11, 0x40, 0xc0})
     {

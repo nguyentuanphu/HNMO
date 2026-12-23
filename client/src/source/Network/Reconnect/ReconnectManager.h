@@ -114,10 +114,14 @@ private:
     ~ReconnectManager();
 
     void EnterPhase(Phase phase);
+    void End();                       // no reconnect any more; the client stays where it is, with its connection
     void Abort();                     // give up -> back to the login screen
+    void LeaveForLoginScreen();       // Abort, after the teardown between frames when a character scene or the world is up
     double ElapsedMs() const;         // time spent in the current phase
     bool IsSocketAlive() const;
+    void SendCachedLogin();
     bool TrySelectCachedCharacter();
+    void OnFailedLogin();             // the attempt got no further than its login: drop its connection, try again
 
     void UpdateProbing();
     void UpdateConnecting();
@@ -146,7 +150,7 @@ private:
     bool m_abortAfterTeardown = false; // cancel during Probing: tear down, then abort
     bool m_hasSession = false;
     bool m_kicked = false;             // the host ended the session; until the login screen said so
-    int m_loginRefusals = 0;           // refused logins of this reconnect
+    int m_loginsSent = 0;              // logins of this reconnect (MaxReconnectLogins)
     std::optional<LossNotice> m_notice; // for the login screen, once this reconnect ended there
     bool m_muHelperWasActive = false; // MU Helper state to restore after reconnect
     Phase m_phase = Phase::Idle;
