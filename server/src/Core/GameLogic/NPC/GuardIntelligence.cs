@@ -22,7 +22,7 @@ public sealed class GuardIntelligence(Monster monster) : BasicMonsterIntelligenc
     {
         return target.Kind switch
         {
-            CombatantKind.Player => target is IOutlaw { IsOutlaw: true },
+            CombatantKind.Player => this.Monster.SummonedBy != target && target is IOutlaw { IsOutlaw: true },
             CombatantKind.Monster => target is not NonPlayerCharacter { Definition.ObjectKind: NpcObjectKind.Guard },
             _ => false,
         };

@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 /// A monster, which walks and attacks. Guards and summoned monsters are monsters, too.
 /// </summary>
 /// <remarks>
-/// It begins to act one move delay after it appeared.
+/// It begins to act one move delay after it appeared. Don't let it appear twice at the same time.
 /// Unconfirmed: a frozen monster doesn't walk, but attacks; stunned or asleep it does nothing.
 /// Not here yet: its health doesn't regenerate, and a summoned one doesn't follow its owner.
 /// </remarks>
@@ -192,11 +192,13 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
 
     private async ValueTask<TimeSpan?> ActAsync()
     {
-        if (!this.IsOnMap)
+        if (this.IsAlive && this.IsOnMap)
         {
-            return null;
+            return await this._intelligence.ActAsync().ConfigureAwait(false);
         }
 
-        return this.IsAlive ? await this._intelligence.ActAsync().ConfigureAwait(false) : this.Definition.MoveDelay;
+        // Otherwise it would keep a player in memory who has left the game.
+        this._intelligence.Forget();
+        return this.IsOnMap ? this.Definition.MoveDelay : null;
     }
 }

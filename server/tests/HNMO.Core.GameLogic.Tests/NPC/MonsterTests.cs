@@ -483,6 +483,66 @@ internal class MonsterTests
         Assert.That((owner.Hits.Count, other.Hits.Count), Is.EqualTo((0, 1)));
     }
 
+    /// <summary>A summoned guard leaves its owner alone, even an outlaw.</summary>
+    [Test]
+    public async Task SummonedGuardAsync()
+    {
+        var map = this.CreateMap();
+        var owner = await AddAsync(map, new TestTarget(11, 10) { IsOutlaw = true }).ConfigureAwait(false);
+        var guard = new Monster(CreateArea(), CreateDefinition(), map, RealmKind.SeasonSix, x => new GuardIntelligence(x), this._clock, new RecordingRandomSource(1)) { SummonedBy = owner };
+        this._disposables.Add(guard);
+        await guard.SpawnAsync().ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That(owner.Hits, Is.Empty);
+    }
+
+    /// <summary>A monster which is dead or not on the map anymore doesn't keep its target.</summary>
+    /// <param name="isDead">Whether it's dead.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ForgetsItsTargetAsync(bool isDead)
+    {
+        var map = this.CreateMap();
+        var player = await AddAsync(map, new TestTarget(11, 10)).ConfigureAwait(false);
+        var intelligence = default(BasicMonsterIntelligence);
+        var monster = this.Create(map, x => intelligence = new(x));
+        await monster.SpawnAsync().ConfigureAwait(false);
+        await monster.TakeHitAsync(new(new HitInfo(isDead ? 1000u : 1u, 0, DamageAttributes.Undefined)), player).ConfigureAwait(false);
+        Assert.That(intelligence!.Target, Is.EqualTo(player));
+        if (!isDead)
+        {
+            await map.RemoveAsync(monster).ConfigureAwait(false);
+        }
+
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That(intelligence.Target, Is.Null);
+    }
+
+    /// <summary>Even the most absurd interval doesn't end the acting.</summary>
+    [Test]
+    public async Task AbsurdIntervalAsync()
+    {
+        var acts = 0;
+        var monster = this.Create(this.CreateMap(), _ => new SlowIntelligence(() => { acts++; this._clock.Advance(1); }, TimeSpan.MinValue));
+        await monster.SpawnAsync().ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        await this.PassAsync(100).ConfigureAwait(false);
+        Assert.That(acts, Is.EqualTo(2));
+    }
+
+    /// <summary>Whoever can't come back after -1 ms, which means forever for a clock, leaves the map after its death.</summary>
+    [Test]
+    public async Task EndlessReturnTimeAsync()
+    {
+        var map = this.CreateMap();
+        var monster = await this.SpawnAsync(map, x => x.RespawnDelay = TimeSpan.FromMilliseconds(-1)).ConfigureAwait(false);
+        await monster.TakeHitAsync(new(new HitInfo(1000, 0, DamageAttributes.Undefined)), TestCombatant.Player()).ConfigureAwait(false);
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(map.GetAttackablesInRange(new Point(10, 10), 1), Is.Empty);
+        Assert.That(this._logger.Errors, Has.One.InstanceOf<ArgumentOutOfRangeException>());
+        this._logger.Errors.Clear();
+    }
+
     /// <summary>It fights back against a summoned monster itself, but against the owner of a pet.</summary>
     /// <param name="kind">What hits the monster.</param>
     /// <param name="isOwner">Whether the owner becomes the target.</param>
