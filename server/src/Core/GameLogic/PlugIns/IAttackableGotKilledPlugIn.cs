@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 
 /// <summary>Is called when somebody was killed.</summary>
-[Guid("E1B7C0D4-23F9-4B86-A1C5-7D9E60F2B834")]
+[Guid("89CC1180-8FB4-4194-B895-D1F8D88124F9")]
 [PlugInPoint("Attackable got killed", "Is called when a player was killed.")]
 public interface IAttackableGotKilledPlugIn
 {

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 
 /// <summary>Is called when somebody was hit.</summary>
-[Guid("5A6E3C52-8D0B-4E57-9B5D-0C3E4F1A7D21")]
+[Guid("4FD59298-0424-4F93-83E5-290C8E7EB5E5")]
 [PlugInPoint("Attackable got hit", "Is called when a player was hit.")]
 public interface IAttackableGotHitPlugIn
 {
