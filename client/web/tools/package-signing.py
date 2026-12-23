@@ -5,6 +5,7 @@
                               [--remote-signer] [--tag <version>]
     package-signing.py verify --folder <HNMO folder> --target <runtime> [--public-key <pem> ...] [--revoked-key-id <id> ...]
     package-signing.py integrity-files --folder <HNMO folder> --target <runtime>
+    package-signing.py hub-check --folder <HNMO folder> --target <runtime>
     package-signing.py key-id <public key pem>
 
 The private key comes from HNMO_SIGNING_KEY (PEM text) or HNMO_SIGNING_KEY_FILE (a path), never from an argument. A key
@@ -36,6 +37,9 @@ as POST <hub>/api/release-sign {tag, kind ("integrity" or "manifest"), payload (
 returned signature is checked here against the embedded integrity-pub.pem before it is written: another key id, or a
 signature that does not verify, fails the build. A network error is tried again twice (each try signed again with a
 new second); any HTTP error status fails at once and prints the hub's short "error" field.
+
+hub-check tells before any signing whether the hub would sign this folder's two file lists (package-hnmo.sh runs it in every
+build of a released package, pull requests too): HUB_LAYOUTS must stay the same as the hub's own rule.
 
 verify without --public-key trusts what the launcher embeds: hnmo/integrity-pub.pem and hnmo/update-keys/*.pem, less
 the key ids listed in hnmo/update-keys/revoked.txt (a revoked id is refused even when its key is named).
@@ -183,6 +187,43 @@ def required_files(target: str) -> list[str]:
     if target.startswith(('linux-', 'osx-')):
         return ['server/HNMO.Startup', 'web/HNMO']
     raise ValueError(f'unknown package target {target!r}')
+
+
+# What the hub asks of both file lists before it signs them (the hub's release-sign.mts: REQUIRED_FILES and
+# SINGLE_FILE_LAYOUTS). Change both together: the hub refuses a release package of any other layout.
+_HUB_FRAMEWORK_LAYOUT = ('version.json', 'server/HNMO.Startup.dll', 'server/HNMO.GameLogic.dll', 'server/HNMO.Integrity.dll',
+                         'server/HNMO.GameServer.dll', 'server/HNMO.Persistence.dll', 'web/HNMO.dll')
+_HUB_LINUX_LAYOUT = ('version.json', 'server/HNMO.Startup', 'web/HNMO', 'server/libHNMO.Security.Native.so')
+HUB_LAYOUTS = {
+    'portable': _HUB_FRAMEWORK_LAYOUT,
+    'macos': _HUB_FRAMEWORK_LAYOUT,
+    'win-x64': ('version.json', 'server/HNMO.Startup.exe', 'web/HNMO.exe', 'server/HNMO.Security.Native.dll'),
+    'linux-x64': _HUB_LINUX_LAYOUT,
+    'linux-arm64': _HUB_LINUX_LAYOUT,
+}
+
+
+def hub_check(folder: str, target: str) -> tuple[int, int]:
+    """Raises VerifyError when the hub would refuse to sign the folder's integrity list or its update manifest.
+
+    The update manifest is the unsigned manifest.json of the build (write-update-manifest.py)."""
+    layout = HUB_LAYOUTS.get(target)
+    if layout is None:
+        raise ValueError(f'the hub signs no package of target {target!r}')
+    integrity = integrity_files(folder, target)
+    manifest = read(folder, MANIFEST)
+    if len(manifest) > REMOTE_MAX_PAYLOAD * 9 // 10:
+        raise VerifyError(f'{MANIFEST} has {len(manifest)} bytes, the hub signs at most {REMOTE_MAX_PAYLOAD}')
+    listed = [entry['path'] for entry in json.loads(manifest)['files']]
+    for name, paths in (('integrity list', integrity), ('update manifest', listed)):
+        missing = [p for p in layout if p not in paths]
+        if missing:
+            raise VerifyError(f'the hub would not sign the {name} for {target}, missing: {", ".join(missing)}')
+        check_unique(paths)
+        for p in paths:
+            if len(p) > 400 or re.search(r'[\\:\x00-\x1f\x7f]', p) or any(part in ('', '.', '..') for part in p.split('/')):
+                raise VerifyError(f'the hub would not sign the {name} for {target}, path: {p!r}')
+    return len(integrity), len(listed)
 
 
 def _culture_resource_files(folder: str, base_rel: str, skip_dirs: tuple[str, ...], predicate) -> list[str]:
@@ -1046,6 +1087,9 @@ def main(argv: list[str]) -> int:
     i = sub.add_parser('integrity-files')
     i.add_argument('--folder', required=True)
     i.add_argument('--target', required=True)
+    h = sub.add_parser('hub-check')
+    h.add_argument('--folder', required=True)
+    h.add_argument('--target', required=True)
     k = sub.add_parser('key-id')
     k.add_argument('pem')
     sc = sub.add_parser('sign-client')
@@ -1168,6 +1212,9 @@ def main(argv: list[str]) -> int:
             print(f"Verified client integrity ({result['fileCount']} file(s), key {result['keyId']}, version {result['version']})")
         elif args.command == 'integrity-files':
             print('\n'.join(integrity_files(args.folder, args.target)))
+        elif args.command == 'hub-check':
+            counts = hub_check(args.folder, args.target)
+            print(f'The hub signs this layout ({args.target}: {counts[0]} files in the integrity list, {counts[1]} in the update manifest)')
         else:
             with open(args.pem, 'rb') as f:
                 print(key_id(f.read()))

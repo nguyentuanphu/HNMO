@@ -678,6 +678,57 @@ class NativeLibraryManifestTests(unittest.TestCase):
                     self.assertIn(rel, files, f'{target} integrity manifest must include {rel}')
 
 
+class HubLayoutTests(unittest.TestCase):
+    """hub-check: a package whose file lists the hub would refuse to sign fails while it is built, not in the release."""
+
+    PORTABLE = ['server/HNMO.Startup.dll', 'server/HNMO.GameLogic.dll', 'server/HNMO.Integrity.dll', 'server/HNMO.GameServer.dll',
+                'server/HNMO.Persistence.dll', 'web/HNMO.dll']
+    LAYOUTS = {
+        'portable': PORTABLE,
+        'macos': PORTABLE,
+        'win-x64': ['server/HNMO.Startup.exe', 'server/HNMO.Security.Native.dll', 'web/HNMO.exe'],
+        'linux-x64': ['server/HNMO.Startup', 'server/libHNMO.Security.Native.so', 'web/HNMO'],
+        'linux-arm64': ['server/HNMO.Startup', 'server/libHNMO.Security.Native.so', 'web/HNMO'],
+    }
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def check(self, target: str, files: list[str]) -> tuple[int, str]:
+        folder = Path(self.tmp.name) / 'HNMO'
+        shutil.rmtree(folder, ignore_errors=True)
+        for rel in [*files, 'version.json', 'web/wwwroot/js/main.min.js']:
+            path = folder / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(rel)
+        writer.write_outputs(str(folder), '1.0.9', STAMP, None)
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = ps.main(['hub-check', '--folder', str(folder), '--target', target])
+        return code, err.getvalue()
+
+    def test_every_released_package_is_accepted(self):
+        for target, files in self.LAYOUTS.items():
+            with self.subTest(target):
+                self.assertEqual((0, ''), self.check(target, files))
+
+    def test_a_missing_file_of_the_layout_is_refused_by_name(self):
+        for target, files in self.LAYOUTS.items():
+            for left in files:
+                with self.subTest(target=target, left=left):
+                    code, err = self.check(target, [f for f in files if f != left])
+                    self.assertEqual(4, code)
+                    self.assertIn(left, err)
+
+    def test_a_path_the_hub_refuses_fails(self):
+        code, err = self.check('linux-x64', [*self.LAYOUTS['linux-x64'], 'web/wwwroot/a:b.js'])
+        self.assertEqual(4, code)
+        self.assertIn('a:b.js', err)
+        code, _ = self.check('linux-x64', [*self.LAYOUTS['linux-x64'], 'web/wwwroot/A.js', 'web/wwwroot/a.js'])
+        self.assertEqual(4, code)
+
+
 @unittest.skipUnless(HAS_OPENSSL, 'openssl is needed')
 class CreditAllowlistTests(unittest.TestCase):
     PUBLIC_CREDIT_HTML = (

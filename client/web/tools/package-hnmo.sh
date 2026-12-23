@@ -827,6 +827,16 @@ python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT"
 # (owner, 2026-11-21). Written after everything else is in place.
 python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META"
 
+# The hub signs only the package layouts it knows: a changed one must fail here, on the pull request, not in the release.
+# A single-system package of a development build may lack the native library; released ones are built with it.
+case "$RUNTIME" in
+  portable|macos) python3 "$WEB/tools/package-signing.py" hub-check --folder "$OUT" --target "$RUNTIME" ;;
+  win-x64|linux-x64|linux-arm64)
+    if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ]; then
+      python3 "$WEB/tools/package-signing.py" hub-check --folder "$OUT" --target "$RUNTIME"
+    fi ;;
+esac
+
 # Signing (tools/package-signing.py, Ed25519): the installed integrity manifest (server/HNMO.integrity.json + .sig, the
 # server re-hashes it while it runs) from the files that really exist (exact names: a Windows package lists
 # server/HNMO.Startup.exe, never an extensionless alias), then manifest.json again (it lists the integrity files) and its
