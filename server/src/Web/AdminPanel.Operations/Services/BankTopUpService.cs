@@ -137,6 +137,25 @@ public class BankTopUpService
     public bool HasDefaultSeason
         => !HnmoSeasonInstance.IsStandaloneSharedHostEnabled() || HnmoSeasonInstance.IsEnabled(this._hostSettings(), HnmoSeasonInstance.SeasonSix);
 
+    /// <summary>
+    /// Gets the only season which is on, for a payment without a season; <c>null</c> while Season 6.3 is on (it counts
+    /// then) or several others are.
+    /// </summary>
+    public string? OnlySeason
+    {
+        get
+        {
+            if (this.HasDefaultSeason)
+            {
+                return null;
+            }
+
+            var settings = this._hostSettings();
+            var on = HnmoSeasonInstance.SecondarySeasons.Select(static s => s.Key).Where(s => HnmoSeasonInstance.IsEnabled(settings, s)).ToList();
+            return on.Count == 1 ? on[0] : null;
+        }
+    }
+
     /// <summary>Gets the waiting top-ups.</summary>
     public BankTopUpPendingStore Pending => this._pendingStore ??= BankTopUpPendingStore.Open();
 
@@ -158,7 +177,7 @@ public class BankTopUpService
             message,
             $@"(?<![A-Za-z0-9]){Regex.Escape(prefix.Trim())}[\s.\-_:]*([A-Za-z0-9]{{3,10}})(?![A-Za-z0-9])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-            TimeSpan.FromMilliseconds(100));
+            TimeSpan.FromSeconds(5));
         return match.Success ? match.Groups[1].Value : null;
     }
 
@@ -373,7 +392,8 @@ public class BankTopUpService
                 return BankTopUpResult.AccountNotFound;
             }
 
-            season = string.IsNullOrWhiteSpace(season) ? this.SeasonOfPending(parked.PendingId) : HnmoSeasonInstance.Parse(season);
+            var chosen = string.IsNullOrWhiteSpace(season) && string.IsNullOrEmpty(parked.PendingId) ? this.OnlySeason : null;
+            season = chosen ?? (string.IsNullOrWhiteSpace(season) ? this.SeasonOfPending(parked.PendingId) : HnmoSeasonInstance.Parse(season));
             if (season is null or BankTopUpOutbox.UnknownSeason && !this.HasDefaultSeason)
             {
                 return BankTopUpResult.SeasonRequired;
@@ -426,7 +446,7 @@ public class BankTopUpService
                             CreditedUtc = DateTime.UtcNow,
                         });
                         await this.RecordMilestoneAsync(login, parked.AmountVnd, grantReference, $"{resolvedBy} {parked.Provider}", cancellationToken, season).ConfigureAwait(false);
-                        RecordTopUpActivity(login, parked.AmountVnd, coins, configuration.CoinType, grantReference, resolvedBy);
+                        RecordTopUpActivity(login, parked.AmountVnd, coins, configuration.CoinType, grantReference, resolvedBy, chosen);
                         return BankTopUpResult.Credited;
                     case CashShopCoinGrantStatus.AlreadyGranted:
                         this.Pending.ResolveParked(parked.Id, resolvedBy, login, coins, DateTime.UtcNow);
@@ -495,7 +515,7 @@ public class BankTopUpService
             ? $"topup:{transfer.Provider.Trim().ToLowerInvariant()}:{transfer.ProviderId.Trim()}"
             : string.Empty;
 
-    private static void RecordTopUpActivity(string login, long amountVnd, int coins, CashShopCoinType coinType, string reference, string source)
+    private static void RecordTopUpActivity(string login, long amountVnd, int coins, CashShopCoinType coinType, string reference, string source, string? chosenSeason = null)
     {
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
         {
@@ -504,7 +524,7 @@ public class BankTopUpService
             Kind = ActivityKind.Administration,
             Account = login,
             ItemSummary = $"{coins:N0} {coinType} ({amountVnd:N0} VND)",
-            Details = $"Bank top-up confirmed via {source}: {amountVnd:N0} VND -> {coins:N0} {coinType} (ref {reference}).",
+            Details = $"Bank top-up confirmed via {source}: {amountVnd:N0} VND -> {coins:N0} {coinType} (ref {reference}).{(chosenSeason is null ? null : $" It names no season: HNMO chose {chosenSeason} by itself, the only one which is on.")}",
         });
     }
 
@@ -605,6 +625,8 @@ public class BankTopUpService
                 transfer).ConfigureAwait(false);
         }
 
+        // Without a code nothing says which season it is for. There is no question when only one is on.
+        var onlySeason = this.OnlySeason;
         var written = FindAccountName(transfer.Message, configuration.TransferPrefix);
         if (this.Pending.FindReceipt(reference, providerReference) is { } existingReceipt)
         {
@@ -618,7 +640,7 @@ public class BankTopUpService
             }
 
             this.RecordTransferReceipt(existingReceipt.GrantReference, reference, providerReference, transfer, existingReceipt.Login, existingReceipt.PendingId);
-            await this.RecordMilestoneAsync(existingReceipt.Login, transfer.AmountVnd, existingReceipt.GrantReference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken, this.SeasonOfPending(existingReceipt.PendingId)).ConfigureAwait(false);
+            await this.RecordMilestoneAsync(existingReceipt.Login, transfer.AmountVnd, existingReceipt.GrantReference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken, this.SeasonOfPending(existingReceipt.PendingId) ?? onlySeason).ConfigureAwait(false);
             return BankTopUpResult.AlreadyCredited;
         }
 
@@ -639,11 +661,11 @@ public class BankTopUpService
                 DateTime.UtcNow) is { } crossReceipt)
         {
             this.RecordTransferReceipt(crossReceipt.GrantReference, reference, providerReference, transfer, crossReceipt.Login, crossReceipt.PendingId);
-            await this.RecordMilestoneAsync(crossReceipt.Login, transfer.AmountVnd, crossReceipt.GrantReference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken, this.SeasonOfPending(crossReceipt.PendingId)).ConfigureAwait(false);
+            await this.RecordMilestoneAsync(crossReceipt.Login, transfer.AmountVnd, crossReceipt.GrantReference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken, this.SeasonOfPending(crossReceipt.PendingId) ?? onlySeason).ConfigureAwait(false);
             return BankTopUpResult.AlreadyCredited;
         }
 
-        if (!this.HasDefaultSeason)
+        if (onlySeason is null && !this.HasDefaultSeason)
         {
             this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND without a code while Season 6.3 is off; parked, the host picks the season.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd);
             this.ParkTransfer(transfer, reference, BankTopUpResult.SeasonRequired, null, written);
@@ -660,13 +682,13 @@ public class BankTopUpService
             {
                 case CashShopCoinGrantStatus.Created:
                     this.RecordTransferReceipt(reference, reference, providerReference, transfer, login, null);
-                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
-                    RecordTopUpActivity(login, transfer.AmountVnd, coins, configuration.CoinType, reference, transfer.Provider);
+                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken, onlySeason).ConfigureAwait(false);
+                    RecordTopUpActivity(login, transfer.AmountVnd, coins, configuration.CoinType, reference, transfer.Provider, onlySeason);
                     this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND -> {Coins} {CoinType} for {Login}.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.CoinType, login);
                     return BankTopUpResult.Credited;
                 case CashShopCoinGrantStatus.AlreadyGranted:
                     this.RecordTransferReceipt(reference, reference, providerReference, transfer, login, null);
-                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
+                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken, onlySeason).ConfigureAwait(false);
                     return BankTopUpResult.AlreadyCredited;
                 case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
                 case CashShopCoinGrantStatus.ReferenceConflict:
@@ -734,14 +756,7 @@ public class BankTopUpService
     /// </summary>
     private string? SeasonForNew(string? asked)
     {
-        if (asked is not null || this.HasDefaultSeason)
-        {
-            return asked;
-        }
-
-        var settings = this._hostSettings();
-        var on = HnmoSeasonInstance.SecondarySeasons.Select(static s => s.Key).Where(s => HnmoSeasonInstance.IsEnabled(settings, s)).ToList();
-        return on.Count == 1 ? on[0] : BankTopUpOutbox.UnknownSeason;
+        return asked is not null || this.HasDefaultSeason ? asked : this.OnlySeason ?? BankTopUpOutbox.UnknownSeason;
     }
 
     /// <summary>The waiting top-up a parked transfer pays, so that it can't be confirmed once more by hand.</summary>

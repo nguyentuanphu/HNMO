@@ -765,6 +765,9 @@ public sealed class RestartRealmAuditTests
             if (launcher is not null)
             {
                 launcher.KillProcessForTests = null;
+
+                // With the short timeout still set: this season never answers, and the normal one waits for minutes.
+                await launcher.StopGameAsync(CancellationToken.None);
             }
 
             GameLauncher.WebReadyTimeout = prevWebReady;
@@ -1389,7 +1392,7 @@ public sealed class RestartRealmAuditTests
             var launcher = env.CreateLauncher(CreateReadiness());
             await launcher.StartGameAsync(CancellationToken.None);
 
-            // Save a backup where S6 is disabled, S9 is enabled, and Arena is enabled (Arena must stay off without S6+S9 or Classic).
+            // Save a backup where S6 is disabled, S9 is enabled, and Arena is enabled (Arena runs with any one other season).
             var settingsPath = env.Options.SettingsFilePath!;
             var settings = HostSettingsStore.TryLoad(settingsPath)!;
             settings.SeasonSixEnabled = false;
@@ -1399,7 +1402,7 @@ public sealed class RestartRealmAuditTests
             HostSettingsStore.Save(settingsPath, settings);
             var backup = ControlOperations.CreateBackupZip(env.SaveDir, utcNow: new DateTimeOffset(2026, 12, 22, 1, 0, 0, TimeSpan.Zero));
 
-            // Restore S6+S9+Arena on disk before calling /api/control/restore so restore brings back the S9-only+Arena-blocked config.
+            // Restore S6+S9+Arena on disk before calling /api/control/restore so restore brings back Season 9 and the Arena only.
             settings.SeasonSixEnabled = true;
             HostSettingsStore.Save(settingsPath, settings);
 
@@ -1414,7 +1417,7 @@ public sealed class RestartRealmAuditTests
 
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.True, "Enabled S9 must restart after restore.");
             Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False, "Disabled S6 must stay stopped.");
-            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.False, "Arena must stay stopped when S6+S9 / Classic dependency is unmet.");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.True, "The Arena must restart with Season 9, its one other season.");
         }
         finally
         {

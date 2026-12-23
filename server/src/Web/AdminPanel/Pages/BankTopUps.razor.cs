@@ -326,7 +326,9 @@ public partial class BankTopUps
         return season is null or BankTopUpOutbox.UnknownSeason
             ? this.Service.HasDefaultSeason
                 ? SeasonPanels.NameOf(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix)
-                : L("Pick a season", "Chọn mùa")
+                : season is null && this.Service.OnlySeason is { } only
+                    ? SeasonPanels.NameOf(only)
+                    : L("Pick a season", "Chọn mùa")
             : SeasonPanels.NameOf(BankTopUpOutbox.SeasonOf(season));
     }
 

@@ -110,7 +110,7 @@ public sealed class BankTopUpPendingStore
                      message,
                      $@"(?<![A-Za-z0-9]){Regex.Escape(prefix.Trim())}[\s.\-_:]*([A-Za-z0-9]{{6}})(?![A-Za-z0-9])",
                      RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                     TimeSpan.FromMilliseconds(100)))
+                     TimeSpan.FromSeconds(5)))
         {
             yield return word + match.Groups[1].Value.ToUpperInvariant();
         }
