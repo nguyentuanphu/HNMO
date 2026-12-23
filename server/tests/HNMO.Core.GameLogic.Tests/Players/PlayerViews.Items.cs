@@ -19,8 +19,18 @@ using HNMO.Pathfinding;
 /// <content>The views of items and of the dialogs with NPCs.</content>
 internal sealed partial class PlayerViews : IItemMovedPlugIn, IItemMoveFailedPlugIn, IItemRemovedPlugIn, IAppearanceChangedPlugIn,
     ITradeItemAppearPlugIn, ITradeItemDisappearPlugIn, IOpenNpcWindowPlugIn, IShowMerchantStoreItemListPlugIn, INpcDialogClosedPlugIn,
-    IShowVaultPlugIn, ILegacyQuestStateDialogPlugIn, IShowGuildMasterDialogPlugIn, IItemPickUpFailedPlugIn, IItemAppearPlugIn, IItemDropResultPlugIn, IShowItemDropEffectPlugIn
+    IShowVaultPlugIn, ILegacyQuestStateDialogPlugIn, IShowGuildMasterDialogPlugIn, IItemPickUpFailedPlugIn, IItemAppearPlugIn, IItemDropResultPlugIn, IShowItemDropEffectPlugIn,
+    IBuyNpcItemFailedPlugIn, INpcItemBoughtPlugIn, IItemSoldToNpcPlugIn
 {
+    /// <inheritdoc />
+    public ValueTask BuyNpcItemFailedAsync() => this.Write("not bought");
+
+    /// <inheritdoc />
+    public ValueTask NpcItemBoughtAsync(Item newItem) => this.Write($"bought {newItem.ItemSlot} x{newItem.Durability}");
+
+    /// <inheritdoc />
+    public ValueTask ItemSoldToNpcAsync(bool success) => this.Write($"sold {success}");
+
     /// <inheritdoc />
     public ValueTask ShowEffectAsync(ItemDropEffect effect, Point targetCoordinates) => this.Write($"effect {effect} {targetCoordinates.X}/{targetCoordinates.Y}");
 

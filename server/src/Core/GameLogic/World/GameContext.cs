@@ -62,6 +62,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.Clock = clock ?? SystemClock.Instance;
         this._logger = loggerFactory.CreateLogger<GameContext>();
         this.ItemStatSettings = new ResolvedItemStatProfile(configuration);
+        this.ItemPrices = new(new ItemPriceCalculator(), this.ItemStatSettings, loggerFactory.CreateLogger<ItemPrices>());
         this.ItemPowerUpFactory = new ItemPowerUpFactory(configuration, this.ItemStatSettings);
         this.OutlawRules = GameLogic.OutlawRules.For(realm);
         this.SelfDefense = new(this.Clock);
@@ -179,6 +180,12 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <inheritdoc />
     public IItemStatSettings ItemStatSettings { get; }
+
+    /// <inheritdoc />
+    public ItemPrices ItemPrices { get; }
+
+    /// <inheritdoc />
+    public ICastleSiegeTaxProvider CastleSiegeTaxes { get; init; } = new CastleSiegeTaxProvider();
 
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }

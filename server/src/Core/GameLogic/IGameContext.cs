@@ -77,6 +77,12 @@ public interface IGameContext
     /// <summary>Gets the values of the kinds of items.</summary>
     IItemStatSettings ItemStatSettings { get; }
 
+    /// <summary>Gets the prices of items.</summary>
+    ItemPrices ItemPrices { get; }
+
+    /// <summary>Gets what adds taxes to prices.</summary>
+    ICastleSiegeTaxProvider CastleSiegeTaxes { get; }
+
     /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
     /// <param name="definition">The definition of the map.</param>
     /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>

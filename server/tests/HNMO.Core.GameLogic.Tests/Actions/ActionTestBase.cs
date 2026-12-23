@@ -31,6 +31,12 @@ internal abstract class ActionTestBase
     /// <summary>Gets what the client of the player is told.</summary>
     protected PlayerViews Views { get; private set; } = null!;
 
+    /// <summary>Sets the money of the player.</summary>
+    protected int Money
+    {
+        set => this.Player.Inventory!.ItemStorage.Money = value;
+    }
+
     /// <summary>Makes a player with its number and name.</summary>
     [SetUp]
     public async Task SetUpPlayerAsync()
@@ -45,6 +51,15 @@ internal abstract class ActionTestBase
     {
         await this.Player.DisposeAsync().ConfigureAwait(false);
         Assert.That(this.World.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>Lets a monster kill the player.</summary>
+    /// <returns>The task.</returns>
+    protected async Task KillAsync()
+    {
+        await this.Player.TakeHitAsync(new(new HitInfo(500, 0, default)), TestCombatant.Monster()).ConfigureAwait(false);
+        Assert.That(this.Player.IsAlive, Is.False);
+        this.Views.TakeLog();
     }
 
     /// <summary>Makes a player with 500 of money.</summary>

@@ -22,6 +22,9 @@ public enum RestrictedAction
     /// <summary>Something is picked up.</summary>
     PickUp,
 
+    /// <summary>Something is sold to a merchant.</summary>
+    Sell,
+
     /// <summary>Items are changed by an NPC.</summary>
     Craft,
 }

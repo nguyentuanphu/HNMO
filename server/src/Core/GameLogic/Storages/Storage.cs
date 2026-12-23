@@ -279,10 +279,6 @@ public class Storage : IStorage
         return errors.Count == 0 ? homeless.Count == 0 : throw new AggregateException(errors);
     }
 
-    /// <summary>Determines whether an item may be put in a slot where it fits.</summary>
-    /// <param name="slot">The slot.</param>
-    /// <param name="item">The item.</param>
-    /// <returns><c>true</c> if it may.</returns>
     /// <summary>Moves an item to a place, as one step for everybody who looks at the storages.</summary>
     /// <param name="item">The item.</param>
     /// <param name="target">Where it goes. It can be this storage.</param>
@@ -373,6 +369,10 @@ public class Storage : IStorage
         }
     }
 
+    /// <summary>Determines whether an item may be put in a slot where it fits.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c> if it may.</returns>
     private protected virtual bool IsAllowed(byte slot, StoredItem item) => true;
 
     /// <summary>Called after an item was put in a slot or taken out.</summary>

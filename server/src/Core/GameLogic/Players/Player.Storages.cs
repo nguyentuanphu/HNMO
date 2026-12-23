@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.World;
 
 /// <content>The storages of the player, and the dialogs in which they are used.</content>
@@ -27,6 +28,9 @@ public partial class Player
     internal bool IsOffering => this.TradeSession is not null
         && this.BackupInventory is not null
         && (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed);
+
+    /// <summary>Gets the merchant with whom the player is dealing.</summary>
+    internal NonPlayerCharacter? Merchant => this.IsAlive && this.IsTalkingAt(NpcWindows.IsStore) ? this.OpenedNpc : null;
 
     /// <summary>Opens the vault of the account. The caller checks whether that's allowed.</summary>
     /// <returns>The vault; <c>null</c> without a character in the world.</returns>
@@ -69,6 +73,24 @@ public partial class Player
         Storages.ChaosMachine => this.BackupInventory is not null && this.IsTalkingAt(NpcWindows.IsCrafting) ? this._loaded?.Temporary : null,
         _ => null,
     };
+
+    /// <summary>Gives an item its whole durability back.</summary>
+    /// <param name="item">The item, which is in the inventory.</param>
+    internal void Repair(Item item)
+    {
+        if (this._loaded is not { } loaded)
+        {
+            return;
+        }
+
+        lock (loaded.Inventory.ItemStorage)
+        {
+            item.Durability = this.GameContext.ItemPrices.GetMaximumDurability(item);
+        }
+
+        loaded.Attributes.Refresh(item);
+        this.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false));
+    }
 
     /// <summary>Begins a dialog. The state is already the right one.</summary>
     /// <param name="npc">The NPC.</param>

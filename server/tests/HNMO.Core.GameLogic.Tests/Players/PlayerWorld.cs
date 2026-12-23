@@ -34,6 +34,7 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
         this.PartyManager = new PartyManager(this.Configuration);
         this.DuelRoomManager = new(this.Configuration);
         this.ItemStatSettings = new ResolvedItemStatProfile(this.Configuration);
+        this.ItemPrices = new(new ItemPriceCalculator(), this.ItemStatSettings, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, this.ItemStatSettings);
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
         this.Class = new() { Id = Guid.NewGuid(), Number = 1 };
@@ -116,6 +117,12 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
 
     /// <inheritdoc />
     public IItemStatSettings ItemStatSettings { get; }
+
+    /// <inheritdoc />
+    public ItemPrices ItemPrices { get; }
+
+    /// <inheritdoc />
+    public ICastleSiegeTaxProvider CastleSiegeTaxes { get; set; } = new CastleSiegeTaxProvider();
 
     /// <summary>Gets or sets the random source of the next players.</summary>
     public IRandomizer Random { get; set; } = new RecordingRandomSource(1);
