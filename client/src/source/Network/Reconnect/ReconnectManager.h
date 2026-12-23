@@ -56,7 +56,7 @@ public:
     bool HandleRediscoveryPacket(int32_t connectionId, const unsigned char* data, int32_t size);
     void CacheCredentials(const wchar_t* username, const wchar_t* password);
     void CacheCharacter(const wchar_t* characterName);
-    void ClearSession();
+    void ClearSession(); // overwrites the password
     bool HasSession() const { return m_hasSession; }
 
     // The game server the client connected to last (empty, port 0, before the first one).
@@ -120,6 +120,7 @@ private:
     void End();                       // no reconnect any more; the client stays where it is, with its connection
     void Abort();                     // give up -> back to the login screen
     void LeaveForLoginScreen();       // Abort, after the teardown between frames when a character scene or the world is up
+    void WipePassword();
     double ElapsedMs() const;         // time spent in the current phase
     bool IsSocketAlive() const;
     void SendCachedLogin();

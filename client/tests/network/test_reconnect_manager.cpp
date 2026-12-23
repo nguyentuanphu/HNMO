@@ -769,6 +769,32 @@ TEST_SUITE("Reconnect manager [reconnect]")
         CHECK(MessageReads(I18N::Game::AccountIsBlockedForSomeTime));
     }
 
+    TEST_CASE("a reconnect whose realm is not the current one any more asks to sign in again")
+    {
+        LostClient client;
+        const auto switchRealm = []
+        {
+            GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(
+                GameLogic::SeasonNine::RealmKey::SeasonNine, 44407);
+        };
+        client.StartReconnect();
+        SUBCASE("while the world is still there")
+        {
+            switchRealm();
+        }
+        SUBCASE("between two logins")
+        {
+            REQUIRE(client.SendsLogin());
+            client.ServerDrops();
+            REQUIRE(client.manager.GetPhase() == Phase::Retrying);
+            switchRealm();
+        }
+        client.Frame(RetryIntervalMs + 1.0);
+        client.Settles([] { return LostClient::ShowsNotice(); });
+        CHECK_FALSE(client.manager.IsActive());
+        CHECK(LostClient::ShowsNotice(I18N::Game::DisconnectedSignInAgain));
+    }
+
     TEST_CASE("a map server that can't be reached leaves a closed connection for the world to send to")
     {
         LostClient client;
@@ -786,6 +812,29 @@ TEST_SUITE("Reconnect manager [reconnect]")
         REQUIRE(SocketClient != nullptr);
         CHECK(SocketClient->State() == Network::ConnectionState::Closed);
         MUHelper::g_MuHelper.TriggerStop();
+    }
+
+    TEST_CASE("the end of a session leaves nothing of the password")
+    {
+        LostClient client;
+        const auto holds = [&client](const wchar_t* text)
+        {
+            const auto* bytes = reinterpret_cast<const char*>(&client.manager);
+            const std::string_view object(bytes, sizeof(client.manager));
+            return object.find(std::string_view(reinterpret_cast<const char*>(text), wcslen(text) * sizeof(wchar_t))) !=
+                   std::string_view::npos;
+        };
+        REQUIRE(holds(L"ecret"));
+
+        SUBCASE("cleared")
+        {
+            client.manager.ClearSession();
+        }
+        SUBCASE("replaced by a shorter one")
+        {
+            client.manager.CacheCredentials(L"player", L"s");
+        }
+        CHECK_FALSE(holds(L"ret"));
     }
 
     TEST_CASE("the login screen's texts are there in Vietnamese")

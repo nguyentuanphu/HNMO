@@ -111,13 +111,22 @@ message with an OK button that closed the game.
 
 The client goes back to the same character by itself: it waits for the server,
 signs in again and enters the world. It keeps trying while the server still has
-the old session, is full or is busy, and starts over when the connection is
-lost again on the way. **Cancel** ends it on the login screen at any time.
+the old session, is full or is busy. When the connection is lost again on the
+way, or within 30 seconds of play, it waits 5 seconds and goes on with the tries
+it has left. **Cancel** ends it on the login screen at any time.
 
-It ends there by itself, with "You are disconnected from the server.", when the
-server stays away or after 12 sign-ins that led nowhere. A wrong password or a
-blocked account ends it with that reason. When the character is blocked or
-gone, the player is left on the character list to pick another one.
+It ends there by itself, and the login screen says why:
+
+| What happened | Message |
+| --- | --- |
+| The server stays away, or 12 sign-ins led nowhere | You are disconnected from the server. |
+| The server disconnects the player on purpose | You were disconnected by the host. |
+| The realm changed meanwhile | You are disconnected from the server. Please sign in again. |
+| The server needs a newer client | New version of game is required |
+| A wrong password, a blocked account | That reason; a block that ends by itself asks to try again later |
+
+When the character is blocked or gone, the player is left on the character list
+to pick another one.
 
 ## The file
 

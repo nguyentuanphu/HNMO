@@ -1,8 +1,10 @@
 #include "stdafx.h"
 #include "ReconnectManager.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cwchar>
+#include <iterator>
 
 #include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/Log/MuLogger.h"
@@ -126,7 +128,13 @@ void ReconnectManager::CacheCredentials(const wchar_t* username, const wchar_t* 
 
     m_joinedAt.reset(); // the player signed in by hand
     wcscpy_s(m_username, _countof(m_username), username);
+    WipePassword();
     wcscpy_s(m_password, _countof(m_password), password);
+}
+
+void ReconnectManager::WipePassword()
+{
+    std::fill(std::begin(m_password), std::end(m_password), L'\0');
 }
 
 void ReconnectManager::CacheCharacter(const wchar_t* characterName)
@@ -151,7 +159,7 @@ void ReconnectManager::ClearSession()
     m_serverId = -1;
     m_serverIp[0] = L'\0';
     m_username[0] = L'\0';
-    m_password[0] = L'\0';
+    WipePassword();
     m_characterName[0] = L'\0';
 }
 
@@ -318,6 +326,7 @@ void ReconnectManager::Update()
         m_abortStale = false;
         if (m_active)
         {
+            m_notice = m_notice.value_or(LossNotice::SignInAgain);
             LeaveForLoginScreen();
         }
         return;
@@ -597,6 +606,10 @@ void ReconnectManager::UpdateRetrying()
         // A realm switch already updated RealmSessionCache without calling Abort(); end reconnect
         // without killing whatever SocketClient the new realm opened.
         End();
+        if (SceneFlag == LOG_IN_SCENE && LogIn == 0)
+        {
+            LoginSceneReconnect::Instance().ReturnedAfterLoss(LossNotice::SignInAgain);
+        }
         return;
     }
 
