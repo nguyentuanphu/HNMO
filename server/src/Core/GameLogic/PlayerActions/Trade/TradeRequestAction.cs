@@ -24,7 +24,7 @@ public class TradeRequestAction : BaseTradeAction
             return false;
         }
 
-        var (first, second) = Sort(requester, receiver);
+        var (first, second) = PersistenceTurns.Sort(requester, receiver);
         if (!await first.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false))
         {
             return false;

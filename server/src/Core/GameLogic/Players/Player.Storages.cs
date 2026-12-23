@@ -57,6 +57,25 @@ public partial class Player
         }
     }
 
+    /// <summary>Puts money from the bag into the vault.</summary>
+    /// <param name="amount">The amount.</param>
+    /// <returns><c>false</c> if the player doesn't have it, if it's too much for the vault, or if the vault isn't open; then nothing changes.</returns>
+    /// <remarks>It has to be called by whoever has the turn to change stored data. Unconfirmed: a locked vault takes money too.</remarks>
+    public bool TryDepositVaultMoney(int amount)
+        => this.GetStorage(GameLogic.Storages.Vault) is { } vault
+            && this._loaded is { } loaded
+            && Storage.TryMoveMoney(loaded.Inventory.ItemStorage, vault.ItemStorage, amount, this.GameContext.Configuration.MaximumVaultMoney);
+
+    /// <summary>Takes money out of the vault.</summary>
+    /// <param name="amount">The amount.</param>
+    /// <returns><c>false</c> if it isn't there, if it's too much for the bag, or if the vault is locked or isn't open; then nothing changes.</returns>
+    /// <remarks>It has to be called by whoever has the turn to change stored data.</remarks>
+    public bool TryTakeVaultMoney(int amount)
+        => !this.IsVaultLocked
+            && this.GetStorage(GameLogic.Storages.Vault) is { } vault
+            && this._loaded is { } loaded
+            && Storage.TryMoveMoney(vault.ItemStorage, loaded.Inventory.ItemStorage, amount, this.MaximumMoney);
+
     /// <summary>Opens the vault for good, after the right number was given.</summary>
     internal void UnlockVault() => this._unlockedVault = this.Account;
 

@@ -68,9 +68,7 @@ public class TradeButtonAction : BaseTradeAction
         if (outcome == Outcome.Unknown)
         {
             // They are saved never again, so nothing is given back.
-            var leaving = Task.WhenAll(
-                RunSeparatelyAsync(() => player.DisconnectWithoutSaveAsync().AsTask()),
-                RunSeparatelyAsync(() => partner.DisconnectWithoutSaveAsync().AsTask()));
+            var leaving = PersistenceTurns.DisconnectWithoutSaveAsync(player, partner);
             if (!player.IsChangingStoredData)
             {
                 await leaving.ConfigureAwait(false);
@@ -91,7 +89,7 @@ public class TradeButtonAction : BaseTradeAction
     private static async ValueTask<Outcome> FinishAsync(Player player, Player partner, TradeSession session)
     {
         // Whoever has a turn already can only take the other one. The partner never waits for it, see the base class.
-        var (first, second) = player.IsChangingStoredData ? (player, partner) : Sort(player, partner);
+        var (first, second) = player.IsChangingStoredData ? (player, partner) : PersistenceTurns.Sort(player, partner);
         try
         {
             return await first.RunPersistenceExclusiveAsync(
@@ -153,7 +151,7 @@ public class TradeButtonAction : BaseTradeAction
             }
 
             secondGot = firstMoney;
-            var saved = await SaveAsync(first, second, toFirst, toSecond).ConfigureAwait(false);
+            var saved = await PersistenceTurns.SaveAsync(first, second, toFirst, toSecond).ConfigureAwait(false);
             isKept = saved != TradeSaveResult.NotSaved;
             if (saved == TradeSaveResult.Saved)
             {
@@ -162,15 +160,7 @@ public class TradeButtonAction : BaseTradeAction
                 return Outcome.Success;
             }
 
-            if (!isKept)
-            {
-                return Outcome.Cancelled;
-            }
-
-            // It has to happen within the turns: somebody could already wait to save one of them.
-            first.BlockSaves();
-            second.BlockSaves();
-            return Outcome.Unknown;
+            return isKept ? Outcome.Unknown : Outcome.Cancelled;
         }
         finally
         {
@@ -182,21 +172,6 @@ public class TradeButtonAction : BaseTradeAction
                 await RemoveAsync(firstBag, toFirst).ConfigureAwait(false);
                 await RemoveAsync(secondBag, toSecond).ConfigureAwait(false);
             }
-        }
-    }
-
-    private static async ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond)
-    {
-        try
-        {
-            return await first.GameContext.TradeSaver.SaveAsync(first, second, toFirst, toSecond).ConfigureAwait(false);
-        }
-#pragma warning disable CA1031 // The error doesn't tell what is stored.
-        catch (Exception ex)
-#pragma warning restore CA1031
-        {
-            first.Logger.LogError(ex, "It's unknown whether a trade was saved.");
-            return TradeSaveResult.Unknown;
         }
     }
 

@@ -1,0 +1,192 @@
+// <copyright file="BuyRequestAction.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions.PlayerStore;
+
+using System.Threading;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.PlayerShop;
+
+/// <summary>Buys something from the store of another player.</summary>
+/// <remarks>
+/// Unconfirmed: which result belongs to which refusal where the specification names none, that space is checked before money, and that the
+/// buyer gets the new list afterwards. Missing: prices in items or coins, taxes on a sale, and sellers whose client is gone.
+/// </remarks>
+public class BuyRequestAction
+{
+    /// <summary>Buys an item.</summary>
+    /// <param name="player">The buyer.</param>
+    /// <param name="requestedPlayer">The seller.</param>
+    /// <param name="slot">The slot of the item in the store.</param>
+    /// <returns>The task. If the buyer is just changing stored data, it doesn't wait for the purchase.</returns>
+    public async ValueTask BuyItemAsync(Player player, Player requestedPlayer, byte slot)
+    {
+        if (await player.GameContext.Restrictions.RefuseInRealmAsync(player, RestrictedAction.Store).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (player == requestedPlayer || player.Account is not { } account || account == requestedPlayer.Account)
+        {
+            await ShowResultAsync(player, requestedPlayer, ItemBuyResult.ItemBlock, null).ConfigureAwait(false);
+            return;
+        }
+
+        if (requestedPlayer.ShopStorage is not { } store)
+        {
+            await ShowResultAsync(player, requestedPlayer, ItemBuyResult.ShopNotOpened, null).ConfigureAwait(false);
+            return;
+        }
+
+        // The seller can be buying from the buyer at the same moment. So nobody may wait for the store or for the other one with its own turn.
+        var buying = PersistenceTurns.RunSeparatelyAsync(() => player.RunLoggedAsync(() => BuyAsync(player, requestedPlayer, store, slot)));
+        if (!player.IsChangingStoredData)
+        {
+            await buying.ConfigureAwait(false);
+        }
+    }
+
+    private static ValueTask ShowResultAsync(Player buyer, Player seller, ItemBuyResult result, Item? item)
+        => buyer.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(x => x.ShowResultAsync(seller, result, item));
+
+    private static async ValueTask BuyAsync(Player buyer, Player seller, IShopStorage store, byte slot)
+    {
+        ItemBuyResult? result;
+        Item? item;
+        await store.StoreLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            item = store.GetItem(slot);
+            var (first, second) = PersistenceTurns.Sort(buyer, seller);
+            result = await first.RunPersistenceExclusiveAsync(
+                () => second.RunPersistenceExclusiveAsync(() => ExchangeAsync(buyer, seller, store, slot, item))).ConfigureAwait(false);
+        }
+        finally
+        {
+            store.StoreLock.Release();
+        }
+
+        if (result is null)
+        {
+            // They are saved never again, so nothing is given back.
+            await PersistenceTurns.DisconnectWithoutSaveAsync(buyer, seller).ConfigureAwait(false);
+            return;
+        }
+
+        await ShowResultAsync(buyer, seller, result.Value, result == ItemBuyResult.Success ? item : null).ConfigureAwait(false);
+        if (result != ItemBuyResult.Success)
+        {
+            return;
+        }
+
+        seller.Show<IItemSoldByPlayerShopPlugIn>(x => x.ItemSoldByPlayerShopAsync(slot, buyer));
+        if (buyer.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToOtherPlayerPlugIn>() is { } plugIn)
+        {
+            await buyer.RunLoggedAsync(() => plugIn.ItemSoldAsync(seller, item!, buyer)).ConfigureAwait(false);
+        }
+
+        if (store.StoreOpen)
+        {
+            await buyer.InvokeViewPlugInAsync<IShowShopItemListPlugIn>(x => x.ShowShopItemListAsync(seller, true)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Checks everything. It runs in the turn of both players.</summary>
+    private static ItemBuyResult? GetRefusal(Player buyer, Player seller, IShopStorage store, byte slot, Item? item)
+    {
+        if (buyer.BackupInventory is not null || seller.BackupInventory is not null)
+        {
+            return ItemBuyResult.ItemBlock;
+        }
+
+        if (seller.ShopStorage != store || !store.StoreOpen)
+        {
+            return ItemBuyResult.ShopNotOpened;
+        }
+
+        if (!buyer.IsAlive || buyer.CurrentMap is null || buyer.CurrentMap != seller.CurrentMap || !NpcAttack.IsInRange(buyer.Position, seller.Position, buyer.InfoRange)
+            || buyer.SavesDisabled || seller.SavesDisabled)
+        {
+            return ItemBuyResult.NotAvailable;
+        }
+
+        if (!store.ContainsSlot(slot))
+        {
+            return ItemBuyResult.InvalidShopSlot;
+        }
+
+        var restrictions = buyer.GameContext.Restrictions;
+        if (item is null || store.GetItem(slot) != item || restrictions.IsBound(item) || restrictions.IsSalePending(seller, slot))
+        {
+            return ItemBuyResult.ItemBlock;
+        }
+
+        return ShopPrice.Of(item) switch
+        {
+            null => ItemBuyResult.NameMismatchOrPriceMissing,
+            { IsMoney: false } => ItemBuyResult.LackOfPriceCurrency,
+            _ when buyer.Inventory?.CheckInvSpace(item) is null => ItemBuyResult.MoneyOverflowOrNotEnoughSpace,
+            { Amount: var amount } when buyer.Money < amount => ItemBuyResult.LackOfMoney,
+            { Amount: var amount } when (long)seller.Money + amount > seller.MaximumMoney => ItemBuyResult.MoneyOverflowOrNotEnoughSpace,
+            _ => null,
+        };
+    }
+
+    /// <summary>Exchanges the item and the money, and saves. It runs in the turn of both players.</summary>
+    /// <returns>The result; <c>null</c> if it's unknown what is stored.</returns>
+    private static async ValueTask<ItemBuyResult?> ExchangeAsync(Player buyer, Player seller, IShopStorage store, byte slot, Item? item)
+    {
+        if (GetRefusal(buyer, seller, store, slot, item) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var (bag, price) = (buyer.Inventory!, ShopPrice.Of(item!)!.Value);
+        if (!await store.RemoveItemAsync(item!).ConfigureAwait(false))
+        {
+            return ItemBuyResult.ItemBlock;
+        }
+
+        var (isPaid, isEarned, isKept) = (false, false, false);
+        try
+        {
+            ShopPrice.Set(item!, null);
+            isPaid = await bag.AddItemAsync(item!).ConfigureAwait(false) && buyer.TryRemoveMoney(price.Amount);
+            isEarned = isPaid && seller.TryAddMoney(price.Amount);
+            if (!isEarned)
+            {
+                return ItemBuyResult.MoneyOverflowOrNotEnoughSpace;
+            }
+
+            var saved = await PersistenceTurns.SaveAsync(buyer, seller, [item!], []).ConfigureAwait(false);
+            isKept = saved != TradeSaveResult.NotSaved;
+            if (saved == TradeSaveResult.Saved && store.Items.Count == 0)
+            {
+                await new CloseStoreAction().CloseStoreAsync(seller).ConfigureAwait(false);
+            }
+
+            return saved switch
+            {
+                TradeSaveResult.Saved => ItemBuyResult.Success,
+                TradeSaveResult.NotSaved => ItemBuyResult.NotAvailable,
+                _ => null,
+            };
+        }
+        finally
+        {
+            if (!isKept)
+            {
+                await bag.RemoveItemAsync(item!).ConfigureAwait(false);
+                ShopPrice.Set(item!, price);
+                await store.AddItemAsync(slot, item!).ConfigureAwait(false);
+                buyer.TryRemoveMoney(isPaid ? -price.Amount : 0);
+                seller.TryRemoveMoney(isEarned ? price.Amount : 0);
+            }
+        }
+    }
+}

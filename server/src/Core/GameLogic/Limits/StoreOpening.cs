@@ -7,7 +7,8 @@ namespace HNMO.GameLogic.Limits;
 /// <summary>The rule for opening a personal store.</summary>
 public static class StoreOpening
 {
-    private const int MinimumLevel = 6;
+    /// <summary>The level which a character needs for an own store.</summary>
+    public const int MinimumLevel = 6;
 
     /// <summary>Checks the level of the player and the items. An empty store can be opened.</summary>
     /// <param name="level">The level of the character.</param>

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Views.PlayerShop;
 using HNMO.GameLogic.Views.World;
 
 /// <summary>
@@ -43,6 +44,11 @@ internal static class ScopeViews
         if (current.OfType<Player>().ToList() is { Count: > 0 } players)
         {
             await observer.ShowAsync<INewPlayersInScopePlugIn>(x => x.NewPlayersInScopeAsync(players, isNew)).ConfigureAwait(false);
+            if (players.Where(x => x.ShopStorage is { StoreOpen: true }).ToList() is { Count: > 0 } sellers)
+            {
+                // Unconfirmed: that it's shown here.
+                await observer.ShowAsync<IShowShopsOfPlayersPlugIn>(x => x.ShowShopsOfPlayersAsync(sellers)).ConfigureAwait(false);
+            }
         }
 
         if (current.OfType<NonPlayerCharacter>().ToList() is { Count: > 0 } npcs)

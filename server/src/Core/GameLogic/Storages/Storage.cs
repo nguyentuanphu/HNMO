@@ -219,6 +219,32 @@ public class Storage : IStorage
         }
     }
 
+    /// <summary>Moves money between two lists.</summary>
+    /// <param name="source">The list from which it's taken.</param>
+    /// <param name="target">The list which gets it.</param>
+    /// <param name="amount">The amount.</param>
+    /// <param name="maximum">What the target can have.</param>
+    /// <returns><c>false</c> if it isn't possible; then nothing changes.</returns>
+    internal static bool TryMoveMoney(ItemStorage source, ItemStorage target, int amount, int maximum)
+    {
+        lock (TransferGate)
+        {
+            lock (source)
+            {
+                lock (target)
+                {
+                    if (amount < 0 || source.Money < amount || (long)target.Money + amount > maximum)
+                    {
+                        return false;
+                    }
+
+                    (source.Money, target.Money) = (source.Money - amount, target.Money + amount);
+                    return true;
+                }
+            }
+        }
+    }
+
     /// <summary>Replaces all items and the money by what was there before.</summary>
     /// <param name="items">The items with their slots and their durability.</param>
     /// <param name="money">The money.</param>
