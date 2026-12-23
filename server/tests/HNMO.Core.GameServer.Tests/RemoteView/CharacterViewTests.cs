@@ -296,6 +296,20 @@ internal class CharacterViewTests : ViewTestBase
         Assert.That((list[0].Status, list[0].IsItemBlockActive), Is.EqualTo((Network.Packets.ServerToClient.CharacterStatus.Normal, false)));
     }
 
+    /// <summary>Who wears a whole ancient set is shown with it.</summary>
+    /// <param name="isWorn">Whether it's worn.</param>
+    [Test]
+    public void AncientSet([Values] bool isWorn)
+    {
+        var item = ModelBuilder.Item(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 7, Number = 1, Width = 2, Height = 2 }, 0);
+        var piece = new Model.ItemOfItemSet { Id = Guid.NewGuid(), AncientSetDiscriminator = 1, ItemDefinition = item.Definition, ItemSetGroup = new Model.ItemSetGroup { Id = Guid.NewGuid() } };
+        piece.ItemSetGroup.Items.Add(piece);
+        item.ItemSetGroups.Add(piece);
+        item.ItemSlot = isWorn ? (byte)2 : (byte)12;
+        this.Character.Inventory!.Items.Add(item);
+        Assert.That(new CharacterAppearanceDataAdapter(this.Character).FullAncientSetEquipped, Is.EqualTo(isWorn));
+    }
+
     private byte[] Appearance(int length)
     {
         var result = new byte[length];
@@ -324,5 +338,35 @@ internal class CharacterViewTests : ViewTestBase
                 this.Account.UnlockedCharacterClasses.Add(characterClass);
             }
         }
+    }
+
+    /// <summary>The level in the list is at least 1, also if none was stored.</summary>
+    /// <param name="level">The stored level.</param>
+    /// <param name="expected">The expected level.</param>
+    [TestCase(null, 1)]
+    [TestCase(0, 1)]
+    [TestCase(1, 1)]
+    [TestCase(400, 400)]
+    [TestCase(70000, 65535)]
+    public async Task LevelAsync(int? level, int expected)
+    {
+        this.Character.Attributes.Remove(this.Character.Attributes.First(x => x.Definition == Stats.Level));
+        if (level is { } value)
+        {
+            this.SetStat(Stats.Level, value);
+        }
+
+        CharacterCreationSuccessfulRef packet = await this.ShowOneAsync<IShowCreatedCharacterPlugIn>(x => x.ShowCreatedCharacterAsync(this.Character)).ConfigureAwait(false);
+        Assert.That(packet.Level, Is.EqualTo(expected));
+    }
+
+    /// <summary>More points than the packet can hold are shown as the largest number.</summary>
+    [Test]
+    public async Task ManyPointsAsync()
+    {
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        this.Character.LevelUpPoints = 70000;
+        CharacterLevelUpdateRef packet = await this.ShowOneAsync<IUpdateLevelPlugIn>(x => x.UpdateLevelAsync()).ConfigureAwait(false);
+        Assert.That(packet.LevelUpPoints, Is.EqualTo(65535));
     }
 }
