@@ -233,7 +233,7 @@ public sealed class CrywolfMonsterIntelligence : INpcIntelligence, IDisposable
         // The client gets the new value by the change of the attribute (see Player.OnAttributeValueChanged).
         if (player.Attributes is { } attributes)
         {
-            attributes[attribute] = attributes[attribute] * (100 - Math.Clamp(percentage, 0, 100)) / 100f;
+            attributes.Update(attribute, value => value * (100 - Math.Clamp(percentage, 0, 100)) / 100f);
         }
     }
 

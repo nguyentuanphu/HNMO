@@ -242,7 +242,7 @@ const PUBLIC = () => ({
   steps: STEPS.map(({ id, kind, titleEn, titleVi, hintEn, hintVi, target, optional, reward: r }) => ({ id, kind, titleEn, titleVi, hintEn, hintVi, target, optional, reward: { ...r, items: r.items.map((i) => ({ ...i, name: 'Small Healing Potion' })) } })),
   final: { zen: 200000, coins: 50, coinType: 'GoblinPoints', items: [{ group: 14, number: 13, level: 0, count: 1, name: 'Jewel of Bless' }] },
   kit: {
-    perAccount: false, zen: 50000, coins: 20, coinType: 'GoblinPoints', points: 15, buffMinutes: 60, buffName: 'Seal of Ascension',
+    perAccount: false, moneyPerAccount: true, zen: 50000, coins: 20, coinType: 'GoblinPoints', points: 15, buffMinutes: 60, buffName: 'Seal of Ascension',
     items: [
       { group: 14, number: 1, level: 0, count: 3, durability: 3, skill: false, luck: false, optionLevel: 0, excellent: 0, classNumber: -1, name: 'Small Healing Potion' },
       { group: 0, number: 1, level: 3, count: 1, durability: 0, skill: true, luck: true, optionLevel: 0, excellent: 0, classNumber: 4, className: 'Dark Knight', name: 'Short Sword' },
@@ -267,7 +267,7 @@ test('the website shows the starter kit and the guide steps with their rewards, 
   await expect(kit).toContainText('For every new character.');
   await expect(kit.locator('[data-kit-class="Every class"]')).toContainText('Small Healing Potion x3 (stacks of 3)');
   await expect(kit.locator('[data-kit-class="Dark Knight"]')).toContainText('Short Sword +3 (skill, luck)');
-  await expect(kit).toContainText('50,000 Zen · 20 Goblin Points');
+  await expect(kit).toContainText('50,000 Zen · 20 Goblin Points: once per account, for its first new character.');
   await expect(kit).toContainText('15 extra stat points');
   await expect(kit).toContainText('Seal of Ascension for 60 minutes');
   await expect(section.locator('[data-step]')).toHaveCount(3);
@@ -284,6 +284,7 @@ test('the website shows the starter kit and the guide steps with their rewards, 
   await expect(section.locator('[data-step="talk-merchant"]')).toContainText('Nói chuyện với một thương nhân');
   await expect(section.locator('[data-step="talk-merchant"]')).toContainText('Phần thưởng:');
   await expect(kit).toContainText('Cho mỗi nhân vật mới.');
+  await expect(kit).toContainText('một lần mỗi tài khoản, cho nhân vật mới đầu tiên.');
   await expect(kit).toContainText('15 điểm cộng thêm');
 
   // The server doesn't answer: a notice instead of old data.

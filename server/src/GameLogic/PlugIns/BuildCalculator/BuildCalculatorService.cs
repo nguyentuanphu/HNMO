@@ -35,7 +35,8 @@ public static class BuildCalculatorService
             .Select(c => new
             {
                 number = c.Number,
-                name = c.Name,
+                nameEn = Translated(c.Name, "en"),
+                nameVi = Translated(c.Name, "vi"),
                 canCreate = c.CanGetCreated,
                 isMaster = c.IsMasterClass,
                 defaults = c.StatAttributes.ToDictionary(
@@ -53,8 +54,8 @@ public static class BuildCalculatorService
             {
                 group = d.Group,
                 number = d.Number,
-                nameEn = d.Name.GetTranslation(CultureInfo.GetCultureInfo("en")) ?? d.Name.ValueInNeutralLanguage,
-                nameVi = d.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? d.Name.ValueInNeutralLanguage,
+                nameEn = Translated(d.Name, "en"),
+                nameVi = Translated(d.Name, "vi"),
                 maxLevel = d.MaximumItemLevel,
                 hasSkill = d.Skill is not null,
                 slots = d.ItemSlot!.ItemSlots.ToList(),
@@ -146,7 +147,8 @@ public static class BuildCalculatorService
 
         return new BuildCalculatorResult
         {
-            ClassName = charClass.Name,
+            ClassName = Translated(charClass.Name, "en"),
+            ClassNameVi = Translated(charClass.Name, "vi"),
             TotalStrength = (int)Math.Round(attributes[Stats.TotalStrength]),
             TotalAgility = (int)Math.Round(attributes[Stats.TotalAgility]),
             TotalVitality = (int)Math.Round(attributes[Stats.TotalVitality]),
@@ -175,6 +177,10 @@ public static class BuildCalculatorService
             ExcellentDamageChancePct = Math.Round(attributes[Stats.ExcellentDamageChance] * 100.0, 2),
         };
     }
+
+    /// <summary>A name in one language (the website shows both), or its neutral text.</summary>
+    private static string Translated(LocalizedString name, string language) =>
+        name.GetTranslation(CultureInfo.GetCultureInfo(language)) ?? name.ValueInNeutralLanguage ?? string.Empty;
 
     private static void SetStatIfDefined(Character character, CharacterClass charClass, AttributeDefinition def, float value)
     {

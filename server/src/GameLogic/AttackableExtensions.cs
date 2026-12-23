@@ -453,9 +453,7 @@ public static class AttackableExtensions
             {
                 var regenerationValue = player.Attributes.CreateElement(powerUpDefinition);
                 var value = regenerationValue.Value + (skillEntry.Level == 0 ? 0 : regenerationValue.Value * skillEntry.CalculateValue() / 100);
-                target.Attributes[regeneration.CurrentAttribute] = Math.Min(
-                    target.Attributes[regeneration.CurrentAttribute] + value,
-                    target.Attributes[regeneration.MaximumAttribute]);
+                target.Attributes.Restore(regeneration.CurrentAttribute, regeneration.MaximumAttribute, value);
             }
             else
             {

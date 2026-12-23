@@ -4,6 +4,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import type { VipStateView } from '../vipModels.js';
 import { vipText } from '../vipTexts.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export const NO_VIP_CLASS = 'hnmo-no-vip';
 
@@ -55,7 +56,7 @@ export class VipWindow {
   }
 
   isOpen(): boolean { return this.panel.isOpen(); }
-  open(): void { if (this.panel.isOpen()) return; this.panel.open(); void this.account.open(); }
+  open(): void { if (refusedInArena()) return; if (this.panel.isOpen()) return; this.panel.open(); void this.account.open(); }
   close(): void { this.panel.close(); }
   toggle(): void { if (this.panel.isOpen()) this.close(); else this.open(); }
 

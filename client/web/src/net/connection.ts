@@ -5,6 +5,7 @@
 import { read, write, packetCode } from './packets.js';
 import type { PacketValues } from './packets.js';
 import { reportAutoError } from '../autoErrors.js';
+import { BEAT_FRAME, LINK_TICK_MS, LinkWatch } from './linkWatch.js';
 
 /** Where the relay connects to. */
 export interface ServerAddress {
@@ -18,6 +19,17 @@ export interface ConnectionTarget extends ServerAddress {
 }
 
 export type PacketHandler = (bytes: Uint8Array) => void;
+
+/** A relay that neither opens nor refuses within this time can't be reached. */
+const OPEN_TIMEOUT_MS = 15_000;
+
+/** The server or the way to it is gone (the message is for the log; players get LOSS_TEXTS, connectionLoss.ts). */
+export class ConnectionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConnectionError';
+  }
+}
 
 interface Waiter {
   matches: (bytes: Uint8Array) => boolean;
@@ -39,11 +51,12 @@ export class Connection {
   onClose: (() => void) | null;
   onUnexpectedDisconnect?: () => void;
   socket?: WebSocket;
+  private linkTimer?: ReturnType<typeof setInterval>;
   /** The player's object id, set by login (session.js). */
   playerId?: number;
 
   constructor(relayUrl: string, { host, port, encrypted }: ConnectionTarget) {
-    this.url = `${relayUrl}?host=${encodeURIComponent(host)}&port=${port}&encrypted=${encrypted ? 1 : 0}`;
+    this.url = `${relayUrl}?host=${encodeURIComponent(host)}&port=${port}&encrypted=${encrypted ? 1 : 0}&beat=1`;
     this.handlers = new Set();
     this.waiters = [];
     this.backlog = []; // packets no waiter took yet, for a waiter that starts a moment later
@@ -55,18 +68,39 @@ export class Connection {
     return new Promise((resolve, reject) => {
       const socket = new WebSocket(this.url);
       socket.binaryType = 'arraybuffer';
-      socket.onopen = () => resolve(this);
-      socket.onerror = () => reject(new Error(`Couldn't reach the relay at ${this.url.split('?')[0]}`));
-      socket.onmessage = (event) => this.dispatch(new Uint8Array(event.data));
-      socket.onclose = () => {
-        reject(new Error(`The relay at ${this.url.split('?')[0]} closed before it opened.`)); // no-op once opened
+      const link = new LinkWatch();
+      const opening = setTimeout(() => { onGone(); socket.close(); }, OPEN_TIMEOUT_MS);
+      socket.onopen = () => {
+        clearTimeout(opening);
+        if (gone) return;
+        this.linkTimer = setInterval(() => { if (link.tick()) { onGone(); socket.close(); } }, LINK_TICK_MS);
+        resolve(this);
+      };
+      socket.onerror = () => reject(new ConnectionError(`Couldn't reach the relay at ${this.url.split('?')[0]}`));
+      socket.onmessage = (event: MessageEvent<ArrayBuffer | string>) => {
+        if (typeof event.data === 'string') { if (event.data === BEAT_FRAME) link.beat(); return; }
+        link.frame();
+        this.dispatch(new Uint8Array(event.data));
+      };
+      let gone = false;
+      // Once: the socket closed, or its link fell silent (then the browser's own close event comes much later).
+      const onGone = (): void => {
+        if (gone) return;
+        gone = true;
+        clearTimeout(opening);
+        clearInterval(this.linkTimer);
+        reject(new ConnectionError(`The relay at ${this.url.split('?')[0]} closed before it opened.`)); // no-op once opened
         // The game closing it (close()) is expected; the server or the network closing it isn't.
         if (!this.closed) this.onUnexpectedDisconnect?.();
         this.closed = true;
-        for (const waiter of this.waiters) waiter.reject(new Error('The server closed the connection.'));
+        for (const waiter of this.waiters) {
+          clearTimeout(waiter.timer);
+          waiter.reject(new ConnectionError('The server closed the connection.'));
+        }
         this.waiters = [];
         this.onClose?.();
       };
+      socket.onclose = onGone;
       this.socket = socket;
     });
   }
@@ -116,7 +150,7 @@ export class Connection {
       const waiter: Waiter = { matches, resolve, reject };
       waiter.timer = setTimeout(() => {
         this.waiters = this.waiters.filter((w) => w !== waiter);
-        reject(new Error(`No answer from the server (packet ${code.toString(16)}${subCode !== undefined ? ` ${subCode.toString(16)}` : ''}).`));
+        reject(new ConnectionError(`No answer from the server (packet ${code.toString(16)}${subCode !== undefined ? ` ${subCode.toString(16)}` : ''}).`));
       }, timeoutMs);
       this.waiters.push(waiter);
     });
@@ -145,6 +179,7 @@ export class Connection {
   close(): void {
     this.closed = true;
     this.closedByGame = true;
+    clearInterval(this.linkTimer);
     this.socket?.close();
   }
 }

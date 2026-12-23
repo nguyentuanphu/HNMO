@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Resets;
 
 /// <summary>
@@ -115,7 +116,7 @@ internal static class BotResetHandler
 
         attributes[Stats.Resets] = resetProgression.NextResetCount;
         attributes[Stats.Level] = configuration.LevelAfterReset;
-        character.Experience = 0;
+        character.Experience = ResetApplier.ExperienceOfLevel(player.GameContext.ExperienceTable, configuration.LevelAfterReset);
 
         if (configuration.ResetStats)
         {

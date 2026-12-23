@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Attributes;
 
+using System.Collections.Concurrent;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 
@@ -24,7 +25,7 @@ public sealed class ItemAwareAttributeSystem : AttributeSystem
             character.CharacterClass!.BaseAttributeValues.Concat(gameConfiguration.GlobalBaseAttributeValues),
             character.CharacterClass.AttributeCombinations.Concat(gameConfiguration.GlobalAttributeCombinations))
     {
-        this.ItemPowerUps = new Dictionary<Item, IReadOnlyList<PowerUpWrapper>>();
+        this.ItemPowerUps = new ConcurrentDictionary<Item, IReadOnlyList<PowerUpWrapper>>();
         foreach (var attribute in this)
         {
             this.OnAttributeAdded(attribute);
@@ -39,6 +40,10 @@ public sealed class ItemAwareAttributeSystem : AttributeSystem
     /// <summary>
     /// Gets the item power ups.
     /// </summary>
+    /// <remarks>
+    /// It's read by the hits of several attackers while the equipment changes, so it must be safe for that. Several
+    /// steps which belong together, like replacing the power-ups of an item, are serialized by the <see cref="InventoryStorage"/>.
+    /// </remarks>
     public IDictionary<Item, IReadOnlyList<PowerUpWrapper>> ItemPowerUps { get; }
 
     /// <summary>

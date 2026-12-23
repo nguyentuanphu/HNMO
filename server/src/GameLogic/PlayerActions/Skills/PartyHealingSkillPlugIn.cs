@@ -85,7 +85,7 @@ public class PartyHealingSkillPlugIn : CooldownSkillPlugInBase
         var health = GetHealth(player, skillEntry);
         foreach (var healed in DetermineTargets(patient))
         {
-            healed.Attributes![Stats.CurrentHealth] = Math.Min(healed.Attributes[Stats.CurrentHealth] + health, healed.Attributes[Stats.MaximumHealth]);
+            healed.Attributes!.Restore(Stats.CurrentHealth, Stats.MaximumHealth, health);
             await player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(player, healed, skill, true), true).ConfigureAwait(false);
             health *= NextFactor;
         }

@@ -12,7 +12,7 @@
 <PaymentsBetaNotice />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMarket">
     <ul class="mb-0 mt-1">
-        <li>@L("The market is off until you switch it on and save. Players press F6 or talk to the market NPC.", "Chợ tắt cho đến khi bạn bật và lưu. Người chơi bấm F6 hoặc nói chuyện với NPC chợ.")</li>
+        <li>@L("The market is off until you switch it on and save. Players press F6, or talk to the NPC you choose below.", "Chợ tắt cho đến khi bạn bật và lưu. Người chơi bấm F6, hoặc nói chuyện với NPC bạn chọn bên dưới.")</li>
         <li>@L("An item on sale leaves the bag at once, so nobody can copy it. When the bag of a buyer is full, the item waits in the market.", "Vật phẩm rao bán rời túi đồ ngay nên không thể nhân bản. Nếu túi người mua đầy, vật phẩm chờ ở chợ.")</li>
         <li>@L("Forbid certain items, for example quest items, by choosing them from the list.", "Cấm một số vật phẩm, ví dụ đồ nhiệm vụ, bằng cách chọn từ danh sách.")</li>
     </ul>
@@ -56,7 +56,7 @@ else
                     <label class="form-label" for="market-file" title="@L("The server keeps the market under this name. Leave it as it is.", "Máy chủ lưu dữ liệu chợ theo tên này. Hãy giữ nguyên.")">@L("File of the market", "Tệp dữ liệu chợ")</label>
                     <input class="form-control form-control-sm" id="market-file" @bind="c.FileName" />
                 </div>
-                <div class="event-fields__wide"><LookupNumberField Id="market-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the market", "NPC mở chợ")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the F6 key", "Không có NPC, chỉ dùng phím F6")" Number="c.MarketNpcNumber" NumberChanged="number => c.MarketNpcNumber = (short)number" /></div>
+                <div class="event-fields__wide"><LookupNumberField Id="market-npc" Kind="GamePictureKind.Npc" Label="@L("NPC which opens the market", "NPC mở chợ")" Hint="@L("Choose an NPC without a window of its own. Market Julia keeps her own question, the trip to the Loren Market.", "Hãy chọn NPC không có cửa sổ riêng. Market Julia vẫn giữ câu hỏi riêng: đi tới Loren Market.")" PictureSize="64" SpecialNumber="0" SpecialText="@L("No NPC, only the F6 key", "Không có NPC, chỉ dùng phím F6")" Number="c.MarketNpcNumber" NumberChanged="number => c.MarketNpcNumber = (short)number" /></div>
                 <div class="event-fields__all d-flex flex-wrap gap-4">
                     <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="market-website" @bind="c.AllowWebsite" /><span class="form-check-label">@L("Also on the website, for prices in coins", "Dùng được trên website, với giá bằng coin")</span></label>
                     <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="market-safezone" @bind="c.SafeZoneOnly" /><span class="form-check-label">@L("In the game only inside a safe zone", "Trong game chỉ dùng ở vùng an toàn")</span></label>

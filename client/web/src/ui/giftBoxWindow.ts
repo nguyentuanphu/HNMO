@@ -4,6 +4,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import type { GiftBoxStateView } from '../giftBoxTexts.js';
 import { giftBoxText } from '../giftBoxTexts.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
+import { refusedInArena } from './serverAnswer.js';
 
 interface Options {
   send(name: string, fields: PacketValues): void;
@@ -45,6 +46,7 @@ export class GiftBoxWindow {
   public isOpen(): boolean { return this.panel.isOpen(); }
 
   public open(): void {
+    if (refusedInArena()) return;
     if (this.panel.isOpen()) return;
     this.panel.open();
     void this.box.open();

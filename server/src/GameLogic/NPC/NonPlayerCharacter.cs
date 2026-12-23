@@ -72,7 +72,7 @@ public class NonPlayerCharacter : AsyncDisposable, IObservable, IRotatable, ILoc
     public AsyncReaderWriterLock ObserverLock { get; } = new();
 
     /// <inheritdoc/>
-    public GameMap CurrentMap { get; }
+    public GameMap CurrentMap { get; internal set; }
 
     /// <summary>
     /// Gets or sets the spawn area of this instance.
@@ -89,6 +89,9 @@ public class NonPlayerCharacter : AsyncDisposable, IObservable, IRotatable, ILoc
 
     /// <inheritdoc/>
     public Bucket<ILocateable>? OldBucket { get; set; }
+
+    /// <inheritdoc/>
+    public MapEntry? MapEntry { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether this instance can spawn in a safe zone.

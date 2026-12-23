@@ -14,6 +14,7 @@ import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
 import { tr, rewardText } from './missionsWindow.js';
 import { clockText, countdown as shortCountdown } from './worldBossWindow.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 export type TopRaceKind = 'ResetsGained' | 'LevelsGained' | 'LevelReached' | 'BossHuntPoints' | 'PkKills' | 'EventWins' | 'GuildPoints' | 'MonsterKills' | 'OnlineMinutes';
@@ -153,6 +154,7 @@ export function prizeText(prize: TopRacePrize, itemName: (group: number, number:
 
 export class TopRacesWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private data: TopRacesState | null = null;
@@ -191,6 +193,7 @@ export class TopRacesWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
@@ -198,8 +201,10 @@ export class TopRacesWindow {
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.wanted = true;
     this.options.send('HnmoTopRacesRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     this.tick();
     if (this.doc) { this.doc.update(); return; }
@@ -229,6 +234,7 @@ export class TopRacesWindow {
     }
     this.data = data;
     this.skew = data.now - Date.now();
+    this.answer.stop();
     this.model.loading = false;
     if (data.event) this.notice(data.event);
     this.fill();
@@ -271,7 +277,7 @@ export class TopRacesWindow {
   private fill(): void {
     const m = this.model;
     m.title = tr('Top races');
-    m.loading_label = tr('Loading...');
+    m.loading_label = this.answer.label;
     m.empty_label = tr('No top race is running right now.');
     m.upcoming_head = tr('Coming races');
     m.history_head = tr('Past winners');

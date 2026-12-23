@@ -124,6 +124,7 @@ public class CreateCharacterAction
         player.PersistenceContext.InitializeNewCharacter(character, characterClass);
         account.Characters.Add(character);
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterCreatedPlugIn>()?.CharacterCreated(account, character, player.PersistenceContext, player.GameContext.Configuration, player.Logger);
+        PlugIns.Arena.ArenaPlugIn.Get(player.GameContext)?.PrepareNewCharacter(character, player.GameContext.Configuration.MaximumLevel, player.GameContext.ExperienceTable);
         player.PersistenceContext.FillVitalAttributes(account, character, player.GameContext.Configuration);
         try
         {
