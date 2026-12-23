@@ -84,6 +84,45 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
+target_compile_definitions(shop_script_list_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
+
+# The shop's script texts in the player's language, checked against the shipped script files.
+mu_add_test(
+    NAME shop_script_text_tests
+    SOURCES
+        test_shop_script_text.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/ScriptText.cpp
+)
+target_compile_definitions(shop_script_text_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
+
+mu_add_test(
+    NAME cash_shop_buttons_tests
+    SOURCES
+        test_cash_shop_buttons.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/BalanceRefresh.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/GiftMode.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostWebsite.cpp
+)
+
+# The host's banner: what its website answers, the request in the background, and the picture in a document.
+mu_add_test(
+    NAME host_banner_tests
+    SOURCES
+        test_host_banner.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBanner.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBannerRequest.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostWebsite.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/RmlBridge/RmlMemoryImage.cpp
+    LINK_LIBS RmlUi::Core
+)
+target_include_directories(host_banner_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+target_compile_definitions(host_banner_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
 
 mu_add_test(
     NAME item_grid_geometry_tests

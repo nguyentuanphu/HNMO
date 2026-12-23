@@ -12870,6 +12870,7 @@ bool ReceiveIGS_CashPoint(const BYTE* pReceiveBuffer)
     g_InGameShopSystem->SetCashCreditCard((double)Data->dCashCredit);
     g_InGameShopSystem->SetCashPrepaid((double)Data->dCashPrepaid);
     g_InGameShopSystem->SetTotalMileage((double)Data->dTotalMileage);
+    UI::Shop::ReportCashShopBalance();
     return true;
 }
 

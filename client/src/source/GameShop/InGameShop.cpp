@@ -10,8 +10,13 @@
 #include "InGameShop.h"
 #include "MsgBoxIGSBuyPackageItem.h"
 #include "MsgBoxIGSBuySelectItem.h"
+#include "MsgBoxIGSSendGift.h"
 #include "MsgBoxIGSStorageItemInfo.h"
 #include "MsgBoxIGSGiftStorageItemInfo.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "World/MapInfra/MapManager.h"
 #include "Audio/DSPlaySound.h"
 #include "UI/Core/WindowCommon.h"
@@ -20,6 +25,8 @@
 #include "UI/RmlBridge/RmlSyncField.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlNativeTextSize.h"
+#include "GameShop/HostWebsite.h"
+#include "Scenes/SceneCore.h" // szServerIpAddress
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Event.h>
 
@@ -45,12 +52,12 @@ std::vector<Rml::String> Names(const type_listName& names)
 {
     std::vector<Rml::String> result;
     for (const std::wstring& name : names)
-        result.push_back(Narrow(name.c_str()));
+        result.push_back(Narrow(CInGameShopSystem::ScriptText(name.c_str()).c_str()));
     return result;
 }
 
 // The banner as an <img> source: RmlUi reads a leading '/' as the working directory, which the
-// banners download under (Data/InGameShopBanner), whichever theme folder the document came from.
+// banners ship under (Data/InGameShopBanner), whichever theme folder the document came from.
 std::string BannerSource(const wchar_t* path)
 {
     std::wstring generic = std::filesystem::path(path).generic_wstring();
@@ -60,6 +67,39 @@ std::string BannerSource(const wchar_t* path)
     if (folder == std::wstring::npos)
         return {};
     return "/Data" + StringUtils::WideToNarrow(generic.substr(folder).c_str());
+}
+
+// The website of the server the player is on.
+GameLogic::SeasonNine::MetadataEndpoint ResolveHostWebsiteEndpoint()
+{
+    const auto& config = GameConfig::GetInstance();
+    GameLogic::SeasonNine::MetadataEndpointSettings settings;
+    settings.host = StringUtils::WideToNarrow(szServerIpAddress);
+    settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+    settings.localWebHttp = config.GetLocalWebHttp();
+    settings.port = config.GetWebPort();
+    settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
+    return GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+}
+
+std::string ActiveSeasonKey()
+{
+    const auto realm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+    return std::string(GameLogic::SeasonNine::SeasonKeyForRealm(realm));
+}
+
+// Opens a page of the host's website; nothing when `path` isn't one of its own.
+void OpenHostPage(std::string_view path)
+{
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    if (!endpoint.ok)
+    {
+        CreateOkMessageBoxWithTitle(I18N::Game::Error, I18N::Game::TheHostWebsiteIsNotAvailable);
+        return;
+    }
+    const std::string url = GameShop::HostWebsite::PageUrl(endpoint.BaseUrl(), path, ActiveSeasonKey());
+    if (!url.empty())
+        leaf::OpenExplorer(StringUtils::NarrowToWide(url.c_str()));
 }
 } // namespace
 
@@ -76,8 +116,6 @@ CInGameShop::~CInGameShop()
 void CInGameShop::Init()
 {
     m_pNewUIMng = nullptr;
-    m_bBannerLink = false;
-    m_szBannerURL[0] = L'\0';
     m_iStorageTotalItemCnt = 0;
     m_iStorageCurrentPageItemCnt = 0;
     m_iStorageTotalPage = 0;
@@ -92,7 +130,8 @@ void CInGameShop::Release()
     m_ItemTarget.Disable();
     m_RmlView.Release();
 
-    ReleaseBanner();
+    m_HostBannerRequest.Cancel();
+    m_HostBannerImage.Set({}, {});
 
     if (m_pNewUIMng)
     {
@@ -157,10 +196,14 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     c.Bind("charge_hint", &model.chargeHint);
     c.Bind("refresh_hint", &model.refreshHint);
     c.Bind("close_hint", &model.closeHint);
+    c.Bind("gift_mode", &model.giftMode);
+    c.Bind("charge_shown", &model.chargeShown);
+    c.Bind("refresh_locked", &model.refreshLocked);
     c.Bind("use_label", &model.useLabel);
     c.Bind("item_name_label", &model.itemNameLabel);
     c.Bind("duration_label", &model.durationLabel);
     c.Bind("banner_src", &model.bannerSrc);
+    c.Bind("banner_rect", &model.bannerRect);
     c.Bind("banner_linked", &model.bannerLinked);
     c.Bind("script_version", &model.scriptVersion);
     c.Bind("banner_version", &model.bannerVersion);
@@ -195,23 +238,19 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
                             queue([this, next] { next ? StorageNextPage() : StoragePrevPage(); });
                         });
     c.BindEventCallback("igs_gift",
-                        [queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+                        [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([] { CreateOkMessageBoxWithTitle(I18N::Game::RestrictedFunction, I18N::Game::ThisFunctionIsNotSupportedIn); });
+                            queue([this] { ToggleGiftMode(); });
                         });
     c.BindEventCallback("igs_charge",
-                        [queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+                        [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([] { CreateOkMessageBoxWithTitle(I18N::Game::RestrictedFunction, I18N::Game::ThisFunctionIsNotSupportedIn); });
+                            queue([this] { OpenTopUpPage(); });
                         });
     c.BindEventCallback("igs_refresh",
                         [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([this]
-                                  {
-                                      if (SendsRequests())
-                                          SocketClient->ToGameServer()->SendCashShopPointInfoRequest();
-                                  });
+                            queue([this] { RefreshBalance(); });
                         });
     c.BindEventCallback("igs_use",
                         [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { queue([this] { UseStorageItem(); }); });
@@ -220,11 +259,7 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     c.BindEventCallback("igs_banner",
                         [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([this]
-                                  {
-                                      if (m_bBannerLink && !m_BannerSource.empty())
-                                          leaf::OpenExplorer(m_szBannerURL);
-                                  });
+                            queue([this] { OpenBannerLink(); });
                         });
     c.BindEventCallback("igs_select_storage",
                         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -285,8 +320,9 @@ void CInGameShop::SyncRmlModel()
         wchar_t value[MAX_TEXT_LENGTH] = {};
         wchar_t price[MAX_TEXT_LENGTH] = {};
         ConvertGold(pPackage->Price, value);
-        mu_swprintf(price, L"%ls %ls", value, pPackage->PricUnitName);
-        packages[i] = {Narrow(pPackage->PackageProductName), Narrow(price), true};
+        mu_swprintf(price, L"%ls %ls", value, CInGameShopSystem::ScriptText(pPackage->PricUnitName).c_str());
+        packages[i] = {Narrow(CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str()), Narrow(price),
+                       true};
     }
     SyncField(binder, &InGameShopRmlModel::packages, "packages", std::move(packages));
     SyncField(binder, &InGameShopRmlModel::page, "page", std::to_string(g_InGameShopSystem->GetSelectPage()));
@@ -298,16 +334,22 @@ void CInGameShop::SyncRmlModel()
     SyncField(binder, &InGameShopRmlModel::storagePage, "storage_page", std::to_string(m_iStorageCurrentPage));
     SyncField(binder, &InGameShopRmlModel::storageTotalPages, "storage_total_pages", std::to_string(m_iStorageTotalPage));
 
-    SyncField(binder, &InGameShopRmlModel::buyLabel, "buy_label", Narrow(I18N::Game::Buy1124));
-    SyncField(binder, &InGameShopRmlModel::giftHint, "gift_hint", Narrow(I18N::Game::SendWCoin));
-    SyncField(binder, &InGameShopRmlModel::chargeHint, "charge_hint", Narrow(I18N::Game::RechargeWCoin));
+    SyncField(binder, &InGameShopRmlModel::buyLabel, "buy_label", Narrow(m_GiftMode.IsOn() ? I18N::Game::Gift : I18N::Game::Buy1124));
+    SyncField(binder, &InGameShopRmlModel::giftHint, "gift_hint", Narrow(I18N::Game::SendGiftItems));
+    SyncField(binder, &InGameShopRmlModel::chargeHint, "charge_hint", Narrow(I18N::Game::TopUpCoins));
     SyncField(binder, &InGameShopRmlModel::refreshHint, "refresh_hint", Narrow(I18N::Game::UpdateInformation));
     SyncField(binder, &InGameShopRmlModel::closeHint, "close_hint", Narrow(I18N::Game::Close388));
+    SyncField(binder, &InGameShopRmlModel::giftMode, "gift_mode", m_GiftMode.IsOn());
+    SyncField(binder, &InGameShopRmlModel::chargeShown, "charge_shown", GameLogic::SeasonNine::ClientState().PaymentsEnabled());
+    SyncField(binder, &InGameShopRmlModel::refreshLocked, "refresh_locked", m_BalanceRefresh.IsLocked(GameShop::BalanceRefresh::Clock::now()));
     SyncField(binder, &InGameShopRmlModel::useLabel, "use_label", Narrow(I18N::Game::Use));
     SyncField(binder, &InGameShopRmlModel::itemNameLabel, "item_name_label", Narrow(I18N::Game::ItemName));
     SyncField(binder, &InGameShopRmlModel::durationLabel, "duration_label", Narrow(I18N::Game::Duration));
-    SyncField(binder, &InGameShopRmlModel::bannerSrc, "banner_src", Rml::String(m_BannerSource));
-    SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", m_bBannerLink);
+    const bool hostBanner = !m_HostBannerImage.Source().empty();
+    SyncField(binder, &InGameShopRmlModel::bannerSrc, "banner_src", hostBanner ? m_HostBannerImage.Source() : Rml::String(m_BuiltInBannerSource));
+    // The host's picture is 152 x 62; RenderImage() drew the built-in banner's top-left 153 x 63 texels.
+    SyncField(binder, &InGameShopRmlModel::bannerRect, "banner_rect", Rml::String(hostBanner ? "0 0 152 62" : "0 0 153 63"));
+    SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", hostBanner && !m_HostBanner.Link().empty());
 
 #ifdef FOR_WORK
     wchar_t text[MAX_TEXT_LENGTH] = {};
@@ -413,18 +455,52 @@ void CInGameShop::BuyPackage(int index)
     if (index < 0 || index >= g_InGameShopSystem->GetSizePackageAsDisplayPackage())
         return;
     CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(index);
-    if (pPackage->PriceCount == 1)
+    switch (m_GiftMode.Choose(pPackage->IsGiftable(), pPackage->PriceCount))
+    {
+    case GameShop::PackageAction::Buy:
     {
         CMsgBoxIGSBuyPackageItem* pMsgBox = NULL;
         CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxBuyPackageItemLayout), &pMsgBox);
         pMsgBox->Initialize(pPackage);
+        break;
     }
-    else if (pPackage->PriceCount > 1)
-    {
-        CMsgBoxIGSBuySelectItem* pMsgBox = NULL;
-        CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSBuySelectItemLayout), &pMsgBox);
-        pMsgBox->Initialize(pPackage);
+    case GameShop::PackageAction::BuyOption:
+        OpenPriceOptions(*pPackage, false);
+        break;
+    case GameShop::PackageAction::Gift:
+        OpenGiftWindow(*pPackage);
+        break;
+    case GameShop::PackageAction::GiftOption:
+        OpenPriceOptions(*pPackage, true);
+        break;
+    case GameShop::PackageAction::NotGiftable:
+        CreateOkMessageBoxWithTitle(I18N::Game::Error, I18N::Game::ThisItemCannotBeSentAsAGift);
+        break;
+    case GameShop::PackageAction::None:
+        break;
     }
+}
+
+void CInGameShop::OpenPriceOptions(CShopPackage& package, bool giftOnly)
+{
+    CMsgBoxIGSBuySelectItem* pMsgBox = NULL;
+    CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSBuySelectItemLayout), &pMsgBox);
+    pMsgBox->Initialize(&package, giftOnly);
+}
+
+// A package with one price: the gift window opens without the box a purchase goes through.
+void CInGameShop::OpenGiftWindow(CShopPackage& package)
+{
+    wchar_t amount[MAX_TEXT_LENGTH] = {};
+    ConvertGold(package.Price, amount);
+    const std::wstring price = std::wstring(amount) + L" " + CInGameShopSystem::ScriptText(package.PricUnitName);
+    const std::wstring name = CInGameShopSystem::ScriptText(package.PackageProductName);
+    const std::wstring period = g_InGameShopSystem->GetPackagePeriodText(package);
+
+    CMsgBoxIGSSendGift* pMsgBox = NULL;
+    CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSSendGiftLayout), &pMsgBox);
+    pMsgBox->Initialize(package.PackageProductSeq, package.ProductDisplaySeq, 0, _wtoi(package.InGamePackageID),
+                        package.CashType, name.c_str(), price.c_str(), period.c_str());
 }
 
 void CInGameShop::UseStorageItem()
@@ -461,6 +537,71 @@ void CInGameShop::Close()
     g_pNewUISystem->Hide(mu::ui::window::INTERFACE_INGAMESHOP);
 }
 
+void CInGameShop::OpenTopUpPage()
+{
+    if (GameLogic::SeasonNine::ClientState().PaymentsEnabled())
+        OpenHostPage(GameShop::HostWebsite::kTopUpPath);
+}
+
+void CInGameShop::ToggleGiftMode()
+{
+    if (m_GiftMode.Toggle())
+        CreateOkMessageBoxWithTitle(I18N::Game::SendGiftItems, I18N::Game::ChooseThePackageYouWantToGive);
+}
+
+void CInGameShop::EndGiftMode()
+{
+    m_GiftMode.End();
+}
+
+void CInGameShop::RefreshBalance()
+{
+    const auto now = GameShop::BalanceRefresh::Clock::now();
+    if (!m_BalanceRefresh.Press(now) || !SendsRequests())
+        return;
+
+    m_BalanceRefresh.ExpectAnswer(now);
+    SocketClient->ToGameServer()->SendCashShopPointInfoRequest();
+}
+
+void CInGameShop::OnPointInfoReceived()
+{
+    if (m_BalanceRefresh.TakeAnswer(GameShop::BalanceRefresh::Clock::now()))
+        CreateOkMessageBoxWithTitle(I18N::Game::UpdateInformation, I18N::Game::BalanceUpdated);
+}
+
+void CInGameShop::OpenBannerLink()
+{
+    if (!m_HostBannerImage.Source().empty() && !m_HostBanner.Link().empty())
+        OpenHostPage(m_HostBanner.Link());
+}
+
+void CInGameShop::RequestHostBanner()
+{
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    const std::string server = endpoint.ok ? endpoint.BaseUrl() : std::string{};
+    if (m_HostBanner.SetServer(server))
+        ShowHostBanner();
+    if (server.empty())
+        return;
+
+    m_HostBannerRequest.Start(server, m_HostBanner.Version(),
+                              [&endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
+                              { return GameLogic::SeasonNine::MakeCancelableMetadataFetcher(endpoint, std::move(cancelled)); });
+}
+
+void CInGameShop::PollHostBanner()
+{
+    auto answer = m_HostBannerRequest.Poll();
+    if (answer && m_HostBanner.Apply(std::move(*answer)))
+        ShowHostBanner();
+}
+
+void CInGameShop::ShowHostBanner()
+{
+    m_HostBannerImage.Set(m_HostBanner.Jpeg(), "jpg");
+}
+
 bool CInGameShop::Update()
 {
     // The document's clicks, in the order they came, where the native buttons ran.
@@ -470,8 +611,12 @@ bool CInGameShop::Update()
     {
         for (const auto& action : actions)
             action();
+        // The host turned the shop off while it was open.
+        if (SendsRequests() && !GameLogic::SeasonNine::ClientState().CashShopEnabled())
+            Close();
     }
 
+    PollHostBanner();
     SyncRmlModel();
     return true;
 }
@@ -513,6 +658,9 @@ bool CInGameShop::UpdateKeyEvent()
 bool CInGameShop::IsInGameShopOpen()
 {
     g_ConsoleDebug->Write(MCD_NORMAL, L"InGameShopStatue.Txt CallStack - CInGameShop::IsInGameShopOpen()");
+    if (!GameLogic::SeasonNine::ClientState().CashShopEnabled())
+        return false;
+
     if (Hero->Movement)
         return false;
 
@@ -541,28 +689,9 @@ bool CInGameShop::IsInGameShop()
         return false;
 }
 
-void CInGameShop::InitBanner(wchar_t* pszFileName, wchar_t* pszBannerURL)
+void CInGameShop::SetBuiltInBanner(const wchar_t* pszFileName)
 {
-    ReleaseBanner();
-
-    if (pszFileName == NULL)
-        return;
-
-    m_bBannerLink = pszBannerURL != NULL && pszBannerURL[0] != '#';
-
-    // The downloaded .jpg becomes the .OZJ the game's image loader reads.
-    if (Bitmaps.Convert_Format(pszFileName) == false)
-        return;
-
-    m_BannerSource = BannerSource(pszFileName);
-    if (pszBannerURL != NULL)
-        wcsncpy_s(m_szBannerURL, pszBannerURL, _TRUNCATE);
-}
-
-void CInGameShop::ReleaseBanner()
-{
-    m_BannerSource.clear();
-    m_bBannerLink = false;
+    m_BuiltInBannerSource = pszFileName != NULL ? BannerSource(pszFileName) : std::string{};
 }
 
 void CInGameShop::OpeningProcess()
@@ -575,6 +704,13 @@ void CInGameShop::OpeningProcess()
     g_InGameShopSystem->SelectCategory(0);
     InitCategoryBtn();
     g_InGameShopSystem->SetRequestEventPackge();
+    SetBuiltInBanner(g_InGameShopSystem->GetBannerFileName());
+    if (SendsRequests())
+    {
+        // The host may have changed them since the character entered.
+        GameLogic::SeasonNine::ClientState().RequestFeatures();
+        RequestHostBanner();
+    }
 }
 
 void CInGameShop::ClosingProcess()
@@ -582,6 +718,9 @@ void CInGameShop::ClosingProcess()
     PlayBuffer(SOUND_CLICK01);
     m_StorageBox = IGS_SAFEKEEPING_LISTBOX;
     m_PendingActions.clear();
+    m_GiftMode.End();
+    m_BalanceRefresh.Forget();
+    m_HostBannerRequest.Cancel();
     ClearAllStorageItem();
 }
 

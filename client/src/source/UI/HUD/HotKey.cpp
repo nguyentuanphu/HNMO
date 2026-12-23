@@ -380,18 +380,8 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
             return false;
 
 #ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-        if (g_InGameShopSystem->IsScriptDownload() == true)
-        {
-            if (g_InGameShopSystem->ScriptDownload() == false)
-                return false;
-        }
-        if (g_InGameShopSystem->IsBannerDownload() == true)
-        {
-            if (g_InGameShopSystem->BannerDownload() == true)
-            {
-                g_pInGameShop->InitBanner(g_InGameShopSystem->GetBannerFileName(), g_InGameShopSystem->GetBannerURL());
-            }
-        }
+        if (!g_InGameShopSystem->LoadChangedFiles())
+            return false;
 #endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
 
         if (g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_INGAMESHOP) == false)

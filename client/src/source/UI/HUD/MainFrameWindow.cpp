@@ -377,6 +377,9 @@ bool mu::ui::window::CMainFrameWindow::UpdateKeyEvent()
 
 bool mu::ui::window::CMainFrameWindow::Update()
 {
+    // Season 9 already asked as the character entered; the other realms need the shop and payment settings too.
+    GameLogic::SeasonNine::ClientState().RequestFeaturesOnce();
+
     if (m_bExpEffect == true)
     {
         if (timeGetTime() - m_dwExpEffectTime > 2000)
@@ -465,18 +468,14 @@ bool mu::ui::window::CMainFrameWindow::Update()
         {
             // Nothing to do until the server confirms the shop is open (matches legacy BtnProcess()).
         }
+#ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
+        else if (!g_InGameShopSystem->LoadChangedFiles())
+        {
+            // The shop's files don't load; the player was told.
+        }
+#endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
         else
         {
-#ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-            if (g_InGameShopSystem->IsScriptDownload() == true)
-            {
-                g_InGameShopSystem->ScriptDownload();
-            }
-            if (g_InGameShopSystem->IsBannerDownload() == true)
-            {
-                g_InGameShopSystem->BannerDownload();
-            }
-#endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
             if (g_pNewUISystem->IsVisible(mu::ui::window::INTERFACE_INGAMESHOP) == false)
             {
                 if (GameLogic::SeasonNine::ClientState().CashShopEnabled()

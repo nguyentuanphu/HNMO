@@ -33,10 +33,10 @@
 				<div class="igs-package-logo"></div>
 				<div class="igs-package-item"></div>
 				<div class="igs-package-name" data-if="p.shown">
-					<span class="sharp-text sharp-centre" data-style-font-size="text_px + 'px'">{{p.name}}</span>
+					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{p.name}}</span>
 				</div>
 				<div class="igs-package-price" data-if="p.shown">
-					<span class="sharp-text sharp-centre" data-style-font-size="text_px + 'px'">{{p.price}}</span>
+					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{p.price}}</span>
 				</div>
 				<div class="igs-btn igs-buy" data-if="p.shown" data-event-click="igs_buy(i)">
 					<span class="sharp-text sharp-middle sharp-centre igs-btn-label" data-style-font-size="text_px + 'px'">{{buy_label}}</span>
@@ -55,20 +55,20 @@
 
 		<!-- The player: name, balances, and the gift, charge and refresh buttons. -->
 		<div id="igs_character">
-			<span class="sharp-text sharp-centre" data-style-font-size="text_px + 'px'">{{character_name}}</span>
+			<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{character_name}}</span>
 		</div>
 		<div id="igs_wallet">
 			<div class="igs-wallet-row" data-for="w : wallet">
-				<span class="sharp-text igs-wallet-label" data-style-font-size="text_px + 'px'">{{w.label}}</span>
-				<span class="sharp-text sharp-right igs-wallet-value" data-style-font-size="text_px + 'px'">{{w.value}}</span>
+				<span class="sharp-text sharp-middle igs-wallet-label" data-style-font-size="text_px + 'px'">{{w.label}}</span>
+				<span class="sharp-text sharp-right sharp-middle igs-wallet-value" data-style-font-size="text_px + 'px'">{{w.value}}</span>
 			</div>
 		</div>
-		<div id="igs_gift" class="igs-icon-btn" data-event-click="igs_gift" data-attr-data-hint="gift_hint"></div>
-		<div id="igs_charge" class="igs-icon-btn" data-event-click="igs_charge" data-attr-data-hint="charge_hint"></div>
-		<div id="igs_refresh" class="igs-icon-btn" data-event-click="igs_refresh" data-attr-data-hint="refresh_hint"></div>
+		<div id="igs_gift" class="igs-icon-btn" data-class-active="gift_mode" data-class-no-charge="!charge_shown" data-event-click="igs_gift" data-attr-data-hint="gift_hint"></div>
+		<div id="igs_charge" class="igs-icon-btn" data-if="charge_shown" data-event-click="igs_charge" data-attr-data-hint="charge_hint"></div>
+		<div id="igs_refresh" class="igs-icon-btn" data-class-locked="refresh_locked" data-event-click="igs_refresh" data-attr-data-hint="refresh_hint"></div>
 
-		<!-- RenderImage() drew the banner's top-left 153 x 63 texels, not the whole texture. -->
-		<img id="igs_banner" data-if="banner_src != ''" data-attr-src="banner_src" rect="0 0 153 63"
+		<!-- banner_rect: the part of the texture that is the banner. -->
+		<img id="igs_banner" data-if="banner_src != ''" data-attr-src="banner_src" data-attr-rect="banner_rect"
 		     data-class-linked="banner_linked" data-event-click="igs_banner"/>
 
 		<!-- The storage and gift boxes: their tabs, the list, its pages and Use. -->
@@ -79,10 +79,10 @@
 			</div>
 		</div>
 		<div id="igs_storage_header_name" class="igs-storage-header">
-			<span class="sharp-text sharp-centre" data-style-font-size="text_px + 'px'">{{item_name_label}}</span>
+			<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{item_name_label}}</span>
 		</div>
 		<div id="igs_storage_header_period" class="igs-storage-header">
-			<span class="sharp-text sharp-centre" data-style-font-size="text_px + 'px'">{{duration_label}}</span>
+			<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{duration_label}}</span>
 		</div>
 		<!-- 9 rows of 13 units, the native box's own m_iNumRenderLine times its line step. -->
 		<div id="igs_storage_list" class="scroll-pane igs-pane counter-scaled"

@@ -394,6 +394,96 @@
   <data name="Option385" xml:space="preserve">
     <value>Tùy chọn</value>
   </data>
+  <data name="Top Up Coins" xml:space="preserve">
+    <value>Nạp Coin</value>
+  </data>
+  <data name="Balance updated." xml:space="preserve">
+    <value>Đã cập nhật số dư.</value>
+  </data>
+  <data name="Choose the package you want to give." xml:space="preserve">
+    <value>Hãy chọn gói bạn muốn tặng.</value>
+  </data>
+  <data name="The host website is not available." xml:space="preserve">
+    <value>Không tìm thấy website của máy chủ.</value>
+  </data>
+  <data name="Send Gift Items" xml:space="preserve">
+    <value>Tặng vật phẩm</value>
+  </data>
+  <data name="Update Information" xml:space="preserve">
+    <value>Cập nhật thông tin</value>
+  </data>
+  <data name="Error" xml:space="preserve">
+    <value>Lỗi</value>
+  </data>
+  <data name="Gift" xml:space="preserve">
+    <value>Tặng</value>
+  </data>
+  <data name="Buy1124" xml:space="preserve">
+    <value>Mua</value>
+  </data>
+  <data name="This item cannot be sent as a gift." xml:space="preserve">
+    <value>Không thể tặng vật phẩm này.</value>
+  </data>
+  <data name="Gift Confirmation" xml:space="preserve">
+    <value>Xác nhận quà tặng</value>
+  </data>
+  <data name="Do you want to gift the following item(s)?" xml:space="preserve">
+    <value>Bạn muốn tặng vật phẩm này?</value>
+  </data>
+  <data name="Gifted items cannot be returned. Deliver the gift(s)?" xml:space="preserve">
+    <value>Quà đã gửi không thể lấy lại. Bạn muốn gửi quà?</value>
+  </data>
+  <data name="Recipient's Character Name:" xml:space="preserve">
+    <value>Tên nhân vật nhận quà:</value>
+  </data>
+  <data name="&lt;Message to the Recipient&gt;" xml:space="preserve">
+    <value>&lt;Lời nhắn cho người nhận&gt;</value>
+  </data>
+  <data name="You cannot send a gift to yourself." xml:space="preserve">
+    <value>Không thể tặng quà cho bản thân.</value>
+  </data>
+  <data name="Gift recipient's ID is missing." xml:space="preserve">
+    <value>Chưa nhập tên người nhận quà.</value>
+  </data>
+  <data name="Day" xml:space="preserve">
+    <value>ngày</value>
+  </data>
+  <data name="Hour" xml:space="preserve">
+    <value>giờ</value>
+  </data>
+  <data name="Minute" xml:space="preserve">
+    <value>phút</value>
+  </data>
+  <data name="Second" xml:space="preserve">
+    <value>giây</value>
+  </data>
+  <data name="Duration: %s" xml:space="preserve">
+    <value>Thời gian: %s</value>
+  </data>
+  <data name="Quantity: %d / Duration: %s" xml:space="preserve">
+    <value>Số lượng: %d / Thời gian: %s</value>
+  </data>
+  <data name="Item: %s" xml:space="preserve">
+    <value>Vật phẩm: %s</value>
+  </data>
+  <data name="Price: %s" xml:space="preserve">
+    <value>Giá: %s</value>
+  </data>
+  <data name="My W Coin : %s" xml:space="preserve">
+    <value>W Coin (C): %s</value>
+  </data>
+  <data name="My W Coin(P) : %s" xml:space="preserve">
+    <value>W Coin (P): %s</value>
+  </data>
+  <data name="Goblin Points : %s" xml:space="preserve">
+    <value>Điểm Goblin: %s</value>
+  </data>
+  <data name="Storage" xml:space="preserve">
+    <value>Kho</value>
+  </data>
+  <data name="Gift Inventory" xml:space="preserve">
+    <value>Hộp quà</value>
+  </data>
   <data name="Close388" xml:space="preserve">
     <value>Đóng</value>
   </data>
@@ -408,5 +498,182 @@
   </data>
   <data name="Credits" xml:space="preserve">
     <value>Tác giả</value>
+  </data>
+  <data name="Use" xml:space="preserve">
+    <value>Sử dụng</value>
+  </data>
+  <data name="Item Name" xml:space="preserve">
+    <value>Tên vật phẩm</value>
+  </data>
+  <data name="Duration" xml:space="preserve">
+    <value>Thời hạn</value>
+  </data>
+  <data name="There is no usable item." xml:space="preserve">
+    <value>Không có vật phẩm nào dùng được.</value>
+  </data>
+  <data name="You can only open the Item Shop in a town or safe zone." xml:space="preserve">
+    <value>Chỉ có thể mở cửa hàng vật phẩm trong thành hoặc khu an toàn.</value>
+  </data>
+  <data name="Cannot open the Item Shop.#Please reconnect to the game." xml:space="preserve">
+    <value>Không thể mở cửa hàng vật phẩm.#Vui lòng kết nối lại trò chơi.</value>
+  </data>
+  <data name="W Coin: %s Coins" xml:space="preserve">
+    <value>W Coin: %s</value>
+  </data>
+  <data name="%s W Coin" xml:space="preserve">
+    <value>%s W Coin</value>
+  </data>
+  <data name="Purchase Confirmation" xml:space="preserve">
+    <value>Xác nhận mua</value>
+  </data>
+  <data name="Do you wish to buy the following item(s)?" xml:space="preserve">
+    <value>Bạn có muốn mua vật phẩm sau không?</value>
+  </data>
+  <data name="Bought items used or taken out of storage cannot be returned." xml:space="preserve">
+    <value>Vật phẩm đã mua không thể trả lại sau khi dùng hoặc lấy ra khỏi kho.</value>
+  </data>
+  <data name="UsingTheSItemWillNegate" xml:space="preserve">
+    <value>Dùng vật phẩm %s sẽ làm mất hiệu ứng %s hiện tại.##Bạn vẫn muốn dùng vật phẩm %s chứ?</value>
+  </data>
+  <data name="Buff Item Use Confirmation" xml:space="preserve">
+    <value>Xác nhận dùng vật phẩm hỗ trợ</value>
+  </data>
+  <data name="MUItemShopInformationDownloadFailed" xml:space="preserve">
+    <value>Không tải được thông tin cửa hàng vật phẩm!##Vui lòng kết nối lại trò chơi.#Version %d.%d.%d#%s</value>
+  </data>
+  <data name="Banner download failed!##Version %d.%d.%d#%s" xml:space="preserve">
+    <value>Không tải được banner!##Version %d.%d.%d#%s</value>
+  </data>
+  <data name="Shop" xml:space="preserve">
+    <value>Cửa hàng</value>
+  </data>
+  <data name="Quantity: %s" xml:space="preserve">
+    <value>Số lượng: %s</value>
+  </data>
+  <data name="It's a gift from %s." xml:space="preserve">
+    <value>Quà tặng từ %s.</value>
+  </data>
+  <data name="Gift Info Window" xml:space="preserve">
+    <value>Thông tin quà tặng</value>
+  </data>
+  <data name="DoYouWishToUseS" xml:space="preserve">
+    <value>Bạn có muốn dùng %s?##*Trừ ấn và cuộn giấy, mọi vật phẩm sẽ được chuyển vào túi đồ.##Vật phẩm đã lấy ra khỏi kho hoặc hộp quà không thể khôi phục hay trả lại.</value>
+  </data>
+  <data name="Use Confirmation" xml:space="preserve">
+    <value>Xác nhận sử dụng</value>
+  </data>
+  <data name="Item Info Window" xml:space="preserve">
+    <value>Thông tin vật phẩm</value>
+  </data>
+  <data name="Purchase Failed" xml:space="preserve">
+    <value>Mua không thành công</value>
+  </data>
+  <data name="Database access failed." xml:space="preserve">
+    <value>Không truy cập được cơ sở dữ liệu.</value>
+  </data>
+  <data name="A database error has occurred." xml:space="preserve">
+    <value>Đã xảy ra lỗi cơ sở dữ liệu.</value>
+  </data>
+  <data name="Purchase Completed" xml:space="preserve">
+    <value>Mua thành công</value>
+  </data>
+  <data name="Your purchase has been made." xml:space="preserve">
+    <value>Bạn đã mua thành công.</value>
+  </data>
+  <data name="You do not have enough W Coin or points." xml:space="preserve">
+    <value>Bạn không đủ W Coin hoặc điểm.</value>
+  </data>
+  <data name="You do not have enough space in storage." xml:space="preserve">
+    <value>Kho không đủ chỗ trống.</value>
+  </data>
+  <data name="This item has sold out." xml:space="preserve">
+    <value>Vật phẩm này đã bán hết.</value>
+  </data>
+  <data name="This item is not currently available." xml:space="preserve">
+    <value>Vật phẩm này hiện chưa được bán.</value>
+  </data>
+  <data name="This item is no longer available." xml:space="preserve">
+    <value>Vật phẩm này không còn được bán.</value>
+  </data>
+  <data name="This item cannot be bought." xml:space="preserve">
+    <value>Không thể mua vật phẩm này.</value>
+  </data>
+  <data name="Event items cannot be bought." xml:space="preserve">
+    <value>Không thể mua vật phẩm sự kiện.</value>
+  </data>
+  <data name="You've exceeded the maximum number of times you can purchase event items." xml:space="preserve">
+    <value>Bạn đã vượt quá số lần được mua vật phẩm sự kiện.</value>
+  </data>
+  <data name="You have selected an incorrect W Coin type. Please select again." xml:space="preserve">
+    <value>Loại W Coin đã chọn không đúng. Vui lòng chọn lại.</value>
+  </data>
+  <data name="error2" xml:space="preserve">
+    <value>Lỗi</value>
+  </data>
+  <data name="Unknown Error" xml:space="preserve">
+    <value>Lỗi không xác định</value>
+  </data>
+  <data name="Gift Delivery Failed" xml:space="preserve">
+    <value>Tặng quà không thành công</value>
+  </data>
+  <data name="Gift Delivered" xml:space="preserve">
+    <value>Đã tặng quà</value>
+  </data>
+  <data name="Your gift has been delivered." xml:space="preserve">
+    <value>Quà của bạn đã được gửi đi.</value>
+  </data>
+  <data name="You do not have enough cash." xml:space="preserve">
+    <value>Bạn không đủ tiền.</value>
+  </data>
+  <data name="The recipient's storage is full." xml:space="preserve">
+    <value>Kho của người nhận đã đầy.</value>
+  </data>
+  <data name="Cannot find the recipient." xml:space="preserve">
+    <value>Không tìm thấy người nhận.</value>
+  </data>
+  <data name="This event item cannot be sent as a gift." xml:space="preserve">
+    <value>Không thể tặng vật phẩm sự kiện này.</value>
+  </data>
+  <data name="You've exceeded the number of event item gifts allowed." xml:space="preserve">
+    <value>Bạn đã vượt quá số lần được tặng vật phẩm sự kiện.</value>
+  </data>
+  <data name="ID does not exist." xml:space="preserve">
+    <value>Tài khoản không tồn tại.</value>
+  </data>
+  <data name="Failed to Use" xml:space="preserve">
+    <value>Sử dụng không thành công</value>
+  </data>
+  <data name="A database access error has occurred." xml:space="preserve">
+    <value>Đã xảy ra lỗi truy cập cơ sở dữ liệu.</value>
+  </data>
+  <data name="There has been an error." xml:space="preserve">
+    <value>Đã xảy ra lỗi.</value>
+  </data>
+  <data name="Item Used" xml:space="preserve">
+    <value>Đã sử dụng vật phẩm</value>
+  </data>
+  <data name="The item has been used." xml:space="preserve">
+    <value>Vật phẩm đã được sử dụng.</value>
+  </data>
+  <data name="[Use Storage] does not exist." xml:space="preserve">
+    <value>Vật phẩm không còn trong kho.</value>
+  </data>
+  <data name="You can receive this item only from a PC cafe." xml:space="preserve">
+    <value>Chỉ nhận được vật phẩm này ở phòng máy.</value>
+  </data>
+  <data name="An active Color Plan exists in the selected period." xml:space="preserve">
+    <value>Đã có gói Color Plan đang hoạt động trong thời gian này.</value>
+  </data>
+  <data name="An active Personal Fixed Plan exists in the selected period." xml:space="preserve">
+    <value>Đã có gói cá nhân cố định đang hoạt động trong thời gian này.</value>
+  </data>
+  <data name="Not enough space. Please check free space in your inventory." xml:space="preserve">
+    <value>Không đủ chỗ. Vui lòng kiểm tra chỗ trống trong túi đồ.</value>
+  </data>
+  <data name="Cannot use the selected item." xml:space="preserve">
+    <value>Không thể dùng vật phẩm đã chọn.</value>
+  </data>
+  <data name="This item cannot be used along with an item that's already in use." xml:space="preserve">
+    <value>Không thể dùng vật phẩm này cùng với vật phẩm đang có hiệu lực.</value>
   </data>
 </root>

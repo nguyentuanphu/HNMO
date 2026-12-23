@@ -3,6 +3,8 @@
 // ShopListManager/*): the sales zones, the categories of a zone, the packages of a category paged by 9,
 // and the product details (name, quantity, duration, price, item) of a package's price options.
 
+import { appendSeasonToUrl, type LaunchSeasonKey } from '../launchSeason.js';
+
 /** CShopCategory: a sales zone (root) or a category of one. */
 export interface ShopCategory {
   seq: number; name: string; eventFlag: number; openFlag: number; parentSeq: number; displayOrder: number; root: boolean;
@@ -25,6 +27,22 @@ export interface ShopProduct {
   seq: number; name: string; propertyName: string; value: string; unitName: string; price: number; priceSeq: number;
   propertyType: number; mustFlag: number; order: number; deleteFlag: number; storageGroup: number; shareFlag: number;
   itemCode: number; propertySeq: number; productType: number; unitType: number;
+}
+
+/**
+ * A product's name in the player's language. The script file marks its products for the shop's keeper (Scroll of Wrath-P,
+ * Chaos Card  Mini_3, [[Gold Channel Ticket_30 Day]]): a name without its own text is said without those marks.
+ */
+export function productLabel(name: string, say: (text: string) => string | null): string {
+  const full = name.trim();
+  const known = say(full);
+  if (known !== null) return known;
+  const plain = full.replace(/\s+/g, ' ').replace(/^\[\[(.+)\]\]$/, '$1').replace(/^D-/, '').replace(/\*+$/, '')
+    .replace(/[_-](?:P|\d+|Stamp Event|Bonus\(\d+\))$/, '');
+  const timed = /^(.+?)(?:_| \()(\d+) Day\)?$/.exec(plain);
+  const said = say(timed?.[1] ?? plain);
+  if (said === null) return name;
+  return timed ? `${said} (${timed[2]} ${(say('Day') ?? 'Day').toLowerCase()})` : said;
 }
 
 /** INGAMESHOP_DISPLAY_ITEMLIST_SIZE: the packages on a page (3 x 3). */
@@ -77,7 +95,7 @@ export class CashShopScript {
     for (const line of lines(productText)) {
       const t = line.split('@');
       const product: ShopProduct = {
-        seq: int(t[0]), name: t[1] ?? '', propertyName: t[2] ?? '', value: t[3] ?? '', unitName: t[4] ?? '', price: int(t[5]),
+        seq: int(t[0]), name: t[1] ?? '', propertyName: t[2] ?? '', value: t[3] ?? '', unitName: t[4] === '&nbsp;' ? '' : t[4] ?? '', price: int(t[5]),
         priceSeq: int(t[6]), propertyType: int(t[7]), mustFlag: int(t[8]), order: int(t[9]), deleteFlag: int(t[10]),
         storageGroup: int(t[11]), shareFlag: int(t[12]), itemCode: int(t[13]), propertySeq: int(t[14]), productType: int(t[15]), unitType: int(t[16]),
       };
@@ -178,14 +196,28 @@ export function scriptFolder(zone: number, year: number, id: number): string {
 
 const scripts = new Map<string, Promise<CashShopScript>>();
 
-/** Loads a script version from the game data (the desktop downloads it into the same folder). */
+/** A script file is large (300 KB) and the connection may be slow; the website's answers are small. */
+const SCRIPT_ANSWER_MS = 20_000;
+const WEBSITE_ANSWER_MS = 5_000;
+
+/** Fetches and reads within a time: a request nobody answers is given up instead of being waited for for good. */
+async function fetchWithin<T>(ms: number, url: string, init: RequestInit, read: (response: Response) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`${url.slice(url.lastIndexOf('/') + 1)}: no answer`)), ms);
+  try {
+    return await read(await fetch(url, { ...init, signal: controller.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function loadCashShopScript(folder: string): Promise<CashShopScript> {
   if (!scripts.has(folder)) {
-    const text = async (name: string) => {
-      const response = await fetch(`/data/InGameShopScript/${folder}/${name}`);
+    const text = (name: string) => fetchWithin(SCRIPT_ANSWER_MS, `/data/InGameShopScript/${folder}/${name}`, {}, async (response) => {
       if (!response.ok) throw new Error(`${name}: ${response.status}`);
-      return new TextDecoder('windows-1252').decode(await response.arrayBuffer());
-    };
+      // The files' own apostrophe is two bytes of another code page.
+      return new TextDecoder('windows-1252').decode(await response.arrayBuffer()).replaceAll('¡¯', '\'');
+    });
     scripts.set(folder, Promise.all([text('IBSCategory.txt'), text('IBSPackage.txt'), text('IBSProduct.txt')])
       .then(([c, p, r]) => CashShopScript.parse(c, p, r)));
     scripts.get(folder)!.catch(() => scripts.delete(folder));
@@ -195,10 +227,88 @@ export function loadCashShopScript(folder: string): Promise<CashShopScript> {
 
 /** The banner of a banner version (IBSBanner.txt: the image's file name from its address). */
 export async function loadCashShopBanner(folder: string): Promise<string | null> {
-  const response = await fetch(`/data/InGameShopBanner/${folder}/IBSBanner.txt`);
-  if (!response.ok) return null;
-  const line = lines(new TextDecoder('windows-1252').decode(await response.arrayBuffer()))[0];
+  const text = await fetchWithin(WEBSITE_ANSWER_MS, `/data/InGameShopBanner/${folder}/IBSBanner.txt`, {}, async (response) =>
+    (response.ok ? new TextDecoder('windows-1252').decode(await response.arrayBuffer()) : null));
+  if (text === null) return null;
+  const line = lines(text)[0];
   const url = line?.split('@')[2] ?? '';
   const file = url.slice(url.lastIndexOf('/') + 1).replace(/\.jpg$/i, '.OZJ');
   return file ? `/data/InGameShopBanner/${folder}/${file}` : null;
+}
+
+/**
+ * The link of the host's banner as a path on the host's own website ("/topup.html"); '' for none and for anything that
+ * would lead elsewhere.
+ */
+export function sanitizeHostBannerLink(rawUrl: string | null | undefined, currentOrigin = typeof location === 'undefined' ? '' : location.origin): string {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed || !currentOrigin || trimmed.startsWith('#') || /[\x00-\x1f\\]/.test(trimmed)) return '';
+  // A path or a whole address, never a relative name ("home.html" or "example.com": which one was meant?).
+  if (!trimmed.startsWith('/') && !/^https?:\/\//i.test(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed, currentOrigin);
+    if (parsed.origin !== currentOrigin || parsed.username || parsed.password) return '';
+    // "/.//example.com" is a path here, but its normalised form "//example.com" would be another site.
+    if (parsed.pathname.startsWith('//')) return '';
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return '';
+  }
+}
+
+/** Whether a link of the host's website (sanitizeHostBannerLink) leads to its top-up page, however it is written. */
+export function isTopUpLink(link: string): boolean {
+  try {
+    const written = decodeURIComponent(link).toLowerCase();
+    // As mobileBridge.ts hides every link with "topup.html" in it, also one that only passes it on (?next=/topup.html).
+    return written.includes('topup.html') || /^\/topup\/?(?:[?#]|$)/.test(written);
+  } catch {
+    return true; // unreadable: not taken for harmless
+  }
+}
+
+/** Whether a picture can be shown (it exists, is a picture and comes in time). */
+function pictureLoads(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(() => resolve(false), WEBSITE_ANSWER_MS);
+    const done = (loaded: boolean) => { clearTimeout(timer); resolve(loaded); };
+    image.onload = () => done(true);
+    image.onerror = () => done(false);
+    image.src = url;
+  });
+}
+
+/** The host's own banner: its picture's address and its link ('' for none). */
+export interface HostCashShopBanner { imageUrl: string; linkPath: string }
+
+/**
+ * The banner the host uploaded in the admin panel; null when there is none, its picture can't be shown or the website
+ * doesn't answer (the shop then shows the built-in one, without a link).
+ */
+export async function loadHostCashShopBanner(): Promise<HostCashShopBanner | null> {
+  try {
+    const data = await fetchWithin(WEBSITE_ANSWER_MS, '/api/website/cash-shop-banner', { cache: 'no-cache' }, async (response) =>
+      (response.ok ? (await response.json()) as { hasCustomBanner?: unknown; version?: unknown; linkPath?: unknown } | null : null));
+    if (data?.hasCustomBanner !== true) return null;
+    const version = typeof data.version === 'string' ? data.version : '';
+    const imageUrl = `/api/website/cash-shop-banner/image${version ? `?v=${encodeURIComponent(version)}` : ''}`;
+    if (!(await pictureLoads(imageUrl))) return null;
+    return {
+      imageUrl,
+      linkPath: typeof data.linkPath === 'string' ? sanitizeHostBannerLink(data.linkPath) : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the host takes payments on this realm: its top-up page has something to show. */
+export async function loadTopUpEnabled(season: LaunchSeasonKey | undefined): Promise<boolean> {
+  try {
+    return await fetchWithin(WEBSITE_ANSWER_MS, appendSeasonToUrl('/topup/info', season), { cache: 'no-cache' }, async (response) =>
+      response.ok && ((await response.json()) as { enabled?: unknown } | null)?.enabled === true);
+  } catch {
+    return false;
+  }
 }
