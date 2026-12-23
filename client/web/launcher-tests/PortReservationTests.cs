@@ -13,6 +13,7 @@ public class PortReservationTests
 {
     private const int First = 33100;
     private const int Count = 60;
+    private static readonly (int First, int Last) All = (1, 65535);
 
     /// <summary>All ports for players and the database are held, of every season.</summary>
     [Test]
@@ -33,7 +34,7 @@ public class PortReservationTests
         var wanted = Enumerable.Range(First, Count).Where(p => p % 2 == 0).ToList();
         Assert.That(UsedByConnections().Intersect(wanted), Is.Not.Empty, "Without the reservation.");
 
-        using var reservation = PortReservation.Start(wanted);
+        using var reservation = PortReservation.Start(wanted, All);
         var held = reservation.Held;
         Assert.That(held, Has.Count.GreaterThan(Count / 4));
         Assert.That(UsedByConnections().Intersect(held), Is.Empty);
@@ -54,10 +55,42 @@ public class PortReservationTests
         using var server = new TcpListener(IPAddress.Loopback, 0);
         server.Start();
         var port = ((IPEndPoint)server.LocalEndpoint).Port;
-        using var reservation = PortReservation.Start([port]);
+        using var reservation = PortReservation.Start([port], All);
         Assert.That(reservation.Held, Is.Empty);
         server.Stop();
         Assert.That(() => reservation.Held, Is.EqualTo(new[] { port }).After(5000, 100));
+    }
+
+    /// <summary>
+    /// A host can change the ports of a season: they're held once the season told them, and from the first moment of the next
+    /// start. A season which has no port yet doesn't take that away, and a broken file does no harm.
+    /// </summary>
+    [Test]
+    public void ChangedPortsAreHeldAtTheNextStart()
+    {
+        var file = Path.Combine(TestContext.CurrentContext.WorkDirectory, Path.GetRandomFileName());
+        try
+        {
+            using (var first = PortReservation.Start([], (33000, 33999), file))
+            {
+                first.SetSeason("arena", [33201, 33202, 80]);
+                first.SetSeason("arena", []);
+                Assert.That(first.Held, Is.EquivalentTo(new[] { 33201, 33202 }));
+            }
+
+            using (var second = PortReservation.Start([33203], (33000, 33999), file))
+            {
+                Assert.That(second.Held, Is.EquivalentTo(new[] { 33201, 33202, 33203 }));
+            }
+
+            File.WriteAllText(file, "{ broken");
+            using var third = PortReservation.Start([33203], (33000, 33999), file);
+            Assert.That(third.Held, Is.EqualTo(new[] { 33203 }));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     private static bool CanConnect(int port)

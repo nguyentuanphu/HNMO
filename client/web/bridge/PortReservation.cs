@@ -4,6 +4,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -25,12 +26,18 @@ internal sealed class PortReservation : IDisposable
     private readonly object _lock = new();
     private readonly Dictionary<int, Socket> _held = [];
     private readonly HashSet<int> _missing;
+    private readonly (int First, int Last) _range;
+    private readonly string? _file;
+    private readonly Dictionary<string, int[]> _seasons;
     private Timer? _retry;
     private bool _isDisposed;
 
-    private PortReservation(IEnumerable<int> ports)
+    private PortReservation(IEnumerable<int> ports, (int First, int Last) range, string? file)
     {
-        this._missing = [.. ports];
+        this._range = range;
+        this._file = file;
+        this._seasons = Load(file);
+        this._missing = [.. InRange(ports.Concat(this._seasons.Values.SelectMany(p => p)), range)];
     }
 
     /// <summary>Gets the ports which are held now.</summary>
@@ -48,9 +55,32 @@ internal sealed class PortReservation : IDisposable
     /// <summary>Holds the ports of this HNMO which lie in the range of this computer; does nothing on other systems than Linux.</summary>
     /// <param name="connectPort">The connect port of Season 6.3.</param>
     /// <param name="databasePort">The port of the database.</param>
-    /// <returns>The held ports; dispose it to give them back.</returns>
-    public static PortReservation Start(int connectPort, int databasePort)
-        => Start(OperatingSystem.IsLinux() ? InRange(PortsOf(connectPort, databasePort), ReadRange()) : []);
+    /// <param name="file">The file which keeps the ports the seasons used last: a host can change them in the panel.</param>
+    /// <returns>The held ports; dispose it to give them back. <c>null</c> on other systems than Linux.</returns>
+    public static PortReservation? Start(int connectPort, int databasePort, string file)
+        => OperatingSystem.IsLinux() ? Start(PortsOf(connectPort, databasePort), ReadRange(), file) : null;
+
+    /// <summary>Holds the ports which a season really uses as well, from now on and at the next start.</summary>
+    /// <param name="season">The season.</param>
+    /// <param name="ports">Its ports for players.</param>
+    public void SetSeason(string season, IEnumerable<int> ports)
+    {
+        int[] own = [.. InRange(ports, this._range).Distinct().Order()];
+        lock (this._lock)
+        {
+            // A program which just starts has no ports yet: what was known stays.
+            if (this._isDisposed || own.Length == 0 || (this._seasons.TryGetValue(season, out var known) && known.SequenceEqual(own)))
+            {
+                return;
+            }
+
+            this._seasons[season] = own;
+            this._missing.UnionWith(own.Where(p => !this._held.ContainsKey(p)));
+            this.Save();
+        }
+
+        this.HoldMissing();
+    }
 
     /// <inheritdoc/>
     public void Dispose()
@@ -70,10 +100,12 @@ internal sealed class PortReservation : IDisposable
 
     /// <summary>Holds these ports.</summary>
     /// <param name="ports">The ports.</param>
+    /// <param name="range">The range from which connections get their ports.</param>
+    /// <param name="file">The file with the last ports of the seasons, if any.</param>
     /// <returns>The held ports.</returns>
-    internal static PortReservation Start(IEnumerable<int> ports)
+    internal static PortReservation Start(IEnumerable<int> ports, (int First, int Last) range, string? file = null)
     {
-        var reservation = new PortReservation(ports);
+        var reservation = new PortReservation(ports, range, file);
         reservation.HoldMissing();
         return reservation;
     }
@@ -113,6 +145,41 @@ internal sealed class PortReservation : IDisposable
         }
 
         return (32768, 60999);
+    }
+
+    private static Dictionary<string, int[]> Load(string? file)
+    {
+        try
+        {
+            if (file is not null && File.Exists(file)
+                && JsonSerializer.Deserialize<Dictionary<string, int[]?>>(File.ReadAllText(file)) is { } seasons)
+            {
+                return seasons.Where(s => s.Value is not null).Take(10).ToDictionary(s => s.Key, s => s.Value!.Take(100).ToArray());
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Only a help for the next start: the seasons tell their ports again.
+        }
+
+        return [];
+    }
+
+    private void Save()
+    {
+        if (this._file is null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.WriteAllText(this._file, JsonSerializer.Serialize(this._seasons));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // See above.
+        }
     }
 
     // A port which a connection has just now, or on which a server listens already, can't be held yet: it's tried again.

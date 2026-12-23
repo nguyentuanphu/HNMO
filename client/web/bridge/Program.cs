@@ -391,7 +391,7 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     return;
 }
 // Before HNMO opens its first own connection: none of them may take the port of a season.
-using var portReservation = launcherOptions.Enabled ? PortReservation.Start(LoadLiveSettings()?.ConnectServerPort ?? launcherOptions.ConnectServerPort, launcherOptions.DatabasePort) : null;
+using var portReservation = launcherOptions.Enabled ? PortReservation.Start(LoadLiveSettings()?.ConnectServerPort ?? launcherOptions.ConnectServerPort, launcherOptions.DatabasePort, Path.Combine(resolvedSaveDir, "player-ports.json")) : null;
 
 if (HasArg("--Launcher:AdminUrl") && !HasArg("--Portal:ApiBaseUrl"))
 {
@@ -496,7 +496,10 @@ if (relayOffset.Error is { } relayOffsetError)
 }
 
 var relayBase = new Uri($"ws://127.0.0.1:{launcherOptions.WebPort}/");
-var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken);
+var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken)
+{
+    SnapshotRead = snapshot => portReservation?.SetSeason(snapshot.Realm, snapshot.Endpoints.Select(e => e.PrimaryPort)),
+};
 builder.Services.AddSingleton(services => new RealmReadiness(
     new WebSocketRelayChannelFactory(() => relayBase),
     realmCatalog,
