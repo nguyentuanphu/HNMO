@@ -107,8 +107,24 @@ mu_add_test(
     LINK_LIBS
         MuClient
 )
+
+# The in-game reconnect itself, against a game server on the loopback interface.
+# Its teardown resets the game's windows, which load their images.
+mu_add_test(
+    NAME test_reconnect_manager
+    SOURCES
+        test_reconnect_manager.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+)
+target_compile_definitions(test_reconnect_manager PRIVATE
+    MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
+)
+
 if(WIN32)
     target_link_libraries(test_game_login_scene_link PRIVATE ws2_32)
+    target_link_libraries(test_reconnect_manager PRIVATE ws2_32)
 endif()
 if(TARGET ClientLibraryCodegen)
     if(APPLE)
@@ -118,14 +134,16 @@ if(TARGET ClientLibraryCodegen)
     else()
         set(_mu_login_scene_dotnet_lib "HNMO.Client.Library.dll")
     endif()
-    add_dependencies(test_game_login_scene_link ClientLibraryCodegen)
-    add_custom_command(TARGET test_game_login_scene_link PRE_LINK
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_BINARY_DIR}/src/${_mu_login_scene_dotnet_lib}"
-            "$<TARGET_FILE_DIR:test_game_login_scene_link>/${_mu_login_scene_dotnet_lib}"
-        COMMENT "Staging ${_mu_login_scene_dotnet_lib} beside test_game_login_scene_link"
-        VERBATIM
-    )
+    foreach(_mu_login_scene_test IN ITEMS test_game_login_scene_link test_reconnect_manager)
+        add_dependencies(${_mu_login_scene_test} ClientLibraryCodegen)
+        add_custom_command(TARGET ${_mu_login_scene_test} PRE_LINK
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${CMAKE_BINARY_DIR}/src/${_mu_login_scene_dotnet_lib}"
+                "$<TARGET_FILE_DIR:${_mu_login_scene_test}>/${_mu_login_scene_dotnet_lib}"
+            COMMENT "Staging ${_mu_login_scene_dotnet_lib} beside ${_mu_login_scene_test}"
+            VERBATIM
+        )
+    endforeach()
 endif()
 
 mu_add_test(

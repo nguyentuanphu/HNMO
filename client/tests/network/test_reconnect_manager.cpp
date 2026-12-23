@@ -1,0 +1,406 @@
+// doctest unit tests for the in-game reconnect after the world is gone: ReconnectManager itself, over real connections
+// to a game server that the test plays on the loopback interface. The clock is the test's (WorldTime), and the parts of
+// the main loop the reconnect works with run in their order: packets, Begin, the login scene's creation, Update.
+//
+// Run: ctest --test-dir <build directory> --build-config Release -R "\[reconnect\]"
+
+#include "stdafx.h"
+
+#include "doctest.h"
+
+#include "Core/Globals/_enum.h"
+#include "Dotnet/Connection.h"
+#include "Engine/Object/ZzzCharacter.h"
+#include "Engine/Object/ZzzOpenData.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Network/IncomingPacketQueue.h"
+#include "Network/Reconnect/LoginSceneReconnect.h"
+#include "Network/Reconnect/ReconnectManager.h"
+#include "Network/Server/WSclient.h"
+#include "Render/Models/ZzzBMD.h"
+#include "Render/Sprites/GpuUploadSkip.h"
+#include "Render/Textures/TextureFailure.h"
+#include "Render/Textures/ZzzTexture.h"
+#include "Scenes/SceneCommon.h"
+#include "Scenes/SceneCore.h"
+#include "UI/Core/SceneUICoordinator.h"
+#include "UI/Core/WindowSystem.h"
+#include "UI/Windows/LoginSceneUpdates.h"
+#include "UI/Windows/MsgWin.h"
+
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
+extern double WorldTime;
+extern int LogIn;
+extern BYTE Version[SIZE_PROTOCOLVERSION];
+extern BOOL g_bGameServerConnected;
+
+namespace
+{
+using Phase = ReconnectManager::Phase;
+
+constexpr double LoginTimeoutMs = 10000.0; // ReconnectManager.cpp
+constexpr double RetryIntervalMs = 5000.0; // ReconnectManager.cpp
+constexpr double FrameMs = 16.0;
+constexpr BYTE AlreadyConnected = 0x03;
+constexpr BYTE ServerFull = 0x04;
+constexpr BYTE ServerBusy = 0x07;
+
+#ifdef _WIN32
+using Socket = SOCKET;
+constexpr Socket NoSocket = INVALID_SOCKET;
+void CloseSocketHandle(Socket socket)
+{
+    closesocket(socket);
+}
+#else
+using Socket = int;
+constexpr Socket NoSocket = -1;
+void CloseSocketHandle(Socket socket)
+{
+    close(socket);
+}
+#endif
+
+// The game server's end: one client at a time, and only what the test tells it to answer.
+class GameServer
+{
+public:
+    GameServer()
+    {
+#ifdef _WIN32
+        WSADATA data{};
+        REQUIRE(WSAStartup(MAKEWORD(2, 2), &data) == 0);
+#endif
+        m_listener = socket(AF_INET, SOCK_STREAM, 0);
+        REQUIRE(m_listener != NoSocket);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        REQUIRE(bind(m_listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+        REQUIRE(listen(m_listener, 4) == 0);
+#ifdef _WIN32
+        int size = sizeof(address);
+#else
+        socklen_t size = sizeof(address);
+#endif
+        REQUIRE(getsockname(m_listener, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+        port = ntohs(address.sin_port);
+    }
+    ~GameServer()
+    {
+        CloseClient();
+        CloseSocketHandle(m_listener);
+#ifdef _WIN32
+        WSACleanup();
+#endif
+    }
+    GameServer(const GameServer&) = delete;
+    GameServer& operator=(const GameServer&) = delete;
+
+    unsigned short port = 0;
+
+    bool TakesClient()
+    {
+        if (!IsReadable(m_listener))
+        {
+            return false;
+        }
+        CloseClient();
+        m_client = accept(m_listener, nullptr, nullptr);
+        return m_client != NoSocket;
+    }
+
+    // Whether the client sent something (over this connection that is only its login).
+    bool HasRequest()
+    {
+        char bytes[2048];
+        return m_client != NoSocket && IsReadable(m_client) && recv(m_client, bytes, sizeof(bytes), 0) > 0;
+    }
+
+    void Greet()
+    {
+        PRECEIVE_JOIN_SERVER greeting{};
+        greeting.Header.Code = 0xC1;
+        greeting.Header.Size = sizeof(greeting);
+        greeting.Header.HeadCode = 0xF1;
+        greeting.Result = 0x01;
+        std::memcpy(greeting.Version, Version, SIZE_PROTOCOLVERSION);
+        Send(&greeting, sizeof(greeting));
+    }
+
+    void AnswerLogin(BYTE result)
+    {
+        const BYTE answer[] = {0xC1, 0x05, 0xF1, 0x01, result};
+        Send(answer, sizeof(answer));
+    }
+
+    void CloseClient()
+    {
+        if (m_client != NoSocket)
+        {
+            CloseSocketHandle(m_client);
+            m_client = NoSocket;
+        }
+    }
+
+private:
+    static bool IsReadable(Socket socket)
+    {
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(socket, &readable);
+        timeval noWait{0, 0};
+        return select(static_cast<int>(socket) + 1, &readable, nullptr, nullptr, &noWait) == 1;
+    }
+
+    void Send(const void* bytes, int size)
+    {
+        REQUIRE(send(m_client, static_cast<const char*>(bytes), size, 0) == size);
+    }
+
+    Socket m_listener = NoSocket;
+    Socket m_client = NoSocket;
+};
+
+// What the teardown to the login screen clears, allocated as the client does at its start.
+class ClientObjects
+{
+public:
+    ClientObjects()
+    {
+        CharactersClient = m_characters.get();
+        Hero = m_characters.get();
+        CharacterMachine = m_machine.get();
+        CharacterAttribute = &m_machine->Character;
+        Models = m_models.get();
+    }
+    ~ClientObjects()
+    {
+        CharactersClient = m_previousCharacters;
+        Hero = m_previousHero;
+        CharacterMachine = m_previousMachine;
+        CharacterAttribute = m_previousAttribute;
+        Models = m_previousModels;
+    }
+    ClientObjects(const ClientObjects&) = delete;
+    ClientObjects& operator=(const ClientObjects&) = delete;
+
+private:
+    std::unique_ptr<CHARACTER[]> m_characters = std::make_unique<CHARACTER[]>(MAX_CHARACTERS_CLIENT + 1);
+    std::unique_ptr<CHARACTER_MACHINE> m_machine = std::make_unique<CHARACTER_MACHINE>();
+    std::unique_ptr<BMD[]> m_models = std::make_unique<BMD[]>(MAX_MODELS + 1024);
+    CHARACTER* m_previousCharacters = CharactersClient;
+    CHARACTER* m_previousHero = Hero;
+    CHARACTER_MACHINE* m_previousMachine = CharacterMachine;
+    CHARACTER_ATTRIBUTE* m_previousAttribute = CharacterAttribute;
+    BMD* m_previousModels = Models;
+};
+
+// The game's windows, which the teardown resets; they stay for the whole test run, as in the client. Nothing is drawn.
+void CreateGameWindows()
+{
+    std::filesystem::current_path(MU_BIN_DIR);
+    g_strSelectedML = L"Eng";
+    Render::Sprites::SetGpuUploadsSkipped(true);
+    Render::Textures::SetTextureErrorCollector([](const std::string&) {});
+    static const bool isCreated = LoadBitmap(L"Interface\\message_back.tga", BITMAP_MESSAGE_WIN) &&
+                                  g_pNewUISystem->Create() && g_pNewUISystem->LoadMainSceneInterface();
+    REQUIRE(isCreated);
+}
+
+// A client that played on `server` and lost the connection. It stands on the character list instead of in the world:
+// the teardown is the same but for the world's own data, which a test has none of.
+class LostClient
+{
+public:
+    LostClient()
+    {
+        LoadManagedLibrary();
+        REQUIRE(hnmo_client_library_handle != nullptr);
+        CreateGameWindows();
+
+        auto& realms = GameLogic::SeasonNine::RealmSessionCache::Instance();
+        realms.ClearAll();
+        WorldTime = 1000000.0;
+        SceneFlag = CHARACTER_SCENE;
+        InitLogIn = false;
+        manager.CacheServer(L"127.0.0.1", server.port, realms.Generation());
+        manager.CacheCredentials(L"player", L"secret");
+        manager.CacheCharacter(L"Hero");
+        REQUIRE(ConnectForLogin(L"127.0.0.1", server.port, ConnectionKind::GameServer));
+        REQUIRE(Settles([this] { return server.TakesClient(); }));
+        LogIn = 2;
+        ServerDrops();
+    }
+    ~LostClient()
+    {
+        manager.RequestCancel();
+        Frame();
+        Frame();
+        DeleteSocket();
+        manager.ClearSession();
+        LoginSceneReconnect::Instance().Reset();
+        CSceneUICoordinator::Instance().CloseMsgWin();
+        Network::IncomingPacketQueue::Instance().Clear();
+        GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+        g_sceneInit.ResetAll();
+        SocketClient = m_socket;
+        LogIn = m_logIn;
+        SceneFlag = m_scene;
+        CurrentProtocolState = m_protocolState;
+        WorldTime = m_worldTime;
+        g_bGameServerConnected = m_gameServerConnected;
+    }
+    LostClient(const LostClient&) = delete;
+    LostClient& operator=(const LostClient&) = delete;
+
+    GameServer server;
+    ReconnectManager& manager = ReconnectManager::Instance();
+    int logins = 0; // the server received
+
+    // One frame of the main loop, as far as the reconnect goes through it.
+    void Frame(double milliseconds = FrameMs)
+    {
+        WorldTime += milliseconds;
+        Network::IncomingPacketQueue::Instance().DrainTo(ProcessPacketCallback);
+        manager.Begin();
+        CreateLoginScene();
+        LeaveLoginSceneAfterLogin();
+        manager.Update();
+        if (SceneFlag == LOG_IN_SCENE)
+        {
+            LoginSceneReconnect::Instance().Update();
+        }
+    }
+
+    // Frames in which no game time passes, until the network has done its part.
+    bool Settles(const std::function<bool()>& isDone)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            Frame(0.0);
+            if (isDone())
+            {
+                return true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    }
+
+    void StartReconnect()
+    {
+        manager.RequestBegin();
+        REQUIRE(manager.IsActive());
+    }
+
+    // The reconnect's next attempt, up to the login it sends; false when none comes.
+    bool SendsLogin()
+    {
+        if (!Settles([this] { return server.TakesClient(); }))
+        {
+            return false;
+        }
+        server.Greet();
+        if (!Settles([this] { return server.HasRequest(); }))
+        {
+            return false;
+        }
+        ++logins;
+        return manager.GetPhase() == Phase::LoggingIn;
+    }
+
+    void ServerDrops()
+    {
+        server.CloseClient();
+        REQUIRE(Settles(
+            [] { return SocketClient == nullptr || SocketClient->State() == Network::ConnectionState::Closed; }));
+    }
+
+    void ReachesCharacterScene()
+    {
+        server.AnswerLogin(0x01);
+        REQUIRE(Settles([] { return SceneFlag == CHARACTER_SCENE; }));
+        REQUIRE(LogIn == 2);
+    }
+
+    static bool ShowsNotice()
+    {
+        return UI::LoginScene::IsShowingMessage(MESSAGE_SERVER_LOST_RECONNECT);
+    }
+
+private:
+    // PrepareSceneBeforeFrame() and CreateLogInScene(), without the world behind the windows.
+    void CreateLoginScene()
+    {
+        if (SceneFlag != LOG_IN_SCENE || InitLogIn)
+        {
+            return;
+        }
+        InitLogIn = true;
+        OpenLogoSceneData();
+        CSceneUICoordinator::Instance().CreateLoginScene();
+        if (!manager.IsActive() || !manager.CanDialCachedSession())
+        {
+            return;
+        }
+        auto standby = manager.TakeStandby();
+        if (DialFreshAfterStandby(standby.present, standby.verdict))
+        {
+            ConnectForLogin(manager.GetServerIp(), manager.GetServerPort(), ConnectionKind::GameServer,
+                            std::move(standby.connection));
+        }
+    }
+
+    // NewMoveLogInScene(): a login that went through asks for the characters.
+    static void LeaveLoginSceneAfterLogin()
+    {
+        if (SceneFlag == LOG_IN_SCENE && CurrentProtocolState == RECEIVE_LOG_IN_SUCCESS)
+        {
+            SceneFlag = CHARACTER_SCENE;
+            CurrentProtocolState = REQUEST_CHARACTERS_LIST;
+        }
+    }
+
+    ClientObjects m_objects;
+    Connection* m_socket = SocketClient;
+    int m_logIn = LogIn;
+    EGameScene m_scene = SceneFlag;
+    int m_protocolState = CurrentProtocolState;
+    double m_worldTime = WorldTime;
+    BOOL m_gameServerConnected = g_bGameServerConnected;
+};
+} // namespace
+
+TEST_SUITE("Reconnect manager [reconnect]")
+{
+    TEST_CASE("the teardown needs no connection object")
+    {
+        // A map server that could not be reached leaves none (FinishFailedConnect).
+        LostClient client;
+        DeleteSocket();
+        REQUIRE(SocketClient == nullptr);
+        client.manager.RequestReturnToLogin(LostIn::Characters);
+        client.Frame();
+        CHECK(SceneFlag == LOG_IN_SCENE);
+        CHECK(LostClient::ShowsNotice());
+    }
+}

@@ -1115,7 +1115,11 @@ void InitGame()
 
     CheckInventory = nullptr;
 
-    SocketClient->ToGameServer()->SendCloseNpcRequest();
+    // A server that could not be reached leaves none (FinishFailedConnect).
+    if (SocketClient != nullptr)
+    {
+        SocketClient->ToGameServer()->SendCloseNpcRequest();
+    }
 
     g_iFollowCharacter = -1;
 
