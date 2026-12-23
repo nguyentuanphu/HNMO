@@ -352,6 +352,7 @@ internal class PlayerMovementTests
         await this.WalkAsync(100, 105).ConfigureAwait(false);
         await this._player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         Assert.That(this._views.TakeLog(), Does.Contain("me Instant 20/20"));
+        Assert.That(this._plugIn.Resets, Is.Zero);
     }
 
     /// <summary>A walk with too many steps is refused.</summary>

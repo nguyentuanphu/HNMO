@@ -42,7 +42,7 @@ internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFacto
     GameConfiguration IGameContext.Configuration => this.Configuration;
 
     /// <inheritdoc />
-    public IPersistenceContextProvider PersistenceContextProvider { get; } = new InMemoryPersistenceContextProvider();
+    public IPersistenceContextProvider PersistenceContextProvider { get; set; } = new InMemoryPersistenceContextProvider();
 
     /// <inheritdoc />
     public IItemPowerUpFactory ItemPowerUpFactory { get; }

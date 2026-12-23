@@ -4,11 +4,13 @@
 
 namespace HNMO.GameLogic.Tests.Players;
 
+using System.Reflection;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests how a player comes into the world, changes the map and leaves again.</summary>
@@ -134,6 +136,18 @@ internal class PlayerTests
         views.OnStats = player.DisconnectAsync;
         Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.False);
         Assert.That((player.CurrentMap, player.Id), Is.EqualTo(((GameMap?)null, (ushort)0)));
+    }
+
+    /// <summary>Whoever is sent to another map while entering the world doesn't appear on the first one.</summary>
+    [Test]
+    public async Task SentElsewhereWhileEnteringAsync()
+    {
+        var (player, views) = await this._world.LogInAsync().ConfigureAwait(false);
+        views.OnStats = async () => await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
+        Assert.That(player.CurrentMap, Is.Null);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.Position), Is.EqualTo((this._world.SecondMap, new Point(20, 20))));
     }
 
     /// <summary>Whoever goes back to the selection between two maps doesn't arrive any more.</summary>
@@ -586,6 +600,25 @@ internal class PlayerTests
         goOn.SetResult();
         await Task.WhenAll(turn, leaving, disposing).WaitAsync(Patience).ConfigureAwait(false);
         Assert.That(this._world.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>A late save after the end does nothing, and the access to the stored data is closed.</summary>
+    [Test]
+    public async Task SavesAfterTheEndAsync()
+    {
+        var context = DispatchProxy.Create<IPlayerContext, PlayerPersistenceTests.SavingContext>();
+        var state = (PlayerPersistenceTests.SavingContext)(object)context;
+        state.IsSaved = true;
+        var provider = DispatchProxy.Create<IPersistenceContextProvider, PlayerPersistenceTests.OneContextProvider>();
+        ((PlayerPersistenceTests.OneContextProvider)(object)provider).Context = context;
+        this._world.PersistenceContextProvider = provider;
+        var player = new Player(this._world, new PlayerViews());
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        await player.DisposeAsync().ConfigureAwait(false);
+        var saves = state.Saves;
+        Assert.That(state.SavesAtTheEnd, Is.EqualTo(saves));
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        Assert.That(state.Saves, Is.EqualTo(saves));
     }
 
     /// <summary>A plug-in can disconnect a player who is already leaving, without waiting for itself.</summary>

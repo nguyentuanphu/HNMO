@@ -155,8 +155,16 @@ internal class PlayerPersistenceTests
 
         public int Saves { get; private set; }
 
+        /// <summary>Gets the number of saves at the time when it was disposed.</summary>
+        public int? SavesAtTheEnd { get; private set; }
+
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
+            if (targetMethod?.Name == nameof(IDisposable.Dispose))
+            {
+                this.SavesAtTheEnd = this.Saves;
+            }
+
             if (targetMethod?.Name != nameof(IPlayerContext.SaveChangesAsync))
             {
                 return null;
@@ -165,5 +173,13 @@ internal class PlayerPersistenceTests
             this.Saves++;
             return new ValueTask<bool>(this.IsSaved);
         }
+    }
+
+    /// <summary>Gives everybody the same context.</summary>
+    internal class OneContextProvider : DispatchProxy
+    {
+        public IPlayerContext? Context { get; set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => this.Context;
     }
 }

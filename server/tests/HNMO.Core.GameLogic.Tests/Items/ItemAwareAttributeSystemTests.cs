@@ -61,6 +61,19 @@ internal class ItemAwareAttributeSystemTests
         Assert.That(this._attributes[Stats.Level], Is.EqualTo(42));
     }
 
+    /// <summary>Values of the account count too, and are stored there. Those of the character go first.</summary>
+    [Test]
+    public void AccountValues()
+    {
+        var account = new Model.Account();
+        account.Attributes.Add(new Model.StatAttribute(Stored(Stats.Level), 1) { Id = Guid.NewGuid() });
+        account.Attributes.Add(new Model.StatAttribute(Stored(Stats.Resets), 5) { Id = Guid.NewGuid() });
+        this.Create(account);
+        Assert.That((this._attributes[Stats.Level], this._attributes[Stats.Resets]), Is.EqualTo((42f, 5f)));
+        this._attributes[Stats.Resets] = 6;
+        Assert.That(account.Attributes.Last().Value, Is.EqualTo(6));
+    }
+
     /// <summary>A worn item counts from the time when it's put on until it's taken off, but not in the bag.</summary>
     [Test]
     public async Task WornItemAsync()
@@ -182,10 +195,10 @@ internal class ItemAwareAttributeSystemTests
         return Item(definition);
     }
 
-    private void Create()
+    private void Create(Model.Account? account = null)
     {
         this._attributes?.Dispose();
         var factory = new ItemPowerUpFactory(this._configuration, new ResolvedItemStatProfile(this._configuration));
-        this._attributes = new(null, this._character, this._configuration, this._inventory, factory, this._logger);
+        this._attributes = new(account, this._character, this._configuration, this._inventory, factory, this._logger);
     }
 }
