@@ -21,7 +21,16 @@ else
 {
 @if (!string.IsNullOrEmpty(this._error))
 {
-    <div class="alert alert-warning" role="alert" id="server-control-error">@this._error</div>
+    <div class="alert alert-warning" role="alert" id="server-control-error">
+        <div>@this._error</div>
+        @if (this.IsHostComputer && !string.IsNullOrEmpty(this._errorDetail))
+        {
+            <details id="server-control-error-details" class="mt-1 small">
+                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                <code>@this._errorDetail</code>
+            </details>
+        }
+    </div>
 }
 
 @if (!string.IsNullOrEmpty(this._message))
@@ -84,11 +93,25 @@ else
                     }
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-discard-snapshot"
                             disabled="@this._busy"
-                            @onclick="() => this.DiscardSnapshotAsync(latestSnap.Id)">
+                            @onclick="() => this.AskDiscardSnapshotAsync(latestSnap.Id, canRollback)">
                         @L("Discard snapshot", "Bỏ bản chụp này")
                     </button>
                 </div>
             </div>
+            @if (this._discardSnapshotId == latestSnap.Id)
+            {
+                <div class="d-flex flex-wrap gap-2 align-items-center mt-2" id="discard-snapshot-confirm">
+                    <span>@L("This deletes the copy of your game data from before the restore for good. Delete it?", "Thao tác này xóa hẳn bản dữ liệu game trước khi khôi phục. Xóa chứ?")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="btn-discard-snapshot-yes"
+                            disabled="@this._busy"
+                            @onclick="() => this.DiscardSnapshotAsync(latestSnap.Id)">
+                        @L("Delete it", "Xóa")
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-discard-snapshot-cancel" @onclick="() => this._discardSnapshotId = null">
+                        @L("Cancel", "Huỷ")
+                    </button>
+                </div>
+            }
         </div>
     }
     @if (this._status.SeasonSwitches is { Count: > 0 } hubSwitches)
@@ -185,17 +208,54 @@ else
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.LastError))
                                     {
-                                        <div class="small text-danger mt-1">@SanitizeDisplayText(realm.LastError)</div>
+                                        var sanitizedLastError = SanitizeDisplayText(realm.LastError);
+                                        var scrubbedLastError = ScrubLauncherText(sanitizedLastError);
+                                        <div class="small text-danger mt-1" id="realm-error-@realm.Season">
+                                            <div>@scrubbedLastError</div>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedLastError, sanitizedLastError, StringComparison.Ordinal))
+                                            {
+                                                <details id="realm-error-details-@realm.Season" class="mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@sanitizedLastError</code>
+                                                </details>
+                                            }
+                                        </div>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
-                                {
-                                    <div class="small text-danger mt-1">@FormatDownReason(realm.DownReason)</div>
-                                }
+                                    {
+                                        var downReason = FormatDownReason(realm.DownReason);
+                                        var scrubbedDownReason = ScrubLauncherText(downReason);
+                                        <div class="small text-danger mt-1">
+                                            <div>@scrubbedDownReason</div>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedDownReason, downReason, StringComparison.Ordinal))
+                                            {
+                                                <details id="realm-down-details-@realm.Season" class="mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@downReason</code>
+                                                </details>
+                                            }
+                                        </div>
+                                    }
                                 @if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
                                 {
-                                    <div class="small text-muted mt-1">@SanitizeDisplayText(realm.WebReason)</div>
+                                    var sanitizedWebReason = SanitizeDisplayText(realm.WebReason);
+                                    var scrubbedWebReason = ScrubLauncherText(sanitizedWebReason);
+                                    <div class="small text-muted mt-1" id="realm-web-reason-@realm.Season">
+                                        <div>@scrubbedWebReason</div>
+                                        @if (this.IsHostComputer && !string.Equals(scrubbedWebReason, sanitizedWebReason, StringComparison.Ordinal))
+                                        {
+                                            <details id="realm-web-details-@realm.Season" class="mt-1">
+                                                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                <code>@sanitizedWebReason</code>
+                                            </details>
+                                        }
+                                    </div>
                                 }
                             </div>
+                            @{
+                                var onlySeason = this.IsOnlySeason(realm);
+                                var onlySeasonHint = L("No other season is on (the Arena can't run alone). To stop it, use \"Stop game servers\" below.", "Không có season nào khác đang bật (Arena không chạy một mình được). Để tắt, hãy dùng nút \"Tắt máy chủ game\" bên dưới.");
+                            }
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
                                         title="@(hubBlockTip ?? (this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel))"
@@ -210,11 +270,16 @@ else
                                     @L("Restart", "Khởi động lại")
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-danger" id="realm-stop-@realm.Season"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "stopped" or "off")"
+                                        title="@(onlySeason ? onlySeasonHint : null)"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "stopped" or "off" || onlySeason)"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "stop")'>
                                     @L("Stop", "Tắt")
-                                    </button>
-                                </div>
+                                </button>
+                            </div>
+                            @if (onlySeason && realm.State is not ("stopped" or "off"))
+                            {
+                                <div class="small text-muted mt-2" id="realm-only-season-@realm.Season">@onlySeasonHint</div>
+                            }
                             </div>
                         </div>
                     }
@@ -277,9 +342,11 @@ else
         <div class="card-body">
             @if (this._status.Disk is { } disk)
             {
-                <p class="small text-muted mb-2">
-                    @L($"Free disk: {disk.FreeMb:N0} MB | Backups size: {this._status.BackupTotalBytes / (1024d * 1024d):0.0} MB",
-                       $"Dung lượng trống: {disk.FreeMb:N0} MB | Tổng sao lưu: {this._status.BackupTotalBytes / (1024d * 1024d):0.0} MB")
+                var backupsMb = this._status.BackupTotalBytes / (1024d * 1024d);
+                <p class="small text-muted mb-2" id="server-control-disk">
+                    @(disk.IsKnown
+                        ? L($"Free disk: {disk.FreeMb:N0} MB | Backups size: {backupsMb:0.0} MB", $"Dung lượng trống: {disk.FreeMb:N0} MB | Tổng sao lưu: {backupsMb:0.0} MB")
+                        : L($"Backups size: {backupsMb:0.0} MB", $"Tổng sao lưu: {backupsMb:0.0} MB"))
                 </p>
             }
             @if (this._confirmRestoreFile is not null)
@@ -290,6 +357,18 @@ else
                         @L("Yes, restore", "Có, khôi phục")
                     </button>
                     <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-cancel" @onclick="() => this._confirmRestoreFile = null">
+                        @L("Cancel", "Huỷ")
+                    </button>
+                </div>
+            }
+            @if (this._restoreLegacyFile is not null)
+            {
+                <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-legacy">
+                    <span>@L("This is an older backup, not checksum-verified. Restore it anyway?", "Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra. Vẫn khôi phục?")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-legacy-yes" @onclick="this.RestoreLegacyAsync">
+                        @L("Restore older backup", "Khôi phục bản cũ")
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-legacy-cancel" @onclick="() => this._restoreLegacyFile = null">
                         @L("Cancel", "Huỷ")
                     </button>
                 </div>
@@ -416,7 +495,21 @@ else
                                 <tr>
                                     <td>@port.Service</td>
                                     <td>@port.Port</td>
-                                    <td>@(port.Listening ? L("Listening", "Đang mở") : L("Closed", "Đang đóng")) @(string.IsNullOrWhiteSpace(port.Owner) ? string.Empty : $"({port.Owner})")</td>
+                                    <td>
+                                        @(port.Listening ? L("Listening", "Đang mở") : L("Closed", "Đang đóng"))
+                                        @if (!string.IsNullOrWhiteSpace(port.Owner))
+                                        {
+                                            var scrubbedOwner = ScrubLauncherText(port.Owner);
+                                            <span> (@scrubbedOwner)</span>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedOwner, port.Owner, StringComparison.Ordinal))
+                                            {
+                                                <details class="small mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@port.Owner</code>
+                                                </details>
+                                            }
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>

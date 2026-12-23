@@ -182,12 +182,41 @@ public class I312GrandfatherProtectionTests
         });
     }
 
-    /// <summary>Verifies pre-1.0.8 s6 + arena (only 1 playable season) never probes or grants arena.</summary>
-    [Test]
-    public void Pre108S6AndArenaOnlyDoesNotProbeOrGrantArena()
+    /// <summary>Verifies pre-1.0.8 single playable season + arena (i324) probes and grants grandfathering.</summary>
+    /// <param name="playableSeason">Canonical playable season key paired with Arena.</param>
+    /// <param name="playableDb">Database name of that playable season.</param>
+    [TestCase(HnmoSeasonInstance.SeasonSix, "hnmo")]
+    [TestCase(HnmoSeasonInstance.SeasonNine, "hnmo_s9")]
+    [TestCase(HnmoSeasonInstance.Classic, "hnmo_classic")]
+    public void Pre108SinglePlayableSeasonPlusArenaProbesAndGrantsGrandfather(string playableSeason, string playableDb)
     {
         var probed = new System.Collections.Generic.List<string>();
-        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo", "hnmo_arena" };
+        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { playableDb, "hnmo_arena" };
+        var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", db =>
+        {
+            probed.Add(db);
+            return pre108Dbs.Contains(db);
+        });
+
+        var granted = GrandfatherSealStore.EvaluateOrRecordFirstStart(
+            this._saveDir,
+            _ => detected);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(probed, Does.Contain("hnmo_arena"));
+            Assert.That(detected, Is.EquivalentTo(new[] { playableSeason, HnmoSeasonInstance.Arena }));
+            Assert.That(granted, Is.EquivalentTo(new[] { playableSeason, HnmoSeasonInstance.Arena }));
+            Assert.That(GrandfatherSealStore.IsChecked(this._saveDir), Is.True);
+        });
+    }
+
+    /// <summary>Verifies pre-1.0.8 arena alone (0 playable seasons) never probes or grants grandfathering.</summary>
+    [Test]
+    public void Pre108ArenaOnlyWithoutPlayableSeasonGrantsNothing()
+    {
+        var probed = new System.Collections.Generic.List<string>();
+        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo_arena" };
         var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", db =>
         {
             probed.Add(db);
@@ -196,12 +225,12 @@ public class I312GrandfatherProtectionTests
 
         var sealedViaDirectList = GrandfatherSealStore.EvaluateOrRecordFirstStart(
             this._saveDir,
-            _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Arena]);
+            _ => [HnmoSeasonInstance.Arena]);
 
         Assert.Multiple(() =>
         {
             Assert.That(probed, Does.Not.Contain("hnmo_arena"));
-            Assert.That(detected, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+            Assert.That(detected, Is.Empty);
             Assert.That(sealedViaDirectList, Is.Empty);
         });
     }

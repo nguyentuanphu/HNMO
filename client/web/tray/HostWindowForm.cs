@@ -37,7 +37,10 @@ internal sealed class HostWindowForm : Form
     private static readonly Color BgDark = Color.FromArgb(17, 22, 19);         // #111613
     private static readonly Color BgCard = Color.FromArgb(25, 31, 27);         // #191f1b
     private static readonly Color BgCardInner = Color.FromArgb(29, 37, 31);    // #1d251f
-    private static readonly Color BgButton = Color.FromArgb(35, 44, 37);       // #232c25
+    private static readonly Color BgButton = Color.FromArgb(55, 72, 60);       // #37483c
+    private static readonly Color ButtonBorder = Color.FromArgb(111, 138, 119); // #6f8a77, at least 3:1 on every background
+    private static readonly Color DangerBorder = Color.FromArgb(181, 112, 92);  // #b5705c, at least 3:1 on every background
+    private static readonly Color DisabledBorder = Color.FromArgb(70, 89, 75);  // #46594b
     private static readonly Color BorderLine = Color.FromArgb(48, 59, 50);     // #303b32
     private static readonly Color TextLight = Color.FromArgb(237, 241, 233);   // #edf1e9
     private static readonly Color TextMuted = Color.FromArgb(163, 177, 166);   // #a3b1a6
@@ -135,7 +138,6 @@ internal sealed class HostWindowForm : Form
     private readonly Label _eventsLabel;
 
     // Settings
-    private readonly CheckBox _openGameCheck;
     private readonly CheckBox _keepRunningCheck;
     private readonly CheckBox _alertRealmCheck;
     private readonly CheckBox _alertBackupCheck;
@@ -181,6 +183,22 @@ internal sealed class HostWindowForm : Form
     private bool _hasActionError;
     private bool _hubLinked;
     private bool? _hostAccountReady;
+    private string? _startupStage;
+    private int _startupPercent;
+    private string? _startupPhase;
+    private string? _startupText;
+    private bool _startupFirstRun;
+    private int _startupElapsedSeconds;
+    private string? _startupError;
+    private readonly CardPanel _startupProgressCard;
+    private readonly Label _startupProgressTitle;
+    private readonly ProgressBar _startupProgressBar;
+    private readonly Label _startupProgressStepLabel;
+    private readonly Label _startupFirstRunNoticeLabel;
+    private readonly CardPanel _interruptedRestoreCard;
+    private readonly Label _interruptedRestoreText;
+    private string? _interruptedRestoreId;
+    private string? _interruptedRestoreTime;
     private readonly CardPanel _noAccountCard;
     private readonly Label _noAccountTitle;
     private readonly Label _noAccountWhy;
@@ -192,6 +210,7 @@ internal sealed class HostWindowForm : Form
         this._tray = tray;
         this.SuspendLayout();
         this.Text = "HNMO";
+        this.Icon = HnmoLogo.WindowIcon;
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
         this.MinimumSize = new Size(800, 600);
@@ -247,7 +266,16 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0),
         };
-        titleRow.Controls.AddRange([this._statusBadgeLabel, this._serverTitleLabel]);
+        var logo = new PictureBox
+        {
+            Image = HnmoLogo.Picture,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Size = new Size(34, 34),
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 10, 0),
+            AccessibleName = "HNMO",
+        };
+        titleRow.Controls.AddRange([logo, this._statusBadgeLabel, this._serverTitleLabel]);
         AddRow(this._headerPanel, titleRow);
 
         this._metaLabel = NewText(this.FormatMetaText(), 9f, TextMuted);
@@ -280,6 +308,9 @@ internal sealed class HostWindowForm : Form
         restartBtn.Click += async (_, _) => await this.RestartHnmoAsync().ConfigureAwait(true);
         var stopBtn = this.ActionButton("stop-hnmo", "■ Stop HNMO", "■ Tắt HNMO", ButtonKind.Danger);
         stopBtn.Click += async (_, _) => await this.StopHnmoAsync().ConfigureAwait(true);
+        var updateBtn = this.ActionButton(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật", ButtonKind.Normal);
+        updateBtn.Margin = new Padding(12, 0, 6, 6);
+        updateBtn.Click += async (_, _) => await this.CheckAndUpdateHnmoAsync().ConfigureAwait(true);
         this._actionStatusLabel = new Label
         {
             AutoSize = true,
@@ -290,7 +321,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(8, 8, 0, 0),
             Text = string.Empty,
         };
-        this._headerActionsPanel.Controls.AddRange([adminBtn, gameBtn, startBtn, restartBtn, stopBtn, this._actionStatusLabel]);
+        this._headerActionsPanel.Controls.AddRange([adminBtn, gameBtn, startBtn, restartBtn, stopBtn, updateBtn, this._actionStatusLabel]);
         AddRow(this._headerPanel, this._headerActionsPanel);
 
         // ---------- Banners ----------
@@ -315,25 +346,66 @@ internal sealed class HostWindowForm : Form
             this._hasActionError = false;
             this.UpdateHeaderBadgeAndBanners();
         };
-        // Owner 21 Dec: no host account yet -> one big card first, with the only way forward.
+        // i349: Startup progress bar + "first start takes about 5 minutes" notice inside the host launcher window (never a browser /starting page).
+        this._startupProgressCard = new CardPanel(BgCard, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = true };
+        this._startupProgressTitle = NewText(string.Empty, 13f, TextLight, bold: true);
+        this.Loc(this._startupProgressTitle, "HNMO is starting...", "HNMO đang khởi động...");
+        this._startupProgressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            Style = ProgressBarStyle.Marquee,
+            Height = 16,
+            Margin = new Padding(0, 6, 0, 6),
+        };
+        this._startupProgressStepLabel = NewText(string.Empty, 9.5f, AmberAccent, bold: true);
+        this._startupFirstRunNoticeLabel = NewText(string.Empty, 9.5f, TextMuted);
+        this.Loc(
+            this._startupFirstRunNoticeLabel,
+            "First start creates the save game database and takes about 5 minutes (later starts take about a minute).",
+            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).");
+        this._startupProgressCard.AddRow(this._startupProgressTitle);
+        this._startupProgressCard.AddRow(this._startupProgressBar);
+        this._startupProgressCard.AddRow(this._startupProgressStepLabel);
+        this._startupProgressCard.AddRow(this._startupFirstRunNoticeLabel);
+
+        // Owner 21 Dec / i349: no host account yet -> force host sign-up in launcher (Google-first + offline link), opening AdminPanel only on click.
         this._noAccountCard = new CardPanel(GreenBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
         this._noAccountTitle = NewText(string.Empty, 15f, TextLight, bold: true);
         this._noAccountWhy = NewText(string.Empty, 10f, TextLight);
-        this.Loc(this._noAccountTitle, "Create the host account first", "Tạo tài khoản host trước");
+        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản host trước");
         this.Loc(
             this._noAccountWhy,
-            "You manage this server from the admin panel with the host account. Create it now; the other sections open as soon as it exists.",
-            "Bạn quản lý máy chủ này trong trang quản trị bằng tài khoản host. Hãy tạo ngay; các mục khác sẽ mở khi tài khoản đã có.");
+            "Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.",
+            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.");
         var createRow = NewFlow();
-        var createBtn = this.ActionButton("create-account", "Create host account", "Tạo tài khoản host", ButtonKind.Primary);
+        var createBtn = this.ActionButton("create-account", "Sign up", "Đăng ký", ButtonKind.Primary);
         createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.EnabledChanged += (_, _) => createBtn.Font = UiFont(11f, FontStyle.Bold);
-        createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account");
-        createRow.Controls.Add(createBtn);
+        createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account", offline: false);
+        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", ButtonKind.Normal);
+        offlineCreateBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account-offline", offline: true);
+        createRow.Controls.AddRange([createBtn, offlineCreateBtn]);
         this._noAccountCard.AddRow(this._noAccountTitle);
         this._noAccountCard.AddRow(this._noAccountWhy);
         this._noAccountCard.AddRow(createRow);
-        this._bannersContainer.Controls.AddRange([this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
+
+        // i369: a restore which stopped halfway keeps every realm down, the admin panel with it. So the way back is here.
+        this._interruptedRestoreCard = new CardPanel(RedBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
+        var interruptedTitle = NewText(string.Empty, 13f, TextLight, bold: true);
+        this.Loc(interruptedTitle, "The last restore stopped halfway", "Lần khôi phục trước bị dừng giữa chừng");
+        this._interruptedRestoreText = NewText(string.Empty, 10f, TextLight);
+        var rescueRow = NewFlow();
+        var undoRestoreBtn = this.ActionButton("restore-undo", "Get my data back", "Lấy lại dữ liệu", ButtonKind.Primary);
+        undoRestoreBtn.Click += async (_, _) => await this.UndoInterruptedRestoreAsync().ConfigureAwait(true);
+        var deleteRescueBtn = this.ActionButton("restore-discard", "Delete the rescue copy", "Xóa bản cứu", ButtonKind.Danger);
+        deleteRescueBtn.Click += async (_, _) => await this.DeleteRescueCopyAsync().ConfigureAwait(true);
+        rescueRow.Controls.AddRange([undoRestoreBtn, deleteRescueBtn]);
+        this._interruptedRestoreCard.AddRow(interruptedTitle);
+        this._interruptedRestoreCard.AddRow(this._interruptedRestoreText);
+        this._interruptedRestoreCard.AddRow(rescueRow);
+        this._bannersContainer.Controls.AddRange([this._interruptedRestoreCard, this._startupProgressCard, this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
             var w = this.BannerWidth();
@@ -527,7 +599,7 @@ internal sealed class HostWindowForm : Form
         (this._tailscaleAddressLabel, var copyTs) = this.AddressRow(addrCard, "copy-tailscale");
         copyTs.Click += (_, _) => this.CopyAddress(this._tailscaleUrl);
         var testRow = NewFlow();
-        var testBtn = this.ActionButton("test-outside", "Test from outside", "Kiểm tra từ bên ngoài", ButtonKind.Normal);
+        var testBtn = this.ActionButton("test-outside", "Check connection", "Kiểm tra kết nối", ButtonKind.Normal);
         testBtn.Click += async (_, _) => await this.TestFromOutsideAsync().ConfigureAwait(true);
         testRow.Controls.Add(testBtn);
         addrCard.AddRow(testRow);
@@ -579,7 +651,6 @@ internal sealed class HostWindowForm : Form
         var settings = this.NewStack(this._sections[SectionSettings]);
         var winCard = new CardPanel();
         winCard.AddRow(this.CardTitle("Window and alerts", "Cửa sổ và thông báo"));
-        this._openGameCheck = this.SettingCheck(winCard, "Open the game when HNMO starts", "Mở game khi HNMO khởi động", this._tray.Settings.OpenGameOnStart, v => this._tray.Settings.OpenGameOnStart = v);
         this._keepRunningCheck = this.SettingCheck(winCard, "Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", this._tray.Settings.KeepRunningOnClose, v => this._tray.Settings.KeepRunningOnClose = v);
         this._alertRealmCheck = this.SettingCheck(winCard, "Windows alert: realm stopped or restarted", "Thông báo Windows: realm dừng hoặc khởi động lại", this._tray.Settings.AlertRealmStoppedOrRestarted, v => this._tray.Settings.AlertRealmStoppedOrRestarted = v);
         this._alertBackupCheck = this.SettingCheck(winCard, "Windows alert: backup failed", "Thông báo Windows: sao lưu thất bại", this._tray.Settings.AlertBackupFailed, v => this._tray.Settings.AlertBackupFailed = v);
@@ -590,9 +661,9 @@ internal sealed class HostWindowForm : Form
         var langCard = new CardPanel();
         langCard.AddRow(this.CardTitle("Language", "Ngôn ngữ"));
         var langRow = NewFlow();
-        this._langEnBtn = CreateButton("English", BgButton, TextLight, BorderLine);
+        this._langEnBtn = CreateButton("English", BgButton, TextLight, ButtonBorder);
         this._langEnBtn.Click += (_, _) => this.SetLanguage("en");
-        this._langViBtn = CreateButton("Tiếng Việt", BgButton, TextLight, BorderLine);
+        this._langViBtn = CreateButton("Tiếng Việt", BgButton, TextLight, ButtonBorder);
         this._langViBtn.Click += (_, _) => this.SetLanguage("vi");
         this.RegisterAction("settings-language", this._langEnBtn);
         this.RegisterAction("settings-language", this._langViBtn);
@@ -966,11 +1037,29 @@ internal sealed class HostWindowForm : Form
         {
             this._weekendBoost = boost;
         }
+
+        this._interruptedRestoreId = summary.TryGetProperty("interruptedRestoreId", out var irEl) && irEl.ValueKind == JsonValueKind.String ? irEl.GetString() : null;
+        this._interruptedRestoreTime = summary.TryGetProperty("interruptedRestoreTime", out var irtEl) && irtEl.ValueKind == JsonValueKind.String ? irtEl.GetString() : null;
         this._databaseUp = summary.TryGetProperty("database", out var dbEl) && dbEl.ValueKind == JsonValueKind.True;
         this._webGameReady = summary.TryGetProperty("webGame", out var wEl) && wEl.ValueKind == JsonValueKind.True;
         this._hostAccountReady = summary.TryGetProperty("hostAccountReady", out var harEl) && harEl.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? harEl.GetBoolean()
             : null;
+        if (summary.TryGetProperty("startup", out var startupEl) && startupEl.ValueKind == JsonValueKind.Object)
+        {
+            this._startupStage = startupEl.TryGetProperty("stage", out var stEl) && stEl.ValueKind == JsonValueKind.String ? stEl.GetString() : null;
+            this._startupPercent = startupEl.TryGetProperty("percent", out var pcEl) && pcEl.ValueKind == JsonValueKind.Number ? pcEl.GetInt32() : 0;
+            this._startupPhase = startupEl.TryGetProperty("phase", out var phEl) && phEl.ValueKind == JsonValueKind.String ? phEl.GetString() : null;
+            this._startupText = startupEl.TryGetProperty("text", out var txEl) && txEl.ValueKind == JsonValueKind.String ? txEl.GetString() : null;
+            this._startupFirstRun = startupEl.TryGetProperty("firstRun", out var frEl) && frEl.ValueKind == JsonValueKind.True;
+            this._startupElapsedSeconds = startupEl.TryGetProperty("elapsedSeconds", out var elEl) && elEl.ValueKind == JsonValueKind.Number ? elEl.GetInt32() : 0;
+            this._startupError = startupEl.TryGetProperty("error", out var erEl) && erEl.ValueKind == JsonValueKind.String ? erEl.GetString() : null;
+        }
+        else
+        {
+            this._startupStage = null;
+            this._startupError = null;
+        }
         this._webGameReason = summary.TryGetProperty("webGameReason", out var wgrEl) && wgrEl.ValueKind == JsonValueKind.String ? wgrEl.GetString() : null;
         this._desktopReady = summary.TryGetProperty("desktopReady", out var drEl) && (drEl.ValueKind == JsonValueKind.True || drEl.ValueKind == JsonValueKind.False)
             ? drEl.GetBoolean()
@@ -1204,33 +1293,48 @@ internal sealed class HostWindowForm : Form
     /// </summary>
     internal bool NoHostAccount => this._hostAccountReady == false;
 
+    /// <summary>Gets a value indicating whether a restore stopped halfway and its rescue copy is there (i369).</summary>
+    internal bool HasInterruptedRestore => !string.IsNullOrEmpty(this._interruptedRestoreId);
+
+    internal bool IsStartupInProgress =>
+        this._startupStage == "starting"
+        || (this._startupStage is null && this._currentStatus == TrayStatus.Starting && this._summaryError is null);
+
     /// <summary>
-    /// The only actions open while there is no host account (#753 review): the header (create the account, Web game,
+    /// The only actions open while there is no host account (#753 review): the header (sign up, Web game,
     /// Start / Restart / Stop HNMO), cancelling a scheduled restart, and reading the logs. Every other button, switch and
     /// the restart-minutes picker is locked.
     /// </summary>
     internal static readonly IReadOnlySet<string> AllowedWithoutHostAccount = new HashSet<string>(StringComparer.Ordinal)
     {
-        "create-account", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
+        "create-account", "create-account-offline", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
+        "restore-undo", "restore-discard", // i369: the realms are down, so nobody can sign up before this is solved
         "settings-language", // owner 21 Dec: EN / VI can be switched before the host account exists
     };
+
+    /// <summary>The key of the update button.</summary>
+    internal const string UpdateKey = "update-hnmo";
+
+    /// <summary>Gets or sets the answer to the update question in tests, instead of the dialog.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, bool>? ConfirmForTest { get; set; }
 
     /// <summary>Gets the texts of the "create the host account first" hints shown in locked sections.</summary>
     internal IReadOnlyList<string> LockHintTexts => this._lockHints.Select(l => l.Text).ToList();
 
     private static readonly int[] AccountLockedSections = [SectionPlayers, SectionConnection, SectionEvents, SectionSettings];
 
-    private void OpenCreateHostAccount(string key) =>
-        this.RunLocal(key, this.T("Opened the host account page.", "Đã mở trang tạo tài khoản host."), this._tray.OpenCreateHostAccountPage);
+    private void OpenCreateHostAccount(string key, bool offline = false) =>
+        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => this._tray.OpenCreateHostAccountPage(offline));
 
     /// <summary>
-    /// No host account yet (owner 21 Dec): Admin panel becomes "Create host account", and Players, Connection, Events and
+    /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
     /// Settings are locked with a hint. Switches back as soon as the summary says the account exists.
     /// </summary>
     private void ApplyHostAccountState()
     {
         var locked = this.NoHostAccount;
-        this.SetActionText("admin-panel", locked ? "Create host account" : "Admin panel", locked ? "Tạo tài khoản host" : "Trang quản trị");
+        this.SetActionText("admin-panel", locked ? "Sign up" : "Admin panel", locked ? "Đăng ký" : "Trang quản trị");
         var hintsPresent = this._lockHints.Count > 0;
         foreach (var (page, stack) in this._stacks)
         {
@@ -1433,8 +1537,44 @@ internal sealed class HostWindowForm : Form
             this.UpdateCountdownBannerText();
         }
 
+        var showStartup = this.IsStartupInProgress || this._startupStage == "failed";
+        this._startupProgressCard.Visible = showStartup;
+        if (showStartup)
+        {
+            if (this._startupStage == "failed")
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                this._startupProgressStepLabel.ForeColor = RedAccent;
+                this._startupProgressStepLabel.Text = string.IsNullOrWhiteSpace(this._startupError)
+                    ? this.T("Start failed. Check save/logs.", "Khởi động thất bại. Xem save/logs.")
+                    : this._startupError;
+            }
+            else if (this._startupStage == "starting")
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                this._startupProgressStepLabel.ForeColor = AmberAccent;
+                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
+                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
+                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+            }
+            else
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                this._startupProgressStepLabel.ForeColor = AmberAccent;
+                this._startupProgressStepLabel.Text = this.T("Preparing HNMO...", "Đang chuẩn bị HNMO...");
+            }
+
+            this._startupFirstRunNoticeLabel.Visible = this._startupFirstRun || this._hostAccountReady != true;
+        }
+
+        this._interruptedRestoreCard.Visible = this.HasInterruptedRestore;
+        this._interruptedRestoreText.Text = this.T(
+            $"The realms can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
+            $"Hiện chưa bật được cụm nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
         this._noAccountCard.Visible = this.NoHostAccount;
-        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
+        this._bannersContainer.Visible = this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {
@@ -1614,6 +1754,7 @@ internal sealed class HostWindowForm : Form
                 Margin = new Padding(14, 7, 0, 4),
                 UseMnemonic = false,
             };
+            box.Paint += PaintDisabledCheckText;
             box.Click += async (_, _) => await this.ToggleRealmEnabledAsync(sw, box).ConfigureAwait(true);
             this._realmSwitchBoxes[season] = box;
             buttons.Controls.Add(box);
@@ -1860,6 +2001,48 @@ internal sealed class HostWindowForm : Form
         },
         this.T("HNMO is starting.", "HNMO đang khởi động.")).ConfigureAwait(true);
 
+    private async Task UndoInterruptedRestoreAsync()
+    {
+        if (this._interruptedRestoreId is not { Length: > 0 } id)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "restore-undo",
+            this.T("Putting your data back… this can take a few minutes. Don't close HNMO.", "Đang đưa dữ liệu cũ về… có thể mất vài phút. Đừng tắt HNMO."),
+            async () =>
+            {
+                var undone = await this.PostAsync("/api/control/restore-snapshots/rollback", new { snapshotId = id }).ConfigureAwait(true);
+                return undone.Ok
+                    ? await this.PostAndFollowOperationAsync("/api/control/start", "HNMO").ConfigureAwait(true)
+                    : undone;
+            },
+            this.T("Your data from before the restore is back and the realms are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các cụm đang chạy.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task DeleteRescueCopyAsync()
+    {
+        if (this._interruptedRestoreId is not { Length: > 0 } id
+            || !this.ConfirmAction(
+                this.T(
+                    "This deletes the copy of your game data from before the restore for good. HNMO then starts with the half-restored data. Delete it?",
+                    "Thao tác này xóa hẳn bản dữ liệu game trước khi khôi phục. HNMO sẽ chạy với dữ liệu mới khôi phục một nửa. Xóa chứ?"),
+                "HNMO",
+                warning: true))
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "restore-discard",
+            this.T("Deleting the rescue copy…", "Đang xóa bản cứu…"),
+            () => this.PostAsync("/api/control/restore-snapshots/discard", new { snapshotId = id, confirm = true }),
+            this.T("The rescue copy is deleted.", "Đã xóa bản cứu.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
     private async Task RestartHnmoAsync()
     {
         if (!this.ConfirmAction(TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage), "HNMO"))
@@ -1894,6 +2077,162 @@ internal sealed class HostWindowForm : Form
                 return (stopped, stopped ? null : this._tray.LastActionError);
             },
             this.T("HNMO stopped. Press Start HNMO to start it again.", "HNMO đã tắt. Bấm Bật HNMO để chạy lại.")).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// The update button (owner 22 Dec 2026, i376): asks the Hub for the newest version, asks the host, then lets HNMO
+    /// download and install it. HNMO closes itself and this window for the installation and opens both again.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal async Task CheckAndUpdateHnmoAsync()
+    {
+        TrayState.TrayUpdateStatus? offer = null;
+        await this.RunActionAsync(
+            UpdateKey,
+            this.T("Checking for a new version…", "Đang kiểm tra bản mới…"),
+            async () =>
+            {
+                offer = TrayState.ParseUpdateStatus(await this._tray.GetJsonAsync("/api/control/update?check=1", TrayTimeouts.Action).ConfigureAwait(true));
+                if (offer is null)
+                {
+                    return (false, this.T("Could not check for updates. Try again in a minute.", "Chưa kiểm tra được bản mới. Hãy thử lại sau một phút."));
+                }
+
+                this.ApplyUpdateStatus(offer);
+                if (offer.OfferProblem is { Length: > 0 })
+                {
+                    return (false, this.T(
+                        "The offered update was refused: it is not a valid signed HNMO release. HNMO stays on this version.",
+                        "Bản cập nhật bị từ chối vì không phải bản HNMO có chữ ký hợp lệ. HNMO giữ phiên bản hiện tại."));
+                }
+
+                return (true, offer.IsRunning
+                    ? this.T("An update is already running.", "Đang có một bản cập nhật chạy rồi.")
+                    : offer.Available
+                    ? this.T($"HNMO {offer.Latest} is available.", $"Đã có HNMO {offer.Latest}.")
+                    : this.T($"HNMO {offer.Current}: no newer version found.", $"HNMO {offer.Current}: chưa có bản mới hơn."));
+            },
+            string.Empty).ConfigureAwait(true);
+
+        if (this.IsDisposed || offer is null || offer.OfferProblem is { Length: > 0 } || (!offer.Available && !offer.IsRunning))
+        {
+            return;
+        }
+
+        if (!offer.IsRunning)
+        {
+            if (!this.TryBeginDialog(UpdateKey))
+            {
+                return;
+            }
+
+            bool yes;
+            try
+            {
+                var question = TrayState.UpdateConfirmText(offer.Latest!, this._totalOnline, this.CurrentLanguage);
+                yes = this.ConfirmForTest is { } answer ? answer(question) : this.ConfirmAction(question, "HNMO");
+            }
+            finally
+            {
+                this.EndDialog(UpdateKey);
+            }
+
+            if (!yes)
+            {
+                return;
+            }
+        }
+
+        await this.RunActionAsync(
+            UpdateKey,
+            this.T("Starting the update…", "Đang bắt đầu cập nhật…"),
+            () => this.StartAndFollowUpdateAsync(start: !offer.IsRunning),
+            this.T(
+                "Installing the update: HNMO and this window close and open again by themselves in a few minutes.",
+                "Đang cài bản mới: HNMO và cửa sổ này sẽ tự đóng rồi tự mở lại sau vài phút.")).ConfigureAwait(true);
+    }
+
+    /// <summary>Shows a new version on the update button (read about once a minute, without asking the Hub).</summary>
+    /// <param name="status">The launcher's update status.</param>
+    internal void ApplyUpdateStatus(TrayState.TrayUpdateStatus status)
+    {
+        if (this.IsDisposed || !this._actionButtons.TryGetValue(UpdateKey, out var buttons))
+        {
+            return;
+        }
+
+        if (status.IsRunning)
+        {
+            this.SetActionText(UpdateKey, "⇧ Updating…", "⇧ Đang cập nhật…");
+        }
+        else if (status.Available)
+        {
+            this.SetActionText(UpdateKey, $"⇧ Update to {status.Latest}", $"⇧ Cập nhật lên {status.Latest}");
+        }
+        else
+        {
+            this.SetActionText(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật");
+        }
+
+        var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
+        foreach (var button in buttons)
+        {
+            StyleButton(button, kind);
+        }
+    }
+
+    private async Task<(bool Ok, string? Message)> StartAndFollowUpdateAsync(bool start)
+    {
+        if (start)
+        {
+            var (ok, message) = await this.PostAsync("/api/control/update", new { }).ConfigureAwait(true);
+            if (!ok)
+            {
+                return (false, message);
+            }
+        }
+
+        var installing = false;
+        var unreadable = 0;
+        while (!this.IsDisposed)
+        {
+            await Task.Delay(OperationPollInterval).ConfigureAwait(true);
+            if (this.IsDisposed)
+            {
+                break;
+            }
+
+            var status = TrayState.ParseUpdateStatus(await this._tray.GetJsonAsync("/api/control/update").ConfigureAwait(true));
+            if (status is null)
+            {
+                // HNMO stops for the installation: no answer is expected then.
+                if (installing)
+                {
+                    return (true, null);
+                }
+
+                if (++unreadable >= 5)
+                {
+                    return (false, this.T("The progress of the update could not be read. Check the HNMO version in the admin panel.", "Không đọc được tiến độ cập nhật. Hãy xem phiên bản HNMO trong trang quản trị."));
+                }
+
+                continue;
+            }
+
+            unreadable = 0;
+            this.ApplyUpdateStatus(status);
+            if (!status.IsRunning)
+            {
+                return status.State == "done"
+                    ? (true, this.T($"HNMO {status.Current} is installed.", $"Đã cài HNMO {status.Current}."))
+                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + status.Message);
+            }
+
+            installing = status.State == "installing";
+            this.ShowActionStatus(TrayState.UpdateProgressText(status, this.CurrentLanguage), TextMuted);
+        }
+
+        return (true, null);
     }
 
     private async Task RealmActionAsync(string season, string name, string action)
@@ -2267,7 +2606,7 @@ internal sealed class HostWindowForm : Form
     {
         await this.RunActionAsync(
             "test-outside",
-            this.T("Testing from outside…", "Đang kiểm tra từ bên ngoài…"),
+            this.T("Checking connection…", "Đang kiểm tra kết nối…"),
             async () =>
             {
                 var res = await this._tray.PostJsonDetailedAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(true);
@@ -2435,7 +2774,11 @@ internal sealed class HostWindowForm : Form
                 return this.HnmoUp;
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
+            case "restore-undo":
+            case "restore-discard":
+                return this.HnmoUp && this.HasInterruptedRestore && !this._busyActions.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
             case "create-account":
+            case "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
             case "admin-panel":
             case "web-game":
@@ -2608,7 +2951,7 @@ internal sealed class HostWindowForm : Form
             backupBtn.Enabled = true;
             PopulateList();
         };
-        var folderBtn = CreateButton(this.T("Open backups folder", "Mở thư mục sao lưu"), BgButton, TextLight, BorderLine);
+        var folderBtn = CreateButton(this.T("Open backups folder", "Mở thư mục sao lưu"), BgButton, TextLight, ButtonBorder);
         folderBtn.Click += (_, _) =>
         {
             var dir = Path.Combine(this._tray.RootDir, "save", "backups");
@@ -2618,7 +2961,7 @@ internal sealed class HostWindowForm : Form
                 Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
             });
         };
-        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine);
+        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, ButtonBorder);
         closeBtn.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([backupBtn, folderBtn, closeBtn]);
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -2663,16 +3006,39 @@ internal sealed class HostWindowForm : Form
             return;
         }
 
-        var body = string.IsNullOrEmpty(selectedChoice)
-            ? (object)new { fileName = backup.FileName }
-            : new { fileName = backup.FileName, installId = selectedChoice };
-
         await this.RunActionAsync(
             $"restore:{backup.FileName}",
             this.T($"Restoring {backup.FileName}… this can take a few minutes", $"Đang khôi phục {backup.FileName}… có thể mất vài phút"),
             async () =>
             {
-                var res = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
+                var res = await TrayState.PostRestoreWithConfirmationsAsync(
+                    backup.FileName,
+                    selectedChoice,
+                    async body =>
+                    {
+                        var r = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
+                        return new TrayState.TrayRestoreResponse(r.IsSuccess, r.StatusCode, r.Body, r.ErrorMessage);
+                    },
+                    serverMsg => MessageBox.Show(
+                        this,
+                        TrayState.BuildLegacyUnverifiedRestorePrompt(backup.FileName, null, this.CurrentLanguage),
+                        this.T("Older unverified backup", "Bản sao lưu cũ chưa xác minh"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes,
+                    serverMsg => MessageBox.Show(
+                        this,
+                        TrayState.BuildMissingRealmsRestorePrompt(backup.FileName, null, this.CurrentLanguage),
+                        this.T("Missing realm database", "Thiếu cơ sở dữ liệu cụm"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes,
+                    this.CurrentLanguage).ConfigureAwait(true);
+                if (res.Cancelled)
+                {
+                    return (true, this.T("Restore cancelled.", "Đã hủy khôi phục."));
+                }
+
                 if (!res.IsSuccess)
                 {
                     return (false, res.ErrorMessage);
@@ -2705,10 +3071,10 @@ internal sealed class HostWindowForm : Form
         }
 
         var buttons = NewFlow();
-        var confirmBtn = CreateButton(this.T("Restore backup", "Khôi phục ngay"), RedBadgeBg, RedAccent, NoticeBorder);
+        var confirmBtn = CreateButton(this.T("Restore backup", "Khôi phục ngay"), RedBadgeBg, RedAccent, DangerBorder);
         confirmBtn.Font = UiFont(9.5f, FontStyle.Bold);
         confirmBtn.DialogResult = DialogResult.OK;
-        var cancelBtn = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        var cancelBtn = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, ButtonBorder);
         cancelBtn.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([confirmBtn, cancelBtn]);
         AddRow(layout, buttons);
@@ -2790,7 +3156,7 @@ internal sealed class HostWindowForm : Form
         fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log", "tray.log"]);
         fileSelect.SelectedIndex = 0;
         var searchBox = new TextBox { Width = 200, BackColor = BgCardInner, ForeColor = TextLight, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Padding(0, 4, 8, 4) };
-        var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, BorderLine);
+        var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, ButtonBorder);
         tools.Controls.AddRange([fileSelect, searchBox, refreshBtn]);
         AddRow(layout, tools);
 
@@ -2860,7 +3226,7 @@ internal sealed class HostWindowForm : Form
                 this.ShowNotice(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
             }
         };
-        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine);
+        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, ButtonBorder);
         closeBtn.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([downloadBtn, closeBtn]);
         AddRow(layout, buttons);
@@ -2885,10 +3251,10 @@ internal sealed class HostWindowForm : Form
         var yes = CreateButton(
             this.T("Yes", "Có"),
             warning ? RedAccent : GreenAccent,
-            warning ? TextLight : PrimaryBtnFore,
+            PrimaryBtnFore,
             warning ? RedAccent : GreenAccent);
         yes.DialogResult = DialogResult.Yes;
-        var no = CreateButton(this.T("No", "Không"), BgButton, TextLight, BorderLine);
+        var no = CreateButton(this.T("No", "Không"), BgButton, TextLight, ButtonBorder);
         no.DialogResult = DialogResult.No;
         buttons.Controls.AddRange([yes, no]);
         AddRow(layout, buttons);
@@ -2935,7 +3301,7 @@ internal sealed class HostWindowForm : Form
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Continue", "Tiếp tục"), GreenAccent, PrimaryBtnFore, GreenAccent);
         ok.DialogResult = DialogResult.OK;
-        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, ButtonBorder);
         cancel.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([ok, cancel]);
         AddRow(layout, buttons);
@@ -2959,7 +3325,7 @@ internal sealed class HostWindowForm : Form
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Send", "Gửi"), GreenAccent, PrimaryBtnFore, GreenAccent);
         ok.DialogResult = DialogResult.OK;
-        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, ButtonBorder);
         cancel.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([ok, cancel]);
         AddRow(layout, buttons);
@@ -2972,7 +3338,7 @@ internal sealed class HostWindowForm : Form
 
     private Button ActionButton(string key, string en, string vi, ButtonKind kind, bool localize = true)
     {
-        var btn = CreateButton(this.T(en, vi), BgButton, TextLight, BorderLine);
+        var btn = CreateButton(this.T(en, vi), BgButton, TextLight, ButtonBorder);
         StyleButton(btn, kind);
         if (localize)
         {
@@ -2980,20 +3346,6 @@ internal sealed class HostWindowForm : Form
         }
 
         btn.AccessibleName = key;
-        btn.EnabledChanged += (_, _) =>
-        {
-            // Flat buttons keep their colours when disabled; make "not possible now" obvious.
-            if (btn.Enabled)
-            {
-                StyleButton(btn, kind);
-            }
-            else
-            {
-                btn.BackColor = BgCardInner;
-                btn.ForeColor = TextMuted;
-                btn.FlatAppearance.BorderColor = BorderLine;
-            }
-        };
         this.RegisterAction(key, btn);
         return btn;
     }
@@ -3061,6 +3413,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 3, 0, 3),
         };
         this.Loc(box, en, vi);
+        box.Paint += PaintDisabledCheckText;
         box.CheckedChanged += (_, _) =>
         {
             apply(box.Checked);
@@ -3094,7 +3447,7 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0, 2, 0, 4),
         };
-        var btn = CreateButton(this.T(btnEn, btnVi), BgButton, TextLight, BorderLine);
+        var btn = CreateButton(this.T(btnEn, btnVi), BgButton, TextLight, ButtonBorder);
         this._localized[btn] = (btnEn, btnVi);
         var btnRow = NewFlow();
         btnRow.Controls.Add(btn);
@@ -3301,7 +3654,64 @@ internal sealed class HostWindowForm : Form
         };
         btn.FlatAppearance.BorderColor = border;
         btn.FlatAppearance.BorderSize = 1;
+        btn.Paint += PaintDisabledButton;
         return btn;
+    }
+
+    /// <summary>
+    /// Every disabled button gets the same quiet look. Windows would keep the colours of the enabled button and write its
+    /// text nearly black, which can't be read on the dark window.
+    /// </summary>
+    private static void PaintDisabledButton(object? sender, PaintEventArgs e)
+    {
+        if (sender is not Button { Enabled: false } btn)
+        {
+            return;
+        }
+
+        var inside = Rectangle.Inflate(btn.ClientRectangle, -1, -1);
+        using var back = new SolidBrush(BgCardInner);
+        e.Graphics.FillRectangle(back, btn.ClientRectangle);
+        if (btn.FlatAppearance.BorderSize > 0)
+        {
+            using var border = new Pen(DisabledBorder);
+            e.Graphics.DrawRectangle(border, 0, 0, btn.Width - 1, btn.Height - 1);
+        }
+
+        TextRenderer.DrawText(
+            e.Graphics,
+            btn.Text,
+            btn.Font,
+            inside,
+            TextMuted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+    }
+
+    /// <summary>The same for the text of a disabled check box; its box is drawn by Windows.</summary>
+    private static void PaintDisabledCheckText(object? sender, PaintEventArgs e)
+    {
+        if (sender is not CheckBox { Enabled: false } box)
+        {
+            return;
+        }
+
+        var parent = box.Parent;
+        while (parent is { BackColor.A: < 255, Parent: not null })
+        {
+            parent = parent.Parent;
+        }
+
+        var glyph = CheckBoxRenderer.GetGlyphSize(e.Graphics, System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedDisabled).Width + 2;
+        var text = new Rectangle(glyph, 0, box.Width - glyph, box.Height);
+        using var back = new SolidBrush(parent?.BackColor ?? BgCard);
+        e.Graphics.FillRectangle(back, text);
+        TextRenderer.DrawText(
+            e.Graphics,
+            box.Text,
+            box.Font,
+            text,
+            TextMuted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
     }
 
     private static void StyleButton(Button btn, ButtonKind kind)
@@ -3309,8 +3719,8 @@ internal sealed class HostWindowForm : Form
         var (back, fore, border, bold) = kind switch
         {
             ButtonKind.Primary => (GreenAccent, PrimaryBtnFore, GreenAccent, true),
-            ButtonKind.Danger => (RedBadgeBg, RedAccent, NoticeBorder, false),
-            _ => (BgButton, TextLight, BorderLine, false),
+            ButtonKind.Danger => (RedBadgeBg, RedAccent, DangerBorder, false),
+            _ => (BgButton, TextLight, ButtonBorder, false),
         };
         btn.BackColor = back;
         btn.ForeColor = fore;

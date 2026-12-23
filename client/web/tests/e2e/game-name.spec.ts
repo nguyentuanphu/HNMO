@@ -117,7 +117,7 @@ test('U4: index and topup pages use the host name without flashing HenryN Mu Onl
   }
 });
 
-test('U4: developer credit and disclaimer stay on website, web game login, and /control recovery or redirect', async ({ page }) => {
+test('U4: developer credit and disclaimer stay on website, and web game login; there is no /control page', async ({ page }) => {
   await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'Asteria MU' } }));
   await page.route('**/website/**', (route) => route.fulfill({ status: 200, json: {} }));
   await page.route('**/topup/info', (route) => route.fulfill({ json: { enabled: false } }));
@@ -130,15 +130,5 @@ test('U4: developer credit and disclaimer stay on website, web game login, and /
   }
 
   const controlResp = await page.request.get('/control', { maxRedirects: 0 });
-  expect([200, 302]).toContain(controlResp.status());
-  if (controlResp.status() === 302) {
-    const location = controlResp.headers().location ?? '';
-    expect(location).toMatch(/\/(create-host-account|server-control)$/);
-    expect(location).not.toContain('#host=');
-  } else {
-    const html = await controlResp.text();
-    expect(html).toContain('id="hnmo-dev-credit"');
-    expect(html).toContain('Powered by HNMO, developed by HenryN');
-    expect(html).toContain('HNMO Developments only develops the software; this server is run by its host.');
-  }
+  expect(controlResp.status()).toBe(404);
 });

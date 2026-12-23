@@ -3143,6 +3143,6 @@
     <value>未关联限制：请先关闭其他已启用的赛季，或关联您的 HNMO Hub (Google) 账号以免费解锁全部 4 个赛季。</value>
   </data>
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
-    <value>Arena 需要同时启用 Season 6.3 和 Season 9。请关联您的 HNMO Hub (Google) 账号以免费解锁多赛季运行。</value>
+    <value>Arena 需要同时启用另一个赛季：Season 6.3、Season 9 或 Classic。请关联您的 HNMO Hub (Google) 账号以免费解锁多赛季运行。</value>
   </data>
 </root>

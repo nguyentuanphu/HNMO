@@ -1593,6 +1593,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
     internal bool SavesDisabled => this._persistence.SavesDisabled;
 
+    /// <summary>Turns this player's saves off without disconnecting (for deterministic save-failure tests).</summary>
+    /// <returns><c>true</c> if saves were enabled before.</returns>
+    internal bool DisableSaves() => this._persistence.DisableSaves();
+
     /// <summary>
     /// Gets a value indicating whether the packets of this player are dropped (K3 round 10, SF-1): set at once, before any
     /// await, when a commit lost its answer (<see cref="DisconnectWithoutSave"/>), so no packet queued behind the running
@@ -1616,6 +1620,27 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         }
 
         return await this.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Saves this player's own <see cref="PersistenceContext"/> together with feature-state row mutations in one transaction when supported.
+    /// </summary>
+    /// <param name="upserts">Feature rows to upsert.</param>
+    /// <param name="deletes">Feature row keys to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if saved; <c>false</c> if refused or failed.</returns>
+    internal async ValueTask<bool> SaveOwnContextAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            this.Logger.LogWarning("A direct save of {Player} is refused: an asset operation's outcome was lost, and the player is disconnected without a save.", this.Name);
+            return false;
+        }
+
+        return await this.PersistenceContext.SaveChangesWithFeatureStatesAsync(upserts, deletes, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -2567,8 +2592,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.LogInvalidInventoryItems();
 
         this._storages.CreateForCharacter(selectedCharacter);
+        await StorageOverflowHandler.HandleCharacterStorageOverflowAsync(this, this.Inventory!, this.ShopStorage!).ConfigureAwait(false);
 
-        // Time-limited items which ended while the character was offline, before the client gets the inventory.
+        // Time-limited items which ended while the character was offline, before the client gets the inventory. It comes after
+        // the items without a place got one, so that none of them is missed or placed again after it was removed.
         var expiredItems = await this._persistence.RunExclusiveAsync(() => ItemExpiration.RemoveExpiredItemsAsync(this, DateTime.UtcNow, false)).ConfigureAwait(false);
         this.ReleaseSkillList();
         var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);

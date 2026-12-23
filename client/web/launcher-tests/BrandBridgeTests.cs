@@ -424,9 +424,9 @@ public sealed class BrandBridgeTests
     [TestCase(false, false, true, true, true, Description = "Classic + Arena satisfies Arena dependencies")]
     [TestCase(true, true, false, true, true, Description = "S6.3 + S9 + Arena satisfies Arena dependencies")]
     [TestCase(true, false, true, true, true, Description = "S6.3 + Classic + Arena satisfies Arena dependencies")]
-    [TestCase(true, false, false, true, false, Description = "S6.3 + Arena without S9 or Classic returns null")]
-    [TestCase(false, true, false, true, false, Description = "S9 + Arena without S6.3 or Classic returns null")]
-    [TestCase(false, false, false, true, false, Description = "Arena-only without Classic or S6.3+S9 returns null")]
+    [TestCase(true, false, false, true, true, Description = "S6.3 + Arena satisfies Arena dependencies")]
+    [TestCase(false, true, false, true, true, Description = "S9 + Arena satisfies Arena dependencies")]
+    [TestCase(false, false, false, true, false, Description = "Arena-only without Classic, S6.3, or S9 returns null")]
     [TestCase(false, false, true, false, false, Description = "Classic + Arena disabled returns null")]
     public void ResolveArenaAdminUrl_MatchesHasArenaDependenciesAndSecondaryResolver(
         bool s6Enabled,

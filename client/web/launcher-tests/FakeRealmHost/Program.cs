@@ -126,7 +126,7 @@ if (ReadIntDirective("start-delay-ms", 0) is > 0 and var startDelayMs)
 if (HasDirective("fail-early-exit"))
 {
     File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"EARLY_EXIT:{Environment.ProcessId}"]);
-    return 17;
+    return ReadIntDirective("early-exit-code", 17);
 }
 
 using var connectListener = new TcpListener(IPAddress.Loopback, connectPort);

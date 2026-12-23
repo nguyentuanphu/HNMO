@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Character;
 
+using HNMO.GameLogic.PlayerActions.Messenger;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Character;
 using HNMO.Interfaces;
@@ -77,7 +78,7 @@ public class DeleteCharacterAction
             return CharacterDeleteResult.WrongSecurityCode;
         }
 
-        if (!checkAsPassword && player.Account.SecurityCode != securityCode)
+        if (!checkAsPassword && !SecurityCodeComparer.FixedTimeEquals(securityCode, player.Account.SecurityCode))
         {
             return CharacterDeleteResult.WrongSecurityCode;
         }
@@ -92,6 +93,11 @@ public class DeleteCharacterAction
         {
             player.Logger.LogWarning("Refused deleting character {Character} ({CharacterId}): pending personal-store coin sale or corrupt reservation row exists.", character.Name, character.Id);
             return CharacterDeleteResult.Unsuccessful;
+        }
+
+        foreach (var letter in character.Letters.ToList())
+        {
+            await LetterDeleteAction.DeleteBodyAsync(player.PersistenceContext, letter).ConfigureAwait(false);
         }
 
         player.Account.Characters.Remove(character);

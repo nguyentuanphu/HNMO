@@ -47,7 +47,7 @@ if (args.Length >= 2 && args[0] == "--roll-back")
 }
 
 var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
+var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || RescueCli.IsRescueCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
 // for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
@@ -80,7 +80,7 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
         case UpdateApplier.PendingKind.RestoreNeeded:
             // S-D: the old files are back; HNMO starts with its game server held until the save game from before is restored.
             var restoreNeeded = $"HNMO {pendingMarker!.FromVersion} is back from the update to {pendingMarker.ToVersion}, but the save game from before the update couldn't be restored by itself. "
-                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} (save/backups) on the control page, then press Start.";
+                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} (save/backups) {RescueText.RestoreEn()}.";
             UpdateApplier.ReportStartStopped(hnmoFolder, restoreNeeded);
             Console.Error.WriteLine(restoreNeeded);
             break;
@@ -89,7 +89,7 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
             return;
         case UpdateApplier.PendingKind.RollBack:
         case UpdateApplier.PendingKind.GaveUp:
-            // M2: no loop. The tray shows its message for this exit code; the logs and the control page say what to do.
+            // M2: no loop. The tray shows its message for this exit code; the logs say what to do.
             var gaveUp = pendingKind == UpdateApplier.PendingKind.GaveUp
                 ? UpdateApplier.GaveUpMessage(hnmoFolder, pendingFolder!, pendingMarker)
                 : "An update was never confirmed running and the installer that goes back couldn't be started; start HNMO again to retry.";
@@ -110,6 +110,13 @@ if (!isToolCommand)
     {
         _ = Task.Run(() => UpdateApplier.CleanUpRunnerRuntimeAfterInstallerAsync(hnmoFolder));
     }
+}
+
+// Gets the game data back on a computer without the HNMO window (start-hnmo.sh --rescue).
+if (RescueCli.IsRescueCommand(args))
+{
+    Environment.ExitCode = await RescueCli.RunAsync(args, Console.In, Console.Out).ConfigureAwait(false);
+    return;
 }
 
 // The host account commands for a computer without a browser (start-hnmo.sh --create-admin / --reset-admin-password).
@@ -339,15 +346,15 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
-        Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
-        if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
+        var targetUrl = !hostAccountReady
+            ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
+            : adminControl;
+        Console.WriteLine($"HNMO is already running: {targetUrl} / HNMO đang chạy rồi: {targetUrl}");
+        if (!hostAccountReady)
         {
-            var openUrl = !hostAccountReady
-                ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
-                : adminControl;
-            GameLauncher.OpenBrowser(openUrl);
+            Console.WriteLine("Run ./start-hnmo.sh to print the sign-up URL with the host token on your terminal.");
         }
-        Console.WriteLine($"Open {adminControl}");
+        Console.WriteLine($"Open {targetUrl}");
         return;
     }
 
@@ -468,7 +475,7 @@ IReadOnlyList<RealmSource> RealmSources()
     var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
     var adminPort = live?.AdminPort;
     var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9Enabled = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var s9Enabled = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
     var classicEnabled = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
     return
@@ -609,7 +616,9 @@ string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector
     return fallbackUrl;
 }
 
-string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
+string? LiveSeasonNineAdminUrl() => launcherOptions.SeasonNineDataAvailable
+    ? LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl)
+    : null;
 string? LiveArenaAdminUrl() => Program.ResolveArenaAdminUrl(LoadLiveSettings, launcherOptions);
 string? LiveClassicAdminUrl() => LiveSeasonAdminUrl(3, s => s!.ClassicEnabled, launcherOptions.ClassicEnabled, launcherOptions.ClassicAdminUrl);
 portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
@@ -713,21 +722,11 @@ string ResolveGameNameBaseUrl() =>
 string CurrentGameNameSource() => ResolveGameNameBaseUrl() + "/api/game-name";
 var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
 var gameInfoLock = new SemaphoreSlim(1, 1);
-var gameInfo = Tuple.Create(StartingPage.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
-StartingPage.Map(
-    app,
-    startingLauncher,
-    webRoot,
-    () => launcherOptions.HostSetupToken,
-    () => StartingPage.NormalizeRealmName(
-        HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
-            ? gameInfo.Item1
-            : HostBrandSettings.DefaultName),
-    ResolvePrimaryAdminUrl);
+var gameInfo = Tuple.Create(GameLauncher.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
-    return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
+    return Results.Redirect("/home.html");
 });
 var gameLogoUrl = string.Empty;
 async Task RefreshGameInfoAsync(HttpContext context)
@@ -828,7 +827,7 @@ IReadOnlyList<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata 
 {
     var liveDownloadSettings = LoadLiveSettings();
     var s6On = liveDownloadSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var s9On = (liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
     var classicOn = liveDownloadSettings?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var arenaOn = (liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
     var baseConnectPort = liveDownloadSettings?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
@@ -953,8 +952,6 @@ app.Use(async (context, next) =>
 });
 
 // The web client and its libraries, then the game's data files.
-// While the server starts, the game page (and the home page) would only show errors: the starting page instead.
-StartingPage.UseRedirect(app, startingLauncher);
 app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot) });
 app.Use(async (context, next) =>
 {
@@ -1458,7 +1455,7 @@ internal partial class Program
     {
         var live = loadLiveSettings();
         var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-        var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+        var s9 = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
         var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
         var arena = live?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
         if (!arena || !HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
@@ -1485,7 +1482,7 @@ internal partial class Program
         {
             var l = loadLiveSettings();
             var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-            var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+            var s9 = (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
             var classic = l?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
             var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
             return season switch

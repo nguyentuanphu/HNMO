@@ -377,12 +377,30 @@ public sealed class ClassicOnlyLifecycleTests
             ArenaEnabled = true,
             ClassicEnabled = false,
         };
-        var errorsS6Only = HostSettingsValidator.ValidateRealmCombination(arenaWithS6Only);
+        Assert.That(HostSettingsValidator.ValidateRealmCombination(arenaWithS6Only), Is.Empty);
+
+        var arenaWithS9Only = new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        };
+        Assert.That(HostSettingsValidator.ValidateRealmCombination(arenaWithS9Only), Is.Empty);
+
+        var arenaAlone = new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        };
+        var errorsArenaAlone = HostSettingsValidator.ValidateRealmCombination(arenaAlone);
         Assert.Multiple(() =>
         {
-            Assert.That(errorsS6Only.Select(e => e.Key), Contains.Item("arenaRequiresBoth"));
-            Assert.That(errorsS6Only.Single(e => e.Key == "arenaRequiresBoth").MessageEn, Does.Contain("Classic or both Season 6.3 and Season 9"));
-            Assert.That(errorsS6Only.Single(e => e.Key == "arenaRequiresBoth").MessageVi, Does.Contain("Classic hoặc cả Season 6.3 và Season 9"));
+            Assert.That(errorsArenaAlone.Select(e => e.Key), Contains.Item("arenaRequiresBoth"));
+            Assert.That(errorsArenaAlone.Single(e => e.Key == "arenaRequiresBoth").MessageEn, Is.EqualTo("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+            Assert.That(errorsArenaAlone.Single(e => e.Key == "arenaRequiresBoth").MessageVi, Is.EqualTo("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
         });
     }
 

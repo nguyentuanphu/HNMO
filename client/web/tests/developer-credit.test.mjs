@@ -105,20 +105,12 @@ test('website-shell.css defines non-overridable !important rules for #hnmo-dev-c
   }
 });
 
-test('starting.html renders EN/VI credit footer and startingPage.ts updates it on language toggle without innerHTML', () => {
-  const html = fs.readFileSync(path.join(webRoot, 'public', 'starting.html'), 'utf8');
-  const script = fs.readFileSync(path.join(webRoot, 'src', 'startingPage.ts'), 'utf8');
-  assert.match(html, /<footer[^>]*id="hnmo-dev-credit"[^>]*class="[^"]*\bhnmo-dev-credit\b[^"]*"[^>]*>/);
-  assert.ok(html.includes(EN_CREDIT), 'starting.html missing EN credit');
-  assert.ok(script.includes(EN_CREDIT), 'startingPage.ts missing EN credit');
-  assert.ok(script.includes(VI_CREDIT), 'startingPage.ts missing VI credit');
-  assert.match(script, /credit:\s*['"]Powered by HNMO, developed by HenryN/);
-  assert.match(script, /credit:\s*['"]Vận hành bởi HNMO, phát triển bởi HenryN/);
-  assert.doesNotMatch(html, /innerHTML/);
-  assert.doesNotMatch(script, /innerHTML/);
+test('starting.html and startingPage.ts are removed (i349 launcher-only first run)', () => {
+  assert.equal(fs.existsSync(path.join(webRoot, 'public', 'starting.html')), false);
+  assert.equal(fs.existsSync(path.join(webRoot, 'src', 'startingPage.ts')), false);
 });
 
-test('CreateHostAccount (LoginLayout) and control-recovery.html render EN/VI credit with "developed by HenryN"', () => {
+test('CreateHostAccount (LoginLayout) renders EN/VI credit with "developed by HenryN"', () => {
   assert.equal(fs.existsSync(path.join(webRoot, 'public', 'control.html')), false);
   assert.equal(fs.existsSync(path.join(webRoot, 'src', 'controlPage.ts')), false);
 
@@ -129,13 +121,6 @@ test('CreateHostAccount (LoginLayout) and control-recovery.html render EN/VI cre
   assert.match(loginLayout, /id="hnmo-dev-credit"/);
   assert.ok(createHostScript.includes(EN_CREDIT), 'createHostAccount.ts missing EN credit');
   assert.ok(createHostScript.includes(VI_CREDIT), 'createHostAccount.ts missing VI credit');
-
-  const recovery = fs.readFileSync(path.join(webRoot, 'public', 'control-recovery.html'), 'utf8');
-  const recoveryScript = fs.readFileSync(path.join(webRoot, 'src', 'controlRecoveryPage.ts'), 'utf8');
-  assert.match(recovery, /<footer[^>]*id="hnmo-dev-credit"[^>]*>/);
-  assert.ok(recovery.includes(EN_CREDIT), 'control-recovery.html missing EN credit');
-  assert.ok(recoveryScript.includes(EN_CREDIT), 'controlRecoveryPage.ts missing EN credit');
-  assert.ok(recoveryScript.includes(VI_CREDIT), 'controlRecoveryPage.ts missing VI credit');
 });
 
 test('calculator.ts updates documentElement.lang and serverSelectWindow.ts binds EN/VI developer_credit', () => {

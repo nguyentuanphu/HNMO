@@ -13,9 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 /// <summary>
-/// A3: once the host account exists, the bridge notes it in <c>host-account-ready.json</c>. With the launcher on,
-/// <c>/control</c> redirects to the admin panel's <c>/server-control</c> when the admin panel is up, and serves
-/// <c>control-recovery.html</c> when it is down. It never writes <c>setup-complete.json</c>.
+/// A3: once the host account exists, the bridge notes it in <c>host-account-ready.json</c>. It never writes <c>setup-complete.json</c>.
 /// </summary>
 [TestFixture]
 public class HostAccountSetupMarkerTests
@@ -88,16 +86,14 @@ public class HostAccountSetupMarkerTests
     }
 
     /// <summary>
-    /// A3: launcher on, host account exists (noted in <c>host-account-ready.json</c>). <c>/control</c> redirects to
-    /// <c>&lt;adminUrl&gt;/server-control</c> while the admin panel is up and serves <c>control-recovery.html</c> once it is down.
+    /// A3: launcher on, host account exists: it is noted in <c>host-account-ready.json</c>, and there is no <c>/control</c> page.
     /// </summary>
     [Test]
-    public async Task WithTheLauncherOnControlRedirectsToAdminWhenUpAndServesRecoveryWhenDownAsync()
+    public async Task WithTheLauncherOnTheHostAccountIsNotedAndThereIsNoControlPageAsync()
     {
         var root = NewRoot();
         var webRoot = Path.Combine(root, "public");
         Directory.CreateDirectory(webRoot);
-        await File.WriteAllTextAsync(Path.Combine(webRoot, "control-recovery.html"), "<!doctype html><title>recovery</title>");
         await using var admin = await StartAsync(app =>
         {
             app.MapGet("/api/host-setup/first-account", () => Results.Json(new { databaseReady = true, needsFirstAccount = false }));
@@ -123,45 +119,8 @@ public class HostAccountSetupMarkerTests
                 Assert.That(created.IsSuccessStatusCode, Is.True);
             }
 
-            using var redirect = await client.GetAsync("/control");
-            Assert.That(redirect.StatusCode, Is.EqualTo(HttpStatusCode.Found));
-            Assert.That(redirect.Headers.Location?.AbsoluteUri, Is.EqualTo($"{adminUrl.TrimEnd('/')}/server-control"));
-            Assert.That(redirect.Headers.CacheControl?.NoStore, Is.True);
-
-            await admin.StopAsync();
-
-            using var recovery = await client.GetAsync("/control");
-            Assert.That(recovery.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            var page = await recovery.Content.ReadAsStringAsync();
-            Assert.That(page, Does.Contain("recovery"));
-        }
-        finally
-        {
-            TryDelete(root);
-        }
-    }
-
-    [Test]
-    public async Task OnlySetupCompleteMarkerRedirectsControlToCreateHostAccountAsync()
-    {
-        var root = NewRoot();
-        var save = Path.Combine(root, "save");
-        var webRoot = Path.Combine(root, "public");
-        Directory.CreateDirectory(save);
-        Directory.CreateDirectory(webRoot);
-        await File.WriteAllTextAsync(Path.Combine(save, "setup-complete.json"), "{\"gameName\":\"Test Realm\"}");
-        await File.WriteAllTextAsync(Path.Combine(webRoot, "control-recovery.html"), "<!doctype html><title>recovery</title>");
-        await using var admin = await StartAsync(app => app.MapGet("/", () => Results.Ok()));
-        var adminUrl = Address(admin);
-        var options = new LauncherOptions { Enabled = true, HostSetupToken = Secret, AdminUrl = adminUrl, SavePath = "save" };
-        await using var bridge = await StartAsync(app =>
-            ControlEndpoints.Map(app, null, null, options, root, webRoot, new HttpClient(), NullLogger.Instance));
-        try
-        {
-            using var client = HostClient(bridge, allowAutoRedirect: false);
-            using var response = await client.GetAsync("/control");
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Found));
-            Assert.That(response.Headers.Location?.AbsoluteUri, Is.EqualTo($"{adminUrl.TrimEnd('/')}/create-host-account"));
+            using var control = await client.GetAsync("/control");
+            Assert.That(control.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
         finally
         {
@@ -191,7 +150,6 @@ public class HostAccountSetupMarkerTests
             File.WriteAllText(Path.Combine(save, HostAccountEndpoints.HostAccountReadyFileName), "{\"completedUtc\":\"2026-12-20T00:00:00Z\"}");
             var snapshot = launcher.GetStartupSnapshot();
             Assert.That(snapshot.FirstRun, Is.False);
-            Assert.That(StartingPage.Describe(snapshot, isHost: true).NextUrl, Is.EqualTo("/"));
 
             var readyLines = GameLauncher.ReadyLines(false, "http://localhost:8080/control", "http://localhost:8080/", "http://127.0.0.1:8095", browserOpened: true);
             Assert.That(readyLines.Any(l => l.Contains("finish the setup", StringComparison.OrdinalIgnoreCase) || l.Contains("first run", StringComparison.OrdinalIgnoreCase)), Is.False);
