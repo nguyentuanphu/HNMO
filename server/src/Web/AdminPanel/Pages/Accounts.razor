@@ -311,8 +311,16 @@
         this._busy = true;
         try
         {
-            await this._accountWriteOps.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(true);
+            var result = await this._accountWriteOps.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(true);
             await this.ReloadDeletedAsync().ConfigureAwait(true);
+            if (result["kept"] is System.Text.Json.Nodes.JsonArray { Count: > 0 } kept)
+            {
+                var names = string.Join(", ", kept.Select(name => name?.ToString()));
+                this._toastService.ShowWarning(L(
+                    $"The clean-up marked these accounts, but they may still own characters, so they were not deleted. Please restore them: {names}",
+                    $"Công cụ dọn dẹp đã đánh dấu các tài khoản này nhưng chúng có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục chúng: {names}"));
+            }
+
             this._toastService.ShowSuccess(L("Purged expired accounts.", "Đã xóa vĩnh viễn các tài khoản hết hạn."));
         }
         catch (Exception ex)

@@ -37,7 +37,7 @@ public sealed class MaintenanceToolsOperations(
     /// Gets a value indicating whether the three tools work. They are switched off: on a real database they get the
     /// accounts without characters and items, so real players look like empty accounts.
     /// </summary>
-    public bool IsAvailable { get; init; }
+    internal bool IsAvailable { get; init; }
 
     /// <summary>Gets the sentence which says why the tools are switched off.</summary>
     public static string UnavailableReason => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)

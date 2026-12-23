@@ -191,6 +191,7 @@ public sealed class MaintenanceToolsTests
                         DeletedAtUtc = DateTime.UtcNow.AddDays(-31),
                         PurgeAfterUtc = DateTime.UtcNow.AddDays(-1),
                         DeletedBy = login == "alice" ? "maintenance" : "admin",
+                        Reason = login == "alice" ? "Inactive account cleanup (>90 days)" : "Cheating",
                     });
                 }
 
@@ -204,11 +205,15 @@ public sealed class MaintenanceToolsTests
             var writer = new AccountWriteOperations(this._provider, source.Object, loginServer.Object, AdminOperationTestServices.CreateExecutor());
 
             Assert.That(async () => await writer.PermanentlyDeleteAccountAsync("alice", default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
-            await writer.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(false);
+            var result = await writer.PurgeExpiredDeletedAccountsAsync(default).ConfigureAwait(false);
+            Assert.That(result["kept"]!.AsArray().Select(n => n!.ToString()), Is.EqualTo(new[] { "alice" }));
 
             using var check = this._provider.CreateNewPlayerContext(this._config);
             Assert.That(await check.GetAccountByLoginNameAsync("alice").ConfigureAwait(false), Is.Not.Null);
             Assert.That(await check.GetAccountByLoginNameAsync("emptyold").ConfigureAwait(false), Is.Null, "A deletion by the host still works.");
+
+            await writer.SoftDeleteAccountsAsync(["alice"], "Cheating", "admin", default).ConfigureAwait(false);
+            Assert.That(AccountDeletionStore.FindByLogin("alice")!.DeletedBy, Is.EqualTo("admin"), "The host's own deletion replaces the old note.");
         }
         finally
         {

@@ -281,8 +281,9 @@ public sealed class AccountWriteOperations(
                         continue;
                     }
 
-                    // Repeated soft delete is a no-op so original deadline and PreviousState are preserved.
-                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                    // Repeated soft delete is a no-op so original deadline and PreviousState are preserved. An old note of
+                    // the clean-up isn't a deletion: the host's own one replaces it.
+                    if (AccountDeletionStore.FindByLogin(account.LoginName) is { } note && !IsOldNoteOfTheCleanUp(note))
                     {
                         continue;
                     }
@@ -383,18 +384,18 @@ public sealed class AccountWriteOperations(
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
                 if (account is not null)
                 {
-                    if (account.State != AccountState.Banned)
-                    {
-                        throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
-                    }
-
-                    if (IsNoteOfTheCleanUp(record))
+                    if (IsOldNoteOfTheCleanUp(record))
                     {
                         throw new AdminOperationException(
                             CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
                                 ? $"Tài khoản '{record.LoginName}' do công cụ dọn dẹp đánh dấu xóa và có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục tài khoản."
                                 : $"Account '{record.LoginName}' was marked by the clean-up of inactive accounts and may still own characters, so it was not deleted. Restore the account.",
                             AdminOperationErrorKind.InvalidInput);
+                    }
+
+                    if (account.State != AccountState.Banned)
+                    {
+                        throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
                     }
 
                     await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
@@ -424,19 +425,26 @@ public sealed class AccountWriteOperations(
                 var expired = AccountDeletionStore.LoadAll().Where(r => r.PurgeAfterUtc <= now).ToList();
                 if (expired.Count == 0)
                 {
-                    return AdminReadResult.From(new { purged = Array.Empty<string>() });
+                    return AdminReadResult.From(new { purged = Array.Empty<string>(), kept = Array.Empty<string>() });
                 }
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 var shared = this.SharedPersistence;
                 using var context = shared.CreateNewPlayerContext(config);
                 var purged = new List<string>();
+                var kept = new List<string>();
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
                     if (account is not null)
                     {
-                        if (account.State != AccountState.Banned || IsNoteOfTheCleanUp(record))
+                        if (IsOldNoteOfTheCleanUp(record))
+                        {
+                            kept.Add(record.LoginName);
+                            continue;
+                        }
+
+                        if (account.State != AccountState.Banned)
                         {
                             continue;
                         }
@@ -458,7 +466,7 @@ public sealed class AccountWriteOperations(
                     }
                 }
 
-                return AdminReadResult.From(new { purged });
+                return AdminReadResult.From(new { purged, kept });
             },
             cancellationToken);
 
@@ -466,8 +474,9 @@ public sealed class AccountWriteOperations(
     /// Whether the clean-up of inactive accounts wrote this note. It took real players for empty accounts, so its notes
     /// must never lead to the final deletion.
     /// </summary>
-    private static bool IsNoteOfTheCleanUp(AccountDeletionStore.DeletedAccountRecord record)
-        => string.Equals(record.DeletedBy, "maintenance", StringComparison.Ordinal);
+    private static bool IsOldNoteOfTheCleanUp(AccountDeletionStore.DeletedAccountRecord record)
+        => string.Equals(record.DeletedBy, "maintenance", StringComparison.Ordinal)
+            && record.Reason.StartsWith("Inactive account cleanup (", StringComparison.Ordinal);
 
     private static void EnsurePurgeAllowedInCurrentTopology()
     {
