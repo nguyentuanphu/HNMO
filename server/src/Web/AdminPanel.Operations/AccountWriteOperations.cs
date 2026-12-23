@@ -281,8 +281,9 @@ public sealed class AccountWriteOperations(
                         continue;
                     }
 
-                    // Repeated soft delete is a no-op so original deadline and PreviousState are preserved.
-                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                    // Repeated soft delete is a no-op so original deadline and PreviousState are preserved. An old note of
+                    // the clean-up isn't a deletion: the host's own one replaces it.
+                    if (AccountDeletionStore.FindByLogin(account.LoginName) is { } note && !IsOldNoteOfTheCleanUp(note))
                     {
                         continue;
                     }
@@ -389,12 +390,12 @@ public sealed class AccountWriteOperations(
                     }
 
                     if (record.DeletedBy == AccountDeletionStore.MaintenanceActor
-                        && OwnsSomething(account, await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false)))
+                        && await MustBeKeptAsync(context, record, account, await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false))
                     {
                         throw new AdminOperationException(
                             CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-                                ? $"Tài khoản '{record.LoginName}' vẫn còn nhân vật hoặc vật phẩm ở một mùa nên không bị xóa. Hãy khôi phục tài khoản."
-                                : $"Account '{record.LoginName}' still owns characters or items in a season, so it was not deleted. Restore the account.",
+                                ? $"Tài khoản '{record.LoginName}' do công cụ dọn dẹp đánh dấu xóa nhưng có thể vẫn còn nhân vật, vật phẩm hoặc xu, nên không bị xóa. Hãy khôi phục tài khoản."
+                                : $"Account '{record.LoginName}' was marked by the clean-up of inactive accounts but may still own characters, items or coins, so it was not deleted. Restore the account.",
                             AdminOperationErrorKind.InvalidInput);
                     }
 
@@ -448,7 +449,8 @@ public sealed class AccountWriteOperations(
                             continue;
                         }
 
-                        if (record.DeletedBy == AccountDeletionStore.MaintenanceActor && OwnsSomething(account, elsewhere))
+                        if (record.DeletedBy == AccountDeletionStore.MaintenanceActor
+                            && await MustBeKeptAsync(context, record, account, elsewhere, cancellationToken).ConfigureAwait(false))
                         {
                             kept.Add(record.LoginName);
                             continue;
@@ -475,9 +477,23 @@ public sealed class AccountWriteOperations(
             },
             cancellationToken);
 
-    /// <summary>Whether the account has characters in any season, or vault items in a season other than Season 6.3.</summary>
-    private static bool OwnsSomething(Account account, IReadOnlyDictionary<string, SeasonAccountContent> elsewhere)
-        => account.Characters.Count > 0 || elsewhere.ContainsKey(account.LoginName);
+    /// <summary>
+    /// Whether an account which the clean-up marked must not be deleted: it has characters in any season, vault items in
+    /// a season other than Season 6.3, or coins, or the note comes from a version which took real players for empty accounts.
+    /// </summary>
+    private static async ValueTask<bool> MustBeKeptAsync(
+        IPlayerContext context,
+        AccountDeletionStore.DeletedAccountRecord record,
+        Account account,
+        IReadOnlyDictionary<string, SeasonAccountContent> elsewhere,
+        CancellationToken cancellationToken)
+        => IsOldNoteOfTheCleanUp(record)
+            || account.Characters.Count > 0
+            || elsewhere.ContainsKey(account.LoginName)
+            || await AccountCoins.HasAnyAsync(context, account, cancellationToken).ConfigureAwait(false);
+
+    private static bool IsOldNoteOfTheCleanUp(AccountDeletionStore.DeletedAccountRecord record)
+        => record.DeletedBy == AccountDeletionStore.MaintenanceActor && !record.AllSeasonsChecked;
 
     private static void EnsurePurgeAllowedInCurrentTopology()
     {

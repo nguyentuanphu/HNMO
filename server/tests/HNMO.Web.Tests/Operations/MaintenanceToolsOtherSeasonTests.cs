@@ -34,7 +34,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
 
-    private static readonly string[] Logins = ["empty", "HasChar", "haschar", "hasitem", "sixchar", "byhand", "alice"];
+    private static readonly string[] Logins = ["empty", "HasChar", "haschar", "hasitem", "sixchar", "byhand", "alice", "oldnote", "bought", "topup", "welcome"];
 
     private ISeasonAccountContents? _previousContents;
     private InMemoryPersistenceContextProvider _shared = null!;
@@ -163,6 +163,35 @@ public sealed class MaintenanceToolsOtherSeasonTests
         Assert.That(await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: true, default).ConfigureAwait(false), Has.Count.EqualTo(1));
     }
 
+    /// <summary>Coins may have been bought, also those which wait for the next sign-in; the gift for new accounts doesn't count.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountWithCoinsIsNeverListedAsync()
+    {
+        foreach (var login in new[] { "bought", "topup", "welcome" })
+        {
+            await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
+        }
+
+        using (var context = this._shared.CreateNewPlayerContext(this._sharedConfiguration))
+        {
+            (await context.GetAccountByLoginNameAsync("bought").ConfigureAwait(false))!.WCoinP = 1;
+            foreach (var (login, reference) in new[] { ("topup", "topup-1"), ("welcome", "welcome-welcome") })
+            {
+                var grant = context.CreateNew<CashShopCoinGrant>();
+                grant.AccountId = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.GetId();
+                grant.Amount = 100;
+                grant.Reference = reference;
+                grant.CreatedAt = DateTime.UtcNow;
+            }
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var listed = await this._operations.PreviewInactiveAccountsAsync(90, emptyOnly: false, default).ConfigureAwait(false);
+        Assert.That(listed.Select(a => a.LoginName), Is.EqualTo(new[] { "welcome" }));
+    }
+
     /// <summary>
     /// Accounts which the clean-up banned by mistake earlier are kept when their 30 days are over; accounts which the
     /// host deleted by hand, and really empty ones, are deleted.
@@ -172,14 +201,14 @@ public sealed class MaintenanceToolsOtherSeasonTests
     public async Task FinalDeletionChecksAllSeasonsAgainAsync()
     {
         await AddAccountAsync(this._shared, this._sharedConfiguration, "sixchar", "InSix").ConfigureAwait(false);
-        foreach (var login in new[] { "empty", "haschar", "byhand" })
+        foreach (var login in new[] { "empty", "haschar", "byhand", "oldnote" })
         {
             await AddAccountAsync(this._shared, this._sharedConfiguration, login).ConfigureAwait(false);
         }
 
         using (var context = this._shared.CreateNewPlayerContext(this._sharedConfiguration))
         {
-            foreach (var login in new[] { "empty", "haschar", "byhand", "sixchar" })
+            foreach (var login in new[] { "empty", "haschar", "byhand", "sixchar", "oldnote" })
             {
                 if (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false) is { } account)
                 {
@@ -190,6 +219,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
                         DeletedAtUtc = DateTime.UtcNow.AddDays(-31),
                         PurgeAfterUtc = DateTime.UtcNow.AddDays(-1),
                         DeletedBy = login == "byhand" ? "admin" : AccountDeletionStore.MaintenanceActor,
+                        AllSeasonsChecked = login != "oldnote",
                     });
                 }
             }
@@ -206,7 +236,7 @@ public sealed class MaintenanceToolsOtherSeasonTests
             ["HasChar"] = new SeasonAccountContent(1, 0),
             ["byhand"] = new SeasonAccountContent(1, 0),
         });
-        foreach (var login in new[] { "haschar", "sixchar" })
+        foreach (var login in new[] { "haschar", "sixchar", "oldnote" })
         {
             Assert.That(async () => await writer.PermanentlyDeleteAccountAsync(login, default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         }
@@ -215,7 +245,9 @@ public sealed class MaintenanceToolsOtherSeasonTests
 
         using var check = this._shared.CreateNewPlayerContext(this._sharedConfiguration);
         var left = (await check.GetAccountsOrderedByLoginNameAsync(0, 10).ConfigureAwait(false)).Select(a => a.LoginName);
-        Assert.That(left, Is.EquivalentTo(new[] { "haschar", "sixchar" }));
+        Assert.That(left, Is.EquivalentTo(new[] { "haschar", "sixchar", "oldnote" }));
+        await writer.SoftDeleteAccountsAsync(["oldnote"], "Cheating", "admin", default).ConfigureAwait(false);
+        Assert.That(AccountDeletionStore.FindByLogin("oldnote")!.DeletedBy, Is.EqualTo("admin"), "The host's own deletion replaces an old note.");
         await writer.RestoreDeletedAccountAsync("haschar", default).ConfigureAwait(false);
         Assert.That(await this.ReadStateAsync("haschar").ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
     }

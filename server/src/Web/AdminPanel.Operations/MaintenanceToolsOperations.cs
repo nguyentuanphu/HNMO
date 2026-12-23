@@ -49,9 +49,8 @@ public sealed class MaintenanceToolsOperations(
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(config);
-        var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
         var elsewhere = await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false);
-        return this.FilterInactiveAccounts(accounts, elsewhere, minInactiveDays, emptyOnly)
+        return (await this.LoadInactiveAccountsAsync(context, elsewhere, minInactiveDays, emptyOnly, cancellationToken).ConfigureAwait(false))
             .Select(a => new MaintenanceAccountCandidate(
                 (a as PersistenceIdentifiable)?.Id ?? Guid.Empty,
                 a.LoginName,
@@ -83,9 +82,8 @@ public sealed class MaintenanceToolsOperations(
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 var shared = this.SharedPersistence;
                 using var context = shared.CreateNewPlayerContext(config);
-                var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var elsewhere = await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false);
-                var targets = this.FilterInactiveAccounts(accounts, elsewhere, minInactiveDays, emptyOnly).ToList();
+                var targets = await this.LoadInactiveAccountsAsync(context, elsewhere, minInactiveDays, emptyOnly, cancellationToken).ConfigureAwait(false);
                 var now = timeProvider.GetUtcNow().UtcDateTime;
                 var retention = AccountDeletionStore.GetRetentionDays();
                 var pending = new List<AccountDeletionStore.DeletedAccountRecord>();
@@ -104,6 +102,7 @@ public sealed class MaintenanceToolsOperations(
                         DeletedAtUtc = now,
                         PurgeAfterUtc = now.AddDays(retention),
                         DeletedBy = AccountDeletionStore.MaintenanceActor,
+                        AllSeasonsChecked = true,
                         Reason = $"Inactive account cleanup (>{minInactiveDays} days)",
                         PreviousState = previousState,
                     });
@@ -139,7 +138,7 @@ public sealed class MaintenanceToolsOperations(
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(config);
-        var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
+        var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
         var entries = CollectAllItemLocations(accounts);
 
         return entries
@@ -170,7 +169,7 @@ public sealed class MaintenanceToolsOperations(
             {
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 using var context = persistence.CreateNewPlayerContext(config);
-                var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
+                var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var entries = CollectAllItemLocations(accounts);
 
                 var removed = 0;
@@ -203,7 +202,7 @@ public sealed class MaintenanceToolsOperations(
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(config);
-        var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
+        var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
         var expTable = GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel);
         return InspectExperienceIssues(accounts, expTable, config.MaximumLevel)
             .Select(x => x.Issue)
@@ -225,7 +224,7 @@ public sealed class MaintenanceToolsOperations(
             {
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 using var context = persistence.CreateNewPlayerContext(config);
-                var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
+                var accounts = await LoadPlayerAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var expTable = GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel);
                 var matches = InspectExperienceIssues(accounts, expTable, config.MaximumLevel).ToList();
                 foreach (var item in matches)
@@ -242,7 +241,29 @@ public sealed class MaintenanceToolsOperations(
             },
             cancellationToken);
 
-    private static async ValueTask<List<Account>> LoadAllAccountsAsync(IPlayerContext context, CancellationToken cancellationToken)
+    /// <summary>Loads the player accounts with their characters and items, so that changes to them are saved.</summary>
+    private static async ValueTask<List<Account>> LoadPlayerAccountsAsync(IPlayerContext context, CancellationToken cancellationToken)
+        => await LoadFullyAsync(
+            context,
+            (await ListAccountsAsync(context, cancellationToken).ConfigureAwait(false)).Where(a => !a.IsBot && !a.IsTemplate),
+            cancellationToken).ConfigureAwait(false);
+
+    private static async ValueTask<List<Account>> LoadFullyAsync(IPlayerContext context, IEnumerable<Account> listed, CancellationToken cancellationToken)
+    {
+        var result = new List<Account>();
+        foreach (var entry in listed)
+        {
+            if (await context.GetAccountByLoginNameAsync(entry.LoginName, cancellationToken).ConfigureAwait(false) is { } account)
+            {
+                result.Add(account);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Lists all accounts, read-only and without their characters and items.</summary>
+    private static async ValueTask<List<Account>> ListAccountsAsync(IPlayerContext context, CancellationToken cancellationToken)
     {
         var result = new List<Account>();
         var skip = 0;
@@ -356,6 +377,32 @@ public sealed class MaintenanceToolsOperations(
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Finds the inactive accounts. The list of accounts comes without characters and items, so it only decides which
+    /// accounts are worth a look; each of these is loaded fully and judged again.
+    /// </summary>
+    private async ValueTask<List<Account>> LoadInactiveAccountsAsync(
+        IPlayerContext context,
+        IReadOnlyDictionary<string, SeasonAccountContent> elsewhere,
+        int minInactiveDays,
+        bool emptyOnly,
+        CancellationToken cancellationToken)
+    {
+        var listed = await ListAccountsAsync(context, cancellationToken).ConfigureAwait(false);
+        var candidates = this.FilterInactiveAccounts(listed, elsewhere, minInactiveDays, emptyOnly).ToList();
+        var loaded = await LoadFullyAsync(context, candidates, cancellationToken).ConfigureAwait(false);
+        var result = new List<Account>();
+        foreach (var account in this.FilterInactiveAccounts(loaded, elsewhere, minInactiveDays, emptyOnly).ToList())
+        {
+            if (!await AccountCoins.HasAnyAsync(context, account, cancellationToken).ConfigureAwait(false))
+            {
+                result.Add(account);
+            }
+        }
+
+        return result;
     }
 
     private IEnumerable<Account> FilterInactiveAccounts(

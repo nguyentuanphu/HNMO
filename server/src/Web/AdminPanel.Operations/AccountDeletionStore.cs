@@ -58,6 +58,12 @@ public sealed class AccountDeletionStore
 
         /// <summary>Gets or sets the account's previous <see cref="AccountState"/> before soft deletion.</summary>
         public AccountState PreviousState { get; set; } = AccountState.Normal;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the clean-up looked into the databases of all seasons before it wrote
+        /// this note. Notes of earlier versions don't have it; they also stand for real players.
+        /// </summary>
+        public bool AllSeasonsChecked { get; set; }
     }
 
     private sealed class DeletionSettings

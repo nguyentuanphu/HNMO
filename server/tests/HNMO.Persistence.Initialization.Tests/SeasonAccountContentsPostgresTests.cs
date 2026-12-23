@@ -72,7 +72,10 @@ internal class SeasonAccountContentsPostgresTests
     /// <returns>The task.</returns>
     [Test]
     public async Task MissingSeasonsOwnNothingAsync()
-        => Assert.That(await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.Empty);
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "six", 1, 0).ConfigureAwait(false);
+        Assert.That(await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.Empty);
+    }
 
     /// <summary>A database which is there but refuses to answer is an error, never "nothing found".</summary>
     /// <returns>The task.</returns>
@@ -83,6 +86,34 @@ internal class SeasonAccountContentsPostgresTests
         await this.ExecuteAsync("postgres", $"ALTER DATABASE \"{this.NameOf(HnmoSeasonInstance.Classic)}\" ALLOW_CONNECTIONS false").ConfigureAwait(false);
 
         Assert.That(async () => await this.ReadAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false), Throws.InstanceOf<NpgsqlException>());
+    }
+
+    /// <summary>While a season's backup is restored its database is away for a moment: that is not "never set up".</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SeasonBeingRestoredIsAnErrorAsync()
+    {
+        await this.CreateSeasonAsync(HnmoSeasonInstance.Arena, "player", 1, 0).ConfigureAwait(false);
+        var (_, backup) = PostgresBootstrap.CreateSnapshotCopyNames(this.NameOf(HnmoSeasonInstance.Arena));
+        await this.CreateSeasonAsync(HnmoSeasonInstance.SeasonSix, "six", 0, 0).ConfigureAwait(false);
+        await this.ExecuteAsync("postgres", $"ALTER DATABASE \"{this.NameOf(HnmoSeasonInstance.Arena)}\" RENAME TO \"{backup}\"").ConfigureAwait(false);
+        try
+        {
+            Assert.That(async () => await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Throws.InvalidOperationException);
+        }
+        finally
+        {
+            await this.ExecuteAsync("postgres", $"DROP DATABASE \"{backup}\" WITH (FORCE)").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A season's database without the game's tables is damaged or half restored, not empty.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DatabaseWithoutTablesIsAnErrorAsync()
+    {
+        await this.ExecuteAsync("postgres", $"CREATE DATABASE \"{this.NameOf(HnmoSeasonInstance.SeasonNine)}\"").ConfigureAwait(false);
+        Assert.That(async () => await this.ReadAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Throws.InstanceOf<PostgresException>());
     }
 
     private string NameOf(string season) => HnmoSeasonInstance.DatabaseNameFor(season, this._database);

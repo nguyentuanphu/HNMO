@@ -34,13 +34,40 @@ public sealed class PostgresSeasonAccountContents(string connectionString) : ISe
             {
                 await ReadAsync(builder.ConnectionString, result, cancellationToken).ConfigureAwait(false);
             }
-            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
             {
-                // This season was never set up on this host: nobody owns anything there.
+                // Usually this season was never set up on this host, so nobody owns anything there. While a backup is
+                // restored, or after that was interrupted, its data is under another name.
+                if (await HasSnapshotCopyAsync(connectionString, builder.Database!, cancellationToken).ConfigureAwait(false))
+                {
+                    throw new InvalidOperationException($"The database of season '{season.Key}' is being restored.", ex);
+                }
             }
         }
 
         return result;
+    }
+
+    private static async ValueTask<bool> HasSnapshotCopyAsync(string sharedConnectionString, string seasonDatabase, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(sharedConnectionString) { Pooling = false }.ConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        // The database itself counts too: the restore may have finished between the two looks.
+        await using var command = new NpgsqlCommand("SELECT datname FROM pg_database", connection);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var name = reader.GetString(0);
+            if (string.Equals(name, seasonDatabase, StringComparison.Ordinal)
+                || PostgresBootstrap.IsOldSnapshotDatabaseForTarget(name, seasonDatabase)
+                || PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(name, seasonDatabase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static async ValueTask ReadAsync(string seasonConnectionString, Dictionary<string, SeasonAccountContent> result, CancellationToken cancellationToken)

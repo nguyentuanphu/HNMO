@@ -28,7 +28,7 @@ public static class WelcomeCoins
     /// <summary>The reason, as the coin history shows it (the website's text from before).</summary>
     public const string Reason = "Welcome coins";
 
-    private const string ReferencePrefix = "welcome-";
+    internal const string ReferencePrefix = "welcome-";
 
     /// <summary>How long after signing up a missed gift can still be asked for by signing up again.</summary>
     internal static readonly TimeSpan SecondTryPeriod = TimeSpan.FromHours(24);
