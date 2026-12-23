@@ -241,13 +241,14 @@ function objectMatrix(object: WorldObject): THREE.Matrix4 {
 }
 
 /**
- * The folders a world object's textures are looked for in: its own, then Item. The weapons and shields on display
- * (Devias's racks, Object3: sword14, hound_shield1, shield05, ...) name item textures their folder lacks; the desktop
- * finds them because it keeps every loaded texture by name, and the items loaded them first. Drawn without, they
- * were grey (map check 2026-11-20).
+ * The folders a world object's textures are looked for in: its own, then those of the models the desktop loads first. It
+ * keeps every loaded texture by name, so an object finds one its own folder lacks: the weapons and shields on display
+ * (Devias's racks, Object3: sword14, hound_shield1, shield05, ...) in Item, the armoured statues of map 102 in Player and
+ * NPC, the bones in the grass (Object35 and others: bons) in Monster. Drawn without, they were grey (map check
+ * 2026-11-20, i385).
  */
 export function objectTextureFolders(objectDir: string): string[] {
-  return [objectDir, 'Item'];
+  return [objectDir, 'Item', 'Player', 'NPC', 'Monster', 'Skill'];
 }
 
 // One instanced mesh per model mesh, so the 2,000+ objects of a map draw in a few hundred calls.

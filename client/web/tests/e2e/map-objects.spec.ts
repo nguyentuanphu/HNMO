@@ -45,3 +45,22 @@ test('Devias\'s weapon racks are drawn with the items\' textures', async ({ page
   expect(devias.meshes).toBeGreaterThan(100);
   expect(devias.untextured).toEqual({});
 });
+
+// i385: bones lie in the grass of Crywolf and three other maps, and the statues of map 102 wear a player's armour. Their
+// textures are in Monster/, Skill/, Player/ and NPC/ only; the desktop finds them by name, the web drew them grey.
+for (const { map, models } of [
+  { map: 34, models: ['Object43.bmd', 'Object44.bmd'] },
+  { map: 63, models: ['Object09.bmd', 'Object10.bmd'] },
+  { map: 102, models: ['Object04.bmd'] },
+]) {
+  test(`The objects of map ${map} are drawn with the textures of other folders`, async ({ page }) => {
+    test.setTimeout(3 * 60_000);
+    page.on('pageerror', (error) => { throw error; });
+    await openPage(page);
+    const built = await untexturedObjects(page, map);
+    expect(built.meshes).toBeGreaterThan(10);
+    for (const model of models) {
+      expect(Object.keys(built.untextured).filter((name) => name.endsWith(model)), model).toEqual([]);
+    }
+  });
+}
