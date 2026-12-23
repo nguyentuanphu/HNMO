@@ -119,7 +119,11 @@ public class TalkNpcAction
                 else if (!eventArgs.LeavesDialogOpen)
                 {
                     player.OpenedNpc = null;
-                    await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+                    if (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+                    {
+                        // Otherwise, the NPC warped the player, which enters the world when its client loaded the map.
+                        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+                    }
                 }
                 else
                 {
@@ -181,7 +185,8 @@ public class TalkNpcAction
     private async ValueTask ShowLegacyQuestDialogAsync(Player player)
     {
         var quests = player.OpenedNpc!.Definition.Quests
-            .Where(q => q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, player.SelectedCharacter!.CharacterClass));
+            .Where(q => q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, player.SelectedCharacter!.CharacterClass))
+            .Where(q => !q.LeadsToEvolutionOfLastClass(player));
 
         if (!quests.Any())
         {

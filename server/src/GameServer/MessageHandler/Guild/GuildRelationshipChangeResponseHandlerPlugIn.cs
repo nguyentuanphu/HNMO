@@ -34,6 +34,7 @@ internal class GuildRelationshipChangeResponseHandlerPlugIn : IPacketHandlerPlug
         GuildRelationshipChangeResponse response = packet;
         await this._action.ProcessResponseAsync(
             player,
+            response.TargetPlayerId,
             (ViewGuildRelationshipType)(byte)response.RelationshipType,
             (ViewGuildRelationshipRequestType)(byte)response.RequestType,
             response.Response).ConfigureAwait(false);

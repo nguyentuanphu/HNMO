@@ -431,9 +431,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public Player? LastGuildRequester { get; set; }
 
     /// <summary>
+    /// Gets or sets when <see cref="LastGuildRequester"/> asked (UTC), and the id under which this player saw it. The id
+    /// of a player changes with the map, but the answer still names the old one.
+    /// </summary>
+    public (DateTime AskedAt, ushort RequesterId) LastGuildRequestDetails { get; set; }
+
+    /// <summary>
     /// Gets or sets the player who sent a pending alliance request to this player.
     /// </summary>
     public (Player? Player, GuildRelationshipType RelationshipType, GuildRelationshipRequestType RequestType) PendingAllianceRequest { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the player of <see cref="PendingAllianceRequest"/> asked (UTC), and the id under which this player saw it.
+    /// </summary>
+    public (DateTime AskedAt, ushort RequesterId) PendingAllianceRequestDetails { get; set; }
 
     /// <summary>
     /// Gets or sets the guild war context.
@@ -830,6 +841,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             }
 
             this.DuelRoom = null;
+
+            // Unanswered requests belong to the character. If they were kept, they would block the requests to the
+            // next character of this connection.
+            this.PendingAllianceRequest = default;
+            this.LastGuildRequester = null;
+            this.LastPartyRequester = null;
 
             this._selectedCharacter = null;
         }
@@ -1528,7 +1545,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         if (this.Party is { } party)
         {
-            await party.LeaveTemporarilyAsync(this).ConfigureAwait(false);
+            if (this.GameContext.PlugInManager.IsPlugInActive(typeof(PartyAutoRejoinPlugIn)))
+            {
+                await party.LeaveTemporarilyAsync(this).ConfigureAwait(false);
+            }
+            else
+            {
+                // Nobody would take the kept place again, so it would stay occupied as long as the party exists.
+                await party.KickMySelfAsync(this).ConfigureAwait(false);
+            }
         }
 
         await this.HandleMoveToNextSafezoneAsync().ConfigureAwait(false);
