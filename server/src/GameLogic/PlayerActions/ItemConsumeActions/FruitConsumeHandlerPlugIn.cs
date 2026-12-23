@@ -57,6 +57,10 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
                                      - (isAdding
                                          ? player.SelectedCharacter.UsedFruitPoints
                                          : player.SelectedCharacter.UsedNegFruitPoints);
+        if (isAdding && statAttributeDefinition.Attribute?.MaximumValue is { } maximumValue)
+        {
+            maximumRemainingPoints = Math.Min(maximumRemainingPoints, (int)(maximumValue - player.Attributes![statAttribute]));
+        }
 
         if (maximumRemainingPoints <= 0)
         {

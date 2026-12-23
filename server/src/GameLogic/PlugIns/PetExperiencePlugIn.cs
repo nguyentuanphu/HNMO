@@ -86,11 +86,7 @@ public class PetExperiencePlugIn : IPlayerGainedExperiencePlugIn
                && (!pet.IsDarkRaven() || pet.GetDarkRavenLeadershipRequirement(pet.Level + 1) <= player.Attributes![Stats.TotalLeadership]))
         {
             pet.Level++;
-            player.Attributes!.ItemPowerUps[pet] = player.Attributes.ItemPowerUps[pet]
-                .Append(new PowerUpWrapper(
-                    new SimpleElement(1, AggregateType.AddRaw),
-                    pet.IsDarkRaven() ? Stats.RavenLevel : Stats.HorseLevel,
-                    player.Attributes)).ToList();
+            player.Inventory?.AsInventoryStorage?.RefreshEquippedItemPowerUps(pet);
 
             await player.InvokeViewPlugInAsync<IPetInfoViewPlugIn>(p => p.ShowPetInfoAsync(pet, pet.ItemSlot, PetStorageLocation.InventoryPetSlot)).ConfigureAwait(false);
         }

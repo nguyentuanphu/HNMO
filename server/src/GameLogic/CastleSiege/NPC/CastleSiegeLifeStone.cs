@@ -248,6 +248,6 @@ public sealed class CastleSiegeLifeStone : AttackableNpcBase, IObserverDependent
         }
 
         var restored = maximum * HealingPercentage / PercentageBase;
-        attributes[currentAttribute] = Math.Min(maximum, attributes[currentAttribute] + restored);
+        attributes.Restore(currentAttribute, maximumAttribute, restored);
     }
 }

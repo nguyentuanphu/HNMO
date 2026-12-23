@@ -63,7 +63,7 @@ public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IS
         var delayReduction = configuration.RecoverDelayReductionByPotionLevel * item.Level;
         if (configuration.RecoverSteps.Count == 0 || delayReduction >= 1)
         {
-            player.Attributes[this.CurrentAttribute] = (uint)Math.Min(player.Attributes[this.MaximumAttribute], player.Attributes[this.CurrentAttribute] + totalRecoverAmount);
+            player.Attributes.Update(this.CurrentAttribute, value => (uint)Math.Min(player.Attributes[this.MaximumAttribute], value + totalRecoverAmount));
             await this.OnAfterRecoverAsync(player).ConfigureAwait(false);
         }
         else
@@ -107,7 +107,7 @@ public abstract class RecoverConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn, IS
             }
 
             var recoverAmount = totalRecoverAmount * (step.RecoverPercentage / 100.0);
-            playerAttributes[this.CurrentAttribute] = (uint)Math.Min(playerAttributes[this.MaximumAttribute], playerAttributes[this.CurrentAttribute] + recoverAmount);
+            playerAttributes.Update(this.CurrentAttribute, value => (uint)Math.Min(playerAttributes[this.MaximumAttribute], value + recoverAmount));
             await this.OnAfterRecoverAsync(player).ConfigureAwait(false);
         }
     }

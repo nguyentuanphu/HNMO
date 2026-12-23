@@ -185,7 +185,7 @@ public sealed class WebsiteResetsController(
                 {
                     case "reset":
                     case "relife":
-                        (result, plan, postSave) = await this.ResetAsync(engine, context, account, character, action == "relife", names).ConfigureAwait(false);
+                        (result, plan, postSave) = await this.ResetAsync(engine, configuration, context, account, character, action == "relife", names).ConfigureAwait(false);
                         break;
                     case "add-stats":
                         (result, plan) = (AddStats(character, request, (a, v) => Set(context, character, a, v)), null);
@@ -423,7 +423,7 @@ public sealed class WebsiteResetsController(
         }
     }
 
-    private async Task<(string Result, object? Plan, Action? PostSave)> ResetAsync(ResetEngine engine, IContext context, Account account, Character character, bool relife, Func<short, short, string?> names)
+    private async Task<(string Result, object? Plan, Action? PostSave)> ResetAsync(ResetEngine engine, GameConfiguration configuration, IContext context, Account account, Character character, bool relife, Func<short, short, string?> names)
     {
         var subject = SubjectOf(account, character);
         var now = DateTime.UtcNow;
@@ -465,7 +465,8 @@ public sealed class WebsiteResetsController(
             await context.DeleteAsync(item).ConfigureAwait(false);
         }
 
-        ResetApplier.Apply(character, plan, false, a => Get(character, a), (a, v) => Set(context, character, a, v));
+        var experienceTable = GameContext.BuildExperienceTable(configuration.ExperienceFormula, configuration.MaximumLevel);
+        ResetApplier.Apply(character, plan, false, experienceTable, a => Get(character, a), (a, v) => Set(context, character, a, v));
         if (engine.Configuration.MoveHome && character.CharacterClass?.HomeMap is { } home && home.ExitGates.FirstOrDefault(g => g.IsSpawnGate) is { } gate)
         {
             character.CurrentMap = home;

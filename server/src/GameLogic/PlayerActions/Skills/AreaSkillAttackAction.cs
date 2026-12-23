@@ -146,8 +146,8 @@ public class AreaSkillAttackAction
         {
             if (partyMember.Attributes is { } memberAttributes)
             {
-                memberAttributes[Stats.CurrentHealth] *= 0.8f;
-                memberAttributes[Stats.CurrentMana] *= 0.95f;
+                memberAttributes.Update(Stats.CurrentHealth, value => value * 0.8f);
+                memberAttributes.Update(Stats.CurrentMana, value => value * 0.95f);
             }
         }
     }
