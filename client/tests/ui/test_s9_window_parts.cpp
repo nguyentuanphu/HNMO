@@ -40,6 +40,12 @@ const std::vector<S9Window>& Windows()
         {"quest_progress", {"#btn_exit", ".qp-btn-l", ".qp-btn-r", ".qp-reward-list", "#btn_complete"}},
         {"guild_make", {"#frame_corner_close", "#btn_make", "#btn_back", "#btn_next", ".gm-cell"}},
         {"guild_info", {"#btn_exit", ".gi-tab-hit", ".gi-btn"}},
+        {"inventory_extension", {"#btn_exit", ".inv-shell-edge", ".inv-groove"}},
+        {"blood_castle_enter", {"#btn_exit"}},
+        {"empire_guardian_enter", {"#frame_corner_close", ".entry-btn"}},
+        {"duel_watch", {"#frame_corner_close", ".watch-btn"}},
+        {"gold_bowman", {"#frame_corner_close", ".entry-btn"}},
+        {"gateman", {"#btn_exit", "#restriction", "#checkbox", "#check_mark", "#fee_back", ".fee-btn", "#btn_confirm", "#btn_enter"}},
     };
     return windows;
 }
@@ -120,7 +126,8 @@ bool HasPicture(Rml::Element& element)
 
 void CheckNothingSelfDrawn(Rml::Element& element)
 {
-    if (!element.IsVisible())
+    // "selection": RmlUi's own box behind marked text in an input field.
+    if (!element.IsVisible() || element.GetTagName() == "selection")
         return;
     CAPTURE(element.GetAddress());
     CHECK(PropertyText(element, "decorator").find("gradient") == std::string::npos);

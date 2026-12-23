@@ -207,32 +207,54 @@ also the top-up rewards (3427), Shift+J also the missions (3025), and U opens th
 
 ## 3. Season 9: the frame is the game's, the inside is still ours
 
-The window stands on its Season 9 frame, but buttons, rows, tabs, bars or fields inside come from the theme `modern`.
-"Not placed" means that nothing inside is put on the frame's own places yet, so it can also sit in the wrong spot.
+These 25 windows stood on their Season 9 frame, but the buttons, rows, tabs, bars and fields inside came from the theme
+`modern` and mostly sat on the wrong spot. They now get the game's pictures on the frame's own places
+(`themes/s9/s9_windows.rcss`, `themes/s9/theme.ini`; test `client/tests/ui/test_s9_window_parts.cpp`). The words grow and
+shrink with the frame, so they stay inside at every screen size; on a phone-size screen they are small, as in the other
+Season 9 windows.
+
+### Done
+
+Player commands, Party, Move map list, Quick commands on a player, Duel score:
+
+![](self-drawn-windows-2026-12-24/s9-parts-a.jpg)
+
+My quests, NPC conversation, Quest progress, Create a guild, Guild:
+
+![](self-drawn-windows-2026-12-24/s9-parts-b.jpg)
+
+Extra bag, Blood Castle entry, Empire Guardian entry, Watch a duel, Golden Archer, Castle gate keeper:
+
+![](self-drawn-windows-2026-12-24/s9-parts-c.jpg)
+
+<!-- done -->
+
+### Where the data has no picture, or HNMO differs
+
+- Duel score: Season 9's `Duel` frame is the dialog that asks for a duel; the data has no Season 9 score panel. The window uses
+  the game's own score picture (`newui_Figure_ground.tga`) instead.
+- Party: Season 9's box has no place for the map and the position; they stand under the box. The health number stands on the
+  row where Season 9 has the mana bar.
+- Move list: Season 9's second button opens a map; HNMO has no such map, so only Close is there.
+- My quests: HNMO shows a quest's words, conditions and rewards in one list, so there is one box and not three.
+- Guild: HNMO has three tabs (the rival guild is a line of the first), Season 9 has four.
+- The 110 x 30 button has no picture for "pointed at" in the data; the 70 x 30 one is stretched.
+- Extra bag: HNMO's pages do not run out, so Season 9's hourglasses are gone. A page not bought yet shows the game's lock.
+- Empire Guardian entry: Season 9 has no Close button there; HNMO's second button uses the same picture as Enter.
+- Gate keeper: Season 9 has one page, for the lord. A guest or a member sees the plain frame with the question.
+<!-- notes -->
+
+### Left
+
+"Not placed" means that nothing inside is put on the frame's own places yet.
 
 | Window | Where the player sees it | Drawn by | Original in the data | Our part |
 | --- | --- | --- | --- | --- |
-| Player commands | the D key | `themes/modern/command_window.rcss` | yes: Season 9 frame `CommandWindow`, not placed | ![](self-drawn-windows-2026-12-24/s9-command-window.jpg) |
-| Duel score | during a duel | `themes/modern/duel_window.rcss` | yes: Season 9 frame `Duel`, not placed | ![](self-drawn-windows-2026-12-24/s9-duel-window.jpg) |
 | Options | the menu, also on the login and character screens | `themes/modern/option_window.rcss` | yes: Season 9 frame `Option`, not placed | ![](self-drawn-windows-2026-12-24/s9-option-window.jpg) |
-| Party | the P key | `themes/modern/party_info.rcss` | yes: Season 9 frame `PartyFrame`, not placed | ![](self-drawn-windows-2026-12-24/s9-party-info.jpg) |
-| Move map list | the M key | `themes/modern/move_command.rcss` | yes: Season 9 frame `MoveCommand`, not placed | ![](self-drawn-windows-2026-12-24/s9-move-command.jpg) |
-| My quests | the T key | `themes/modern/my_quest_info.rcss` | yes: Season 9 frame `MyQuestInfo`, not placed | ![](self-drawn-windows-2026-12-24/s9-my-quest-info.jpg) |
-| NPC conversation | talking to a quest NPC | `themes/modern/npc_dialogue.rcss` | yes: Season 9 frame `NpcDialogue`, not placed | ![](self-drawn-windows-2026-12-24/s9-npc-dialogue.jpg) |
-| Quest progress | talking to a quest NPC | `themes/modern/quest_progress.rcss` | yes: Season 9 frame `NpcQuestProgress`, not placed | ![](self-drawn-windows-2026-12-24/s9-quest-progress.jpg) |
-| Create a guild | the guild master NPC | `themes/modern/guild_make.rcss` | yes: Season 9 frame `GuildCreateFrame`, not placed | ![](self-drawn-windows-2026-12-24/s9-guild-make.jpg) |
-| Guild | the G key | `themes/modern/guild_info.rcss` | yes: Season 9 frame `GuildInfoFrame`, not placed | ![](self-drawn-windows-2026-12-24/s9-guild-info.jpg) |
-| Extra bag | the bag button in the inventory | `themes/modern/inventory_extension.rcss` | yes: Season 9 frame `ExtensionBagFrame`, not placed | ![](self-drawn-windows-2026-12-24/s9-inventory-extension.jpg) |
 | Muun pets | Alt+N | `themes/modern/muun_window.rcss` | yes: Season 9 frame `PetInventoryFrame`, partly placed | ![](self-drawn-windows-2026-12-24/s9-muun-window.jpg) |
 | Pentagram | Ctrl+P | `themes/modern/pentagram_window.rcss` | yes: Season 9 frame `Pentagram`, partly placed | ![](self-drawn-windows-2026-12-24/s9-pentagram-window.jpg) |
-| Blood Castle entry | the event NPC | `themes/modern/blood_castle_enter.rcss` | yes: Season 9 frame `EnterBloodCastle`, partly placed | ![](self-drawn-windows-2026-12-24/s9-blood-castle-enter.jpg) |
-| Empire Guardian entry | the event NPC | `themes/modern/empire_guardian_enter_rows.rcss` | yes: Season 9 frame `EnterEmpireGuardian`, partly placed | ![](self-drawn-windows-2026-12-24/s9-empire-guardian-enter.jpg) |
-| Watch a duel | the duel NPC | `themes/modern/duel_watch.rcss` | yes: Season 9 frame `DuelWatch`, partly placed | ![](self-drawn-windows-2026-12-24/s9-duel-watch.jpg) |
-| Golden Archer | the Golden Archer NPC | `themes/modern/gold_bowman.rcss` | yes: Season 9 frame `GoldArcher`, partly placed | ![](self-drawn-windows-2026-12-24/s9-gold-bowman.jpg) |
 | Helper settings | the helper bar | `themes/modern/mu_helper_config.rcss` | yes: Season 9 frame `MacroMain`, partly placed | ![](self-drawn-windows-2026-12-24/s9-mu-helper-config.jpg) |
-| Quick commands on a player | commands on a chosen player | `themes/modern/quick_command.rcss` | yes: Season 9 frame `QuickCommand`, partly placed | ![](self-drawn-windows-2026-12-24/s9-quick-command.jpg) |
 | Friends and letters | the F key | `themes/modern/friend_shell.rcss` | yes: Season 9 frame `SnsWindow`, partly placed | ![](self-drawn-windows-2026-12-24/s9-friend-shell.jpg) |
-| Castle gate keeper | the gate keeper NPC | `themes/modern/gateman.rcss` | yes: Season 9 frame `NpcGateKeeper`, partly placed | ![](self-drawn-windows-2026-12-24/s9-gateman.jpg) |
 | Gremory Case | reward storage | `themes/modern/gremory_case.rcss` | yes: Season 9 frame `GremoryCase`, partly placed | ![](self-drawn-windows-2026-12-24/s9-gremory-case.jpg) |
 | Event bag (cards) | the event button | `themes/modern/event_inventory.rcss` | yes: Season 9 frame `EventInventoryFrame`, partly placed | ![](self-drawn-windows-2026-12-24/s9-event-inventory.jpg) |
 | Party matching | the party window | `themes/modern/matching_window.rcss` | yes: Season 9 frame `MatchingParty`, partly placed | ![](self-drawn-windows-2026-12-24/s9-matching-window.jpg) |
