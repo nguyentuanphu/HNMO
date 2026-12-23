@@ -384,6 +384,58 @@ public sealed class ControlAccessPolicyTests
         Assert.That(ControlAccessPolicy.IsPathAllowedOnManagementListener(mgmtCtx, 9090, 8080), Is.True);
     }
 
+    /// <summary>A port that HNMO uses itself is never a management port, from the settings or from the variable.</summary>
+    [Test]
+    public void ManagementControlPort_RefusesThePortsOfHnmo()
+    {
+        var settings = new HostSettings();
+        int[] taken =
+        [
+            settings.AdminPort,
+            settings.AdminPort + 1,
+            settings.AdminPort + 4,
+            settings.ConnectServerPort,
+            settings.ConnectServerPort + 100,
+            settings.ConnectServerPort + 300,
+            settings.DatabasePort,
+            45901,
+            46001,
+            45980 + 300,
+        ];
+        foreach (var port in taken)
+        {
+            Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = port }, envOverride: ""), Is.EqualTo(-1), $"{port}");
+            Assert.That(ControlAccessPolicy.ResolveManagementControlPort(settings, envOverride: $"{port}"), Is.EqualTo(-1), $"{port} from the variable");
+        }
+    }
+
+    /// <summary>Only a peer from another computer needs more than the loopback address.</summary>
+    [Test]
+    public void ManagementListener_StaysOnLoopbackForLoopbackPeersOnly()
+    {
+        var settings = new HostSettings { ManagementAllowedPeers = ["127.0.0.1"], TrustedControlProxies = ["::1", "127.0.0.0/8"] };
+        var (urls, added, _) = ControlAccessPolicy.ResolveManagementListenerUrls("http://0.0.0.0:8080", 9090, 8080, settings);
+        Assert.That(added, Is.True);
+        Assert.That(urls, Does.Contain("http://127.0.0.1:9090"));
+        Assert.That(urls, Does.Not.Contain("http://0.0.0.0:9090"));
+    }
+
+    /// <summary>The listener keeps its port until HNMO restarts; it stays closed for the rest after a change of the settings.</summary>
+    [Test]
+    public void ManagementListener_StaysIsolatedAfterALiveChangeOfThePort()
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.LocalPort = 9090;
+        context.Request.Path = "/website/home";
+        foreach (var livePort in new[] { 0, 9191, 9090, -1 })
+        {
+            Assert.That(ControlAccessPolicy.IsPathAllowedOnManagementListener(context, 9090, livePort, 8080), Is.False, $"{livePort}");
+        }
+
+        context.Connection.LocalPort = 8080;
+        Assert.That(ControlAccessPolicy.IsPathAllowedOnManagementListener(context, 9090, 9191, 8080), Is.True);
+    }
+
     private static DefaultHttpContext MakeContext(
         string remoteIp,
         string host,

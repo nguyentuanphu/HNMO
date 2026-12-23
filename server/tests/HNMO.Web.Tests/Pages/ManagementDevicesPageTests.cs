@@ -152,6 +152,7 @@ public sealed class ManagementDevicesPageTests
                             createdUtc = created,
                             lastUsedUtc = lastUsed,
                             revokedUtc = revoked ? created.AddHours(3) : (DateTimeOffset?)null,
+                            pairedBy = "",
                         },
                         new
                         {
@@ -161,6 +162,7 @@ public sealed class ManagementDevicesPageTests
                             createdUtc = created,
                             lastUsedUtc = (DateTimeOffset?)null,
                             revokedUtc = (DateTimeOffset?)null,
+                            pairedBy = "AdminLaptop",
                         },
                     },
                 };
@@ -200,6 +202,7 @@ public sealed class ManagementDevicesPageTests
 
         Assert.That(cut.Markup, Does.Not.Contain("never-leak-this-token"));
         Assert.That(cut.Find("#management-devices-table").TextContent, Does.Contain("OwnerPhone").And.Contain("AuditBox"));
+        Assert.That(cut.Find("#management-devices-table").TextContent, Does.Contain(cultureName == "vi" ? "Người ghép nối" : "Paired by").And.Contain(cultureName == "vi" ? "Máy chủ này" : "This computer").And.Contain("AdminLaptop"));
 
         // Select Operator and generate pairing code + local SVG QR.
         await cut.InvokeAsync(() => cut.Find("#pairing-role").Change("Operator"));

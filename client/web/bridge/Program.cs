@@ -604,6 +604,11 @@ app.Use((context, next) =>
     return next(context);
 });
 app.UseForwardedHeaders(forwardedHeaders);
+if (managementControlPort < 0)
+{
+    app.Logger.LogWarning("The management port (ManagementControlPort or HNMO_MANAGEMENT_PORT) is not valid or already used by HNMO; paired devices are refused until it is changed and HNMO is started again.");
+}
+
 if (managementWildcardConflictWarning)
 {
     app.Logger.LogWarning("ManagementControlPort {Port} is already bound on a wildcard address in WebUrls without a valid private ManagementAllowedPeers/TrustedControlProxies allowlist; runtime control access remains fail-closed.", managementControlPort);
@@ -611,8 +616,8 @@ if (managementWildcardConflictWarning)
 
 app.Use((context, next) =>
 {
-    var liveMgmtPort = HNMO.Web.ControlAccessPolicy.ResolveManagementControlPort(LoadLiveSettings());
-    if (!HNMO.Web.ControlAccessPolicy.IsPathAllowedOnManagementListener(context, liveMgmtPort, launcherOptions.WebPort))
+    var liveMgmtPort = HNMO.Web.LiveHostSettings.ReadManagementPort(settingsPath);
+    if (!HNMO.Web.ControlAccessPolicy.IsPathAllowedOnManagementListener(context, managementControlPort, liveMgmtPort, launcherOptions.WebPort))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return context.Response.WriteAsJsonAsync(

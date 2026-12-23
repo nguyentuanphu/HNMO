@@ -6,6 +6,10 @@ namespace HNMO.Web.AdminPanel.Auth;
 
 using System.Globalization;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Threading;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
 
@@ -77,6 +81,59 @@ public static class AdminRequestOrigin
             && !trimmed.Contains('\\', StringComparison.Ordinal)
             && !trimmed.Any(char.IsWhiteSpace)
             && Uri.CheckHostName(trimmed) == UriHostNameType.Dns;
+    }
+
+    /// <summary>Gets or sets how the addresses of a host name are looked up (tests only).</summary>
+    internal static Func<string, IReadOnlyCollection<IPAddress>> ResolveHostAddresses { get; set; } = LookUpHostAddresses;
+
+    /// <summary>Gets or sets how the Tailscale addresses of this computer are read (tests only).</summary>
+    internal static Func<IReadOnlyCollection<IPAddress>> OwnTailscaleAddresses { get; set; } = ReadOwnTailscaleAddresses;
+
+    /// <summary>
+    /// Whether <paramref name="host"/> is the MagicDNS name of this computer: it leads to a Tailscale address of its own.
+    /// The name of any other computer, in this tailnet or another one, is not.
+    /// </summary>
+    /// <param name="host">The hostname to check.</param>
+    /// <returns><see langword="true"/> for this computer's own name.</returns>
+    internal static bool IsOwnTailscaleHost(string? host)
+    {
+        if (!IsTailscaleMagicDnsHost(host))
+        {
+            return false;
+        }
+
+        var own = OwnTailscaleAddresses();
+        return own.Count > 0 && ResolveHostAddresses(host!.Trim()).Any(own.Contains);
+    }
+
+    private static IReadOnlyCollection<IPAddress> LookUpHostAddresses(string host)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            return Task.Run(() => Dns.GetHostAddressesAsync(host, timeout.Token)).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException or ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyCollection<IPAddress> ReadOwnTailscaleAddresses()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(ni => ni.OperationalStatus is not OperationalStatus.Down)
+                .SelectMany(ni => ni.GetIPProperties().UnicastAddresses)
+                .Select(unicast => unicast.Address)
+                .Where(HostSettingsValidator.IsTailscaleIpv4)
+                .ToList();
+        }
+        catch (NetworkInformationException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
@@ -185,12 +242,6 @@ public static class AdminRequestOrigin
             return false;
         }
 
-        if (IsTailscaleMagicDnsHost(requestHost))
-        {
-            origin = FormatOrigin(Uri.UriSchemeHttps, requestHost, requestPort == 443 ? null : requestPort);
-            return true;
-        }
-
         var allowlist = BuildAllowlist(allowedOriginEntries, publicAddress, openBrowserUrl, webPort);
         foreach (var candidate in allowlist)
         {
@@ -201,6 +252,12 @@ public static class AdminRequestOrigin
                 origin = FormatOrigin(Uri.UriSchemeHttps, candidate.Host, requestPort == 443 ? null : requestPort);
                 return true;
             }
+        }
+
+        if (IsOwnTailscaleHost(requestHost))
+        {
+            origin = FormatOrigin(Uri.UriSchemeHttps, requestHost, requestPort == 443 ? null : requestPort);
+            return true;
         }
 
         failure = AdminGoogleStartFailureKind.OriginNotAllowed;

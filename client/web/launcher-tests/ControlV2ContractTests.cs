@@ -626,6 +626,7 @@ public sealed class ControlV2ContractTests
                     (HttpMethod.Post, "/api/control/v2/realms/s6/start"),
                     (HttpMethod.Post, "/api/control/v2/realms/s6/stop"),
                     (HttpMethod.Post, "/api/control/v2/realms/s6/restart"),
+                    (HttpMethod.Get, "/api/control/v2/logs"),
                     (HttpMethod.Post, "/api/control/v2/backups"),
                     (HttpMethod.Post, "/api/control/v2/host-window/maintenance"),
                     (HttpMethod.Post, "/api/control/v2/host-window/weekend-boost"),
@@ -634,7 +635,7 @@ public sealed class ControlV2ContractTests
                 ];
                 foreach (var (method, path) in opRoutes)
                 {
-                    using var resp = await client.SendAsync(MakeReq(method, path, viewerToken, "{}"));
+                    using var resp = await client.SendAsync(MakeReq(method, path, viewerToken, method == HttpMethod.Post ? "{}" : null));
                     Assert.That((int)resp.StatusCode, Is.EqualTo(403), $"{method} {path} must reject Viewer");
                     var err = await AssertErrorEnvelopeAsync(resp, "insufficient_role");
                     Assert.That(err.GetProperty("details").GetProperty("requiredRole").GetString(), Is.EqualTo("Operator"));
@@ -684,7 +685,7 @@ public sealed class ControlV2ContractTests
                     await AssertErrorEnvelopeAsync(badRealm, "invalid_realm");
                 }
 
-                using (var badLog = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/logs?file=../secret.log", viewerToken)))
+                using (var badLog = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/logs?file=../secret.log", opToken)))
                 {
                     Assert.That((int)badLog.StatusCode, Is.EqualTo(400));
                     await AssertErrorEnvelopeAsync(badLog, "invalid_log_file");

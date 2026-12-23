@@ -355,7 +355,8 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         string Role,
         DateTimeOffset CreatedUtc,
         DateTimeOffset? LastUsedUtc,
-        DateTimeOffset? RevokedUtc);
+        DateTimeOffset? RevokedUtc,
+        string? PairedBy = null);
 
     private sealed record PairingStartDto(
         string Code,

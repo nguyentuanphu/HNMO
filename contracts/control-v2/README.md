@@ -34,9 +34,9 @@ Auth errors:
 ## Files
 
 - `error.schema.json` / `error.fixture.json` — canonical error envelope for all non-2xx `/api/control/v2/*` responses
-- `status.schema.json` / `status.fixture.json` — `GET /api/control/v2/status` (`Viewer`)
+- `status.schema.json` / `status.fixture.json` — `GET /api/control/v2/status` (`Viewer`; the secret admin path is left out below `Operator`: `websiteAdminPath` is empty and `adminUrl` has no path)
 - `players.schema.json` / `players.fixture.json` — `GET /api/control/v2/players` (`Viewer`)
-- `logs.schema.json` / `logs.fixture.json` — `GET /api/control/v2/logs` (`Viewer`)
+- `logs.schema.json` / `logs.fixture.json` — `GET /api/control/v2/logs` (`Operator`; the lines can hold names and addresses of players)
 - `backups.schema.json` / `backups.fixture.json` — `GET /api/control/v2/backups` (`Viewer`); `GET /api/control/v2/backups/{fileName}` requires `Administrator`
 - `backup-create.schema.json` / `backup-create.fixture.json` — `POST /api/control/v2/backups` (`Operator`)
 - `operation.schema.json` / `operation.fixture.json` — `POST /api/control/v2/realms/{realm}/{start|stop|restart}` (`Operator`), `POST /api/control/v2/restart` (`Administrator`), `GET /api/control/v2/operations/{operationId}` (`Viewer`)
@@ -45,6 +45,13 @@ Auth errors:
 - `emergency-lock.schema.json` / `emergency-lock.fixture.json` — `POST /api/control/v2/emergency-lock` (`Operator`, requires typing machine name or configured host label)
 - `restore.schema.json` / `restore.fixture.json` — `POST /api/control/v2/restore` (`Administrator`, requires typing machine name or configured host label)
 - `host-window.schema.json` / `host-window.fixture.json` — `POST /api/control/v2/host-window/{maintenance|weekend-boost|restart-countdown|restart-countdown/cancel}` (`Operator`)
+
+`ok` of `host-window/maintenance` and `host-window/weekend-boost` is `true` only when at least one realm took the change and none failed.
+
+## Paired devices
+
+`GET /api/control/devices` tells per device in `pairedBy` which device made its pairing code (empty: this computer). Revoking a device
+also drops the codes it made that are not used yet. A `ManagementControlPort` must not be a port HNMO uses itself, with any season on.
 
 ## Hosts with a shared program
 
@@ -57,7 +64,27 @@ Auth errors:
 
 `uptimeSeconds` and `crashRestarts24h` of a realm are those of its own program.
 
+In `shared` mode the log of `s6` is `server-s6.log`; `server.log` is the one of the shared program and only comes with `realm=all`.
+
+## Emergency lock
+
+`POST /api/control/v2/emergency-lock` stops all realms and locks the host. The database stays up, and so does the shared program.
+
+- `locked` is `true` when the lock is saved and every realm is confirmed down. A realm that was down before counts as stopped, so a
+  second call answers `true` again. `errors` can still name a realm whose players were not confirmed as saved.
+- With `locked: false` (HTTP 500) something did not stop or could not be saved; the lock itself holds all the same. Call it again.
+- While the lock holds, nothing starts a realm: no start by an `Operator`, no restart, no scheduled restart, no start after a crash, an
+  update, a restore, a restart of HNMO or of the computer. Such a call answers `409 host_locked`, and `status.locked` is `true`.
+- **Unlock**: an `Administrator` starts a realm (`POST /api/control/v2/realms/{realm}/start`). This takes the lock away and starts that
+  realm; the others stay down until they are started too. Turning the maintenance off does not unlock: do it after the start, because
+  each realm keeps the maintenance the lock turned on.
+- On the host itself, Start in the HNMO window or in the admin panel unlocks as well, also when the lock file (`save/host-lock.json`) is
+  damaged. The lock is never part of a backup.
+
 ## Backups and restores
+
+- `ok` of a new backup is `false` when it has no database dump although the host has a database (`databaseDump: false`): the file is
+  there, but only with the settings.
 
 - `POST /api/control/v2/backups` takes `{"manual": true}`: such a backup stays when old backups are cleaned up.
 - `POST /api/control/v2/restore` starts the games again by itself; `restarted` and `message` tell how that went. A backup of an older

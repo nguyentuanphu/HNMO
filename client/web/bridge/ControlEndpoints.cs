@@ -298,6 +298,9 @@ internal static class ControlEndpoints
         return null;
     }
 
+    /// <summary>With this in the query, <c>POST /api/control/start</c> starts nothing while HNMO is locked instead of unlocking it.</summary>
+    internal const string KeepLockQueryName = "keepLock";
+
     public static void Map(
         WebApplication app,
         GameLauncher? launcher,
@@ -324,18 +327,17 @@ internal static class ControlEndpoints
 
         var pairedDevices = new PairedDeviceStore(Path.Combine(saveDir, ControlOperations.PairedDevicesFileName));
 
-        HostSettings? LoadLiveHostSettings() =>
-            !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+        HostSettings? LoadLiveHostSettings() => LiveHostSettings.Read(options.SettingsFilePath).Settings;
 
         IReadOnlyCollection<string>? LoadTrustedProxies() => LoadLiveHostSettings()?.TrustedControlProxies;
 
         IReadOnlyCollection<string>? LoadManagementAllowedPeers() => LoadLiveHostSettings()?.ManagementAllowedPeers;
 
-        int ResolveManagementPort() => ControlAccessPolicy.ResolveManagementControlPort(LoadLiveHostSettings());
+        int ResolveManagementPort() => LiveHostSettings.ReadManagementPort(options.SettingsFilePath);
 
-        IResult? RequireControlAdmin(HttpContext ctx)
+        IResult? RequireControlAdmin(HttpContext ctx) => AuthorizeControlAdmin(ctx).Denied;
+
+        (IResult? Denied, AuthenticatedControlDevice? Device) AuthorizeControlAdmin(HttpContext ctx)
         {
             var access = ControlAccessPolicy.Authorize(
                 ctx,
@@ -347,10 +349,10 @@ internal static class ControlEndpoints
                 ResolveManagementPort());
             if (access.Allowed)
             {
-                return null;
+                return (null, access.Device);
             }
 
-            return access.DenyReason switch
+            var denied = access.DenyReason switch
             {
                 ControlAccessDenyReason.Unauthorized => ControlV2Endpoints.BuildErrorResult(
                     StatusCodes.Status401Unauthorized,
@@ -373,6 +375,7 @@ internal static class ControlEndpoints
                     "Requests must originate from loopback, an allowlisted management peer, a verified Tailscale peer, or a trusted private proxy.",
                     "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
             };
+            return (denied, null);
         }
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -614,7 +617,9 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var op = await launcher.BeginControlOperationRichAsync("start", null, ct => launcher.StartGameCoreAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            // The host's own Start removes the emergency lock; the updater asks to keep it.
+            var keepLock = ctx.Request.Query.ContainsKey(KeepLockQueryName);
+            var op = await launcher.BeginControlOperationRichAsync("start", null, ct => keepLock ? launcher.StartGameCoreAsync(ct) : launcher.UnlockAndStartGameAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             return ToOperationHttpResult(op);
         });
 
@@ -730,7 +735,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.StartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.UnlockAndStartRealmAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             if (op.State is "done" or "accepted")
             {
                 HostRecentEvents.Record($"Starting {normalized.ToUpperInvariant()} realm.", options.SettingsFilePath);
@@ -1316,6 +1321,7 @@ internal static class ControlEndpoints
         if (launcher is not null)
         {
             launcher.IsUpdateInProgress = () => updater.IsBusy;
+            updater.IsHostLocked = () => launcher.IsHostLocked;
             updater.OnFeaturePolicyUpdated = () => _ = Task.Run(async () =>
             {
                 try
@@ -1340,7 +1346,8 @@ internal static class ControlEndpoints
         app.Lifetime.ApplicationStarted.Register(() => activeHubLink.Start(TimeSpan.FromHours(6), app.Lifetime.ApplicationStopping, initialDelay: TimeSpan.FromMinutes(5)));
         app.MapPost("/api/control/pairing/start", async (HttpContext ctx) =>
         {
-            if (RequireControlAdmin(ctx) is { } denied)
+            var (denied, issuer) = AuthorizeControlAdmin(ctx);
+            if (denied is not null)
             {
                 return denied;
             }
@@ -1422,7 +1429,15 @@ internal static class ControlEndpoints
             }
 
             TimeSpan? ttl = ttlSeconds is > 0 ? TimeSpan.FromSeconds(Math.Min(ttlSeconds.Value, 900)) : null;
-            var started = pairedDevices.StartPairing(canonicalRole, ttl);
+            if (pairedDevices.TryStartPairing(canonicalRole, ttl, issuer) is not { } started)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "unauthorized",
+                    "Authentication is required.",
+                    "Cần xác thực thiết bị để truy cập.");
+            }
+
             var qrSvg = TailscaleHelper.BuildQrSvg($"hnmo-pair://{started.Code}");
             return Results.Ok(new
             {
@@ -1664,6 +1679,11 @@ internal static class ControlEndpoints
                 if (ControlOperations.IsBackupInProgress)
                 {
                     return Results.Conflict(new { ok = false, message, messageKey = "backupInProgress" });
+                }
+
+                if (launcher?.IsHostLocked ?? false)
+                {
+                    return Results.Conflict(new { ok = false, message, messageKey = GameLauncher.HostLockedMessageKey });
                 }
 
                 return Results.BadRequest(new { message, messageKey = "updateFailed" });
@@ -2086,6 +2106,20 @@ internal static class ControlEndpoints
                 });
             }
 
+            if (!ControlOperations.TryBeginRestore(out var restoreLease))
+            {
+                var backupBusy = ControlOperations.IsBackupInProgress;
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = backupBusy ? "backupInProgress" : "restoreInProgress",
+                    message = backupBusy
+                        ? "Cannot roll back a restore snapshot while a backup is in progress. / Không thể hoàn tác bản chụp trong khi đang sao lưu."
+                        : "Another backup restore is already in progress. / Đang có một tiến trình khôi phục khác.",
+                });
+            }
+
+            using var heldRestoreLease = restoreLease;
             try
             {
                 if (launcher is not null)

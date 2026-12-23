@@ -16,13 +16,15 @@
     "hostWindow",
     "mode",
     "sharedHost",
-    "realms"
+    "realms",
+    "locked"
   ],
   "properties": {
     "apiVersion": { "const": "v2" },
     "version": { "type": "string" },
-    "adminUrl": { "type": "string" },
-    "websiteAdminPath": { "type": "string" },
+    "adminUrl": { "type": "string", "description": "For a Viewer: without the path to the admin panel." },
+    "websiteAdminPath": { "type": "string", "description": "Empty for a Viewer." },
+    "locked": { "type": "boolean", "description": "The emergency lock holds: no realm starts." },
     "healthy": { "type": "boolean" },
     "uptimeSeconds": { "type": "integer", "minimum": 0 },
     "disk": {

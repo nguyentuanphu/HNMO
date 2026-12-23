@@ -189,6 +189,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         Math.Clamp((int)ProcessKillWaitTimeout.TotalMilliseconds, 100, 60_000);
 
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+    /// <summary>The log of Season 6.3 when it has its own program; <c>server.log</c> is then the one of the Shared Host.</summary>
+    internal const string StandaloneSeasonSixLogFileName = "server-s6.log";
+
+    private readonly HostLock _hostLock = new(Path.Combine(Path.GetFullPath(Path.Combine(contentRoot, options.SavePath)), ControlOperations.HostLockFileName));
     private readonly SemaphoreSlim _databaseStartLock = new(1, 1);
     private readonly object _cancelGate = new();
     private readonly object _operationSync = new();
@@ -447,7 +451,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     private readonly SecondaryProgram _standaloneSeasonSix = new(
         HnmoSeasonInstance.SeasonSix,
         "Season 6.3",
-        "server-s6.log",
+        StandaloneSeasonSixLogFileName,
         () => (LoadLiveHostSettings(options)?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode)
             && (LoadLiveHostSettings(options)?.SeasonSixEnabled ?? options.SeasonSixEnabled),
         () => LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort,
@@ -1929,8 +1933,166 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             return ("saveRestorePending", pending.En, pending.Vi);
         }
 
+        // Every way to start a program asks here: the host, the API, the countdown, the start after a crash or of the computer.
+        if (this._hostLock.IsLocked)
+        {
+            return (
+                HostLockedMessageKey,
+                "HNMO is locked (emergency lock), so no realm starts. Press Start on this computer, or let an Administrator start a realm, to unlock it.",
+                "HNMO đang bị khóa khẩn cấp nên không cụm nào được bật. Bấm Bật trên máy chủ này, hoặc để Administrator bật một cụm, để mở khóa.");
+        }
+
         return null;
     }
+
+    internal const string HostLockedMessageKey = "hostLocked";
+
+    /// <summary>Gets a value indicating whether the emergency lock holds: nothing starts until <see cref="UnlockAsync"/>.</summary>
+    internal bool IsHostLocked => this._hostLock.IsLocked;
+
+    /// <summary>
+    /// Sets the emergency lock at once, before anything stops, so nothing starts from now on. <see cref="StopAllForLockAsync"/>
+    /// then stops the realms.
+    /// </summary>
+    internal void SetHostLock() => this._hostLock.Lock();
+
+    /// <summary>
+    /// Stops every realm for the emergency lock in one go: nothing else starts or stops a realm in between. The database
+    /// and the Shared Host stay up.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the wait, not a stop that runs.</param>
+    /// <returns>
+    /// Whether the lock is saved, the realms that are confirmed down (one that was down before counts), and what went wrong per realm.
+    /// </returns>
+    internal async Task<(bool Saved, IReadOnlyList<string> Stopped, IReadOnlyList<(string Season, string Error)> Errors)> StopAllForLockAsync(CancellationToken cancellationToken = default)
+    {
+        // Not the Shared Host, which stays up.
+        var stopsPrimary = !this.IsStandaloneSharedHostMode();
+        if (stopsPrimary)
+        {
+            this.BeginPrimaryStopWait();
+        }
+
+        foreach (var secondary in this.AllTrackedSecondarySlots())
+        {
+            BeginSecondaryStopWait(secondary);
+        }
+
+        var acquired = false;
+        try
+        {
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+
+            // Again under the lifecycle lock: an unlock that was under way when the lock was set must not win over it.
+            var saved = this._hostLock.Lock();
+            var stopped = new List<string>();
+            var errors = new List<(string Season, string Error)>();
+
+            // Arena first: it needs the others.
+            foreach (var season in HnmoSeasonInstance.AllSeasons.OrderByDescending(s => s.Key == HnmoSeasonInstance.Arena))
+            {
+                var wasRunning = this.IsRealmProgramRunning(season.Key);
+                string? error = null;
+                try
+                {
+                    var outcome = await this.StopRealmUnlockedAsync(season.Key, cancellationToken).ConfigureAwait(false);
+                    error = outcome.Ok ? null : outcome.Error ?? "stop failed";
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "Failed stopping realm {Season} for the emergency lock.", season.Key);
+                    error = ex.Message;
+                }
+
+                if (!this.IsRealmProgramRunning(season.Key))
+                {
+                    stopped.Add(season.Key);
+                    error = wasRunning ? error : null;
+                }
+
+                if (error is not null)
+                {
+                    errors.Add((season.Key, error));
+                }
+            }
+
+            this.LastError = this.CheckStartBlockedError();
+            return (saved, HnmoSeasonInstance.AllSeasons.Select(s => s.Key).Where(stopped.Contains).ToList(), errors);
+        }
+        finally
+        {
+            if (stopsPrimary)
+            {
+                this.EndPrimaryStopWait();
+            }
+
+            foreach (var secondary in this.AllTrackedSecondarySlots())
+            {
+                EndSecondaryStopWait(secondary);
+            }
+
+            if (acquired)
+            {
+                this._lifecycleLock.Release();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Takes the emergency lock away. Only for a start that a person asked for: the host on this computer or a paired
+    /// Administrator.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>The task.</returns>
+    internal async Task UnlockAsync(CancellationToken cancellationToken = default)
+    {
+        if (!this._hostLock.IsLocked)
+        {
+            return;
+        }
+
+        await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!this._hostLock.Unlock())
+            {
+                logger.LogWarning("HNMO is unlocked, but the lock file in the save folder couldn't be deleted: HNMO is locked again after its next start.");
+            }
+
+            this.LastError = null;
+        }
+        finally
+        {
+            this._lifecycleLock.Release();
+        }
+
+        HostRecentEvents.Record("Emergency lock removed.", options.SettingsFilePath);
+    }
+
+    /// <summary>Unlocks HNMO and starts it.</summary>
+    /// <param name="cancellationToken">Cancels the start.</param>
+    /// <returns>The outcome of the start.</returns>
+    internal async Task<DetailedLifecycleOutcome> UnlockAndStartGameAsync(CancellationToken cancellationToken = default)
+    {
+        await this.UnlockAsync(cancellationToken).ConfigureAwait(false);
+        return await this.StartGameCoreAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Unlocks HNMO and starts one realm; the others stay stopped until they are started.</summary>
+    /// <param name="season">The realm.</param>
+    /// <param name="cancellationToken">Cancels the start.</param>
+    /// <returns>The outcome of the start.</returns>
+    internal async Task<DetailedLifecycleOutcome> UnlockAndStartRealmAsync(string season, CancellationToken cancellationToken = default)
+    {
+        await this.UnlockAsync(cancellationToken).ConfigureAwait(false);
+        return await this.StartRealmCoreAsync(season, cancellationToken).ConfigureAwait(false);
+    }
+
+    private bool IsRealmProgramRunning(string season) =>
+        season == HnmoSeasonInstance.SeasonSix && !this.IsStandaloneSharedHostMode()
+            ? this._server is { HasExited: false }
+            : this.FindSecondary(season)?.Process is { HasExited: false };
 
     private string? CheckStartBlockedError() =>
         this.CheckStartBlockedErrorLocalizedInternal() is { } blocked
@@ -2143,7 +2305,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var check = this.CheckStartRealm(normalized);
             if (!check.Allowed)
             {
-                var status = check.MessageKey is "saveRestorePending" or "restoreInProgress"
+                var status = check.MessageKey is "saveRestorePending" or "restoreInProgress" or HostLockedMessageKey
                     or SeasonSwitchEvaluator.SwitchedOffReasonKey or SeasonSwitchEvaluator.ArenaDependencyReasonKey
                     ? StatusCodes.Status409Conflict
                     : StatusCodes.Status400BadRequest;
@@ -2356,7 +2518,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var check = this.CheckStartRealm(normalized);
             if (!check.Allowed)
             {
-                var status = check.MessageKey is "saveRestorePending" or "restoreInProgress"
+                var status = check.MessageKey is "saveRestorePending" or "restoreInProgress" or HostLockedMessageKey
                     or SeasonSwitchEvaluator.SwitchedOffReasonKey or SeasonSwitchEvaluator.ArenaDependencyReasonKey
                     ? StatusCodes.Status409Conflict
                     : StatusCodes.Status400BadRequest;
@@ -2563,55 +2725,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
             }
 
-            if (isS6
-                || string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
-            {
-                var remainingS6 = !isS6 && this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix);
-                var remainingS9 = !string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
-                    && this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonNine);
-                var remainingClassic = !string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
-                    && this.IsRealmRunningUnlocked(HnmoSeasonInstance.Classic);
-                if (!HnmoSeasonInstance.HasArenaDependencies(remainingS6, remainingS9, remainingClassic))
-                {
-                    await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
-                }
-            }
-
-            if (isS6 && !standalone)
-            {
-                var outcome = await this.StopPrimaryUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
-                if (!outcome.ProcessExited)
-                {
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", outcome.FailureReason ?? "Season 6.3 process did not exit.", "Tiến trình Season 6.3 chưa thoát.");
-                }
-
-                if (!outcome.GracefulSaveCommitted)
-                {
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", outcome.FailureReason ?? "Season 6.3 did not exit cleanly; keeping process handle and database running.", "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
-                }
-
-                return DetailedLifecycleOutcome.Success();
-            }
-
-            if (targetSecondary is null)
-            {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
-            }
-
-            var secOutcome = await this.StopSecondaryUnlockedAsync(targetSecondary, forRestart: false, cancellationToken).ConfigureAwait(false);
-            if (!secOutcome.ProcessExited)
-            {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", secOutcome.FailureReason ?? $"{targetSecondary.Name} process did not exit.", $"Tiến trình {targetSecondary.Name} chưa thoát.");
-            }
-
-            if (!secOutcome.GracefulSaveCommitted)
-            {
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", secOutcome.FailureReason ?? $"{targetSecondary.Name} did not exit cleanly; keeping process handle and database running.", $"{targetSecondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
-            }
-
-            targetSecondary.ExplicitlyStopped = true;
-            return DetailedLifecycleOutcome.Success();
+            return await this.StopRealmUnlockedAsync(season, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -2638,6 +2752,68 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 this._lifecycleLock.Release();
             }
         }
+    }
+
+    /// <summary>Stops one realm. The caller holds the lifecycle lock and has announced the stop to a running start.</summary>
+    /// <param name="season">The realm.</param>
+    /// <param name="cancellationToken">Cancels the stop.</param>
+    /// <returns>The outcome.</returns>
+    private async Task<DetailedLifecycleOutcome> StopRealmUnlockedAsync(string season, CancellationToken cancellationToken)
+    {
+        var isS6 = string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase);
+        var standalone = this.IsStandaloneSharedHostMode();
+        var targetSecondary = isS6
+            ? (standalone ? this._standaloneSeasonSix : null)
+            : this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+        if (isS6
+            || string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
+        {
+            var remainingS6 = !isS6 && this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix);
+            var remainingS9 = !string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+                && this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonNine);
+            var remainingClassic = !string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
+                && this.IsRealmRunningUnlocked(HnmoSeasonInstance.Classic);
+            if (!HnmoSeasonInstance.HasArenaDependencies(remainingS6, remainingS9, remainingClassic))
+            {
+                await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (isS6 && !standalone)
+        {
+            var outcome = await this.StopPrimaryUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
+            if (!outcome.ProcessExited)
+            {
+                return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", outcome.FailureReason ?? "Season 6.3 process did not exit.", "Tiến trình Season 6.3 chưa thoát.");
+            }
+
+            if (!outcome.GracefulSaveCommitted)
+            {
+                return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", outcome.FailureReason ?? "Season 6.3 did not exit cleanly; keeping process handle and database running.", "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+            }
+
+            return DetailedLifecycleOutcome.Success();
+        }
+
+        if (targetSecondary is null)
+        {
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
+        }
+
+        var secOutcome = await this.StopSecondaryUnlockedAsync(targetSecondary, forRestart: false, cancellationToken).ConfigureAwait(false);
+        if (!secOutcome.ProcessExited)
+        {
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "processStillRunning", secOutcome.FailureReason ?? $"{targetSecondary.Name} process did not exit.", $"Tiến trình {targetSecondary.Name} chưa thoát.");
+        }
+
+        if (!secOutcome.GracefulSaveCommitted)
+        {
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", secOutcome.FailureReason ?? $"{targetSecondary.Name} did not exit cleanly; keeping process handle and database running.", $"{targetSecondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+        }
+
+        targetSecondary.ExplicitlyStopped = true;
+        return DetailedLifecycleOutcome.Success();
     }
 
     public async Task<(int Started, int Stopped)> SyncSecondaryProgramsAsync(CancellationToken cancellationToken = default)

@@ -154,6 +154,7 @@ else
                                 <tr>
                                     <th>@L("Name", "Tên thiết bị")</th>
                                     <th>@L("Role", "Vai trò")</th>
+                                    <th>@L("Paired by", "Người ghép nối")</th>
                                     <th>@L("Created (UTC)", "Ngày tạo (UTC)")</th>
                                     <th>@L("Last used (UTC)", "Lần dùng cuối (UTC)")</th>
                                     <th>@L("Status", "Trạng thái")</th>
@@ -167,6 +168,7 @@ else
                                     <tr data-device-id="@device.DeviceId">
                                         <td>@device.Name</td>
                                         <td><span class="badge bg-secondary">@RoleLabel(device.Role)</span></td>
+                                        <td class="small">@(string.IsNullOrEmpty(device.PairedBy) ? L("This computer", "Máy chủ này") : device.PairedBy)</td>
                                         <td class="small">@FormatUtc(device.CreatedUtc)</td>
                                         <td class="small">@(device.LastUsedUtc is { } used ? FormatUtc(used) : L("Never", "Chưa dùng"))</td>
                                         <td>

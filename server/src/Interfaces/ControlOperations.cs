@@ -36,6 +36,9 @@ public static class ControlOperations
     /// </summary>
     public const string PairedDevicesFileName = "paired-devices.json";
 
+    /// <summary>The emergency lock of the launcher in the save folder; there while HNMO is locked. Never in a backup.</summary>
+    public const string HostLockFileName = "host-lock.json";
+
     /// <summary>
     /// The files of the save folder that make up the server's identity: the install id (the folder code for the hub and the
     /// licence's folder limit) and the hub's state for this server (<c>developer-hub.json</c>: report times, the last licence
@@ -359,6 +362,7 @@ public static class ControlOperations
             || rel.Equals("bundle-extract", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.Equals(PairedDevicesFileName, StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(HostLockFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))

@@ -19,6 +19,9 @@ using Microsoft.Extensions.DependencyInjection;
 [TestFixture]
 public sealed class AdminProxyAndTailscaleOriginTests
 {
+    private readonly Func<IReadOnlyCollection<IPAddress>> _ownTailscaleAddresses = AdminRequestOrigin.OwnTailscaleAddresses;
+    private readonly Func<string, IReadOnlyCollection<IPAddress>> _resolveHostAddresses = AdminRequestOrigin.ResolveHostAddresses;
+
     /// <summary>The host's own variable takes any proxy but not everything; the trusted management proxies have to be private.</summary>
     [Test]
     public void ApplyKnownProxies_RefusesEverythingAndPublicManagementProxies()
@@ -37,6 +40,35 @@ public sealed class AdminProxyAndTailscaleOriginTests
         Assert.That(opts.KnownIPNetworks.Any(n => n.PrefixLength == 0), Is.False);
         Assert.That(opts.KnownIPNetworks.Any(n => n.BaseAddress.Equals(IPAddress.Parse("203.0.113.0"))), Is.True);
         Assert.That(opts.KnownIPNetworks.Any(n => n.BaseAddress.Equals(IPAddress.Parse("198.51.100.0"))), Is.False);
+    }
+
+    /// <summary>The names in these tests lead to this address, which counts as one of this computer.</summary>
+    [SetUp]
+    public void SetOwnName()
+    {
+        AdminRequestOrigin.OwnTailscaleAddresses = () => [IPAddress.Parse("100.64.0.10")];
+        AdminRequestOrigin.ResolveHostAddresses = host => [IPAddress.Parse(host == "hnmo-host.tailnet.ts.net" ? "100.64.0.10" : "100.64.0.99")];
+    }
+
+    /// <summary>Puts the real lookups back.</summary>
+    [TearDown]
+    public void ResetOwnName()
+    {
+        AdminRequestOrigin.OwnTailscaleAddresses = this._ownTailscaleAddresses;
+        AdminRequestOrigin.ResolveHostAddresses = this._resolveHostAddresses;
+    }
+
+    /// <summary>The MagicDNS name of another computer is refused unless the host lists it.</summary>
+    [Test]
+    public void TryResolveCallbackOrigin_RefusesTheTailscaleNameOfAnotherComputer()
+    {
+        var foreign = MakeContext("100.64.0.10", "other.tailnet.ts.net", scheme: "https");
+        Assert.That(AdminRequestOrigin.TryResolveCallbackOrigin(foreign, [], null, null, 8080, out _, out var failure), Is.False);
+        Assert.That(failure, Is.EqualTo(AdminGoogleStartFailureKind.OriginNotAllowed));
+        Assert.That(
+            AdminRequestOrigin.TryResolveCallbackOrigin(foreign, ["https://other.tailnet.ts.net"], null, null, 8080, out var origin, out _),
+            Is.True);
+        Assert.That(origin, Is.EqualTo("https://other.tailnet.ts.net"));
     }
 
     /// <summary>Verifies <c>*.ts.net</c> HTTPS callback origin acceptance and untrusted/HTTP rejection.</summary>

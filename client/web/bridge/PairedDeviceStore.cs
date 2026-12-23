@@ -35,6 +35,9 @@ internal sealed class PairedDeviceRecord
     public DateTimeOffset? LastUsedUtc { get; set; }
 
     public DateTimeOffset? RevokedUtc { get; set; }
+
+    /// <summary>Gets or sets the name of the device that made the pairing code; empty for this computer or an older entry.</summary>
+    public string PairedBy { get; set; } = string.Empty;
 }
 
 /// <summary>Safe metadata returned when listing paired devices (never contains token hashes).</summary>
@@ -44,7 +47,8 @@ internal sealed record PairedDeviceView(
     string Role,
     DateTimeOffset CreatedUtc,
     DateTimeOffset? LastUsedUtc,
-    DateTimeOffset? RevokedUtc);
+    DateTimeOffset? RevokedUtc,
+    string PairedBy = "");
 
 /// <summary>One-time payload returned when redeeming a pairing code.</summary>
 internal sealed record PairedDeviceIssued(
@@ -149,7 +153,14 @@ internal sealed class PairedDeviceStore
         return false;
     }
 
-    public PairingStartResult StartPairing(string roleName, TimeSpan? ttl = null)
+    public PairingStartResult StartPairing(string roleName, TimeSpan? ttl = null) => this.TryStartPairing(roleName, ttl, issuer: null)!;
+
+    /// <summary>Makes a one-time pairing code.</summary>
+    /// <param name="roleName">The role of the new device.</param>
+    /// <param name="ttl">How long the code works.</param>
+    /// <param name="issuer">The paired device that asks for it; <c>null</c> for this computer. Revoking it drops the code.</param>
+    /// <returns>The code; <c>null</c> when the issuer has been revoked meanwhile.</returns>
+    public PairingStartResult? TryStartPairing(string roleName, TimeSpan? ttl, AuthenticatedControlDevice? issuer)
     {
         if (!TryParseRole(roleName, out var role, out var canonical))
         {
@@ -167,13 +178,19 @@ internal sealed class PairedDeviceStore
 
         lock (this._gate)
         {
+            // The issuer was checked before the lock; it may have been revoked meanwhile.
+            if (issuer is not null && !this.ReadRecordsLocked().Any(r => r.RevokedUtc is null && r.DeviceId == issuer.DeviceId))
+            {
+                return null;
+            }
+
             this._pending.RemoveAll(p => p.ExpiresUtc <= now);
             while (this._pending.Count >= MaxPendingPairings)
             {
                 this._pending.RemoveAt(0);
             }
 
-            this._pending.Add(new PendingPairing(normalizedHash, role, canonical, expires));
+            this._pending.Add(new PendingPairing(normalizedHash, role, canonical, expires, issuer));
         }
 
         return new PairingStartResult(rawCode, canonical, expires);
@@ -255,6 +272,7 @@ internal sealed class PairedDeviceStore
                 Role = matched.RoleName,
                 TokenHash = HashUtf8Hex(token),
                 CreatedUtc = now,
+                PairedBy = matched.Issuer?.Name ?? string.Empty,
             };
 
             // Read existing records before consuming the pairing code or writing, so IO/JSON errors never wipe devices.
@@ -274,7 +292,7 @@ internal sealed class PairedDeviceStore
         lock (this._gate)
         {
             return this.ReadRecordsLocked()
-                .Select(d => new PairedDeviceView(d.DeviceId, d.Name, d.Role, d.CreatedUtc, d.LastUsedUtc, d.RevokedUtc))
+                .Select(d => new PairedDeviceView(d.DeviceId, d.Name, d.Role, d.CreatedUtc, d.LastUsedUtc, d.RevokedUtc, d.PairedBy))
                 .ToList();
         }
     }
@@ -296,6 +314,7 @@ internal sealed class PairedDeviceStore
                 return false;
             }
 
+            this._pending.RemoveAll(p => string.Equals(p.Issuer?.DeviceId, found.DeviceId, StringComparison.Ordinal));
             if (found.RevokedUtc is null)
             {
                 found.RevokedUtc = this._timeProvider.GetUtcNow();
@@ -357,7 +376,14 @@ internal sealed class PairedDeviceStore
             if (matched.LastUsedUtc is null || now - matched.LastUsedUtc.Value >= LastUsedWriteInterval)
             {
                 matched.LastUsedUtc = now;
-                this.WriteRecordsLocked(records);
+                try
+                {
+                    this.WriteRecordsLocked(records);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // The time of last use is only shown in the list; a full or read-only disk must not lock the device out.
+                }
             }
 
             return new AuthenticatedControlDevice(matched.DeviceId, matched.Name, canonicalRole, parsedRole);
@@ -518,6 +544,6 @@ internal sealed class PairedDeviceStore
         string CodeHash,
         ControlDeviceRole Role,
         string RoleName,
-        DateTimeOffset ExpiresUtc);
-
+        DateTimeOffset ExpiresUtc,
+        AuthenticatedControlDevice? Issuer);
 }

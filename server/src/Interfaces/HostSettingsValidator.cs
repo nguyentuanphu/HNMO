@@ -17,6 +17,11 @@ using System.Net.Sockets;
 /// </summary>
 public static class HostSettingsValidator
 {
+    // The ports the installed game servers and the chat server of Season 6.3 listen on; the other seasons add their offset.
+    private const int FirstGameServerPort = 45901;
+    private const int LastGameServerPort = 45906;
+    private const int ChatServerPort = 45980;
+
     private static readonly System.Threading.AsyncLocal<bool?> VietnameseOverride = new();
 
     /// <summary>
@@ -46,6 +51,44 @@ public static class HostSettingsValidator
         {
             VietnameseOverride.Value = before;
         }
+    }
+
+    /// <summary>
+    /// Finds which port of the seasons a management port would take. The seasons count whether they are on or not, and
+    /// separate or with the Shared Host, so turning one on later never collides.
+    /// </summary>
+    /// <param name="settings">The settings with the base ports.</param>
+    /// <param name="managementPort">The management port to check.</param>
+    /// <returns>What uses the port, in English and Vietnamese; <c>null</c> when it is free for the management surface.</returns>
+    public static (string En, string Vi)? FindManagementPortSeasonConflict(HostSettings settings, int managementPort)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (managementPort is < 1 or > 65535)
+        {
+            return null;
+        }
+
+        foreach (var season in HnmoSeasonInstance.AllSeasons)
+        {
+            // The base ports themselves are compared by name in Validate.
+            if ((season.AdminPortOffset > 0 && managementPort == settings.AdminPort + season.AdminPortOffset)
+                || managementPort == settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(season.Key, standaloneSharedHost: true))
+            {
+                return ($"admin panel of {season.Name}", $"trang quản trị của {season.DisplayNameVi}");
+            }
+
+            if (season.PortOffset > 0 && managementPort == settings.ConnectServerPort + season.PortOffset)
+            {
+                return ($"server list of {season.Name}", $"danh sách máy chủ của {season.DisplayNameVi}");
+            }
+
+            if (managementPort - season.PortOffset is (>= FirstGameServerPort and <= LastGameServerPort) or ChatServerPort)
+            {
+                return ($"game servers of {season.Name}", $"máy chủ game của {season.DisplayNameVi}");
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -104,6 +147,13 @@ public static class HostSettingsValidator
                     errors.Add(T($"Port {port} ({name}) is already in use.", $"Cổng {port} ({Vi(name)}) đang được dùng."));
                 }
             }
+        }
+
+        if (FindManagementPortSeasonConflict(settings, settings.ManagementControlPort) is { } seasonPort)
+        {
+            errors.Add(T(
+                $"ManagementControlPort {settings.ManagementControlPort} is already used by HNMO: {seasonPort.En}.",
+                $"{Vi(nameof(HostSettings.ManagementControlPort))} {settings.ManagementControlPort} đã được HNMO dùng: {seasonPort.Vi}."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.PublicAddress) || !IsValidHostOrUrl(settings.PublicAddress))

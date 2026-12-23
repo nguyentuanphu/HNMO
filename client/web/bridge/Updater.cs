@@ -342,6 +342,9 @@ internal sealed class HnmoUpdater
         }
     }
 
+    /// <summary>Gets or sets whether the emergency lock holds (set by the launcher).</summary>
+    internal Func<bool>? IsHostLocked { get; set; }
+
     /// <summary>Starts the update in the background (download, backup, then the copy installs it).</summary>
     /// <param name="stopHnmo">Stops HNMO (the game, the database, this program) once the copy waits for it.</param>
     /// <returns>Whether it started, and why not.</returns>
@@ -367,6 +370,12 @@ internal sealed class HnmoUpdater
             if (ControlOperations.IsBackupInProgress)
             {
                 return (false, "Cannot start an update while a backup is in progress. Try again once the backup completes. / Không thể cập nhật trong khi đang sao lưu.");
+            }
+
+            if (this.IsHostLocked?.Invoke() ?? false)
+            {
+                // The new version counts as good once its games run, which the lock prevents: it would only be taken back.
+                return (false, "HNMO is locked (emergency lock). Unlock it with Start, then update. / HNMO đang bị khóa khẩn cấp. Hãy mở khóa bằng nút Bật rồi cập nhật.");
             }
 
             if (!IsNewer(this._latest, this.CurrentVersion)
@@ -3905,8 +3914,9 @@ internal static class UpdateApplier
                 return false;
             }
 
-            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start", null).ConfigureAwait(false);
-            return start.IsSuccessStatusCode;
+            using var start = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/start?{ControlEndpoints.KeepLockQueryName}=1", null).ConfigureAwait(false);
+            return start.IsSuccessStatusCode
+                || (await start.Content.ReadAsStringAsync().ConfigureAwait(false)).Contains($"\"{GameLauncher.HostLockedMessageKey}\"", StringComparison.Ordinal);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

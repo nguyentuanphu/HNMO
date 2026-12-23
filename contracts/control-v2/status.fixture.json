@@ -18,6 +18,7 @@
     "totalIncidents": 0
   },
   "updateAvailable": false,
+  "locked": false,
   "hostWindow": {
     "maintenance": false,
     "weekendBoost": false,

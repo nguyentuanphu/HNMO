@@ -108,7 +108,8 @@ internal sealed record ControlV2StatusResponse(
     ControlV2HostWindowSummary HostWindow,
     string Mode,
     ControlV2SharedHostStatus? SharedHost,
-    IReadOnlyList<ControlV2RealmStatus> Realms);
+    IReadOnlyList<ControlV2RealmStatus> Realms,
+    bool Locked = false);
 
 /// <summary>Single online player entry inside <c>GET /api/control/v2/players</c>.</summary>
 internal sealed record ControlV2PlayerEntry(
@@ -255,6 +256,15 @@ internal static class ControlV2Endpoints
 
     public static bool IsSafeLogFileName(string? fileName)
         => RollingLogWriter.IsSafeLogFileName(fileName?.Trim());
+
+    /// <summary>Gets the log file of a realm.</summary>
+    /// <param name="realm">The key of the realm.</param>
+    /// <param name="standaloneSharedHost">Whether Season 6.3 has its own program next to the Shared Host.</param>
+    /// <returns>The file name.</returns>
+    public static string RealmLogFileName(string realm, bool standaloneSharedHost)
+        => standaloneSharedHost && realm == HnmoSeasonInstance.SeasonSix
+            ? GameLauncher.StandaloneSeasonSixLogFileName
+            : HnmoSeasonInstance.AllSeasons.First(s => s.Key == realm).LogFileName;
 
     public static bool IsLogFileForRealm(string fileName, string realmLogFileName)
     {
@@ -593,8 +603,9 @@ internal static class ControlV2Endpoints
         bool updateAvailable,
         ControlV2HostWindowSummary hostWindow,
         IReadOnlyList<ControlV2RealmStatus> realms,
-        ControlV2SharedHostStatus? sharedHost = null)
-        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, sharedHost is null ? "perSeason" : "shared", sharedHost, realms);
+        ControlV2SharedHostStatus? sharedHost = null,
+        bool locked = false)
+        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, sharedHost is null ? "perSeason" : "shared", sharedHost, realms, locked);
 
     public static ControlV2PlayersResponse BuildPlayersResponse(
         IReadOnlyList<string> realms,
@@ -627,7 +638,9 @@ internal static class ControlV2Endpoints
         Func<CancellationToken, Task<string?>>? getWebsiteAdminPath = null,
         Func<string?>? detectTailscaleIp = null)
     {
-        IResult? RequireRole(HttpContext ctx, ControlDeviceRole minimumRole)
+        IResult? RequireRole(HttpContext ctx, ControlDeviceRole minimumRole) => AuthorizeRole(ctx, minimumRole).Denied;
+
+        (IResult? Denied, ControlDeviceRole? Role) AuthorizeRole(HttpContext ctx, ControlDeviceRole minimumRole)
         {
             var access = ControlAccessPolicy.Authorize(
                 ctx,
@@ -639,10 +652,10 @@ internal static class ControlV2Endpoints
                 getManagementPort?.Invoke());
             if (access.Allowed)
             {
-                return null;
+                return (null, access.Role);
             }
 
-            return access.DenyReason switch
+            var denied = access.DenyReason switch
             {
                 ControlAccessDenyReason.Unauthorized => BuildErrorResult(
                     StatusCodes.Status401Unauthorized,
@@ -665,12 +678,10 @@ internal static class ControlV2Endpoints
                     "Requests must originate from loopback, an allowlisted management peer, a verified Tailscale peer, or a trusted private proxy.",
                     "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
             };
+            return (denied, access.Role);
         }
 
-        HostSettings? LoadHostSettings()
-            => !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+        HostSettings? LoadHostSettings() => LiveHostSettings.Read(options.SettingsFilePath).Settings;
 
         async Task<IResult> FanOutHostWindowToggleAsync(
             HttpContext ctx,
@@ -729,11 +740,20 @@ internal static class ControlV2Endpoints
                     }
                 }
 
-                HostRecentEvents.Record(enabled ? enabledEvent : disabledEvent, options.SettingsFilePath);
+                if (targets.Count == 0)
+                {
+                    errors.Add("no realm is turned on");
+                }
+
+                if (succeeded.Count > 0)
+                {
+                    HostRecentEvents.Record(enabled ? enabledEvent : disabledEvent, options.SettingsFilePath);
+                }
+
                 return Results.Ok(new
                 {
                     apiVersion = ApiVersion,
-                    ok = errors.Count == 0,
+                    ok = succeeded.Count > 0 && errors.Count == 0,
                     enabled,
                     realms = succeeded,
                     errors,
@@ -743,7 +763,8 @@ internal static class ControlV2Endpoints
 
         app.MapGet("/api/control/v2/status", async (HttpContext ctx) =>
         {
-            if (RequireRole(ctx, ControlDeviceRole.Viewer) is { } denied)
+            var (denied, role) = AuthorizeRole(ctx, ControlDeviceRole.Viewer);
+            if (denied is not null)
             {
                 return denied;
             }
@@ -757,11 +778,15 @@ internal static class ControlV2Endpoints
             var realmRows = BuildFourRealmStatuses(options, hostSettings, launcher, readiness, onlineByRealm, saveDir, incidents);
             var sharedHost = await BuildSharedHostStatusAsync(options, hostSettings, launcher, saveDir, realmRows, incidents, ctx.RequestAborted).ConfigureAwait(false);
             var updateStatus = await updater.StatusAsync(check: false, ctx.RequestAborted).ConfigureAwait(false);
-            var rawAdminPath = getWebsiteAdminPath is not null
-                ? await getWebsiteAdminPath(ctx.RequestAborted).ConfigureAwait(false)
-                : AdminGateway.Current is { } gateway
-                    ? await gateway.PathAsync(ctx.RequestAborted).ConfigureAwait(false)
-                    : string.Empty;
+
+            // The path to the admin panel is a secret a Viewer has no use for; the admin URL is then the address alone.
+            var rawAdminPath = role is not (ControlDeviceRole.Operator or ControlDeviceRole.Administrator)
+                ? string.Empty
+                : getWebsiteAdminPath is not null
+                    ? await getWebsiteAdminPath(ctx.RequestAborted).ConfigureAwait(false)
+                    : AdminGateway.Current is { } gateway
+                        ? await gateway.PathAsync(ctx.RequestAborted).ConfigureAwait(false)
+                        : string.Empty;
             var websiteAdminPath = NormalizeWebsiteAdminPath(rawAdminPath);
             var adminUrl = ResolvePrivateAdminUrl(ctx, hostSettings, options, launcher, websiteAdminPath, detectTailscaleIp);
             var hostWindow = new ControlV2HostWindowSummary(
@@ -787,7 +812,8 @@ internal static class ControlV2Endpoints
                 updateAvailable: updateStatus.Available,
                 hostWindow: hostWindow,
                 realms: realmRows,
-                sharedHost: sharedHost);
+                sharedHost: sharedHost,
+                locked: launcher?.IsHostLocked ?? false);
 
             return Results.Ok(payload);
         });
@@ -835,7 +861,7 @@ internal static class ControlV2Endpoints
 
         app.MapGet("/api/control/v2/logs", (HttpContext ctx) =>
         {
-            if (RequireRole(ctx, ControlDeviceRole.Viewer) is { } denied)
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
             {
                 return denied;
             }
@@ -845,6 +871,9 @@ internal static class ControlV2Endpoints
                 return InvalidRealmResult();
             }
 
+            var realmLogFile = realm == "all"
+                ? "all"
+                : RealmLogFileName(realm, LoadHostSettings()?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode);
             var logDir = Path.Combine(saveDir, "logs");
             var file = ctx.Request.Query["file"].ToString();
             var q = ctx.Request.Query["q"].ToString();
@@ -866,34 +895,25 @@ internal static class ControlV2Endpoints
                         "Tên tệp nhật ký không hợp lệ.");
                 }
 
-                if (realm != "all")
+                if (realm != "all" && !IsLogFileForRealm(trimmedFile, realmLogFile))
                 {
-                    var descriptor = HnmoSeasonInstance.AllSeasons.First(s => s.Key == realm);
-                    if (!IsLogFileForRealm(trimmedFile, descriptor.LogFileName))
-                    {
-                        return BuildErrorResult(
-                            StatusCodes.Status400BadRequest,
-                            "invalid_log_file",
-                            "The requested log file does not belong to the selected realm.",
-                            "Tệp nhật ký không thuộc máy chủ đã chọn.");
-                    }
+                    return BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_log_file",
+                        "The requested log file does not belong to the selected realm.",
+                        "Tệp nhật ký không thuộc máy chủ đã chọn.");
                 }
 
                 targetFile = trimmedFile;
             }
-            else if (realm == "all")
-            {
-                targetFile = "all";
-            }
             else
             {
-                var descriptor = HnmoSeasonInstance.AllSeasons.First(s => s.Key == realm);
-                targetFile = descriptor.LogFileName;
+                targetFile = realmLogFile;
             }
 
             var filteredFiles = realm == "all"
                 ? allFiles
-                : allFiles.Where(f => IsLogFileForRealm(f.FileName, HnmoSeasonInstance.AllSeasons.First(s => s.Key == realm).LogFileName)).ToList();
+                : allFiles.Where(f => IsLogFileForRealm(f.FileName, realmLogFile)).ToList();
 
             var lines = RollingLogWriter.SearchLines(logDir, targetFile, q, maxLines);
             return Results.Ok(BuildLogsResponse(realm, filteredFiles, lines));
@@ -901,7 +921,8 @@ internal static class ControlV2Endpoints
 
         app.MapPost("/api/control/v2/realms/{realm}/start", async (HttpContext ctx, string realm) =>
         {
-            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            var (denied, role) = AuthorizeRole(ctx, ControlDeviceRole.Operator);
+            if (denied is not null)
             {
                 return denied;
             }
@@ -916,7 +937,9 @@ internal static class ControlV2Endpoints
                 return InvalidRealmResult();
             }
 
-            var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.StartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            // The start of an Administrator removes the emergency lock; an Operator's is refused while it holds.
+            var unlocks = role == ControlDeviceRole.Administrator;
+            var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => unlocks ? launcher.UnlockAndStartRealmAsync(normalized, ct) : launcher.StartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             if (op.State is "done" or "accepted")
             {
                 HostRecentEvents.Record($"Starting {normalized.ToUpperInvariant()} realm via v2 API.", options.SettingsFilePath);
@@ -1179,12 +1202,15 @@ internal static class ControlV2Endpoints
                     new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name", ["acceptsPublicAddress"] = true });
             }
 
+            // First of all, so nothing starts again while the realms are told and stopped.
+            launcher?.SetHostLock();
+
             // Cancel any pending scheduled restart so it cannot bring locked realms back online.
             HostRestartCountdown.Cancel();
 
             var targets = ResolveAdminTargetsByRealm(options, hostSettings, launcher, saveDir);
             var maintenanceSet = new List<string>();
-            var stopErrors = new List<string>();
+            var maintenanceErrors = new List<(string Realm, string Error)>();
             foreach (var (realm, baseUrl) in targets)
             {
                 try
@@ -1207,32 +1233,32 @@ internal static class ControlV2Endpoints
                     }
                     else
                     {
-                        stopErrors.Add($"{realm}: maintenance HTTP {(int)resp.StatusCode}");
+                        maintenanceErrors.Add((realm, $"{realm}: maintenance HTTP {(int)resp.StatusCode}"));
                     }
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
                 {
                     logger.LogWarning(ex, "v2 emergency-lock maintenance call failed for realm {Realm}.", realm);
-                    stopErrors.Add($"{realm}: maintenance request failed");
+                    maintenanceErrors.Add((realm, $"{realm}: maintenance request failed"));
                 }
             }
 
-            var stoppedRealms = new List<string>();
+            IReadOnlyList<string> stoppedRealms = [];
+            var lockSaved = false;
+            var stopErrors = new List<string>();
             if (launcher is not null)
             {
                 // Stop game server realms cleanly while keeping PostgreSQL and the Bridge alive.
-                foreach (var season in HnmoSeasonInstance.AllSeasons)
+                (lockSaved, stoppedRealms, var realmErrors) = await launcher.StopAllForLockAsync(CancellationToken.None).ConfigureAwait(false);
+                foreach (var (realm, error) in realmErrors)
                 {
-                    var (ok, err) = await launcher.StopRealmDetailedAsync(season.Key, CancellationToken.None).ConfigureAwait(false);
-                    if (ok)
-                    {
-                        stoppedRealms.Add(season.Key);
-                    }
-                    else if (!string.IsNullOrWhiteSpace(err))
-                    {
-                        logger.LogWarning("v2 emergency-lock stop failed for realm {Realm}: {Reason}", season.Key, err);
-                        stopErrors.Add($"{season.Key}: stop failed");
-                    }
+                    logger.LogWarning("v2 emergency-lock stop failed for realm {Realm}: {Reason}", realm, error);
+                    stopErrors.Add(stoppedRealms.Contains(realm) ? $"{realm}: stopped, but saving the players was not confirmed" : $"{realm}: stop failed");
+                }
+
+                if (!lockSaved)
+                {
+                    stopErrors.Add("lock: could not be saved, it only holds until HNMO is closed");
                 }
             }
             else
@@ -1240,10 +1266,13 @@ internal static class ControlV2Endpoints
                 stopErrors.Add("launcher: disabled");
             }
 
+            // A realm that is down can't be told about the maintenance and needs none.
+            stopErrors.InsertRange(0, maintenanceErrors.Where(e => !stoppedRealms.Contains(e.Realm)).Select(e => e.Error));
+
             using var dbProbeCts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
             var dbPort = hostSettings?.DatabasePort is > 0 ? hostSettings.DatabasePort : options.DatabasePort;
             var databaseKeptUp = await ControlEndpoints.ProbeTcpAsync("127.0.0.1", dbPort, TimeSpan.FromSeconds(1), dbProbeCts.Token).ConfigureAwait(false);
-            var locked = launcher is not null && stopErrors.Count == 0;
+            var locked = lockSaved && stoppedRealms.Count == HnmoSeasonInstance.AllSeasons.Count;
 
             HostRecentEvents.Record(
                 locked
@@ -1327,6 +1356,15 @@ internal static class ControlV2Endpoints
             if (body?.Confirm != true)
             {
                 return ConfirmationRequiredResult("Set confirm=true to start the update.", "Đặt confirm=true để bắt đầu cập nhật.");
+            }
+
+            if (launcher?.IsHostLocked ?? false)
+            {
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "host_locked",
+                    "HNMO is locked (emergency lock). Let an Administrator start a realm to unlock it, then update.",
+                    "HNMO đang bị khóa khẩn cấp. Hãy để Administrator bật một cụm để mở khóa rồi cập nhật.");
             }
 
             var (ok, message) = updater.Start(() =>
@@ -1426,57 +1464,57 @@ internal static class ControlV2Endpoints
                         "Đang có một tiến trình sao lưu khác.");
             }
 
-            // A backup asked for as a manual one stays when old backups are cleaned up, as in the admin panel.
-            var isManual = await ControlEndpoints.ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
-            Directory.CreateDirectory(saveDir);
+            using var heldBackupLease = backupLease;
             var dumpPath = Path.Combine(saveDir, $"backup-db.v2-{Guid.NewGuid():N}.sql.tmp");
             try
             {
-                using (backupLease)
+                // A backup asked for as a manual one stays when old backups are cleaned up, as in the admin panel.
+                var isManual = await ControlEndpoints.ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
+                Directory.CreateDirectory(saveDir);
+                if (updater.IsBusy)
                 {
-                    if (updater.IsBusy)
-                    {
-                        return BuildErrorResult(
-                            StatusCodes.Status409Conflict,
-                            "update_in_progress",
-                            "Cannot create a backup while an update is in progress.",
-                            "Không thể tạo bản sao lưu trong khi đang cập nhật.");
-                    }
-
-                    if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
-                    {
-                        return BuildErrorResult(
-                            StatusCodes.Status409Conflict,
-                            "restore_in_progress",
-                            "Cannot create a backup while a restore is in progress.",
-                            "Không thể tạo bản sao lưu trong khi đang khôi phục.");
-                    }
-
-                    var dumped = false;
-                    if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
-                    {
-                        dumped = await ControlEndpoints.DumpDatabaseAsync(
-                            dumpPath,
-                            () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
-                            logger).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        ControlEndpoints.TryDeleteFile(dumpPath);
-                    }
-
-                    var cfg = MaintenanceSettings.Load(saveDir);
-                    var databaseDump = dumped && File.Exists(dumpPath);
-                    var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
-                    var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                    var backupKind = isManual ? "Manual backup" : "Backup";
-                    HostRecentEvents.Record(
-                        databaseDump
-                            ? $"{backupKind} completed via v2 API ({backup.FileName}, DB dump included)."
-                            : $"{backupKind} completed via v2 API ({backup.FileName}, config only).",
-                        options.SettingsFilePath);
-                    return Results.Ok(new { apiVersion = ApiVersion, ok = true, backup, summary, databaseDump });
+                    return BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "update_in_progress",
+                        "Cannot create a backup while an update is in progress.",
+                        "Không thể tạo bản sao lưu trong khi đang cập nhật.");
                 }
+
+                if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "restore_in_progress",
+                        "Cannot create a backup while a restore is in progress.",
+                        "Không thể tạo bản sao lưu trong khi đang khôi phục.");
+                }
+
+                var dumped = false;
+                if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                {
+                    dumped = await ControlEndpoints.DumpDatabaseAsync(
+                        dumpPath,
+                        () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    ControlEndpoints.TryDeleteFile(dumpPath);
+                }
+
+                var cfg = MaintenanceSettings.Load(saveDir);
+                var databaseDump = dumped && File.Exists(dumpPath);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
+                var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                var backupKind = isManual ? "Manual backup" : "Backup";
+                HostRecentEvents.Record(
+                    databaseDump
+                        ? $"{backupKind} completed via v2 API ({backup.FileName}, DB dump included)."
+                        : $"{backupKind} completed via v2 API ({backup.FileName}, config only).",
+                    options.SettingsFilePath);
+
+                // Without the games' data in it, this is not the backup that was asked for; a host without the launcher has none.
+                return Results.Ok(new { apiVersion = ApiVersion, ok = databaseDump || launcher is null, backup, summary, databaseDump });
             }
             catch (OperationCanceledException)
             {
@@ -1800,6 +1838,7 @@ internal static class ControlV2Endpoints
             "backupInProgress" => ("backup_in_progress", "Another backup is already in progress.", "Đang có một tiến trình sao lưu khác.", "backup_in_progress"),
             "installIdChoiceRequired" => ("install_id_choice_required", "Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại.", "install_id_choice_required"),
             "restoreMissingRealms" => ("restore_missing_realms", "The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều máy chủ đang bật.", "restore_missing_realms"),
+            GameLauncher.HostLockedMessageKey => ("host_locked", op.MessageEn, op.MessageVi, "host_locked"),
             "cancelled" => ("operation_failed", "Operation was cancelled.", "Thao tác đã bị hủy.", "cancelled"),
             "gracefulStopFailed" => ("operation_failed", "The realm did not exit cleanly; keeping process handle and database running.", "Máy chủ chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.", "gracefulStopFailed"),
             "processStillRunning" => ("operation_failed", "The realm process did not exit.", "Tiến trình máy chủ chưa thoát.", "processStillRunning"),

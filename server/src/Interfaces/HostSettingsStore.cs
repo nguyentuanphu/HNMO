@@ -112,6 +112,13 @@ public static class HostSettingsStore
     }
 
     /// <summary>
+    /// Loads <see cref="HostSettings"/> with one try and no waiting, for callers that answer a web request.
+    /// </summary>
+    /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
+    /// <returns>The loaded settings, or <c>null</c> if the file is missing or can't be read now.</returns>
+    public static HostSettings? TryLoadOnce(string settingsPath) => TryLoadFile(settingsPath, out _, attempts: 1);
+
+    /// <summary>
     /// Loads <see cref="HostSettings"/> from <paramref name="settingsPath"/>, returning a new instance only when the
     /// file does not exist yet and throwing <see cref="InvalidDataException"/> if an existing file cannot be read.
     /// </summary>
@@ -140,7 +147,7 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
 
-    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated, bool skipGrandfatherCheck = false)
+    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated, bool skipGrandfatherCheck = false, int attempts = 5)
     {
         migrated = false;
         if (!File.Exists(settingsPath))
@@ -148,7 +155,7 @@ public static class HostSettingsStore
             return null;
         }
 
-        for (var attempt = 0; attempt < 5; attempt++)
+        for (var attempt = 0; attempt < attempts; attempt++)
         {
             try
             {
@@ -173,7 +180,7 @@ public static class HostSettingsStore
                 }
                 return loaded;
             }
-            catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (attempt < attempts - 1 && ex is IOException or UnauthorizedAccessException)
             {
                 System.Threading.Thread.Sleep((attempt + 1) * 10);
             }
@@ -263,7 +270,13 @@ public static class HostSettingsStore
             MigrateFromConnectionSettingsXml(settings, connectionSettingsXmlPath);
         }
 
-        Save(settingsPath, settings);
+        // A file that is there but can't be read stays as it is: writing the defaults over it would drop the host's own
+        // settings and open the management API to every private peer.
+        if (!File.Exists(settingsPath))
+        {
+            Save(settingsPath, settings);
+        }
+
         return settings;
     }
 

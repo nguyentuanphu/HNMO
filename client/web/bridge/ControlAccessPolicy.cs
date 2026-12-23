@@ -55,7 +55,8 @@ internal static class ControlAccessPolicy
 
     /// <summary>
     /// Resolves the optional dedicated management listener port from <see cref="ManagementPortEnvironmentVariable"/>
-    /// or <paramref name="settings"/>. Returns <c>0</c> when disabled, or <c>-1</c> when misconfigured (fail closed).
+    /// or <paramref name="settings"/>. Returns <c>0</c> when disabled, or <c>-1</c> when misconfigured or taken by another
+    /// part of HNMO (fail closed).
     /// </summary>
     public static int ResolveManagementControlPort(HostSettings? settings, string? envOverride = null)
     {
@@ -64,16 +65,28 @@ internal static class ControlAccessPolicy
         {
             return int.TryParse(rawEnv.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
                 && parsed is >= 0 and <= 65535
-                    ? parsed
+                    ? RefuseTakenPort(parsed)
                     : -1;
         }
 
         if (settings is not null)
         {
-            return settings.ManagementControlPort is >= 0 and <= 65535 ? settings.ManagementControlPort : -1;
+            return settings.ManagementControlPort is >= 0 and <= 65535 ? RefuseTakenPort(settings.ManagementControlPort) : -1;
         }
 
         return 0;
+
+        int RefuseTakenPort(int port)
+        {
+            var used = settings ?? new HostSettings();
+            return port > 0
+                && (port == used.AdminPort
+                    || port == used.ConnectServerPort
+                    || port == used.DatabasePort
+                    || HostSettingsValidator.FindManagementPortSeasonConflict(used, port) is not null)
+                    ? -1
+                    : port;
+        }
     }
 
     /// <summary>
@@ -259,7 +272,7 @@ internal static class ControlAccessPolicy
 
     /// <summary>
     /// Computes the Kestrel listener URLs when a dedicated management listener port is configured.
-    /// Binds <c>0.0.0.0</c> only when at least one valid private peer/proxy allowlist entry is configured;
+    /// Binds <c>0.0.0.0</c> only when at least one valid private peer/proxy allowlist entry of another computer is configured;
     /// otherwise binds loopback. Avoids adding a conflicting loopback listener if an existing URL already
     /// binds the same port with a wildcard host or identical address.
     /// </summary>
@@ -277,8 +290,11 @@ internal static class ControlAccessPolicy
             return (combinedUrls, false, false);
         }
 
-        var hasRemoteMgmtAllowlist = (settings?.ManagementAllowedPeers.Any(s => TryParsePrivateProxyNetwork(s, out _)) ?? false)
-            || (settings?.TrustedControlProxies.Any(s => TryParsePrivateProxyNetwork(s, out _)) ?? false);
+        static bool IsOtherComputer(string entry)
+            => TryParsePrivateProxyNetwork(entry, out var network) && !IPAddress.IsLoopback(network.BaseAddress);
+
+        var hasRemoteMgmtAllowlist = (settings?.ManagementAllowedPeers.Any(IsOtherComputer) ?? false)
+            || (settings?.TrustedControlProxies.Any(IsOtherComputer) ?? false);
         var mgmtBindHost = hasRemoteMgmtAllowlist ? "0.0.0.0" : "127.0.0.1";
         var mgmtUrl = $"http://{mgmtBindHost}:{managementControlPort}";
 
@@ -321,6 +337,20 @@ internal static class ControlAccessPolicy
     /// <summary>
     /// Enforces route isolation on a dedicated management listener port: only <c>/api/control/*</c> paths are served.
     /// </summary>
+    /// <param name="context">The HTTP context.</param>
+    /// <param name="boundPort">The management port this program listens on since its start.</param>
+    /// <param name="livePort">The management port in the settings now; a changed one only gets its listener at the next start.</param>
+    /// <param name="webPort">The port of the website.</param>
+    /// <returns><see langword="true"/> when the path may be served.</returns>
+    public static bool IsPathAllowedOnManagementListener(HttpContext context, int boundPort, int livePort, int webPort)
+        => IsPathAllowedOnManagementListener(context, boundPort, webPort)
+            && IsPathAllowedOnManagementListener(context, livePort, webPort);
+
+    /// <summary>The same check for one port.</summary>
+    /// <param name="context">The HTTP context.</param>
+    /// <param name="managementControlPort">The management port.</param>
+    /// <param name="webPort">The port of the website.</param>
+    /// <returns><see langword="true"/> when the path may be served.</returns>
     public static bool IsPathAllowedOnManagementListener(HttpContext context, int managementControlPort, int webPort)
     {
         if (managementControlPort <= 0 || managementControlPort == webPort)

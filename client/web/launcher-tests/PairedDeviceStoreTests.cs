@@ -24,6 +24,28 @@ public sealed class PairedDeviceStoreTests
         Assert.That(ControlOperations.IsLeftOutOfBackup("paired-devices.json"), Is.True);
     }
 
+    /// <summary>A token still works while its time of use can't be saved.</summary>
+    [Test]
+    public void Authenticate_WorksWhileTheFileCannotBeWritten()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-paired-ro-");
+        try
+        {
+            var path = Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName);
+            var store = new PairedDeviceStore(path);
+            var token = store.RedeemPairing(store.StartPairing("Viewer").Code, "Phone", "100.64.0.2").Device!.Token;
+
+            // The name is so long that the temporary file next to it can't be made: writing fails for every user, root too.
+            var unwritable = Path.Combine(dir.FullName, new string('d', 250));
+            File.Move(path, unwritable);
+            Assert.That(new PairedDeviceStore(unwritable).Authenticate(token)?.ParsedRole, Is.EqualTo(ControlDeviceRole.Viewer));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
     /// <summary>Verifies start/redeem, single-use, secret-hash hiding, and selective revocation.</summary>
     [Test]
     public void PairingRedeemSingleUseListAndSelectiveRevoke()

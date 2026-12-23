@@ -533,4 +533,28 @@ public class HostSettingsTests
             System.Globalization.CultureInfo.CurrentUICulture = prevCulture;
         }
     }
+
+    /// <summary>The management port can't be one that a season uses, on or off, separate or with the Shared Host.</summary>
+    /// <param name="port">A port of a season with the default base ports.</param>
+    [TestCase(8096)]
+    [TestCase(8099)]
+    [TestCase(44506)]
+    [TestCase(44706)]
+    [TestCase(45901)]
+    [TestCase(46106)]
+    [TestCase(46280)]
+    public void ValidatorRefusesAManagementPortOfASeason(int port)
+    {
+        Assert.That(HostSettingsValidator.Validate(new HostSettings { ManagementControlPort = port }), Has.Some.Contains(nameof(HostSettings.ManagementControlPort)));
+    }
+
+    /// <summary>A settings file that can't be read is left as it is instead of being replaced by the defaults.</summary>
+    [Test]
+    public void LoadOrMigrateKeepsAnUnreadableFile()
+    {
+        var path = Path.Combine(this._tempDir, "unreadable.json");
+        File.WriteAllText(path, "{ broken");
+        HostSettingsStore.LoadOrMigrate(path, null, null);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("{ broken"));
+    }
 }
