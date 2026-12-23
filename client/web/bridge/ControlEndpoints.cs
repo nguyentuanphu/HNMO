@@ -347,10 +347,7 @@ internal static class ControlEndpoints
             var primaryConnectPort = launcher?.PrimaryConnectServerPort ?? options.PrimaryConnectServerPort;
             var primaryAdminUrl = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
             var statusSettings = LoadLiveSettings(options, saveDir);
-            var primarySeason = HnmoSeasonInstance.GetPrimarySeason(
-                statusSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled,
-                statusSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled,
-                statusSettings?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled);
+            var primarySeason = launcher?.PrimarySeason ?? options.PrimarySeason();
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var gameUp = await ProbeTcpAsync("127.0.0.1", primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var adminUp = await ProbeHttpAsync(http, primaryAdminUrl, ctx.RequestAborted).ConfigureAwait(false);
@@ -797,7 +794,7 @@ internal static class ControlEndpoints
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var realmSwitches = BuildRealmSwitches(launcher, options, saveDir, hostSettings);
             var hostAccountReady = await HostAccountEndpoints.ProbeHostAccountReadyAsync(http, options, launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl, saveDir, logger, ctx.RequestAborted).ConfigureAwait(false);
-            var primaryHostSeason = HnmoSeasonInstance.GetPrimarySeason(s6On, s9On, classicOn);
+            var primaryHostSeason = launcher?.PrimarySeason ?? options.PrimarySeason();
             var s6Readiness = readiness?.Get(primaryHostSeason);
             var backups = ControlOperations.ListBackups(saveDir);
             var maintenanceMode = snapshots.Any(s => s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True);
@@ -1933,9 +1930,8 @@ internal static class ControlEndpoints
     }
 
     internal static int ResolvePrimaryConnectServerPort(GameLauncher? launcher, LauncherOptions options, HostSettings? hostSettings = null) =>
-        hostSettings?.GetPrimaryConnectServerPort()
-        ?? launcher?.PrimaryConnectServerPort
-        ?? options.PrimaryConnectServerPort;
+        (hostSettings?.ConnectServerPort ?? options.ConnectServerPort)
+        + HnmoSeasonInstance.PortOffsetFor(launcher?.PrimarySeason ?? options.PrimarySeason(hostSettings));
 
     /// <summary>
     /// The answer to a restore that failed. A backup that turns out to need the host's choice of install id only once the
@@ -1952,7 +1948,6 @@ internal static class ControlEndpoints
         RealmReadiness? readiness,
         bool seasonNineDataAvailable = true)
     {
-        _ = launcher;
         var settingsPath = options.SettingsFilePath;
         var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
             ? HostSettingsStore.TryLoad(settingsPath)
@@ -1962,6 +1957,15 @@ internal static class ControlEndpoints
         var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
         var s9Effective = s9Enabled && seasonNineDataAvailable;
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
+
+        // Season 6.3 is on but stays off (no Hub link, empty): another season is the primary one. The game would call it
+        // first and never reach the season which runs. While its program runs it stays in the list, also when the host has
+        // unlinked the Hub since its start.
+        if (s6Enabled && (s9Effective || classicEnabled) && launcher?.IsSeasonSixRunning != true)
+        {
+            s6Enabled = (launcher?.PrimarySeason ?? options.PrimarySeason(live)) == HnmoSeasonInstance.SeasonSix;
+        }
+
         var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;

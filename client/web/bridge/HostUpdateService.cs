@@ -456,7 +456,7 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
             this._logger.LogWarning(ex, "Host update: could not write the update log.");
         }
 
-        // The activity log of the Season 6.3 admin panel (the host's main one); not reachable: the update log has it.
+        // The activity log of the primary season's admin panel (the host's main one); not reachable: the update log has it.
         if (this._adminUrls().FirstOrDefault() is { } primary)
         {
             await this.PostAsync(primary, new { log = text }, cancellationToken).ConfigureAwait(false);
