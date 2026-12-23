@@ -72,8 +72,16 @@ internal sealed class HostWindowApp(string root, SingleWindow? single, bool agai
                     var next = new ProcessStartInfo(program) { UseShellExecute = false };
                     next.ArgumentList.Add(root);
                     next.ArgumentList.Add("--again");
-                    using var process = Process.Start(next);
-                    session.Leave();
+                    try
+                    {
+                        using var process = Process.Start(next);
+                        session.Leave();
+                    }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                    {
+                        // This one goes on: it only lacks what is new.
+                        TrayLog.Write(root, "The updated host window could not open: " + ex.Message);
+                    }
                 }
             };
             desktop.MainWindow = window;
@@ -124,9 +132,7 @@ internal sealed class SingleWindow : IDisposable
     /// <returns>The place, or <c>null</c> when another window has it.</returns>
     public static SingleWindow? Take(string root, TimeSpan wait)
     {
-        var name = TrayState.SingleInstanceKey(root).Split('.')[^1];
-        var folder = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } own && Directory.Exists(own) ? own : Path.GetTempPath();
-        var file = Path.Combine(folder, $"hnmo-window-{Environment.UserName}-{name}");
+        var file = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "save", "logs")).FullName, ".window");
         var end = DateTime.UtcNow + wait;
         while (true)
         {

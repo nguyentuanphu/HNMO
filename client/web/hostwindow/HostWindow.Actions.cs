@@ -114,7 +114,19 @@ internal sealed partial class HostWindow
             this.Localize(button, en, vi);
         }
 
-        button.Click += async (_, _) => await click().ConfigureAwait(true);
+        button.Click += async (_, _) =>
+        {
+            try
+            {
+                await click().ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                // Whatever goes wrong in an action never ends the window.
+                TrayLog.Write(this._session.Root, $"[{key}] FAILED: {ex.Message}");
+                this.ShowError(this.T("The action failed: ", "Thao tác thất bại: ") + ex.Message);
+            }
+        };
         this.Register(key, button);
         return button;
     }
@@ -221,11 +233,11 @@ internal sealed partial class HostWindow
         return ok;
     }
 
-    private void RunLocal(string key, string done, Action open)
+    private async Task RunLocalAsync(string key, string done, Func<Task> open)
     {
         try
         {
-            open();
+            await open().ConfigureAwait(true);
             this.ShowResult(done, Ui.Green);
             this.AddRecent(done);
             TrayLog.Write(this._session.Root, $"[{key}] OK: {done}");
@@ -300,23 +312,15 @@ internal sealed partial class HostWindow
     }
 
     // ---------- HNMO as a whole ----------
-    private void OpenAdminPanel()
-    {
-        if (this.NoHostAccount)
-        {
-            this.OpenSignUp("admin-panel", false);
-        }
-        else
-        {
-            this.RunLocal("admin-panel", this.T("Opened the admin panel.", "Đã mở trang quản trị."), () => HostSystem.Open(this._session.AdminUrl()));
-        }
-    }
+    private Task OpenAdminPanel() => this.NoHostAccount
+        ? this.OpenSignUp("admin-panel", false)
+        : this.RunLocalAsync("admin-panel", this.T("Opened the admin panel.", "Đã mở trang quản trị."), () => HostSystem.OpenAsync(this._session.AdminUrl()));
 
-    private void OpenSignUp(string key, bool offline) =>
-        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => HostSystem.Open(this._session.SignUpUrl(offline)));
+    private Task OpenSignUp(string key, bool offline) =>
+        this.RunLocalAsync(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => HostSystem.OpenAsync(this._session.SignUpUrl(offline)));
 
-    private void OpenSaveFolder() => this.RunLocal("open-save-folder", this.T("Opened the save folder.", "Đã mở thư mục lưu."), () =>
-        HostSystem.Open(Directory.CreateDirectory(Path.Combine(this._session.Root, "save")).FullName));
+    private Task OpenSaveFolder() => this.RunLocalAsync("open-save-folder", this.T("Opened the save folder.", "Đã mở thư mục lưu."), () =>
+        HostSystem.OpenAsync(Directory.CreateDirectory(Path.Combine(this._session.Root, "save")).FullName));
 
     private Task StartHnmoAsync() => this.RunAsync(
         "start-hnmo",

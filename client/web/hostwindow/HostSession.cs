@@ -54,6 +54,9 @@ internal sealed class HostSession : IDisposable
     /// <summary>Gets or sets how long HNMO may be away before the window says that it stopped.</summary>
     internal static TimeSpan MissingLimit { get; set; } = TimeSpan.FromSeconds(20);
 
+    /// <summary>Gets or sets how long HNMO may take to end after it accepted a stop.</summary>
+    internal static TimeSpan EndLimit { get; set; } = TimeSpan.FromSeconds(230);
+
     /// <summary>Gets or sets a value indicating whether HNMO installs an update, for which it stops for some minutes.</summary>
     internal bool Updating { get; set; }
 
@@ -211,7 +214,7 @@ internal sealed class HostSession : IDisposable
             }
             else if (!this.StoppedByHost && !this._busy)
             {
-                await this.FollowMissingAsync().ConfigureAwait(true);
+                this.FollowMissing();
             }
         }
         finally
@@ -226,11 +229,14 @@ internal sealed class HostSession : IDisposable
         {
             // Started again: by an update, in a terminal or by the launcher itself.
             this._missingSince = null;
-            this.StoppedByHost = false;
             this._since = DateTimeOffset.UtcNow;
-            this.SetStatus(TrayStatus.Starting);
+            this.SetStatus(TrayStatus.Starting, stopped: false);
             this.Updating = false;
             this.CameBack?.Invoke();
+            if (this.Leaving)
+            {
+                return;
+            }
         }
 
         await this.RefreshAsync().ConfigureAwait(true);
@@ -263,7 +269,7 @@ internal sealed class HostSession : IDisposable
         }
     }
 
-    private async Task FollowMissingAsync()
+    private void FollowMissing()
     {
         if (HostSystem.Running(this.Root) is { } running)
         {
@@ -276,6 +282,7 @@ internal sealed class HostSession : IDisposable
             return;
         }
 
+        this.Updating |= HostSystem.Installing(this.Root);
         this._missingSince ??= DateTimeOffset.UtcNow;
         if (DateTimeOffset.UtcNow - this._missingSince < (this.Updating ? TimeSpan.FromMinutes(15) : MissingLimit))
         {
@@ -283,10 +290,9 @@ internal sealed class HostSession : IDisposable
         }
 
         this.Updating = false;
-        this.StoppedByHost = true;
         var last = TrayState.ReadLastShutdown(this.Root, this._since);
         var notice = TrayState.FormatLastShutdownNotice(last, this.Settings.Language);
-        this.SetStatus(last is { Ok: true } ? TrayStatus.Stopped : TrayStatus.Error);
+        this.SetStatus(last is { Ok: true } ? TrayStatus.Stopped : TrayStatus.Error, stopped: true);
         TrayLog.Write(this.Root, "HNMO doesn't run any more. " + (notice ?? (last is null ? "It left no word about a stop." : "It stopped cleanly.")));
         if (this._window is not { } window)
         {
@@ -310,7 +316,8 @@ internal sealed class HostSession : IDisposable
         }
         else
         {
-            await window.AskForLogAsync(TrayState.L("HNMO stopped by itself. Open the log to see why?", "HNMO tự dừng. Mở nhật ký để xem lý do?", this.Settings.Language), "launcher.log").ConfigureAwait(true);
+            // Not waited for: HNMO may come back while the question is open.
+            _ = window.AskForLogAsync(TrayState.L("HNMO stopped by itself. Open the log to see why?", "HNMO tự dừng. Mở nhật ký để xem lý do?", this.Settings.Language), "launcher.log");
         }
     }
 
@@ -321,7 +328,7 @@ internal sealed class HostSession : IDisposable
         this._missingSince = null;
         this._since = DateTimeOffset.UtcNow;
         this._alerted.Clear();
-        if (!await this.Client.IsHealthyAsync().ConfigureAwait(true))
+        if (HostSystem.Running(this.Root) is null && !await this.Client.IsHealthyAsync().ConfigureAwait(true))
         {
             var script = HostSystem.RunStartScript(this.Root);
             if (script is null)
@@ -333,8 +340,7 @@ internal sealed class HostSession : IDisposable
         }
 
         this._window?.ForgetStart();
-        this.StoppedByHost = false;
-        this.SetStatus(TrayStatus.Starting);
+        this.SetStatus(TrayStatus.Starting, stopped: false);
         return true;
     }
 
@@ -349,8 +355,7 @@ internal sealed class HostSession : IDisposable
                 return;
             }
 
-            this.StoppedByHost = true;
-            this.SetStatus(TrayStatus.Error);
+            this.SetStatus(TrayStatus.Error, stopped: true);
             TrayLog.Write(this.Root, $"HNMO did not start (code {script.ExitCode}).");
             var (text, log) = TrayState.StoppedMessage(script.ExitCode, new CultureInfo(this.Settings.Language));
             window.ShowAgain();
@@ -363,7 +368,6 @@ internal sealed class HostSession : IDisposable
         TrayLog.Write(this.Root, what + " asked from the host window.");
         var language = this.Settings.Language;
         var asked = DateTimeOffset.UtcNow;
-        var ran = HostSystem.Running(this.Root) is not null;
         this.LastError = null;
         this.SetStatus(TrayStatus.Stopping);
         var answer = await this.Client.PostAsync("/api/control/shutdown", new { }).ConfigureAwait(true);
@@ -381,12 +385,8 @@ internal sealed class HostSession : IDisposable
         }
         else
         {
-            for (var i = 0; i < 120 && HostSystem.Running(this.Root) is not null; i++)
-            {
-                await Task.Delay(500).ConfigureAwait(true);
-            }
-
-            stopped = TrayState.ShutdownStoppedHnmo(outcome, ran ? HostSystem.Running(this.Root) is null : null) && answer.Ok;
+            // It answers before it ends. Only once it is really gone may it be called stopped or be started again.
+            stopped = answer.Ok && TrayState.ShutdownStoppedHnmo(outcome, await this.IsGoneAsync().ConfigureAwait(true));
         }
 
         var notice = TrayState.FormatLastShutdownNotice(outcome, language);
@@ -398,10 +398,9 @@ internal sealed class HostSession : IDisposable
             return false;
         }
 
-        this.StoppedByHost = true;
         this._missingSince = null;
         TrayLog.Write(this.Root, notice is null ? "HNMO stopped." : what + " finished with a problem: " + notice);
-        this.SetStatus(notice is null ? TrayStatus.Stopped : TrayStatus.Error);
+        this.SetStatus(notice is null ? TrayStatus.Stopped : TrayStatus.Error, stopped: true);
         if (notice is not null)
         {
             this._window?.ShowError(notice);
@@ -410,11 +409,27 @@ internal sealed class HostSession : IDisposable
         return true;
     }
 
-    private void SetStatus(TrayStatus status)
+    // The launcher may take up to 200 seconds to end after its answer.
+    private async Task<bool> IsGoneAsync()
     {
-        if (this.Status != status)
+        for (var end = DateTime.UtcNow + EndLimit; DateTime.UtcNow < end; await Task.Delay(300).ConfigureAwait(true))
+        {
+            if (HostSystem.Running(this.Root) is null && !await this.Client.IsHealthyAsync().ConfigureAwait(true))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void SetStatus(TrayStatus status, bool? stopped = null)
+    {
+        var known = stopped ?? this.StoppedByHost;
+        if (this.Status != status || this.StoppedByHost != known)
         {
             this.Status = status;
+            this.StoppedByHost = known;
             this._window?.ApplyStatus(status);
         }
     }

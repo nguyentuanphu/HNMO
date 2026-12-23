@@ -16,6 +16,7 @@ using HNMO.Tray;
 using NUnit.Framework;
 
 /// <summary>The host window for Linux in front of a stand-in HNMO.</summary>
+[System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
 [TestFixture]
 [NonParallelizable]
 public sealed class HostWindowTests
@@ -119,25 +120,60 @@ public sealed class HostWindowTests
         Assert.That(hnmo.Posts, Is.Empty);
     });
 
+    /// <summary>HNMO answers a stop before it ends: a restart must wait for the end, or nothing would run afterwards.</summary>
     [Test]
-    public Task ARefusedStopKeepsHnmoRunning() => this.RunAsync("en", async (hnmo, session, window) =>
+    public Task ARestartWaitsUntilHnmoIsGone() => this.RunAsync("en", async (hnmo, session, window) =>
     {
+        var program = hnmo.RunProgram();
         await session.PollAsync();
-        hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"A backup is running."}""");
+        hnmo.Answers["/api/control/shutdown"] = (200, """{"ok":true}""");
+        var restart = session.RestartAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
+        await Task.Delay(1000);
+        Assert.That(hnmo.Starts, Is.Zero, "started while the old one still ran");
+        Assert.That(restart.IsCompleted, Is.False);
+        hnmo.GoAway();
+        await Task.Delay(700);
+        Assert.That(hnmo.Starts, Is.Zero, "started while the old program still ran");
+        program.Kill();
+        await program.WaitForExitAsync();
+        Assert.That(await restart, Is.True, session.LastError);
+        await UntilAsync(() => hnmo.Starts == 1, "the start script runs");
+        Assert.That(session.Status, Is.EqualTo(TrayStatus.Starting));
+    });
+
+    /// <summary>After "not everybody could be saved" the launcher ends all the same: then Start must open.</summary>
+    [Test]
+    public Task AStopWithAProblemOpensStartOnceHnmoIsGone() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var program = hnmo.RunProgram();
+        window.AnswerForTest = _ => false;
+        await session.PollAsync();
+        hnmo.Answers["/api/control/shutdown"] = (409, """{"ok":false,"error":"Not all players were saved."}""");
         Assert.That(await session.StopAsync(), Is.False);
-        Assert.That(session.StoppedByHost, Is.False);
         Assert.That(session.LastError, Is.Not.Empty);
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.False, "it still runs");
+        HostSession.MissingLimit = TimeSpan.Zero;
+        hnmo.GoAway();
         await session.PollAsync();
-        Assert.That(session.Status, Is.EqualTo(TrayStatus.Ready));
+        Assert.That(session.StoppedByHost, Is.False, "the program still runs");
+        program.Kill();
+        await program.WaitForExitAsync();
+        await session.PollAsync();
+        Assert.That(session.StoppedByHost, Is.True);
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
+        Assert.That(window.Buttons["stop-hnmo"][0].IsEnabled, Is.False);
     });
 
     [Test]
     public Task AfterAStopOnlyStartIsOpen() => this.RunAsync("en", async (hnmo, session, window) =>
     {
         await session.PollAsync();
-        hnmo.Answers["/api/control/shutdown"] = (200, """{"ok":true,"playersSaved":true}""");
-        Assert.That(await session.StopAsync(), Is.True, session.LastError);
+        hnmo.Answers["/api/control/shutdown"] = (200, """{"ok":true}""");
+        var stop = session.StopAsync();
+        await UntilAsync(() => hnmo.Posts.Any(p => p.Path == "/api/control/shutdown"), "the stop is asked");
         hnmo.GoAway();
+        Assert.That(await stop, Is.True, session.LastError);
         Assert.That(session.StoppedByHost, Is.True);
         Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
         foreach (var key in new[] { "stop-hnmo", "restart-hnmo", "admin-panel", "backup-now", "message-all", "realm-stop:s6", "maintenance" })
@@ -151,6 +187,100 @@ public sealed class HostWindowTests
         Assert.That(session.StoppedByHost, Is.False);
         Assert.That(window.Buttons["stop-hnmo"][0].IsEnabled, Is.True);
     });
+
+    [Test]
+    public Task AStartWhichHnmoRefusesIsExplained() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var asked = string.Empty;
+        window.AnswerForTest = q =>
+        {
+            asked = q;
+            return false;
+        };
+        hnmo.RunProgram("exit 77").Kill();
+        hnmo.GoAway();
+        await UntilAsync(() => HostSystem.Running(hnmo.Root) is null, "the program ends");
+        Assert.That(await session.StartAsync(), Is.True);
+        await UntilAsync(() => asked.Contains("hnmo-settings.json", StringComparison.Ordinal), "the reason");
+        Assert.That(window.Buttons["start-hnmo"][0].IsEnabled, Is.True);
+    });
+
+    [Test]
+    public Task AnUpdateIsNotAStop() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var program = hnmo.RunProgram();
+        await session.PollAsync();
+        Directory.CreateDirectory(Path.Combine(hnmo.Root, "save", "updates", "runner"));
+        var runner = Path.Combine(hnmo.Root, "save", "updates", "runner", "HNMO");
+        File.Copy(Path.Combine(hnmo.Root, "web", "HNMO"), runner);
+        using var installer = System.Diagnostics.Process.Start(runner, "60");
+        HostSession.MissingLimit = TimeSpan.Zero;
+        program.Kill();
+        await program.WaitForExitAsync();
+        hnmo.GoAway();
+        await session.PollAsync();
+        Assert.That(session.StoppedByHost, Is.False);
+        Assert.That(session.Leaving, Is.False);
+        var came = 0;
+        session.CameBack = () => came++;
+        hnmo.Listen();
+        await session.PollAsync();
+        Assert.That(came, Is.EqualTo(1));
+        installer.Kill();
+        await installer.WaitForExitAsync();
+    });
+
+    [Test]
+    public Task AQuestionBringsAHiddenWindowBack() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        await session.PollAsync();
+        window.Close();
+        Assert.That(window.IsVisible, Is.False, "closing only hides");
+        var question = window.ConfirmAsync("Really?", "HNMO");
+        await UntilAsync(() => window.OwnedWindows.Count == 1, "the question opens");
+        Assert.That(window.IsVisible, Is.True);
+        window.OwnedWindows[0].Close();
+        Assert.That(await question, Is.False);
+    });
+
+    [Test]
+    public async Task ABrowserWhichDoesntOpenIsToldWithoutTheKey()
+    {
+        var script = Path.GetTempFileName();
+        File.WriteAllText(script, "#!/bin/sh\necho \"no way to open $1\" >&2\nexit 3\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Environment.SetEnvironmentVariable("HNMO_XDG_OPEN", script);
+        try
+        {
+            await this.RunAsync("en", async (hnmo, session, window) =>
+            {
+                File.WriteAllText(Path.Combine(hnmo.Root, "save", "host-setup.token"), "secret-key");
+                hnmo.Summary["hostAccountReady"] = false;
+                await session.PollAsync();
+                Click(window.Buttons["create-account"][0]);
+                await UntilAsync(() => window.ResultText.StartsWith("Could not open it", StringComparison.Ordinal), "the reason");
+                Assert.That(window.ResultText, Does.Contain("create-host-account").And.Not.Contain("secret-key"));
+                Assert.That(File.ReadAllText(TrayLog.PathFor(hnmo.Root)), Does.Not.Contain("secret-key"));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_XDG_OPEN", null);
+            File.Delete(script);
+        }
+    }
+
+    [Test]
+    public void OneWindowForAFolder()
+    {
+        using var hnmo = new FakeHnmo();
+        using var first = SingleWindow.Take(hnmo.Root, TimeSpan.Zero);
+        Assert.That(first, Is.Not.Null);
+        Assert.That(first!.WasAskedFor(), Is.False);
+        Assert.That(SingleWindow.Take(hnmo.Root, TimeSpan.Zero), Is.Null);
+        Assert.That(first.WasAskedFor(), Is.True);
+        Assert.That(first.WasAskedFor(), Is.False);
+    }
 
     [Test]
     public Task HnmoWhichGoesAwayIsShownAsStopped() => this.RunAsync("en", async (hnmo, session, window) =>

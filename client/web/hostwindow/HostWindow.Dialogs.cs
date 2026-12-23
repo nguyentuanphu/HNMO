@@ -36,7 +36,7 @@ internal sealed partial class HostWindow
         accept.IsDefault = !warning;
         accept.Click += (_, _) => dialog.Close(true);
         dialog.Content = Rows(Ui.Text(message, 13), Ui.Flow(accept, this.Closer(dialog, no ?? this.T("No", "Không"))));
-        return await dialog.ShowDialog<bool>(this).ConfigureAwait(true);
+        return await this.AskAsync<bool>(dialog).ConfigureAwait(true);
     }
 
     internal async Task AskForLogAsync(string question, string log)
@@ -44,7 +44,7 @@ internal sealed partial class HostWindow
         if (await this.ConfirmAsync(question, "HNMO", warning: true).ConfigureAwait(true))
         {
             var file = Path.Combine(this._session.Root, "save", "logs", log);
-            this.RunLocal("open-log", this.T("Opened the log.", "Đã mở nhật ký."), () => HostSystem.Open(file));
+            await this.RunLocalAsync("open-log", this.T("Opened the log.", "Đã mở nhật ký."), () => HostSystem.OpenAsync(file)).ConfigureAwait(true);
         }
     }
 
@@ -117,6 +117,13 @@ internal sealed partial class HostWindow
         return dialog;
     }
 
+    // The host may have closed (hidden) the window while the action prepared its question: a question brings it back.
+    private Task<TAnswer> AskAsync<TAnswer>(Window dialog)
+    {
+        this.ShowAgain();
+        return dialog.ShowDialog<TAnswer>(this);
+    }
+
     private Button Closer(Window dialog, string text)
     {
         var button = Ui.Button(text);
@@ -158,7 +165,7 @@ internal sealed partial class HostWindow
         send.Click += (_, _) => dialog.Close(box.Text);
         dialog.Content = Rows(Ui.Text(title, 13), box, Ui.Flow(send, this.Closer(dialog, this.T("Cancel", "Hủy"))));
         dialog.Opened += (_, _) => box.Focus();
-        var text = await dialog.ShowDialog<string?>(this).ConfigureAwait(true);
+        var text = await this.AskAsync<string?>(dialog).ConfigureAwait(true);
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
 
@@ -178,7 +185,7 @@ internal sealed partial class HostWindow
             Ui.Text(this.T("Choose how long players have to finish up before HNMO restarts:", "Chọn thời gian đếm ngược trước khi HNMO khởi động lại:"), 13),
             choice,
             Ui.Flow(next, this.Closer(dialog, this.T("Cancel", "Hủy"))));
-        if (!await dialog.ShowDialog<bool>(this).ConfigureAwait(true))
+        if (!await this.AskAsync<bool>(dialog).ConfigureAwait(true))
         {
             return false;
         }
@@ -215,9 +222,9 @@ internal sealed partial class HostWindow
             backup.IsEnabled = true;
         };
         var folder = Ui.Button(this.T("Open backups folder", "Mở thư mục sao lưu"));
-        folder.Click += (_, _) => this.RunLocal("open-backups-folder", this.T("Opened the backups folder.", "Đã mở thư mục sao lưu."), () => HostSystem.Open(Directory.CreateDirectory(Path.Combine(this._session.Root, "save", "backups")).FullName));
+        folder.Click += async (_, _) => await this.RunLocalAsync("open-backups-folder", this.T("Opened the backups folder.", "Đã mở thư mục sao lưu."), () => HostSystem.OpenAsync(Directory.CreateDirectory(Path.Combine(this._session.Root, "save", "backups")).FullName));
         dialog.Content = Filled(null, new ScrollViewer { Content = list, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }, Ui.Flow(backup, folder, this.Closer(dialog, this.T("Close", "Đóng"))));
-        await dialog.ShowDialog(this).ConfigureAwait(true);
+        await this.AskAsync<object?>(dialog).ConfigureAwait(true);
 
         // The rows of the dialog are gone: only those of the section stay.
         this._shown.Remove("backups");
@@ -321,7 +328,7 @@ internal sealed partial class HostWindow
         restore.Click += (_, _) => dialog.Close(true);
         rows.Add(Ui.Flow(restore, this.Closer(dialog, this.T("Cancel", "Hủy"))));
         dialog.Content = Rows([.. rows]);
-        return !await dialog.ShowDialog<bool>(this).ConfigureAwait(true) ? null
+        return !await this.AskAsync<bool>(dialog).ConfigureAwait(true) ? null
             : !other ? string.Empty
             : take.IsChecked == true ? "takeBackup" : "keepThisFolder";
     }
@@ -369,6 +376,6 @@ internal sealed partial class HostWindow
         dialog.Content = Filled(Ui.Flow(file, filter, refresh), log, Ui.Flow(download, this.Closer(dialog, this.T("Close", "Đóng"))));
         this.AddRecent(this.T("Opened the server logs.", "Đã mở nhật ký máy chủ."));
         await LoadAsync().ConfigureAwait(true);
-        await dialog.ShowDialog(this).ConfigureAwait(true);
+        await this.AskAsync<object?>(dialog).ConfigureAwait(true);
     });
 }

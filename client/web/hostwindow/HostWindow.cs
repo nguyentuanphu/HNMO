@@ -115,7 +115,7 @@ internal sealed partial class HostWindow : Window
         header.Children.Add(this._statusLine);
         header.Children.Add(Ui.Flow(
             this.Action("admin-panel", "Admin panel", "Trang quản trị", this.OpenAdminPanel, ButtonKind.Primary),
-            this.Action("web-game", "Web game", "Mở game web", () => this.RunLocal("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.Open(this._session.GameUrl))),
+            this.Action("web-game", "Web game", "Mở game web", () => this.RunLocalAsync("web-game", this.T("Opened the web game.", "Đã mở game web."), () => HostSystem.OpenAsync(this._session.GameUrl))),
             this.Action("start-hnmo", "▷ Start HNMO", "▷ Bật HNMO", this.StartHnmoAsync),
             this.Action("restart-hnmo", "↻ Restart HNMO", "↻ Khởi động lại HNMO", this.RestartHnmoAsync),
             this.Action("stop-hnmo", "■ Stop HNMO", "■ Tắt HNMO", this.StopHnmoAsync, ButtonKind.Danger),
@@ -246,11 +246,11 @@ internal sealed partial class HostWindow : Window
             Ui.Card,
             this.Heading("Events and activity", "Sự kiện và hoạt động"),
             this._eventsText,
-            Ui.Flow(this.Action("event-timetable", "Change the event timetable (admin panel)", "Đổi lịch sự kiện (trang quản trị)", () => this.RunLocal("event-timetable", this.T("Opened the event timetable.", "Đã mở lịch sự kiện."), () => HostSystem.Open(this._session.AdminUrl("timetable")))))));
+            Ui.Flow(this.Action("event-timetable", "Change the event timetable (admin panel)", "Đổi lịch sự kiện (trang quản trị)", () => this.RunLocalAsync("event-timetable", this.T("Opened the event timetable.", "Đã mở lịch sự kiện."), () => HostSystem.OpenAsync(this._session.AdminUrl("timetable")))))));
 
         // ---------- Settings ----------
         var settings = this._session.Settings;
-        this._hubLink = this.Action("hub-link", "Link HNMO Hub with Google", "Liên kết HNMO Hub bằng Google", () => this.RunLocal("hub-link", this.T("Opened HNMO Hub link page.", "Đã mở trang liên kết HNMO Hub."), () => HostSystem.Open(this._session.AdminUrl("host-profile#host-hub-link"))), ButtonKind.Primary);
+        this._hubLink = this.Action("hub-link", "Link HNMO Hub with Google", "Liên kết HNMO Hub bằng Google", () => this.RunLocalAsync("hub-link", this.T("Opened HNMO Hub link page.", "Đã mở trang liên kết HNMO Hub."), () => HostSystem.OpenAsync(this._session.AdminUrl("host-profile#host-hub-link"))), ButtonKind.Primary);
         this._hubUnlink = this.Action("hub-unlink", "Unlink HNMO Hub", "Hủy liên kết HNMO Hub", this.UnlinkHubAsync);
         this._english.Click += (_, _) => this.SetLanguage("en");
         this._vietnamese.Click += (_, _) => this.SetLanguage("vi");
@@ -494,10 +494,16 @@ internal sealed partial class HostWindow : Window
             this.Hide();
         }
         else if (this._session.Status != TrayStatus.Stopping
-            && await this.ConfirmAsync(TrayState.HnmoActionConfirmText("stop", this.TotalOnline, this.Language), "HNMO", warning: true).ConfigureAwait(true)
-            && await this._session.StopAsync().ConfigureAwait(true))
+            && await this.ConfirmAsync(TrayState.HnmoActionConfirmText("stop", this.TotalOnline, this.Language), "HNMO", warning: true).ConfigureAwait(true))
         {
-            this._session.Leave();
+            if (await this._session.StopAsync().ConfigureAwait(true))
+            {
+                this._session.Leave();
+            }
+            else
+            {
+                this.ShowError(this._session.LastError ?? TrayState.ShutdownNotStoppedText(this.Language));
+            }
         }
     }
 }

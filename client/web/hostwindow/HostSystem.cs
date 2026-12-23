@@ -31,48 +31,35 @@ internal static class HostSystem
         return stop.ExitCode == 0;
     }
 
-    /// <summary>The process of this folder's HNMO.</summary>
+    /// <summary>This folder's HNMO, however it was started: by the start script, in a terminal, at login or as a service.</summary>
     /// <param name="root">The HNMO folder.</param>
     /// <returns>Its id and start, or <c>null</c> when it doesn't run.</returns>
-    public static (int Id, DateTimeOffset Started)? Running(string root)
-    {
-        try
-        {
-            if (!int.TryParse(File.ReadAllText(Path.Combine(root, "save", "hnmo.pid")).Trim(), out var id))
-            {
-                return null;
-            }
+    public static (int Id, DateTimeOffset Started)? Running(string root) => ProgramIn(root, "web");
 
-            using var process = Process.GetProcessById(id);
-            if (process.HasExited)
-            {
-                return null;
-            }
-
-            // The number may belong to another program by now.
-            var command = $"/proc/{id}/cmdline";
-            if (File.Exists(command) && File.ReadAllText(command) is { Length: > 0 } line
-                && !line.Contains("start-hnmo.sh", StringComparison.Ordinal) && !line.Contains("HNMO", StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            return (id, new DateTimeOffset(process.StartTime));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
-        {
-            return null;
-        }
-    }
+    /// <summary>Whether an update of this folder is being installed, for which HNMO stops for some minutes.</summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <returns>Whether the installer runs.</returns>
+    public static bool Installing(string root) => ProgramIn(root, Path.Combine("save", "updates")) is not null;
 
     /// <summary>Opens a web page or a folder with the desktop's own program.</summary>
     /// <param name="target">The address or folder.</param>
-    public static void Open(string target)
+    /// <returns>A task which fails when nothing could open it.</returns>
+    public static async Task OpenAsync(string target)
     {
         var opener = Environment.GetEnvironmentVariable("HNMO_XDG_OPEN") is { Length: > 0 } own ? own : OperatingSystem.IsMacOS() ? "open" : "xdg-open";
-        var start = new ProcessStartInfo(opener) { UseShellExecute = false };
+        var start = new ProcessStartInfo(opener) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add(target);
-        using var process = Process.Start(start);
+
+        // What it writes may name the address with the host's key: it is read and thrown away. Some openers stay as long as
+        // the browser, so only an early failure counts.
+        var process = Process.Start(start) ?? throw new InvalidOperationException(opener);
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        var ended = process.WaitForExitAsync();
+        if (await Task.WhenAny(ended, Task.Delay(TimeSpan.FromSeconds(4))).ConfigureAwait(true) == ended && process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(target.Split('#')[0]);
+        }
     }
 
     /// <summary>Shows a desktop alert where the computer has them; never fails.</summary>
@@ -91,6 +78,44 @@ internal static class HostSystem
         {
             // A computer without desktop alerts.
         }
+    }
+
+    // The id file alone doesn't tell: a service and a terminal don't write it, and after a restart of the computer its
+    // number may be another program's. The file a process was started from does.
+    private static (int Id, DateTimeOffset Started)? ProgramIn(string root, string folder)
+    {
+        if (!Directory.Exists("/proc"))
+        {
+            return null;
+        }
+
+        var place = Path.Combine(new DirectoryInfo(root).ResolveLinkTarget(true)?.FullName ?? root, folder) + "/";
+        foreach (var entry in Directory.EnumerateDirectories("/proc"))
+        {
+            if (!int.TryParse(Path.GetFileName(entry), out var id))
+            {
+                continue;
+            }
+
+            try
+            {
+                var program = new FileInfo(Path.Combine(entry, "exe")).LinkTarget;
+                if (program?.StartsWith(place, StringComparison.Ordinal) != true
+                    && (program?.EndsWith("/dotnet", StringComparison.Ordinal) != true || !File.ReadAllText(Path.Combine(entry, "cmdline")).Split('\0').Any(a => a.StartsWith(place, StringComparison.Ordinal))))
+                {
+                    continue;
+                }
+
+                using var process = Process.GetProcessById(id);
+                return (id, new DateTimeOffset(process.StartTime));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
+            {
+                // Ended meanwhile, or another user's.
+            }
+        }
+
+        return null;
     }
 
     private static Process? RunScript(string root, string name)

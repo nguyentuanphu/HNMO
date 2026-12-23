@@ -179,20 +179,27 @@ show_gui_error_dialog() {
 }
 
 # With a screen, the host window starts HNMO and shows the start, the sign-up and every problem. When it can't open
-# (exit code 3: no screen it can use, or a missing system library), the dialogs below take its place.
+# or fails (no screen it can use, a missing system library, a faulty graphics driver), the dialogs below take its place.
 host_window="${HNMO_HOST_WINDOW:-launcher/HNMO.HostWindow}"
 if [ "$gui_mode" = "1" ] && [ -z "$foreground" ] && [ -x "$host_window" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
   mkdir -p save/logs
-  window_status=0
-  "$host_window" "$(pwd)" > save/logs/window.log 2>&1 || window_status=$?
-  if [ "$window_status" -ne 3 ]; then exit "$window_status"; fi
+  if "$host_window" "$(pwd)" > save/logs/window.log 2>&1; then exit 0; fi
 fi
+
+# After a restart of the computer the number in save/hnmo.pid can be another program's: HNMO's own runs in this folder.
+pid_is_this_hnmo() {
+  local place
+  place="$(readlink "/proc/$1/cwd" 2>/dev/null || true)"
+  [ -n "$place" ] || return 0 # a system which doesn't tell
+  case "$place/" in "$(pwd -P)"/*) return 0 ;; esac
+  return 1
+}
 
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
     existing_pid="$(tr -d '[:space:]' < save/hnmo.pid 2>/dev/null || true)"
-    if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
+    if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null && pid_is_this_hnmo "$existing_pid"; then
       echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
       if [ -f save/host-account-ready.json ]; then

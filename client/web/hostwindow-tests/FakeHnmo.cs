@@ -5,6 +5,7 @@
 namespace HNMO.HostWindow.Tests;
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -15,6 +16,7 @@ internal sealed class FakeHnmo : IDisposable
 {
     private readonly HttpListener _listener = new();
     private readonly int _port = FreePort();
+    private Process? _program;
 
     public FakeHnmo(string language = "en")
     {
@@ -63,6 +65,19 @@ internal sealed class FakeHnmo : IDisposable
 
     public ConcurrentQueue<(string Path, string Body)> Posts { get; } = [];
 
+    /// <summary>Puts a program in the place of HNMO's and a start script which starts it, so that the window sees it run.</summary>
+    /// <param name="startScript">What start-hnmo.sh does.</param>
+    /// <returns>The program's process.</returns>
+    public Process RunProgram(string startScript = "exit 0")
+    {
+        var program = Path.Combine(Directory.CreateDirectory(Path.Combine(this.Root, "web")).FullName, "HNMO");
+        File.Copy(new FileInfo("/bin/sleep").ResolveLinkTarget(true)?.FullName ?? "/bin/sleep", program);
+        File.WriteAllText(Path.Combine(this.Root, "start-hnmo.sh"), $"echo started >> started.txt\n{startScript}\n");
+        return this._program = Process.Start(program, "120");
+    }
+
+    public int Starts => File.Exists(Path.Combine(this.Root, "started.txt")) ? File.ReadAllLines(Path.Combine(this.Root, "started.txt")).Length : 0;
+
     public void GoAway() => this._listener.Stop();
 
     public void Listen()
@@ -76,6 +91,12 @@ internal sealed class FakeHnmo : IDisposable
     public void Dispose()
     {
         this._listener.Close();
+        if (this._program is { HasExited: false } program)
+        {
+            program.Kill();
+            program.WaitForExit();
+        }
+
         Directory.Delete(this.Root, true);
     }
 
