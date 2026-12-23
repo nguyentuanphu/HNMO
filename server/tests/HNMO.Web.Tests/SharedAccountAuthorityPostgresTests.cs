@@ -868,7 +868,7 @@ public sealed class SharedAccountAuthorityPostgresTests
             edited = await accounts.GetOwnerAsync(ownId, CancellationToken.None).ConfigureAwait(false);
 
             // While the editor is open, the shared values change.
-            await writeOps.SetSharedDetailsAsync("edithero", new SharedAccountDetails("two@example.test", "vi", new DateTime(2027, 1, 2, 3, 4, 5), "5678"), "test", CancellationToken.None).ConfigureAwait(false);
+            await writeOps.SetSharedDetailsAsync("edithero", new SharedAccountDetails("two@example.test", "vi", new DateTime(2027, 1, 2, 3, 4, 5), "5678"), new SharedAccountDetails("one@example.test", "en", null, null), "test", CancellationToken.None).ConfigureAwait(false);
             await writeOps.SetStateAsync("edithero", AccountState.TemporarilyBanned, "test", CancellationToken.None).ConfigureAwait(false);
             await env.SharedStore.AddCoinsAsync("edithero", new CoinBalances(300, 0, 0)).ConfigureAwait(false);
             await SeasonSharedAccounts.MirrorAsync(SharedAccountStore.Current, () => env.S9Provider.CreateNewPlayerContext(env.S9Config), "edithero").ConfigureAwait(false);

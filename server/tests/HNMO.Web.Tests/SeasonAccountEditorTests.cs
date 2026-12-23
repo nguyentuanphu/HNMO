@@ -43,6 +43,8 @@ public sealed class SeasonAccountEditorTests
 {
     private static readonly string[] OtherSeasons = [HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
 
+    private static readonly SharedAccountDetails Shown = new("hero@example.test", "en", null, null);
+
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
     private readonly Mock<IToastService> _toast = new();
@@ -171,6 +173,47 @@ public sealed class SeasonAccountEditorTests
         });
     }
 
+    /// <summary>Saving the e-mail keeps a chat ban which was set after the page was opened.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OnlyWhatTheHostChangedIsSavedAsync()
+    {
+        using var ui = this.CreateUi(HnmoSeasonInstance.SeasonNine, out var source);
+        var cut = RenderAccount(ui, (await source.FindSeasonAccountIdAsync("hero").ConfigureAwait(false))!.Value);
+        var until = new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        await ui.Services.GetRequiredService<AccountWriteOperations>().SetSharedDetailsAsync("hero", Shown with { ChatBanUntil = until }, Shown, "test", default).ConfigureAwait(false);
+
+        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-email").ChangeAsync("new@example.test").ConfigureAwait(false);
+        await cut.Find("#shared-details-save").ClickAsync().ConfigureAwait(false);
+        cut.WaitForAssertion(() => this._toast.Verify(t => t.ShowSuccess(It.IsAny<string>(), It.IsAny<string?>()), Times.Once()), Patience);
+
+        var shared = (await source.FindSharedAccountAsync("hero").ConfigureAwait(false))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(shared.EMail, Is.EqualTo("new@example.test"));
+            Assert.That(shared.ChatBanUntil, Is.EqualTo(until));
+        });
+    }
+
+    /// <summary>The refusal of a wrong value is in the language of the page.</summary>
+    /// <param name="culture">The language.</param>
+    /// <param name="text">A part of the message.</param>
+    /// <returns>The task.</returns>
+    [TestCase("en", "valid e-mail")]
+    [TestCase("vi", "e-mail hợp lệ")]
+    public async Task RefusalIsInTheLanguageOfThePageAsync(string culture, string text)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        using var ui = this.CreateUi(HnmoSeasonInstance.SeasonNine, out var source);
+        var cut = RenderAccount(ui, (await source.FindSeasonAccountIdAsync("hero").ConfigureAwait(false))!.Value);
+        await cut.Find("#shared-reason").ChangeAsync("Support ticket").ConfigureAwait(false);
+        await cut.Find("#shared-email").ChangeAsync("not-an-address").ConfigureAwait(false);
+        await cut.Find("#shared-details-save").ClickAsync().ConfigureAwait(false);
+        this._toast.Verify(t => t.ShowError(It.Is<string>(m => m.Contains(text)), It.IsAny<string?>()), Times.Once());
+        Assert.That((await source.FindSharedAccountAsync("hero").ConfigureAwait(false))!.EMail, Is.EqualTo("hero@example.test"));
+    }
+
     /// <summary>Wrong details and an online account are refused, and nothing changes.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -185,11 +228,11 @@ public sealed class SeasonAccountEditorTests
                      new SharedAccountDetails("a@example.test", "en", null, "12"),
                  })
         {
-            Assert.That(async () => await operations.SetSharedDetailsAsync("hero", details, "test", default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+            Assert.That(async () => await operations.SetSharedDetailsAsync("hero", details, Shown, "test", default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         }
 
         this._online["hero"] = 0;
-        Assert.That(async () => await operations.SetSharedDetailsAsync("hero", new SharedAccountDetails("a@example.test", "en", null, null), "test", default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
+        Assert.That(async () => await operations.SetSharedDetailsAsync("hero", new SharedAccountDetails("a@example.test", "en", null, null), Shown, "test", default).ConfigureAwait(false), Throws.TypeOf<AdminOperationException>());
         Assert.That((await source.FindSharedAccountAsync("hero").ConfigureAwait(false))!.EMail, Is.EqualTo("hero@example.test"));
     }
 

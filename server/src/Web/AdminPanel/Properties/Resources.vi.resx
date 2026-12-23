@@ -6109,4 +6109,13 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PageHelpTextSeasonAccount" xml:space="preserve">
     <value>Trang này mở nhân vật, kho đồ, vật phẩm và chỉ số mà tài khoản có ở mùa của trang quản trị này. Tên đăng nhập, mật khẩu, e-mail, trạng thái và coin dùng chung cho mọi mùa và được đổi trong khung riêng.</value>
   </data>
+  <data name="SharedAccountInvalidEMail" xml:space="preserve">
+    <value>Hãy nhập địa chỉ e-mail hợp lệ hoặc để trống.</value>
+  </data>
+  <data name="SharedAccountInvalidLanguage" xml:space="preserve">
+    <value>Hãy nhập mã ngôn ngữ gồm 2 hoặc 3 chữ cái, ví dụ en hoặc vi.</value>
+  </data>
+  <data name="SharedAccountInvalidSecurityCode" xml:space="preserve">
+    <value>Mã bảo mật cần từ 3 đến 10 ký tự.</value>
+  </data>
 </root>

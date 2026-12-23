@@ -170,11 +170,28 @@
         });
 
     private Task SaveDetailsAsync()
-        => this.SaveAsync(async () =>
+    {
+        var details = new SharedAccountDetails(this._email, this._accountLanguage, this._chatBanUntil, this._securityCode);
+        var shown = new SharedAccountDetails(this.Value.EMail, this.Value.LanguageIsoCode ?? string.Empty, this.Value.ChatBanUntil, null);
+        var problem = details.Check(shown) switch
         {
-            await this.Operations.SetSharedDetailsAsync(this.Value.LoginName, new SharedAccountDetails(this._email, this._accountLanguage, this._chatBanUntil, this._securityCode), this._reason, default).ConfigureAwait(true);
+            SharedAccountDetailsProblem.EMail => Resources.SharedAccountInvalidEMail,
+            SharedAccountDetailsProblem.Language => Resources.SharedAccountInvalidLanguage,
+            SharedAccountDetailsProblem.SecurityCode => Resources.SharedAccountInvalidSecurityCode,
+            _ => null,
+        };
+        if (problem is not null)
+        {
+            this.ToastService.ShowError(problem);
+            return Task.CompletedTask;
+        }
+
+        return this.SaveAsync(async () =>
+        {
+            await this.Operations.SetSharedDetailsAsync(this.Value.LoginName, details, shown, this._reason, default).ConfigureAwait(true);
             this._securityCode = string.Empty;
         });
+    }
 
     private async Task SaveAsync(Func<Task> save)
     {

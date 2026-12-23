@@ -6069,4 +6069,13 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="PageHelpTextSeasonAccount" xml:space="preserve">
     <value>This opens the characters, vault, items and stats which the account has in the season of this panel. The login name, password, e-mail, state and coins belong to all seasons and are changed in their own box.</value>
   </data>
+  <data name="SharedAccountInvalidEMail" xml:space="preserve">
+    <value>Enter a valid e-mail address, or leave it empty.</value>
+  </data>
+  <data name="SharedAccountInvalidLanguage" xml:space="preserve">
+    <value>Enter a language code of 2 or 3 letters, e.g. en or vi.</value>
+  </data>
+  <data name="SharedAccountInvalidSecurityCode" xml:space="preserve">
+    <value>The security code needs 3 to 10 characters.</value>
+  </data>
 </root>
