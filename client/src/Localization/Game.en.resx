@@ -9843,4 +9843,10 @@
   <data name="Account is blocked for some time" xml:space="preserve">
     <value>This account is blocked for some time. Please try again later.</value>
   </data>
+  <data name="Cannot connect to the server at" xml:space="preserve">
+    <value>Cannot connect to %s:%d. The server may be offline.</value>
+  </data>
+  <data name="Credits" xml:space="preserve">
+    <value>Credits</value>
+  </data>
 </root>

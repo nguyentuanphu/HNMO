@@ -768,4 +768,64 @@ TEST_SUITE("Reconnect manager [reconnect]")
         CHECK(UI::LoginScene::IsShowingMessage(RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY));
         CHECK(MessageReads(I18N::Game::AccountIsBlockedForSomeTime));
     }
+
+    TEST_CASE("the login screen's texts are there in Vietnamese")
+    {
+        LostClient client;
+        client.manager.RequestReturnToLogin(LostIn::Characters);
+        client.Frame();
+        const std::string previousLocale = I18N::GetCurrentLocale();
+        const auto textIn = [](const char* locale, int code)
+        {
+            I18N::SetLocale(locale);
+            CSceneUICoordinator::Instance().PopUpMsgWin(code);
+            return std::wstring(g_MsgWin.MessageLine(0)) + g_MsgWin.MessageLine(1);
+        };
+
+        std::vector<int> codes{
+            MESSAGE_WAIT,    MESSAGE_SERVER_BUSY, MESSAGE_SERVER_LOST,    MESSAGE_SERVER_LOST_RECONNECT,
+            MESSAGE_VERSION, MESSAGE_INPUT_ID,    MESSAGE_INPUT_PASSWORD, MESSAGE_BLOCKED_CHARACTER};
+        for (int code = RECEIVE_LOG_IN_FAIL_PASSWORD; code <= RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY; ++code)
+        {
+            if (code != RECEIVE_LOG_IN_FAIL_DATE) // nothing shows it
+            {
+                codes.push_back(code);
+            }
+        }
+        for (const int code : codes)
+        {
+            CAPTURE(code);
+            CHECK(textIn("en", code) != textIn("vi", code));
+        }
+
+        const wchar_t* const* const texts[] = {
+            &I18N::Game::Cancel,
+            &I18N::Game::PleaseDownloadTheNewVersion,
+            &I18N::Game::Account,
+            &I18N::Game::Password,
+            &I18N::Game::LoginRememberUsername,
+            &I18N::Game::LoginRememberPassword,
+            &I18N::Game::LoginTrustWarning,
+            &I18N::Game::VerifyingYourAccount,
+            &I18N::Game::YouAreConnectedToTheServer,
+            &I18N::Game::SinceHelheimServer,
+            &I18N::Game::TendsToBeCrowded,
+            &I18N::Game::WeRecommendThatYouUseOtherServers,
+            &I18N::Game::SystemMenu,
+            &I18N::Game::ExitGame,
+            &I18N::Game::SelectServer,
+            &I18N::Game::Option385,
+            &I18N::Game::Close388,
+            &I18N::Game::Credits,
+        };
+        for (const wchar_t* const* text : texts)
+        {
+            I18N::SetLocale("en");
+            const std::wstring english = *text;
+            INFO(std::string(english.begin(), english.end()));
+            I18N::SetLocale("vi");
+            CHECK(english != *text);
+        }
+        I18N::SetLocale(previousLocale.c_str());
+    }
 }

@@ -980,7 +980,8 @@ bool CServerSelWin::ConnectToServer(CServerInfo* pServerInfo)
     auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     if (!cache.CanDialConnectEndpoint(cache.ActiveRealm()) || !cache.BeginServerConnectRequest(pServerInfo->m_iConnectIndex))
     {
-        g_pSystemLogBox->AddText(L"Selected server is not validated for the active realm.",
+        g_pSystemLogBox->AddText(IsVietnameseLocale() ? L"Máy chủ đã chọn chưa được xác thực cho cụm máy chủ này."
+                                                      : L"Selected server is not validated for the active realm.",
                                  mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return false;
     }
