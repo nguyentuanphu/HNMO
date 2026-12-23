@@ -41,6 +41,7 @@ public class GuildMasterAnswerAction
     /// which asks for all this, the state is <see cref="PlayerState.NpcDialogOpened"/>.
     /// </remarks>
     internal static bool CanCreateGuild(Player player)
-        => player.PlayerState.CurrentState == PlayerState.EnteredWorld
-            || (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened && player.OpenedNpc?.Definition.NpcWindow == NpcWindow.GuildMaster);
+        => player.IsAlive
+            && (player.PlayerState.CurrentState == PlayerState.EnteredWorld
+                || (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened && player.OpenedNpc?.Definition.NpcWindow == NpcWindow.GuildMaster));
 }

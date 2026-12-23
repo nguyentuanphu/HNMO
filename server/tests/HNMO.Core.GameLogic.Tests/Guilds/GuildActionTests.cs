@@ -245,6 +245,17 @@ internal class GuildActionTests : ActionTestBase
         Assert.That((views.TakeLog(), master.PlayerState.CurrentState, master.LastGuildRequester), Is.EqualTo((Array.Empty<string>(), PlayerState.EnteredWorld, (Player?)null)));
     }
 
+    /// <summary>The dead can't ask.</summary>
+    [Test]
+    public async Task DeadAsync()
+    {
+        var (master, views) = await this.EnterMasterAsync().ConfigureAwait(false);
+        await using var _ = master.ConfigureAwait(false);
+        await this.KillAsync().ConfigureAwait(false);
+        await this.RequestAsync(master).ConfigureAwait(false);
+        Assert.That((this.Views.TakeLog().Where(x => x.StartsWith("join")), views.TakeLog().Where(x => x.StartsWith("may"))), Is.EqualTo((new[] { "join GuildMasterOrRequesterIsBusy" }, Array.Empty<string>())));
+    }
+
     /// <summary>What has changed until the answer counts.</summary>
     [TestCase("other guild", "join AlreadyHaveGuild")]
     [TestCase("no master", "join NotTheGuildMaster")]

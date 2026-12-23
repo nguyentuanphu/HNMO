@@ -52,7 +52,8 @@ public class GuildRequestAction
             }
         }
 
-        if (player.PlayerState.CurrentState != PlayerState.EnteredWorld
+        if (!player.IsAlive
+            || player.PlayerState.CurrentState != PlayerState.EnteredWorld
             || !await master.PlayerState.TryAdvanceToAsync(PlayerState.GuildRequest).ConfigureAwait(false))
         {
             Show(player, GuildRequestAnswerResult.GuildMasterOrRequesterIsBusy);

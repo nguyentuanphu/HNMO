@@ -294,6 +294,9 @@ internal class GuildWarTests
         Assert.That(this["a"].SelectedCharacter!.PlayerKillCount, Is.Zero);
         await this.HitDeadAsync("a", "d").ConfigureAwait(false);
         Assert.That(this["a"].SelectedCharacter!.PlayerKillCount, Is.EqualTo(1));
+
+        // Both come back, so that no time is running at the end.
+        this._world.Clock.Advance(5000);
     }
 
     /// <summary>There is no duel meanwhile, for both.</summary>
