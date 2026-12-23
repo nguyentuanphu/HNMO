@@ -184,6 +184,9 @@ internal sealed class HnmoUpdater
         this.ReadLastResult();
     }
 
+    /// <summary>Gets or sets what runs instead of the installer (tests: nothing is installed, HNMO is only asked to stop).</summary>
+    internal static Action? StartInstallerForTests { get; set; }
+
     private int CurrentAdminPort => this._resolveAdminPort?.Invoke() is int p and > 0 ? p : this._adminPort;
 
     /// <summary>
@@ -1264,7 +1267,11 @@ internal sealed class HnmoUpdater
             }
 
             HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
-            CopyFolder(AppContext.BaseDirectory, runner);
+            if (StartInstallerForTests is null)
+            {
+                CopyFolder(AppContext.BaseDirectory, runner);
+            }
+
             lock (this._gate)
             {
                 this._state = "installing";
@@ -1272,7 +1279,15 @@ internal sealed class HnmoUpdater
                 this._message = "Installing: HNMO restarts in a moment";
             }
 
-            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+            if (StartInstallerForTests is { } startInstaller)
+            {
+                startInstaller();
+            }
+            else
+            {
+                StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+            }
+
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }

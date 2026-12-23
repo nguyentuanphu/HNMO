@@ -1297,6 +1297,7 @@ internal static class ControlEndpoints
             var (ok, message) = updater.Start(() =>
             {
                 logger.LogInformation("Stopping HNMO for the update.");
+                launcher?.MarkStopForUpdate();
                 app.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
                 return Task.CompletedTask;
             });
