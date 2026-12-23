@@ -7261,7 +7261,19 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         && string.Equals(secondary.Season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
                         && await this.DoesDatabaseHaveLegacyWorldAsync(sharedDbName, linked.Token).ConfigureAwait(false))
                     {
-                        if (options.MovesWorldData && await this.IsWorldDataMovedAsync(sharedDbName, linked.Token).ConfigureAwait(false) == false)
+                        var isMoved = options.MovesWorldData ? await this.IsWorldDataMovedAsync(sharedDbName, linked.Token).ConfigureAwait(false) : true;
+                        if (isMoved is null)
+                        {
+                            // Which copy is the right one isn't known, and playing on the wrong one would lose what was played.
+                            const string UnknownEn = "Season 6.3 isn't started, because HNMO couldn't read which of its databases is the right one. Nothing was changed. Try again in a moment.";
+                            const string UnknownVi = "Season 6.3 chưa bật được vì HNMO chưa đọc được cơ sở dữ liệu nào đang dùng. Không có gì bị thay đổi. Hãy thử lại sau ít phút.";
+                            secondary.DownReason = "failed";
+                            secondary.LastError = UnknownEn;
+                            logger.LogError("{Message}", UnknownEn);
+                            return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "worldDataMove", UnknownEn, UnknownVi);
+                        }
+
+                        if (isMoved == false)
                         {
                             // Season 6.3 was off when HNMO changed to this mode: its data is moved before it opens.
                             var moved = this.IsUpdateConfirmed()

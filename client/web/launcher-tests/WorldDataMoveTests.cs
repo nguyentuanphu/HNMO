@@ -25,6 +25,7 @@ public class WorldDataMoveTests
             Assert.That(WorldDataMoveState.ShallTry(new("failed", 3, "1.0.9"), "1.0.9"), Is.False);
             Assert.That(WorldDataMoveState.ShallTry(new("pending", 3, "1.0.9"), "1.0.9"), Is.False, "HNMO ended in each try.");
             Assert.That(WorldDataMoveState.ShallTry(new("failed", 3, "1.0.9"), "1.1.0"), Is.True);
+            Assert.That(WorldDataMoveState.ShallTry(new("failed", 3, "1.0.9", WorldDataMoveTexts.MovedBack), "1.1.0"), Is.False, "The host brought the data back, so only the host moves it again.");
             Assert.That(WorldDataMoveState.ShallTry(new("done", 0, "1.0.9"), "1.0.9"), Is.True, "An old backup was restored afterwards.");
             Assert.That(new WorldDataMoveState("failed", 2, "1.0.9").GaveUp, Is.False);
             Assert.That(new WorldDataMoveState("failed", 3, "1.0.9").GaveUp, Is.True);
@@ -55,7 +56,7 @@ public class WorldDataMoveTests
     [Test]
     public void EveryReasonIsExplained()
     {
-        string[] reasons = ["disk-full", "no-rights", "open-coin-transfers", "in-use", "no-prepared-transactions", "changed-twice", "shared-host-failed", "not-confirmed", "failed"];
+        string[] reasons = ["disk-full", "no-rights", "open-coin-transfers", "in-use", "no-prepared-transactions", "changed-twice", "shared-host-failed", "not-confirmed", "account-without-partner", "account-with-two-partners", "unknown-table", "failed"];
         var texts = reasons.Select(reason => WorldDataMoveTexts.Explain(new("failed", 1, "1", reason, null, 900, 12))).ToList();
         var again = WorldDataMoveTexts.Notice(new("failed", 1, "1", "in-use"));
         var gaveUp = WorldDataMoveTexts.Notice(new("failed", 3, "1", "in-use"));

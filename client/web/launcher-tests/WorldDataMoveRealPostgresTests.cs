@@ -282,6 +282,14 @@ public sealed class WorldDataMoveRealPostgresTests
         Assert.That(host.Events(), Is.EquivalentTo(new[] { "START s6", "START s9" }), "it stays where the host wants it");
         await host.StopAsync().ConfigureAwait(false);
 
+        // An update doesn't undo the host's choice either.
+        File.WriteAllText(Path.Combine(host.SaveDir, WorldDataMoveState.FileName), File.ReadAllText(Path.Combine(host.SaveDir, WorldDataMoveState.FileName)).Replace(WorldDataMoveState.Read(host.SaveDir)!.Version!, "0.0.1", StringComparison.Ordinal));
+        Assert.That(WorldDataMoveState.Read(host.SaveDir)!.Version, Is.EqualTo("0.0.1"));
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events(), Is.EquivalentTo(new[] { "START s6", "START s9" }), "a new version doesn't move it again by itself");
+        await host.StopAsync().ConfigureAwait(false);
+
         Assert.That(host.Launcher.AllowWorldDataMoveAgain(), Is.True);
         host.ClearEvents();
         await host.StartAsync().ConfigureAwait(false);
@@ -416,6 +424,33 @@ public sealed class WorldDataMoveRealPostgresTests
         host.ClearEvents();
         var (started, startError) = await host.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
         Assert.That(started, Is.True, startError);
+        Assert.That(host.Events(), Is.EqualTo(new[] { "MOVE s6 1", "START s6" }));
+    }
+
+    /// <summary>While HNMO can't read which database is the right one, Season 6.3 stays closed, instead of opening the wrong one.</summary>
+    [Test]
+    public async Task AnUnreadableRecordKeepsTheSeasonClosedAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: false).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        await host.ExecAsync("CREATE SCHEMA IF NOT EXISTS hnmo; CREATE TABLE hnmo.hnmo_split_migration (unreadable int);", "hnmo").ConfigureAwait(false);
+        var settings = host.Settings();
+        settings.SeasonSixEnabled = true;
+        HostSettingsStore.Save(host.SettingsPath, settings);
+        host.ClearEvents();
+
+        var (started, error) = await host.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(started, Is.False);
+            Assert.That(error, Does.Contain("couldn't read which of its databases is the right one"));
+            Assert.That(host.Events(), Is.Empty, "neither moved nor started");
+        });
+
+        await host.ExecAsync("DROP TABLE hnmo.hnmo_split_migration;", "hnmo").ConfigureAwait(false);
+        var (again, againError) = await host.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(again, Is.True, againError);
         Assert.That(host.Events(), Is.EqualTo(new[] { "MOVE s6 1", "START s6" }));
     }
 
@@ -745,7 +780,7 @@ public sealed class WorldDataMoveRealPostgresTests
             return settings!;
         }
 
-        public Task ExecAsync(string sql) => Lifecycle.ExecSqlAsync(this._bin, this.Options.DatabasePort, "postgres", sql);
+        public Task ExecAsync(string sql, string database = "postgres") => Lifecycle.ExecSqlAsync(this._bin, this.Options.DatabasePort, database, sql);
 
         public async Task StartAsync()
         {

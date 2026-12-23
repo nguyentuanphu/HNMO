@@ -259,7 +259,113 @@ internal class SplitSeasonSixReturnPostgresTests
             Assert.That(await CountAsync(this._realm, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(9000));
             Assert.That(await File.ReadAllTextAsync(Path.Combine(this._save, "hnmo-state.json")).ConfigureAwait(false), Does.Not.Contain("\"count\": 2"));
             Assert.That(File.Exists(Path.Combine(this._save, "s6", "hnmo-state.json")), Is.True);
+            Assert.That(await this.ListOldAsync().ConfigureAwait(false), Is.Empty, "the unused copies don't pile up");
         });
+        Assert.That(await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithTwoPartners, "newbie")).Or.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithTwoPartners, "Newbie, newbie")));
+    }
+
+    /// <summary>A login name which was changed in the shared account list keeps its characters, vault and letters on the way back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ARenamedAccountKeepsItsCharactersOnTheWayBackAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await RunAsync(this._shared, $"""UPDATE data."Account" SET "LoginName" = 'renamed' WHERE "Id" = '{Legacy}';""").ConfigureAwait(false);
+        await RunAsync(this._realm, """UPDATE data."Character" SET "Experience" = 9000 WHERE "Name" = 'Hero';""").ConfigureAwait(false);
+
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+
+        Assert.That(await CountAsync(this._shared, """SELECT count(*) FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId" WHERE a."LoginName" = 'renamed' AND c."Name" = 'Hero' AND c."Experience" = 9000""").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await CountAsync(this._shared, """SELECT s."Money" FROM data."Account" a JOIN data."ItemStorage" s ON s."Id" = a."VaultId" WHERE a."LoginName" = 'renamed'""").ConfigureAwait(false), Is.EqualTo(500));
+        Assert.That(await CountAsync(this._shared, """SELECT count(*) FROM data."LetterHeader" """).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await CountAsync(this._shared, """SELECT count(*) FROM data."Account" """).ConfigureAwait(false), Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// An account which only Season 6.3 has, and which nobody deleted, isn't dropped with its characters: the way back names
+    /// it and changes nothing. That is what an account import into this season's database left, and a login name which was
+    /// changed for an account that got its own id in Season 6.3.
+    /// </summary>
+    /// <param name="isRenamed">Whether the login name was changed; else the account was imported.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnAccountWithoutPartnerStopsTheWayBackAsync(bool isRenamed)
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await AddAccountAsync(this._realm, NewRealm, "newbie").ConfigureAwait(false);
+        await AddCharacterAsync(this._realm, NewRealm, "NewHero", 10).ConfigureAwait(false);
+        if (isRenamed)
+        {
+            await AddAccountAsync(this._shared, NewShared, "othername").ConfigureAwait(false);
+        }
+
+        var result = await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithoutPartner, "newbie")));
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.True);
+        Assert.That(await CountAsync(this._realm, """SELECT count(*) FROM data."Character" WHERE "Name" = 'NewHero'""").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await CountAsync(this._shared, """SELECT count(*) FROM data."Character" WHERE "Name" IN ('Hero', 'Ghost')""").ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await this.ListOldAsync().ConfigureAwait(false), Is.Empty);
+
+        // What the message asks for: an account with exactly this login name.
+        await RunAsync(this._shared, $"""DELETE FROM data."Account" WHERE "Id" = '{NewShared}';""").ConfigureAwait(false);
+        await AddAccountAsync(this._shared, NewShared, "newbie").ConfigureAwait(false);
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+        Assert.That(await CountAsync(this._shared, $"""SELECT count(*) FROM data."Character" WHERE "Name" = 'NewHero' AND "AccountId" = '{NewShared}'""").ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>A table which this version doesn't know isn't left behind silently, in either direction.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnUnknownTableStopsTheMoveAndTheWayBackAsync()
+    {
+        const string create = "CREATE TABLE hnmo.something_new (id int);";
+        await RunAsync(this._shared, create).ConfigureAwait(false);
+        Assert.That(await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.UnknownTable, "hnmo.something_new")));
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.False);
+
+        await RunAsync(this._shared, "DROP TABLE hnmo.something_new;").ConfigureAwait(false);
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+
+        await RunAsync(this._realm, create).ConfigureAwait(false);
+        Assert.That(await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.UnknownTable, "hnmo.something_new")));
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.True);
+        Assert.That(await this.ListOldAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>A row which refers to nothing stops the move before the new mode begins.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ABrokenReferenceStopsTheMoveAsync()
+    {
+        await RunAsync(this._shared, $"""SET session_replication_role = replica; UPDATE data."Character" SET "InventoryId" = gen_random_uuid() WHERE "Name" = 'Hero';""").ConfigureAwait(false);
+
+        var result = await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+
+        Assert.That(result.Ok, Is.False);
+        Assert.That(result.Detail, Does.Contain("Character"));
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.False);
+        Assert.That(await CountAsync(this._shared, """SELECT count(*) FROM data."Character" """).ConfigureAwait(false), Is.EqualTo(2));
+    }
+
+    /// <summary>
+    /// A server which starts by itself, without the launcher, doesn't take over an old copy either: the shared database can have
+    /// been played on since it was made.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AStaleCopyIsNeverTakenOverAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await SplitSeasonSixMigratorPostgresTests.SetLedgerStatusAsync(this._shared, SplitSeasonSixMigrator.StatusCopyCommitted).ConfigureAwait(false);
+        await RunAsync(this._shared, """UPDATE data."Character" SET "Experience" = 1500 WHERE "Name" = 'Hero';""").ConfigureAwait(false);
+
+        var result = await SplitSeasonSixMigrator.MigrateIfNeededAsync(new SplitSeasonSixMigrationOptions(this._shared, this._realm, true, true, SaveDirectory: this._save)).ConfigureAwait(false);
+
+        Assert.That(result.Outcome, Is.EqualTo(SplitMigrationOutcome.Migrated));
+        Assert.That(await CountAsync(this._realm, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1500));
+        Assert.That(await this.ListOldAsync().ConfigureAwait(false), Has.Count.EqualTo(1), "the old copy is set aside");
     }
 
     /// <summary>Nobody can play while the world comes back.</summary>
@@ -805,7 +911,7 @@ internal class SplitSeasonSixReturnPostgresTests
                  (gen_random_uuid(), '{{NewShared}}', 10, 0, now(), 'vip-daily:s6:{{newN}}:2026-12-22'),
                  (gen_random_uuid(), '{{Legacy}}', 10, 0, now(), 'manual:2');
              INSERT INTO data."AssetOperation" ("Id", "AccountId", "Kind", "PayloadHash", "PendingCount", "Source", "CreatedAt") VALUES (gen_random_uuid(), '{{Legacy}}', 'shared', '', 0, 'website', now());
-             INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('moderation.ban', 'x', '{"v":"shared"}', now()), ('accounts.softDelete', 'x', '{"v":"shared"}', now());
+             INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('moderation.ban', 'x', '{"v":"shared"}', now()), ('accounts.softDelete', 'x', '{"v":"shared"}', now()), ('accounts.purgedTombstones', 'deleted', '{}', now());
              """).ConfigureAwait(false);
 
         // Season 6.3: the new account got another id when it entered, and there are bots.

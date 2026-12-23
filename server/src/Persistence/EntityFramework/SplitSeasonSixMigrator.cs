@@ -721,6 +721,26 @@ public static class SplitSeasonSixMigrator
         }
     }
 
+    /// <summary>
+    /// A newer version, or a store which was forgotten here, made a table in the schema <c>hnmo</c>: whether its rows belong to
+    /// Season 6.3 or to the shared database isn't known, so nothing is moved instead of leaving them behind silently.
+    /// </summary>
+    /// <param name="tables">All tables of the database which is read.</param>
+    internal static void StopAtUnknownTables(IEnumerable<(string Schema, string Table)> tables)
+    {
+        var unknown = tables.Where(static t => t.Schema == "hnmo" && !IsKnownHnmoTable(t.Table)).Select(static t => $"{t.Schema}.{t.Table}").Order(StringComparer.Ordinal).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new UnknownTableException(string.Join(", ", unknown));
+        }
+    }
+
+    /// <summary>Determines whether it's decided where the rows of a table of the schema <c>hnmo</c> belong.</summary>
+    /// <param name="table">The table name.</param>
+    /// <returns><c>true</c>, if it is.</returns>
+    internal static bool IsKnownHnmoTable(string table)
+        => table == "chat_log" || CopiedHnmoTables.Contains(table) || SharedOnlyHnmoTables.Contains(table);
+
     private static async Task<SplitSeasonSixMigrationResult> ExecuteLockedMigrationAsync(
         NpgsqlConnection ledgerConn,
         string sourceConnStr,
@@ -743,6 +763,12 @@ public static class SplitSeasonSixMigrator
                 RowsCopied: 0,
                 StateFileCopied: false,
                 Detail: $"Skipped: {skip}.");
+        }
+
+        if (string.Equals(markerStatus, StatusCopyCommitted, StringComparison.Ordinal))
+        {
+            // The games may have opened on the source since, so a finished copy of that time is never taken over.
+            options = options with { StartOver = true };
         }
 
         if (options.StartOver)
@@ -771,29 +797,6 @@ public static class SplitSeasonSixMigrator
         options.Progress?.Report(new SplitMigrationProgress(SplitMigrationStep.Checking, 0, 0));
         await EnsureNoPreparedTransactionsAsync(ledgerConn, sourceDb, cancellationToken).ConfigureAwait(false);
         await EnsureLedgerTablesAsync(ledgerConn, cancellationToken).ConfigureAwait(false);
-
-        if (string.Equals(markerStatus, StatusCopyCommitted, StringComparison.Ordinal))
-        {
-            var (copiedTables, copiedRows) = await ReadCommittedCopyCountsAsync(ledgerConn, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                return await FinalizeTargetAsync(
-                    ledgerConn,
-                    targetConnStr,
-                    sourceDb,
-                    targetDb,
-                    copiedTables,
-                    copiedRows,
-                    options,
-                    resumed: true,
-                    cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                await TryMarkFailedAsync(ledgerConn, ex.Message, preserveCopyCommitted: true).ConfigureAwait(false);
-                throw;
-            }
-        }
 
         if (options.StartOver && !string.IsNullOrWhiteSpace(options.SaveDirectory))
         {
@@ -856,6 +859,7 @@ public static class SplitSeasonSixMigrator
             }
 
             var sourceTables = await ListBaseTablesAsync(sourceSnapshotConn, sourceSnapshotTx, cancellationToken).ConfigureAwait(false);
+            StopAtUnknownTables(sourceTables);
             var tablesToCopy = sourceTables
                 .Where(t => ShouldCopyTable(t.Schema, t.Table, options.CopyChatLog))
                 .ToList();
@@ -968,6 +972,9 @@ public static class SplitSeasonSixMigrator
                         $"Split Season 6.3 migration verification failed ({failedChecks.Count} check(s)): {summary}. Target transaction was rolled back.");
                 }
 
+                // The rows were written without the checks of the foreign keys.
+                await SplitSeasonSixReturn.CheckReferencesAsync(targetConn, targetTx, cancellationToken).ConfigureAwait(false);
+
                 // Re-check pg_prepared_xacts immediately prior to commit to narrow the prepared-transaction window.
                 await EnsureNoPreparedTransactionsAsync(ledgerConn, sourceDb, cancellationToken).ConfigureAwait(false);
                 await targetTx.CommitAsync(cancellationToken).ConfigureAwait(false);
@@ -985,7 +992,6 @@ public static class SplitSeasonSixMigrator
                 tablesToCopy.Count,
                 totalRowsCopied,
                 options,
-                resumed: false,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -1008,7 +1014,6 @@ public static class SplitSeasonSixMigrator
         int tablesCopied,
         long rowsCopied,
         SplitSeasonSixMigrationOptions options,
-        bool resumed,
         CancellationToken cancellationToken)
     {
         // Forward-migrate target to latest EF Core migration and ensure case-insensitive unique name indexes.
@@ -1030,9 +1035,8 @@ public static class SplitSeasonSixMigrator
         await MarkCompletedAsync(ledgerConn, tablesCopied, rowsCopied, stateFileCopied, cancellationToken).ConfigureAwait(false);
 
         options.Logger?.LogInformation(
-            "Split Season 6.3 migration {MigrationId} completed (resumed={Resumed}): {Tables} table(s), {Rows} row(s), stateFileCopied={StateFileCopied}. Source '{SourceDb}' kept frozen.",
+            "Split Season 6.3 migration {MigrationId} completed: {Tables} table(s), {Rows} row(s), stateFileCopied={StateFileCopied}. Source '{SourceDb}' kept frozen.",
             MigrationId,
-            resumed,
             tablesCopied,
             rowsCopied,
             stateFileCopied,
@@ -1044,9 +1048,7 @@ public static class SplitSeasonSixMigrator
             TablesCopied: tablesCopied,
             RowsCopied: rowsCopied,
             StateFileCopied: stateFileCopied,
-            Detail: resumed
-                ? $"Resumed finalization for '{targetDb}' ({tablesCopied} table(s), {rowsCopied} row(s) copied earlier from '{sourceDb}')."
-                : $"Migrated {tablesCopied} table(s) and {rowsCopied} row(s) from '{sourceDb}' to '{targetDb}'.");
+            Detail: $"Migrated {tablesCopied} table(s) and {rowsCopied} row(s) from '{sourceDb}' to '{targetDb}'.");
     }
 
     /// <summary>Renames a target database which already holds rows, or which this migration didn't make, so that it is kept.</summary>
@@ -1341,22 +1343,6 @@ public static class SplitSeasonSixMigrator
         cmd.Parameters.AddWithValue("now", DateTime.UtcNow);
         cmd.Parameters.AddWithValue("id", MigrationId);
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private static async Task<(int TablesCopied, long RowsCopied)> ReadCommittedCopyCountsAsync(
-        NpgsqlConnection conn,
-        CancellationToken cancellationToken)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT tables_copied, rows_copied FROM hnmo.hnmo_split_migration WHERE migration_id = @id LIMIT 1;";
-        cmd.Parameters.AddWithValue("id", MigrationId);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            return (0, 0);
-        }
-
-        return (reader.GetInt32(0), reader.GetInt64(1));
     }
 
     private static async Task MarkInProgressAsync(
@@ -1746,4 +1732,12 @@ public static class SplitSeasonSixMigrator
         string SourceValue,
         string TargetValue,
         string? Detail);
+}
+
+/// <summary>The database has tables of which it isn't known where their rows belong.</summary>
+/// <param name="tables">The names of the tables.</param>
+internal sealed class UnknownTableException(string tables) : InvalidOperationException($"This version doesn't know the tables {tables}.")
+{
+    /// <summary>Gets the names of the tables.</summary>
+    public string Tables { get; } = tables;
 }

@@ -249,6 +249,9 @@ public static class WorldDataMove
         => ex switch
         {
             ChangedTwiceException twice => new(false, WorldDataMoveReason.ChangedTwice, twice.Features),
+            AccountPartnerException { IsMissing: true } account => new(false, WorldDataMoveReason.AccountWithoutPartner, account.LoginNames),
+            AccountPartnerException account => new(false, WorldDataMoveReason.AccountWithTwoPartners, account.LoginNames),
+            UnknownTableException table => new(false, WorldDataMoveReason.UnknownTable, table.Tables),
             PostgresException { SqlState: PostgresErrorCodes.DiskFull } => new(false, WorldDataMoveReason.DiskFull, ex.Message),
             PostgresException { SqlState: PostgresErrorCodes.ObjectInUse } => new(false, WorldDataMoveReason.InUse, ex.Message),
             PostgresException { SqlState: PostgresErrorCodes.InsufficientPrivilege } => new(false, WorldDataMoveReason.NoRights, ex.Message),
@@ -297,6 +300,15 @@ public static class WorldDataMoveReason
 
     /// <summary>The Shared Host and Season 6.3 both changed the same data, so the way back would drop one of them.</summary>
     public const string ChangedTwice = "changed-twice";
+
+    /// <summary>Season 6.3 has accounts which the shared database doesn't have, so their characters would have no owner.</summary>
+    public const string AccountWithoutPartner = "account-without-partner";
+
+    /// <summary>The shared account of a Season 6.3 account isn't clear, because a login name was changed or used again.</summary>
+    public const string AccountWithTwoPartners = "account-with-two-partners";
+
+    /// <summary>The database has a table of a kind this version doesn't know, so it can't say where its rows belong.</summary>
+    public const string UnknownTable = "unknown-table";
 
     /// <summary>Another program uses the database.</summary>
     public const string InUse = "in-use";

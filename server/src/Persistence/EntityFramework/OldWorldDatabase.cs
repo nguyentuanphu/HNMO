@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 /// <summary>
@@ -138,6 +139,23 @@ public static class OldWorldDatabase
         cmd.CommandTimeout = 0;
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         return name;
+    }
+
+    /// <summary>Deletes the copy which <see cref="CopyAsync"/> made for a try which changed nothing.</summary>
+    /// <param name="connectionString">The connection string of the database which was copied.</param>
+    /// <param name="name">The name of the copy.</param>
+    /// <param name="logger">The logger.</param>
+    /// <returns>The task.</returns>
+    internal static async Task TryDeleteCopyAsync(string connectionString, string name, ILogger? logger)
+    {
+        try
+        {
+            await DeleteAsync(connectionString, name, [new NpgsqlConnectionStringBuilder(connectionString).Database!], CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is NpgsqlException or TimeoutException or System.IO.IOException)
+        {
+            logger?.LogWarning(ex, "The copy '{Name}' isn't needed, but could not be deleted; the host can delete it with the other old copies.", name);
+        }
     }
 
     private static async Task<NpgsqlConnection> OpenMaintenanceAsync(string connectionString, CancellationToken cancellationToken)

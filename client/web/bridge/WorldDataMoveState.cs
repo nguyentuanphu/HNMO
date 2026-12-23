@@ -48,6 +48,9 @@ internal sealed record WorldDataMoveState(
     /// <summary>Gets a value indicating whether HNMO waits for the host's "Try again".</summary>
     internal bool GaveUp => this.State == Failed && this.Tries >= MaxTries;
 
+    /// <summary>Gets a value indicating whether the host brought the data back and didn't ask for another try since.</summary>
+    internal bool IsMovedBack => this.State == Failed && this.Reason == WorldDataMoveTexts.MovedBack;
+
     /// <summary>Reads the file.</summary>
     /// <param name="saveDirectory">The save folder.</param>
     /// <returns>The state, or <c>null</c> without a readable file.</returns>
@@ -78,7 +81,7 @@ internal sealed record WorldDataMoveState(
 
     /// <summary>
     /// Decides whether this start tries the move. A new HNMO version counts its tries from the beginning, because it may have
-    /// fixed what was in the way.
+    /// fixed what was in the way. After the host brought the data back, no version tries it before the host's "Try again".
     /// </summary>
     /// <param name="state">What was remembered.</param>
     /// <param name="version">The running HNMO version.</param>
@@ -91,7 +94,7 @@ internal sealed record WorldDataMoveState(
     /// <param name="version">The running HNMO version.</param>
     /// <returns>The number.</returns>
     internal static int TriesOf(WorldDataMoveState? state, string? version)
-        => state is not null && state.State != Done && state.Version == version ? state.Tries : 0;
+        => state is not null && state.State != Done && (state.Version == version || state.IsMovedBack) ? state.Tries : 0;
 }
 
 /// <summary>What the pages show of the move.</summary>
@@ -145,6 +148,15 @@ internal static class WorldDataMoveTexts
             "changed-twice" => (
                 $"The same data was changed in the shared admin panel and in Season 6.3 since the move ({state.Detail}), and only one of both could stay. You can keep playing with this version; nothing is lost. If you need the older version, restore the backup from before the update; what was played since then is missing in it.",
                 $"Cùng một dữ liệu đã bị đổi cả ở trang quản trị chung lẫn trong Season 6.3 từ lúc chuyển ({state.Detail}), nên chỉ giữ được một bên. Anh/chị cứ chơi tiếp bản này, không mất gì cả. Nếu cần bản cũ, hãy khôi phục bản sao lưu trước khi cập nhật; những gì chơi sau đó sẽ không có trong bản sao lưu."),
+            "account-without-partner" => (
+                $"Season 6.3 has accounts which the shared account list doesn't have: {state.Detail}. Their characters would be lost. If a login name was changed, change it back on the Accounts page; if the account is gone, create one with exactly this login name. Then try it again.",
+                $"Season 6.3 có tài khoản không có trong danh sách tài khoản chung: {state.Detail}. Nếu tiếp tục, nhân vật của các tài khoản này sẽ mất. Nếu đã đổi tên đăng nhập, hãy đổi lại tên cũ ở trang Tài khoản; nếu tài khoản đã mất, hãy tạo lại đúng tên này. Sau đó thử lại."),
+            "account-with-two-partners" => (
+                $"It isn't clear to which shared account the characters of these Season 6.3 accounts belong, because a login name was changed or used again: {state.Detail}. You can keep playing with this version; nothing is lost.",
+                $"Không rõ nhân vật của các tài khoản Season 6.3 sau thuộc tài khoản chung nào, vì tên đăng nhập đã bị đổi hoặc được dùng lại: {state.Detail}. Anh/chị cứ chơi tiếp bản này, không mất gì cả."),
+            "unknown-table" => (
+                $"The database has a table which this HNMO version doesn't know: {state.Detail}. It would be missing after the move.",
+                $"Cơ sở dữ liệu có bảng mà bản HNMO này không biết: {state.Detail}. Nếu chuyển thì bảng này sẽ bị thiếu."),
             SharedHostFailed => (
                 "The shared admin panel didn't start.",
                 "Trang quản trị chung không khởi động được."),

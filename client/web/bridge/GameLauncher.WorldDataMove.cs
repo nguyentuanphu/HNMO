@@ -98,7 +98,7 @@ internal sealed partial class GameLauncher
             return false;
         }
 
-        (state with { Tries = 0 }).Write(this.SaveFullPath);
+        (state with { Tries = 0, Reason = state.IsMovedBack ? null : state.Reason }).Write(this.SaveFullPath);
         return true;
     }
 

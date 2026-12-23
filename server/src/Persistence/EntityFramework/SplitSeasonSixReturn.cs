@@ -22,8 +22,9 @@ using Npgsql;
 /// <remarks>
 /// The shared database keeps what was its own in the new mode: the accounts with their passwords, states and coins, the
 /// coins which are still to be paid, bans and e-mails, and its part of the activity log. All else comes from the realm's database. An account which was
-/// created in the new mode has another id there, so the rows get the id of the shared account of the same name.
-/// Nothing is lost: both databases are kept as old copies.
+/// created in the new mode has another id there, so the rows get the id of the shared account of the same name. An account
+/// which was there before the move has the same id in both, also after its login name was changed.
+/// Nothing is lost: both databases are kept as old copies, and an account whose shared account isn't known stops the way back.
 /// </remarks>
 public static class SplitSeasonSixReturn
 {
@@ -33,6 +34,9 @@ public static class SplitSeasonSixReturn
         "Id", "LoginName", "PasswordHash", "SecurityCode", "EMail", "LanguageIsoCode", "ChatBanUntil", "RegistrationDate",
         "State", "WCoinC", "WCoinP", "GoblinPoints", "IsTemplate", "IsBot",
     };
+
+    /// <summary>The feature with the login names of the accounts which the host deleted for good.</summary>
+    private const string PurgedAccountsFeature = "accounts.purgedTombstones";
 
     /// <summary>The rows of features which the shared database owns in the new mode.</summary>
     private static readonly string SharedFeatureSql =
@@ -93,27 +97,24 @@ public static class SplitSeasonSixReturn
         // PostgreSQL refuses the copy while another program is connected, so it's also the check that nobody plays.
         var keptShared = await OldWorldDatabase.CopyAsync(shared, cancellationToken).ConfigureAwait(false);
         logger?.LogInformation("The database '{SharedDb}' is kept as '{Kept}' before Season 6.3 comes back into it.", sharedDb, keptShared);
-        await MigrateToLatestAsync(shared, cancellationToken).ConfigureAwait(false);
-        await MigrateToLatestAsync(realm, cancellationToken).ConfigureAwait(false);
-        await PostgresBootstrap.EnsureSharedSchemaAsync(shared, logger, cancellationToken).ConfigureAwait(false);
-
         int tables;
         long rows;
-        var sharedConn = new NpgsqlConnection(shared);
-        await using (sharedConn.ConfigureAwait(false))
+        try
         {
-            await sharedConn.OpenAsync(cancellationToken).ConfigureAwait(false);
-            var lockKey = PostgresBootstrap.ComputeAdvisoryLockKey(shared, SplitSeasonSixMigrator.AdvisoryLockPurpose);
-            await SplitSeasonSixMigrator.AcquireAdvisoryLockAsync(sharedConn, lockKey, cancellationToken).ConfigureAwait(false);
-            try
+            await MigrateToLatestAsync(shared, cancellationToken).ConfigureAwait(false);
+            await MigrateToLatestAsync(realm, cancellationToken).ConfigureAwait(false);
+            await PostgresBootstrap.EnsureSharedSchemaAsync(shared, logger, cancellationToken).ConfigureAwait(false);
+            (tables, rows) = await CopyBackLockedAsync(shared, realm, sharedDb, realmDb, saveDirectory, progress, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The copy is only needed when the shared database was changed. Without this, each try would leave one.
+            if (await IsStillMovedAsync(shared).ConfigureAwait(false))
             {
-                await SharedSettingsTransfer.WriteToOtherSeasonsAsync(sharedConn, shared, cancellationToken).ConfigureAwait(false);
-                (tables, rows) = await CopyBackAsync(sharedConn, realm, sharedDb, realmDb, saveDirectory, progress, cancellationToken).ConfigureAwait(false);
+                await OldWorldDatabase.TryDeleteCopyAsync(shared, keptShared, logger).ConfigureAwait(false);
             }
-            finally
-            {
-                await SplitSeasonSixMigrator.ReleaseAdvisoryLockAsync(sharedConn, lockKey).ConfigureAwait(false);
-            }
+
+            throw;
         }
 
         // The data is back now; what follows is repeated at the next start if it is interrupted.
@@ -135,6 +136,48 @@ public static class SplitSeasonSixReturn
 
         logger?.LogInformation("Season 6.3 is back in '{SharedDb}': {Tables} tables, {Rows} rows. Its own database is kept as '{Kept}'.", sharedDb, tables, rows, keptRealm ?? realmDb);
         return new SplitReturnResult(true, tables, rows, keptShared, keptRealm);
+    }
+
+    private static async Task<(int Tables, long Rows)> CopyBackLockedAsync(
+        string shared,
+        string realm,
+        string sharedDb,
+        string realmDb,
+        string? saveDirectory,
+        IProgress<SplitMigrationProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var sharedConn = new NpgsqlConnection(shared);
+        await using (sharedConn.ConfigureAwait(false))
+        {
+            await sharedConn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var lockKey = PostgresBootstrap.ComputeAdvisoryLockKey(shared, SplitSeasonSixMigrator.AdvisoryLockPurpose);
+            await SplitSeasonSixMigrator.AcquireAdvisoryLockAsync(sharedConn, lockKey, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await SharedSettingsTransfer.WriteToOtherSeasonsAsync(sharedConn, shared, cancellationToken).ConfigureAwait(false);
+                return await CopyBackAsync(sharedConn, realm, sharedDb, realmDb, saveDirectory, progress, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                await SplitSeasonSixMigrator.ReleaseAdvisoryLockAsync(sharedConn, lockKey).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Whether a try surely didn't write anything. A connection can also end right after the data was saved.</summary>
+    private static async Task<bool> IsStillMovedAsync(string shared)
+    {
+        try
+        {
+            await using var conn = new NpgsqlConnection(shared);
+            await conn.OpenAsync(CancellationToken.None).ConfigureAwait(false);
+            return await SplitSeasonSixMigrator.ReadMarkerStatusAsync(conn, CancellationToken.None).ConfigureAwait(false) == SplitSeasonSixMigrator.StatusCompleted;
+        }
+        catch (Exception ex) when (ex is NpgsqlException or TimeoutException or System.IO.IOException)
+        {
+            return false;
+        }
     }
 
     private static async Task<bool> CheckAsync(string shared, string realm, string sharedDb, string realmDb, CancellationToken cancellationToken)
@@ -267,7 +310,9 @@ public static class SplitSeasonSixReturn
         string realmDb,
         IProgress<SplitMigrationProgress>? progress)
     {
-        var names = (await SplitSeasonSixMigrator.ListBaseTablesAsync(realmConn, realmTx, db.CancellationToken).ConfigureAwait(false))
+        var all = await SplitSeasonSixMigrator.ListBaseTablesAsync(realmConn, realmTx, db.CancellationToken).ConfigureAwait(false);
+        SplitSeasonSixMigrator.StopAtUnknownTables(all);
+        var names = all
             .Where(static t => SplitSeasonSixMigrator.ShouldCopyTable(t.Schema, t.Table))
             .ToList();
         var tables = new List<StagedTable>(names.Count);
@@ -325,18 +370,27 @@ public static class SplitSeasonSixReturn
         var accounts = Find(tables, "Account");
         await db.RunAsync($"""
             CREATE TEMP TABLE account_map ON COMMIT DROP AS
-            SELECT r."Id" AS realm_id, COALESCE(s."Id", r."Id") AS shared_id, s."Id" IS NOT NULL AS is_shared, r."IsBot" OR r."IsTemplate" AS is_own
+            SELECT r."Id" AS realm_id, COALESCE(i."Id", s."Id", r."Id") AS shared_id, COALESCE(i."Id", s."Id") IS NOT NULL AS is_shared,
+                   r."IsBot" OR r."IsTemplate" AS is_own, r."LoginName" AS login_name,
+                   i."Id" IS NOT NULL AND s."Id" IS NOT NULL AND lower(i."LoginName") <> lower(r."LoginName") AS is_unclear
             FROM {accounts.Staged} r
+            LEFT JOIN data."Account" i ON i."Id" = r."Id"
             LEFT JOIN LATERAL (
                 SELECT a."Id" FROM data."Account" a
                 WHERE lower(a."LoginName") = lower(r."LoginName")
                 ORDER BY a."LoginName" = r."LoginName" DESC, a."Id" = r."Id" DESC
                 LIMIT 1) s ON TRUE;
             """).ConfigureAwait(false);
-        if (await db.CountAsync("SELECT count(*) - count(DISTINCT shared_id) FROM account_map").ConfigureAwait(false) != 0)
-        {
-            throw new InvalidOperationException("Two accounts of Season 6.3 belong to the same shared account.");
-        }
+        await StopAtAccountsAsync(db, isMissing: false, "is_unclear OR shared_id IN (SELECT shared_id FROM account_map GROUP BY shared_id HAVING count(*) > 1)").ConfigureAwait(false);
+
+        // Only an account which the host deleted for good has a tombstone. Any other one is missing by a mistake.
+        await db.RunAsync($"""
+            CREATE TEMP TABLE lost_account ON COMMIT DROP AS
+            SELECT m.shared_id AS id FROM account_map m
+            JOIN hnmo.player_feature_state t ON t.feature = '{PurgedAccountsFeature}' AND lower(t.scope_id) = lower(m.login_name)
+            WHERE NOT m.is_shared AND NOT m.is_own;
+            """).ConfigureAwait(false);
+        await StopAtAccountsAsync(db, isMissing: true, "NOT is_shared AND NOT is_own AND shared_id NOT IN (SELECT id FROM lost_account)").ConfigureAwait(false);
 
         // Accounts which are only in the shared database never entered Season 6.3; they keep their vault.
         await db.RunAsync("""
@@ -378,6 +432,29 @@ public static class SplitSeasonSixReturn
                 {
                 }
             }
+        }
+    }
+
+    private static async Task StopAtAccountsAsync(Session db, bool isMissing, string condition)
+    {
+        const int maximumNames = 20;
+        var names = new List<string>();
+        await using (var cmd = db.Connection.CreateCommand())
+        {
+            cmd.Transaction = db.Transaction;
+            cmd.CommandTimeout = 0;
+            cmd.CommandText = $"SELECT login_name::text FROM account_map WHERE {condition} ORDER BY 1;";
+            await using var reader = await cmd.ExecuteReaderAsync(db.CancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(db.CancellationToken).ConfigureAwait(false))
+            {
+                names.Add(reader.GetString(0));
+            }
+        }
+
+        if (names.Count > 0)
+        {
+            var more = names.Count > maximumNames ? string.Create(CultureInfo.InvariantCulture, $" (+{names.Count - maximumNames})") : string.Empty;
+            throw new AccountPartnerException(isMissing, string.Join(", ", names.Take(maximumNames)) + more);
         }
     }
 
@@ -495,10 +572,9 @@ public static class SplitSeasonSixReturn
         await db.RunAsync("DELETE FROM hnmo.shared_plugin_setting;").ConfigureAwait(false);
     }
 
-    /// <summary>An account which was deleted in the new mode doesn't come back, and neither do its characters.</summary>
+    /// <summary>An account which the host deleted for good in the new mode doesn't come back, and neither do its characters.</summary>
     private static async Task DeleteLostAccountsAsync(Session db)
     {
-        await db.RunAsync("CREATE TEMP TABLE lost_account ON COMMIT DROP AS SELECT shared_id AS id FROM account_map WHERE NOT is_shared AND NOT is_own;").ConfigureAwait(false);
         if (await db.CountAsync("SELECT count(*) FROM lost_account").ConfigureAwait(false) == 0)
         {
             return;
@@ -521,6 +597,14 @@ public static class SplitSeasonSixReturn
         await db.RunAsync("""DELETE FROM data."ItemStorage" s USING lost_storage l WHERE s."Id" = l.id;""").ConfigureAwait(false);
         await db.RunAsync("SET LOCAL session_replication_role = replica;").ConfigureAwait(false);
     }
+
+    /// <summary>Checks all foreign keys of a database, for rows which were written without the checks.</summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="transaction">The transaction which wrote the rows.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    internal static Task CheckReferencesAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+        => CheckReferencesAsync(new Session(connection, transaction, cancellationToken));
 
     /// <summary>The foreign keys weren't checked while the rows were written, so they are checked now.</summary>
     private static async Task CheckReferencesAsync(Session db)
@@ -615,6 +699,19 @@ internal sealed class ChangedTwiceException(string features) : InvalidOperationE
 {
     /// <summary>Gets the names of the data.</summary>
     public string Features { get; } = features;
+}
+
+/// <summary>It isn't clear to which shared account some accounts of Season 6.3 belong, so nothing was changed.</summary>
+/// <param name="isMissing">Whether there is no shared account at all, or else more than one could be meant.</param>
+/// <param name="loginNames">The login names in Season 6.3.</param>
+internal sealed class AccountPartnerException(bool isMissing, string loginNames)
+    : InvalidOperationException(isMissing ? $"The shared database has no account for: {loginNames}." : $"The shared account isn't clear for: {loginNames}.")
+{
+    /// <summary>Gets a value indicating whether there is no shared account at all.</summary>
+    public bool IsMissing { get; } = isMissing;
+
+    /// <summary>Gets the login names in Season 6.3.</summary>
+    public string LoginNames { get; } = loginNames;
 }
 
 /// <summary>The result of <see cref="SplitSeasonSixReturn.ReturnAsync"/>.</summary>
