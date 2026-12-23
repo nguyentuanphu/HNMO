@@ -178,6 +178,16 @@ show_gui_error_dialog() {
   fi
 }
 
+# With a screen, the host window starts HNMO and shows the start, the sign-up and every problem. When it can't open
+# (exit code 3: no screen it can use, or a missing system library), the dialogs below take its place.
+host_window="${HNMO_HOST_WINDOW:-launcher/HNMO.HostWindow}"
+if [ "$gui_mode" = "1" ] && [ -z "$foreground" ] && [ -x "$host_window" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+  mkdir -p save/logs
+  window_status=0
+  "$host_window" "$(pwd)" > save/logs/window.log 2>&1 || window_status=$?
+  if [ "$window_status" -ne 3 ]; then exit "$window_status"; fi
+fi
+
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
