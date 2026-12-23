@@ -39,6 +39,11 @@ export function onPaintArea(background: string, area: string): string {
  */
 export function tiledHorizontalCss(urls: readonly (string | null)[], leftWidth: number, rightWidth: number): string {
   const [left, middle, right] = urls;
-  return `background: url("${left}") left top / ${leftWidth}px 100% no-repeat, url("${right}") right top / ${rightWidth}px 100% no-repeat,`
-    + ` url("${middle}") ${leftWidth}px top / calc(100% - ${leftWidth + rightWidth}px) 100% no-repeat;`;
+  return `background: ${cssUrl(left)} left top / ${leftWidth}px 100% no-repeat, ${cssUrl(right)} right top / ${rightWidth}px 100% no-repeat,`
+    + ` ${cssUrl(middle)} ${leftWidth}px top / calc(100% - ${leftWidth + rightWidth}px) 100% no-repeat;`;
+}
+
+/** A picture as a CSS image; one that isn't there (or didn't load) is left out, so the page never asks for a file "null". */
+export function cssUrl(url: string | null | undefined): string {
+  return url ? `url("${url}")` : 'none';
 }

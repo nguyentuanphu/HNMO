@@ -8,7 +8,8 @@ import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
-import { decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
+import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
+import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
 const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
@@ -109,7 +110,8 @@ interface FoundFile { url: string; text: string }
 interface Sprite { src: string | null; rect: number[] }
 type Sprites = Map<string, Sprite>;
 interface Sheet { url: string; width: number; height: number }
-interface PreparedDocument { xml: Document; css: string }
+// complete: false when one of its pictures failed to load, so the next open prepares it again.
+interface PreparedDocument { xml: Document; css: string; complete: boolean }
 // A bound value's updater; runs with the scope of names the expressions see.
 type Scope = Record<string | symbol, unknown>;
 type Updater = (scope: Scope) => void;
@@ -121,6 +123,17 @@ const imageCache = new Map<string, Promise<HTMLCanvasElement | null>>();
 const spriteCache = new Map<string, Promise<string | null>>();
 let tokensPromise: Promise<Record<string, string>> | null = null;
 const RML_FETCH_TIMEOUT_MS = 30_000;
+/** Pictures that failed to load so far (a missing file, 404, is not a failure). */
+let pictureFailures = 0;
+/** When a window that stays open may ask again for a picture that failed. */
+export const failureWaits = createFailureWaits();
+/** Per picture being loaded: resolves when a request for it fails (it may still arrive with the next one). */
+const requestFailures = new Map<string, Promise<void>>();
+
+function pictureFailed(url: string): void {
+  pictureFailures++;
+  failureWaits.failed(url);
+}
 
 async function fetchWithTimeout(url: string, timeoutMs = RML_FETCH_TIMEOUT_MS): Promise<Response> {
   const controller = new AbortController();
@@ -246,11 +259,19 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
   if (!imageCache.has(url)) {
     let pending!: Promise<HTMLCanvasElement | null>;
     pending = (async () => {
+      let requestFailed!: () => void;
+      requestFailures.set(url, new Promise<void>((resolve) => { requestFailed = resolve; }));
       try {
-        const response = await fetchWithTimeout(url);
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
-        const bytes = new Uint8Array(await response.arrayBuffer());
+        const bytes = await retryQuickFailures(async () => {
+          const response = await fetchWithTimeout(url);
+          if (response.status === 404) return null;
+          if (!response.ok) throw new Error(`HTTP ${response.status} fetching ${url}`);
+          return new Uint8Array(await response.arrayBuffer());
+        }, { onFailure: requestFailed });
+        if (!bytes) {
+          failureWaits.loaded(url);
+          return null;
+        }
         const canvas = document.createElement('canvas');
         const pngBytes = decodeOzpOrPngBytes(bytes);
         if (pngBytes) {
@@ -269,11 +290,15 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
           canvas.height = height;
           canvasContext2d(canvas).putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length), width, height), 0, 0);
         }
+        failureWaits.loaded(url);
         return canvas;
       } catch (error) {
         if (imageCache.get(url) === pending) imageCache.delete(url);
+        pictureFailed(url);
         console.warn('Interface image', url, error);
         return null;
+      } finally {
+        requestFailures.delete(url);
       }
     })();
     imageCache.set(url, pending);
@@ -283,7 +308,7 @@ export async function loadImage(url: string): Promise<HTMLCanvasElement | null> 
 
 // A whole sprite sheet as an object URL for CSS (one per image; sprites are cut with CSS).
 const sheetCache = new Map<string, Promise<Sheet | null>>();
-async function sheetOf(url: string): Promise<Sheet | null> {
+async function sheetOf(url: string, limit?: RetryLimit): Promise<Sheet | null> {
   if (!sheetCache.has(url)) {
     let pending!: Promise<Sheet | null>;
     pending = (async () => {
@@ -294,6 +319,7 @@ async function sheetOf(url: string): Promise<Sheet | null> {
       }
       const blob = await new Promise<Blob | null>((resolve) => image.toBlob(resolve, 'image/png'));
       if (!blob) {
+        pictureFailed(url);
         if (sheetCache.get(url) === pending) sheetCache.delete(url);
         return null;
       }
@@ -301,7 +327,8 @@ async function sheetOf(url: string): Promise<Sheet | null> {
     })();
     sheetCache.set(url, pending);
   }
-  return sheetCache.get(url)!;
+  const sheet = sheetCache.get(url)!;
+  return limit ? limit.wait(sheet, requestFailures.get(url)) : sheet;
 }
 
 // CSS that stretches the rectangle (x, y, w, h) of a sheet over the element's box.
@@ -315,22 +342,34 @@ function spriteBackground(sheet: Sheet, rect: number[] | undefined, repeat = fal
 }
 
 // A piece of an image as an object URL, for border-image and stacked backgrounds.
-async function spriteUrl(url: string | null, rect: number[] | null | undefined): Promise<string | null> {
+async function spriteUrl(url: string | null, rect: number[] | null | undefined, limit?: RetryLimit): Promise<string | null> {
   const key = `${url}#${rect ? rect.join(',') : ''}`;
   if (!spriteCache.has(key)) {
-    spriteCache.set(key, (async () => {
+    let pending!: Promise<string | null>;
+    pending = (async () => {
       const image = url ? await loadImage(url) : null;
-      if (!image) return null;
+      if (!image) {
+        // A picture that failed (not a missing file) is asked for again the next time.
+        if (url && !imageCache.has(url) && spriteCache.get(key) === pending) spriteCache.delete(key);
+        return null;
+      }
       const [x, y, w, h] = rect ?? [0, 0, image.width, image.height];
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w));
       canvas.height = Math.max(1, Math.round(h));
       canvasContext2d(canvas).drawImage(image, x, y, w, h, 0, 0, w, h);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-      return URL.createObjectURL(blob!);
-    })());
+      if (!blob) {
+        if (url) pictureFailed(url);
+        if (spriteCache.get(key) === pending) spriteCache.delete(key);
+        return null;
+      }
+      return URL.createObjectURL(blob);
+    })();
+    spriteCache.set(key, pending);
   }
-  return spriteCache.get(key)!;
+  const cut = spriteCache.get(key)!;
+  return limit ? limit.wait(cut, requestFailures.get(url ?? '')) : cut;
 }
 
 // RmlUi's <img src rect>: the image's rect (x y w h) stretched over the element. The game's own
@@ -338,18 +377,26 @@ async function spriteUrl(url: string | null, rect: number[] | null | undefined):
 // folder, i.e. Data/Interface) are decoded here; other sources are left to the browser.
 const GAME_IMAGE = /^\.\.\/.*\.(tga|jpe?g)$/i;
 
-function syncGameImage(img: HTMLElement): void {
+/** Shows the image's current source and rect; runs on every update. One that failed is asked for again after a growing wait. */
+export function syncGameImage(img: HTMLElement): void {
   const src = img.dataset.rmlSrc ?? '';
   const rect = img.dataset.rmlRect ?? '';
   const key = `${src}#${rect}`;
   if (img.dataset.rmlShown === key) return;
+  const url = src ? new URL(src, `http://x${ROOT}/themes/legacy/`).pathname : '';
+  if (url && failureWaits.mustWait(url)) {
+    delete img.dataset.rmlShown;
+    img.removeAttribute('src');
+    return;
+  }
   img.dataset.rmlShown = key;
-  if (!src) { img.removeAttribute('src'); return; }
+  if (!url) { img.removeAttribute('src'); return; }
   const numbers = rect.trim() ? rect.trim().split(/\s+/).map(Number) : [];
-  void spriteUrl(new URL(src, `http://x${ROOT}/themes/legacy/`).pathname, numbers.length === 4 ? numbers : null).then((cut) => {
+  void spriteUrl(url, numbers.length === 4 ? numbers : null).then((cut) => {
     if (img.dataset.rmlShown !== key) return;
-    if (cut) img.setAttribute('src', cut);
-    else img.removeAttribute('src');
+    if (cut) { img.setAttribute('src', cut); return; }
+    img.removeAttribute('src');
+    if (failureWaits.hasFailed(url)) delete img.dataset.rmlShown;
   });
 }
 
@@ -375,43 +422,49 @@ function parseSpritesheets(rcss: string, sheetUrl: string): { sprites: Sprites; 
   return { sprites, rest: blocks };
 }
 
+// The file behind a decorator's image name: its sprite's sheet, or a file named relative to the stylesheet.
+function decoratorImageUrl(sprites: Sprites, name: string, sheetUrl: string): string {
+  const sprite = sprites.get(name);
+  return sprite ? sprite.src ?? '' : new URL(name, `http://x${sheetUrl}`).pathname;
+}
+
 // The image a decorator draws, stretched over the element (RmlUi's image decorator).
-async function imageCss(this: { sprites: Sprites; sheetUrl: string }, arg: string): Promise<string> {
+async function imageCss(this: { sprites: Sprites; sheetUrl: string; limit?: RetryLimit }, arg: string): Promise<string> {
   const tokens = arg.trim().split(/\s+/);
   const name = tokens[0].replace(/["']/g, '');
   const sprite = this.sprites.get(name);
+  const url = decoratorImageUrl(this.sprites, name, this.sheetUrl);
   const natural = tokens.find((t) => t === 'repeat-x' || t === 'no-repeat');
   if (tokens.includes('cover') || natural) {
-    const srcUrl = sprite ? sprite.src : new URL(name, `http://x${this.sheetUrl}`).pathname;
-    const cut = await spriteUrl(srcUrl, sprite?.rect ?? null);
+    const cut = await spriteUrl(url || null, sprite?.rect ?? null, this.limit);
     if (!cut) return 'background: none;';
     if (natural) return `background: url("${cut}") ${tokens.slice(tokens.indexOf(natural) + 1).join(' ') || 'left top'} ${natural};`;
     const align = tokens.slice(tokens.indexOf('cover') + 1).filter((t) => t !== 'flip-horizontal').join(' ') || 'center center';
     return `background: url("${cut}") ${align} / cover no-repeat;`;
   }
-  const sheet = await sheetOf(sprite ? sprite.src ?? '' : new URL(name, `http://x${this.sheetUrl}`).pathname);
+  const sheet = await sheetOf(url, this.limit);
   if (!sheet) return 'background: none;';
   return spriteBackground(sheet, sprite?.rect, tokens.includes('tile'));
 }
 
 // RmlUi's ninepatch(outer, inner): the inner sprite marks the stretched middle of the outer one.
-async function ninepatchCss(args: string, sprites: Sprites): Promise<string> {
+async function ninepatchCss(args: string, sprites: Sprites, limit?: RetryLimit): Promise<string> {
   const [outerName, innerName] = args.split(',').map((s) => s.trim());
   const outer = sprites.get(outerName);
   const inner = sprites.get(innerName);
   if (!outer) return '';
-  const url = await spriteUrl(outer.src, outer.rect);
-  if (!inner) return `background: url("${url}") 0 0 / 100% 100% no-repeat;`;
+  const url = await spriteUrl(outer.src, outer.rect, limit);
+  if (!inner) return `background: ${cssUrl(url)} 0 0 / 100% 100% no-repeat;`;
   const [ox, oy, ow, oh] = outer.rect;
   const [ix, iy, iw, ih] = inner.rect;
   const top = iy - oy, left = ix - ox, right = ox + ow - (ix + iw), bottom = oy + oh - (iy + ih);
-  return `border-style: solid; border-color: transparent; border-image: url("${url}") ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${top}px ${right}px ${bottom}px ${left}px;`;
+  return `border-style: solid; border-color: transparent; border-image: ${cssUrl(url)} ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${top}px ${right}px ${bottom}px ${left}px;`;
 }
 
 // tiled-box / tiled-horizontal(left, centre, right): drawn as stacked backgrounds.
-async function tiledCss(kind: string, args: string, sprites: Sprites): Promise<string> {
+async function tiledCss(kind: string, args: string, sprites: Sprites, limit?: RetryLimit): Promise<string> {
   const names = args.split(',').map((s) => s.trim().split(/\s+/)[0]);
-  const urls = await Promise.all(names.map((n) => { const sprite = sprites.get(n); return sprite ? spriteUrl(sprite.src, sprite.rect) : null; }));
+  const urls = await Promise.all(names.map((n) => { const sprite = sprites.get(n); return sprite ? spriteUrl(sprite.src, sprite.rect, limit) : null; }));
   const sizes = names.map((n) => sprites.get(n)?.rect ?? [0, 0, 0, 0]);
   if (kind === 'tiled-horizontal' && urls.length >= 3) {
     return tiledHorizontalCss(urls, sizes[0][2], sizes[2][2]);
@@ -420,12 +473,12 @@ async function tiledCss(kind: string, args: string, sprites: Sprites): Promise<s
     const [tl, t, tr, l, c, r, bl, b, br] = urls;
     const [, , tlw, tlh] = sizes[0];
     const [, , brw, brh] = sizes[8];
-    return `background: url("${tl}") left top no-repeat, url("${tr}") right top no-repeat, url("${bl}") left bottom no-repeat, url("${br}") right bottom no-repeat,`
-      + ` url("${t}") ${tlw}px top / calc(100% - ${tlw + brw}px) ${tlh}px no-repeat, url("${b}") ${tlw}px bottom / calc(100% - ${tlw + brw}px) ${brh}px no-repeat,`
-      + ` url("${l}") left ${tlh}px / ${tlw}px calc(100% - ${tlh + brh}px) no-repeat, url("${r}") right ${tlh}px / ${brw}px calc(100% - ${tlh + brh}px) no-repeat,`
-      + ` url("${c}") ${tlw}px ${tlh}px / calc(100% - ${tlw + brw}px) calc(100% - ${tlh + brh}px) no-repeat;`;
+    return `background: ${cssUrl(tl)} left top no-repeat, ${cssUrl(tr)} right top no-repeat, ${cssUrl(bl)} left bottom no-repeat, ${cssUrl(br)} right bottom no-repeat,`
+      + ` ${cssUrl(t)} ${tlw}px top / calc(100% - ${tlw + brw}px) ${tlh}px no-repeat, ${cssUrl(b)} ${tlw}px bottom / calc(100% - ${tlw + brw}px) ${brh}px no-repeat,`
+      + ` ${cssUrl(l)} left ${tlh}px / ${tlw}px calc(100% - ${tlh + brh}px) no-repeat, ${cssUrl(r)} right ${tlh}px / ${brw}px calc(100% - ${tlh + brh}px) no-repeat,`
+      + ` ${cssUrl(c)} ${tlw}px ${tlh}px / calc(100% - ${tlw + brw}px) calc(100% - ${tlh + brh}px) no-repeat;`;
   }
-  return urls[0] ? `background: url("${urls[0]}") 0 0 / 100% 100% no-repeat;` : '';
+  return urls[0] ? `background: ${cssUrl(urls[0])} 0 0 / 100% 100% no-repeat;` : '';
 }
 
 async function replaceAsync(text: string, pattern: RegExp, replacer: (match: string, ...groups: string[]) => Promise<string>): Promise<string> {
@@ -474,23 +527,45 @@ export function decoratorBackground(value: string): Promise<string> {
   if (!decoratorCss.has(value)) {
     const match = /^\s*(image|additive-image)\((.*)\)\s*$/.exec(value);
     const shift = match ? shiftedSprites.get(match[2].trim()) : undefined;
-    decoratorCss.set(value, shift ? hueShiftedCss(shift)
-      : match ? imageCss.call({ sprites: knownSprites, sheetUrl: '/' }, match[2]) : Promise.resolve('background: none;'));
+    const failuresBefore = pictureFailures;
+    const pending = shift ? hueShiftedCss(shift)
+      : match ? imageCss.call({ sprites: knownSprites, sheetUrl: '/' }, match[2]) : Promise.resolve('background: none;');
+    decoratorCss.set(value, pending);
+    void pending.then((css) => {
+      if (css === 'background: none;' && pictureFailures !== failuresBefore && decoratorCss.get(value) === pending) decoratorCss.delete(value);
+    }, () => undefined);
+    return pending;
   }
   return decoratorCss.get(value)!;
 }
 
-function applyDecorator(element: HTMLElement, value: unknown): void {
+/** The picture a decorator value draws from, '' for none. */
+function decoratorPicture(value: string): string {
+  const arg = /^\s*(?:image|additive-image)\((.*)\)\s*$/.exec(value)?.[1].trim();
+  if (!arg) return '';
+  const name = shiftedSprites.get(arg)?.base ?? arg.split(/\s+/)[0].replace(/["']/g, '');
+  return decoratorImageUrl(knownSprites, name, '/');
+}
+
+/** Draws a bound decorator; runs on every update. One whose picture failed is asked for again after a growing wait. */
+export function applyDecorator(element: HTMLElement, value: unknown): void {
   const text = value === undefined || value === null ? 'none' : String(value);
   if (element.dataset.decorator === text) return;
+  const url = decoratorPicture(text);
+  if (url && failureWaits.mustWait(url)) {
+    delete element.dataset.decorator;
+    if (element.style.background !== 'none') element.style.background = 'none';
+    return;
+  }
   element.dataset.decorator = text;
   void decoratorBackground(text).then((css) => {
     if (element.dataset.decorator !== text) return;
     element.style.background = css.replace(/^background:\s*/, '').replace(/;\s*$/, '');
+    if (css === 'background: none;' && failureWaits.hasFailed(url)) delete element.dataset.decorator;
   });
 }
 
-export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites = new Map()): Promise<string> {
+export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites = new Map(), limit?: RetryLimit): Promise<string> {
   const tokenValues = await loadTokens();
   let text = rcss.replace(/\/\*[\s\S]*?\*\//g, '');
   const parsed = parseSpritesheets(text, sheetUrl);
@@ -511,17 +586,17 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     .replace(/nav[\w-]*:[^;]*;/g, '');
   text = await replaceAsync(text, /decorator:\s*([\w-]+)\(([^;()]*)\)\s*;/g, async (_, kind, args) => {
     if (kind === 'image' || kind === 'additive-image') {
-      const css = await imageCss.call({ sprites, sheetUrl }, args);
+      const css = await imageCss.call({ sprites, sheetUrl, limit }, args);
       return kind === 'additive-image' ? `${css} mix-blend-mode: screen;` : css;
     }
-    if (kind === 'ninepatch') return ninepatchCss(args, sprites);
-    return tiledCss(kind, args, sprites);
+    if (kind === 'ninepatch') return ninepatchCss(args, sprites, limit);
+    return tiledCss(kind, args, sprites, limit);
   });
   // Several decorators in one rule, or one with its own paint area (HNMO's window frame: the message box over its back).
   text = await replaceAsync(text, /decorator:\s*([\w-]+\([^;]*)\s*;/g, async (_, value) => {
     const layers = await Promise.all(decoratorList(value).map(async ({ kind, args, area }) => {
-      const css = kind === 'image' ? await imageCss.call({ sprites, sheetUrl }, args.replace('scale-none', 'no-repeat')) : await tiledCss(kind, args, sprites);
-      return /^background: url/.test(css) ? onPaintArea(css, area) : '';
+      const css = kind === 'image' ? await imageCss.call({ sprites, sheetUrl, limit }, args.replace('scale-none', 'no-repeat')) : await tiledCss(kind, args, sprites, limit);
+      return /^background: (?!none;)/.test(css) ? onPaintArea(css, area) : '';
     }));
     const drawn = layers.filter(Boolean).join(', ');
     return drawn ? `background: ${drawn};` : '';
@@ -745,7 +820,7 @@ async function applyTemplate(xml: Document, name: string): Promise<void> {
   xml.body.replaceChildren(...[...shell.body.childNodes].map((child) => xml.importNode(child, true)));
 }
 
-const scheduler = createDocumentScheduler(compileDocument);
+const scheduler = createDocumentScheduler(compileDocument, { keep: (prepared) => (prepared as PreparedDocument).complete });
 
 /** Resolves immediately unless an urgent `openDocument` / `prepareDocument` is currently running. */
 export function waitForUrgentUi(): Promise<void> {
@@ -761,6 +836,9 @@ export function deferBackgroundPrepare(defer: boolean): void {
 }
 
 async function compileDocument(name: string): Promise<PreparedDocument> {
+  const failuresBefore = pictureFailures;
+  // The stylesheets are converted one after another, so they share one limit for pictures that are asked for again.
+  const limit = createRetryLimit();
   const { url, text } = await findDocument(name);
   const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
   const templateName = xml.body.getAttribute('template');
@@ -774,11 +852,12 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
   const sheets = await Promise.all(links.map((href) => findStylesheet(href, url)));
   const styles: string[] = [];
   // Sprite sheets of earlier stylesheets are known to later ones, so convert in order.
-  for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites));
+  for (const sheet of sheets) if (sheet) styles.push(await rcssToCss(sheet.text, sheet.url, sprites, limit));
   // A document's own <style> (the HTML parser puts an <rml> document's head into its body) is
   // converted here and taken out, so its raw RCSS doesn't land in the window.
-  for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites)); style.remove(); }
-  return { xml, css: BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body') };
+  for (const style of xml.querySelectorAll('style')) { styles.push(await rcssToCss(style.textContent ?? '', url, sprites, limit)); style.remove(); }
+  const css = BASE_CSS + styles.join('\n').replace(/(^|[\s,}])body(?=[\s,{.#:[])/g, '$1.rml-body');
+  return { xml, css, complete: !limit.gaveUp() && pictureFailures === failuresBefore };
 }
 
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
@@ -817,7 +896,7 @@ export async function openDocument(
   model: RmlModel,
   { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false }: OpenDocumentOptions = {},
 ): Promise<RmlDocument> {
-  const { xml, css } = await prepareDocument(name, true);
+  const { xml, css, complete } = await prepareDocument(name, true);
   ensureBodyClassObserver();
 
   const host = document.createElement('div');
@@ -889,6 +968,8 @@ export async function openDocument(
   model.__update = update;
   update();
   parent.append(host);
+  // The bottom bar is never closed, so a window that is open gets its missing pictures as well.
+  if (!complete) void completeLater(() => prepareDocument(name), () => host.isConnected, (prepared) => { style.textContent = prepared.css; });
   const tracksOverlay = !passive && !PASSIVE_DOCUMENTS.has(name);
   if (!tracksOverlay) host.dataset.passive = 'true';
   if (tracksOverlay) {

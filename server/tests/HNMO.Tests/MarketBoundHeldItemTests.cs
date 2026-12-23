@@ -517,6 +517,27 @@ public sealed class MarketBoundHeldItemTests
         return (market, seller, buyer, item);
     }
 
+    /// <summary>Talking to the market's NPC opens the window: the state says so, else the game takes it for a refresh.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TheMarketsNpcOpensTheWindowAsync()
+    {
+        var (market, player, _) = await this.CreateAsync().ConfigureAwait(false);
+        string? json = null;
+        Moq.Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IHnmoMarketViewPlugIn>()!)
+            .Setup(p => p.ShowMarketAsync(Moq.It.IsAny<string>(), Moq.It.IsAny<bool>()))
+            .Callback<string, bool>((state, _) => json = state)
+            .Returns(ValueTask.CompletedTask);
+        var npc = new HNMO.GameLogic.NPC.NonPlayerCharacter(new BasicModel.MonsterSpawnArea(), new BasicModel.MonsterDefinition { Number = 547 }, player.CurrentMap!);
+        var talk = new HNMO.GameLogic.PlugIns.NpcTalkEventArgs();
+
+        await market.PlayerTalksToNpcAsync(player, npc, talk).ConfigureAwait(false);
+
+        Assert.That(talk.HasBeenHandled, Is.True);
+        using var state = System.Text.Json.JsonDocument.Parse(json!);
+        Assert.That(state.RootElement.GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("Open"));
+    }
+
     private static void Bind(Item item)
         => GiftItemRegistry.Register(new GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
 

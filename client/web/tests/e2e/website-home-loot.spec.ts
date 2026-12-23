@@ -60,7 +60,7 @@ for (const [width, language] of [[390, 'vi'], [1440, 'en']] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await gear.screenshot({ path: `test-results/screenshots/home-loot/gear-${language}-${width}.png` });
     await drops.screenshot({ path: `test-results/screenshots/home-loot/drops-${language}-${width}.png` });
-    await page.locator('#server').selectOption('8');
+    await page.locator('#server').selectOption('s6:8');
     await expect(gear).toHaveCount(0);
     await expect(drops).toHaveCount(0);
     await expect(guide).not.toContainText(vi ? 'Khiên mẫu' : 'Fixture shield');

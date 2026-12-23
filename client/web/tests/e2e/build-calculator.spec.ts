@@ -9,7 +9,7 @@ test.describe('Website Stats / Build Calculator (ROADMAP 14.21)', () => {
           contentType: 'application/json',
           body: JSON.stringify({
             v: 1,
-            classes: [{ number: 16, name: 'Dark Knight', canCreate: true, isMaster: false, defaults: {} }],
+            classes: [{ number: 16, nameEn: 'Dark Knight', nameVi: 'Hiệp Sĩ Bóng Đêm', canCreate: true, isMaster: false, defaults: {} }],
             items: [{ group: 0, number: 1, nameEn: 'Short Sword', nameVi: 'Kiếm ngắn', maxLevel: 15, hasSkill: true, slots: [0, 1], slotGroupName: 'Weapons', classes: [] }],
           }),
         });
@@ -18,7 +18,7 @@ test.describe('Website Stats / Build Calculator (ROADMAP 14.21)', () => {
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            className: 'Dark Knight',
+            className: 'Dark Knight', classNameVi: 'Hiệp Sĩ Bóng Đêm',
             totalStrength: 500, totalAgility: 300, totalVitality: 150, totalEnergy: 100, totalLeadership: 0,
             minPhysDmg: 120, maxPhysDmg: 195, minWizDmg: 10, maxWizDmg: 20, minCurseDmg: 0, maxCurseDmg: 0,
             defenseBase: 75, defensePvm: 150, defensePvp: 180, defenseRatePvm: 100, defenseRatePvp: 200,
@@ -34,6 +34,7 @@ test.describe('Website Stats / Build Calculator (ROADMAP 14.21)', () => {
     await page.route('**/game-name.json', route => route.fulfill({ json: { name: 'HNMO calculator fixture' } }));
     await page.goto('/calculator.html');
     await expect(page.locator('#calc-class')).toHaveValue('16');
+    await expect(page.locator('#calc-class option:checked')).toHaveText('Dark Knight');
     await page.locator('#calc-run').click();
     await expect(page.locator('#calc-stats-grid')).toContainText('195');
     await expect(page.locator('#calc-stats-grid')).toContainText(/2[,.]400/);
@@ -44,6 +45,8 @@ test.describe('Website Stats / Build Calculator (ROADMAP 14.21)', () => {
     }
     await page.locator('#calc-lang-vi').click();
     await expect(page.locator('#calc-run')).toHaveText('Tính ngay');
+    await expect(page.locator('#calc-class option:checked')).toHaveText('Hiệp Sĩ Bóng Đêm');
+    await expect(page.locator('#calc-status')).toHaveText('Đã tính cho Hiệp Sĩ Bóng Đêm.');
     await page.locator('#calc-run').click();
     await expect(page.locator('#calc-stats-grid')).toContainText('195');
   });

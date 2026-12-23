@@ -59,6 +59,7 @@ import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
 import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
+import { setHomeOnlyWindows } from './ui/serverAnswer.js';
 import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
 import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
 import { createWebGLRenderer, handleWebGLContextLost, showWebGLUnavailable } from './webglGuard.js';
@@ -157,7 +158,7 @@ import type { CharacterListEntry } from './net/session.js';
 import { Connection, ConnectionError } from './net/connection.js';
 import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
-import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
+import { attemptAfterLoss, clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { gaveUpLines, LOSS_TEXTS, refusalOf } from './net/connectionLoss.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
 import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
@@ -2128,6 +2129,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
+  setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
   resetRealmFeatures(server.season);
@@ -2180,7 +2182,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (leavingPage) return;
     const again = resuming; // lost again on the way back: the next try, not the first
     resuming = null;
-    const plan: ResumePlan = { ...comeBack, character: comeBack.character || again?.character || '', attempt: again ? again.attempt + 1 : 0, lostAt: Date.now() };
+    const plan: ResumePlan = { ...comeBack, character: comeBack.character || again?.character || '', attempt: attemptAfterLoss(again, cameBack, performance.now()), lostAt: Date.now(), autoPlay: again ? again.autoPlay : state.autoPlay?.active ?? false };
     if (!connection.closedByGame && !closedByServer) { startReconnect(plan); return; }
     setStatus('');
     void askHowToGoOn(plan, [kickMessage ?? LOSS_TEXTS.disconnected]);
@@ -2869,7 +2871,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'm' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void moveWindow.toggle(); }
+    if (event.key.toLowerCase() === 'm' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void moveWindow.toggle(); }
   });
   inventory.onChange(() => moveWindow.refresh());
   stats.onChange(() => moveWindow.refresh());
@@ -3018,7 +3020,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { missions.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'j' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); missions.toggle(); }
+    if (event.key.toLowerCase() === 'j' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); missions.toggle(); }
   });
   // HNMO's world bosses (N): the line on the screen while a boss is alive, the window, the announcements in the chat.
   const worldBosses = new WorldBossWindow({
@@ -3108,7 +3110,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.key.toLowerCase() === 'm' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); marriage.toggle(); }
   });
   window.addEventListener('hnmo-marriage-open', () => { if (!realmFeatures().isClassic) marriage.open(); });
-  // HNMO's item market (F6, or NPC 547 Market Julia): escrow listings for Zen or CashShop coins.
+  // HNMO's item market (F6, or the NPC the host chose): escrow listings for Zen or CashShop coins.
   const market = new MarketWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
@@ -3409,7 +3411,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   for (const bytes of earlyPackets) giftCodes.handle(bytes);
   giftCodes.start();
   window.addEventListener('hnmo-gift-codes-open', () => giftCodes.open());
-  // HNMO's top-up milestones ("thưởng mốc nạp", U key): cumulative VND rewards claimed once per step.
+  // HNMO's top-up milestones ("thưởng mốc nạp", Alt+T; U is the menu's, as on the desktop): cumulative VND rewards claimed once per step.
   const topUpMilestones = new TopUpMilestonesWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
@@ -3420,7 +3422,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   topUpMilestones.requestState();
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'u' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (event.key.toLowerCase() === 't' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       topUpMilestones.toggle();
     }
@@ -4182,7 +4184,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // Back after a lost connection: the box goes, and a line in the chat says what happened.
   if (resuming) {
     chat.add('Reconnected: the connection to the server was lost.', 'system');
+    const { autoPlay: wasPlaying } = resuming;
     endResume();
+    if (wasPlaying) autoPlay.requestStart();
   }
   const measurePing = () => {
     const start = performance.now();
@@ -4249,6 +4253,8 @@ function consumePasswordSwitch(): { account: string; password: string; resume: b
 let reconnectPassword: { account: string; password: string } | null = null;
 /** The plan being come back to after the reload, until the world is there again (or Cancel). */
 let resuming: ResumePlan | null = null;
+/** The last come-back: which try it was, and when it was over. */
+let cameBack: { attempt: number; at: number } | null = null;
 let reconnectBox: ReconnectDialog | null = null;
 let reconnector: Reconnector | null = null;
 
@@ -4276,6 +4282,7 @@ function resumeStep(step: ReconnectStep): void {
 
 /** The come-back is over (in the world again, or on the character list): the box and the plan go. */
 function endResume(): void {
+  if (resuming) cameBack = { attempt: resuming.attempt, at: performance.now() };
   resuming = null;
   clearResumePlan();
   closeReconnectBox();
@@ -4303,8 +4310,9 @@ function startReconnect(plan: ResumePlan, note = ''): void {
       location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
       location.reload();
     },
+    signedOut: () => { void askToSignInAgain(plan); },
     gaveUp: (last) => { void askHowToGoOn(last, gaveUpLines(reason)); },
-    cancelled: cancelReconnect,
+    cancelled: () => cancelReconnect(),
   });
   reconnector = run;
   void run.run(plan);
@@ -4344,12 +4352,16 @@ async function probeGameServer(plan: ResumePlan, signal: AbortSignal): Promise<v
   }, 6000);
 }
 
+/** The website's last answer to a try to come back was a ticket of another account (signed in on another tab). */
+let otherAccountSignedIn = false;
+
 /** A one-time ticket of the website session for the plan's account; a password login signs the website in first. */
 async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
   const revision = websiteSessionRevision;
   // Cancelled, or the website session changed under the request (another tab): this answer is not to be used.
   const stale = (): boolean => signal.aborted || websiteSessionRevision !== revision;
   const gone = (): never => { throw new DOMException('Aborted', 'AbortError'); };
+  otherAccountSignedIn = false;
   let entry = await requestLoginTicket(signal);
   if (signal.aborted) gone();
   if (entry === 'signed-out' && reconnectPassword && reconnectPassword.account.toLowerCase() === plan.account.toLowerCase()) {
@@ -4362,19 +4374,39 @@ async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{
   }
   if (stale()) return 'signed-out';
   // The website signed in as another account: that one's characters aren't these.
-  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) return 'signed-out';
+  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) {
+    otherAccountSignedIn = true;
+    return 'signed-out';
+  }
   return entry;
 }
 
+/**
+ * The server answers but the player's website session is gone (HNMO was restarted, or the session ended by itself): says so, and
+ * the button leads to the website's login. Signed in as another account meanwhile, the button leads to that one's server choice.
+ */
+async function askToSignInAgain(plan: ResumePlan): Promise<void> {
+  closeReconnectBox();
+  const vi = currentLanguage() === 'vi';
+  await showConfirm({
+    lines: otherAccountSignedIn
+      ? [vi ? 'Bạn đang đăng nhập tài khoản khác.' : 'You are signed in as another account.']
+      : (vi ? ['Phiên đăng nhập đã hết.', 'Hãy đăng nhập lại.'] : ['Your sign-in has ended.', 'Please sign in again.']),
+    primaryLabel: vi ? 'Tiếp tục' : (otherAccountSignedIn ? 'Continue' : 'Sign in'),
+    tag: 'reconnect-sign-in',
+  });
+  if (!leavingPage) cancelReconnect(appendSeasonToUrl('/account.html?play=1', parseLaunchSeason(plan.column)));
+}
+
 /** Cancel (the box's button): the box closes at once, the tries are already stopped, and the game goes back to the server choice. */
-function cancelReconnect(): void {
+function cancelReconnect(signedOutUrl?: string): void {
   closeReconnectBox();
   resuming = null;
   clearResumePlan();
   if (returnToChoice) return;
   const controller = new AbortController();
   returnToChoice = controller;
-  void backToServerChoice(controller.signal).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
+  void backToServerChoice(controller.signal, signedOutUrl).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
 }
 
 /**
@@ -4384,7 +4416,7 @@ function cancelReconnect(): void {
  * isn't told they are signed out). A page that logged in with the developers' password form goes to its login. The page
  * leaving (`signal` aborts, or leavingPage) ends it after whatever await it is in.
  */
-async function backToServerChoice(signal: AbortSignal): Promise<void> {
+async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.html?session=ended'): Promise<void> {
   const over = (): boolean => signal.aborted || leavingPage;
   for (;;) {
     let entry: Awaited<ReturnType<typeof requestLoginTicket>>;
@@ -4409,7 +4441,7 @@ async function backToServerChoice(signal: AbortSignal): Promise<void> {
       location.reload();
       return;
     }
-    location.href = reconnectPassword ? '/index.html' : '/index.html?session=ended';
+    location.href = reconnectPassword ? '/index.html' : signedOutUrl;
     return;
   }
 }

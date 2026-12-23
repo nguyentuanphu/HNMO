@@ -183,7 +183,7 @@ public sealed class MarketPlugIn :
         }
 
         eventArgs.HasBeenHandled = true;
-        await this.SendStateAsync(player, requested: true).ConfigureAwait(false);
+        await this.SendStateAsync(player, requested: true, actionResult: "Open").ConfigureAwait(false);
     }
 
     /// <summary>Sends the player's Item Market snapshot via <c>F5 39</c>.</summary>

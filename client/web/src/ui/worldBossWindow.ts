@@ -13,6 +13,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
 import { tr, rewardText } from './missionsWindow.js';
+import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
 interface RewardItem { group: number; number: number; level: number; count: number }
@@ -88,6 +89,7 @@ function tierName(tier: string): string {
 
 export class WorldBossWindow {
   private doc: RmlDocument | null = null;
+  private readonly answer = new AnswerWait(() => this.fill());
   private opening: Promise<void> | null = null;
   private wanted = false;
   private board: WorldBossBoard | null = null;
@@ -140,14 +142,17 @@ export class WorldBossWindow {
   }
 
   close(): void {
+    this.answer.stop();
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
   }
 
   open(): void {
+    if (refusedInArena()) return;
     this.wanted = true;
     this.options.send('HnmoWorldBossesRequest', {});
+    if (this.model.loading) this.answer.start();
     this.fill();
     if (this.doc) { this.doc.update(); return; }
     this.opening ??= openDocument('hnmo_world_bosses', this.model, { parent: document.body }).then((doc) => {
@@ -176,6 +181,7 @@ export class WorldBossWindow {
     }
     this.board = board;
     this.skew = board.now - Date.now();
+    this.answer.stop();
     this.model.loading = false;
     if (board.event) this.notice(board, board.event);
     this.fill();
@@ -236,7 +242,7 @@ export class WorldBossWindow {
   private fill(): void {
     const m = this.model;
     m.title = tr('World bosses');
-    m.loading_label = tr('Loading...');
+    m.loading_label = this.answer.label;
     m.empty_label = tr('No world bosses right now.');
     m.owed_head = tr('Rewards waiting for room in your bag');
     m.claim_label = tr('Take');

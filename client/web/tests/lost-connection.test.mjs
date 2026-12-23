@@ -11,6 +11,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = (file) => import(pathToFileURL(path.join(web, 'public/js', file)).href);
 
+test('the kept plan remembers whether auto play was on', async () => {
+  const { loadResumePlan, saveResumePlan } = await load('net/reconnect.js');
+  const kept = new Map();
+  globalThis.sessionStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) };
+  try {
+    const plan = { account: 'a', relay: 'ws://x/relay', connect: { host: 'h', port: 1 }, column: 's6', serverId: 0, character: 'c', attempt: 0, lostAt: Date.now() };
+    saveResumePlan({ ...plan, autoPlay: true });
+    assert.equal(loadResumePlan('a').autoPlay, true);
+    saveResumePlan(plan);
+    assert.equal(loadResumePlan('a').autoPlay, false);
+  } finally {
+    delete globalThis.sessionStorage;
+  }
+});
+
 test('a link that has beaten and falls silent is lost; one that never beat is not judged', async () => {
   const { LinkWatch, SILENCE_LIMIT_MS } = await load('net/linkWatch.js');
   let now = 0;
@@ -115,6 +130,27 @@ test('the automatic tries end after a while and the player is asked; "try now" e
   await hurried.run(plan(4));
   assert.equal(probes, 1);
   assert.ok(clock <= 1000 && RETRY_DELAYS_S[4] === 16);
+});
+
+test('looking at the page again brings the next try forward without using one up', async () => {
+  const { Reconnector, MAX_TRIES } = await load('net/reconnect.js');
+  const plan = { account: 'test2', relay: 'ws://x/relay', connect: { host: '127.0.0.1', port: 44406 }, column: 's6', serverId: 0, character: 'Hero', attempt: 0, lostAt: 0 };
+  let clock = 0, probes = 0, looks = 0;
+  const run = new Reconnector({
+    show: () => {}, now: () => clock, cancelled: () => {}, resume: () => {}, gaveUp: () => {}, ticket: async () => 'signed-out',
+    sleep: async (ms) => { clock += ms; if (looks < 5) { looks++; run.tryNow(); } },
+    probe: async () => { if (++probes > 200) run.stop(); throw new Error('down'); },
+  });
+  await run.run(plan);
+  assert.equal(probes, MAX_TRIES + 5, 'the five tries by hand come on top');
+});
+
+test('a server that lets the player in and drops them at once is not asked without end', async () => {
+  const { attemptAfterLoss, SETTLED_MS } = await load('net/reconnect.js');
+  assert.equal(attemptAfterLoss(null, null, 1000), 0, 'the first loss');
+  assert.equal(attemptAfterLoss({ attempt: 3 }, null, 1000), 4, 'lost on the way back');
+  assert.equal(attemptAfterLoss(null, { attempt: 3, at: 1000 }, 1000 + SETTLED_MS - 1), 4, 'lost right after coming back');
+  assert.equal(attemptAfterLoss(null, { attempt: 3, at: 1000 }, 1000 + SETTLED_MS), 0, 'played on for a while: a new loss');
 });
 
 test('every text of a lost connection has its Vietnamese', async () => {
