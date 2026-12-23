@@ -1,0 +1,113 @@
+// <copyright file="MapInitializer.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
+
+/// <summary>Makes the maps of a running game.</summary>
+/// <remarks>
+/// Unconfirmed: gates, statues and other things which can be destroyed give experience and drops as monsters do; a character which
+/// can't be attacked stands at a random free place of its area. Missing: soccer balls, wandering merchants, and those who come for an event only.
+/// </remarks>
+public sealed class MapInitializer : IMapInitializer
+{
+    private readonly GameContext _gameContext;
+    private readonly IRandomizer? _random;
+    private readonly ILogger _logger;
+    private readonly KillRewards _rewards;
+    private readonly KillDrops _drops;
+
+    /// <summary>Initializes a new instance of the <see cref="MapInitializer"/> class.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <param name="isExperienceShared">Whether everybody who hurt a monster gets a part of the experience.</param>
+    /// <param name="random">The random source; by default the static one.</param>
+    public MapInitializer(GameContext gameContext, bool isExperienceShared = false, IRandomizer? random = null)
+    {
+        this._gameContext = gameContext;
+        this._random = random;
+        this._logger = gameContext.LoggerFactory.CreateLogger<MapInitializer>();
+        this._rewards = new(gameContext, isExperienceShared, random);
+        this._drops = new(gameContext, random);
+    }
+
+    /// <inheritdoc />
+    public GameMap CreateMap(GameMapDefinition definition)
+    {
+        var map = new GameMap(definition, logger: this._gameContext.LoggerFactory.CreateLogger<GameMap>());
+        map.ObjectAdded += e => this._gameContext.PlugInManager.GetPlugInPoint<IObjectAddedToMapPlugIn>()?.ObjectAddedToMapAsync(map, e.Item) ?? default;
+        map.ObjectRemoved += e => this._gameContext.PlugInManager.GetPlugInPoint<IObjectRemovedFromMapPlugIn>()?.ObjectRemovedFromMapAsync(map, e.Item) ?? default;
+        return map;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask InitializeAsync(GameMap map)
+    {
+        foreach (var area in map.Definition.MonsterSpawns.Where(x => x is { SpawnTrigger: SpawnTrigger.Automatic, MonsterDefinition.IsActive: true }).ToList())
+        {
+            for (var i = 0; i < area.Quantity; i++)
+            {
+                try
+                {
+                    await this.SpawnAsync(map, area, area.MonsterDefinition!).ConfigureAwait(false);
+                }
+                catch (Exception exception)
+                {
+                    this._logger.LogError(exception, "Monster {Monster} can't come to map {Map}.", area.MonsterDefinition!.Number, map.Definition.Number);
+                }
+            }
+        }
+    }
+
+    private async ValueTask SpawnAsync(GameMap map, MonsterSpawnArea area, MonsterDefinition definition)
+    {
+        var (realm, clock) = (this._gameContext.Realm, this._gameContext.Clock);
+        switch (definition.ObjectKind)
+        {
+            case NpcObjectKind.PassiveNpc:
+                await map.AddAsync(new NonPlayerCharacter(area, definition, map) { Position = this.SelectPlace(map, area), Rotation = area.Direction }).ConfigureAwait(false);
+                break;
+            case NpcObjectKind.Trap:
+                await new Trap(area, definition, map, realm, clock: clock, randomizer: this._random).SpawnAsync().ConfigureAwait(false);
+                break;
+            case NpcObjectKind.Monster or NpcObjectKind.Guard:
+                await new Monster(area, definition, map, realm, this.GetIntelligence(definition), clock, this._random) { Rewards = this._rewards, Drops = this._drops }.SpawnAsync().ConfigureAwait(false);
+                break;
+            case NpcObjectKind.SoccerBall:
+                throw new NotSupportedException("There are no soccer balls yet.");
+            default:
+                await new Destructible(area, definition, map, clock, this._random) { Rewards = this._rewards, Drops = this._drops }.SpawnAsync().ConfigureAwait(false);
+                break;
+        }
+    }
+
+    /// <summary>Selects how a monster behaves.</summary>
+    /// <remarks>Unconfirmed: the stored name can be the name of the type with or without its namespace. An unknown name is logged.</remarks>
+    private Func<Monster, INpcIntelligence>? GetIntelligence(MonsterDefinition definition)
+    {
+        var name = definition.IntelligenceTypeName?.Split(',')[0].Split('.')[^1].Trim();
+        if (name == nameof(BasicMonsterIntelligence))
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrEmpty(name) && name != nameof(GuardIntelligence))
+        {
+            this._logger.LogWarning("The behaviour {Name} of monster {Monster} is unknown.", name, definition.Number);
+            name = null;
+        }
+
+        return name == nameof(GuardIntelligence) || definition.ObjectKind == NpcObjectKind.Guard ? x => new GuardIntelligence(x) : null;
+    }
+
+    private Point SelectPlace(GameMap map, MonsterSpawnArea area)
+    {
+        var corner = new Point(area.X1, area.Y1);
+        return area.IsPoint() ? corner : map.Terrain.RandomWalkableCoordinate(new(area.X1, area.Y1, area.X2, area.Y2), this._random) ?? corner;
+    }
+}

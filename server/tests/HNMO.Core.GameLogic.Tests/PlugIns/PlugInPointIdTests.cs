@@ -24,6 +24,10 @@ internal class PlugInPointIdTests
         [typeof(IMonsterItemDroppedPlugIn)] = "0AA658CC-0716-455E-800F-7275EEAD6752",
         [typeof(IMonsterItemDropPlugIn)] = "2E90D8A9-96BD-41FF-82B9-7A9D97CE817E",
         [typeof(IMonsterMoneyDroppedPlugIn)] = "6F2B8C1D-5E4A-4F9B-A3D7-0C1E2B3A4D5F",
+        [typeof(IPeriodicTaskPlugIn)] = "A890CEB1-6EA7-49A1-8099-6FF52D33DC64",
+        [typeof(IObjectAddedToMapPlugIn)] = "8EE3E80E-C8FD-4857-B8C6-C7CFFC8DA702",
+        [typeof(IObjectRemovedFromMapPlugIn)] = "400CF19E-8EC2-49F0-80A1-F6E89ADD26DC",
+        [typeof(IFeaturePlugIn)] = "D786314A-4168-4FCF-93F8-A350AD0E752E",
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
     };
 

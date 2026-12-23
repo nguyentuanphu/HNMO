@@ -46,6 +46,10 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <returns>The object; <c>null</c> if there is none.</returns>
     public ILocateable? GetObject(ushort id) => this._objects.GetValueOrDefault(id);
 
+    /// <summary>Gets everything which is on the map at this moment.</summary>
+    /// <returns>The objects.</returns>
+    public IReadOnlyList<ILocateable> GetObjects() => [.. this._objects.Values];
+
     /// <summary>Gets something which lies on the ground.</summary>
     /// <param name="id">The number.</param>
     /// <returns>The drop; <c>null</c> if there is none.</returns>

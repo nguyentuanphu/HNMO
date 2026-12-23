@@ -1,0 +1,423 @@
+// <copyright file="GameContext.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Threading;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
+
+/// <summary>A running game: its maps, its players, and what happens again and again.</summary>
+/// <remarks>
+/// Unconfirmed: nothing happens again and again before the first <see cref="ResumePeriodicTasks"/>; a map which is switched off isn't there; a login name counts exactly as it's written. Missing: parties, duels, and players who stay without a client.
+/// </remarks>
+public class GameContext : IGameContext, IAsyncDisposable
+{
+    /// <summary>The time between two calls of the periodic tasks.</summary>
+    public static readonly TimeSpan TaskInterval = TimeSpan.FromSeconds(1);
+
+    private const int DefaultRecoveryInterval = 3000;
+
+    private readonly Lock _lock = new();
+    private readonly Dictionary<(short Number, int Discriminator), TaskCompletionSource<GameMap?>> _maps = [];
+    private readonly HashSet<Player> _players = [];
+    private readonly ILogger _logger;
+    private readonly PeriodicWork _tasks;
+    private readonly PeriodicWork _recovery;
+    private IMapInitializer? _mapInitializer;
+    private ExperienceAward? _leveling;
+    private DropCatalog? _dropCatalog;
+    private bool _isDisposed;
+
+    /// <summary>Initializes a new instance of the <see cref="GameContext"/> class.</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="persistenceContextProvider">The access to the stored data.</param>
+    /// <param name="plugInManager">The plug-ins.</param>
+    /// <param name="loggerFactory">The factory of the loggers.</param>
+    /// <param name="realm">The realm, whose rules can differ.</param>
+    /// <param name="clock">The clock; by default the one of the system.</param>
+    public GameContext(
+        GameConfiguration configuration,
+        IPersistenceContextProvider persistenceContextProvider,
+        PlugInManager plugInManager,
+        ILoggerFactory loggerFactory,
+        RealmKind realm = RealmKind.SeasonSix,
+        IClock? clock = null)
+    {
+        this.Configuration = configuration;
+        this.PersistenceContextProvider = persistenceContextProvider;
+        this.PlugInManager = plugInManager;
+        this.LoggerFactory = loggerFactory;
+        this.Realm = realm;
+        this.Clock = clock ?? SystemClock.Instance;
+        this._logger = loggerFactory.CreateLogger<GameContext>();
+        this.ItemPowerUpFactory = new ItemPowerUpFactory(configuration, new ResolvedItemStatProfile(configuration));
+        this.OutlawRules = GameLogic.OutlawRules.For(realm);
+        this.SelfDefense = new(this.Clock);
+        this.FeaturePlugIns = new(plugInManager);
+        this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
+        this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
+    }
+
+    /// <inheritdoc />
+    public GameConfiguration Configuration { get; }
+
+    /// <inheritdoc />
+    public IPersistenceContextProvider PersistenceContextProvider { get; }
+
+    /// <inheritdoc />
+    public IItemPowerUpFactory ItemPowerUpFactory { get; }
+
+    /// <inheritdoc />
+    public PlugInManager PlugInManager { get; }
+
+    /// <summary>Gets the features which can be switched on and off.</summary>
+    public FeaturePlugInContainer FeaturePlugIns { get; }
+
+    /// <inheritdoc />
+    public ILoggerFactory LoggerFactory { get; }
+
+    /// <inheritdoc />
+    public IClock Clock { get; }
+
+    /// <inheritdoc />
+    public RealmKind Realm { get; }
+
+    /// <summary>Gets the rate of normal experience.</summary>
+    public virtual float ExperienceRate => this.Configuration.ExperienceRate;
+
+    /// <summary>Gets the rate of master experience.</summary>
+    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate;
+
+    /// <inheritdoc />
+    public ServerExperienceRates ExperienceRates => new(this.ExperienceRate, this.MasterExperienceRate);
+
+    /// <inheritdoc />
+    /// <remarks>It follows the level limits of the configuration.</remarks>
+    public ExperienceAward Leveling
+    {
+        get
+        {
+            var configuration = this.Configuration;
+            var maximum = this.EffectiveMaximumLevel is { } level && level < configuration.MaximumLevel ? level : (int?)null;
+            var rules = new LevelingRules(
+                configuration.MaximumLevel,
+                configuration.MaximumMasterLevel,
+                configuration.MinimumMonsterLevelForMasterExperience,
+                maximum,
+                configuration.PreventExperienceOverflow);
+            var leveling = Volatile.Read(ref this._leveling);
+            if (leveling?.Rules != rules)
+            {
+                leveling = new(rules);
+                Volatile.Write(ref this._leveling, leveling);
+            }
+
+            return leveling;
+        }
+    }
+
+    /// <inheritdoc />
+    public IOutlawRules OutlawRules { get; }
+
+    /// <inheritdoc />
+    public DropCatalog DropCatalog
+    {
+        get
+        {
+            if (Volatile.Read(ref this._dropCatalog) is { } catalog)
+            {
+                return catalog;
+            }
+
+            var created = new DropCatalog(this.Configuration);
+            return Interlocked.CompareExchange(ref this._dropCatalog, created, null) ?? created;
+        }
+    }
+
+    /// <inheritdoc />
+    public IDropRateSource DropRates { get; init; } = new FixedDropRates();
+
+    /// <inheritdoc />
+    public IKillMoney KillMoney { get; init; } = GameLogic.KillMoney.Instance;
+
+    /// <inheritdoc />
+    public SelfDefenseRegister<Player> SelfDefense { get; }
+
+    /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
+    public int? EffectiveMaximumLevel { get; set; }
+
+    /// <summary>Gets what makes the maps.</summary>
+    public IMapInitializer MapInitializer
+    {
+        get => LazyInitializer.EnsureInitialized(ref this._mapInitializer, () => new MapInitializer(this));
+        init => this._mapInitializer = value;
+    }
+
+    /// <summary>Gets the maps which somebody has needed so far.</summary>
+    public IReadOnlyList<GameMap> Maps
+    {
+        get
+        {
+            lock (this._lock)
+            {
+#pragma warning disable VSTHRD002, VSTHRD103 // They are completed.
+                return [.. this._maps.Values.Where(x => x.Task.IsCompletedSuccessfully).Select(x => x.Task.Result).OfType<GameMap>()];
+#pragma warning restore VSTHRD002, VSTHRD103
+            }
+        }
+    }
+
+    /// <summary>Gets the number of players.</summary>
+    public int PlayerCount
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._players.Count;
+            }
+        }
+    }
+
+    private IReadOnlyList<Player> Players
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return [.. this._players];
+            }
+        }
+    }
+
+    /// <summary>Adds a player. It's removed when it leaves the game.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>false</c> if it has left already, or if the game has ended.</returns>
+    public bool TryAddPlayer(Player player)
+    {
+        lock (this._lock)
+        {
+            if (this._isDisposed || !this._players.Add(player))
+            {
+                return false;
+            }
+        }
+
+        player.PlayerDisconnected += this.OnPlayerDisconnectedAsync;
+        if (player.PlayerState.CurrentState != PlayerState.Disconnected && player.PlayerState.CurrentState != PlayerState.Finished)
+        {
+            return true;
+        }
+
+        this.Remove(player);
+        return false;
+    }
+
+    /// <summary>Gets all players of this moment.</summary>
+    /// <returns>The players.</returns>
+    public ValueTask<IReadOnlyList<Player>> GetPlayersAsync() => ValueTask.FromResult(this.Players);
+
+    /// <summary>Finds a player by the name of its character. Upper and lower case are the same.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The player; <c>null</c> if the character isn't in the game.</returns>
+    public Player? GetPlayerByCharacterName(string name)
+        => this.Players.FirstOrDefault(x => string.Equals(x.SelectedCharacter?.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Finds a player by the login name.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <returns>The player; <c>null</c> if nobody is logged in with it.</returns>
+    public Player? GetPlayerByLoginName(string loginName)
+        => this.Players.FirstOrDefault(x => string.Equals(x.Account?.LoginName, loginName, StringComparison.Ordinal));
+
+    /// <inheritdoc />
+    /// <remarks>Whoever needs a map for the first time waits until its monsters are there. If it can't be made, the next one tries again.</remarks>
+    public async ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition)
+    {
+        if (!this.HasMap(definition))
+        {
+            return null;
+        }
+
+        var key = (definition.Number, definition.Discriminator);
+        TaskCompletionSource<GameMap?>? source;
+        var isFirst = false;
+        lock (this._lock)
+        {
+            if (this._isDisposed)
+            {
+                return null;
+            }
+
+            if (!this._maps.TryGetValue(key, out source))
+            {
+                source = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                this._maps.Add(key, source);
+                isFirst = true;
+            }
+        }
+
+        if (isFirst)
+        {
+            await this.MakeMapAsync(definition, key, source).ConfigureAwait(false);
+        }
+
+#pragma warning disable VSTHRD003 // Whoever makes the map doesn't need the thread of the others.
+        return await source.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+    }
+
+    /// <summary>Uses the changed configuration for what monsters drop from now on.</summary>
+    public void RefreshDrops() => Volatile.Write(ref this._dropCatalog, null);
+
+    /// <summary>Stops everything which happens again and again. What has begun already isn't interrupted.</summary>
+    public void StopPeriodicTasks()
+    {
+        lock (this._lock)
+        {
+            this._tasks.Stop();
+            this._recovery.Stop();
+        }
+    }
+
+    /// <summary>Lets it happen again. Nothing happens if it does already, or if the game has ended.</summary>
+    public void ResumePeriodicTasks()
+    {
+        lock (this._lock)
+        {
+            if (!this._isDisposed)
+            {
+                this._tasks.Start();
+                this._recovery.Start();
+            }
+        }
+    }
+
+    /// <summary>Ends the game: all players leave and are saved, and all monsters end.</summary>
+    /// <returns>The task.</returns>
+    public async ValueTask DisposeAsync()
+    {
+        lock (this._lock)
+        {
+            if (this._isDisposed)
+            {
+                return;
+            }
+
+            this._isDisposed = true;
+            this._tasks.Stop();
+            this._recovery.Stop();
+        }
+
+#pragma warning disable VSTHRD003 // Nobody who runs them waits for the end of the game.
+        await Task.WhenAll(this._tasks.End, this._recovery.End).ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        await Task.WhenAll(this.Players.Select(this.DisconnectAsync)).ConfigureAwait(false);
+        foreach (var map in this.Maps)
+        {
+            Clear(map);
+        }
+
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Determines whether this game has a map.</summary>
+    /// <param name="definition">The stored map.</param>
+    /// <returns><c>true</c> if it does.</returns>
+    protected virtual bool HasMap(GameMapDefinition definition) => definition.IsActive;
+
+    private static void Clear(GameMap map)
+    {
+        foreach (var npc in map.GetObjects().OfType<NPC.NonPlayerCharacter>().OfType<IDisposable>())
+        {
+            npc.Dispose();
+        }
+    }
+
+    private async ValueTask MakeMapAsync(GameMapDefinition definition, (short Number, int Discriminator) key, TaskCompletionSource<GameMap?> source)
+    {
+        try
+        {
+            var map = this.MapInitializer.CreateMap(definition);
+            await this.MapInitializer.InitializeAsync(map).ConfigureAwait(false);
+            bool isLate;
+            lock (this._lock)
+            {
+                isLate = this._isDisposed;
+                source.SetResult(isLate ? null : map);
+            }
+
+            if (isLate)
+            {
+                Clear(map);
+            }
+        }
+        catch (Exception exception)
+        {
+            lock (this._lock)
+            {
+                this._maps.Remove(key);
+            }
+
+            this._logger.LogError(exception, "Map {Number} can't be made.", definition.Number);
+            source.SetResult(null);
+        }
+    }
+
+    private void Remove(Player player)
+    {
+        player.PlayerDisconnected -= this.OnPlayerDisconnectedAsync;
+        lock (this._lock)
+        {
+            this._players.Remove(player);
+        }
+    }
+
+    private ValueTask OnPlayerDisconnectedAsync(Player player)
+    {
+        this.Remove(player);
+        return default;
+    }
+
+    private async Task DisconnectAsync(Player player)
+    {
+        try
+        {
+            await player.DisconnectAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            this._logger.LogError(exception, "A player couldn't leave the game.");
+        }
+    }
+
+    private TimeSpan GetRecoveryInterval()
+        => TimeSpan.FromMilliseconds(this.Configuration.RecoveryInterval > 0 ? this.Configuration.RecoveryInterval : DefaultRecoveryInterval);
+
+    private async ValueTask RecoverAsync()
+    {
+        foreach (var player in this.Players)
+        {
+            try
+            {
+                await player.RegenerateAsync().ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                this._logger.LogError(exception, "A player couldn't recover.");
+            }
+        }
+    }
+
+    private sealed class FixedDropRates : IDropRateSource
+    {
+        public DropRates GetRates(GameMap map) => GameLogic.DropRates.Default;
+
+        public ZenTableEntry? GetZenTable(GameMap map) => null;
+    }
+}
