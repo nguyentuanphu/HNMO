@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>A running game: its maps, its players, and what happens again and again.</summary>
 /// <remarks>
-/// Unconfirmed: nothing happens again and again before the first <see cref="ResumePeriodicTasks"/>; a map which is switched off isn't there; a login name counts exactly as it's written. Missing: parties, duels, and players who stay without a client.
+/// Unconfirmed: nothing happens again and again before the first <see cref="ResumePeriodicTasks"/>; a map which is switched off isn't there; a login name counts exactly as it's written. Missing: players who stay without a client.
 /// </remarks>
 public class GameContext : IGameContext, IAsyncDisposable
 {
@@ -303,6 +303,13 @@ public class GameContext : IGameContext, IAsyncDisposable
         return await source.Task.ConfigureAwait(false);
 #pragma warning restore VSTHRD003
     }
+
+    /// <inheritdoc />
+    /// <remarks>While the game ends, no map is made with its monsters any more. An empty one is enough for this.</remarks>
+    public async ValueTask<GameMap?> GetMapForPlaceAsync(GameMapDefinition definition)
+        => await this.GetMapAsync(definition).ConfigureAwait(false) is { } map ? map
+            : !this._isDisposed || !this.HasMap(definition) ? null
+            : this.Maps.FirstOrDefault(x => x.Definition == definition) ?? this.MapInitializer.CreateMap(definition);
 
     /// <summary>Uses the changed configuration for what monsters drop from now on.</summary>
     public void RefreshDrops() => Volatile.Write(ref this._dropCatalog, null);

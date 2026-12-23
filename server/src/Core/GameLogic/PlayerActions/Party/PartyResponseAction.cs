@@ -12,7 +12,7 @@ public class PartyResponseAction
     /// <param name="accepted">Whether the answer is yes.</param>
     /// <returns>The task.</returns>
     /// <remarks>
-    /// Unconfirmed: nobody is told about a no, or if the party is full or not possible anymore. Missing: the greatest difference of the
+    /// Unconfirmed: nobody is told about a no, or if the party is full or not possible anymore, such as in a duel. Missing: the greatest difference of the
     /// levels, for which there is no setting yet, and the end of a question which nobody answers.
     /// </remarks>
     public async ValueTask HandleResponseAsync(Player player, bool accepted)
@@ -24,7 +24,8 @@ public class PartyResponseAction
 
         var requester = player.LastPartyRequester;
         player.LastPartyRequester = null;
-        if (!await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false) || !accepted || requester is null)
+        if (!await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false) || !accepted || requester is null
+            || player.IsInDuel || requester.IsInDuel)
         {
             return;
         }

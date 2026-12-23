@@ -42,6 +42,9 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     /// <summary>Gets or sets what happens when the client gets a message.</summary>
     public Func<ValueTask>? OnMessage { get; set; }
 
+    /// <summary>Gets or sets what is done when the money is shown.</summary>
+    public Action? OnMoney { get; set; }
+
     /// <summary>Gets for each group of players who came whether they were new in the world.</summary>
     public List<bool> Spawned { get; } = [];
 
@@ -133,7 +136,11 @@ internal sealed class PlayerViews : ICustomPlugInContainer<IViewPlugIn>, IObject
     public ValueTask MapChangeFailedAsync() => this.Write("map failed");
 
     /// <inheritdoc />
-    public ValueTask UpdateMoneyAsync() => this.Write($"money {this.Player.Money}");
+    public ValueTask UpdateMoneyAsync()
+    {
+        this.OnMoney?.Invoke();
+        return this.Write($"money {this.Player.Money}");
+    }
 
     /// <inheritdoc />
     public ValueTask NewPlayersInScopeAsync(IEnumerable<Player> newObjects, bool isSpawned = true)

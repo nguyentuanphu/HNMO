@@ -8,6 +8,8 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Duel;
+using HNMO.GameLogic.PlayerActions.Party;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Bridge;
@@ -198,7 +200,6 @@ internal class DuelTests
 
     /// <summary>If one of both can't pay any more, nobody pays.</summary>
     /// <param name="who">Who can't pay.</param>
-    /// <remarks>DUEL-FEE-REFUND-001, with other amounts.</remarks>
     [Test]
     public async Task NoMoneyAsync([Values(0, 1)] int who)
     {
@@ -550,6 +551,133 @@ internal class DuelTests
         map.SetResult();
         await joining.ConfigureAwait(false);
         await this.AssertExitAsync(going).ConfigureAwait(false);
+    }
+
+    /// <summary>Somebody asks a player for a trade or for a party just before everybody is sent away. The player still leaves the area.</summary>
+    /// <param name="question">The question.</param>
+    /// <param name="isSpectator">Whether somebody is asked who only watches.</param>
+    [Test]
+    public async Task QuestionAtTheEndAsync([Values("trade", "opened trade", "party")] string question, [Values] bool isSpectator)
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        var who = isSpectator ? 2 : 0;
+        if (isSpectator)
+        {
+            await this._actions.HandleDuelChannelJoinRequestAsync(this[2], 0).ConfigureAwait(false);
+            await this.ArriveAsync(2).ConfigureAwait(false);
+        }
+
+        await this._actions.HandleStopDuelRequestAsync(this[1]).ConfigureAwait(false);
+        if (question == "party")
+        {
+            await this[who].PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false);
+            this[who].LastPartyRequester = this[3];
+        }
+        else
+        {
+            Assert.That(await new TradeRequestAction().RequestTradeAsync(this[3], this[who]).ConfigureAwait(false), Is.True);
+            if (question == "opened trade")
+            {
+                await new TradeAcceptAction().HandleTradeAcceptAsync(this[who], true).ConfigureAwait(false);
+                Assert.That(this[who].PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+            }
+        }
+
+        await this.AdvanceUntilAsync(() => this[who].DuelRoom is null).ConfigureAwait(false);
+        await this.AssertExitAsync(who).ConfigureAwait(false);
+        Assert.That((this[who].LastPartyRequester, this[who].TradeSession, this[3].TradeSession), Is.EqualTo(((Player?)null, (TradeSession?)null, (TradeSession?)null)));
+        Assert.That(this[3].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+    }
+
+    /// <summary>The same between the answer and the way to the area. The duel takes place.</summary>
+    [Test]
+    public async Task QuestionAtTheStartAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var gate = new TaskCompletionSource();
+        this._world.BeforeMap = () => new(gate.Task);
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(this[3], this[0]).ConfigureAwait(false), Is.True);
+        this._world.BeforeMap = null;
+        gate.SetResult();
+        await this.BeginAsync().ConfigureAwait(false);
+        Assert.That((this[0].Money, this[1].Money), Is.EqualTo((500 - Fee, 500 - Fee)));
+    }
+
+    /// <summary>If one of the two can't get to the area, both get back the fee, and the area is free again.</summary>
+    [Test]
+    public async Task NoWayToTheAreaAsync()
+    {
+        this._settings.DuelAreas.First(x => x.Index == 0).SecondPlayerGate = PlayerWorld.Gate(this._world.SecondMap, 50, 100, 50, 100);
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        await this.AdvanceUntilAsync(() => this[0].DuelRoom is null && this[1].DuelRoom is null).ConfigureAwait(false);
+        Assert.That((room.State, this[0].Money, this[1].Money), Is.EqualTo((DuelState.DuelStartFailed, 500, 500)));
+        await this.AssertExitAsync(0).ConfigureAwait(false);
+        Assert.That(this[1].CurrentMap, Is.EqualTo(this._world.FirstMap));
+        Assert.That(this._all[1].Views.TakeLog(), Does.Contain("duel FailedByError A").And.Contain("duel ended"));
+    }
+
+    /// <summary>In a duel nobody can form a party, neither with each other nor with others.</summary>
+    [Test]
+    public async Task NoPartyAsync()
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        foreach (var (from, to) in new[] { (0, 1), (0, 3), (3, 0) })
+        {
+            await new PartyRequestAction().HandlePartyRequestAsync(this[from], this[to]).ConfigureAwait(false);
+            Assert.That((this[to].PlayerState.CurrentState, this[to].LastPartyRequester), Is.EqualTo((PlayerState.EnteredWorld, (Player?)null)));
+        }
+    }
+
+    /// <summary>A question for a party from before the duel can't be answered with yes during it.</summary>
+    [Test]
+    public async Task EarlierPartyQuestionAsync()
+    {
+        await new PartyRequestAction().HandlePartyRequestAsync(this[0], this[3]).ConfigureAwait(false);
+        await this.FightAsync().ConfigureAwait(false);
+        await new PartyResponseAction().HandleResponseAsync(this[3], true).ConfigureAwait(false);
+        Assert.That((this[0].Party, this[3].Party, this[3].PlayerState.CurrentState), Is.EqualTo(((Party?)null, (Party?)null, PlayerState.EnteredWorld)));
+    }
+
+    /// <summary>If the other player has no money left after the check, the first one gets back the fee (DUEL-FEE-REFUND-001).</summary>
+    [Test]
+    public async Task RefundAsync()
+    {
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        this._all[1].Views.OnMoney = () =>
+        {
+            this._all[1].Views.OnMoney = null;
+            this[0].TryRemoveMoney(400);
+        };
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        Assert.That((this._all[1].Views.OnMoney, this[0].Money, this[1].Money), Is.EqualTo(((Action?)null, 100, 500)));
+        Assert.That((room.State, this[0].DuelRoom, this[1].DuelRoom), Is.EqualTo((DuelState.DuelStartFailed, (DuelRoom?)null, (DuelRoom?)null)));
+    }
+
+    /// <summary>When both have left the game, the area is free at once.</summary>
+    [Test]
+    public async Task BothDisconnectAsync()
+    {
+        await this.FightAsync().ConfigureAwait(false);
+        await this[0].DisconnectAsync().ConfigureAwait(false);
+        await this[1].DisconnectAsync().ConfigureAwait(false);
+        Assert.That(() => (this._world.DuelRoomManager.Rooms.Count(x => x is not null), this._world.Clock.RunningDelays), Is.EqualTo((0, 0)).After(2000, 5));
+    }
+
+    /// <summary>If there are two reasons against a duel, the self-defense comes before the dialog.</summary>
+    [Test]
+    public async Task OrderOfReasonsAsync()
+    {
+        this._world.SelfDefense.OnHit(new(CombatantKind.Player, this[1]), new(CombatantKind.Player, this[0]), new(new(), new()), 1, 0, false);
+        await this[1].PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(this._all[0].Views.TakeLog().Where(x => x.Contains(PlayerMessage.NoDuelDuringSelfDefense, StringComparison.Ordinal)), Has.Exactly(1).Items);
+        await this[1].PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
     }
 
     private Player this[int index] => this._all[index].Player;

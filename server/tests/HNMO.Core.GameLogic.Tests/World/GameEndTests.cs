@@ -224,6 +224,48 @@ internal class GameEndTests : GameContextTestBase
         Assert.That(() => seen, Is.EqualTo(new string?[] { null, null }).After(2000, 5));
     }
 
+    /// <summary>Who fights a duel at the end of the game is stored at its exit, not in the area.</summary>
+    [Test]
+    public async Task EndsDuringADuelAsync()
+    {
+        var settings = new Model.DuelConfiguration { Id = Guid.NewGuid(), MaximumScore = 3, Exit = PlayerWorld.Gate(this.World.FirstMap, 20, 20, 20, 20) };
+        settings.DuelAreas.Add(new Model.DuelArea
+        {
+            Id = Guid.NewGuid(),
+            FirstPlayerGate = PlayerWorld.Gate(this.World.SecondMap, 100, 100, 100, 100),
+            SecondPlayerGate = PlayerWorld.Gate(this.World.SecondMap, 102, 100, 102, 100),
+        });
+        this.World.Configuration.DuelConfiguration = settings;
+        this.SwitchMapsOn();
+        var (first, second) = (await this.EnterAsync().ConfigureAwait(false), await this.EnterAsync().ConfigureAwait(false));
+        var actions = new PlayerActions.Duel.DuelActions();
+        await actions.HandleDuelRequestAsync(first, second).ConfigureAwait(false);
+        await actions.HandleDuelResponseAsync(second, first, true).ConfigureAwait(false);
+        for (var i = 0; i < 200 && first.CurrentMap?.Definition != this.World.SecondMap.Definition; i++)
+        {
+            await Task.Delay(5).ConfigureAwait(false);
+            await first.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        }
+
+        await this.AssertStoredAsync(first, 0, 20).ConfigureAwait(false);
+    }
+
+    /// <summary>Who is dead at the end of the game is stored where it would have returned, even if nobody was on this map yet.</summary>
+    [Test]
+    public async Task EndsWhileDeadAsync()
+    {
+        var gate = PlayerWorld.Gate(this.World.SecondMap, 5, 5, 5, 5);
+        gate.IsSpawnGate = true;
+        this.World.SecondMap.Definition.ExitGates.Add(gate);
+        this.World.FirstMap.Definition.SafezoneMap = this.World.SecondMap.Definition;
+        this.SwitchMapsOn();
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        await player.TakeHitAsync(new(new HitInfo(5000, 0, default)), TestCombatant.Monster()).ConfigureAwait(false);
+        Assert.That(player.IsAlive, Is.False);
+        await this.AssertStoredAsync(player, 1, 5).ConfigureAwait(false);
+        Assert.That(this.Game.Maps.Select(x => x.Definition.Number), Is.EqualTo(new[] { 0 }));
+    }
+
     /// <summary>A player whose shield can't be updated doesn't keep the others from it.</summary>
     [Test]
     public async Task OneShieldFailsAsync()
@@ -411,5 +453,19 @@ internal class GameEndTests : GameContextTestBase
         public void ForceStart()
         {
         }
+    }
+
+    private void SwitchMapsOn()
+    {
+        this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, Tests.Bridge.ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
+        this.World.FirstMap.Definition.IsActive = true;
+        this.World.SecondMap.Definition.IsActive = true;
+    }
+
+    private async Task AssertStoredAsync(Player player, short map, byte column)
+    {
+        var stored = player.SelectedCharacter!;
+        await this.Game.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        Assert.That((stored.CurrentMap?.Number, stored.PositionX, stored.PositionY), Is.EqualTo(((short?)map, column, column)));
     }
 }

@@ -39,8 +39,8 @@ public class TradeAcceptAction : BaseTradeAction
 
         if (!await player.PrepareTradeAsync(session).ConfigureAwait(false)
             || !await requester.PrepareTradeAsync(session).ConfigureAwait(false)
-            || !await OpenAsync(requester).ConfigureAwait(false)
-            || !await OpenAsync(player).ConfigureAwait(false))
+            || !await OpenAsync(requester, session).ConfigureAwait(false)
+            || !await OpenAsync(player, session).ConfigureAwait(false))
         {
             await CancelTradeAsync(player, session).ConfigureAwait(false);
             return;
@@ -50,6 +50,8 @@ public class TradeAcceptAction : BaseTradeAction
         player.Show<IShowTradeRequestAnswerPlugIn>(x => x.ShowTradeRequestAnswerAsync(true));
     }
 
-    private static ValueTask<bool> OpenAsync(Player player)
-        => player.PlayerState.TryAdvanceFromAsync([PlayerState.TradeRequested], PlayerState.TradeOpened);
+    /// <summary>Opens the trade for one of the two. It ends only within the turn of the player, so the state can't belong to another trade.</summary>
+    private static ValueTask<bool> OpenAsync(Player player, TradeSession session)
+        => player.RunPersistenceExclusiveAsync(async () => player.TradeSession == session
+            && await player.PlayerState.TryAdvanceFromAsync([PlayerState.TradeRequested], PlayerState.TradeOpened).ConfigureAwait(false));
 }

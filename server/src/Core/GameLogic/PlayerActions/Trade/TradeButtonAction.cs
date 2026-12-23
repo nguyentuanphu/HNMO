@@ -153,7 +153,7 @@ public class TradeButtonAction : BaseTradeAction
             }
 
             secondGot = firstMoney;
-            var saved = await first.GameContext.TradeSaver.SaveAsync(first, second, toFirst, toSecond).ConfigureAwait(false);
+            var saved = await SaveAsync(first, second, toFirst, toSecond).ConfigureAwait(false);
             isKept = saved != TradeSaveResult.NotSaved;
             if (saved == TradeSaveResult.Saved)
             {
@@ -162,7 +162,15 @@ public class TradeButtonAction : BaseTradeAction
                 return Outcome.Success;
             }
 
-            return isKept ? Outcome.Unknown : Outcome.Cancelled;
+            if (!isKept)
+            {
+                return Outcome.Cancelled;
+            }
+
+            // It has to happen within the turns: somebody could already wait to save one of them.
+            first.BlockSaves();
+            second.BlockSaves();
+            return Outcome.Unknown;
         }
         finally
         {
@@ -174,6 +182,21 @@ public class TradeButtonAction : BaseTradeAction
                 await RemoveAsync(firstBag, toFirst).ConfigureAwait(false);
                 await RemoveAsync(secondBag, toSecond).ConfigureAwait(false);
             }
+        }
+    }
+
+    private static async ValueTask<TradeSaveResult> SaveAsync(Player first, Player second, IReadOnlyCollection<Item> toFirst, IReadOnlyCollection<Item> toSecond)
+    {
+        try
+        {
+            return await first.GameContext.TradeSaver.SaveAsync(first, second, toFirst, toSecond).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The error doesn't tell what is stored.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            first.Logger.LogError(ex, "It's unknown whether a trade was saved.");
+            return TradeSaveResult.Unknown;
         }
     }
 

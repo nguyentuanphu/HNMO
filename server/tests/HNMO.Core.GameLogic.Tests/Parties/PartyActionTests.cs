@@ -138,6 +138,24 @@ internal class PartyActionTests
         Assert.That(this[1].Party, Is.Null);
     }
 
+    /// <summary>If the question ends just when it comes, for example because the player dies, nothing of it is left.</summary>
+    [Test]
+    public async Task EndsAtTheQuestionAsync()
+    {
+        var ending = ValueTask.FromResult(false);
+        this[1].PlayerState.StateChanged += (_, e) =>
+        {
+            if (e.Current == PlayerState.PartyRequest)
+            {
+                ending = this[1].PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld);
+            }
+        };
+        await this.RequestAsync(0, 1).ConfigureAwait(false);
+        Assert.That(await ending.ConfigureAwait(false), Is.True);
+        Assert.That(this[1].LastPartyRequester, Is.Null);
+        this.AssertViews([], [], [], []);
+    }
+
     /// <summary>A plug-in can prevent the question.</summary>
     [Test]
     public async Task PlugInAsync()

@@ -26,15 +26,16 @@ internal class TradeSaverTests
 
     /// <summary>
     /// Each item goes to the data of its new owner before both are saved. If the first one isn't saved, the items go back. If only the
-    /// second one isn't, nobody knows what the database has kept.
+    /// second one isn't, or if there is an error, nobody knows what the database has kept.
     /// </summary>
-    /// <param name="isFirstSaved">Whether the first player is saved.</param>
+    /// <param name="isFirstSaved">Whether the first player is saved; <c>null</c> for an error.</param>
     /// <param name="isSecondSaved">Whether the second player is saved.</param>
     /// <param name="expected">The expected result.</param>
     [TestCase(true, true, TradeSaveResult.Saved)]
     [TestCase(true, false, TradeSaveResult.Unknown)]
     [TestCase(false, true, TradeSaveResult.NotSaved)]
-    public async Task SaveAsync(bool isFirstSaved, bool isSecondSaved, TradeSaveResult expected)
+    [TestCase(null, true, TradeSaveResult.Unknown)]
+    public async Task SaveAsync(bool? isFirstSaved, bool isSecondSaved, TradeSaveResult expected)
     {
         var world = new PlayerWorld();
         var log = new List<string>();
@@ -44,12 +45,17 @@ internal class TradeSaverTests
         var second = await EnterAsync("B", isSecondSaved).ConfigureAwait(false);
         log.Clear();
         Assert.That(await new TradeSaver().SaveAsync(first, second, [toFirst], [toSecond]).ConfigureAwait(false), Is.EqualTo(expected));
-        Assert.That(log, Is.EqualTo(isFirstSaved ? [.. Exchanged, "A save", "B save"] : (string[])[.. Exchanged, "A save", .. Returned]));
+        Assert.That(log, Is.EqualTo(isFirstSaved switch
+        {
+            true => [.. Exchanged, "A save", "B save"],
+            false => [.. Exchanged, "A save", .. Returned],
+            null => (string[])[.. Exchanged, "A save"],
+        }));
         Assert.That(world.Logger.Errors, Has.Count.EqualTo(expected == TradeSaveResult.Saved ? 0 : 1));
         await first.DisposeAsync().ConfigureAwait(false);
         await second.DisposeAsync().ConfigureAwait(false);
 
-        async Task<Player> EnterAsync(string name, bool isSaved)
+        async Task<Player> EnterAsync(string name, bool? isSaved)
         {
             var context = DispatchProxy.Create<IPlayerContext, LoggingContext>();
             var state = (LoggingContext)(object)context;
@@ -68,7 +74,7 @@ internal class TradeSaverTests
 
         public string Name { get; set; } = string.Empty;
 
-        public bool IsSaved { get; set; }
+        public bool? IsSaved { get; set; }
 
         public Func<object, string> NameOf { get; set; } = _ => string.Empty;
 
@@ -78,7 +84,7 @@ internal class TradeSaverTests
             {
                 case nameof(IPlayerContext.SaveChangesAsync):
                     this.Log.Add($"{this.Name} save");
-                    return new ValueTask<bool>(this.IsSaved);
+                    return this.IsSaved is { } isSaved ? new ValueTask<bool>(isSaved) : ValueTask.FromException<bool>(new TimeoutException("Test"));
                 case nameof(IPlayerContext.Attach) or nameof(IPlayerContext.Detach) when args is [Item item, ..]:
                     this.Log.Add($"{this.Name} {(targetMethod.Name == nameof(IPlayerContext.Attach) ? "attach" : "detach")} {this.NameOf(item)}");
                     break;

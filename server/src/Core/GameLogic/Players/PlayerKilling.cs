@@ -11,7 +11,7 @@ using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 
 /// <summary>What follows when players fight each other: the right of self-defense and the penalty for a kill.</summary>
-/// <remarks>Not here yet: duels, guilds, gens, mini games, the castle siege and maps without a penalty.</remarks>
+/// <remarks>Not here yet: guilds, gens, mini games, the castle siege and maps without a penalty.</remarks>
 internal static class PlayerKilling
 {
     /// <summary>Notes a hit. The victim may defend then: the player who was hit, or the owner of a summoned monster which was hit.</summary>
