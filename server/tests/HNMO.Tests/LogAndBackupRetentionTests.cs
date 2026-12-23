@@ -167,6 +167,28 @@ public sealed class LogAndBackupRetentionTests
         Assert.That(File.Exists(dupPath), Is.False);
     }
 
+    /// <summary>
+    /// Backups without the players' data (the database could not be saved) never push out one which holds it, neither a later
+    /// one of the same day nor many days of them.
+    /// </summary>
+    [Test]
+    public void BackupsWithoutPlayerDataNeverPushOutOneWithIt()
+    {
+        const string withData = "{\"Format\":2,\"Databases\":[\"hnmo\"],\"EntrySha256\":{\"database.sql\":\"00\"},\"Manual\":false}";
+        var good = Enumerable.Range(0, 7).Select(d => this.WriteArchive($"hnmo-backup-good{d}.zip", Day.AddDays(-100 - d), withData)).ToList();
+        for (var d = 0; d < 100; d++)
+        {
+            this.WriteArchive($"hnmo-backup-settings{d}.zip", Day.AddDays(-d), AutomaticManifest);
+        }
+
+        this.WriteArchive("hnmo-backup-settings-same-day.zip", Day.AddDays(-100).AddHours(2), AutomaticManifest);
+
+        var summary = ControlOperations.ApplyBackupRetention(this._saveDir, keepDaily: 7, keepWeekly: 4, keepMonthly: 3);
+
+        Assert.That(good.Where(File.Exists), Is.EqualTo(good), "the newest seven days with players' data");
+        Assert.That(summary.TotalKept, Is.LessThanOrEqualTo(7 + 14), "the ones with settings only are still tidied up");
+    }
+
     /// <summary>Verifies backup zip + restore round-trip and disk usage reporting.</summary>
     [Test]
     public void CreatesBackupRestoresSaveAndReportsDiskUsage()

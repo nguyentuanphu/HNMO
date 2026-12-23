@@ -1250,7 +1250,7 @@ public static class ControlOperations
     /// </summary>
     /// <param name="zipPath">Full path to the backup archive.</param>
     /// <returns><c>true</c> for a manual backup; <c>false</c> for another one, or when it can't be read. So this must not decide about deleting a backup.</returns>
-    public static bool IsManualBackup(string zipPath) => TryReadManualFlag(zipPath) ?? false;
+    public static bool IsManualBackup(string zipPath) => TryReadKind(zipPath)?.IsManual ?? false;
 
     /// <summary>
     /// Enforces daily/weekly/monthly retention across <c>save/backups/*.zip</c> (keeping the newest backup per
@@ -1284,17 +1284,20 @@ public static class ControlOperations
 
         var tz = GetSydneyTimeZone();
         var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenDays = new HashSet<DateOnly>();
-        var seenWeeks = new HashSet<(int Year, int Week)>();
-        var seenMonths = new HashSet<(int Year, int Month)>();
-        var keptDays = 0;
-        var keptWeeks = 0;
-        var keptMonths = 0;
+
+        // Backups with the players' data and those without it (the database could not be saved) are counted apart, so that one
+        // without it never takes the place of one with it.
+        var seenDays = new HashSet<(bool HasPlayerData, DateOnly Day)>();
+        var seenWeeks = new HashSet<(bool HasPlayerData, int Year, int Week)>();
+        var seenMonths = new HashSet<(bool HasPlayerData, int Year, int Month)>();
+        var keptDays = new int[2];
+        var keptWeeks = new int[2];
+        var keptMonths = new int[2];
 
         var neededByUpdates = FindBackupsNeededByUpdates(saveDirectory);
         foreach (var file in files)
         {
-            if (neededByUpdates is null || neededByUpdates.Contains(file.Name) || (TryReadManualFlag(file.FullName) ?? true))
+            if (neededByUpdates is null || neededByUpdates.Contains(file.Name) || TryReadKind(file.FullName) is not { IsManual: false } kind)
             {
                 keep.Add(file.FullName);
                 continue;
@@ -1302,29 +1305,30 @@ public static class ControlOperations
 
             var local = TimeZoneInfo.ConvertTime(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero), tz).DateTime;
             var day = DateOnly.FromDateTime(local);
-            var week = (System.Globalization.ISOWeek.GetYear(local), System.Globalization.ISOWeek.GetWeekOfYear(local));
-            var month = (local.Year, local.Month);
+            var week = (kind.HasPlayerData, System.Globalization.ISOWeek.GetYear(local), System.Globalization.ISOWeek.GetWeekOfYear(local));
+            var month = (kind.HasPlayerData, local.Year, local.Month);
+            var count = kind.HasPlayerData ? 1 : 0;
 
-            var isNewDay = seenDays.Add(day);
+            var isNewDay = seenDays.Add((kind.HasPlayerData, day));
             var isNewWeek = seenWeeks.Add(week);
             var isNewMonth = seenMonths.Add(month);
 
             var selected = false;
-            if (isNewDay && keptDays < Math.Max(1, keepDaily))
+            if (isNewDay && keptDays[count] < Math.Max(1, keepDaily))
             {
-                keptDays++;
+                keptDays[count]++;
                 selected = true;
             }
 
-            if (isNewWeek && keptWeeks < keepWeekly)
+            if (isNewWeek && keptWeeks[count] < keepWeekly)
             {
-                keptWeeks++;
+                keptWeeks[count]++;
                 selected = true;
             }
 
-            if (isNewMonth && keptMonths < keepMonthly)
+            if (isNewMonth && keptMonths[count] < keepMonthly)
             {
-                keptMonths++;
+                keptMonths[count]++;
                 selected = true;
             }
 
@@ -1974,17 +1978,17 @@ public static class ControlOperations
     }
 
     /// <summary>
-    /// Whether a backup is a manual one; null when that can't be told: its key isn't here, the file is in use or damaged,
+    /// Whether a backup is a manual one and holds the players' data; null when that can't be told: its key isn't here, the file is in use or damaged,
     /// or its manifest is missing, unreadable or of an unknown format. What decides about deleting a backup has to keep
     /// it then.
     /// </summary>
-    private static bool? TryReadManualFlag(string zipPath)
+    private static BackupKind? TryReadKind(string zipPath)
     {
         try
         {
             if (!BackupCrypto.IsEncryptedFile(zipPath))
             {
-                return GetManualFlag(ReadBackupContents(zipPath));
+                return GetKind(ReadBackupContents(zipPath));
             }
 
             if (BackupCrypto.TryResolveKey() is not { } key)
@@ -1998,18 +2002,18 @@ public static class ControlOperations
                 // this file: the start of the file holds the nonce and the tag, which differ for every encrypted file.
                 var file = new FileInfo(zipPath);
                 var identity = $"{file.Length}|{file.LastWriteTimeUtc.Ticks}|{BackupCrypto.ReadEnvelopeStart(zipPath)}|{ComputeKeyFingerprint(key)}";
-                if (ManualFlagCache.TryGetValue(file.FullName, out var cached) && cached.Identity == identity)
+                if (KindCache.TryGetValue(file.FullName, out var cached) && cached.Identity == identity)
                 {
-                    return cached.IsManual;
+                    return cached.Kind;
                 }
 
-                var isManual = GetManualFlag(ReadBackupContents(zipPath, key));
-                if (isManual is { } known)
+                var kind = GetKind(ReadBackupContents(zipPath, key));
+                if (kind is { } known)
                 {
-                    ManualFlagCache[file.FullName] = (identity, known);
+                    KindCache[file.FullName] = (identity, known);
                 }
 
-                return isManual;
+                return kind;
             }
             finally
             {
@@ -2023,8 +2027,10 @@ public static class ControlOperations
         }
     }
 
-    private static bool? GetManualFlag(BackupContents? contents) =>
-        contents is { Format: BackupContents.LegacyFormatVersion or BackupContents.CurrentFormatVersion } ? contents.Manual : null;
+    private static BackupKind? GetKind(BackupContents? contents) =>
+        contents is { Format: BackupContents.LegacyFormatVersion or BackupContents.CurrentFormatVersion }
+            ? new BackupKind(contents.Manual, contents.Databases is { Count: > 0 } || contents.EntrySha256?.ContainsKey("database.sql") is true)
+            : null;
 
     /// <summary>
     /// The backups which an update may still need for its way back: the one its plan names, until the update is settled.
@@ -2466,5 +2472,7 @@ public static class ControlOperations
 
     private static readonly ConcurrentDictionary<string, CachedBackupInfo> BackupDumpCache = new(PathComparer);
 
-    private static readonly ConcurrentDictionary<string, (string Identity, bool IsManual)> ManualFlagCache = new(PathComparer);
+    private static readonly ConcurrentDictionary<string, (string Identity, BackupKind Kind)> KindCache = new(PathComparer);
+
+    private readonly record struct BackupKind(bool IsManual, bool HasPlayerData);
 }
