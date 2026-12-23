@@ -59,6 +59,41 @@ public sealed class ApiKeyManagementServiceTests
     }
 
     /// <summary>
+    /// Tests that a new key has no end unless the host chooses one, that a new end counts from now, and that a key
+    /// whose time is over can't be renewed before it gets a new end.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EndOfAKeyAsync()
+    {
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(AdminPanelSetupModeTests.CreateUser("admin")).ConfigureAwait(false);
+        var keys = new InMemoryApiKeyRepository();
+        var toasts = new Mock<IToastService>();
+        var service = new ApiKeyManagementService(keys, new TestModalService(), toasts.Object, AdminPanelSetupModeTests.CreateSetupMode(users, keys));
+        var secret = await service.CreateNewInModalDialogAsync().ConfigureAwait(false);
+        var key = (await keys.GetAllAsync().ConfigureAwait(false)).Single();
+        Assert.That(key.ExpiresAt, Is.Null);
+
+        foreach (var (lifetime, days) in new[] { (ApiKeyLifetime.Days30, 30), (ApiKeyLifetime.Days90, 90), (ApiKeyLifetime.Days365, 365) })
+        {
+            Assert.That(await service.SetLifetimeAsync(key, lifetime).ConfigureAwait(false), Is.True);
+            Assert.That(key.ExpiresAt, Is.EqualTo(DateTime.UtcNow.AddDays(days)).Within(TimeSpan.FromMinutes(1)));
+        }
+
+        key.ExpiresAt = DateTime.UtcNow.AddSeconds(-1);
+        var hash = key.KeyHash;
+        Assert.That(await service.RotateAsync(key).ConfigureAwait(false), Is.Null);
+        Assert.That(key.KeyHash, Is.EqualTo(hash));
+        toasts.Verify(toast => toast.ShowError(It.IsAny<string>(), It.IsAny<string?>()), Times.Once);
+
+        var registry = new HNMO.Web.AdminPanel.Auth.ApiKeyRegistry(keys);
+        Assert.That(await registry.FindAsync(secret!).ConfigureAwait(false), Is.Null, "expired");
+        Assert.That(await service.SetLifetimeAsync(key, ApiKeyLifetime.NoEnd).ConfigureAwait(false), Is.True);
+        Assert.That(await registry.FindAsync(secret!).ConfigureAwait(false), Is.Not.Null, "new end");
+    }
+
+    /// <summary>
     /// Tests that no key is created when the last user is gone while the dialog of the key is
     /// open: the check is repeated right before the key is stored, not only when the dialog opens.
     /// </summary>

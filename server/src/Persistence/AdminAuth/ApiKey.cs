@@ -59,6 +59,18 @@ public class ApiKey
     /// </summary>
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Gets or sets when this key stops working. <see langword="null"/> means that it has no end.
+    /// </summary>
+    public DateTime? ExpiresAt { get; set; }
+
+    /// <summary>
+    /// Determines whether the time of this key is over.
+    /// </summary>
+    /// <param name="utcNow">The current time.</param>
+    /// <returns><see langword="true"/>, if the key may not be used anymore.</returns>
+    public bool IsExpired(DateTime utcNow) => this.ExpiresAt is { } end && end <= utcNow;
+
     /// <inheritdoc />
     public override string ToString() => this.Name;
 }

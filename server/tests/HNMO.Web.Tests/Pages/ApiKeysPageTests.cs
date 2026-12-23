@@ -25,6 +25,7 @@ public sealed class ApiKeysPageTests
 {
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
+    private InMemoryApiKeyRepository _keys = null!;
 
     /// <summary>
     /// Sets up a host with an enabled key and a disabled key.
@@ -36,7 +37,7 @@ public sealed class ApiKeysPageTests
         this._previousUiCulture = CultureInfo.CurrentUICulture;
         var users = new InMemoryAdminUserRepository();
         await users.AddAsync(AdminPanelSetupModeTests.CreateUser("admin")).ConfigureAwait(false);
-        var keys = new InMemoryApiKeyRepository();
+        var keys = this._keys = new InMemoryApiKeyRepository();
         await keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "Website", KeyPrefix = "enabled", Roles = "Viewer" }).ConfigureAwait(false);
         await keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "Bot", KeyPrefix = "disabled", Roles = "Viewer", IsDisabled = true }).ConfigureAwait(false);
         var setupMode = AdminPanelSetupModeTests.CreateSetupMode(users, keys);
@@ -116,5 +117,35 @@ public sealed class ApiKeysPageTests
 
         cut.Find($"button[title='{Resources.ApiKeysHintClose}']").Click();
         Assert.That(cut.FindAll(".alert-warning input[readonly]"), Is.Empty);
+    }
+
+    /// <summary>The page shows when a key ends, warns before the end and marks a key whose time is over.</summary>
+    /// <param name="culture">The language.</param>
+    /// <param name="noEnd">The text for no end.</param>
+    /// <param name="soon">The text for an end soon.</param>
+    /// <param name="expired">The text for a key whose time is over.</param>
+    /// <returns>The task.</returns>
+    [TestCase("en", "No end", "Ends soon", "Expired")]
+    [TestCase("vi", "Không thời hạn", "Sắp hết hạn", "Đã hết hạn")]
+    public async Task ShowsTheEndOfTheKeysAsync(string culture, string noEnd, string soon, string expired)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        Assert.That(this._context.Render<ApiKeys>().FindAll("#api-keys-end-soon"), Is.Empty);
+
+        var end = DateTime.UtcNow.AddDays(13);
+        await this._keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "Launcher", KeyPrefix = "soon", ExpiresAt = end }).ConfigureAwait(false);
+        await this._keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "Partner", KeyPrefix = "over", ExpiresAt = DateTime.UtcNow.AddSeconds(-1) }).ConfigureAwait(false);
+        await this._keys.AddAsync(new ApiKey { Id = Guid.NewGuid(), Name = "Tool", KeyPrefix = "later", ExpiresAt = DateTime.UtcNow.AddDays(15) }).ConfigureAwait(false);
+
+        var cut = this._context.Render<ApiKeys>();
+        string Row(string name) => cut.FindAll("tbody tr").Single(row => row.TextContent.Contains(name)).QuerySelector(".api-key-end")!.TextContent;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Row("Website"), Does.Contain(noEnd));
+            Assert.That(Row("Launcher"), Does.Contain(soon).And.Contain(HNMO.Interfaces.HostSettings.ConvertFromUtc(end).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)));
+            Assert.That(Row("Partner"), Does.Contain(expired));
+            Assert.That(Row("Tool"), Does.Not.Contain(soon).And.Not.Contain(expired));
+            Assert.That(cut.FindAll("#api-keys-end-soon"), Has.Count.EqualTo(1));
+        });
     }
 }

@@ -58,10 +58,11 @@ public class ApiKeyRepository : IApiKeyRepository
         }
 
         await using var context = new AdminPanelContext();
-        return await context.ApiKeys
+        var key = await context.ApiKeys
             .AsNoTracking()
             .FirstOrDefaultAsync(k => k.KeyHash == keyHash && !k.IsDisabled, cancellationToken)
             .ConfigureAwait(false);
+        return key?.IsExpired(DateTime.UtcNow) is false ? key : null;
     }
 
     /// <inheritdoc />

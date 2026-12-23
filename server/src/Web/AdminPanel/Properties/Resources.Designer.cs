@@ -17131,5 +17131,44 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string NavShowAdvancedTools => ResourceManager.GetString("NavShowAdvancedTools", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyNoEnd => ResourceManager.GetString("ApiKeyNoEnd", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyDays30 => ResourceManager.GetString("ApiKeyDays30", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyDays90 => ResourceManager.GetString("ApiKeyDays90", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyDays365 => ResourceManager.GetString("ApiKeyDays365", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyLifetimeCaption => ResourceManager.GetString("ApiKeyLifetimeCaption", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyEndCaption => ResourceManager.GetString("ApiKeyEndCaption", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyExpired => ResourceManager.GetString("ApiKeyExpired", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyEndsSoon => ResourceManager.GetString("ApiKeyEndsSoon", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyChangeEnd => ResourceManager.GetString("ApiKeyChangeEnd", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyChangeEndHint => ResourceManager.GetString("ApiKeyChangeEndHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyEndSaved => ResourceManager.GetString("ApiKeyEndSaved", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeyRotateExpired => ResourceManager.GetString("ApiKeyRotateExpired", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ApiKeysEndSoonHint => ResourceManager.GetString("ApiKeysEndSoonHint", resourceCulture)!;
     }
 }

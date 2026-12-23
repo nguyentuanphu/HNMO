@@ -18,7 +18,7 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("admin")
-                .HasAnnotation("ProductVersion", "10.0.2")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -98,6 +98,66 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                     b.HasIndex("StartedAt", "Id");
 
                     b.ToTable("AdminAuditEntry", "admin");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.AdminAuth.AdminKeyRole", b =>
+                {
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("KeyId", "RoleId");
+
+                    b.ToTable("KeyRole", "admin");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.AdminAuth.AdminRbacRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsBuiltIn")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Role", "admin");
+                });
+
+            modelBuilder.Entity("HNMO.Persistence.AdminAuth.AdminRoleGrant", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PermissionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RoleId", "PermissionId");
+
+                    b.ToTable("RoleGrant", "admin");
                 });
 
             modelBuilder.Entity("HNMO.Persistence.AdminAuth.AdminUser", b =>
@@ -237,6 +297,19 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                     b.ToTable("AdminUserExternalLogin", "admin");
                 });
 
+            modelBuilder.Entity("HNMO.Persistence.AdminAuth.AdminUserRole", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId", "RoleId");
+
+                    b.ToTable("UserRole", "admin");
+                });
+
             modelBuilder.Entity("HNMO.Persistence.AdminAuth.ApiKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -251,6 +324,9 @@ namespace HNMO.Persistence.EntityFramework.Migrations.AdminPanel
                         .HasDefaultValue("");
 
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsDisabled")

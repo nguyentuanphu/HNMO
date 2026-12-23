@@ -307,6 +307,14 @@ public partial class TeamPermissions : ComponentBase
         }
     }
 
+    private async Task EditKeyExpiryAsync(ApiKey key)
+    {
+        if (await this.ApiKeyManagementService.EditExpiryAsync(key).ConfigureAwait(true))
+        {
+            await this.ReloadAsync().ConfigureAwait(true);
+        }
+    }
+
     private async Task RotateKeyAsync(ApiKey key)
     {
         this._newSecretKey = await this.ApiKeyManagementService.RotateAsync(key).ConfigureAwait(true);

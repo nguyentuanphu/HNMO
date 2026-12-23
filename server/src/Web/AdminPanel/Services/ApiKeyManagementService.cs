@@ -93,6 +93,7 @@ public class ApiKeyManagementService
             KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(generatedKey),
             Roles = input.Role.ToString(),
             AllowedToolGroups = string.IsNullOrWhiteSpace(input.AllowedToolGroups) ? AdminToolGroups.DenyAllSentinel : input.AllowedToolGroups.Trim(),
+            ExpiresAt = ApiKeyExpiry.GetEnd(input.Lifetime, DateTime.UtcNow),
         };
 
         try
@@ -153,11 +154,52 @@ public class ApiKeyManagementService
         }
     }
 
+    /// <summary>Lets the user choose a new end for a key, counted from now.</summary>
+    /// <param name="apiKey">The key.</param>
+    /// <returns><see langword="true"/>, if it was saved.</returns>
+    public async Task<bool> EditExpiryAsync(ApiKey apiKey)
+    {
+        var input = new ApiKeyExpiryParameters();
+        var parameters = new ModalParameters();
+        parameters.Add(nameof(ModalCreateNew<ApiKeyExpiryParameters>.Item), input);
+        var modal = this._modalService.Show<ModalCreateNew<ApiKeyExpiryParameters>>(Resources.ApiKeyChangeEnd, parameters, new ModalOptions { DisableBackgroundCancel = true });
+        var result = await modal.Result.ConfigureAwait(false);
+        return !result.Cancelled && await this.SetLifetimeAsync(apiKey, input.Lifetime).ConfigureAwait(false);
+    }
+
+    /// <summary>Sets how long a key can be used from now on.</summary>
+    /// <param name="apiKey">The key.</param>
+    /// <param name="lifetime">The time.</param>
+    /// <returns><see langword="true"/>, if it was saved.</returns>
+    public async Task<bool> SetLifetimeAsync(ApiKey apiKey, ApiKeyLifetime lifetime)
+    {
+        var previous = apiKey.ExpiresAt;
+        apiKey.ExpiresAt = ApiKeyExpiry.GetEnd(lifetime, DateTime.UtcNow);
+        try
+        {
+            await this._repository.UpdateAsync(apiKey).ConfigureAwait(false);
+            this._toastService.ShowSuccess(Resources.ApiKeyEndSaved);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            apiKey.ExpiresAt = previous;
+            this._toastService.ShowError(ex.Message);
+            return false;
+        }
+    }
+
     /// <summary>Rotates the secret of an existing API key while preserving its roles and MCP allowlist.</summary>
     /// <param name="apiKey">The key to rotate.</param>
     /// <returns>The new plaintext key (shown once), or <c>null</c> on failure.</returns>
     public async Task<string?> RotateAsync(ApiKey apiKey)
     {
+        if (apiKey.IsExpired(DateTime.UtcNow))
+        {
+            this._toastService.ShowError(Resources.ApiKeyRotateExpired);
+            return null;
+        }
+
         var generatedKey = ApiKeyGenerator.GenerateKey();
         var oldHash = apiKey.KeyHash;
         var oldPrefix = apiKey.KeyPrefix;
@@ -241,6 +283,14 @@ public class ApiKeyManagementService
         return true;
     }
 
+    private sealed class ApiKeyExpiryParameters
+    {
+        /// <summary>Gets or sets how long the key can be used from now on.</summary>
+        [Display(ResourceType = typeof(Resources), Name = nameof(Resources.ApiKeyLifetimeCaption))]
+        [Required]
+        public ApiKeyLifetime Lifetime { get; set; } = ApiKeyLifetime.NoEnd;
+    }
+
     private sealed class ApiKeyToolGroupParameters
     {
         [Display(ResourceType = typeof(ApiKeyToolGroupResources), Name = nameof(ApiKeyToolGroupResources.Caption))]
@@ -267,5 +317,10 @@ public class ApiKeyManagementService
         [Display(ResourceType = typeof(Resources), Name = nameof(Resources.Role))]
         [Required]
         public ApiKeyRole Role { get; set; } = ApiKeyRole.Viewer;
+
+        /// <summary>Gets or sets how long the key can be used.</summary>
+        [Display(ResourceType = typeof(Resources), Name = nameof(Resources.ApiKeyLifetimeCaption))]
+        [Required]
+        public ApiKeyLifetime Lifetime { get; set; } = ApiKeyLifetime.NoEnd;
     }
 }

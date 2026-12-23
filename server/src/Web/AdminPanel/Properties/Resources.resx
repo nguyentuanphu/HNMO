@@ -4539,7 +4539,7 @@
     <value>Account safety</value>
   </data>
   <data name="ApiKeysHelpButtons" xml:space="preserve">
-    <value>Enable lets a key connect again. Disable stops it until you enable it again. Delete removes it permanently. Change limits the tasks available to an automated assistant using the key; the key and its role stay the same.</value>
+    <value>Change end sets how long a key works; an expired key is refused until you give it a new end. Enable lets a key connect again. Disable stops it until you enable it again. Delete removes it permanently. Change limits the tasks available to an automated assistant using the key; the key and its role stay the same.</value>
   </data>
   <data name="ApiKeysHelpCreate" xml:space="preserve">
     <value>Click Create API key, give it a name and choose only the access the program needs. Copy the key as soon as it appears: the full key is shown only once.</value>
@@ -5999,5 +5999,44 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="NavShowAdvancedTools" xml:space="preserve">
     <value>Show advanced tools</value>
+  </data>
+  <data name="ApiKeyNoEnd" xml:space="preserve">
+    <value>No end</value>
+  </data>
+  <data name="ApiKeyDays30" xml:space="preserve">
+    <value>30 days</value>
+  </data>
+  <data name="ApiKeyDays90" xml:space="preserve">
+    <value>90 days</value>
+  </data>
+  <data name="ApiKeyDays365" xml:space="preserve">
+    <value>365 days</value>
+  </data>
+  <data name="ApiKeyLifetimeCaption" xml:space="preserve">
+    <value>Works for (counted from now)</value>
+  </data>
+  <data name="ApiKeyEndCaption" xml:space="preserve">
+    <value>Works until</value>
+  </data>
+  <data name="ApiKeyExpired" xml:space="preserve">
+    <value>Expired</value>
+  </data>
+  <data name="ApiKeyEndsSoon" xml:space="preserve">
+    <value>Ends soon</value>
+  </data>
+  <data name="ApiKeyChangeEnd" xml:space="preserve">
+    <value>Change end</value>
+  </data>
+  <data name="ApiKeyChangeEndHint" xml:space="preserve">
+    <value>Choose how long this key works from now on. The key itself stays the same.</value>
+  </data>
+  <data name="ApiKeyEndSaved" xml:space="preserve">
+    <value>The end of the key was saved.</value>
+  </data>
+  <data name="ApiKeyRotateExpired" xml:space="preserve">
+    <value>This key has expired. Change its end first, then renew the key.</value>
+  </data>
+  <data name="ApiKeysEndSoonHint" xml:space="preserve">
+    <value>At least one key stops working within 14 days. Press "Change end" if the program behind it should keep working.</value>
   </data>
 </root>

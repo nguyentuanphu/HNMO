@@ -4579,7 +4579,7 @@
     <value>Bảo vệ tài khoản</value>
   </data>
   <data name="ApiKeysHelpButtons" xml:space="preserve">
-    <value>Bật cho phép dùng lại khóa. Tắt tạm ngừng khóa cho đến khi bạn bật lại. Xóa gỡ bỏ khóa vĩnh viễn. Đổi cho phép giới hạn những việc trợ lý tự động được làm khi dùng khóa; khóa và vai trò đã chọn vẫn giữ nguyên.</value>
+    <value>Đổi thời hạn đặt thời gian khóa dùng được; khóa hết hạn bị từ chối cho đến khi bạn đặt thời hạn mới. Bật cho phép dùng lại khóa. Tắt tạm ngừng khóa cho đến khi bạn bật lại. Xóa gỡ bỏ khóa vĩnh viễn. Đổi cho phép giới hạn những việc trợ lý tự động được làm khi dùng khóa; khóa và vai trò đã chọn vẫn giữ nguyên.</value>
   </data>
   <data name="ApiKeysHelpCreate" xml:space="preserve">
     <value>Bấm Tạo khóa API, đặt tên để dễ nhận biết và chỉ cấp quyền mà chương trình cần. Sao chép ngay khi khóa hiện ra: bạn chỉ được xem toàn bộ khóa một lần.</value>
@@ -6039,5 +6039,44 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="NavShowAdvancedTools" xml:space="preserve">
     <value>Hiện công cụ nâng cao</value>
+  </data>
+  <data name="ApiKeyNoEnd" xml:space="preserve">
+    <value>Không thời hạn</value>
+  </data>
+  <data name="ApiKeyDays30" xml:space="preserve">
+    <value>30 ngày</value>
+  </data>
+  <data name="ApiKeyDays90" xml:space="preserve">
+    <value>90 ngày</value>
+  </data>
+  <data name="ApiKeyDays365" xml:space="preserve">
+    <value>365 ngày</value>
+  </data>
+  <data name="ApiKeyLifetimeCaption" xml:space="preserve">
+    <value>Dùng được trong (tính từ bây giờ)</value>
+  </data>
+  <data name="ApiKeyEndCaption" xml:space="preserve">
+    <value>Dùng được đến</value>
+  </data>
+  <data name="ApiKeyExpired" xml:space="preserve">
+    <value>Đã hết hạn</value>
+  </data>
+  <data name="ApiKeyEndsSoon" xml:space="preserve">
+    <value>Sắp hết hạn</value>
+  </data>
+  <data name="ApiKeyChangeEnd" xml:space="preserve">
+    <value>Đổi thời hạn</value>
+  </data>
+  <data name="ApiKeyChangeEndHint" xml:space="preserve">
+    <value>Chọn thời gian khóa này còn dùng được, tính từ bây giờ. Bản thân khóa không đổi.</value>
+  </data>
+  <data name="ApiKeyEndSaved" xml:space="preserve">
+    <value>Đã lưu thời hạn của khóa.</value>
+  </data>
+  <data name="ApiKeyRotateExpired" xml:space="preserve">
+    <value>Khóa này đã hết hạn. Hãy đổi thời hạn trước, rồi tạo lại khóa.</value>
+  </data>
+  <data name="ApiKeysEndSoonHint" xml:space="preserve">
+    <value>Có khóa sẽ ngừng hoạt động trong vòng 14 ngày tới. Bấm "Đổi thời hạn" nếu chương trình dùng khóa đó cần chạy tiếp.</value>
   </data>
 </root>

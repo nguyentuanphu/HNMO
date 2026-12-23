@@ -311,6 +311,7 @@ else
                 <th>@L("Prefix", "Tiền tố")</th>
                 <th>@L("Roles", "Vai trò")</th>
                 <th>@L("MCP allowlist", "Công cụ MCP")</th>
+                <th>@HNMO.Web.AdminPanel.Properties.Resources.ApiKeyEndCaption</th>
                 <th>@L("Actions", "Thao tác")</th>
             </tr>
         </thead>
@@ -322,6 +323,7 @@ else
                     <td><code>@key.KeyPrefix</code></td>
                     <td>@key.Roles</td>
                     <td><code>@(string.IsNullOrWhiteSpace(key.AllowedToolGroups) ? "(legacy: all)" : key.AllowedToolGroups)</code></td>
+                    <td><HNMO.Web.AdminPanel.Components.ApiKeyEnd Value="@key" OnChange="@(() => this.EditKeyExpiryAsync(key))" /></td>
                     <td class="d-flex gap-1">
                         <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Edit MCP tool allowlist", "Sửa danh sách công cụ MCP")" @onclick="() => this.EditKeyToolsAsync(key)">@L("Edit tools", "Sửa công cụ")</button>
                         <button type="button" class="btn btn-sm btn-outline-info" title="@L("Rotate API key secret", "Xoay vòng khóa API")" @onclick="() => this.RotateKeyAsync(key)">@L("Rotate", "Xoay vòng")</button>

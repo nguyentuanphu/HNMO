@@ -54,7 +54,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<AuthenticationS
         {
             // The key itself is never logged: it's a credential, and the log is readable in the panel.
             this.Logger.LogWarning(
-                "Rejected an API request from {RemoteIpAddress} because its API key is unknown.",
+                "Rejected an API request from {RemoteIpAddress} because its API key is unknown, disabled or expired.",
                 this.Context.Connection.RemoteIpAddress);
             return AuthenticateResult.Fail("The presented API key is unknown.");
         }
