@@ -106,6 +106,16 @@ internal class QuestTests : ActionTestBase
         Assert.That(this.State.ActiveQuest, Is.SameAs(own));
     }
 
+    /// <summary>The own number of a quest comes before the one with which another quest is offered.</summary>
+    [Test]
+    public void SameNumber()
+    {
+        var other = this.Quest(1, 7, 6);
+        Assert.That(this.Player.GetQuest(1, 6), Is.SameAs(other));
+        var quest = this.Quest(1, 6);
+        Assert.That(this.Player.GetQuest(1, 6), Is.SameAs(quest));
+    }
+
     /// <summary>A finished quest can't be had again, unless it's repeatable. In the first group that also counts for earlier ones.</summary>
     /// <param name="group">The group.</param>
     /// <param name="isRepeatable">Whether they are repeatable.</param>
@@ -163,11 +173,14 @@ internal class QuestTests : ActionTestBase
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: [Hunt] Defeat Hound - 1/2" }));
         Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.Empty);
         await this.KillMonsterAsync(this._monster, new TestCombatant(CombatantKind.Pet) { Owner = this.Player }).ConfigureAwait(false);
-        await this.KillMonsterAsync(this._monster, this.Player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: [Hunt] Defeat Hound - 2/2" }));
-        Assert.That(this.State.RequirementStates.Single().KillCount, Is.EqualTo(2));
+        await this.KillMonsterAsync(this._monster, this.Player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.Empty);
+        var progress = this.State.RequirementStates.Single();
+        Assert.That(progress.KillCount, Is.EqualTo(2));
         Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.EqualTo(new[] { "completed 1/1" }));
         Assert.That(this.State.RequirementStates, Is.Empty);
+        Assert.That(await this.Player.PersistenceContext.GetByIdAsync<QuestMonsterKillRequirementState>(progress.GetId()).ConfigureAwait(false), Is.Null);
     }
 
     /// <summary>The needed items are taken, but no others. Worn ones don't count, and no item counts twice.</summary>
@@ -185,9 +198,15 @@ internal class QuestTests : ActionTestBase
         Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.Empty);
         Assert.That(this.Player.Inventory!.Items.Count(), Is.EqualTo(3));
         await this.AddAsync(15, kind).ConfigureAwait(false);
+        var stored = this.Player.PersistenceContext.CreateNew<Item>();
+        stored.Definition = kind;
+        stored.ItemSlot = 14;
+        stored.Durability = 1;
+        await this.Player.Inventory!.AddItemAsync(14, stored).ConfigureAwait(false);
         await this.AddAsync(21, kind).ConfigureAwait(false);
-        Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.EqualTo(new[] { "removed 15", "removed 20", "completed 1/1" }));
-        Assert.That(this.Player.Inventory.Items.Select(x => x.ItemSlot).Order(), Is.EqualTo(new byte[] { 0, Bag, 21 }));
+        Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.EqualTo(new[] { "removed 14", "removed 15", "completed 1/1" }));
+        Assert.That(this.Player.Inventory.Items.Select(x => x.ItemSlot).Order(), Is.EqualTo(new byte[] { 0, Bag, 20, 21 }));
+        Assert.That(await this.Player.PersistenceContext.GetByIdAsync<Item>(stored.GetId()).ConfigureAwait(false), Is.Null);
     }
 
     /// <summary>All kinds of rewards which change neither the class nor an attribute.</summary>
@@ -217,30 +236,34 @@ internal class QuestTests : ActionTestBase
     public async Task LegacyRewardsAsync()
     {
         var (other, views) = await this.EnterAsync("B").ConfigureAwait(false);
-        this.World.Configuration.ExperienceFormula = null;
         var quest = this.Quest(0, 1);
         Reward(quest, QuestRewardType.LevelUpPoints, 20);
+        Reward(quest, QuestRewardType.Experience, 1000);
         this.Views.TakeLog();
         views.TakeLog();
         await this.StartAsync(0, 1).ConfigureAwait(false);
-        Assert.That(await this.CompleteAsync(0, 1).ConfigureAwait(false), Is.EqualTo(new[] { "reward A LevelUpPoints 20", "completed 0/1" }));
-        Assert.That(() => views.TakeLog(), Is.EqualTo(new[] { "reward A LevelUpPoints 20" }).After(500));
+        Assert.That(await this.CompleteAsync(0, 1).ConfigureAwait(false), Is.EqualTo(new[] { "reward A LevelUpPoints 20", "Normal +1000", "reward A Experience 1000", "completed 0/1" }));
+        Assert.That(this.Player.SelectedCharacter!.Experience, Is.EqualTo(1000));
+        Assert.That(() => views.TakeLog(), Is.EqualTo(new[] { "reward A LevelUpPoints 20", "reward A Experience 1000" }).After(500));
         await other.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>QUEST-MARLON-RETRO-001: one more point for each level counts for the levels since the quest was possible.</summary>
-    [Test]
-    public async Task MorePointsAsync()
+    /// <param name="isHeroQuest">Whether the attribute of the finished hero quest is raised, and not the points for each level.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task MorePointsAsync(bool isHeroQuest)
     {
         var quest = this.Quest(0, 2);
+        var attribute = isHeroQuest ? Stats.GainHeroStatusQuestCompleted : Stats.PointsPerLevelUp;
         (quest.MinimumCharacterLevel, this.Player.SelectedCharacter!.LevelUpPoints) = (220, 15);
-        Reward(quest, QuestRewardType.Attribute, 1).AttributeReward = ModelBuilder.Stored(Stats.PointsPerLevelUp);
+        Reward(quest, QuestRewardType.Attribute, 1).AttributeReward = ModelBuilder.Stored(attribute);
         Reward(quest, QuestRewardType.Attribute, 4).AttributeReward = ModelBuilder.Stored(Stats.CurrentHealth);
         await this.StartAsync(0, 2).ConfigureAwait(false);
         await this.CompleteAsync(0, 2).ConfigureAwait(false);
         Assert.That(this.Player.SelectedCharacter.LevelUpPoints, Is.EqualTo(95));
-        Assert.That((this.Player.Attributes![Stats.PointsPerLevelUp], this.Player.Attributes[Stats.CurrentHealth]), Is.EqualTo((1f, 54f)));
-        Assert.That(this.Player.SelectedCharacter.Attributes.Single(x => x.Definition == Stats.PointsPerLevelUp).Value, Is.EqualTo(1));
+        Assert.That((this.Player.Attributes![attribute], this.Player.Attributes[Stats.CurrentHealth]), Is.EqualTo((1f, 54f)));
+        Assert.That(this.Player.SelectedCharacter.Attributes.Single(x => x.Definition == attribute).Value, Is.EqualTo(1));
     }
 
     /// <summary>If something doesn't fit, nothing is taken and nothing is given.</summary>
@@ -277,6 +300,11 @@ internal class QuestTests : ActionTestBase
         Assert.That(character.CharacterClass, Is.SameAs(next));
         Assert.That(character.Attributes.Single(x => x.Definition == Stats.CurrentHealth).Value, Is.EqualTo(50));
         Assert.That(character.Attributes.Single(x => x.Definition == Stats.MasterLevel).Value, Is.EqualTo(7));
+
+        // The player still fights with the values of the class with which it came, so it doesn't gain the experience of the new one yet.
+        this.Player.Attributes!.AddElement(new SimpleElement(100, AggregateType.AddRaw), Stats.Level);
+        await this.Player.AddExperienceAsync(1000).ConfigureAwait(false);
+        Assert.That(character.MasterExperience, Is.Zero);
     }
 
     /// <summary>QUEST-CLASSIC-GATE-001, and other classes which can't be played.</summary>
@@ -335,6 +363,29 @@ internal class QuestTests : ActionTestBase
         await new QuestCancelAction().CancelQuestAsync(this.Player, 1, 1).ConfigureAwait(false);
         Assert.That((this.State.ActiveQuest, this.State.LastFinishedQuest), Is.EqualTo((default(QuestDefinition), default(QuestDefinition))));
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "cancelled 1/1" }));
+    }
+
+    /// <summary>While items lie in a crafting window, nothing is finished.</summary>
+    [Test]
+    public async Task OpenWindowAsync()
+    {
+        this.Quest(1, 1);
+        await this.StartAsync(1, 1).ConfigureAwait(false);
+        this.Player.BackupInventory = new(this.Player.Inventory!);
+        Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.Empty);
+        this.Player.BackupInventory = null;
+        Assert.That(await this.CompleteAsync(1, 1).ConfigureAwait(false), Is.EqualTo(new[] { "completed 1/1" }));
+    }
+
+    /// <summary>The dead get no effects.</summary>
+    [Test]
+    public async Task NoEffectForDeadAsync()
+    {
+        var rules = new Rules();
+        this.World.QuestRules = rules;
+        await this.KillAsync().ConfigureAwait(false);
+        await new NpcBuffRequestAction().RequestBuffAsync(this.Player).ConfigureAwait(false);
+        Assert.That(rules.Log, Is.Empty);
     }
 
     /// <summary>The effects of an NPC depend on the level. Other rules can take their place.</summary>
@@ -403,7 +454,7 @@ internal class QuestTests : ActionTestBase
         }
     }
 
-    /// <summary>Without a dialog nobody gets there, and if there is no free tile, the money comes back.</summary>
+    /// <summary>Where the realm doesn't allow it nobody gets there, without a dialog too, and if there is no free tile, the money comes back.</summary>
     [Test]
     public async Task NoWayToQuestMapAsync()
     {
@@ -412,6 +463,10 @@ internal class QuestTests : ActionTestBase
         this.Player.Attributes!.AddElement(new SimpleElement(100, AggregateType.AddRaw), Stats.Level);
         this.Player.SelectedCharacter!.QuestStates.Add(new Model.CharacterQuestState { Id = Guid.NewGuid(), ActiveQuest = new Model.QuestDefinition { Id = Guid.NewGuid(), Number = 5 } });
         var gate = this.AddQuestMap(41);
+        this.Restrictions.Refused.Add(RestrictedAction.Warp);
+        await new EnterBarracksOfBalgassAction().TryEnterQuestMapAsync(this.Player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: realm" }));
+        this.Restrictions.Refused.Clear();
         (gate.X1, gate.X2) = (50, 50);
         await new EnterBarracksOfBalgassAction().TryEnterQuestMapAsync(this.Player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "money 0", "money 3000000" }));

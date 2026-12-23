@@ -203,6 +203,22 @@ internal class GameContextTests : GameContextTestBase
         Assert.That((map!.GetObjects().Count, map is SoccerGameMap), Is.EqualTo((1, isField)));
     }
 
+    /// <summary>One monster which can't be made doesn't stop the others.</summary>
+    [Test]
+    public async Task OneMonsterFailsAsync()
+    {
+        var definition = Map(5);
+        foreach (var npc in new[] { new BrokenDefinition { Id = Guid.NewGuid(), Number = 1, ObjectKind = NpcObjectKind.Monster }, Npc(2) })
+        {
+            definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Quantity = 1 });
+        }
+
+        var map = await this.Game.GetMapAsync(definition).ConfigureAwait(false);
+        Assert.That(map!.GetObjects().Count, Is.EqualTo(1));
+        Assert.That(this.World.Logger.Errors.Count, Is.EqualTo(1));
+        this.World.Logger.Errors.Clear();
+    }
+
     /// <summary>A guard hunts outlaws. The stored behaviour decides, or else the kind. An unknown one is logged.</summary>
     /// <param name="kind">The kind.</param>
     /// <param name="intelligence">The stored behaviour.</param>
@@ -489,4 +505,10 @@ internal class GameContextTests : GameContextTestBase
 
     [System.Runtime.InteropServices.Guid("0B9C6A5E-52B1-4C43-9B0B-1A6F0D9E7C14")]
     private sealed class OtherFeature : IFeaturePlugIn;
+
+    /// <summary>A stored monster whose values can't be read.</summary>
+    private sealed class BrokenDefinition : Model.MonsterDefinition
+    {
+        public override ICollection<MonsterAttribute> Attributes => throw new InvalidOperationException("Test");
+    }
 }
