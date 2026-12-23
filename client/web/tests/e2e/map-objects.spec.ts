@@ -64,3 +64,28 @@ for (const { map, models } of [
     }
   });
 }
+
+// The same texture name stands for two pictures: the objects of a Season 9 map keep the one of their own folder.
+for (const { season, map, name, own } of [
+  { season: 's6', map: 100, name: 'skull', own: 'object101' },
+  { season: 's9', map: 100, name: 'skull', own: 'object101' },
+  { season: 's6', map: 102, name: 'kni00', own: 'object103' },
+  { season: 's9', map: 102, name: 'kni00', own: 'object103' },
+]) {
+  test(`Map ${map} in ${season} draws ${name} from its own folder`, async ({ page }) => {
+    test.setTimeout(3 * 60_000);
+    const asked: string[] = [];
+    page.on('response', (response) => {
+      const parts = new URL(response.url()).pathname.toLowerCase().split('/');
+      if (response.ok() && parts.at(-1)!.replace(/\.\w+$/, '') === name) asked.push(parts.at(-2)!);
+    });
+    await openPage(page);
+    await page.evaluate(async (key) => {
+      // The page's own modules load the manifest once, before the season is picked, as the game does.
+      await ((await import('/js/bmd.js' as string)) as { loadTexture(dir: string, file: string): Promise<unknown> }).loadTexture('Item', 'sword14.jpg');
+      ((await import('/js/dataRoot.js' as string)) as { setSeason(season: string): void }).setSeason(key);
+    }, season);
+    await untexturedObjects(page, map);
+    expect([...new Set(asked)]).toEqual([own]);
+  });
+}

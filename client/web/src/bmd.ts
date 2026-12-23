@@ -8,7 +8,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { parseBMD, decodeTGA } from './formats.js';
 import { getTextureQuality } from './ui/settingsWindow.js';
 import type { BMDModel, BMDMesh, BMDBoneFrames } from './formats.js';
-import { onSeasonChange, seasonDataUrl } from './dataRoot.js';
+import { currentSeason, onSeasonChange, seasonDataUrl } from './dataRoot.js';
 import { trackLoad } from './loadProgress.js';
 import { recordMissingAsset } from './render/missingAssets.js';
 
@@ -233,6 +233,20 @@ export function manifestHas(manifest: Set<string>, dir: string, name: string): b
   return false;
 }
 
+/** The folders of the maps only Season 9 has: the web server gives them to every season (bridge/SeasonData.cs). */
+const SEASON_NINE_MAP_FOLDER = /^(world|object)(83|92|94|95|96|99|101|103)$/i;
+
+/**
+ * The folders to ask for a texture, in their order: those the manifest lists it in, or all of them when it lists none.
+ * The manifest names the Season 9 pack's files s9/<folder>/<file>.
+ */
+export function textureFolders(manifest: Set<string> | null, folders: string[], name: string, season: string): string[] {
+  if (!manifest) return folders;
+  const listed = folders.filter((dir) => manifestHas(manifest, dir, name)
+    || ((season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir)) && manifestHas(manifest, `s9/${dir}`, name)));
+  return listed.length > 0 ? listed : folders;
+}
+
 // A texture comes from the first of the folders that has it (LoadTextureFromFolders).
 export async function loadTexture(
   dirs: string | string[],
@@ -241,8 +255,7 @@ export async function loadTexture(
 ): Promise<THREE.Texture | null> {
   const folders = Array.isArray(dirs) ? dirs : [dirs];
   const manifest = await loadAssetManifest();
-  const candidates = manifest ? folders.filter((dir) => manifestHas(manifest, dir, name)) : folders;
-  for (const dir of (candidates.length > 0 ? candidates : folders)) {
+  for (const dir of textureFolders(manifest, folders, name, currentSeason())) {
     const texture = await loadTextureFrom(dir, name);
     if (texture) return texture;
   }

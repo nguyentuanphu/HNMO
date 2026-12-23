@@ -36,6 +36,18 @@ test('manifestHas recognizes stripped .ktx2 assets for .jpg/.tga/.png/.ozj/.ozt/
   assert.equal(bmd.manifestHas(manifest, 'World1', 'missing.jpg'), false);
 });
 
+test('an object of a Season 9 map keeps the texture of its own folder (listed as s9/... in the manifest)', () => {
+  const folders = ['Object101', 'Item', 'Player', 'NPC', 'Monster', 'Skill'];
+  const manifest = new Set(['skill/skull.ozj', 's9/object101/skull.ozj', 'monster/bons.ozj', 's9/player/skull.ozj']);
+  assert.deepEqual(bmd.textureFolders(manifest, folders, 'Skull.jpg', 's9'), ['Object101', 'Player', 'Skill']);
+  // A Season 6.3 world plays the map with the pack's map folders, but nothing else of the pack.
+  assert.deepEqual(bmd.textureFolders(manifest, folders, 'Skull.jpg', 's6'), ['Object101', 'Skill']);
+  assert.deepEqual(bmd.textureFolders(manifest, folders, 'bons.jpg', 's9'), ['Monster']);
+  // Listed nowhere, or no manifest: every folder is tried, its own first.
+  assert.deepEqual(bmd.textureFolders(manifest, folders, 'none.jpg', 's9'), folders);
+  assert.deepEqual(bmd.textureFolders(null, folders, 'Skull.jpg', 's9'), folders);
+});
+
 test('loadTexture serves .ktx2 in compressed mode with zero raw source fallback requests', async () => {
   const origFetch = globalThis.fetch;
   const origStorage = globalThis.localStorage;
