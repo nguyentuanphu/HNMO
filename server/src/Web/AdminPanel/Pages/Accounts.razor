@@ -321,7 +321,14 @@
                     $"Công cụ dọn dẹp đã đánh dấu các tài khoản này nhưng chúng có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục chúng: {names}"));
             }
 
-            this._toastService.ShowSuccess(L("Purged expired accounts.", "Đã xóa vĩnh viễn các tài khoản hết hạn."));
+            if (result["purged"] is System.Text.Json.Nodes.JsonArray { Count: > 0 })
+            {
+                this._toastService.ShowSuccess(L("Purged expired accounts.", "Đã xóa vĩnh viễn các tài khoản hết hạn."));
+            }
+            else
+            {
+                this._toastService.ShowInfo(L("No account was deleted.", "Không có tài khoản nào bị xóa."));
+            }
         }
         catch (Exception ex)
         {
