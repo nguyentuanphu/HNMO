@@ -21,6 +21,9 @@ internal sealed class ManualClock : IClock
     /// <summary>Gets or sets a difference of the wall clock, as if somebody had set it. Delays and timestamps ignore it.</summary>
     public TimeSpan Shift { get; set; }
 
+    /// <summary>Gets or sets what happens once when somebody measures the time.</summary>
+    public Action? OnTimestamp { get; set; }
+
     public DateTime UtcNow => this._now + this.Shift;
 
     /// <summary>Gets the lengths of all delays so far, in milliseconds.</summary>
@@ -50,7 +53,13 @@ internal sealed class ManualClock : IClock
         over.ForEach(delay => delay.Source.TrySetResult());
     }
 
-    public long GetTimestamp() => (this._now - Beginning).Ticks * (Stopwatch.Frequency / TimeSpan.TicksPerSecond);
+    public long GetTimestamp()
+    {
+        var action = this.OnTimestamp;
+        this.OnTimestamp = null;
+        action?.Invoke();
+        return (this._now - Beginning).Ticks * (Stopwatch.Frequency / TimeSpan.TicksPerSecond);
+    }
 
     public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
     {

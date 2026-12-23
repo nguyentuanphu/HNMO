@@ -138,18 +138,17 @@ public class MuHelper : IAsyncDisposable
         this._player.Show<IMuHelperStatusUpdatePlugIn>(x => x.StartAsync());
         Volatile.Write(ref this._run, run);
 
-        // Whoever dies or leaves the map changes that first, and stops the helper afterwards. So one of both sees the other.
+        // Whoever dies or leaves the map changes that first, and stops the helper afterwards. So one of both sees the other. The money is
+        // gone, as if it had happened a moment later.
         if (!this.IsPossible() && this.End())
         {
-            this._player.TryRemoveMoney(-cost);
             this.ShowEnd();
-            return PlayerMessage.MuHelperCantHandleStatus;
         }
 
         return null;
     }
 
-    private bool IsPossible() => this._player is { IsAlive: true, CurrentMap: not null, IsLeaving: false } && this._player.PlayerState.CurrentState == PlayerState.EnteredWorld;
+    private bool IsPossible() => this._player is { IsAlive: true, CurrentMap: not null } && this._player.PlayerState.CurrentState == PlayerState.EnteredWorld;
 
     /// <summary>Takes the money for the next interval, or stops.</summary>
     private ValueTask CollectAsync(Run run, MuHelperConfiguration configuration)

@@ -205,6 +205,9 @@ internal class MuHelperTests
 
             this.AssertViews(expected);
         }
+
+        // The helper itself looks at it, too.
+        Assert.That(await this._player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.EqualTo(isEnabled));
     }
 
     /// <summary>Without the plug-in, or without its settings, it's switched off.</summary>
@@ -258,7 +261,7 @@ internal class MuHelperTests
         this.AssertViews("helper costs 2000");
         this.AdvanceInterval();
         this.AssertViews("helper costs 5000");
-        Assert.That(this._player.Money, Is.EqualTo(91000));
+        Assert.That((this._player.Money, this._player.MuHelper.LastPayment), Is.EqualTo((91000, 5000)));
         await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Enabled).ConfigureAwait(false);
         this.AssertViews("The helper is already running.");
         await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Disabled).ConfigureAwait(false);
@@ -318,6 +321,7 @@ internal class MuHelperTests
         Assert.That(this._player.MuHelper.Status, Is.EqualTo(MuHelperStatus.Enabled));
         await this._player.RemoveFromGameAsync().ConfigureAwait(false);
         Assert.That(this._player.MuHelper.Status, Is.EqualTo(MuHelperStatus.Disabled));
+        this.AssertViews("helper on 2000", "helper off");
     }
 
     /// <summary>A walk into the safe zone of the same map doesn't end it.</summary>
@@ -330,20 +334,36 @@ internal class MuHelperTests
         Assert.That((this._player.IsInSafezone, this._player.MuHelper.Status), Is.EqualTo((true, MuHelperStatus.Enabled)));
     }
 
-    /// <summary>Whoever dies or goes away just at the start gets the money back.</summary>
-    /// <param name="dies">Whether the player dies.</param>
+    /// <summary>If the player dies or goes away just at the start, the helper ends at once.</summary>
+    /// <param name="how">What happens.</param>
     [Test]
-    public async Task EndsDuringTheStartAsync([Values] bool dies)
+    public async Task EndsDuringTheStartAsync([Values("dies", "warps", "leaves")] string how)
     {
         await this.EnterAsync(100).ConfigureAwait(false);
+
+        // Something else still works with the stored data, so that whoever leaves can't be finished yet.
+        var gate = new TaskCompletionSource();
+        var busy = this._player.RunPersistenceExclusiveAsync(() => new ValueTask(gate.Task)).AsTask();
         Task? ending = null;
-        this._views.OnMoney = () => ending ??= dies ? this.KillAsync() : this._player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 100, 100, 100, 100)).AsTask();
-        await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Enabled).ConfigureAwait(false);
-        await ending!.ConfigureAwait(false);
-        Assert.That((this._player.MuHelper.Status, this._player.Money), Is.EqualTo((MuHelperStatus.Disabled, 100000)));
-        Assert.That(this._views.TakeLog().Count(x => x.Contains("The helper can't be changed now.", StringComparison.Ordinal)), Is.EqualTo(1));
-        if (dies)
+        this._views.OnMoney = () => ending ??= how switch
         {
+            "dies" => this.KillAsync(),
+            "warps" => this._player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 100, 100, 100, 100)).AsTask(),
+            _ => this._player.RemoveFromGameAsync().AsTask(),
+        };
+        await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Enabled).ConfigureAwait(false);
+        var status = this._player.MuHelper.Status;
+        gate.SetResult();
+        await busy.ConfigureAwait(false);
+        await ending!.ConfigureAwait(false);
+        Assert.That(status, Is.EqualTo(MuHelperStatus.Disabled));
+        if (how != "dies")
+        {
+            this.AssertViews(how == "warps" ? ["helper on 2000"] : ["helper on 2000", "helper off"]);
+        }
+        else
+        {
+            // The client is only told while the player isn't known as dead yet.
             this._world.Clock.Advance(5000);
             Assert.That(() => this._player.IsAlive, Is.True.After(2000, 5));
         }
@@ -361,6 +381,35 @@ internal class MuHelperTests
         this.AssertViews("helper on 2000", "The helper is switched off on this server.", "helper costs 2000");
         await this._player.MuHelper.DisposeAsync().ConfigureAwait(false);
         this.AssertViews("helper off");
+    }
+
+    /// <summary>A payment which has just begun when the helper stops takes nothing any more.</summary>
+    [Test]
+    public async Task StopsJustBeforeThePaymentAsync()
+    {
+        await this.EnterAsync(100).ConfigureAwait(false);
+        await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Enabled).ConfigureAwait(false);
+        this._world.Clock.OnTimestamp = () => _ = this._player.MuHelper.StopAsync();
+        this.AdvanceInterval();
+        this.AssertViews("helper on 2000", "helper off");
+        await Task.Delay(30).ConfigureAwait(false);
+        Assert.That((this._world.Clock.OnTimestamp, this._player.Money), Is.EqualTo(((Action?)null, 98000)));
+    }
+
+    /// <summary>A second start while the first one pays doesn't pay again.</summary>
+    [Test]
+    public async Task StartsTwiceAsync()
+    {
+        await this.EnterAsync(100).ConfigureAwait(false);
+        Task<bool>? second = null;
+        this._views.OnMoney = () =>
+        {
+            this._views.OnMoney = null;
+            second = Task.Run(() => this._player.MuHelper.TryStartAsync().AsTask());
+            second.Wait(100);
+        };
+        Assert.That(await this._player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        Assert.That((await second!.ConfigureAwait(false), this._player.Money), Is.EqualTo((false, 98000)));
     }
 
     /// <summary>Many starts at once cost once, and a stop after them is the last word.</summary>
