@@ -23,7 +23,8 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// <summary>Somebody who is connected to the server, with the selected character.</summary>
 /// <remarks>
 /// The lock protects which character is on which map. It's never held while something is awaited. Changes of the stored data
-/// belong into <see cref="RunPersistenceExclusiveAsync"/>.
+/// belong into <see cref="RunPersistenceExclusiveAsync"/>. Missing: the information about the bucket, and the interfaces for the
+/// party and the trade, which come with these parts. It's only disposed asynchronously, because it's saved then.
 /// </remarks>
 public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAsyncDisposable
 {
@@ -178,7 +179,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         Loaded loaded;
         lock (this._lock)
         {
-            if (this._loaded is not null || this.PlayerState.CurrentState != GameLogic.PlayerState.CharacterSelection)
+            // Whoever has disconnected can't come back, even if a plug-in kept the state.
+            if (Volatile.Read(ref this._isDisconnected) != 0 || this._loaded is not null || this.PlayerState.CurrentState != GameLogic.PlayerState.CharacterSelection)
             {
                 return false;
             }
@@ -237,6 +239,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
 
         Func<ValueTask> leaving;
+        var destination = new Destination(map);
         lock (this._lock)
         {
             if (this._loaded is not { IsLeaving: false })
@@ -245,7 +248,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             }
 
             leaving = this.LeaveMap();
-            this._destination = new(map);
+            this._destination = destination;
 
             // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
             this.Vault = null;
@@ -259,6 +262,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
 
         await this.RunLoggedAsync(leaving).ConfigureAwait(false);
+        destination.IsAnnounced = true;
         await this.InvokeViewPlugInAsync<IMapChangePlugIn>(x => x.MapChangeAsync()).ConfigureAwait(false);
         return true;
     }
@@ -267,7 +271,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <returns>The task.</returns>
     public async ValueTask ClientReadyAfterMapChangeAsync()
     {
-        if (this._destination is not { } destination)
+        // The client can't be ready before it was told. A plug-in could still be at the leaving, and wait for the end of this packet.
+        if (this._destination is not { IsAnnounced: true } destination)
         {
             return;
         }
@@ -291,7 +296,10 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     }
 
     /// <summary>Takes the character out of the world and saves it. The connection stays.</summary>
-    /// <returns>A task which ends after the save, also if somebody else has begun with it.</returns>
+    /// <returns>
+    /// A task which ends after the save, also if somebody else has begun with it. Only inside of something for which the save has to
+    /// wait, such as the handling of a packet, it ends before.
+    /// </returns>
     public async ValueTask RemoveFromGameAsync()
     {
         Loaded? loaded;
@@ -333,7 +341,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     }
 
     /// <summary>Leaves the game.</summary>
-    /// <returns>The task.</returns>
+    /// <returns>A task which ends after the save and after <see cref="PlayerDisconnected"/>, with the same exception as <see cref="RemoveFromGameAsync"/>.</returns>
     public async ValueTask DisconnectAsync()
     {
         if (Interlocked.Exchange(ref this._isDisconnected, 1) != 0)
@@ -342,17 +350,22 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
 
         await this.TryAdvanceAsync(GameLogic.PlayerState.Disconnected).ConfigureAwait(false);
-        try
+        await this.RemoveFromGameAsync().ConfigureAwait(false);
+        Task left;
+        lock (this._lock)
         {
-            await this.RemoveFromGameAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            this._gone.SetResult();
+            left = this._left.Task;
         }
 
-        await this.RunLoggedAsync(() => this.PlayerDisconnected.SafeInvokeAsync(this)).ConfigureAwait(false);
-        await this.TryAdvanceAsync(GameLogic.PlayerState.Finished).ConfigureAwait(false);
+        if (left.IsCompleted)
+        {
+            await this.FinishAsync(left).ConfigureAwait(false);
+        }
+        else
+        {
+            // Somebody else is taking the player out, and has to wait for the caller. The rest follows after the save.
+            ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.FinishAsync(left), null);
+        }
     }
 
     /// <summary>Leaves the game without saving, because it's unknown what the database has kept.</summary>
@@ -440,7 +453,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         character.Inventory ??= this.PersistenceContext.CreateNew<ItemStorage>();
         var inventory = new InventoryStorage(character.Inventory, character.InventoryExtensions);
         var attributes = new ItemAwareAttributeSystem(this.Account, character, this.GameContext.Configuration, inventory, this.GameContext.ItemPowerUpFactory, this.Logger);
-        return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()));
+        var shop = new ShopStorage(character.Inventory);
+        inventory.OtherPart = shop;
+        return new(character, attributes, inventory, shop, new(StorageLayout.Temporary, new TemporaryItemStorage()));
     }
 
     /// <summary>Changes the state. A plug-in which fails is only logged.</summary>
@@ -449,6 +464,17 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         var isAdvanced = false;
         await this.RunLoggedAsync(async () => isAdvanced = await this.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false)).ConfigureAwait(false);
         return isAdvanced || this.PlayerState.CurrentState == state;
+    }
+
+    /// <summary>Tells that the player has left, as soon as it's saved.</summary>
+    private async Task FinishAsync(Task left)
+    {
+#pragma warning disable VSTHRD003 // It ends without this one.
+        await left.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        this._gone.SetResult();
+        await this.RunLoggedAsync(() => this.PlayerDisconnected.SafeInvokeAsync(this)).ConfigureAwait(false);
+        await this.TryAdvanceAsync(GameLogic.PlayerState.Finished).ConfigureAwait(false);
     }
 
     /// <summary>Waits until the player has left, but not inside of what has to end before.</summary>
@@ -490,20 +516,31 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     }
 
     /// <summary>Takes care that no item which was put aside gets lost.</summary>
-    /// <remarks>Unconfirmed: items without a backup go to any free place, and stay stored without a place if there is none.</remarks>
+    /// <remarks>
+    /// Items can be left from an earlier dialog, which the backup doesn't know. Whoever uses up items has to make a new backup, or
+    /// they come back here. Unconfirmed: items without a backup go to any free place, and stay stored without a place if there is none.
+    /// </remarks>
     private async ValueTask PutBackItemsAsync(Loaded loaded)
     {
+        // The clearing doesn't change the slots of the items.
+        List<Item> items = [.. loaded.Temporary.Items];
+        loaded.Temporary.Clear();
         if (this.BackupInventory is { } backup)
         {
             this.BackupInventory = null;
-            loaded.Temporary.Clear();
-            await backup.RestoreAsync().ConfigureAwait(false);
-            return;
+            await this.RunLoggedAsync(async () => await backup.RestoreAsync().ConfigureAwait(false)).ConfigureAwait(false);
         }
 
-        foreach (var item in loaded.Temporary.Items)
+        foreach (var item in items)
         {
-            await loaded.Temporary.RemoveItemAsync(item).ConfigureAwait(false);
+            lock (loaded.Inventory.ItemStorage)
+            {
+                if (loaded.Inventory.ItemStorage.Items.Contains(item))
+                {
+                    continue;
+                }
+            }
+
             if (!await loaded.Inventory.AddItemAsync(item).ConfigureAwait(false))
             {
                 this.Logger.LogError("There is no place for the item {Item} which was put aside.", item.GetId());
@@ -606,6 +643,15 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <summary>A way to a map. The same map can be the destination again later.</summary>
     private sealed class Destination(GameMap map)
     {
+        private volatile bool _isAnnounced;
+
         public GameMap Map { get; } = map;
+
+        /// <summary>Gets or sets a value indicating whether the player has left the former map, so that the client is told.</summary>
+        public bool IsAnnounced
+        {
+            get => this._isAnnounced;
+            set => this._isAnnounced = value;
+        }
     }
 }

@@ -54,9 +54,31 @@ public sealed class InventoryStorage : Storage, IInventoryStorage
     /// <inheritdoc />
     private protected override void OnChanged(byte slot, Item item, bool isAdded)
     {
-        if (slot < StorageLayout.Inventory.SingleSlotCount || slot == EquipmentSlots.PentagramSlot)
+        if (this.EquippedItemsChanged is not { } changed || (slot >= StorageLayout.Inventory.SingleSlotCount && slot != EquipmentSlots.PentagramSlot))
         {
-            this.EquippedItemsChanged?.Invoke(this, new(item, isAdded));
+            return;
+        }
+
+        // If a listener fails, the others are told too, or what the item adds would stay wrong.
+        var args = new EquippedItemsChangedEventArgs(item, isAdded);
+        List<Exception>? errors = null;
+        foreach (var listener in changed.GetInvocationList().Cast<EventHandler<EquippedItemsChangedEventArgs>>())
+        {
+            try
+            {
+                listener(this, args);
+            }
+#pragma warning disable CA1031 // The caller gets it at the end.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                (errors ??= []).Add(exception);
+            }
+        }
+
+        if (errors is not null)
+        {
+            throw new AggregateException(errors);
         }
     }
 

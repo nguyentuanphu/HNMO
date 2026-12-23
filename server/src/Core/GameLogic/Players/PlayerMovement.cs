@@ -71,7 +71,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
             return;
         }
 
-        // Unconfirmed: what a plug-in refuses is answered in the same way as a blocked first step.
+        // Unconfirmed: what a plug-in refuses, and a walk with too many steps, is answered in the same way as a blocked first step.
         if (steps.IsEmpty || steps.Length > Walker.MaximumSteps || !await this.IsAllowedAsync(target, steps).ConfigureAwait(false) || WalkRules.CutAtObstacle(map.Terrain, steps) is not { IsEmpty: false } free)
         {
             await this.RejectAsync().ConfigureAwait(false);

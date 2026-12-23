@@ -606,12 +606,7 @@ internal class PlayerTests
     [Test]
     public async Task SavesAfterTheEndAsync()
     {
-        var context = DispatchProxy.Create<IPlayerContext, PlayerPersistenceTests.SavingContext>();
-        var state = (PlayerPersistenceTests.SavingContext)(object)context;
-        state.IsSaved = true;
-        var provider = DispatchProxy.Create<IPersistenceContextProvider, PlayerPersistenceTests.OneContextProvider>();
-        ((PlayerPersistenceTests.OneContextProvider)(object)provider).Context = context;
-        this._world.PersistenceContextProvider = provider;
+        var state = this.CountSaves();
         var player = new Player(this._world, new PlayerViews());
         Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
         await player.DisposeAsync().ConfigureAwait(false);
@@ -673,8 +668,149 @@ internal class PlayerTests
         Assert.That((player.Vault, player.BackupInventory), Is.EqualTo(((IStorage?)null, (BackupItemStorage?)null)));
     }
 
+    /// <summary>The connection only ends after the save, also if a packet closes it while the player is being taken out.</summary>
+    [Test]
+    public async Task PacketDisconnectsWhileLeavingAsync()
+    {
+        var state = this.CountSaves();
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        player.PlayerDisconnected += x => x.DisposeAsync();
+        var goOn = new TaskCompletionSource();
+        var rest = new TaskCompletionSource();
+        var packet = player.HandlePacketExclusiveAsync(async () =>
+        {
+            await goOn.Task.ConfigureAwait(false);
+            await player.DisconnectAsync().ConfigureAwait(false);
+            await rest.Task.ConfigureAwait(false);
+        }).AsTask();
+        var leaving = player.RemoveFromGameAsync().AsTask();
+        goOn.SetResult();
+        await Task.Delay(50).ConfigureAwait(false);
+        var disposing = player.DisposeAsync().AsTask();
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That((disposing.IsCompleted, player.PlayerState.CurrentState), Is.EqualTo((false, PlayerState.Disconnected)));
+        rest.SetResult();
+        await Task.WhenAll(packet, leaving, disposing).WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(state.Saves, Is.EqualTo(1));
+        Assert.That(() => player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished).After(2000, 5));
+    }
+
+    /// <summary>The same if a plug-in closes the connection.</summary>
+    [Test]
+    public async Task PlugInDisconnectsWhileLeavingAsync()
+    {
+        var state = this.CountSaves();
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        player.PlayerDisconnected += x => x.DisposeAsync();
+        this._world.FirstMap.ObjectRemoved += _ => player.DisconnectAsync();
+        await player.RemoveFromGameAsync().AsTask().WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(state.Saves, Is.EqualTo(1));
+        Assert.That(() => player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished).After(2000, 5));
+    }
+
+    /// <summary>An item which is left from an earlier dialog isn't known by the backup of the next one, but it comes back too.</summary>
+    /// <param name="isWarp">Whether a warp ends the first dialog.</param>
+    [Test]
+    public async Task ItemOfAnEarlierDialogAsync([Values] bool isWarp)
+    {
+        var character = this._world.Character();
+        var item = NewItem(20);
+        character.Inventory!.Items.Add(item);
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        player.BackupInventory = new(player.Inventory!);
+        await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+        await player.TemporaryStorage!.AddItemAsync(0, item).ConfigureAwait(false);
+        if (isWarp)
+        {
+            await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        }
+
+        player.BackupInventory = new(player.Inventory!);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That((character.Inventory.Items.Single(), item.ItemSlot), Is.EqualTo((item, (byte)12)));
+    }
+
+    /// <summary>An item which somebody has brought back already isn't stored twice, and keeps its place.</summary>
+    [Test]
+    public async Task RestoredBeforeLeavingAsync()
+    {
+        var character = this._world.Character();
+        var item = NewItem(20);
+        character.Inventory!.Items.Add(item);
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        var backup = new BackupItemStorage(player.Inventory!);
+        await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+        await player.TemporaryStorage!.AddItemAsync(0, item).ConfigureAwait(false);
+        await backup.RestoreAsync().ConfigureAwait(false);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That((character.Inventory.Items.Single(), item.ItemSlot), Is.EqualTo((item, (byte)20)));
+        Assert.That(this._world.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>A client which is ready too early is ignored, so that its packet and a plug-in don't wait for each other.</summary>
+    [Test]
+    public async Task ReadyTooEarlyAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var inside = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource();
+        this._world.FirstMap.ObjectRemoved += async _ =>
+        {
+            inside.TrySetResult();
+            await goOn.Task.ConfigureAwait(false);
+            await player.DisconnectAsync().ConfigureAwait(false);
+        };
+        var warp = Task.Run(() => player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).AsTask());
+        await inside.Task.WaitAsync(Patience).ConfigureAwait(false);
+        await player.HandlePacketExclusiveAsync(player.ClientReadyAfterMapChangeAsync).AsTask().WaitAsync(Patience).ConfigureAwait(false);
+        Assert.That(player.CurrentMap, Is.Null);
+        goOn.SetResult();
+        await warp.WaitAsync(Patience).ConfigureAwait(false);
+        ExpectGone(player);
+    }
+
+    /// <summary>Whoever has disconnected can't enter any more, even if a plug-in refused the state.</summary>
+    [Test]
+    public async Task EntersAfterTheDisconnectAsync()
+    {
+        var (player, _) = await this._world.LogInAsync().ConfigureAwait(false);
+        player.PlayerState.StateChanging += (_, e) => e.Cancel = e.Next == PlayerState.Disconnected;
+        await player.DisconnectAsync().ConfigureAwait(false);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.CharacterSelection));
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.False);
+        ExpectGone(player);
+    }
+
+    /// <summary>The shop doesn't keep an item which went back to the bag.</summary>
+    [Test]
+    public async Task ShopAfterARestoreAsync()
+    {
+        var character = this._world.Character();
+        var item = NewItem(20);
+        character.Inventory!.Items.Add(item);
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        var backup = new BackupItemStorage(player.Inventory!);
+        await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+        await player.ShopStorage!.AddItemAsync(204, item).ConfigureAwait(false);
+        await backup.RestoreAsync().ConfigureAwait(false);
+        Assert.That((player.ShopStorage.Items.Count, player.Inventory.Items.Single(), item.ItemSlot), Is.EqualTo((0, item, (byte)20)));
+        Assert.That(player.ShopStorage.GetItem(204), Is.Null);
+    }
+
     private static void ExpectGone(Player player)
         => Assert.That((player.CurrentMap, player.Id, player.SelectedCharacter), Is.EqualTo(((GameMap?)null, (ushort)0, (Character?)null)));
+
+    private PlayerPersistenceTests.SavingContext CountSaves()
+    {
+        var context = DispatchProxy.Create<IPlayerContext, PlayerPersistenceTests.SavingContext>();
+        var state = (PlayerPersistenceTests.SavingContext)(object)context;
+        state.IsSaved = true;
+        var provider = DispatchProxy.Create<IPersistenceContextProvider, PlayerPersistenceTests.OneContextProvider>();
+        ((PlayerPersistenceTests.OneContextProvider)(object)provider).Context = context;
+        this._world.PersistenceContextProvider = provider;
+        return state;
+    }
 
     private static Model.Item NewItem(byte slot)
     {

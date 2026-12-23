@@ -7,7 +7,7 @@ namespace HNMO.GameLogic.Tests.PlugIns;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns;
 
-/// <summary>Tests the fixed ids of the plug-in points. Stored settings refer to them.</summary>
+/// <summary>Tests that the plug-in points have the ids of the contract.</summary>
 [TestFixture]
 internal class PlugInPointIdTests
 {

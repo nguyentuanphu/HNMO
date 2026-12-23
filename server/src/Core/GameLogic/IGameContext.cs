@@ -10,6 +10,7 @@ using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The running game in which the players are.</summary>
+/// <remarks>Missing: the members for drops, parties, duels, features, changes of the configuration and experience, until these parts need them.</remarks>
 public interface IGameContext
 {
     /// <summary>Gets the configuration.</summary>
