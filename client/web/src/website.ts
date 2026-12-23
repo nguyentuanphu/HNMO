@@ -2254,7 +2254,7 @@ setInterval(() => {
 // ---------- resets (the month's reset ranking, relifes and the tiers, /website/resets) ----------
 
 interface PublicResetEntry { rank: number; name: string; cls: number; value: number; resets: number; relifes: number }
-interface PublicResetTier { from: number; to: number; level: number; zen: number; zenTimesReset: boolean; coins: number; coinType: string; points: number; mode: "Total" | "Add" | "Keep"; dailyLimit: number }
+interface PublicResetTier { from: number; to: number; fromLevel?: number; level: number; zen: number; zenTimesReset: boolean; coins: number; coinType: string; points: number; mode: "Total" | "Add" | "Keep"; dailyLimit: number }
 interface PublicResets {
   enabled: boolean; month?: string; previousMonth?: string;
   monthly?: PublicResetEntry[]; previous?: PublicResetEntry[]; relifes?: PublicResetEntry[];
@@ -2298,7 +2298,7 @@ function renderResets(): void {
     const mode = tier.mode === "Add" ? t("resetsModeAdd") : tier.mode === "Keep" ? t("resetsModeKeep") : t("resetsModeTotal");
     const range = tier.to >= 0 ? `${tier.from + 1}-${tier.to + 1}` : `${tier.from + 1}+`;
     const item = node("li", "");
-    item.append(node("strong", fill(t("resetsTierRange"), range)), document.createTextNode(": " + fill(t("resetsTierLine"), tier.level, resetCost(tier.zen, tier.coins, tier.coinType, tier.zenTimesReset), tier.points, mode, tier.dailyLimit > 0 ? tier.dailyLimit : t("resetsNoLimit"))));
+    item.append(node("strong", fill(t("resetsTierRange"), range)), document.createTextNode(": " + fill(t("resetsTierLine"), Math.max(tier.level, tier.fromLevel ?? 0), resetCost(tier.zen, tier.coins, tier.coinType, tier.zenTimesReset), tier.points, mode, tier.dailyLimit > 0 ? tier.dailyLimit : t("resetsNoLimit"))));
     rules.append(item);
   }
   const vip = data.rules.vip;

@@ -106,6 +106,7 @@ public sealed class ResetsRelifePageTests
         Assert.That(cut.FindAll(".resets-tier"), Has.Count.EqualTo(4));
         cut.FindAll(".resets-tier .tier-items")[3].Change("14:13:0:2; 14:22");
         cut.FindAll(".resets-tier .tier-mode")[3].Change(nameof(ResetPointsMode.Add));
+        cut.FindAll(".resets-tier .tier-from-level")[3].Change("380");
         cut.Find("#resets-vip-level").Change("33");
         cut.Find("#resets-relife-resets").Change("80");
         cut.Find("#resets-relife-items").Change("14:22:0:1");
@@ -122,7 +123,19 @@ public sealed class ResetsRelifePageTests
         Assert.That(saved.Tiers[3].PointsMode, Is.EqualTo(ResetPointsMode.Add));
         Assert.That(saved.Tiers[3].Items.Select(i => (i.Group, i.Number, i.Count)), Is.EqualTo(new[] { ((short)14, (short)13, 2), ((short)14, (short)22, 1) }));
         Assert.That((saved.Relife.ResetsNeeded, saved.Relife.Items.Single().Number, saved.Delegated.ExtraZen, saved.Website.AllowClearStats), Is.EqualTo((80, (short)22, 999, false)));
+        Assert.That(saved.Tiers.Select(t => t.FromLevel), Is.EqualTo(new[] { 0, 0, 0, 380 }));
         Assert.That(saved.FileName, Is.EqualTo(this._file));
+    }
+
+    /// <summary>
+    /// Two tiers may cover the same resets when they start at different levels, but not at the same level.
+    /// </summary>
+    [Test]
+    public void TheSameResetsNeedDifferentLevels()
+    {
+        (ResetTier Tier, string Items)[] Tiers(int fromLevel) => [(new ResetTier { FromResets = 0, ToResets = -1 }, string.Empty), (new ResetTier { FromResets = 0, ToResets = -1, FromLevel = fromLevel }, string.Empty)];
+        Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [.. Tiers(380)], string.Empty), Is.Empty);
+        Assert.That(ResetsRelife.Validate(new ResetOptionsConfiguration(), [.. Tiers(0)], string.Empty).Single(), Does.Contain("overlap"));
     }
 
     /// <summary>

@@ -86,6 +86,67 @@ public class ResetEngineTest
     }
 
     /// <summary>
+    /// A tier for higher levels counts from its start level; below it, and without one, everything is as before.
+    /// </summary>
+    [Test]
+    public void ATierForHigherLevelsCountsFromItsLevel()
+    {
+        var configuration = Configuration();
+        var engine = Engine(configuration);
+        configuration.Tiers.Add(new ResetTier { FromResets = 0, ToResets = 9, FromLevel = 380, RequiredLevel = 300, LevelAfterReset = 50, Zen = 5_000, Points = 150, PointsMode = ResetPointsMode.Total, ClearStats = true });
+
+        var below = engine.PlanReset(Subject(level: 379, resets: 0), SydneyMidnight, ResetSource.Game);
+        Assert.That((below.Result, below.RequiredLevel, below.LevelAfter, below.Zen, below.Points), Is.EqualTo((ResetResult.Ok, 300, 1, 1_000L, 100)));
+        var above = engine.PlanReset(Subject(level: 380, resets: 0), SydneyMidnight, ResetSource.Game);
+        Assert.That((above.Result, above.RequiredLevel, above.LevelAfter, above.Zen, above.Points), Is.EqualTo((ResetResult.Ok, 380, 50, 5_000L, 150)));
+
+        // Too low for every tier: the lowest one says which level is needed.
+        var low = engine.PlanReset(Subject(level: 100, resets: 0), SydneyMidnight, ResetSource.Game);
+        Assert.That((low.Result, low.RequiredLevel), Is.EqualTo((ResetResult.LevelTooLow, 300)));
+
+        // A VIP reaches the tier as many levels earlier as everything else.
+        configuration.Vip = new ResetVipOptions { Enabled = true, MinimumVipLevel = 1, LevelReduction = 20 };
+        Assert.That(engine.PlanReset(Subject(level: 360, resets: 0, vip: 1), SydneyMidnight, ResetSource.Game).Zen, Is.EqualTo(engine.PlanReset(Subject(level: 400, resets: 0, vip: 1), SydneyMidnight, ResetSource.Game).Zen));
+        Assert.That(engine.PlanReset(Subject(level: 359, resets: 0, vip: 1), SydneyMidnight, ResetSource.Game).LevelAfter, Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The points of a reset done at a higher level stay in the total of the later resets, and go with a relife which
+    /// takes that reset away.
+    /// </summary>
+    [Test]
+    public void ThePointsOfAHigherLevelStayInTheTotal()
+    {
+        var configuration = Configuration();
+        configuration.Relife = new RelifeOptions { Enabled = true, ResetsNeeded = 3, RequiredLevel = 1, Zen = 0, KeepResetsPercent = 0, PointsPerRelife = 1_000, MaximumRelifes = 5 };
+        configuration.Tiers.Add(new ResetTier { FromResets = 0, ToResets = 9, FromLevel = 380, RequiredLevel = 380, LevelAfterReset = 1, Points = 150, PointsMode = ResetPointsMode.Total, ClearStats = true });
+        var engine = Engine(configuration);
+        var subject = Subject(level: 300, resets: 0);
+        int[] levels = [300, 400, 300];
+        int[] totals = [100, 250, 350];
+        for (var i = 0; i < levels.Length; i++)
+        {
+            subject.Level = levels[i];
+            var plan = engine.PlanReset(subject, SydneyMidnight, ResetSource.Game);
+            Assert.That((plan.Result, plan.Points), Is.EqualTo((ResetResult.Ok, totals[i])), $"reset {i + 1}");
+            engine.Record(subject, plan, SydneyMidnight, ResetSource.Game);
+            subject.Resets++;
+        }
+
+        var relife = engine.PlanRelife(subject, SydneyMidnight);
+        Assert.That((relife.Result, relife.ResetsAfter, relife.Points), Is.EqualTo((ResetResult.Ok, 0, 1_000)));
+        engine.Record(subject, relife, SydneyMidnight, ResetSource.Game);
+        subject.Resets = 0;
+        for (var i = 1; i <= 2; i++)
+        {
+            var plan = engine.PlanReset(subject, SydneyMidnight, ResetSource.Game);
+            Assert.That(plan.Points, Is.EqualTo(1_000 + (i * 100)), "the bonus of the earlier life is gone");
+            engine.Record(subject, plan, SydneyMidnight, ResetSource.Game);
+            subject.Resets++;
+        }
+    }
+
+    /// <summary>
     /// The daily limit counts the resets of the Sydney day (every source); a new day starts at midnight Sydney time.
     /// </summary>
     [Test]
