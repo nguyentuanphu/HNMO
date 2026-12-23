@@ -18,6 +18,9 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the last licence request.</summary>
     public DeveloperHubRequest? Request { get; set; }
 
+    /// <summary>Gets or sets the earliest next time a linked server asks the hub for its own licence (UTC).</summary>
+    public DateTime? GivenLicenceNextUtc { get; set; }
+
     /// <summary>
     /// Gets or sets when more players than allowed were first in the game at once (UTC): from then, more may play for a
     /// week while the admin panel asks the host to get a licence; after it, the limit holds. A valid licence clears it.

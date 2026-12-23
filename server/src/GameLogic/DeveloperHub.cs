@@ -1334,7 +1334,7 @@ public static partial class DeveloperHub
         return (ok, answer, en, vi, serverDateUtc);
     }
 
-    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
+    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null, string? accountToken = null)
     {
         var hub = Url;
         if (hub.Length == 0)
@@ -1368,6 +1368,12 @@ public static partial class DeveloperHub
             if (autoErrorKey is not null)
             {
                 request.Headers.Add("X-Hnmo-Auto-Error-Key", autoErrorKey);
+            }
+
+            if (accountToken is not null)
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accountToken);
+                request.Headers.Add("X-HNMO-Account", "1");
             }
 
             using var response = await (client ?? (autoErrorKey is null ? DefaultClient : AutoErrorClient)).SendAsync(request).ConfigureAwait(false);
