@@ -454,6 +454,43 @@ internal class QuestTests : ActionTestBase
         }
     }
 
+    /// <summary>An NPC brings the player from the town to the market, and back.</summary>
+    /// <param name="from">The map.</param>
+    /// <param name="target">The other map.</param>
+    /// <param name="case">What is different.</param>
+    /// <param name="expected">What the client is told.</param>
+    [TestCase(0, 79, "", "map")]
+    [TestCase(79, 0, "", "map")]
+    [TestCase(1, 79, "", "")]
+    [TestCase(1, 0, "", "")]
+    [TestCase(0, 79, "closed", "")]
+    [TestCase(0, 79, "realm", "BlueNormal: realm")]
+    [TestCase(0, 79, "classic", "BlueNormal: This map isn't available here.")]
+    public async Task MarketAsync(int from, int target, string @case, string expected)
+    {
+        this.World.Realm = @case == "classic" ? RealmKind.Classic : RealmKind.SeasonSix;
+        this.World.FirstMap.Definition.Number = (short)from;
+        var gate = this.AddQuestMap((short)target);
+        await this.TalkAsync().ConfigureAwait(false);
+        if (@case == "closed")
+        {
+            await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        }
+        else if (@case == "realm")
+        {
+            this.Restrictions.Refused.Add(RestrictedAction.Warp);
+        }
+
+        this.Views.TakeLog();
+        await new EnterMarketPlaceAction().WarpToMarketPlaceAsync(this.Player).ConfigureAwait(false);
+        Assert.That(string.Join(',', this.Views.TakeLog()), Is.EqualTo(expected));
+        if (expected == "map")
+        {
+            await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            Assert.That((this.Player.CurrentMap!.Definition.Number, this.Player.Position.X), Is.EqualTo(((short)target, gate.X1)));
+        }
+    }
+
     /// <summary>Where the realm doesn't allow it nobody gets there, without a dialog too, and if there is no free tile, the money comes back.</summary>
     [Test]
     public async Task NoWayToQuestMapAsync()

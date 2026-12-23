@@ -37,7 +37,7 @@ internal abstract class ViewTestBase
     protected TestConnection Connection { get; private set; } = null!;
 
     /// <summary>Gets the player.</summary>
-    protected RemotePlayer Player { get; private set; } = null!;
+    protected RemotePlayer Player { get; set; } = null!;
 
     /// <summary>Gets the account.</summary>
     protected Account Account { get; private set; } = null!;

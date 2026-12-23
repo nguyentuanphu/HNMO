@@ -1,0 +1,34 @@
+// <copyright file="MuHelperSaveDataRequestHandlerPlugin.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameServer.MessageHandler.MuHelper;
+
+using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.MuHelper;
+using HNMO.GameServer.RemoteView.MuHelper;
+using HNMO.Network.Packets.ClientToServer;
+
+/// <summary>Keeps the settings of the helper.</summary>
+[PlugIn]
+[Guid("493B12F2-5115-4587-B0CF-B1E4F9B77249")]
+public class MuHelperSaveDataRequestHandlerPlugin : PlayerPacketHandler, IPacketHandlerPlugIn
+{
+    private readonly UpdateMuHelperConfigurationAction _action = new();
+
+    /// <inheritdoc />
+    public override byte Key => MuHelperSaveDataRequest.Code;
+
+    /// <inheritdoc />
+    protected override int MinimumLength => MuHelperSaveDataRequest.Length;
+
+    /// <inheritdoc />
+    protected override async ValueTask HandleAsync(Player player, Memory<byte> packet)
+    {
+        var data = ((MuHelperSaveDataRequest)packet).HelperData.ToArray();
+        await this._action.SaveDataAsync(player, data).ConfigureAwait(false);
+        player.MuHelperSettings = MuHelperSettingsSerializer.TryDeserialize(data);
+    }
+}

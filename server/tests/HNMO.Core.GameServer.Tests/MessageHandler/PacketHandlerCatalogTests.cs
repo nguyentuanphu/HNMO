@@ -28,10 +28,12 @@ internal class PacketHandlerCatalogTests
         AreaSkillHitHandlerPlugIn075 D08CA02F-C413-4527-B79C-87F3C4641B60 1D - - C1
         AreaSkillHitHandlerPlugIn095 71C2E116-D1B2-4F07-9A3B-41CEA1975108 1D 0.95.Invariant - C3
         AvailableQuestsRequestHandlerPlugIn 12722085-06FE-4D03-848E-89180C017CDB F6:30 - - C1
+        BloodCastleEnterHandlerPlugIn 999D6CC6-7B5C-4D0A-89E5-DFC1A1E482FA 9A - - C1
         BuffRequestHandlerPlugIn 98F31A99-33CE-46FF-98BF-B66EF509C277 F6:31 - - C1
         BuyNpcItemHandlerPlugIn 7C7A0944-341B-4CDF-A9B2-010C0C95FA41 32 - - C3
         CancelGuildCreationHandlerPlugIn CDB87F7F-24FC-42E1-B375-9EAAEAAC0F8C 57 - - C1
         ChangeOnlineStateHandlerPlugIn FF1D0B4E-4748-4EE0-B68E-F42B700C0F63 C4 - - C1
+        ChaosCastleEnterHandlerPlugIn D4F0076F-86D2-4712-B9FD-6B1C58B71969 AF - - C1
         ChaosMixHandlerPlugIn 0693E102-0ADC-41E4-B0D4-CE22687B6DBB 86 - - C1
         CharacterAddMasterPointPacketHandlerPlugIn 9F39C1FB-26F7-460F-A21B-C4DFEA234E66 F3:52 - - C1
         CharacterClientReadyPacketHandlerPlugIn 8FB0AD6B-B3A6-4BF7-865B-EB4DF3C2A52F F3:12 - - C1
@@ -55,6 +57,7 @@ internal class PacketHandlerCatalogTests
         ConsumeItemHandlerPlugIn075 04F05526-C88A-4E3A-A872-B9103524AD38 26 - - C1
         CraftingDialogCloseRequestHandlerPlugIn 1857513C-D09C-4E03-8BF4-F4EAD19EA60F 87 - - C1
         DeleteFriendHandlerPlugIn 82D21573-64BD-439E-9368-8FC227475942 C3 - - C1
+        DevilSquareEnterHandlerPlugIn 550FFF1B-E31C-44BA-8CC9-100D5649CC87 90 - - C1
         DropItemHandlerPlugIn B79BC453-74A0-4EEA-8BC3-014D737AAA88 23 - - C3
         DuelChannelJoinRequestHandlerPlugIn 6A4DB859-A06E-4AA9-9E85-AAC712265492 AA:07 4.0.Invariant - C3
         DuelChannelQuitRequestHandlerPlugIn 47E7FBBD-F5FE-41D1-8086-934D4DE86828 AA:09 4.0.Invariant - C3
@@ -62,6 +65,7 @@ internal class PacketHandlerCatalogTests
         DuelStartRequestHandlerPlugIn 300D44EF-3AFD-43C3-9817-AE9B023C25CC AA:01 4.0.Invariant - C3
         DuelStartResponseHandlerPlugIn C2A7FD08-3F93-467E-AE8B-13F97B7F7888 AA:02 4.0.Invariant - C3
         DuelStopResponseHandlerPlugIn 98787A41-4729-4DC8-A00F-B06CC7207598 AA:03 4.0.Invariant - C3
+        EnterMarketPlaceHandlerPlugIn 5E028DCF-A5AF-40A0-B958-2DEB38AAE4BC BF:17 - - C1
         EnterOnGatekeeperHandlerPlugIn 9133CB87-6776-48B8-987B-93806531B60C D0:08 3.0.Invariant - C1
         EnterOnWerewolfHandlerPlugIn 3ECA37DE-2D8E-4617-8A44-B1A616B7C74C D0:07 3.0.Invariant - C1
         EventQuestStateRequestHandlerPlugIn 907FFFF8-0CF2-4DCD-931F-8AA17FE2EF3D F6:21 - - C1
@@ -82,6 +86,7 @@ internal class PacketHandlerCatalogTests
         GuildWarResponseHandlerPlugIn 50A96257-CD60-420F-A051-9022804241C0 61 - - C1
         HitHandlerPlugIn 698B8DB9-472A-42DD-BDFE-F6B4BA45595E 11 1.0.English - C1
         HitHandlerPlugIn075 8C904AEB-1A8C-456D-9BC1-8CE44B8E3794 15 - - C1
+        IllusionTempleEnterHandlerPlugIn D4F0076F-86D2-4712-B9FD-6B1C58B11969 BF:00 - - C1
         ItemMoveExtendedHandlerPlugIn F68AFB2B-CEE0-420E-89F2-30694045ED46 24 106.3.Invariant - C3
         ItemMoveHandlerPlugIn C499C596-7711-4971-BC83-7ABD9E6B5553 24 - - C3
         ItemRepairHandlerPlugIn 85B4A195-C90C-47F8-BAE2-833B5D2EF398 34 1.0.Invariant - C3
@@ -95,6 +100,10 @@ internal class PacketHandlerCatalogTests
         LogOutByCheatDetectionHandlerPlugIn AE611B1E-3E3D-4189-B39C-79696D27BFBD F1:03 - - C3
         LogOutHandlerPlugIn 84108668-70A0-42F6-AA80-B43757F12836 F1:02 - - C3
         MagicEffectCancelHandlerPlugIn 3F25C9A1-4B8D-4E7F-9A2B-1C3D4E5F6A7B 1B 1.0.Invariant - C1
+        MiniGameOpeningStateRequestHandlerPlugIn 15BAE3E6-4654-425A-8809-FA53A4C54D09 91 - - C1
+        MuHelperGroupHandler F92D5B35-02C9-4C95-9A29-B4E4323B63A2 BF - - C1
+        MuHelperSaveDataRequestHandlerPlugin 493B12F2-5115-4587-B0CF-B1E4F9B77249 AE - - C1
+        MuHelperStatusChangeRequestHandlerPlugIn 91B5040E-44B6-41FC-A0AB-A881770B2A16 BF:51 - - C1
         NpcActionGroupHandlerPlugIn 519874CB-734D-4061-9FCF-96B833250436 D0 - - C1
         PartyKickHandlerPlugIn 26D0FEF9-8171-4098-87AE-030054163509 43 - - C1
         PartyListRequestHandlerPlugIn 2650E346-69EF-4A9E-82BA-5F0B9591A548 42 - - C1
