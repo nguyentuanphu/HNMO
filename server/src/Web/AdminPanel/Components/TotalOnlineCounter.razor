@@ -10,6 +10,8 @@
 </tr>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private readonly HashSet<IManageableServer> _subscribedServers = new();
 
     /// <summary>
@@ -58,7 +60,7 @@
     {
         try
         {
-            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+            await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
         }
         catch
         {

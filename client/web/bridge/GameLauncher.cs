@@ -93,23 +93,33 @@ internal sealed class LauncherOptions
     /// <summary>Gets the Classic 0.97d program's admin panel: three ports after Season 6.3's.</summary>
     public string ClassicAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic) }.Uri.ToString().TrimEnd('/');
 
-    /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9, otherwise Classic 0.97d).</summary>
-    public string PrimaryAdminUrl => this.SeasonSixEnabled
-        ? this.AdminUrl
-        : this.SeasonNineEnabled
-            ? this.SeasonNineAdminUrl
-            : this.ClassicEnabled
-                ? this.ClassicAdminUrl
-                : this.AdminUrl;
+    /// <summary>Gets the AdminPanel URL of the primary season (<see cref="PrimarySeason"/>).</summary>
+    public string PrimaryAdminUrl => this.PrimarySeason() switch
+    {
+        HnmoSeasonInstance.SeasonNine => this.SeasonNineAdminUrl,
+        HnmoSeasonInstance.Classic => this.ClassicAdminUrl,
+        _ => this.AdminUrl,
+    };
 
-    /// <summary>Gets the active primary ConnectServer port (Season 6.3 when enabled, otherwise Season 9, otherwise Classic 0.97d).</summary>
-    public int PrimaryConnectServerPort => this.SeasonSixEnabled
-        ? this.ConnectServerPort
-        : this.SeasonNineEnabled
-            ? this.SeasonNineConnectServerPort
-            : this.ClassicEnabled
-                ? this.ClassicConnectServerPort
-                : this.ConnectServerPort;
+    /// <summary>Gets the ConnectServer port of the primary season (<see cref="PrimarySeason"/>).</summary>
+    public int PrimaryConnectServerPort => this.ConnectServerPort + HnmoSeasonInstance.PortOffsetFor(this.PrimarySeason());
+
+    /// <summary>The primary season: the first one which is on and may run (<see cref="HostSettings.GetPrimarySeason"/>).</summary>
+    /// <param name="settings">The host's settings, if the caller has read them already.</param>
+    /// <returns>The season key.</returns>
+    internal string PrimarySeason(HostSettings? settings = null)
+    {
+        settings ??= string.IsNullOrWhiteSpace(this.SettingsFilePath) ? null : HostSettingsStore.TryLoad(this.SettingsFilePath);
+        settings ??= new HostSettings
+        {
+            SeasonSixEnabled = this.SeasonSixEnabled,
+            SeasonNineEnabled = this.SeasonNineEnabled,
+            ArenaEnabled = this.ArenaEnabled,
+            ClassicEnabled = this.ClassicEnabled,
+        };
+        settings.IsSeasonNineDataMissing = !this.SeasonNineDataAvailable;
+        return settings.GetPrimarySeason();
+    }
 }
 
 internal sealed record RealmActionOutcome(
@@ -184,6 +194,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private readonly object _cancelGate = new();
     private readonly object _operationSync = new();
     private readonly HashSet<string> _inFlightRealms = new(StringComparer.OrdinalIgnoreCase);
+    private int _seasonSyncs;
     private long _operationSeq;
     private readonly ConcurrentDictionary<string, ControlOperationState> _operations = new(StringComparer.Ordinal);
     private static int _globalRestoreInProgressCount;
@@ -224,11 +235,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         get
         {
-            var primary = HnmoSeasonInstance.GetPrimarySeason(
-                this.IsSeasonSixEnabled(),
-                this.IsSeasonNineEnabled() && options.SeasonNineDataAvailable,
-                this.IsClassicEnabled());
-            var offset = HnmoSeasonInstance.AdminPortOffsetFor(primary);
+            var offset = HnmoSeasonInstance.AdminPortOffsetFor(this.PrimarySeason);
             return offset > 0
                 ? SecondaryAdminUrl(options, offset)
                 : (LoadLiveHostSettings(options)?.AdminPort is { } ap ? new UriBuilder(options.AdminUrl) { Port = ap }.Uri.ToString().TrimEnd('/') : options.AdminUrl);
@@ -239,14 +246,71 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         get
         {
-            var live = LoadLiveHostSettings(options);
-            var connectPort = live?.ConnectServerPort ?? options.ConnectServerPort;
-            var primary = HnmoSeasonInstance.GetPrimarySeason(
-                live?.SeasonSixEnabled ?? options.SeasonSixEnabled,
-                (live?.SeasonNineEnabled ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable,
-                live?.ClassicEnabled ?? options.ClassicEnabled);
-            return connectPort + HnmoSeasonInstance.PortOffsetFor(primary);
+            var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+            return connectPort + HnmoSeasonInstance.PortOffsetFor(this.PrimarySeason);
         }
+    }
+
+    /// <summary>
+    /// Gets the season whose admin panel and game port HNMO shows: the first one which is on and may run. A season which
+    /// the start left off (no Hub link, or its old characters couldn't be checked) isn't it while another one runs, also
+    /// when the host has linked the Hub since then, until that season's program runs.
+    /// </summary>
+    internal string PrimarySeason
+    {
+        get
+        {
+            var settings = this.EffectiveHostSettings();
+            settings.HubLinkCheck = () => this.CreateAdmissionService().GetLinkStatus().IsLinked;
+            var primary = options.PrimarySeason(settings);
+            if (this.IsRealmRunningUnlocked(primary))
+            {
+                this._leftOffSeasons.TryRemove(primary, out _);
+                return primary;
+            }
+
+            if (this.IsLeftOff(primary))
+            {
+                this._leftOffSeasons[primary] = true;
+            }
+
+            return this._leftOffSeasons.ContainsKey(primary)
+                ? HnmoSeasonInstance.EnabledPlayableSeasons(settings)
+                    .FirstOrDefault(s => s != HnmoSeasonInstance.Arena && this.IsRealmRunningUnlocked(s)) ?? primary
+                : primary;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether Season 6.3's program runs.</summary>
+    internal bool IsSeasonSixRunning => this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix);
+
+    // The seasons the start left off which haven't run since.
+    private readonly ConcurrentDictionary<string, bool> _leftOffSeasons = new(StringComparer.OrdinalIgnoreCase);
+
+    private string? DownReasonOf(string season) =>
+        season == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(season)?.DownReason;
+
+    private bool IsLeftOff(string season) =>
+        this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+
+    // The host, the Hub's switch or another program keeps the season off: the version before the update couldn't run it either.
+    private bool IsKeptFromRunning(string season) =>
+        this.IsLeftOff(season)
+        || this.DownReasonOf(season) is "stopped" or "port-in-use" or "missing-data" or "arena-requires-running-realms"
+        || this.CheckSeasonSwitchStartBlocked(season).Blocked;
+
+    /// <summary>
+    /// Gets the admin panel ports of all seasons which should run now: they are on, the start permits them, and nothing
+    /// outside this version keeps them from running. An update counts as good only when all of them answer.
+    /// </summary>
+    /// <returns>The ports.</returns>
+    internal IReadOnlyList<int> AdminPortsOfSeasonsWhichShouldRun()
+    {
+        var settings = this.EffectiveHostSettings();
+        var permitted = this.EvaluateBootAdmission(settings).PermittedSeasons;
+        return [.. HnmoSeasonInstance.EnabledPlayableSeasons(settings)
+            .Where(s => permitted.Contains(s) && !this.IsKeptFromRunning(s))
+            .Select(s => new Uri(SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(s))).Port)];
     }
 
     private string SeasonSixAdminUrl() => SecondaryAdminUrl(options, 0);
@@ -839,20 +903,25 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", portMsgEn, portMsgVi, portMsg);
     }
 
-    private void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
+    internal void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
     {
         var unknown = bootPlan.UnknownProbeSeasons;
         var hasHubLimit = !bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey;
 
         if (this.IsSeasonSixEnabled()
             && !bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
-            && this._server is not { HasExited: false }
-            && unknown is not null
-            && unknown.Contains(HnmoSeasonInstance.SeasonSix))
+            && this._server is not { HasExited: false })
         {
-            this._downReason = SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
-            this._lastPrimaryError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
-            this.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+            if (unknown is not null && unknown.Contains(HnmoSeasonInstance.SeasonSix))
+            {
+                this._downReason = SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+                this._lastPrimaryError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+                this.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+            }
+            else if (hasHubLimit)
+            {
+                this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+            }
         }
 
         foreach (var sec in this._secondary)
@@ -1220,10 +1289,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return Task.FromResult(decision);
     }
 
+    /// <summary>Gets a value indicating whether seasons are being switched on or off: an enabled season that doesn't run yet waits for its turn.</summary>
+    internal bool IsSwitchingSeasons => Volatile.Read(ref this._seasonSyncs) > 0;
+
     internal IReadOnlyList<object> RealmStatusSnapshots(IReadOnlyDictionary<string, int>? onlineCounts = null)
     {
         var now = DateTimeOffset.UtcNow;
         var live = this.EffectiveHostSettings();
+        var switching = this.IsSwitchingSeasons;
         var s6Enabled = live.SeasonSixEnabled;
         var s6Running = this._server is { HasExited: false };
         var s6Readiness = this.WebReadiness?.Get(HnmoSeasonInstance.SeasonSix);
@@ -1256,6 +1329,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running = s6Running,
                 webReady = s6WebReady,
                 state = s6State,
+                waiting = switching && s6Enabled && (s6State is "stopped" or "failed"),
                 onlineCount = s6Online,
                 elapsedSeconds = s6Elapsed,
                 firstStartNote = false,
@@ -1297,6 +1371,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running,
                 webReady,
                 state,
+                waiting = switching && enabled && (state is "stopped" or "failed"),
                 onlineCount = online,
                 elapsedSeconds = elapsed,
                 firstStartNote = s.Season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic && state is "starting" or "restarting",
@@ -2540,6 +2615,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     internal async Task<RealmActionOutcome> SyncSecondaryProgramsDetailedAsync(CancellationToken cancellationToken = default)
     {
+        Interlocked.Increment(ref this._seasonSyncs);
+        try
+        {
+            return await this.SyncSecondaryProgramsCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref this._seasonSyncs);
+        }
+    }
+
+    private async Task<RealmActionOutcome> SyncSecondaryProgramsCoreAsync(CancellationToken cancellationToken)
+    {
         if (this.IsRestoreInProgress && this.CheckStartBlockedLifecycleFailure() is { } restoreBlocked)
         {
             this.LastError = restoreBlocked.Error;
@@ -2749,6 +2837,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var s6ConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
                     var s6AdminPort = Uri.TryCreate(this.SeasonSixAdminUrl(), UriKind.Absolute, out var s6AdminUri) ? s6AdminUri.Port : 0;
+                    await InstallerAdminPort.ReleaseAsync(s6AdminPort).ConfigureAwait(false);
                     if (await IsAnyPortOpenAsync(s6ConnectPort, s6AdminPort, cancellationToken).ConfigureAwait(false))
                     {
                         var portEn = $"Another program uses Season 6.3 port ({s6ConnectPort}/{s6AdminPort}).";
@@ -3086,6 +3175,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
                     var adminPort = Uri.TryCreate(this.SeasonSixAdminUrl(), UriKind.Absolute, out var s6PostAdminUri) ? s6PostAdminUri.Port : 0;
+                    await InstallerAdminPort.ReleaseAsync(adminPort).ConfigureAwait(false);
                     if (await IsAnyPortOpenAsync(connectPort, adminPort, cancellationToken).ConfigureAwait(false))
                     {
                         var portEn = $"Another program uses Season 6.3 port ({connectPort}/{adminPort}).";
@@ -5840,6 +5930,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         try
         {
+            if (this.IsDatabaseGone())
+            {
+                // The computer lost power or the database was killed: its postmaster.pid is left over and there is nothing to stop.
+                logger.LogInformation("The database isn't running any more; there is nothing to stop.");
+                this._databaseStarted = false;
+                return (true, null);
+            }
+
             var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
             var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
             using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
@@ -5894,6 +5992,60 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this.LastError = msg;
             logger.LogWarning(ex, "The database didn't stop cleanly.");
             return (false, msg);
+        }
+    }
+
+    // Asked before a stop: "pg_ctl stop" fails when the process in postmaster.pid is gone.
+    private bool IsDatabaseGone()
+    {
+        if (this.RemoveDatabasePidOfAnotherProgram())
+        {
+            return true;
+        }
+
+        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory])
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+        });
+        if (process is null)
+        {
+            return false;
+        }
+
+        process.OutputDataReceived += static (_, _) => { };
+        process.ErrorDataReceived += static (_, _) => { };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        const int noServerIsRunning = 3;
+        return process.WaitForExit(10_000) && process.ExitCode == noServerIsRunning;
+    }
+
+    // After a power cut the number in postmaster.pid can belong to another program: PostgreSQL's tools would take that one for the
+    // database, signal it at a stop, and refuse to start. Only a program which surely isn't PostgreSQL counts; in doubt the file stays.
+    private bool RemoveDatabasePidOfAnotherProgram()
+    {
+        var pidFile = Path.Combine(this.DatabaseDirectory, "postmaster.pid");
+        try
+        {
+            if (!File.Exists(pidFile) || !int.TryParse(File.ReadLines(pidFile).FirstOrDefault()?.Trim(), out var id) || id <= 0)
+            {
+                return false;
+            }
+
+            using var process = Process.GetProcessById(id);
+            var name = process.ProcessName;
+            if (name.Length == 0 || name.StartsWith("postgres", StringComparison.OrdinalIgnoreCase) || name.StartsWith("postmaster", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            logger.LogInformation("The database's old process number {ProcessId} belongs to another program ({Program}) now; the left-over postmaster.pid is removed.", id, name);
+            File.Delete(pidFile);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return false; // No such process (PostgreSQL handles that itself), or nothing can be said about it.
         }
     }
 
@@ -6185,7 +6337,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             else
             {
                 this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "off");
-                logger.LogInformation("Season 6.3 is disabled; starting enabled realms...");
+                if (this.IsSeasonSixEnabled()
+                    && !bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
+                    && bootPlan.UnknownProbeSeasons?.Contains(HnmoSeasonInstance.SeasonSix) is not true
+                    && bootPlan.Decision is { Allowed: false, ReasonKey: SeasonAdmissionRules.HubLinkRequiredErrorKey })
+                {
+                    this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                    logger.LogWarning("Season 6.3 skipped on unattended boot due to unlinked 1-season limit: {Reason}", bootPlan.Decision.ReasonEn);
+                }
+                else
+                {
+                    logger.LogInformation("Season 6.3 is disabled; starting enabled realms...");
+                }
             }
 
             progress.SetPhase(LaunchPhase.WaitingPorts, "Opening the connect server and the other ports");
@@ -6311,7 +6474,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // (RealmReadiness), with a deadline. When the web way still fails then, the start isn't "failed" (desktop
             // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
             // and /api/readiness, /api/control/status and the control page show which endpoint fails.
-            var primarySeason = HnmoSeasonInstance.GetPrimaryPlayableSeason(liveSettings);
+            var primarySeason = this.PrimarySeason;
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
@@ -6463,6 +6626,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
+        this.RemoveDatabasePidOfAnotherProgram();
         if (File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")) && await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
         {
             // Still running from an earlier start whose window was closed hard: use it.
@@ -7132,6 +7296,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 var adminUrl = this.SeasonSixAdminUrl();
                 var adminPort = Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 0;
+                await InstallerAdminPort.ReleaseAsync(adminPort).ConfigureAwait(false);
                 if (adminPort > 0 && await IsPortOpenAsync(adminPort, linked.Token).ConfigureAwait(false))
                 {
                     var owner = PortOwner.Describe(adminPort);

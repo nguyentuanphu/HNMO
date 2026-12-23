@@ -86,6 +86,7 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<SignInTicketService>();
         services.AddSingleton<TrustedBrowserService>();
         services.AddSingleton<AdminGoogleAuthStateStore>();
+        services.AddSingleton<HNMO.Web.AdminPanel.Services.FirstDraw>(_ => new HNMO.Web.AdminPanel.Services.FirstDraw());
         services.AddSingleton<AdminUserAvailabilityService>();
         services.AddSingleton<AdminPanelSetupMode>();
         services.AddSingleton<FirstHostAccountService>();

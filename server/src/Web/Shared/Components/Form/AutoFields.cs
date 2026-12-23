@@ -71,6 +71,12 @@ public class AutoFields : ComponentBase
     public EditContext Context { get; set; } = null!;
 
     /// <summary>
+    /// Gets or sets the names of properties which should not be shown, e.g. because they are changed elsewhere.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyCollection<string>? HiddenProperties { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether to hide collections or not.
     /// </summary>
     [Parameter]
@@ -103,6 +109,7 @@ public class AutoFields : ComponentBase
 
                 return properties
                     .Where(p => !this.HideCollections || !p.IsGenericType)
+                    .Where(p => this.HiddenProperties?.Contains(p.Property.Name) is not true)
                     .Where(this.IsMatch)
                     .OrderBy(p => p.DisplayAttribute?.GetOrder())
                     .ThenByDescending(p => p.IsString)

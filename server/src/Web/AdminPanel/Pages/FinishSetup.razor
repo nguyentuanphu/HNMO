@@ -43,6 +43,8 @@ else
         }
     </nav>
 
+    <SeasonStartProgress />
+
     @if (this._errors.Count > 0)
     {
         <div class="alert alert-danger" id="wizard-errors" role="alert">
@@ -71,10 +73,20 @@ else
                 </div>
             </div>
             <div class="card-body">
-                <div class="alert alert-info mb-3" id="wizard-hub-tier-info">
-                    <strong>@L("Community plan season access:", "Quyền chạy mùa giải ở gói Cộng đồng:")</strong>
-                    @L(" Without linking an HNMO Hub account, Community hosts can run 1 active season at a time. Linking your Google / HNMO Hub account (100% free) unlocks all 4 seasons at once: Season 6.3, Season 9, Arena, and Classic 0.97d.", " Khi chưa liên kết tài khoản HNMO Hub, máy chủ Cộng đồng chỉ chạy 1 mùa giải cùng lúc. Liên kết tài khoản Google / HNMO Hub (hoàn toàn miễn phí) sẽ mở khóa cả 4 mùa giải cùng lúc: Season 6.3, Season 9, Đấu trường và Classic 0.97d.")
-                </div>
+                @if (this._snapshot.HubLink.IsLinked)
+                {
+                    <div class="alert alert-success mb-3" id="wizard-hub-tier-linked">
+                        <strong>@L("All 4 seasons are available:", "Đã dùng được cả 4 mùa giải:")</strong>
+                        @L(" This server is linked to your Google / HNMO Hub account. Season 6.3, Season 9, Arena, and Classic 0.97d can run at the same time.", " Máy chủ này đã liên kết với tài khoản Google / HNMO Hub của bạn. Season 6.3, Season 9, Đấu trường và Classic 0.97d có thể chạy cùng lúc.")
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-info mb-3" id="wizard-hub-tier-info">
+                        <strong>@L("Community plan season access:", "Quyền chạy mùa giải ở gói Cộng đồng:")</strong>
+                        @L(" Without linking an HNMO Hub account, Community hosts can run 1 active season at a time. Linking your Google / HNMO Hub account (100% free) unlocks all 4 seasons at once: Season 6.3, Season 9, Arena, and Classic 0.97d.", " Khi chưa liên kết tài khoản HNMO Hub, máy chủ Cộng đồng chỉ chạy 1 mùa giải cùng lúc. Liên kết tài khoản Google / HNMO Hub (hoàn toàn miễn phí) sẽ mở khóa cả 4 mùa giải cùng lúc: Season 6.3, Season 9, Đấu trường và Classic 0.97d.")
+                    </div>
+                }
 
                 <div class="card mb-3 border" id="wizard-hub-link">
                     <div class="card-body">
@@ -261,6 +273,7 @@ else
                     </div>
                 </div>
 
+                @this.SavingBar(1)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-primary"
@@ -327,6 +340,7 @@ else
                     </div>
                 </div>
 
+                @this.SavingBar(2)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -558,6 +572,7 @@ else
                     }
                 </div>
 
+                @this.SavingBar(3)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -747,6 +762,7 @@ else
                     </div>
                 </div>
 
+                @this.SavingBar(4)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -916,4 +932,21 @@ else
             </div>
         </section>
     }
+}
+
+@code {
+    /// <summary>Shows that a step is being saved, right above its buttons.</summary>
+    private RenderFragment SavingBar(int step) => @<text>
+        @if (this._busy)
+        {
+            <div class="mb-2" id="wizard-saving" role="status">
+                <div class="progress mb-1" style="height: 0.6rem;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated w-100"></div>
+                </div>
+                <div class="small">@(step == 1
+                    ? L("Saving and starting the seasons. This takes a few seconds.", "Đang lưu và khởi động các season. Việc này mất vài giây.")
+                    : L("Working on it. This takes a few seconds.", "Đang xử lý. Việc này mất vài giây."))</div>
+            </div>
+        }
+    </text>;
 }

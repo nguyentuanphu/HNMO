@@ -151,7 +151,15 @@ public static class TrayState
                 adminOffset = 3;
             }
 
-            if (adminPort + adminOffset <= 65535)
+            // The launcher knows which season runs ("s9 8096"); a season can be on and stay off.
+            var primaryFile = Path.Combine(rootDir, "save", "primary-season");
+            if (File.Exists(primaryFile)
+                && File.ReadAllText(primaryFile).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is [_, var livePort]
+                && int.TryParse(livePort, NumberStyles.None, CultureInfo.InvariantCulture, out var live) && live is >= 1 and <= 65535)
+            {
+                adminPort = live;
+            }
+            else if (adminPort + adminOffset <= 65535)
             {
                 adminPort += adminOffset;
             }
@@ -537,7 +545,8 @@ public static class TrayState
     /// <param name="Planned">Whether the files to download are known.</param>
     /// <param name="DownloadedBytes">What is downloaded.</param>
     /// <param name="DownloadBytes">What the update downloads.</param>
-    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes)
+    /// <param name="CheckFailed">Whether the check got no useful answer, so nobody knows whether there is a newer version.</param>
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes, bool CheckFailed = false)
     {
         /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
         public bool IsRunning => this.State is "downloading" or "installing";
@@ -563,7 +572,7 @@ public static class TrayState
         }
 
         var latest = Str("latest");
-        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"));
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"), Flag("checkFailed"));
     }
 
     /// <summary>The question before an update.</summary>

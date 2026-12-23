@@ -207,6 +207,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
+        HNMO.Interfaces.HostSettingsStore.HubLinkReader = saveDir => new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        HNMO.Interfaces.HostSettingsStore.FollowsLauncher = true;
+
         // The build this process runs (the folder's version.json now), kept apart from what is installed later.
         _ = PackageBuildInfo.CaptureRunning(PackageBuildInfo.DefaultFolder());
         using var exitCts = new CancellationTokenSource();
@@ -1235,7 +1238,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var builder = new Npgsql.NpgsqlConnectionStringBuilder
             {
-                Host = settings.DatabaseHost,
+                Host = HNMO.Persistence.EntityFramework.DatabaseConnectionStringHelper.DialedHost(settings.DatabaseHost),
                 Port = settings.DatabasePort,
                 Database = settings.DatabaseName,
                 Username = settings.DatabaseUser,

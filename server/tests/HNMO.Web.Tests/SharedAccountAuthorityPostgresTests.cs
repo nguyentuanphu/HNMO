@@ -801,6 +801,113 @@ public sealed class SharedAccountAuthorityPostgresTests
         }
     }
 
+    /// <summary>
+    /// The account editor of a season's panel opens the account of that season's database (own ids, characters, vault).
+    /// Saving a character there doesn't write older shared values back, and a save of the shared values reaches both databases.
+    /// </summary>
+    /// <param name="season">The season of the panel. All but Season 6.3 have a database of their own.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(HnmoSeasonInstance.SeasonSix)]
+    [TestCase(HnmoSeasonInstance.SeasonNine)]
+    [TestCase(HnmoSeasonInstance.Arena)]
+    [TestCase(HnmoSeasonInstance.Classic)]
+    public async Task AccountEditor_OpensTheSeasonsOwnAccountAsync(string season)
+    {
+        var separate = season != HnmoSeasonInstance.SeasonSix;
+        var env = await this.CreateTwoDatabaseEnvAsync($"ed{season}"[..4]).ConfigureAwait(false);
+        using var scope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(env.S9Conn));
+        if (!separate)
+        {
+            // Season 6.3's own database is the shared one: there is no second store.
+            SharedAccountStore.Current = null;
+        }
+
+        var configSource = ConfigSource(env.S9Config);
+        var writeOps = new AccountWriteOperations(env.S9Provider, configSource, new LoginServer(), AdminOperationTestServices.CreateExecutor("panel"));
+        await writeOps.CreateAsync("edithero", "PassOne!", "one@example.test", CancellationToken.None).ConfigureAwait(false);
+        await writeOps.CreateAsync("neverin", "PassOne!", "never@example.test", CancellationToken.None).ConfigureAwait(false);
+        if (separate)
+        {
+            await SeasonSharedAccounts.MirrorAsync(SharedAccountStore.Current, () => env.S9Provider.CreateNewPlayerContext(env.S9Config), "edithero").ConfigureAwait(false);
+        }
+
+        using (var context = env.S9Provider.CreateNewPlayerContext(env.S9Config))
+        {
+            var account = (await context.GetAccountByLoginNameAsync("edithero").ConfigureAwait(false))!;
+            var character = context.CreateNew<Character>();
+            character.Name = "OwnHero";
+            character.CharacterClass = env.S9Config.CharacterClasses.First();
+            character.CurrentMap = env.S9Config.Maps.First();
+            character.Inventory = context.CreateNew<ItemStorage>();
+            account.Characters.Add(character);
+            account.Vault ??= context.CreateNew<ItemStorage>();
+            account.Vault.Money = 77;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var source = new AccountDataSource(NullLogger<AccountDataSource>.Instance, env.S9Provider, configSource);
+        IDataSource<Account> accounts = source;
+        Assert.That(source.HasSeparateSharedAccounts, Is.EqualTo(separate));
+        Assert.That(await source.FindSeasonAccountIdAsync("neverin").ConfigureAwait(false), separate ? Is.Null : Is.Not.Null);
+        var sharedId = await ReadAccountIdAsync(env.SharedConn, "edithero").ConfigureAwait(false);
+        var ownId = (await source.FindSeasonAccountIdAsync("edithero").ConfigureAwait(false))!.Value;
+        Assert.That(ownId, Is.EqualTo(await ReadAccountIdAsync(env.S9Conn, "edithero").ConfigureAwait(false)));
+
+        var edited = await accounts.GetOwnerAsync(ownId, CancellationToken.None).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(edited.Characters.Select(c => c.Name), Is.EqualTo(new[] { "OwnHero" }));
+            Assert.That(edited.Vault!.Money, Is.EqualTo(77));
+        });
+
+        if (separate)
+        {
+            Assert.That(sharedId, Is.Not.EqualTo(ownId));
+            await source.DiscardChangesAsync().ConfigureAwait(false);
+            Assert.That(async () => await source.GetOwnerAsync(sharedId!.Value, CancellationToken.None).ConfigureAwait(false), Throws.InstanceOf<OwnerNotFoundException>(), "an id of the shared database opens nothing here");
+            edited = await accounts.GetOwnerAsync(ownId, CancellationToken.None).ConfigureAwait(false);
+
+            // While the editor is open, the shared values change.
+            await writeOps.SetSharedDetailsAsync("edithero", new SharedAccountDetails("two@example.test", "vi", new DateTime(2027, 1, 2, 3, 4, 5), "5678"), "test", CancellationToken.None).ConfigureAwait(false);
+            await writeOps.SetStateAsync("edithero", AccountState.TemporarilyBanned, "test", CancellationToken.None).ConfigureAwait(false);
+            await env.SharedStore.AddCoinsAsync("edithero", new CoinBalances(300, 0, 0)).ConfigureAwait(false);
+            await SeasonSharedAccounts.MirrorAsync(SharedAccountStore.Current, () => env.S9Provider.CreateNewPlayerContext(env.S9Config), "edithero").ConfigureAwait(false);
+        }
+
+        edited.Characters.Single().Experience = 4711;
+        await (await source.GetContextAsync(CancellationToken.None).ConfigureAwait(false)).SaveChangesAsync().ConfigureAwait(false);
+
+        using var verify = env.S9Provider.CreateNewPlayerContext(env.S9Config);
+        var own = (await verify.GetAccountByLoginNameAsync("edithero").ConfigureAwait(false))!;
+        Assert.That(own.Characters.Single().Experience, Is.EqualTo(4711));
+        if (separate)
+        {
+            var shared = (await source.FindSharedAccountAsync("edithero").ConfigureAwait(false))!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(shared.State, Is.EqualTo(AccountState.TemporarilyBanned));
+                Assert.That(shared.EMail, Is.EqualTo("two@example.test"));
+                Assert.That(shared.LanguageIsoCode, Is.EqualTo("vi"));
+                Assert.That(shared.SecurityCode, Is.EqualTo("5678"));
+                Assert.That(shared.ChatBanUntil, Is.EqualTo(new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+                Assert.That(shared.Coins.WCoinC, Is.EqualTo(300));
+                Assert.That(own.State, Is.EqualTo(shared.State), "the save of the character kept the newer state");
+                Assert.That(own.EMail, Is.EqualTo(shared.EMail));
+                Assert.That(own.ChatBanUntil, Is.EqualTo(shared.ChatBanUntil));
+                Assert.That(own.WCoinC, Is.EqualTo(300));
+            });
+        }
+    }
+
+    private static async Task<Guid?> ReadAccountIdAsync(string connectionString, string loginName)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using var command = new NpgsqlCommand("SELECT \"Id\" FROM data.\"Account\" WHERE \"LoginName\" = @login", connection);
+        command.Parameters.AddWithValue("login", loginName);
+        return (Guid?)await command.ExecuteScalarAsync().ConfigureAwait(false);
+    }
+
     private async Task<(
         string SharedConn,
         string S9Conn,

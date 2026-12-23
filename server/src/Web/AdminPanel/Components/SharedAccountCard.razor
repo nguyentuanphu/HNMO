@@ -1,0 +1,208 @@
+@* The values of an account which belong to all seasons, in the account editor of the Season 9, Arena and Classic panels.
+   They are shown from the shared account and changed only there, by the audited account operations: each sign-in copies
+   them over the season's own ones, so a change of the season's copy would be lost. *@
+@using HNMO.DataModel
+@using HNMO.DataModel.Configuration
+@using HNMO.DataModel.Entities
+@using HNMO.Interfaces
+@using HNMO.Persistence
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+
+<section class="card mb-3" id="shared-account">
+    <div class="card-body">
+        <h2 class="h5">@Resources.SharedAccountTitle</h2>
+        <p class="text-muted">@string.Format(Resources.SharedAccountText, HnmoSeasonInstance.Describe(AdminPanelSeason.Of(this.Services)).DisplayName)</p>
+        <dl class="row mb-2">
+            <dt class="col-sm-3">@Caption(nameof(Account.LoginName))</dt>
+            <dd class="col-sm-9"><code id="shared-login">@this.Value.LoginName</code> <small class="text-muted">@Resources.SharedAccountLoginNameHint</small></dd>
+            <dt class="col-sm-3">@Resources.CashShopCoins</dt>
+            <dd class="col-sm-9">
+                <span id="shared-coins">
+                    @CashShopCoinCaption.Get(CashShopCoinType.WCoinC): @this.Value.Coins.WCoinC.ToString("N0") ·
+                    @CashShopCoinCaption.Get(CashShopCoinType.WCoinP): @this.Value.Coins.WCoinP.ToString("N0") ·
+                    @CashShopCoinCaption.Get(CashShopCoinType.GoblinPoints): @this.Value.Coins.GoblinPoints.ToString("N0")
+                </span>
+                <AuthorizeView Policy="@AdminPolicies.CashShop" Context="coins">
+                    <a class="btn btn-sm btn-outline-primary ms-2" id="shared-coins-change" title="@Resources.PageHelpHintNavigate"
+                       href="@($"accounts/{Uri.EscapeDataString(this.Value.LoginName)}/cash-shop")">@Resources.SharedAccountChangeCoins</a>
+                </AuthorizeView>
+            </dd>
+        </dl>
+        <fieldset disabled="@(!this.CanWrite || this._busy)">
+            @if (this.CanWrite)
+            {
+                <div class="mb-3">
+                    <label class="form-label" for="shared-reason">@Resources.SharedAccountReason</label>
+                    <input class="form-control" id="shared-reason" maxlength="1000" @bind="this._reason" />
+                </div>
+            }
+
+            <div class="row g-2 align-items-end mb-3">
+                <div class="col-sm-4">
+                    <label class="form-label" for="shared-state">@Caption(nameof(Account.State))</label>
+                    <select class="form-select" id="shared-state" @bind="this._state">
+                        @foreach (var state in Enum.GetValues<AccountState>())
+                        {
+                            <option value="@state">@state.GetEnumCaption()</option>
+                        }
+                    </select>
+                </div>
+                @if (this.CanWrite)
+                {
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-primary" id="shared-state-save" title="@Resources.PageHelpHintSave" @onclick="this.SaveStateAsync">@Resources.SharedAccountSetState</button>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label" for="shared-password">@Resources.SharedAccountNewPassword</label>
+                        <input class="form-control" type="password" autocomplete="new-password" id="shared-password" maxlength="20" @bind="this._password" />
+                    </div>
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-primary" id="shared-password-save" title="@Resources.PageHelpHintSave" @onclick="this.SavePasswordAsync">@Resources.SharedAccountSetPassword</button>
+                    </div>
+                }
+            </div>
+            <div class="row g-2 align-items-end">
+                <div class="col-sm-4">
+                    <label class="form-label" for="shared-email">@Caption(nameof(Account.EMail))</label>
+                    <input class="form-control" type="email" id="shared-email" @bind="this._email" />
+                </div>
+                <div class="col-sm-2">
+                    <label class="form-label" for="shared-language">@Caption(nameof(Account.LanguageIsoCode))</label>
+                    <input class="form-control" id="shared-language" maxlength="3" @bind="this._accountLanguage" />
+                </div>
+                <div class="col-sm-3">
+                    <label class="form-label" for="shared-chat-ban">@Resources.SharedAccountChatBanUtc</label>
+                    <input class="form-control" type="datetime-local" step="1" id="shared-chat-ban" @bind="this._chatBanUntil" @bind:format="yyyy-MM-ddTHH:mm:ss" />
+                </div>
+                @if (this.CanWrite)
+                {
+                    <div class="col-sm-3">
+                        <label class="form-label" for="shared-security-code">@Resources.SharedAccountNewSecurityCode</label>
+                        <input class="form-control" type="password" autocomplete="new-password" id="shared-security-code" maxlength="10" @bind="this._securityCode" />
+                    </div>
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-primary" id="shared-details-save" title="@Resources.PageHelpHintSave" @onclick="this.SaveDetailsAsync">@Resources.SharedAccountSaveDetails</button>
+                    </div>
+                }
+            </div>
+        </fieldset>
+    </div>
+</section>
+
+@code {
+    private SharedAccount? _shown;
+    private AccountState _state;
+    private string _email = string.Empty;
+    private string _accountLanguage = string.Empty;
+    private DateTime? _chatBanUntil;
+    private string _password = string.Empty;
+    private string _securityCode = string.Empty;
+    private string _reason = string.Empty;
+    private bool _busy;
+
+    /// <summary>Gets or sets the shared values.</summary>
+    [Parameter]
+    [EditorRequired]
+    public SharedAccount Value { get; set; } = null!;
+
+    /// <summary>Gets or sets a value indicating whether the user may change them.</summary>
+    [Parameter]
+    public bool CanWrite { get; set; }
+
+    /// <summary>Gets or sets the callback after a change, which reads the shared account again.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private AccountWriteOperations Operations { get; set; } = null!;
+
+    [Inject]
+    private IToastService ToastService { get; set; } = null!;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(this._shown, this.Value))
+        {
+            return;
+        }
+
+        // Only what changed since the last time is written into the fields, so that saving one part keeps what is
+        // typed into the others.
+        var old = this._shown?.LoginName == this.Value.LoginName ? this._shown : null;
+        this._shown = this.Value;
+        if (old is null || old.State != this.Value.State)
+        {
+            this._state = this.Value.State;
+        }
+
+        if (old is null || old.EMail != this.Value.EMail)
+        {
+            this._email = this.Value.EMail;
+        }
+
+        if (old is null || old.LanguageIsoCode != this.Value.LanguageIsoCode)
+        {
+            this._accountLanguage = this.Value.LanguageIsoCode ?? string.Empty;
+        }
+
+        if (old is null || old.ChatBanUntil != this.Value.ChatBanUntil)
+        {
+            this._chatBanUntil = this.Value.ChatBanUntil;
+        }
+    }
+
+    private static string Caption(string property) => typeof(Account).GetPropertyCaption(property);
+
+    private Task SaveStateAsync()
+        => this.SaveAsync(async () => await this.Operations.SetStateAsync(this.Value.LoginName, this._state, this._reason, default).ConfigureAwait(true));
+
+    private Task SavePasswordAsync()
+        => this.SaveAsync(async () =>
+        {
+            await this.Operations.ResetPasswordAsync(this.Value.LoginName, this._password, this._reason, default).ConfigureAwait(true);
+            this._password = string.Empty;
+        });
+
+    private Task SaveDetailsAsync()
+        => this.SaveAsync(async () =>
+        {
+            await this.Operations.SetSharedDetailsAsync(this.Value.LoginName, new SharedAccountDetails(this._email, this._accountLanguage, this._chatBanUntil, this._securityCode), this._reason, default).ConfigureAwait(true);
+            this._securityCode = string.Empty;
+        });
+
+    private async Task SaveAsync(Func<Task> save)
+    {
+        if (!this.CanWrite || this._busy)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(this._reason))
+        {
+            this.ToastService.ShowError(Resources.SharedAccountReasonMissing);
+            return;
+        }
+
+        this._busy = true;
+        try
+        {
+            await save().ConfigureAwait(true);
+            this.ToastService.ShowSuccess(Resources.SavedChanges);
+            await this.OnChanged.InvokeAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this.ToastService.ShowError(ex is AdminOperationException ? ex.Message : string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+}

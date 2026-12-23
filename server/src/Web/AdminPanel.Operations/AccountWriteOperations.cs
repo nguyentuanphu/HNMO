@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Operations;
 
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Nodes;
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -213,6 +214,75 @@ public sealed class AccountWriteOperations(
             },
             cancellationToken);
 
+    /// <summary>
+    /// Changes the other values of an offline account which belong to all seasons, in the shared database. The panels of
+    /// Season 9, Arena and Classic use it, because each sign-in copies the shared values over the season's own ones.
+    /// </summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="details">The new values.</param>
+    /// <param name="reason">The audit reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The safe result.</returns>
+    [AdminOperation(AdminRole.Administrator, ReadOnly = false)]
+    [NotExposedToAgents("Account editor of the Season 9, Arena and Classic panels only.")]
+    public ValueTask<JsonObject> SetSharedDetailsAsync(string loginName, SharedAccountDetails details, string reason, CancellationToken cancellationToken)
+        => executor.ExecuteAsync(
+            AdminRoles.Administrator,
+            "accounts_set_shared_details",
+            new { loginName, details.EMail, details.LanguageIsoCode, details.ChatBanUntil, newSecurityCode = !string.IsNullOrEmpty(details.SecurityCode), reason },
+            async _ =>
+            {
+                ValidateReason(reason);
+                var email = details.EMail?.Trim() ?? string.Empty;
+                if (email.Length > 0 && !new EmailAddressAttribute().IsValid(email))
+                {
+                    throw new AdminOperationException("Use a valid email address.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                var language = details.LanguageIsoCode?.Trim() ?? string.Empty;
+                if (language.Length is < 2 or > 3 || !language.All(char.IsAsciiLetter))
+                {
+                    throw new AdminOperationException("Use a language code of 2 or 3 letters, e.g. en or vi.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                if (!string.IsNullOrEmpty(details.SecurityCode) && details.SecurityCode.Length is < 3 or > 10)
+                {
+                    throw new AdminOperationException("The security code must contain 3-10 characters.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
+                var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
+                    ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
+                if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                {
+                    throw new AdminOperationException("This account is soft-deleted. Use Restore instead.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                await this.RequireOfflineAsync(account.LoginName).ConfigureAwait(false);
+                Apply(account);
+                if (context.HasChanges)
+                {
+                    await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                }
+
+                await SharedPersistenceResolver.SyncMirrorIfPresentAsync(persistence, shared, config, account.LoginName, Apply, cancellationToken).ConfigureAwait(false);
+                return AdminReadResult.From(new { loginName = account.LoginName, status = "saved" });
+
+                void Apply(Account target)
+                {
+                    target.EMail = email;
+                    target.LanguageIsoCode = language;
+                    target.ChatBanUntil = details.ChatBanUntil is { } until ? DateTime.SpecifyKind(until, DateTimeKind.Utc) : null;
+                    if (!string.IsNullOrEmpty(details.SecurityCode))
+                    {
+                        target.SecurityCode = details.SecurityCode;
+                    }
+                }
+            },
+            cancellationToken);
+
     /// <summary>Loads soft-deleted account records and the retention window (days).</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The retention days and soft-deleted records.</returns>
@@ -280,8 +350,9 @@ public sealed class AccountWriteOperations(
                         continue;
                     }
 
-                    // Repeated soft delete is a no-op so original deadline and PreviousState are preserved.
-                    if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
+                    // Repeated soft delete is a no-op so original deadline and PreviousState are preserved. An old note of
+                    // the clean-up isn't a deletion: the host's own one replaces it.
+                    if (AccountDeletionStore.FindByLogin(account.LoginName) is { } note && !IsOldNoteOfTheCleanUp(note))
                     {
                         continue;
                     }
@@ -382,6 +453,15 @@ public sealed class AccountWriteOperations(
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
                 if (account is not null)
                 {
+                    if (IsOldNoteOfTheCleanUp(record))
+                    {
+                        throw new AdminOperationException(
+                            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                                ? $"Tài khoản '{record.LoginName}' do công cụ dọn dẹp đánh dấu xóa và có thể vẫn còn nhân vật, nên không bị xóa. Hãy khôi phục tài khoản."
+                                : $"Account '{record.LoginName}' was marked by the clean-up of inactive accounts and may still own characters, so it was not deleted. Restore the account.",
+                            AdminOperationErrorKind.InvalidInput);
+                    }
+
                     if (account.State != AccountState.Banned)
                     {
                         throw new AdminOperationException($"Account '{record.LoginName}' is not Banned (state is {account.State}); restore or re-ban before purging.", AdminOperationErrorKind.InvalidInput);
@@ -414,18 +494,25 @@ public sealed class AccountWriteOperations(
                 var expired = AccountDeletionStore.LoadAll().Where(r => r.PurgeAfterUtc <= now).ToList();
                 if (expired.Count == 0)
                 {
-                    return AdminReadResult.From(new { purged = Array.Empty<string>() });
+                    return AdminReadResult.From(new { purged = Array.Empty<string>(), kept = Array.Empty<string>() });
                 }
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
                 var shared = this.SharedPersistence;
                 using var context = shared.CreateNewPlayerContext(config);
                 var purged = new List<string>();
+                var kept = new List<string>();
                 foreach (var record in expired)
                 {
                     var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
                     if (account is not null)
                     {
+                        if (IsOldNoteOfTheCleanUp(record))
+                        {
+                            kept.Add(record.LoginName);
+                            continue;
+                        }
+
                         if (account.State != AccountState.Banned)
                         {
                             continue;
@@ -448,9 +535,17 @@ public sealed class AccountWriteOperations(
                     }
                 }
 
-                return AdminReadResult.From(new { purged });
+                return AdminReadResult.From(new { purged, kept });
             },
             cancellationToken);
+
+    /// <summary>
+    /// Whether the clean-up of inactive accounts wrote this note. It took real players for empty accounts, so its notes
+    /// must never lead to the final deletion.
+    /// </summary>
+    private static bool IsOldNoteOfTheCleanUp(AccountDeletionStore.DeletedAccountRecord record)
+        => string.Equals(record.DeletedBy, "maintenance", StringComparison.Ordinal)
+            && record.Reason.StartsWith("Inactive account cleanup (", StringComparison.Ordinal);
 
     private static void EnsurePurgeAllowedInCurrentTopology()
     {

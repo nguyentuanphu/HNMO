@@ -143,9 +143,10 @@ else
                             <span class="badge text-bg-success">@L("up to date", "đã mới nhất")</span>
                         }
                     </p>
+                    @* The download page asks for the sign-in first, so never the file's own address. *@
                     @if (latest.DownloadUrl.StartsWith("https://", StringComparison.Ordinal))
                     {
-                        <a href="@latest.DownloadUrl" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Release notes and download", "Ghi chú phát hành và tải về")</a>
+                        <a href="https://hnmo.au/download" id="host-version-download" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">@L("Release notes and download", "Ghi chú phát hành và tải về")</a>
                     }
                 }
                 else

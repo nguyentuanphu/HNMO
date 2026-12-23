@@ -17148,5 +17148,65 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string NavShowAdvancedTools => ResourceManager.GetString("NavShowAdvancedTools", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountTitle => ResourceManager.GetString("SharedAccountTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountText => ResourceManager.GetString("SharedAccountText", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountLoginNameHint => ResourceManager.GetString("SharedAccountLoginNameHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountChangeCoins => ResourceManager.GetString("SharedAccountChangeCoins", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountReason => ResourceManager.GetString("SharedAccountReason", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountNewPassword => ResourceManager.GetString("SharedAccountNewPassword", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountSetPassword => ResourceManager.GetString("SharedAccountSetPassword", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountSetState => ResourceManager.GetString("SharedAccountSetState", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountSaveDetails => ResourceManager.GetString("SharedAccountSaveDetails", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountNewSecurityCode => ResourceManager.GetString("SharedAccountNewSecurityCode", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountChatBanUtc => ResourceManager.GetString("SharedAccountChatBanUtc", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountReasonMissing => ResourceManager.GetString("SharedAccountReasonMissing", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountUnavailable => ResourceManager.GetString("SharedAccountUnavailable", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SharedAccountOnlyHere => ResourceManager.GetString("SharedAccountOnlyHere", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountPageTitle => ResourceManager.GetString("SeasonAccountPageTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountNotEntered => ResourceManager.GetString("SeasonAccountNotEntered", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountNotFound => ResourceManager.GetString("SeasonAccountNotFound", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountIdNotHere => ResourceManager.GetString("SeasonAccountIdNotHere", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonAccountBackToList => ResourceManager.GetString("SeasonAccountBackToList", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string PageHelpTextSeasonAccount => ResourceManager.GetString("PageHelpTextSeasonAccount", resourceCulture)!;
     }
 }

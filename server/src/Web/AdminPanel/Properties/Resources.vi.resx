@@ -5204,7 +5204,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonSixButtonHint" xml:space="preserve"><value>Thế giới Season 6.3: bản đồ, quái, vật phẩm, rơi đồ, cửa hàng, sự kiện và tỉ lệ của Season 6.3.</value></data>
   <data name="SeasonNineButtonHint" xml:space="preserve"><value>Thế giới mới: bản đồ, quái, vật phẩm, rơi đồ, cửa hàng, sự kiện và tỉ lệ của Season 9.</value></data>
   <data name="SeasonYouAreHere" xml:space="preserve"><value>Bạn đang ở đây</value></data>
-  <data name="SeasonNineOff" xml:space="preserve"><value>Đang tắt. Bật trong trang Các Season, rồi khởi động lại HNMO.</value></data>
+  <data name="SeasonNineOff" xml:space="preserve"><value>Đang tắt. Bật trong trang Các Season.</value></data>
   <data name="SharedSettingsButton" xml:space="preserve"><value>Cài đặt chung</value></data>
   <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Tất cả season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>Trang quản trị này cài đặt {0}</value></data>
@@ -5234,7 +5234,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Đấu giữa các server và season: nhân vật đấu trường, đấu xếp hạng, đấu đội và sự kiện.</value>
   </data>
   <data name="ArenaOff" xml:space="preserve">
-    <value>Đang tắt: bật &quot;Đấu trường&quot; trong trang Các Season rồi khởi động lại HNMO.</value>
+    <value>Đang tắt. Bật trong trang Các Season.</value>
   </data>
   <data name="ArenaEnabledHint" xml:space="preserve">
     <value>Trình khởi động chạy thêm Đấu trường HNMO (database riêng, cổng connect server +200, trang quản trị cách hai cổng; dùng chung tài khoản). Khởi động lại HNMO sau khi đổi.</value>
@@ -5255,7 +5255,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Máy chủ Cổ điển 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
   </data>
   <data name="ClassicOff" xml:space="preserve">
-    <value>Đang tắt: bật &quot;Cổ điển 0.97d&quot; trong trang Các Season rồi khởi động lại HNMO.</value>
+    <value>Đang tắt. Bật trong trang Các Season.</value>
   </data>
   <data name="ClassicEnabledHint" xml:space="preserve">
     <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
@@ -5306,7 +5306,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Bật hoặc tắt Season 9 và Đấu trường (Arena) cùng Season 6.3 trên một trang, xem cổng kết nối và mở từng bảng quản trị.</value>
   </data>
   <data name="SeasonsPageHelp" xml:space="preserve">
-    <value>Season 6.3 luôn chạy làm thế giới chính giữ tài khoản dùng chung, coin và cài đặt website. Bật hoặc tắt Season 9 / Arena tại đây, bấm Lưu rồi khởi động lại HNMO để áp dụng.</value>
+    <value>Bật hoặc tắt từng season tại đây rồi bấm Lưu. HNMO tự khởi động hoặc dừng season đó và hiện tiến trình ngay dưới nút bật. Season 6.3 có thể khởi động lại một lần khi bật thêm season. Đấu trường cần thêm một season khác đang bật.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
     <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
@@ -5546,7 +5546,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Khởi động PostgreSQL và máy chủ game từ cầu nối web</value>
   </data>
   <data name="HostSettingsSeasonNineHint" xml:space="preserve">
-    <value>Trình khởi chạy cũng bật một máy chủ Season 9 (cơ sở dữ liệu riêng, cổng Connect Server +100, trang quản trị ở cổng kế tiếp; dùng chung tài khoản và coin). Hãy khởi động lại HNMO sau khi đổi.</value>
+    <value>Trình khởi chạy cũng bật một máy chủ Season 9 (cơ sở dữ liệu riêng, cổng Connect Server +100, trang quản trị ở cổng kế tiếp; dùng chung tài khoản và coin). Bật hoặc tắt ngay khi bấm Lưu.</value>
   </data>
   <data name="HostSettingsPostgresPathHint" xml:space="preserve">
     <value>Thư mục bin của PostgreSQL</value>
@@ -6048,5 +6048,65 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="NavShowAdvancedTools" xml:space="preserve">
     <value>Hiện công cụ nâng cao</value>
+  </data>
+  <data name="SharedAccountTitle" xml:space="preserve">
+    <value>Dùng chung cho mọi mùa</value>
+  </data>
+  <data name="SharedAccountText" xml:space="preserve">
+    <value>Các giá trị này giống nhau ở Season 6.3, Season 9, Arena và Classic. Chúng được lưu vào tài khoản dùng chung, tách riêng với nhân vật và kho đồ của {0} bên dưới. Người chơi phải thoát game.</value>
+  </data>
+  <data name="SharedAccountLoginNameHint" xml:space="preserve">
+    <value>Không đổi được tên đăng nhập ở đây: các mùa dùng tên này để tìm nhân vật.</value>
+  </data>
+  <data name="SharedAccountChangeCoins" xml:space="preserve">
+    <value>Đổi coin</value>
+  </data>
+  <data name="SharedAccountReason" xml:space="preserve">
+    <value>Lý do (bắt buộc, được ghi vào nhật ký)</value>
+  </data>
+  <data name="SharedAccountNewPassword" xml:space="preserve">
+    <value>Mật khẩu mới (3-20 ký tự)</value>
+  </data>
+  <data name="SharedAccountSetPassword" xml:space="preserve">
+    <value>Đặt mật khẩu</value>
+  </data>
+  <data name="SharedAccountSetState" xml:space="preserve">
+    <value>Lưu trạng thái</value>
+  </data>
+  <data name="SharedAccountSaveDetails" xml:space="preserve">
+    <value>Lưu thông tin</value>
+  </data>
+  <data name="SharedAccountNewSecurityCode" xml:space="preserve">
+    <value>Mã bảo mật mới (để trống: giữ nguyên)</value>
+  </data>
+  <data name="SharedAccountChatBanUtc" xml:space="preserve">
+    <value>Cấm chat đến (UTC)</value>
+  </data>
+  <data name="SharedAccountReasonMissing" xml:space="preserve">
+    <value>Hãy nhập lý do trước.</value>
+  </data>
+  <data name="SharedAccountUnavailable" xml:space="preserve">
+    <value>Hiện không đọc được tài khoản dùng chung nên không thể xem hoặc đổi các giá trị của nó ở đây. Hãy thử lại sau.</value>
+  </data>
+  <data name="SharedAccountOnlyHere" xml:space="preserve">
+    <value>Tài khoản này chỉ có ở {0}, không có trong các tài khoản dùng chung. Mọi giá trị của nó ở bên dưới.</value>
+  </data>
+  <data name="SeasonAccountPageTitle" xml:space="preserve">
+    <value>Tài khoản {0} ở {1}</value>
+  </data>
+  <data name="SeasonAccountNotEntered" xml:space="preserve">
+    <value>Tài khoản {0} chưa từng vào {1} nên ở đây chưa có nhân vật và kho đồ. Chúng được tạo khi người chơi đăng nhập {1} lần đầu.</value>
+  </data>
+  <data name="SeasonAccountNotFound" xml:space="preserve">
+    <value>Không có tài khoản {0}.</value>
+  </data>
+  <data name="SeasonAccountIdNotHere" xml:space="preserve">
+    <value>Tài khoản này không có ở {0}. Có thể nó chưa từng vào mùa này, hoặc liên kết thuộc về mùa khác. Hãy mở tài khoản từ danh sách tài khoản của trang quản trị này.</value>
+  </data>
+  <data name="SeasonAccountBackToList" xml:space="preserve">
+    <value>Về danh sách tài khoản</value>
+  </data>
+  <data name="PageHelpTextSeasonAccount" xml:space="preserve">
+    <value>Trang này mở nhân vật, kho đồ, vật phẩm và chỉ số mà tài khoản có ở mùa của trang quản trị này. Tên đăng nhập, mật khẩu, e-mail, trạng thái và coin dùng chung cho mọi mùa và được đổi trong khung riêng.</value>
   </data>
 </root>

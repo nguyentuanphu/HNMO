@@ -1818,16 +1818,22 @@ public static class ControlOperations
             CryptographicOperations.ZeroMemory(liveBytes);
         }
 
-        // A damaged file is what the host repairs with this restore: the credentials are then the ones HNMO last read.
-        liveObj ??= HostSettingsStore.GetLastRead(liveSettingsPath) is { } lastRead
-            ? JsonNode.Parse(lastRead) as JsonObject
-            : null;
-        if (liveObj is null)
+        // A damaged file is what the host repairs with this restore. It can also be a JSON object in which a value has the
+        // wrong type: what it still tells counts, the rest comes from what HNMO last read.
+        var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
+        var liveIsReadable = liveObj is not null && !HostSettingsStore.IsUnreadable(liveSettingsPath);
+        if (!liveIsReadable && lastRead is null)
         {
-            throw new InvalidDataException("Live hnmo-settings.json is malformed JSON; refusing to overwrite live credentials.", damage);
+            throw new InvalidDataException("Live hnmo-settings.json is damaged; refusing to overwrite live credentials.", damage);
         }
 
-        if (RestoreEmptyCredentials(restoredObj, liveObj, insideConnectionStrings: false))
+        var changed = liveObj is not null && RestoreEmptyCredentials(restoredObj, liveObj, insideConnectionStrings: false);
+        if (!liveIsReadable)
+        {
+            changed |= RestoreEmptyCredentials(restoredObj, lastRead!, insideConnectionStrings: false);
+        }
+
+        if (changed)
         {
             return Encoding.UTF8.GetBytes(restoredObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }

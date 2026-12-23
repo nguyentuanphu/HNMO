@@ -145,6 +145,8 @@ public sealed class ClassicU1ToU6AndNavTests
             panel.WaitForState(() => panel.FindAll("#host-version-latest").Count == 1, TimeSpan.FromSeconds(5));
             Assert.That(panel.Find("#host-admin-url").TextContent, Is.EqualTo("http://127.0.0.1:18098/"));
             Assert.That(panel.Find("#host-version-latest").TextContent, Does.Contain("v1.0.8-rc1"));
+            Assert.That(panel.Find("#host-version-download").GetAttribute("href"), Is.EqualTo("https://hnmo.au/download"));
+            Assert.That(panel.Markup, Does.Not.Contain("example.test"), "the file's own address isn't shown");
             Assert.That(panel.Find("#host-problems-list").TextContent, Does.Contain("Classic 0.97d is turned on but doesn't answer."));
             Assert.That(panel.Find("#host-problems-list").TextContent, Does.Not.Contain("No Season 6.3 game server is running."));
 

@@ -123,6 +123,10 @@ internal sealed class HostWindowForm : Form
     private readonly ComboBox _restartMinutesCombo;
     private readonly Label _maintenanceStateLabel;
     private readonly Label _boostStateLabel;
+    private readonly Label _maintenancePill;
+    private readonly Label _boostPill;
+    private readonly List<(string Season, Label Pill, Label Sub)> _realmStateLabels = [];
+    private readonly Dictionary<string, string> _shownRows = new(StringComparer.Ordinal);
 
     // Connection
     private readonly Label _lanAddressLabel;
@@ -508,22 +512,24 @@ internal sealed class HostWindowForm : Form
         historyQuick.Click += async (_, _) => await this.ShowBackupHistoryDialogAsync().ConfigureAwait(true);
         var scheduleQuick = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Normal);
         scheduleQuick.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
-        var maintQuick = this.ActionButton("maintenance", "◇ Maintenance mode: Off", "◇ Chế độ bảo trì: Tắt", ButtonKind.Normal);
-        maintQuick.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
-        var boostQuick = this.ActionButton("weekend-boost", "Weekend boost (2x EXP): Off", "Tăng EXP cuối tuần (x2): Tắt", ButtonKind.Normal);
-        boostQuick.Click += async (_, _) => await this.ToggleWeekendBoostAsync().ConfigureAwait(true);
         var logsQuick = this.ActionButton("view-logs", "≡ View logs", "≡ Xem nhật ký", ButtonKind.Normal);
         logsQuick.Click += async (_, _) => await this.ShowLogsDialogAsync().ConfigureAwait(true);
         var folderQuick = this.ActionButton("open-save-folder", "Open save folder", "Mở thư mục lưu", ButtonKind.Normal);
         folderQuick.Click += (_, _) => this.OpenSaveFolder();
         var settingsQuick = this.ActionButton("settings-language", "Settings & Language (EN / VI)", "Cài đặt & Ngôn ngữ (EN / VI)", ButtonKind.Normal);
         settingsQuick.Click += (_, _) => this.SelectSection(SectionSettings);
-        quick.Controls.AddRange([playersBtn, msgAllQuick, backupQuick, historyQuick, scheduleQuick, maintQuick, boostQuick, logsQuick, folderQuick, settingsQuick]);
+        quick.Controls.AddRange([playersBtn, msgAllQuick, backupQuick, historyQuick, scheduleQuick, logsQuick, folderQuick, settingsQuick]);
         quickCard.AddRow(quick);
         this._maintenanceStateLabel = NewText(string.Empty, 9f, TextMuted);
         this._boostStateLabel = NewText(string.Empty, 9f, TextMuted);
-        quickCard.AddRow(this._maintenanceStateLabel);
-        quickCard.AddRow(this._boostStateLabel);
+        this._maintenancePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
+        this._boostPill = CreatePillLabel(NeutralBadgeBg, TextMuted);
+        var maintenanceButton = this.ActionButton("maintenance", "Turn on", "Bật", ButtonKind.Normal);
+        maintenanceButton.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
+        var boostButton = this.ActionButton("weekend-boost", "Turn on", "Bật", ButtonKind.Normal);
+        boostButton.Click += async (_, _) => await this.ToggleWeekendBoostAsync().ConfigureAwait(true);
+        quickCard.AddRow(this.SwitchRow("Maintenance mode", "Chế độ bảo trì", this._maintenancePill, maintenanceButton, this._maintenanceStateLabel), bottomGap: 6);
+        quickCard.AddRow(this.SwitchRow("Weekend boost (2x EXP)", "Tăng EXP cuối tuần (x2)", this._boostPill, boostButton, this._boostStateLabel));
         AddRow(overview, quickCard);
 
         var recentCard = new CardPanel();
@@ -1383,34 +1389,8 @@ internal sealed class HostWindowForm : Form
     private void ApplyStateTexts()
     {
         this.ApplyHostAccountState();
-        this.SetActionText(
-            "maintenance",
-            this._maintenanceMode switch
-            {
-                true => "◇ Maintenance mode: ON — turn off",
-                false => "◇ Maintenance mode: Off — turn on",
-                null => "◇ Maintenance mode: Unknown",
-            },
-            this._maintenanceMode switch
-            {
-                true => "◇ Chế độ bảo trì: ĐANG BẬT — tắt",
-                false => "◇ Chế độ bảo trì: Tắt — bật",
-                null => "◇ Chế độ bảo trì: Chưa rõ",
-            });
-        this.SetActionText(
-            "weekend-boost",
-            this._weekendBoost switch
-            {
-                true => "Weekend boost (2x EXP): ON — turn off",
-                false => "Weekend boost (2x EXP): Off — turn on",
-                null => "Weekend boost (2x EXP): Unknown",
-            },
-            this._weekendBoost switch
-            {
-                true => "Tăng EXP cuối tuần (x2): ĐANG BẬT — tắt",
-                false => "Tăng EXP cuối tuần (x2): Tắt — bật",
-                null => "Tăng EXP cuối tuần (x2): Chưa rõ",
-            });
+        this.ShowSwitch("maintenance", this._maintenancePill, this._maintenanceMode, AmberBadgeBg, AmberAccent);
+        this.ShowSwitch("weekend-boost", this._boostPill, this._weekendBoost, GreenBadgeBg, GreenAccent);
         var online = this._totalOnline ?? 0;
         this.SetActionText("online-players", $"☺ Online players ({online})", $"☺ Người chơi online ({online})");
         this._maintenanceStateLabel.Text = this._maintenanceMode switch
@@ -1449,6 +1429,33 @@ internal sealed class HostWindowForm : Form
             $"{this.T("Free disk", "Ổ đĩa còn trống")}: {(this._freeDiskGb.HasValue ? $"{this._freeDiskGb.Value:F1} GB" : "—")}  ·  RAM: {(this._ramUsedMb.HasValue ? $"{this._ramUsedMb.Value:F0} MB" : "—")}" +
             (string.IsNullOrWhiteSpace(this._webGameReason) || this._webGameReady ? string.Empty : $"\n{this.T("Web game reason", "Lý do game web")}: {this._webGameReason}") +
             (desktopReady || this._lastSummary is null ? string.Empty : $"\n{this.T("No realm accepts desktop players yet.", "Chưa có realm nhận người chơi desktop.")}");
+    }
+
+    // What is on now stands in the pill, what a click does stands on the button: never both in one label.
+    private void ShowSwitch(string key, Label pill, bool? isOn, Color onBack, Color onFore)
+    {
+        var text = isOn switch
+        {
+            true => this.T("On", "Đang bật"),
+            false => this.T("Off", "Đang tắt"),
+            null => this.T("Unknown", "Chưa rõ"),
+        };
+        SetPill(pill, text, isOn is true ? onBack : NeutralBadgeBg, isOn is true ? onFore : TextMuted);
+        this.SetActionText(key, isOn is true ? "Turn off" : "Turn on", isOn is true ? "Tắt" : "Bật");
+    }
+
+    private CardPanel SwitchRow(string en, string vi, Label pill, Button button, Label explanation)
+    {
+        var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 6, 12, 6) };
+        var title = NewText(this.T(en, vi), 10f, TextLight, bold: true);
+        this._localized[title] = (en, vi);
+        title.Margin = new Padding(0, 7, 10, 3);
+        pill.Margin = new Padding(0, 6, 10, 2);
+        explanation.Margin = new Padding(6, 9, 0, 3);
+        var flow = NewFlow();
+        flow.Controls.AddRange([title, pill, button, explanation]);
+        row.AddRow(flow);
+        return row;
     }
 
     private void OnClockTick()
@@ -1634,13 +1641,55 @@ internal sealed class HostWindowForm : Form
         this.RefitSections();
     }
 
+    // The status is read every 1.5 s. Rows are only built anew when they differ; building them each time made the window flicker.
+    private bool RowsChanged(string list, string content)
+    {
+        if (this._shownRows.TryGetValue(list, out var shown) && shown == content)
+        {
+            return false;
+        }
+
+        this._shownRows[list] = content;
+        return true;
+    }
+
     private void RenderRealmRows()
     {
-        this.ClearDynamicActions("realm-");
-        this._realmSwitchBoxes.Clear();
-        this.FillRealmRows(this._realmsRowsPanel, includeSwitch: false);
-        this.FillRealmRows(this._seasonRowsPanel, includeSwitch: true);
+        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}").Concat(this._switches.Select(s => s.ToString()));
+        if (this.RowsChanged("realms", $"{this.CurrentLanguage}|{this._summaryError}|{this._lastSummary is null}\n{string.Join('\n', rows)}"))
+        {
+            using var pause = new PaintPause(this._sections[this._selectedSection]);
+            this.ClearDynamicActions("realm-");
+            this._realmSwitchBoxes.Clear();
+            this._realmStateLabels.Clear();
+            this.FillRealmRows(this._realmsRowsPanel, includeSwitch: false);
+            this.FillRealmRows(this._seasonRowsPanel, includeSwitch: true);
+        }
+
+        foreach (var (season, pill, sub) in this._realmStateLabels)
+        {
+            this.ShowRealmState(this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase)), pill, sub);
+        }
+
+        foreach (var (season, box) in this._realmSwitchBoxes)
+        {
+            box.Checked = this._switches.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase)) is { Enabled: true };
+        }
+
         this.UpdateButtonStates();
+    }
+
+    private void ShowRealmState(HostRealmRow? realm, Label pill, Label sub)
+    {
+        var state = this.HnmoUp ? realm?.State ?? "off" : "off";
+        var (back, fore) = GetRealmStateColors(state);
+        SetPill(pill, TrayState.RealmStateLabel(state, realm?.ElapsedSeconds, this.CurrentLanguage), back, fore);
+        var online = realm?.OnlineCount ?? 0;
+        sub.Text = state == "ready"
+            ? this.T($"{online} players online", $"{online} người chơi online")
+            : IsRealmUp(state)
+                ? this.T("First start takes a few minutes", "Lần đầu khởi động mất vài phút")
+                : this.T("Not accepting connections", "Chưa mở kết nối");
     }
 
     private void FillRealmRows(VStack target, bool includeSwitch)
@@ -1721,7 +1770,6 @@ internal sealed class HostWindowForm : Form
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
         var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
-        var state = this.HnmoUp ? realm?.State ?? "off" : "off";
         var head = NewFlow();
         var title = new Label
         {
@@ -1733,12 +1781,8 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0, 3, 10, 3),
         };
-        var (pillBack, pillFore) = GetRealmStateColors(state);
-        var statePill = CreatePillLabel(pillBack, pillFore);
-        statePill.Text = "●  " + TrayState.RealmStateLabel(state, realm?.ElapsedSeconds, this.CurrentLanguage);
-        SizePill(statePill);
+        var statePill = CreatePillLabel(NeutralBadgeBg, TextMuted);
         statePill.Margin = new Padding(0, 2, 10, 2);
-        var online = realm?.OnlineCount ?? 0;
         var sub = new Label
         {
             AutoSize = true,
@@ -1747,12 +1791,9 @@ internal sealed class HostWindowForm : Form
             BackColor = Color.Transparent,
             UseMnemonic = false,
             Margin = new Padding(0, 5, 0, 3),
-            Text = state == "ready"
-                ? this.T($"{online} players online", $"{online} người chơi online")
-                : IsRealmUp(state)
-                    ? this.T("First start takes a few minutes", "Lần đầu khởi động mất vài phút")
-                    : this.T("Not accepting connections", "Chưa mở kết nối"),
         };
+        this.ShowRealmState(realm, statePill, sub);
+        this._realmStateLabels.Add((season, statePill, sub));
         head.Controls.AddRange([title, statePill, sub]);
         row.AddRow(head);
 
@@ -1808,11 +1849,18 @@ internal sealed class HostWindowForm : Form
 
     private void RenderPlayers()
     {
+        var filter = this._playersSearchBox.Text.Trim();
+        if (!this.RowsChanged("players", $"{this.CurrentLanguage}|{filter}\n{string.Join('\n', this._players)}"))
+        {
+            this.UpdateButtonStates();
+            return;
+        }
+
+        using var pause = new PaintPause(this._sections[this._selectedSection]);
         this.ClearDynamicActions("player-");
         var panel = this._playersRowsPanel;
         panel.SuspendLayout();
         panel.ClearRows();
-        var filter = this._playersSearchBox.Text.Trim();
         var shown = 0;
         foreach (var (name, season, map) in this._players)
         {
@@ -1861,6 +1909,13 @@ internal sealed class HostWindowForm : Form
 
     private void RenderBackupRows()
     {
+        if (!this.RowsChanged("backups", $"{this.CurrentLanguage}\n{string.Join('\n', this._backups)}"))
+        {
+            this.UpdateButtonStates();
+            return;
+        }
+
+        using var pause = new PaintPause(this._sections[this._selectedSection]);
         this.ClearDynamicActions("restore:");
         var panel = this._backupsRowsPanel;
         panel.SuspendLayout();
@@ -2135,6 +2190,13 @@ internal sealed class HostWindowForm : Form
                     return (false, this.T(
                         "The offered update was refused: it is not a valid signed HNMO release. HNMO stays on this version.",
                         "Bản cập nhật bị từ chối vì không phải bản HNMO có chữ ký hợp lệ. HNMO giữ phiên bản hiện tại."));
+                }
+
+                if (offer.CheckFailed && !offer.Available && !offer.IsRunning)
+                {
+                    return (false, this.T(
+                        "Couldn't check for a newer version. Try again later.",
+                        "Chưa kiểm tra được bản mới. Hãy thử lại sau."));
                 }
 
                 return (true, offer.IsRunning
@@ -2748,6 +2810,7 @@ internal sealed class HostWindowForm : Form
             this._actionButtons[key] = list;
         }
 
+        list.RemoveAll(b => b.IsDisposed);
         list.Add(button);
         button.AccessibleName ??= key;
     }
@@ -3583,7 +3646,7 @@ internal sealed class HostWindowForm : Form
     };
 
     /// <summary>
-    /// Shared fonts (#753 review): every label, button, row rebuild (every 1.5 s) and section switch reuses one
+    /// Shared fonts (#753 review): every label, button, row rebuild and section switch reuses one
     /// <see cref="Font"/> per family/size/style instead of making a new GDI font each time. They live for the process.
     /// </summary>
     /// <param name="size">Size in points.</param>
@@ -3777,9 +3840,15 @@ internal sealed class HostWindowForm : Form
 
     private static void SetPill(Label lbl, string text, Color back, Color fore)
     {
+        text = "●  " + text;
+        if (lbl.Text == text && lbl.BackColor == back && lbl.ForeColor == fore)
+        {
+            return;
+        }
+
         lbl.BackColor = back;
         lbl.ForeColor = fore;
-        lbl.Text = "●  " + text;
+        lbl.Text = text;
         SizePill(lbl);
     }
 
@@ -3828,6 +3897,34 @@ internal sealed class HostWindowForm : Form
         path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
+    }
+
+    /// <summary>Holds back painting while rows are replaced, so the old and the new rows change in one step.</summary>
+    private sealed class PaintPause : IDisposable
+    {
+        private const int WmSetRedraw = 0x000B;
+        private readonly Control? _control;
+
+        public PaintPause(Control control)
+        {
+            if (control is { IsHandleCreated: true, Visible: true })
+            {
+                this._control = control;
+                SendMessage(control.Handle, WmSetRedraw, 0, 0);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (this._control is { IsDisposed: false } control)
+            {
+                SendMessage(control.Handle, WmSetRedraw, 1, 0);
+                control.Refresh();
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern nint SendMessage(nint window, int message, nint wParam, nint lParam);
     }
 
     /// <summary>
