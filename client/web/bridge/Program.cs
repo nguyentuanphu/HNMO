@@ -390,6 +390,9 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     Environment.ExitCode = 1;
     return;
 }
+// Before HNMO opens its first own connection: none of them may take the port of a season.
+using var portReservation = launcherOptions.Enabled ? PortReservation.Start(LoadLiveSettings()?.ConnectServerPort ?? launcherOptions.ConnectServerPort, launcherOptions.DatabasePort) : null;
+
 if (HasArg("--Launcher:AdminUrl") && !HasArg("--Portal:ApiBaseUrl"))
 {
     portalOptions.ApiBaseUrl = launcherOptions.AdminUrl;
