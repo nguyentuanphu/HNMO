@@ -12,6 +12,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
@@ -47,6 +48,7 @@ public partial class VipManager
     private bool _messageIsWarning;
     private string? _message;
     private ChangeDraft? _change;
+    private VipLevel? _newLevel;
     private string? _confirmation;
     private DateTime? _currentUntil;
 
@@ -461,7 +463,41 @@ public partial class VipManager
 
     private string ReviewText(ChangeDraft change)
         => change.Remove ? string.Format(Resources.VipManagerReviewRemoveText, change.Login)
-            : string.Format(Resources.VipManagerReviewGrantText, change.Days, change.Level, change.Login);
+            : string.Format(Resources.VipManagerReviewGrantText, change.Days, this.LevelName(change.Level), change.Login);
+
+    private string LevelName(int id) =>
+        this._snapshot?.Configuration.Levels.FirstOrDefault(level => level.Id == id) is { } level ? $"{this.Name(level.NameEn, level.NameVi)} ({id})" : id.ToString(CultureInfo.InvariantCulture);
+
+    private string ActionName(string action) => action switch
+    {
+        "purchase" => this.Name("bought", "mua"),
+        "grant" => this.Name("given for free", "tặng"),
+        "remove" => this.Name("removed", "gỡ"),
+        _ => action,
+    };
+
+    private string LevelText(VipLevel level)
+    {
+        var gains = new List<string>();
+        if (level.ExperiencePercent > 0)
+        {
+            gains.Add(string.Format(this.Name("{0}% more experience", "thêm {0}% kinh nghiệm"), level.ExperiencePercent));
+        }
+
+        if (level.ZenPercent > 0)
+        {
+            gains.Add(string.Format(this.Name("{0}% more Zen", "thêm {0}% Zen"), level.ZenPercent));
+        }
+
+        if (level.DailyCoins > 0)
+        {
+            gains.Add(string.Format(this.Name("{0} every day", "{0} mỗi ngày"), EventText.Coins(level.DailyCoins, level.DailyCoinType)));
+        }
+
+        var offers = level.Offers.Select(offer => string.Format(this.Name("{0} days for {1}", "{0} ngày giá {1}"), offer.Days, EventText.Coins(offer.Price, offer.CoinType))).ToList();
+        return (gains.Count == 0 ? this.Name("No advantage is set.", "Chưa có ưu đãi nào.") : string.Format(this.Name("Players get {0}.", "Người chơi được {0}."), EventText.And(gains)))
+            + (offers.Count == 0 ? null : " " + string.Format(this.Name("Price: {0}.", "Giá: {0}."), EventText.Or(offers)));
+    }
 
     private void CancelReview()
     {
@@ -477,13 +513,14 @@ public partial class VipManager
             return;
         }
 
-        this._configuration.Levels.Add(new()
+        this._newLevel = new()
         {
             Id = this._configuration.Levels.Select(level => level.Id).DefaultIfEmpty().Max() + 1,
             NameEn = Resources.ResourceManager.GetString(nameof(Resources.VipManagerNewName), CultureInfo.GetCultureInfo("en"))!,
             NameVi = Resources.ResourceManager.GetString(nameof(Resources.VipManagerNewName), CultureInfo.GetCultureInfo("vi"))!,
             Offers = [new(7, DefaultOfferPrice, CashShopCoinType.WCoinC)],
-        });
+        };
+        this._configuration.Levels.Add(this._newLevel);
     }
 
     private void RemoveLevel(VipLevel level)

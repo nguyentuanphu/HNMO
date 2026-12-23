@@ -2,22 +2,116 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @* Server announcements (#506 Phase 2, i047): a feature which only had a switch on the Plugins list, now with its own
-   page. It edits the plug-in's own settings with the same editor as the Plugins page. *@
+   page. The editor of the Plugins page loads and saves the settings, the fields are made for this page. *@
 @using System.Globalization
 @using HNMO.GameLogic.PlugIns
+@using HNMO.Interfaces
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
 <h1>@Title</h1>
 <PageHelp Text="@HelpText" />
-<PlugInSettingsEditor PlugInType="typeof(ServerAnnouncementsPlugIn)" Id="server-announcements-settings" />
+<PlugInSettingsEditor PlugInType="typeof(ServerAnnouncementsPlugIn)" Id="server-announcements-settings">
+    <Fields Context="settings">
+        @{
+            var c = (ServerAnnouncementsConfiguration)settings;
+        }
+        <p class="event-card__summary" id="sa-summary" aria-live="polite">@Summary(c)</p>
+        <div class="event-fields">
+            <AmountField Id="sa-interval" TValue="double" Label="@L("Time between two messages", "Thời gian giữa hai thông báo")" Hint="@L("At least 10 seconds.", "Ít nhất 10 giây.")" Unit="@L("minutes", "phút")" Step="any" Min="0d" Max="10080d" Value="@Math.Round(c.Interval.TotalMinutes, 3)" ValueChanged="minutes => c.Interval = TimeSpan.FromMinutes(minutes)" />
+        </div>
+
+        <h2 class="h5 mt-4">@L("Messages", "Các thông báo")</h2>
+        <p class="text-muted small">@L("They appear in this order, then from the first again. Click one to change it.", "Hiện theo thứ tự này rồi quay lại từ đầu. Bấm vào một thông báo để sửa.")</p>
+        <div class="edit-rows mb-2" id="sa-messages">
+            @for (var i = 0; i < c.Messages.Count; i++)
+            {
+                var idx = i;
+                var message = c.Messages.ElementAt(idx);
+                <EditRow @key="message" CssClass="sa-message" Number="@(idx + 1)" IsOpen="@(message == this._new)" Title="@MessageTitle(message)" Detail="@TypeName(message.Type)">
+                    <Buttons>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="@($"sa-{idx}-up")" disabled="@(idx == 0)" title="@L("Show it earlier", "Hiện sớm hơn")" aria-label="@L("Show it earlier", "Hiện sớm hơn")" @onclick="() => Move(c, idx, idx - 1)">&uarr;</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="@($"sa-{idx}-down")" disabled="@(idx == c.Messages.Count - 1)" title="@L("Show it later", "Hiện muộn hơn")" aria-label="@L("Show it later", "Hiện muộn hơn")" @onclick="() => Move(c, idx, idx + 1)">&darr;</button>
+                    </Buttons>
+                    <ChildContent>
+                        <div class="event-fields">
+                            <div class="event-fields__all"><label class="form-label" for="@($"sa-{idx}-en")">@L("Text in English", "Nội dung tiếng Anh")</label><textarea class="form-control form-control-sm" rows="2" id="@($"sa-{idx}-en")" value="@message.Text.GetOwnTranslation(En)" @onchange="args => SetText(message, En, args.Value?.ToString())"></textarea></div>
+                            <div class="event-fields__all"><label class="form-label" for="@($"sa-{idx}-vi")" title="@L("When it is empty, Vietnamese players see the English text.", "Nếu để trống, người chơi Việt sẽ thấy nội dung tiếng Anh.")">@L("Text in Vietnamese", "Nội dung tiếng Việt")</label><textarea class="form-control form-control-sm" rows="2" id="@($"sa-{idx}-vi")" value="@message.Text.GetOwnTranslation(Vi)" @onchange="args => SetText(message, Vi, args.Value?.ToString())"></textarea></div>
+                            <div>
+                                <label class="form-label" for="@($"sa-{idx}-type")">@L("How players see it", "Cách hiển thị")</label>
+                                <select class="form-select form-select-sm" id="@($"sa-{idx}-type")" @bind="message.Type">
+                                    @foreach (var type in Enum.GetValues<MessageType>())
+                                    {
+                                        <option value="@type">@TypeName(type)</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="event-fields__all text-end"><button type="button" class="btn btn-sm btn-outline-danger" id="@($"sa-{idx}-remove")" title="@L("Nothing is stored until you save.", "Chưa lưu cho đến khi bạn bấm Lưu.")" @onclick="() => c.Messages.Remove(message)">@L("Remove this message", "Xóa thông báo này")</button></div>
+                        </div>
+                    </ChildContent>
+                </EditRow>
+            }
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary mb-3 d-block" id="sa-add" title="@L("Adds a message at the end.", "Thêm một thông báo vào cuối.")" @onclick="() => this.Add(c)">+ @L("Add a message", "Thêm thông báo")</button>
+    </Fields>
+</PlugInSettingsEditor>
 
 @code {
+    private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en");
+    private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi");
+    private ServerAnnouncementsConfiguration.Announcement? _new;
+
     private static string Title => L("Server announcements", "Thông báo máy chủ");
 
     private static string HelpText => L(
         "Messages shown to every player of this season in turn, one each interval (at least 10 seconds), then from the first again. Each message has an English and a Vietnamese text and a way to show it (for example golden text in the middle). Switch it on and Save. For one message right now, use the message box on the Dashboard; for news on the website, use News & Announcements.",
         "Các thông báo hiện lần lượt cho mọi người chơi của mùa này, mỗi chu kỳ một thông báo (ít nhất 10 giây), hết thì quay lại thông báo đầu. Mỗi thông báo có nội dung tiếng Anh và tiếng Việt và cách hiển thị (ví dụ chữ vàng giữa màn hình). Bật lên rồi Lưu. Để gửi một thông báo ngay, dùng ô thông báo ở Tổng quan; để đăng tin trên website, dùng Tin tức & Thông báo.");
+
+    private static string MessageTitle(ServerAnnouncementsConfiguration.Announcement message) =>
+        message.Text.GetTranslation(CultureInfo.CurrentUICulture) is { Length: > 0 } text ? text : L("No text yet: players see nothing.", "Chưa có nội dung: người chơi không thấy gì.");
+
+    private static string TypeName(MessageType type) => type switch
+    {
+        MessageType.GoldenCenter => L("Golden text in the middle of the screen", "Chữ vàng giữa màn hình"),
+        MessageType.BlueNormal => L("Blue line in the chat", "Dòng chữ xanh trong khung chat"),
+        MessageType.GuildNotice => L("Green text in the middle, like a guild notice", "Chữ xanh lá giữa màn hình, như thông báo bang"),
+        MessageType.SlideNotice => L("Bold text which runs across the top", "Chữ đậm chạy ngang phía trên màn hình"),
+        _ => type.ToString(),
+    };
+
+    private static string Summary(ServerAnnouncementsConfiguration c)
+    {
+        if (c.Messages.Count == 0)
+        {
+            return L("There is no message yet, so players see nothing.", "Chưa có thông báo nào nên người chơi không thấy gì.");
+        }
+
+        // The game never shows them more often than every 10 seconds.
+        var seconds = Math.Max(10, c.Interval.TotalSeconds);
+        var every = seconds >= 60
+            ? string.Format(L("{0:0.##} minute(s)", "{0:0.##} phút"), seconds / 60)
+            : string.Format(L("{0:0} seconds", "{0:0} giây"), seconds);
+        return string.Format(L("Every {0} all players of this season see the next of {1} message(s).", "Cứ {0}, mọi người chơi của mùa này thấy thông báo tiếp theo trong {1} thông báo."), every, c.Messages.Count);
+    }
+
+    // The game shows one line, and "||" separates the languages in the stored text.
+    private static void SetText(ServerAnnouncementsConfiguration.Announcement message, CultureInfo language, string? text) =>
+        message.Text = message.Text.WithTranslation(language, text?.ReplaceLineEndings(" ").Replace(LocalizedString.Separator, "|", StringComparison.Ordinal).Trim());
+
+    private static void Move(ServerAnnouncementsConfiguration c, int from, int to)
+    {
+        var messages = c.Messages.ToList();
+        var message = messages[from];
+        messages.RemoveAt(from);
+        messages.Insert(to, message);
+        c.Messages = messages;
+    }
+
+    private void Add(ServerAnnouncementsConfiguration c)
+    {
+        this._new = new ServerAnnouncementsConfiguration.Announcement();
+        c.Messages.Add(this._new);
+    }
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

@@ -65,41 +65,32 @@
 </CollapsibleSection>
 
 <CollapsibleSection Title="@Resources.MonsterDropChanceOverview" Description="@Resources.MonsterDropChanceOverviewDescription">
-    <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle">
-            <thead>
-            <tr>
-                <th>@Resources.Monster</th>
-                <th>@Resources.MonsterLevel</th>
-                <th title="@Resources.NumberOfMaximumItemDropsHint">@Resources.NumberOfMaximumItemDrops</th>
-                <th>@Resources.DropItemGroups</th>
-                <th>@Resources.GuaranteedDrops</th>
-                <th>@Resources.TotalChance</th>
-                <th>@Resources.NoDropChance</th>
-            </tr>
-            </thead>
-            @foreach (var (map, overviews) in this.MonsterDropOverviewsPerMap)
+    @foreach (var (map, overviews) in this.MonsterDropOverviewsPerMap)
+    {
+        <h6 class="mt-3" @key="map">@map.Name.ToString()</h6>
+        <div class="edit-rows">
+            @foreach (var overview in overviews)
             {
-                <tbody @key="map">
-                <tr class="table-secondary">
-                    <th colspan="7">@map.Number - @map.Name.ToString()</th>
-                </tr>
-                @foreach (var overview in overviews)
-                {
-                    <tr @key="overview.Monster">
-                        <td>@overview.Monster.Number - @overview.Monster.Designation.ToString()</td>
-                        <td>@overview.Level</td>
-                        <td>@overview.Monster.NumberOfMaximumItemDrops</td>
-                        <td title="@overview.GroupsTooltip">@overview.Groups.Count</td>
-                        <td>@overview.GuaranteedDrops</td>
-                        <td class="@(overview.TotalChance > 1.0 ? "text-danger fw-bold" : string.Empty)" title="@(overview.TotalChance > 1.0 ? Resources.TotalChanceExceedsHint : null)">@overview.TotalChance.ToString("P2")</td>
-                        <td>@overview.NoDropChance.ToString("P2")</td>
-                    </tr>
-                }
-                </tbody>
+                <EditRow @key="(map, overview.Monster)" CssClass="drop-overview" IsLazy="true" Title="@($"{overview.Monster.Designation} ({EventText.L("level", "cấp")} {overview.Level})")" Detail="@overview.Sentence">
+                    <Picture><GamePicture Kind="GamePictureKind.Monster" Number="overview.Monster.Number" Size="40" /></Picture>
+                    <Buttons>
+                        @if (overview.TotalChance > 1.0)
+                        {
+                            <span class="badge text-bg-warning" title="@Resources.TotalChanceExceedsHint">@EventText.L("Over 100%", "Quá 100%")</span>
+                        }
+                    </Buttons>
+                    <ChildContent>
+                        <ul class="mb-0">
+                            @foreach (var group in overview.Groups)
+                            {
+                                <li>@group.Chance.ToString("P2"): @group.Description.ToString()</li>
+                            }
+                        </ul>
+                    </ChildContent>
+                </EditRow>
             }
-        </table>
-    </div>
+        </div>
+    }
 </CollapsibleSection>
 
 <CollapsibleSection Title="@Resources.MapDropItemGroups" Description="@Resources.MapDropItemGroupsDescription" Badge="@this.MapGroups.Count.ToString()" InitiallyExpanded="true">
@@ -120,7 +111,7 @@
     {
         <div @key="monster" class="mb-4">
             <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
-                <h6 class="mb-0">@monster.Number - @monster.Designation.ToString()</h6>
+                <h6 class="mb-0" title="@string.Format(EventText.L("Number {0}", "Số {0}"), monster.Number)"><GamePicture Kind="GamePictureKind.Monster" Number="monster.Number" Size="40" /> @monster.Designation.ToString()</h6>
                 <label class="d-flex align-items-center gap-2 mb-0 small" title="@Resources.NumberOfMaximumItemDropsHint">
                     @Resources.NumberOfMaximumItemDrops
                     <input type="number" class="form-control form-control-sm monster-max-drops" min="0" @bind="monster.NumberOfMaximumItemDrops" />
@@ -162,7 +153,7 @@
     @foreach (var boxItem in this.FilteredBoxItems)
     {
         <div @key="boxItem" class="mb-4">
-            <h6>@boxItem.Name.ToString() <small class="text-muted">(@boxItem.Group, @boxItem.Number)</small></h6>
+            <h6 title="@string.Format(EventText.L("Item group {0}, number {1}", "Nhóm {0}, số {1}"), boxItem.Group, boxItem.Number)"><GamePicture Kind="GamePictureKind.Item" Group="boxItem.Group" Number="boxItem.Number" Size="40" /> @boxItem.Name.ToString()</h6>
             <DropItemGroupTable Groups="@this.GetBoxGroups(boxItem)"
                                 IsItemBoxDrop="true"
                                 OnRemove="@(group => this.OnRemoveBoxGroupAsync(boxItem, group))"
@@ -191,57 +182,33 @@
         <input id="onlyDroppable" type="checkbox" class="form-check-input" @bind="this._showOnlyDroppableItems" />
         <label for="onlyDroppable" class="form-check-label">@Resources.ShowOnlyDroppableItems</label>
     </div>
-    <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle">
-            <thead>
-            <tr>
-                <th>@Resources.Item</th>
-                <th>@Resources.DropsFromMonsters</th>
-                <th title="@Resources.DropLevelHint">@Resources.DropLevel</th>
-                <th title="@Resources.MaximumDropLevelHint">@Resources.MaximumDropLevel</th>
-            </tr>
-            </thead>
-            <tbody>
-            @foreach (var item in this.FilteredItems)
-            {
-                <tr @key="item">
-                    <td>@item.Name.ToString() <small class="text-muted">(@item.Group, @item.Number)</small></td>
-                    <td><input type="checkbox" class="form-check-input" @bind="item.DropsFromMonsters" /></td>
-                    <td><input type="number" class="form-control form-control-sm monster-max-drops" min="0" max="255" @bind="item.DropLevel" /></td>
-                    <td><input type="number" class="form-control form-control-sm monster-max-drops" min="0" max="255" @bind="item.MaximumDropLevel" /></td>
-                </tr>
-            }
-            </tbody>
-        </table>
+    <div class="edit-rows">
+        @foreach (var item in this.FilteredItems)
+        {
+            <div class="edit-row drop-item" @key="item">
+                <span class="drop-item__name"><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="40" KeepSpace="true" /> <span title="@string.Format(EventText.L("Item group {0}, number {1}", "Nhóm {0}, số {1}"), item.Group, item.Number)">@item.Name.ToString()</span></span>
+                <label class="form-check form-switch mb-0"><input type="checkbox" role="switch" class="form-check-input" @bind="item.DropsFromMonsters" /> @EventText.L("Can drop at random", "Có thể rơi ngẫu nhiên")</label>
+                <label title="@Resources.DropLevelHint">@EventText.L("From monster level", "Từ quái cấp") <input type="number" class="form-control form-control-sm monster-max-drops" min="0" max="255" @bind="item.DropLevel" /></label>
+                <label title="@Resources.MaximumDropLevelHint">@EventText.L("up to (empty: no limit)", "đến (trống: không giới hạn)") <input type="number" class="form-control form-control-sm monster-max-drops" min="0" max="255" @bind="item.MaximumDropLevel" /></label>
+            </div>
+        }
     </div>
 </CollapsibleSection>
 
 <CollapsibleSection Title="@Resources.ItemOptionDropChances" Description="@Resources.ItemOptionDropChancesDescription">
-    <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle">
-            <thead>
-            <tr>
-                <th>@Resources.ItemOption</th>
-                <th>@Resources.AddsRandomly</th>
-                <th>@Resources.AddChancePercent</th>
-                <th>@Resources.MaximumOptionsPerItem</th>
-            </tr>
-            </thead>
-            <tbody>
-            @foreach (var option in this.FilteredOptions)
-            {
-                <tr @key="option">
-                    <td>@option.Name.ToString()</td>
-                    <td><input type="checkbox" class="form-check-input" @bind="option.AddsRandomly" /></td>
-                    <td>
-                        <input type="number" class="form-control form-control-sm monster-max-drops" step="any" min="0" max="100"
-                               @bind:get="ToPercent(option.AddChance)" @bind:set="@(value => option.AddChance = FromPercent(value))" />
-                    </td>
-                    <td><input type="number" class="form-control form-control-sm monster-max-drops" min="1" max="@option.PossibleOptions.Count" @bind="option.MaximumOptionsPerItem" /></td>
-                </tr>
-            }
-            </tbody>
-        </table>
+    <div class="edit-rows">
+        @foreach (var option in this.FilteredOptions)
+        {
+            <div class="edit-row drop-item" @key="option">
+                <span class="drop-item__name">@option.Name.ToString()</span>
+                <label class="form-check form-switch mb-0"><input type="checkbox" role="switch" class="form-check-input" @bind="option.AddsRandomly" /> @Resources.AddsRandomly</label>
+                <label>@Resources.AddChancePercent
+                    <input type="number" class="form-control form-control-sm monster-max-drops" step="any" min="0" max="100"
+                           @bind:get="ToPercent(option.AddChance)" @bind:set="@(value => option.AddChance = FromPercent(value))" /></label>
+                <label>@Resources.MaximumOptionsPerItem
+                    <input type="number" class="form-control form-control-sm monster-max-drops" min="1" max="@option.PossibleOptions.Count" @bind="option.MaximumOptionsPerItem" /></label>
+            </div>
+        }
     </div>
 </CollapsibleSection>
 

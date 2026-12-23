@@ -4955,7 +4955,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="VipManagerCurrencyHint" xml:space="preserve"><value>Choose which account coin balance this price or daily bonus uses.</value></data>
   <data name="VipManagerOffers" xml:space="preserve"><value>Purchase durations</value></data>
   <data name="VipManagerPrice" xml:space="preserve"><value>Price in coins</value></data>
-  <data name="VipManagerPriceHint" xml:space="preserve"><value>Charge this many coins for the duration; zero is a free offer.</value></data>
+  <data name="VipManagerPriceHint" xml:space="preserve"><value>Players pay this many coins for the days; at least 1.</value></data>
   <data name="VipManagerAddLevel" xml:space="preserve"><value>Add level</value></data>
   <data name="VipManagerAddLevelHint" xml:space="preserve"><value>Add a new bilingual VIP level; at most twelve levels are supported by this editor.</value></data>
   <data name="VipManagerRemoveLevel" xml:space="preserve"><value>Remove level from sale</value></data>
@@ -4971,16 +4971,16 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="VipManagerUnavailable" xml:space="preserve"><value>The change could not be confirmed. Check the current account and retry the same pending operation.</value></data>
   <data name="VipManagerPending" xml:space="preserve"><value>The result is pending. Use Check pending change; do not start another grant.</value></data>
   <data name="VipManagerAppliedGrant" xml:space="preserve"><value>VIP time was granted without spending coins.</value></data>
-  <data name="VipManagerAppliedRemove" xml:space="preserve"><value>This plug-in’s VIP interval was removed.</value></data>
+  <data name="VipManagerAppliedRemove" xml:space="preserve"><value>The VIP time was removed.</value></data>
   <data name="VipManagerOnline" xml:space="preserve"><value>The account is in the game. Ask the player to leave, then check this same change again.</value></data>
   <data name="VipManagerConflict" xml:space="preserve"><value>This entitlement or offer needs review. Refresh the account; legacy VIP or another level must not be overwritten.</value></data>
   <data name="VipManagerNoAccounts" xml:space="preserve"><value>No proved active subscription on this page. Search an exact login to check or recover its index entry.</value></data>
   <data name="VipManagerHasMore" xml:space="preserve"><value>More known subscriptions are available on the next page.</value></data>
   <data name="VipManagerUntil" xml:space="preserve"><value>Valid until (Sydney)</value></data>
   <data name="VipManagerReviewGrantText" xml:space="preserve"><value>Grant {0} days of level {1} to {2}, free of coin cost.</value></data>
-  <data name="VipManagerReviewRemoveText" xml:space="preserve"><value>Remove the current proved VIP interval from {0}.</value></data>
+  <data name="VipManagerReviewRemoveText" xml:space="preserve"><value>Take the current VIP time away from {0}.</value></data>
   <data name="VipManagerCurrentUntil" xml:space="preserve"><value>Current expiry: {0} (Sydney).</value></data>
-  <data name="VipManagerNoCurrent" xml:space="preserve"><value>No current proved VIP interval.</value></data>
+  <data name="VipManagerNoCurrent" xml:space="preserve"><value>The account has no VIP time right now.</value></data>
   <data name="VipManagerNewName" xml:space="preserve"><value>New VIP</value></data>
   <data name="VipManagerCoinC" xml:space="preserve"><value>W Coin (C)</value></data>
   <data name="VipManagerCoinP" xml:space="preserve"><value>W Coin (P)</value></data>

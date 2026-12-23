@@ -38,6 +38,7 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
 {
     private readonly CultureInfo _previousUiCulture = CultureInfo.CurrentUICulture;
     private readonly string _before;
+    private readonly IDataSource<GameConfiguration> _source;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="EasyPageHarness{TPoint, TPlugIn, TConfiguration}"/> class.
@@ -47,6 +48,13 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
     public EasyPageHarness(Func<string, TConfiguration> configuration, string language = "en")
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+
+        // The server registers it at its start: without it, texts in two languages are lost.
+        if (!JsonConverterRegistry.Converters.Any(converter => converter is LocalizedStringJsonConverter))
+        {
+            JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
+        }
+
         this.File = Path.Combine(Path.GetTempPath(), $"hnmo-easy-page-{Guid.NewGuid():N}.json");
         using var setup = this.Persistence.CreateNewContext();
         this.Game = setup.CreateNew<GameConfiguration>();
@@ -63,6 +71,7 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
 
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this.Game);
+        this._source = source.Object;
         var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
         manager.RegisterPlugIn<TPoint, TPlugIn>();
         this.Context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -96,8 +105,8 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
     /// <summary>Gets the path of the file for the settings.</summary>
     public string File { get; }
 
-    /// <summary>Gets the stored settings.</summary>
-    public TConfiguration Saved => JsonSerializer.Deserialize<TConfiguration>(this.PlugIn.CustomConfiguration!)!;
+    /// <summary>Gets the stored settings, read like the pages read them (lists are stored with references).</summary>
+    public TConfiguration Saved => this.Read(this.PlugIn.CustomConfiguration!);
 
     /// <summary>Renders the page and waits for an element.</summary>
     /// <typeparam name="TPage">The page.</typeparam>
@@ -134,7 +143,7 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
         where TPage : class, IComponent
     {
         this.Save(cut, saveButton);
-        var expected = JsonSerializer.Deserialize<TConfiguration>(this._before)!;
+        var expected = this.Read(this._before);
         change(expected);
         Assert.That(JsonSerializer.Serialize(this.Saved), Is.EqualTo(JsonSerializer.Serialize(expected)));
     }
@@ -195,4 +204,7 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
         CultureInfo.CurrentUICulture = this._previousUiCulture;
         System.IO.File.Delete(this.File);
     }
+
+    private TConfiguration Read(string json) =>
+        new PlugInConfiguration { CustomConfiguration = json }.GetConfiguration<TConfiguration>(new ByDataSourceReferenceHandler(this._source))!;
 }

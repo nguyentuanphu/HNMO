@@ -22,6 +22,7 @@ public partial class BotsSettings : ComponentBase
 {
     private BotConfiguration? _configuration;
     private IReadOnlyList<GameMapDefinition> _availableMaps = [];
+    private byte _mostCharactersPerAccount;
     private bool _isActive;
     private bool _savedActive;
     private bool _isLoading = true;
@@ -62,6 +63,7 @@ public partial class BotsSettings : ComponentBase
                 .OrderBy(m => m.Number)
                 .ToList();
 
+            this._mostCharactersPerAccount = gameConfiguration?.MaximumCharactersPerAccount ?? 0;
             var row = gameConfiguration?.PlugInConfigurations.FirstOrDefault(c => c.TypeId == typeof(BotFeaturePlugIn).GUID);
             PlugInConfiguration? persisted = row;
             if (row is not null)
@@ -101,6 +103,27 @@ public partial class BotsSettings : ComponentBase
         {
             this._isLoading = false;
         }
+    }
+
+    /// <summary>Gets the result of the settings in one sentence; the places of the servers may allow fewer.</summary>
+    private string Summary(BotConfiguration cfg)
+    {
+        if (!this._isActive || !cfg.Enabled)
+        {
+            return L("No bots come online.", "Không có bot nào online.");
+        }
+
+        var most = Math.Clamp(cfg.NumberOfAccounts, 0, 1000) * cfg.GetEffectiveCharactersPerAccount(this._mostCharactersPerAccount);
+        var share = cfg.GetEffectiveBotCapacityPercent();
+        if (most == 0)
+        {
+            return L("No bot accounts are made.", "Không tạo tài khoản bot nào.");
+        }
+
+        var fewest = (int)Math.Round(most * Math.Clamp(cfg.MinOnlineSharePercent, 0, 100) / 100.0);
+        return cfg.PresenceRotation && fewest < most
+            ? string.Format(L("Up to {0:N0} bots in the evening and about {1:N0} at the quietest hour, but never more than {2}% of a server's places.", "Buổi tối tối đa {0:N0} bot, lúc vắng nhất khoảng {1:N0} bot, nhưng không quá {2}% số chỗ của máy chủ."), most, fewest, share)
+            : string.Format(L("Up to {0:N0} bots, day and night, but never more than {1}% of a server's places.", "Tối đa {0:N0} bot cả ngày đêm, nhưng không quá {1}% số chỗ của máy chủ."), most, share);
     }
 
     private void ToggleForbiddenMap(GameMapDefinition map, bool forbidden)
