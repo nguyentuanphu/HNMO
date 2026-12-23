@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.NPC;
 
-using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
@@ -30,27 +30,32 @@ internal static class NpcAttack
     /// <param name="attacker">The attacker.</param>
     /// <param name="target">The target.</param>
     /// <param name="realm">The realm.</param>
+    /// <param name="effects">What its skill does besides the damage.</param>
     /// <param name="randomizer">The random source.</param>
     /// <returns>The task.</returns>
-    public static async ValueTask ExecuteAsync<TAttacker>(TAttacker attacker, IAttackable target, RealmKind realm, IRandomizer randomizer)
+    public static async ValueTask ExecuteAsync<TAttacker>(TAttacker attacker, IAttackable target, RealmKind realm, SkillEffects effects, IRandomizer randomizer)
         where TAttacker : NonPlayerCharacter, IAttacker
     {
-        var skill = attacker.Definition.AttackSkill is { } definition ? new AttackSkill(definition.DamageType, definition.AttackDamage) : null;
+        var skill = attacker.Definition.AttackSkill?.ToAttackSkill();
         var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
         var hit = DamageCalculator.CalculateHit(attack, randomizer);
         var direction = attacker.Rotation;
         await attacker.CurrentMap.NotifyAsync(
             attacker,
             x => x.ShowAsync<IShowAnimationPlugIn>(view => view.ShowMonsterAttackAnimationAsync(attacker, target, direction))).ConfigureAwait(false);
-        _ = HitAsync(attacker, target, hit);
+        _ = HitAsync(attacker, target, skill, effects, hit);
     }
 
-    private static async Task HitAsync<TAttacker>(TAttacker attacker, IAttackable target, HitResult hit)
+    private static async Task HitAsync<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill? skill, SkillEffects effects, HitResult hit)
         where TAttacker : NonPlayerCharacter, IAttacker
     {
         try
         {
             await target.TakeHitAsync(hit, attacker).ConfigureAwait(false);
+            if (skill is not null)
+            {
+                await effects.ApplyAsync(skill, attacker, target, hit.Hit).ConfigureAwait(false);
+            }
         }
         catch (Exception exception)
         {

@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging;
 public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWalkerSubject
 {
     private readonly RealmKind _realm;
+    private readonly SkillEffects _effects;
     private readonly INpcIntelligence _intelligence;
     private readonly Walker _walker;
     private readonly NpcHeartbeat _heartbeat;
@@ -50,6 +51,7 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     {
         this._realm = realm;
         this._walker = new(this, false, clock);
+        this._effects = new(this.Attributes, clock ?? SystemClock.Instance, this.Randomizer);
         this._heartbeat = new(clock ?? SystemClock.Instance, map.Logger, this.ActAsync);
         this._intelligence = intelligence?.Invoke(this) ?? new BasicMonsterIntelligence(this);
     }
@@ -143,7 +145,7 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
             this.Rotation = this.Position.GetDirectionTo(target.Position);
         }
 
-        await NpcAttack.ExecuteAsync(this, target, this._realm, this.Randomizer).ConfigureAwait(false);
+        await NpcAttack.ExecuteAsync(this, target, this._realm, this._effects, this.Randomizer).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

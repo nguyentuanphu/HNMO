@@ -18,6 +18,7 @@ public class Trap : NonPlayerCharacter, IAttacker, IDisposable
     private readonly NpcHeartbeat _heartbeat;
     private readonly TrapAttributeHolder _attributes;
     private readonly CombatAttributes _combatAttributes;
+    private readonly SkillEffects _effects;
 
     /// <summary>Initializes a new instance of the <see cref="Trap"/> class.</summary>
     /// <param name="spawnArea">The area. Unconfirmed: the trap stands at its first corner.</param>
@@ -41,6 +42,7 @@ public class Trap : NonPlayerCharacter, IAttacker, IDisposable
         this._randomizer = randomizer ?? Rand.GetRandomizer();
         this._attributes = new(definition);
         this._combatAttributes = new(this._attributes);
+        this._effects = new(this._attributes, clock ?? SystemClock.Instance, this._randomizer);
         this._heartbeat = new(clock ?? SystemClock.Instance, map.Logger, this.ActAsync);
         this._intelligence = intelligence?.Invoke(this) ?? new AreaTrapIntelligence(this);
         this.Position = new Point(spawnArea.X1, spawnArea.Y1);
@@ -82,7 +84,7 @@ public class Trap : NonPlayerCharacter, IAttacker, IDisposable
     /// <summary>Hits somebody.</summary>
     /// <param name="target">The target.</param>
     /// <returns>The task.</returns>
-    public ValueTask AttackAsync(IAttackable target) => NpcAttack.ExecuteAsync(this, target, this._realm, this._randomizer);
+    public ValueTask AttackAsync(IAttackable target) => NpcAttack.ExecuteAsync(this, target, this._realm, this._effects, this._randomizer);
 
     /// <inheritdoc />
     public void Dispose()

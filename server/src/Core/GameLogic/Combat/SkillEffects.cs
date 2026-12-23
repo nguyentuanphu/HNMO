@@ -1,0 +1,119 @@
+// <copyright file="SkillEffects.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Attributes;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
+
+/// <summary>What the skills of an attacker do to a target besides the damage.</summary>
+/// <remarks>
+/// Unconfirmed: the order of the draws is the resistance, the two of the push by lightning, the chance of the effect; a skill
+/// without an element can't be resisted; a miss works too, except for bleeding; all values are those of the moment of the hit;
+/// the settings for a fight between players count if there are any, or else the normal ones; an effect poisons or bleeds if it
+/// changes the attribute for that. Missing: the effects of learned master skills.
+/// </remarks>
+/// <param name="attributes">The attributes of the attacker.</param>
+/// <param name="clock">The clock.</param>
+/// <param name="random">The random source.</param>
+public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRandomizer random)
+{
+    private readonly LateDamage _lateDamage = new(clock, random);
+
+    /// <summary>Lets the target resist, or pushes it and gives it the effect of the skill.</summary>
+    /// <param name="skill">The skill.</param>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The target, which has already got the hit. If it's dead, nothing happens.</param>
+    /// <param name="hit">The hit.</param>
+    /// <returns><c>true</c> if the target didn't resist.</returns>
+    public async ValueTask<bool> ApplyAsync(AttackSkill skill, ICombatant attacker, IAttackable target, HitInfo hit)
+    {
+        if (!target.IsAlive || ElementalGate.Roll(skill, target.Attributes, random) == ElementalGateResult.Resisted)
+        {
+            return false;
+        }
+
+        if (ElementalGate.MovesTarget(skill)
+            && !skill.SkipElementalModifier
+            && target is IMovable movable
+            && target.CurrentMap is { } map
+            && ElementalGate.GetRandomMove(target.Position, map.Terrain, random) is { } place)
+        {
+            await movable.MoveAsync(place).ConfigureAwait(false);
+        }
+
+        if (skill.Effect is { } definition && this.Create(definition, attacker, target, hit) is { } effect)
+        {
+            await target.MagicEffectList.AddEffectAsync(effect).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private static bool Changes(IReadOnlyList<EffectPowerUp> powerUps, AttributeDefinition attribute) => powerUps.Any(x => x.Target.Equals(attribute));
+
+    /// <summary>Lets a target of a high level have the effect for a shorter time.</summary>
+    /// <remarks>Unconfirmed: the spec only says that there is a reduction. Here it's the level divided by the stored divisor, in seconds.</remarks>
+    private static float GetReduction(MagicEffectDefinition definition, ICombatant target)
+    {
+        var divisor = target.Kind == CombatantKind.Player ? definition.PlayerTargetLevelDivisor : definition.MonsterTargetLevelDivisor;
+        return definition.DurationDependsOnTargetLevel && divisor > 0 ? target.Attributes[CombatAttribute.Level] / divisor : 0;
+    }
+
+    private MagicEffect? Create(MagicEffectDefinition definition, ICombatant attacker, IAttackable target, HitInfo hit)
+    {
+        var isPvp = target.Kind == CombatantKind.Player && (attacker.Owner ?? attacker).Kind == CombatantKind.Player;
+        var chance = isPvp ? definition.ChancePvp ?? definition.Chance : definition.Chance;
+        if (chance is not null && !random.NextRandomBool(this.GetValue(chance)))
+        {
+            return null;
+        }
+
+        var duration = isPvp ? definition.DurationPvp ?? definition.Duration : definition.Duration;
+        var seconds = duration is null ? 0 : this.GetValue(duration) - GetReduction(definition, target);
+        if (!EffectRules.LastsLongEnough(seconds))
+        {
+            return null;
+        }
+
+        var time = TimeSpan.FromSeconds(seconds);
+        var definitions = isPvp && definition.PowerUpDefinitionsPvp.Count > 0 ? definition.PowerUpDefinitionsPvp : definition.PowerUpDefinitions;
+        var powerUps = new List<EffectPowerUp>();
+        foreach (var powerUp in definitions)
+        {
+            if (powerUp is { TargetAttribute: { } attribute, Boost: { } boost })
+            {
+                powerUps.Add(new(attribute, new ConstantElement(this.GetValue(boost), boost.ConstantValue?.AggregateType ?? default)));
+            }
+        }
+
+        if (Changes(powerUps, Stats.IsPoisoned))
+        {
+            return new PoisonMagicEffect(definition, time, powerUps, this._lateDamage, target, attacker);
+        }
+
+        if (definition.Number != EffectRules.StrongBleeding && !Changes(powerUps, Stats.IsBleeding))
+        {
+            return new MagicEffect(definition, time, powerUps);
+        }
+
+        return Bleeding.GetDamage(hit, definition.Number, attacker.Attributes) is > 0 and var damage
+            ? new BleedingMagicEffect(definition, time, powerUps, this._lateDamage, target, attacker, damage)
+            : null;
+    }
+
+    private float GetValue(PowerUpDefinitionValue definition)
+    {
+        var value = definition.ConstantValue?.Value ?? 0;
+        foreach (var relationship in definition.RelatedValues)
+        {
+            var input = attributes.GetOrCreateAttribute(relationship.GetInputAttribute());
+            value += new AttributeRelationshipElement([input], relationship.GetOperandElement(attributes), relationship.InputOperator).Value;
+        }
+
+        return definition.MaximumValue is { } maximum ? Math.Min(value, maximum) : value;
+    }
+}

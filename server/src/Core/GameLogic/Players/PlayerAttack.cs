@@ -12,7 +12,7 @@ using HNMO.GameLogic.Attributes;
 /// <remarks>
 /// Unconfirmed: a weapon wears off and ammunition is used after the target has got the hit, also by a miss; the durability of the
 /// worn ammunition is its amount, and what is used up stays there without any amount.
-/// Not here yet: the wear of a pet, the pentagrams, and the settings of the host which change damage.
+/// Not here yet: the wear of a pet, which comes with the attacks of the pet, the pentagrams, and the settings of the host which change damage.
 /// </remarks>
 internal sealed class PlayerAttack : IDisposable
 {
@@ -21,6 +21,7 @@ internal sealed class PlayerAttack : IDisposable
     private readonly IInventoryStorage _inventory;
     private readonly PlayerFight _fight;
     private readonly IRandomizer _random;
+    private readonly SkillEffects _effects;
     private readonly SimpleElement _ammunition = new();
 
     /// <summary>Initializes a new instance of the <see cref="PlayerAttack"/> class.</summary>
@@ -35,6 +36,7 @@ internal sealed class PlayerAttack : IDisposable
         this._inventory = inventory;
         this._fight = fight;
         this._random = random;
+        this._effects = new(attributes, player.GameContext.Clock, random);
         inventory.EquippedItemsChanged += this.OnEquippedItemsChanged;
         attributes.AddElement(this._ammunition, Stats.AmmunitionAmount);
         this.CountAmmunition();
@@ -63,6 +65,11 @@ internal sealed class PlayerAttack : IDisposable
         await target.TakeHitAsync(hit, this._player).ConfigureAwait(false);
         this.UseAmmunition(hit.Hit.Attributes);
         this.WearOff(hit.Hit.PetDamage);
+        if (skill is not null)
+        {
+            await this._effects.ApplyAsync(skill, this._player, target, hit.Hit).ConfigureAwait(false);
+        }
+
         return hit;
     }
 
