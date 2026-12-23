@@ -129,16 +129,28 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             // or a delegate only, on every path (dedicated page, plug-in editor, MCP patch); the change is audited below.
             await executor.Gifts.RequireHostOrDelegateAsync(actor, $"change the reward settings of {pluginType.Name}").ConfigureAwait(false);
         }
-        var configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
-        using var context = persistence.CreateNewContext();
+        // Only the plug-in's own row is needed: loading the whole game configuration takes seconds, several times per save.
+        using var context = patch is null && persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false) is { } narrow
+            ? narrow
+            : persistence.CreateNewContext();
         if (apply && context is IConfigurationEditContext editContext)
         {
             await editContext.BeginConfigurationEditAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("The active configuration could not be loaded.");
-        var matches = config.PlugInConfigurations.Where(p => p.TypeId == pluginId).ToArray();
+        PlugInConfiguration[] matches;
+        if (patch is null)
+        {
+            matches = (await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false)).Where(p => p.TypeId == pluginId).ToArray();
+        }
+        else
+        {
+            var configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
+            var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false)
+                ?? throw new AdminOperationException("The active configuration could not be loaded.");
+            matches = config.PlugInConfigurations.Where(p => p.TypeId == pluginId).ToArray();
+        }
+
         if (matches.Length != 1)
         {
             throw new AdminOperationException("Expected one installed plugin configuration. Initialize the plugin in the panel first.");
