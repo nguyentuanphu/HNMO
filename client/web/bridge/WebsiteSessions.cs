@@ -7,15 +7,30 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 
+/// <summary>Authentication method recorded server-side on a website session.</summary>
+internal enum WebsiteAuthMethod
+{
+    /// <summary>Signed in with account login name and password.</summary>
+    Password,
+
+    /// <summary>Signed in with a verified Google ID token in this session.</summary>
+    Google,
+}
+
 /// <summary>Short-lived, bounded website sessions. Credentials never leave bridge memory through this API.</summary>
 internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
 {
     internal const string CookieName = "hnmo.website.session";
+    internal const string AuthMethodHeaderName = "X-HNMO-Auth-Method";
     private readonly object _gate = new();
     private readonly Dictionary<string, Session> _entries = new(StringComparer.Ordinal);
 
     /// <summary>Creates a new random session after the caller has verified the account with the server.</summary>
-    internal string? Create(string loginName, string password)
+    internal string? Create(
+        string loginName,
+        string password,
+        WebsiteAuthMethod authMethod = WebsiteAuthMethod.Password,
+        DateTimeOffset? googleVerifiedAtUtc = null)
     {
         lock (this._gate)
         {
@@ -23,7 +38,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
             foreach (var key in this._entries.Where(pair => pair.Value.IdleUntil <= now || pair.Value.Until <= now).Select(pair => pair.Key).ToArray()) this._entries.Remove(key);
             if (this._entries.Count >= capacity) return null;
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            this._entries.Add(Hash(token), new Session(loginName, password, now.AddHours(8), now.AddHours(1)));
+            this._entries.Add(Hash(token), new Session(loginName, password, now.AddHours(8), now.AddHours(1), authMethod, googleVerifiedAtUtc));
             return token;
         }
     }
@@ -124,11 +139,14 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
     internal async Task InvokeAsync(HttpContext context, Func<Task> next)
     {
+        // Always strip client-supplied auth-method headers so downstream handlers trust only server-stamped values.
+        context.Request.Headers.Remove(AuthMethodHeaderName);
         if (!IsAccountPath(context.Request.Path) || context.Request.Headers["X-HNMO-Session"] != "1") { await next().ConfigureAwait(false); return; }
         context.Response.Headers.CacheControl = "no-store";
         if (!IsSameOrigin(context)) { context.Response.StatusCode = 403; return; }
         var token = context.Request.Cookies[CookieName];
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
+        context.Request.Headers[AuthMethodHeaderName] = session.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password";
         // Parse a bounded body before adding the account-bound identity. Caller fields cannot select another account.
         var maxBodyLength = MaxBodyLengthFor(context.Request.Path);
         var original = context.Request.Body;
@@ -182,11 +200,19 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 
     // Deliberately not a record: diagnostic ToString must never print its credential fields.
-    internal sealed class Session(string loginName, string password, DateTimeOffset until, DateTimeOffset idleUntil)
+    internal sealed class Session(
+        string loginName,
+        string password,
+        DateTimeOffset until,
+        DateTimeOffset idleUntil,
+        WebsiteAuthMethod authMethod = WebsiteAuthMethod.Password,
+        DateTimeOffset? googleVerifiedAtUtc = null)
     {
         internal string LoginName { get; } = loginName;
         internal string Password { get; set; } = password;
         internal DateTimeOffset Until { get; } = until;
         internal DateTimeOffset IdleUntil { get; set; } = idleUntil;
+        internal WebsiteAuthMethod AuthMethod { get; } = authMethod;
+        internal DateTimeOffset? GoogleVerifiedAtUtc { get; } = googleVerifiedAtUtc;
     }
 }

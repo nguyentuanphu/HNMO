@@ -89,6 +89,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     private readonly Lazy<MuHelper.MuHelper> _muHelperLazy;
 
+    private Offline.LiveCharacterSessionTracker? _liveSessionTracker;
+
     private readonly MapPowerUps _mapPowerUps = new();
 
     private readonly AccountAttributeGrantPowerUps _accountAttributeGrantPowerUps = new();
@@ -695,6 +697,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// Gets the mu helper.
     /// </summary>
     public MuHelper.MuHelper MuHelper => this._muHelperLazy.Value;
+
+    /// <summary>
+    /// Gets what the live character view knows about this session of the character.
+    /// </summary>
+    public Offline.LiveCharacterSessionTracker LiveSessionTracker => LazyInitializer.EnsureInitialized(ref this._liveSessionTracker, static () => new Offline.LiveCharacterSessionTracker());
 
     /// <summary>
     /// Gets or sets the cooldown timestamp until no further potion can be consumed.

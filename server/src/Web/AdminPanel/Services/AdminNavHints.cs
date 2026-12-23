@@ -41,6 +41,7 @@ public static class AdminNavHints
         ["market"] = ("F6 market rules, listings", "Luật chợ F6, tin đăng"),
         ["escrow-contracts"] = ("Shift+F6 safe trades", "Giao dịch an toàn Shift+F6"),
         ["jewel-bank"] = ("F7 jewel storage, fees", "Kho ngọc F7, phí"),
+        ["live-view"] = ("Watch a character online", "Xem nhân vật trên website"),
         ["off-trade"] = ("Shops while offline", "Bán hàng khi offline"),
         ["vip"] = ("VIP tiers and boosts", "Gói VIP và ưu đãi"),
         ["castle-siege"] = ("Siege dates and prizes", "Lịch công thành, phần thưởng"),

@@ -1,0 +1,287 @@
+﻿// <copyright file="LiveSpectatorRelayTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.IO;
+using System.Text.Json;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.Views.World;
+using HNMO.GameServer;
+using HNMO.GameServer.RemoteView;
+using HNMO.Interfaces;
+using HNMO.Network.PlugIns;
+using HNMO.Pathfinding;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+/// <summary>
+/// Tests of <see cref="LiveSpectatorRelay"/> with the real packets of the server.
+/// </summary>
+[TestFixture]
+public sealed class LiveSpectatorRelayTests
+{
+    private static readonly PlugInManager Views = CreateViews();
+
+    private GameServerContext _context = null!;
+    private RemotePlayer _player = null!;
+    private MemoryStream _playerOutput = null!;
+    private GameMap _map = null!;
+    private Player? _found;
+    private bool _isAllowed;
+    private SpectatorSessionManager _sessions = null!;
+
+    /// <summary>Puts a player on a map.</summary>
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        this._isAllowed = true;
+        this._sessions = new SpectatorSessionManager();
+        var configuration = PlayerTestHelper.CreateGameConfiguration();
+        configuration.InfoRange = 12;
+        var mapInitializer = new MapInitializer(configuration, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        var context = new GameServerContext(
+            new GameServerDefinition { GameConfiguration = configuration, ServerConfiguration = new GameServerConfiguration { MaximumPlayers = 10 } },
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            Mock.Of<IFriendServer>(),
+            new InMemoryPersistenceContextProvider(),
+            mapInitializer,
+            NullLoggerFactory.Instance,
+            Views,
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = context.PlugInManager;
+        mapInitializer.PathFinderPool = context.PathFinderPool;
+        this._context = context;
+        (this._player, this._playerOutput) = CastleSiegeRemoteViewTestHelper.CreatePlayer(this._context, ClientVersionResolver.Resolve("20404"u8.ToArray()));
+        await PlayerTestHelper.EnterWorldAsync(this._player, PlayerTestHelper.CreateCharacter(this._context)).ConfigureAwait(false);
+        this._player.SelectedCharacter!.Name = "Hero";
+        if (this._player.CurrentMap is { } entered)
+        {
+            await entered.RemoveAsync(this._player).ConfigureAwait(false);
+        }
+
+        this._map = this.CreateMap(0);
+        await this.MoveToMapAsync(this._map, new Point(100, 100)).ConfigureAwait(false);
+        this._found = this._player;
+    }
+
+    /// <summary>Releases the game.</summary>
+    [TearDown]
+    public Task TearDownAsync() => this._context.DisposeAsync().AsTask();
+
+    /// <summary>The viewer first gets the map, then the character itself as another player would see it.</summary>
+    [Test]
+    public async Task ShowsTheMapAndTheCharacterAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        using var hello = JsonDocument.Parse(await reader.NextMessageAsync("hello").ConfigureAwait(false));
+        using var map = JsonDocument.Parse(await reader.NextMessageAsync("map").ConfigureAwait(false));
+        var shown = await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(hello.RootElement.GetProperty("character").GetString(), Is.EqualTo("Hero"));
+            Assert.That(map.RootElement.GetProperty("x").GetInt32(), Is.EqualTo(100));
+            Assert.That(map.RootElement.GetProperty("objectId").GetInt32(), Is.EqualTo(this._player.Id));
+            Assert.That(System.Text.Encoding.UTF8.GetString(shown), Does.Contain("Hero"));
+            Assert.That(shown[0], Is.AnyOf((byte)0xC1, (byte)0xC2));
+        });
+    }
+
+    /// <summary>The viewer sees something which appears next to the character, and follows it to another place.</summary>
+    [Test]
+    public async Task FollowsTheCharacterAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+
+        var npc = this.CreateNpc(new Point(160, 160));
+        await this._map.AddAsync(npc).ConfigureAwait(false);
+        await this._map.MoveAsync(this._player, new Point(158, 158), new Nito.AsyncEx.AsyncLock(), MoveType.Instant).ConfigureAwait(false);
+        var packet = await reader.NextPacketAsync(0x13).ConfigureAwait(false);
+        Assert.That(packet, Is.Not.Empty);
+        Assert.That(relay.Position, Is.EqualTo(new Point(158, 158)));
+    }
+
+    /// <summary>After a change of the map the new one is announced before its first packet.</summary>
+    [Test]
+    public async Task FollowsToAnotherMapAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        await this._map.RemoveAsync(this._player).ConfigureAwait(false);
+        await this.MoveToMapAsync(this.CreateMap(3), new Point(20, 30)).ConfigureAwait(false);
+        using var map = JsonDocument.Parse(await reader.NextMessageAsync("map").ConfigureAwait(false));
+        Assert.That(map.RootElement.GetProperty("mapId").GetInt32(), Is.EqualTo(3));
+        Assert.That(System.Text.Encoding.UTF8.GetString(await reader.NextPacketAsync(0x12).ConfigureAwait(false)), Does.Contain("Hero"));
+    }
+
+    /// <summary>Nobody in the game notices the viewer: no packet for the player when it comes, moves or goes.</summary>
+    [Test]
+    public async Task IsNotNoticedInTheGameAsync()
+    {
+        this._playerOutput.SetLength(0);
+        var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        Assert.That(this._map.GetObject(relay.Id), Is.Not.InstanceOf<IObservable>());
+        await relay.DisposeAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._playerOutput.Length, Is.Zero);
+            Assert.That(relay.CurrentMap, Is.Null);
+            Assert.That(relay.ObservingBuckets, Is.Empty);
+        });
+    }
+
+    /// <summary>Private packets, for example the inventory, never reach the viewer.</summary>
+    [Test]
+    public async Task KeepsPrivatePacketsAwayAsync()
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        await relay.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!.ShowMessageAsync("private text", MessageType.BlueNormal).ConfigureAwait(false);
+        this._isAllowed = false;
+        var all = await reader.ReadToEndAsync().ConfigureAwait(false);
+        Assert.That(all.Where(f => f.Kind == LiveSpectatorFrameKind.Packet).Select(f => System.Text.Encoding.UTF8.GetString(f.Data.Span)), Has.None.Contains("private text"));
+    }
+
+    /// <summary>The view ends with a reason: switched off by the host, or the character is gone for some seconds.</summary>
+    /// <param name="isSwitchedOff">Whether it's switched off.</param>
+    /// <param name="reason">The expected reason.</param>
+    [TestCase(true, "switched_off")]
+    [TestCase(false, "character_left")]
+    public async Task EndsWithAReasonAsync(bool isSwitchedOff, string reason)
+    {
+        await using var relay = this.Open();
+        var reader = new Reader(relay);
+        await reader.NextPacketAsync(0x12).ConfigureAwait(false);
+        if (isSwitchedOff)
+        {
+            this._isAllowed = false;
+        }
+        else
+        {
+            this._found = null;
+        }
+
+        var last = (await reader.ReadToEndAsync().ConfigureAwait(false))[^1];
+        using var end = JsonDocument.Parse(last.Data);
+        Assert.That(end.RootElement.GetProperty("type").GetString(), Is.EqualTo("end"));
+        Assert.That(end.RootElement.GetProperty("reason").GetString(), Is.EqualTo(reason));
+    }
+
+    /// <summary>A closed view gives its place free for the next one.</summary>
+    [Test]
+    public async Task FreesItsPlaceAsync()
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            await using var relay = this.Open();
+        }
+    }
+
+    private static PlugInManager CreateViews()
+    {
+        var manager = new PlugInManager(null, new NullLoggerFactory(), null, null);
+        manager.DiscoverAndRegisterPlugInsOf<HNMO.GameLogic.Views.IViewPlugIn>();
+        return manager;
+    }
+
+    private LiveSpectatorRelay Open()
+    {
+        var joined = this._sessions.TryJoin("s6", "alice", "Hero");
+        Assert.That(joined.Session, Is.Not.Null, joined.ErrorCode);
+        var relay = new LiveSpectatorRelay(this._context, joined.Session!, () => this._found, () => this._isAllowed);
+        relay.Start();
+        return relay;
+    }
+
+    private GameMap CreateMap(short number)
+    {
+        var definition = new Mock<GameMapDefinition>();
+        definition.SetupAllProperties();
+        definition.Object.Number = number;
+        definition.Object.TerrainData = new byte[ushort.MaxValue + 3];
+        return new GameMap(definition.Object, TimeSpan.FromMinutes(1), 8);
+    }
+
+    private async ValueTask MoveToMapAsync(GameMap map, Point position)
+    {
+        typeof(Player).GetProperty(nameof(Player.CurrentMap))!.GetSetMethod(true)!.Invoke(this._player, [map]);
+        this._player.Position = position;
+        await map.AddAsync(this._player).ConfigureAwait(false);
+    }
+
+    private NonPlayerCharacter CreateNpc(Point position)
+    {
+        var definition = new HNMO.DataModel.Configuration.MonsterDefinition { Number = 240, ObjectKind = NpcObjectKind.PassiveNpc, Designation = "Keeper" };
+        var area = new MonsterSpawnArea { MonsterDefinition = definition, X1 = position.X, X2 = position.X, Y1 = position.Y, Y2 = position.Y, Quantity = 1 };
+        var npc = new NonPlayerCharacter(area, definition, this._map);
+        npc.Initialize();
+        return npc;
+    }
+
+    /// <summary>Reads the frames and waits for the wanted one.</summary>
+    private sealed class Reader(ILiveSpectatorStream stream)
+    {
+        private readonly CancellationTokenSource _timeout = new(TimeSpan.FromSeconds(30));
+        private IAsyncEnumerator<LiveSpectatorFrame>? _frames;
+
+        public async Task<byte[]> NextPacketAsync(byte code)
+        {
+            while (true)
+            {
+                var frame = await this.NextAsync().ConfigureAwait(false);
+                if (frame.Kind == LiveSpectatorFrameKind.Packet && frame.Data.Span is var data && data[data[0] == 0xC2 ? 3 : 2] == code)
+                {
+                    return frame.Data.ToArray();
+                }
+            }
+        }
+
+        public async Task<string> NextMessageAsync(string type)
+        {
+            while (true)
+            {
+                var frame = await this.NextAsync().ConfigureAwait(false);
+                if (frame.Kind == LiveSpectatorFrameKind.Message && System.Text.Encoding.UTF8.GetString(frame.Data.Span) is var text && text.Contains($"\"type\":\"{type}\""))
+                {
+                    return text;
+                }
+            }
+        }
+
+        public async Task<List<LiveSpectatorFrame>> ReadToEndAsync()
+        {
+            var result = new List<LiveSpectatorFrame>();
+            while (await this.Frames().MoveNextAsync().ConfigureAwait(false))
+            {
+                result.Add(this.Frames().Current);
+            }
+
+            return result;
+        }
+
+        private IAsyncEnumerator<LiveSpectatorFrame> Frames() => this._frames ??= stream.ReadAllAsync(this._timeout.Token).GetAsyncEnumerator();
+
+        private async Task<LiveSpectatorFrame> NextAsync()
+        {
+            Assert.That(await this.Frames().MoveNextAsync().ConfigureAwait(false), Is.True, "The view ended too early.");
+            return this.Frames().Current;
+        }
+    }
+}
