@@ -2,13 +2,13 @@
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
-  <data name="StaffRiseEven" xml:space="preserve"><value>Nhân viên tăng (thậm chí)</value></data>
+  <data name="StaffRiseEven" xml:space="preserve"><value>Sức mạnh trượng (chẵn)</value></data>
   <data name="DamageIncreaseWeapons" xml:space="preserve"><value>Tăng sát thương (Vũ khí)</value></data>
   <data name="DefenseRateIncreaseShields" xml:space="preserve"><value>Tăng tỷ lệ phòng thủ (Khiên)</value></data>
   <data name="DefenseIncreaseShields" xml:space="preserve"><value>Tăng phòng thủ (Khiên)</value></data>
   <data name="RunningMovementSpeed" xml:space="preserve"><value>Tốc độ di chuyển khi chạy</value></data>
   <data name="DefenseIncreaseArmors" xml:space="preserve"><value>Tăng phòng thủ (Giáp)</value></data>
-  <data name="StaffRiseOdd" xml:space="preserve"><value>Nhân viên tăng (lẻ)</value></data>
+  <data name="StaffRiseOdd" xml:space="preserve"><value>Sức mạnh trượng (lẻ)</value></data>
   <data name="TransformationRingSkinsTransformationRing" xml:space="preserve"><value>Skins Nhẫn Biến Hình (Vòng Biến Hình)</value></data>
   <data name="ElementalResistancesJewelery" xml:space="preserve"><value>Kháng nguyên tố (Trang sức)</value></data>
   <data name="DamageIncrease1stAnd3rdWings" xml:space="preserve"><value>Tăng sát thương (Cánh thứ 1 và thứ 3)</value></data>
