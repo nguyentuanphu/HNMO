@@ -419,7 +419,8 @@ public partial class OnboardingStarterKit : ComponentBase
             Group = (short)definition.Group,
             Number = (short)definition.Number,
             Count = 1,
-            Durability = definition.Durability,
+            // 0: the count means single pieces, and equipment gets its full durability when it is given.
+            Durability = 0,
             ClassNumber = this._pickerClassNumber,
         });
 
