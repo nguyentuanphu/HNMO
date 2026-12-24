@@ -28,6 +28,9 @@ public interface IGameServerContext : IGameContext
     /// <summary>Gets the settings of the server.</summary>
     GameServerConfiguration ServerConfiguration { get; }
 
+    /// <summary>Gets what finds maps on other servers; <c>null</c> if the players only go to maps of this one.</summary>
+    IMapHostLocator? MapHostLocator => null;
+
     /// <summary>Determines whether two guilds are hostile, themselves or through their alliances.</summary>
     /// <param name="guildId">The number of a guild.</param>
     /// <param name="otherGuildId">The number of the other guild.</param>

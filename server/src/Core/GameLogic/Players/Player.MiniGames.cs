@@ -76,5 +76,5 @@ public partial class Player
 
     /// <summary>Gets a map. The one of the own mini game comes before the common one with the same definition.</summary>
     private ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition)
-        => this._miniGame?.Map is { } map && map.Definition == definition ? new(map) : this.GameContext.GetMapAsync(definition);
+        => this._miniGame?.Map is { } map && map.Definition == definition ? new(map) : this.GameContext.GetMapForPlayerAsync(definition);
 }

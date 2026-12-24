@@ -334,7 +334,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns><c>false</c> if that's not possible now, or if the map isn't available.</returns>
     public async ValueTask<bool> EnterWorldAsync(Character character)
     {
-        if (character.CurrentMap is not { } definition || await this.GameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } map)
+        if (character.CurrentMap is not { } definition || await this.GameContext.GetMapForPlayerAsync(definition).ConfigureAwait(false) is not { } map)
         {
             this.Logger.LogError("The map of the character {Character} isn't available.", character.Id);
             return false;
@@ -389,6 +389,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
 
         await this.RunLoggedAsync(() => this.GameContext.PartyManager.OnMemberReconnectedAsync(this)).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => this.TellServerAboutEntryAsync(loaded)).ConfigureAwait(false);
         return true;
     }
 
@@ -510,7 +511,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this._duelRoom?.Leave(this);
             this._guildWarContext?.Match.Leave(this);
             this.GameContext.PartyManager.OnMemberLeft(this, loaded.Character.Id, Volatile.Read(ref this._isDisconnected) != 0);
+            var guildId = this._guildStatus?.GuildId ?? 0;
             await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this.CloseCharacterAsync(loaded))).ConfigureAwait(false);
+            await this.RunLoggedAsync(() => this.TellServerAboutLeavingAsync(loaded, guildId)).ConfigureAwait(false);
         }
         finally
         {
@@ -1018,7 +1021,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         GameMap? map = null;
         if (gate.Map is { } definition)
         {
-            await this.RunLoggedAsync(async () => map = this._miniGame?.Map is { } own && own.Definition == definition ? own : await this.GameContext.GetMapForPlaceAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
+            await this.RunLoggedAsync(async () => map = this._miniGame?.Map is { } own && own.Definition == definition ? own : await this.GameContext.GetMapForPlayerPlaceAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         return map?.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position ? (map, position) : null;
@@ -1332,7 +1335,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         var map = current;
         if (current.Definition.SafezoneMap is { } safe)
         {
-            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapForPlaceAsync(safe).ConfigureAwait(false) ?? current).ConfigureAwait(false);
+            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapForPlayerPlaceAsync(safe).ConfigureAwait(false) ?? current).ConfigureAwait(false);
         }
 
         var gate = map.Definition.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random);
@@ -1547,6 +1550,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight, PlayerAttack Attack, PlayerProgress Progress, SkillList Skills)
     {
+        /// <summary>Gets or sets how much the server knows about the character.</summary>
+        public ServerKnowledge Server { get; set; }
+
+        /// <summary>Gets or sets the guild, if the character left before the server knew that it came.</summary>
+        public uint? GuildOfLeaving { get; set; }
+
         /// <summary>Gets or sets a value indicating whether the character is just being taken out of the world.</summary>
         public bool IsLeaving { get; set; }
     }

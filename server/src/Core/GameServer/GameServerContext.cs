@@ -1,0 +1,162 @@
+// <copyright file="GameServerContext.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameServer;
+
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
+
+/// <summary>The running game of one server.</summary>
+/// <remarks>
+/// Unconfirmed: the parameters of the constructor. Missing: nobody looks at <see cref="PvpEnabled"/> and <see cref="JoinRequirements"/> yet.
+/// </remarks>
+public class GameServerContext : GameContext, IGameServerContext
+{
+    private readonly GameServerDefinition _definition;
+    private readonly GuildHostilities _hostilities = new();
+
+    /// <summary>Initializes a new instance of the <see cref="GameServerContext"/> class.</summary>
+    /// <param name="definition">The settings of the server.</param>
+    /// <param name="guildServer">What knows the guilds.</param>
+    /// <param name="eventPublisher">What tells the other servers about events.</param>
+    /// <param name="loginServer">What knows who is connected.</param>
+    /// <param name="friendServer">What knows the friends.</param>
+    /// <param name="persistenceContextProvider">The access to the stored data.</param>
+    /// <param name="loggerFactory">The factory of the loggers.</param>
+    /// <param name="plugInManager">The plug-ins.</param>
+    /// <param name="mapHostLocator">What finds maps on other servers.</param>
+    /// <param name="realm">The realm, whose rules can differ.</param>
+    /// <param name="clock">The clock; by default the one of the system.</param>
+    public GameServerContext(
+        GameServerDefinition definition,
+        IGuildServer guildServer,
+        IEventPublisher eventPublisher,
+        ILoginServer loginServer,
+        IFriendServer friendServer,
+        IPersistenceContextProvider persistenceContextProvider,
+        ILoggerFactory loggerFactory,
+        PlugInManager plugInManager,
+        IMapHostLocator? mapHostLocator = null,
+        RealmKind realm = RealmKind.SeasonSix,
+        IClock? clock = null)
+        : base(
+            definition.GameConfiguration ?? throw new InvalidOperationException("The server has no game configuration."),
+            persistenceContextProvider,
+            plugInManager,
+            loggerFactory,
+            realm,
+            clock)
+    {
+        this._definition = definition;
+        this.ServerConfiguration = definition.ServerConfiguration ?? throw new InvalidOperationException("The server has no server configuration.");
+        this.GuildServer = guildServer;
+        this.EventPublisher = eventPublisher;
+        this.LoginServer = loginServer;
+        this.FriendServer = friendServer;
+        this.MapHostLocator = mapHostLocator;
+    }
+
+    /// <summary>Is called after a guild has ended.</summary>
+    public event EventHandler<GuildEventArgs>? GuildDeleted;
+
+    /// <summary>Is called after a guild has changed, for example its alliance.</summary>
+    public event EventHandler<GuildEventArgs>? GuildChanged;
+
+    /// <inheritdoc />
+    public byte Id => this._definition.ServerID;
+
+    /// <inheritdoc />
+    public IGuildServer GuildServer { get; }
+
+    /// <inheritdoc />
+    public IEventPublisher EventPublisher { get; }
+
+    /// <inheritdoc />
+    public ILoginServer LoginServer { get; }
+
+    /// <inheritdoc />
+    public IFriendServer FriendServer { get; }
+
+    /// <inheritdoc />
+    public GameServerConfiguration ServerConfiguration { get; }
+
+    /// <inheritdoc />
+    public IMapHostLocator? MapHostLocator { get; }
+
+    /// <summary>Gets what a character needs to play on this server.</summary>
+    public IEnumerable<AttributeRequirement> JoinRequirements => this._definition.JoinRequirements;
+
+    /// <summary>Gets a value indicating whether players can fight against each other on this server.</summary>
+    public bool PvpEnabled => this._definition.PvpEnabled;
+
+    /// <inheritdoc />
+    public override float ExperienceRate => base.ExperienceRate * this._definition.ExperienceRate;
+
+    /// <inheritdoc />
+    public override float MasterExperienceRate => base.MasterExperienceRate * this._definition.ExperienceRate;
+
+    /// <inheritdoc />
+    public bool AreGuildsRival(uint guildId, uint otherGuildId) => this._hostilities.AreRivals(guildId, otherGuildId);
+
+    /// <summary>Notes that the guilds of two alliances are hostile, or that they aren't any more.</summary>
+    /// <param name="guildIds">The guilds of the first alliance.</param>
+    /// <param name="otherGuildIds">The guilds of the second alliance.</param>
+    /// <param name="areRivals">Whether they are hostile from now on.</param>
+    public void UpdateGuildHostility(IReadOnlyCollection<uint> guildIds, IReadOnlyCollection<uint> otherGuildIds, bool areRivals)
+        => this._hostilities.Update(guildIds, otherGuildIds, areRivals);
+
+    /// <summary>Gets the members of a guild who play on this server.</summary>
+    /// <param name="guildId">The number of the guild.</param>
+    /// <returns>The players.</returns>
+    public async ValueTask<IReadOnlyList<Player>> GetGuildPlayersAsync(uint guildId)
+        => [.. (await this.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.GuildStatus?.GuildId == guildId)];
+
+    /// <summary>Gets the members of all guilds of an alliance who play on this server.</summary>
+    /// <param name="guildId">The number of one of the guilds. It doesn't need to have an alliance.</param>
+    /// <returns>The players.</returns>
+    public async ValueTask<IReadOnlyList<Player>> GetAlliancePlayersAsync(uint guildId)
+    {
+        var guilds = (await this.GuildServer.GetAllianceGuildsAsync(guildId).ConfigureAwait(false)).Select(x => x.Id).Append(guildId).ToHashSet();
+        return [.. (await this.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.GuildStatus is { } status && guilds.Contains(status.GuildId))];
+    }
+
+    /// <summary>Gets a map of this server by its number.</summary>
+    /// <param name="number">The number.</param>
+    /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>
+    public async ValueTask<GameMap?> GetOwnMapAsync(ushort number)
+        => this.Configuration.Maps.FirstOrDefault(x => x.Number == number && this.HasMap(x)) is { } definition
+            ? await this.GetMapAsync(definition).ConfigureAwait(false)
+            : null;
+
+    /// <summary>Tells everybody that a guild has ended, and forgets who was hostile to it.</summary>
+    /// <param name="guildId">The number of the guild.</param>
+    public void NotifyGuildDeleted(uint guildId)
+    {
+        this._hostilities.Remove(guildId);
+        this.GuildDeleted?.Invoke(this, new(guildId));
+    }
+
+    /// <summary>Tells everybody that a guild has changed.</summary>
+    /// <param name="guildId">The number of the guild.</param>
+    public void NotifyGuildChanged(uint guildId) => this.GuildChanged?.Invoke(this, new(guildId));
+
+    /// <inheritdoc />
+    protected override ValueTask OnPlayerEnteredGameAsync(Player player, Character character)
+        => this.EventPublisher.PlayerEnteredGameAsync(this.Id, character.Id, character.Name);
+
+    /// <inheritdoc />
+    protected override ValueTask OnPlayerLeftGameAsync(Player player, Character character, uint guildId)
+        => this.EventPublisher.PlayerLeftGameAsync(this.Id, character.Id, character.Name, guildId);
+
+    /// <inheritdoc />
+    /// <remarks>Only the maps which the settings of the server name.</remarks>
+    protected override bool HasMap(GameMapDefinition definition)
+        => base.HasMap(definition) && this.ServerConfiguration.Maps.Any(x => x.Number == definition.Number && x.Discriminator == definition.Discriminator);
+}

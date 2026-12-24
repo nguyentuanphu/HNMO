@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
@@ -463,6 +464,19 @@ public class GameContext : IGameContext, IAsyncDisposable
 
         GC.SuppressFinalize(this);
     }
+
+    /// <summary>Is called after a player came into the world with a character.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="character">The character.</param>
+    /// <returns>The task.</returns>
+    protected internal virtual ValueTask OnPlayerEnteredGameAsync(Player player, Character character) => default;
+
+    /// <summary>Is called after a player left the world with a character, and after the save.</summary>
+    /// <param name="player">The player. It doesn't know the character any more.</param>
+    /// <param name="character">The character.</param>
+    /// <param name="guildId">The number of its guild, or 0 without one.</param>
+    /// <returns>The task.</returns>
+    protected internal virtual ValueTask OnPlayerLeftGameAsync(Player player, Character character, uint guildId) => default;
 
     /// <summary>Determines whether this game has a map.</summary>
     /// <param name="definition">The stored map.</param>
