@@ -128,6 +128,24 @@ internal sealed class BotManagerTests
         Assert.That(this._accounts, Is.Empty);
     }
 
+    /// <summary>The end waits until the account is free.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StopWaitsForAccountAsync()
+    {
+        await this.StoreAsync("alice", isBot: false, slots: [0]).ConfigureAwait(false);
+        Assert.That(await this._manager.SpawnBotAsync(this._world, "alice", 0, true).ConfigureAwait(false), Is.True);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        this._world.Servers.Answers[nameof(ILoginServer.LogOffAsync)] = _ => answer.Task;
+        var stop = this._manager.StopAllAsync().AsTask();
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That((stop.IsCompleted, this._manager.BotCount), Is.EqualTo((false, 1)));
+        answer.SetResult();
+        await stop.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(this._manager.BotCount, Is.Zero);
+        this._accounts.Clear();
+    }
+
     /// <summary>Who is ended doesn't come again by itself, but it's saved.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -202,7 +220,11 @@ internal sealed class BotManagerTests
         this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, BotFeaturePlugIn>();
         this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, MuHelperFeaturePlugIn>();
         this._manager.EnsurePolicyWatcher(this._world.PlugInManager);
-        this._manager.EnsurePolicyWatcher(this._world.PlugInManager);
+        if (!isPlugIn)
+        {
+            this._manager.EnsurePolicyWatcher(this._world.PlugInManager);
+        }
+
         await this.StoreAsync(Login, 0, 1, 2).ConfigureAwait(false);
         for (byte i = 0; i < 3; i++)
         {

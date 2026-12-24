@@ -125,6 +125,28 @@ internal sealed class ShopPaymentTests : ActionTestBase
         Assert.That(this.Player.Inventory!.Items, Is.Empty);
     }
 
+    /// <summary>If the money of one of them changes in the middle of the sale, both have what they had.</summary>
+    /// <param name="isBuyer">Whether the buyer has too little. Otherwise the seller has too much.</param>
+    [Test]
+    public async Task MoneyChangesAsync([Values] bool isBuyer)
+    {
+        Assert.That(await this.Player.ShopStorage!.RemoveItemAsync(this._item).ConfigureAwait(false), Is.True);
+        var item = new ChangingItem { Id = Guid.NewGuid(), Definition = this._item.Definition, Durability = 1 };
+        Assert.That(await this.Player.ShopStorage.AddItemAsync(Slot, item).ConfigureAwait(false), Is.True);
+        ShopPrice.Set(item, new(100));
+        Assert.That(this._buyer.TryAddMoney(150 - this._buyer.Money), Is.True);
+        Assert.That(this.Player.TryAddMoney(7 - this.Player.Money), Is.True);
+        var highest = this.World.Configuration.MaximumInventoryMoney;
+        item.Changing = () =>
+        {
+            item.Changing = null;
+            Assert.That(isBuyer ? this._buyer.TryRemoveMoney(100) : this.Player.TryAddMoney(highest - 57), Is.True);
+        };
+        Assert.That(await this.BuyAsync().ConfigureAwait(false), Is.EqualTo("MoneyOverflowOrNotEnoughSpace"));
+        Assert.That((this._buyer.Money, this.Player.Money), Is.EqualTo(isBuyer ? (50, 7) : (150, highest - 50)));
+        Assert.That((this.Player.ShopStorage.GetItem(Slot), ShopPrice.Of(item)?.Amount), Is.EqualTo(((Item)item, (int?)100)));
+    }
+
     /// <summary>The seller gets whole items and a part of a stack. What is worn, bound or something else stays.</summary>
     [Test]
     public async Task ItemsAsync()
@@ -252,5 +274,21 @@ internal sealed class ShopPaymentTests : ActionTestBase
         await Task.Delay(20).ConfigureAwait(false);
         this._buyerLog = this._buyerViews.TakeLog();
         return this._buyerLog.Single(x => x.StartsWith("bought from A ", StringComparison.Ordinal)).Split(' ')[3];
+    }
+
+    /// <summary>Does something as soon as its price is taken away.</summary>
+    private sealed class ChangingItem : Model.Item
+    {
+        public Action? Changing { get; set; }
+
+        public override DataModel.Configuration.Items.ItemDefinition? StorePriceItemDefinition
+        {
+            get => base.StorePriceItemDefinition;
+            set
+            {
+                base.StorePriceItemDefinition = value;
+                this.Changing?.Invoke();
+            }
+        }
     }
 }

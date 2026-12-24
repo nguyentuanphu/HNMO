@@ -5,12 +5,14 @@
 namespace HNMO.GameLogic.Tests.Offline;
 
 using System.Reflection;
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
@@ -381,6 +383,79 @@ internal sealed class OfflineSessionTests
         Assert.That(this.Manager.IsActive(Name), Is.False);
     }
 
+    /// <summary>If the client goes at the same moment, the offline player waits until everything is saved.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClientLeavesAtStartAsync()
+    {
+        var (player, _) = await this.EnterAsync().ConfigureAwait(false);
+        using var leaving = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+        player.PlayerState.StateChanging += (_, args) =>
+        {
+            if (args.Next == PlayerState.Disconnected)
+            {
+                leaving.Set();
+                goOn.Wait(TimeSpan.FromSeconds(10));
+            }
+        };
+        var disconnect = Task.CompletedTask;
+        this._world.Servers.TakeLog();
+        this._world.HubFeatureGate = new CallGate(() =>
+        {
+            this._world.HubFeatureGate = null;
+            disconnect = Task.Run(() => player.DisconnectAsync().AsTask());
+            leaving.Wait(TimeSpan.FromSeconds(10));
+        });
+        var start = Task.Run(() => this.Manager.StartAsync(player, Name).AsTask());
+        Assert.That(() => leaving.IsSet && this.Manager.IsActive(Name), Is.True.After(5000, 1));
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That((start.IsCompleted, this._world.Servers.TakeLog().Any(x => x.StartsWith("TryLogin", StringComparison.Ordinal))), Is.EqualTo((false, false)));
+        goOn.Set();
+        await disconnect.ConfigureAwait(false);
+        Assert.That(await start.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.True);
+        Assert.That(this.Manager.IsActive(Name), Is.True);
+    }
+
+    /// <summary>Whom something sends to another map at the entry gets there without a client.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SentAwayAtEntryAsync()
+    {
+        var (player, _) = await this.EnterAsync().ConfigureAwait(false);
+var games = DispatchProxy.Create<IMiniGameManager, SendAway>();
+        ((SendAway)games).Target = this._world.SecondMap;
+        this._world.MiniGames = games;
+        Assert.That(await this.Manager.StartAsync(player, Name).ConfigureAwait(false), Is.True);
+        var offline = this.Manager.OfflinePlayers.Single();
+        Assert.That((offline.CurrentMap, offline.Position, offline.HuntingOrigin), Is.EqualTo((this._world.SecondMap, new Point(100, 100), new Point(100, 100))));
+    }
+
+    /// <summary>The end waits for the current step, so that nothing changes after the save.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StopWithinStepAsync()
+    {
+        await this.StartAsync().ConfigureAwait(false);
+        using var inStep = new ManualResetEventSlim();
+        using var goOn = new ManualResetEventSlim();
+        this._world.HubFeatureGate = new CallGate(() =>
+        {
+            inStep.Set();
+            goOn.Wait(TimeSpan.FromSeconds(10));
+        });
+        Assert.That(() => this._world.Clock.IsWaiting(500), Is.True.After(5000, 1));
+        var step = Task.Run(() => this._world.Clock.Advance(500));
+        Assert.That(() => inStep.IsSet, Is.True.After(5000, 1));
+        var stop = Task.Run(() => this.Manager.StopAsync(Name).AsTask());
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That((stop.IsCompleted, this._accounts.Count), Is.EqualTo((false, 1)));
+        goOn.Set();
+        await step.ConfigureAwait(false);
+        await stop.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(this._accounts, Is.Empty);
+    }
+
     /// <summary>The side of the other server.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -455,6 +530,22 @@ internal sealed class OfflineSessionTests
         Assert.That(() => this.Manager.IsActive(Name), Is.False.After(5000, 5));
         using var context = this._world.PersistenceContextProvider.CreateNewPlayerContext(this._world.Configuration);
         Assert.That((await context.GetAccountByLoginNameAsync(Name).ConfigureAwait(false))!.Characters.Single().Inventory!.Money, Is.EqualTo(100));
+    }
+
+    /// <summary>Also the smallest price is paid.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SmallestPaymentAsync()
+    {
+        (this._settings.CostPerStage, this._settings.PayInterval) = ([1], TimeSpan.FromSeconds(1));
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        offline.Attributes![Stats.Level] = 1;
+        for (var i = 0; i < 2; i++)
+        {
+            await this.TickAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(offline.Money, Is.EqualTo(499));
     }
 
     /// <summary>What costs nothing goes on (unlike the helper of the client), and bots never pay.</summary>
@@ -760,6 +851,19 @@ internal sealed class OfflineSessionTests
             => targetMethod!.ReturnType.IsValueType ? Activator.CreateInstance(targetMethod.ReturnType) : null;
     }
 
+    /// <summary>No mini games, but whoever is asked for a running one goes to another map.</summary>
+    internal class SendAway : DispatchProxy
+    {
+        /// <summary>Gets or sets where they go.</summary>
+        public GameMap? Target { get; set; }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => targetMethod!.Name == nameof(IMiniGameManager.TryRejoinAsync)
+                ? ((Player)args![0]!).WarpToAsync(PlayerWorld.Gate(this.Target!, 100, 100, 100, 100))
+                : targetMethod.Invoke(NoMiniGames.Instance, args);
+    }
+
     private sealed class Gate : IHubFeatureGate
     {
         public string? Allowed { get; init; }
@@ -767,6 +871,16 @@ internal sealed class OfflineSessionTests
         public bool IsFailing { get; set; }
 
         public bool IsAllowed(string feature) => this.IsFailing ? throw new InvalidOperationException("The hub is away.") : feature == this.Allowed;
+    }
+
+    /// <summary>Allows everything, but does something before.</summary>
+    private sealed class CallGate(Action before) : IHubFeatureGate
+    {
+        public bool IsAllowed(string feature)
+        {
+            before();
+            return true;
+        }
     }
 
     /// <summary>Writes into the same log as the login server.</summary>
