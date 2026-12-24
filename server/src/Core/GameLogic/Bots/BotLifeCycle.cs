@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Bots;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Resets;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Lets the bots of a running game come and go.</summary>
@@ -161,8 +162,9 @@ internal sealed class BotLifeCycle
 
         if (partition.IsGenerator)
         {
-            // Missing: how many resets new bots can have.
-            var profile = BotStartupProfile.For(settings, this._game.Configuration.MaximumLevel, 0);
+            // Without a limit, new bots have no resets.
+            var resets = new FeaturePlugInContainer(this._game.PlugInManager).GetPlugIn<ResetFeaturePlugIn>()?.Configuration?.ResetLimit ?? 0;
+            var profile = BotStartupProfile.For(settings, this._game.Configuration.MaximumLevel, resets);
             await generator.EnsureBotsAsync(settings.NumberOfAccounts, this.GetCharactersPerAccount(settings), profile).ConfigureAwait(false);
         }
 

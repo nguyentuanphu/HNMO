@@ -16,8 +16,8 @@ using HNMO.GameLogic.PlayerActions.Items;
 /// </remarks>
 public static class BotEquipmentHandler
 {
-    private const int ExcellentValue = 25;
-    private const int AncientValue = 30;
+    private const int ValuePerExcellentOption = 12;
+    private const int AncientValue = 15;
     private const int ValuePerLevel = 3;
 
     private static readonly MoveItemAction Move = new();
@@ -139,9 +139,8 @@ public static class BotEquipmentHandler
         }
 
         var facts = new ItemFacts(item, bot.GameContext.ItemStatSettings);
-        return facts.DropLevel + (ValuePerLevel * facts.Level) + facts.OptionLevel
-            + (facts.HasLuck ? 1 : 0)
-            + (facts.IsExcellent ? ExcellentValue : 0)
+        return facts.DropLevel + (ValuePerLevel * facts.Level)
+            + (ValuePerExcellentOption * facts.ExcellentOptionCount)
             + (facts.IsAncient ? AncientValue : 0);
     }
 }

@@ -85,6 +85,18 @@ internal sealed class BotFairnessRulesTests : SkillUseTestBase
     [TestCase(82, "x", false)]
     [TestCase(83, "x", false)]
     [TestCase(275, "Kundun", false)]
+    [TestCase(492, "x", true)]
+    [TestCase(493, "x", false)]
+    [TestCase(494, "x", false)]
+    [TestCase(495, "x", false)]
+    [TestCase(496, "x", false)]
+    [TestCase(497, "x", false)]
+    [TestCase(498, "x", false)]
+    [TestCase(499, "x", false)]
+    [TestCase(500, "x", false)]
+    [TestCase(501, "x", false)]
+    [TestCase(502, "x", false)]
+    [TestCase(503, "x", true)]
     [TestCase(502, "Golden Napin", false)]
     public void Monsters(int number, string name, bool expected)
     {

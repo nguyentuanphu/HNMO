@@ -70,6 +70,21 @@ internal class PlayerContextTests
         Assert.That(await this._context.GetAccountIdByLoginNameAsync("nobody").ConfigureAwait(false), Is.Null);
     }
 
+    /// <summary>All accounts can be looked through in parts.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AccountsInPartsAsync()
+    {
+        foreach (var name in new[] { "c", "a", "B", "d" })
+        {
+            this.CreateAccount(name);
+        }
+
+        Assert.That(string.Join(' ', (await this._context.GetAccountsOrderedByLoginNameAsync(0, 3).ConfigureAwait(false)).Select(x => x.LoginName)), Is.EqualTo("B a c"));
+        Assert.That(string.Join(' ', (await this._context.GetAccountsOrderedByLoginNameAsync(3, 3).ConfigureAwait(false)).Select(x => x.LoginName)), Is.EqualTo("d"));
+        Assert.That(await this._context.GetAccountsOrderedByLoginNameAsync(4, 3).ConfigureAwait(false), Is.Empty);
+    }
+
     /// <summary>The account of a character is found by its name; the exact name comes first.</summary>
     /// <returns>The task.</returns>
     [Test]

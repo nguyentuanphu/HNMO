@@ -347,18 +347,24 @@ internal sealed class BotLifeCycleTests
         Assert.That(this.Names(), Has.One.EqualTo("alice"));
     }
 
-    /// <summary>Also on a server with resets, new bots begin without any.</summary>
+    /// <summary>New bots can have as many resets as the server allows; without a limit, they have none.</summary>
+    /// <param name="limit">The limit.</param>
+    /// <param name="hasResets">Whether some have resets.</param>
     /// <returns>The task.</returns>
-    [Test]
-    public async Task NoResetsAsync()
+    [TestCase(null, false)]
+    [TestCase(0, false)]
+    [TestCase(-1, false)]
+    [TestCase(3, true)]
+    public async Task ResetsAsync(int? limit, bool hasResets)
     {
         this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, ResetFeaturePlugIn>();
-        new FeaturePlugInContainer(this._world.PlugInManager).GetPlugIn<ResetFeaturePlugIn>()!.Configuration = new() { PointsPerReset = 1000 };
+        new FeaturePlugInContainer(this._world.PlugInManager).GetPlugIn<ResetFeaturePlugIn>()!.Configuration = new() { PointsPerReset = 1000, ResetLimit = limit };
         this._settings.NumberOfAccounts = 10;
         await this.BeginAsync().ConfigureAwait(false);
         var bots = this._plugIn.GetManager(this._game).Bots.ToList();
         Assert.That(bots, Has.Count.EqualTo(20));
-        Assert.That(bots.SelectMany(x => x.SelectedCharacter!.Attributes).Where(x => x.Definition == Stats.Resets).Sum(x => x.Value), Is.Zero);
+        var resets = bots.SelectMany(x => x.SelectedCharacter!.Attributes).Where(x => x.Definition == Stats.Resets).Select(x => x.Value).ToList();
+        Assert.That((resets.Sum() > 0, resets.All(x => x <= 3)), Is.EqualTo((hasResets, true)));
     }
 
     /// <summary>After a failure, the next minute is a new chance.</summary>

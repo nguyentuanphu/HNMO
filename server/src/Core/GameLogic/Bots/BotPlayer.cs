@@ -12,14 +12,13 @@ using HNMO.Pathfinding;
 /// <summary>A character which the server plays.</summary>
 public sealed class BotPlayer : OfflinePlayer
 {
-    private const int LongestPursuit = 16;
-
-    private static readonly TimeSpan OpponentTime = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan OpponentTime = TimeSpan.FromMinutes(5);
 
     private readonly ConcurrentQueue<Func<ValueTask>> _pendingActions = new();
     private Aggression? _aggression;
     private volatile IAttackable? _objective;
     private int _isProgressPending;
+    private int _isPartyAnswerPending;
 
     /// <summary>Initializes a new instance of the <see cref="BotPlayer"/> class.</summary>
     /// <param name="gameContext">The running game.</param>
@@ -43,13 +42,13 @@ public sealed class BotPlayer : OfflinePlayer
     public bool AwaitsFaultRestart { get; private set; }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: a bot remembers whoever has attacked it for three minutes, and pursues over at most 16 tiles.</remarks>
+    /// <remarks>A bot remembers whoever has attacked it for five minutes, and pursues over twice the distance in which it hunts.</remarks>
     internal override Player? Opponent
         => this._aggression is { } last
             && this.GameContext.Clock.UtcNow < last.End
             && last.Player is { IsAlive: true, CurrentMap: { } map } player
             && map == this.CurrentMap
-            && MovementHandler.GetDistance(this.Position, player.Position) <= LongestPursuit
+            && MovementHandler.GetDistance(this.Position, player.Position) <= 2 * BotMuHelperSettings.Instance.HuntingRange
             && BotPvpRules.IsLegalPvpTarget(this, player) ? player : null;
 
     /// <inheritdoc />
@@ -72,6 +71,13 @@ public sealed class BotPlayer : OfflinePlayer
 
     /// <summary>What comes from now on needs another turn.</summary>
     internal void EndProgress() => Interlocked.Exchange(ref this._isProgressPending, 0);
+
+    /// <summary>Notes that the bot is going to join somebody.</summary>
+    /// <returns><c>false</c>, if it has been asked already.</returns>
+    internal bool TryReservePartyAnswer() => Interlocked.Exchange(ref this._isPartyAnswerPending, 1) == 0;
+
+    /// <summary>From now on it can be asked again.</summary>
+    internal void EndPartyAnswer() => Interlocked.Exchange(ref this._isPartyAnswerPending, 0);
 
     /// <summary>Remembers who has attacked it. It only strikes back while that has no penalty.</summary>
     /// <param name="player">The player.</param>

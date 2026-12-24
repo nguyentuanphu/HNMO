@@ -14,7 +14,7 @@ public static class PartyRequestHandler
     /// <summary>Accepts at once if the settings allow it.</summary>
     /// <param name="receiver">The one who is asked.</param>
     /// <param name="requester">The one who asks.</param>
-    /// <returns><c>true</c> if they are in a party now.</returns>
+    /// <returns><c>true</c> if they are in a party now, or will be soon because a bot takes its time.</returns>
     public static async ValueTask<bool> TryAutoAcceptPartyRequestAsync(Player receiver, Player requester)
     {
         if (receiver is not OfflinePlayer || receiver.MuHelperSettings is not { } settings)
@@ -25,6 +25,8 @@ public static class PartyRequestHandler
         var isAccepted = settings.AutoAcceptAnyone
             || (settings.AutoAcceptGuild && receiver.GuildStatus is { } guild && guild.GuildId == requester.GuildStatus?.GuildId)
             || (settings.AutoAcceptFriend && receiver.GameContext is IGameServerContext server && await server.FriendServer.IsFriendAsync(receiver.Name, requester.Name).ConfigureAwait(false));
-        return isAccepted && (receiver is BotPlayer bot ? BotPartyHandler.TryGetFree(bot, requester) : receiver.Party is null) && PartyResponseAction.Join(requester, receiver) && receiver.Party is not null;
+        return isAccepted && (receiver is BotPlayer bot
+            ? BotPartyHandler.TryScheduleAccept(bot, requester)
+            : receiver.Party is null && PartyResponseAction.Join(requester, receiver) && receiver.Party is not null);
     }
 }

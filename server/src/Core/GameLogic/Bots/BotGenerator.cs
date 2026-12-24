@@ -28,7 +28,7 @@ public sealed class BotGenerator(IGameContext gameContext, IRandomizer? random =
 {
     private const int PasswordWorkFactor = 4;
     private const int NameTries = 200;
-    private const int LongestGap = 100;
+    private const int PageSize = 100;
 
     private readonly IRandomizer _random = random ?? Rand.GetRandomizer();
     private readonly ILogger _logger = gameContext.LoggerFactory.CreateLogger<BotGenerator>();
@@ -116,27 +116,37 @@ public sealed class BotGenerator(IGameContext gameContext, IRandomizer? random =
 
     /// <summary>Deletes all accounts of bots with their characters. Nobody may play them meanwhile.</summary>
     /// <returns>The number of deleted accounts.</returns>
-    /// <remarks>Unconfirmed: the accounts are found by their login names. The search ends after 100 numbers without an account.</remarks>
     public async ValueTask<int> DeleteAllBotsAsync()
     {
         var result = 0;
-        for (var (number, gap) = (1, 0); gap < LongestGap; number++)
+        foreach (var login in await this.CollectLoginNamesAsync().ConfigureAwait(false))
         {
             using var context = this.CreateContext();
-            if (await context.GetAccountByLoginNameAsync(GetLoginName(number)).ConfigureAwait(false) is not { } account)
-            {
-                gap++;
-                continue;
-            }
-
-            gap = 0;
-            if (account.IsBot && await context.DeleteAsync(account).ConfigureAwait(false) && await context.SaveChangesAsync().ConfigureAwait(false))
+            if (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false) is { IsBot: true } account
+                && await context.DeleteAsync(account).ConfigureAwait(false)
+                && await context.SaveChangesAsync().ConfigureAwait(false))
             {
                 result++;
             }
         }
 
         return result;
+    }
+
+    /// <summary>Gets the login names of all bots, whatever they are called.</summary>
+    private async ValueTask<List<string>> CollectLoginNamesAsync()
+    {
+        var result = new List<string>();
+        for (var skip = 0; ; skip += PageSize)
+        {
+            using var context = this.CreateContext();
+            var accounts = await context.GetAccountsOrderedByLoginNameAsync(skip, PageSize).ConfigureAwait(false);
+            result.AddRange(accounts.Where(x => x.IsBot).Select(x => x.LoginName));
+            if (accounts.Count < PageSize)
+            {
+                return result;
+            }
+        }
     }
 
     private IPlayerContext CreateContext() => gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);

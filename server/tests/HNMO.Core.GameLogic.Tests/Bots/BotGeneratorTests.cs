@@ -334,7 +334,7 @@ internal sealed class BotGeneratorTests
         this.KeepOnly(this._knight);
         var sword = this.AddItem(0, 1, 20, EquipmentSlots.LeftHandSlot);
         sword.Requirements.Add(ModelBuilder.Requirement(Stats.TotalStrength, 60));
-        var armor = this.AddItem(8, 1, 10, EquipmentSlots.ArmorSlot);
+        var armor = this.AddItem(8, 5, 10, EquipmentSlots.ArmorSlot);
         armor.Requirements.Add(ModelBuilder.Requirement(Stats.TotalEnergy, 100));
         armor.MaximumItemLevel = 4;
         Assert.That(await this._generator.EnsureBotsAsync(1, 1, new(101, 101, 0, 6, hasArmor)).ConfigureAwait(false), Is.EqualTo(1));
@@ -350,29 +350,29 @@ internal sealed class BotGeneratorTests
     /// <param name="variant">The way.</param>
     /// <param name="expected">The groups, numbers and slots of the items.</param>
     [TestCase(0, 0, "5.1@0")]
-    [TestCase(4, 0, "2.1@0")]
-    [TestCase(8, 0, "4.2@1 4.15@0")]
-    [TestCase(8, 1, "4.2@1 4.15@0")]
-    [TestCase(12, 0, "2.1@0")]
+    [TestCase(4, 0, "0.1@0")]
+    [TestCase(8, 0, "4.8@0 4.7@1")]
+    [TestCase(8, 1, "4.8@0 4.7@1")]
+    [TestCase(12, 0, "0.1@0")]
     [TestCase(12, 1, "5.1@0")]
     [TestCase(20, 0, "5.1@0")]
-    [TestCase(48, 0, "2.1@0")]
+    [TestCase(48, 0, "5.1@0")]
     public void Weapon(int line, int variant, string expected)
     {
         this.AddWeapons();
         Assert.That(this.Select(line, variant, 30), Is.EqualTo(expected));
     }
 
-    /// <summary>A crossbow is in the other hand, and another weapon is better than none.</summary>
+    /// <summary>A bow is in the other hand, and another weapon is better than none.</summary>
     [Test]
     public void OtherWeapons()
     {
         this.AddWeapons();
         var bow = this._world.Configuration.Items.Single(x => x is { Group: 4, Number: 2 });
-        bow.IsActive = false;
-        Assert.That(this.Select(8, 0, 30), Is.EqualTo("4.8@0 4.7@1"));
         this._world.Configuration.Items.Single(x => x is { Group: 4, Number: 8 }).DropsFromMonsters = false;
-        Assert.That(this.Select(8, 0, 30), Is.EqualTo("2.1@0"));
+        Assert.That(this.Select(8, 0, 30), Is.EqualTo("4.2@1 4.15@0"));
+        bow.IsActive = false;
+        Assert.That(this.Select(8, 0, 30), Is.EqualTo("5.1@0"));
         Assert.That(this.Select(8, 0, 4), Is.EqualTo("5.1@0"));
         Assert.That(this.Select(8, 0, 3), Is.Empty);
         bow.IsActive = true;
@@ -380,17 +380,17 @@ internal sealed class BotGeneratorTests
         Assert.That(this.Select(8, 0, 30), Is.EqualTo("4.2@1"));
     }
 
-    /// <summary>A sword fits a knight better than a staff of a higher level.</summary>
+    /// <summary>A sword fits a knight better than a staff of a lower level.</summary>
     [Test]
     public void Sword()
     {
         this.AddItem(0, 1, 9, EquipmentSlots.LeftHandSlot);
-        this.AddItem(5, 2, 25, EquipmentSlots.LeftHandSlot);
+        this.AddItem(5, 2, 5, EquipmentSlots.LeftHandSlot);
         Assert.That(this.Select(4, 0, 30), Is.EqualTo("0.1@0"));
     }
 
     /// <summary>What a bot can't wear, or can't afford with half of its points, is left out.</summary>
-    /// <param name="problem">What is wrong with the better sword.</param>
+    /// <param name="problem">What is wrong with the first sword.</param>
     /// <param name="isTaken">Whether it's taken nevertheless.</param>
     [TestCase("nothing", true)]
     [TestCase("class", false)]
@@ -407,7 +407,7 @@ internal sealed class BotGeneratorTests
     [TestCase("slot", false)]
     public void Affordable(string problem, bool isTaken)
     {
-        this.AddItem(0, 1, 10, EquipmentSlots.LeftHandSlot);
+        this.AddItem(0, 3, 30, EquipmentSlots.LeftHandSlot);
         var sword = this.AddItem(0, 2, problem == "dropLevel" ? 31 : 30, problem == "slot" ? [EquipmentSlots.PetSlot] : [EquipmentSlots.LeftHandSlot, EquipmentSlots.RightHandSlot]);
         sword.IsQuestItem = problem == "quest";
         if (problem == "class")
@@ -434,31 +434,50 @@ internal sealed class BotGeneratorTests
         }
 
         var gear = this.CreateGear(30);
-        Assert.That(gear.Select(new(4, 0), 0, true).Select(x => (int)x.Definition!.Number), Is.EqualTo(new[] { isTaken ? 2 : 1 }));
+        Assert.That(gear.Select(new(4, 0), 0, true).Select(x => (int)x.Definition!.Number), Is.EqualTo(new[] { isTaken ? 2 : 3 }));
         Assert.That(gear.Minimums, Is.EquivalentTo(problem == "half" ? new Dictionary<AttributeDefinition, int> { [Stats.BaseStrength] = 100 } : []));
     }
 
-    /// <summary>All parts of the armor come, and share the points with the weapon.</summary>
+    /// <summary>The parts of one set come, and share the points with the weapon.</summary>
     [Test]
     public void Armor()
     {
-        var weapon = this.AddItem(0, 1, 10, EquipmentSlots.LeftHandSlot);
-        weapon.Requirements.Add(ModelBuilder.Requirement(Stats.TotalStrength, 80));
+        this.AddItem(0, 1, 10, EquipmentSlots.LeftHandSlot).Requirements.Add(ModelBuilder.Requirement(Stats.TotalStrength, 80));
         foreach (var slot in new[] { EquipmentSlots.HelmSlot, EquipmentSlots.ArmorSlot, EquipmentSlots.PantsSlot, EquipmentSlots.GlovesSlot, EquipmentSlots.BootsSlot })
         {
-            this.AddItem(slot + 5, 1, 5, slot);
-            var better = this.AddItem(slot + 5, 2, 20, slot);
-            better.Requirements.Add(ModelBuilder.Requirement(slot == EquipmentSlots.HelmSlot ? Stats.TotalAgility : Stats.TotalStrength, slot == EquipmentSlots.BootsSlot ? 121 : slot == EquipmentSlots.HelmSlot ? 60 : 70));
+            this.AddItem(slot + 5, 0, 5, slot);
+            var part = this.AddItem(slot + 5, 2, 20, slot);
+            part.Requirements.Add(ModelBuilder.Requirement(slot == EquipmentSlots.HelmSlot ? Stats.TotalAgility : Stats.TotalStrength, slot == EquipmentSlots.BootsSlot ? 121 : slot == EquipmentSlots.HelmSlot ? 60 : 70));
         }
 
         var gear = this.CreateGear(30);
         Assert.That(
             string.Join(' ', gear.Select(new(4, 0), 0, true).OrderBy(x => x.ItemSlot).Select(x => $"{x.ItemSlot}.{x.Definition!.Number}")),
-            Is.EqualTo("0.1 2.2 3.2 4.2 5.2 6.1"));
+            Is.EqualTo("0.1 2.2 3.2 4.2 5.2"));
         Assert.That((gear.Minimums[Stats.BaseStrength], gear.Minimums[Stats.BaseAgility], gear.Minimums.Count), Is.EqualTo((42, 36, 2)));
     }
 
-    /// <summary>Only bots are deleted, also those after a gap.</summary>
+    /// <summary>The sets have an order, which isn't the one of their levels.</summary>
+    [Test]
+    public void ArmorSets()
+    {
+        short[] order = [5, 2, 10, 39, 6, 0, 4, 8];
+        foreach (var number in order.Reverse())
+        {
+            this.AddItem(8, number, number == 5 ? 30 : 10, EquipmentSlots.ArmorSlot);
+        }
+
+        this.AddItem(8, 1, 1, EquipmentSlots.ArmorSlot);
+        foreach (var number in order)
+        {
+            Assert.That(this.Select(4, 0, 30), Is.EqualTo($"8.{number}@3"));
+            this._world.Configuration.Items.Single(x => x.Number == number).QualifiedCharacters.Clear();
+        }
+
+        Assert.That(this.Select(4, 0, 30), Is.Empty);
+    }
+
+    /// <summary>Only bots are deleted, whatever their accounts are called.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task DeleteAsync()
@@ -468,11 +487,18 @@ internal sealed class BotGeneratorTests
         await this.StoreAsync("bot0003", true, ("Alden", 0)).ConfigureAwait(false);
         await this.StoreAsync("bot0103", true, ("Seraph", 0)).ConfigureAwait(false);
         await this.StoreAsync("bot0204", true, ("DeadFang", 0)).ConfigureAwait(false);
-        Assert.That(await this._generator.DeleteAllBotsAsync().ConfigureAwait(false), Is.EqualTo(3));
+        await this.StoreAsync("zoe", true, ("Zoe", 0)).ConfigureAwait(false);
+        for (var i = 0; i < 100; i++)
+        {
+            await this.StoreAsync($"player{i:000}", false, ($"Player{i:000}", 0)).ConfigureAwait(false);
+        }
+
+        Assert.That(await this._generator.DeleteAllBotsAsync().ConfigureAwait(false), Is.EqualTo(5));
         Assert.That(await this.GetAsync(1).ConfigureAwait(false), Is.Null);
         Assert.That((await this.GetAsync(2).ConfigureAwait(false))?.Characters.Count, Is.EqualTo(1));
         Assert.That((await this.GetAsync(3).ConfigureAwait(false), await this.GetAsync(103).ConfigureAwait(false)), Is.EqualTo(((Account?)null, (Account?)null)));
-        Assert.That(await this.GetAsync(204).ConfigureAwait(false), Is.Not.Null, "It comes after 100 numbers without an account.");
+        Assert.That(await this.GetAsync(204).ConfigureAwait(false), Is.Null);
+        Assert.That(await this._generator.DeleteAllBotsAsync().ConfigureAwait(false), Is.Zero);
     }
 
     private static float Get(Character character, AttributeDefinition attribute) => character.Attributes.FirstOrDefault(x => x.Definition == attribute)?.Value ?? 0;

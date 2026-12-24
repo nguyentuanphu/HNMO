@@ -62,21 +62,37 @@ internal sealed class BotEquipmentTests : BotProgressTestBase
         Assert.That(BotEquipmentHandler.IsUpgradeFor(bot, item), Is.False);
     }
 
-    /// <summary>What makes an item better than another one of the same kind.</summary>
+    /// <summary>What makes an item better than another one of the same kind. Luck and the usual option don't count.</summary>
     /// <param name="option">The option.</param>
     /// <param name="advantage">How much better the other one can be.</param>
     /// <returns>The task.</returns>
-    [TestCase("luck", 1)]
-    [TestCase("option", 3)]
-    [TestCase("excellent", 25)]
+    [TestCase("luck", 0)]
+    [TestCase("option", 0)]
+    [TestCase("excellent", 12)]
+    [TestCase("excellent twice", 24)]
+    [TestCase("ancient", 15)]
     public async Task ValueAsync(string option, int advantage)
     {
-        var type = option switch { "luck" => ItemOptionTypes.Luck, "option" => ItemOptionTypes.Option, _ => ItemOptionTypes.Excellent };
+        ItemOptionType[] types = option switch
+        {
+            "luck" => [ItemOptionTypes.Luck],
+            "option" => [ItemOptionTypes.Option],
+            "excellent" => [ItemOptionTypes.Excellent],
+            "excellent twice" => [ItemOptionTypes.Excellent, ItemOptionTypes.Excellent],
+            _ => [],
+        };
+        this.Settings.AllowExcellentGear = this.Settings.AllowAncientGear = true;
         var bot = await this.SpawnAsync(50).ConfigureAwait(false);
         await this.GiveAsync(bot, 3, this.AddItem(8, 40, 3)).ConfigureAwait(false);
         foreach (var isBetter in new[] { false, true })
         {
-            var item = ModelBuilder.Item(this.AddItem(8, 40 - advantage + (isBetter ? 1 : 0), 3), 0, (ModelBuilder.Option(type), 3));
+            var kind = this.AddItem(8, 40 - advantage + (isBetter ? 1 : 0), 3);
+            var item = ModelBuilder.Item(kind, 0, [.. types.Select(x => (ModelBuilder.Option(x), 3))]);
+            if (option == "ancient")
+            {
+                item.ItemSetGroups.Add(ModelBuilder.Set([kind], ModelBuilder.Option(ItemOptionTypes.AncientOption)).Items.Single());
+            }
+
             Assert.That(BotEquipmentHandler.IsUpgradeFor(bot, item), Is.EqualTo(isBetter));
         }
     }
@@ -309,17 +325,17 @@ internal sealed class BotEquipmentTests : BotProgressTestBase
 
         Assert.That(await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false), Is.EqualTo(worn != expected));
         Assert.That(await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false), Is.False);
-        Assert.That(bot.Inventory!.Items.Select(x => ((int)x.ItemSlot, (int?)x.Definition!.Number, x.Durability)), Is.EqualTo(expected is null ? [] : new[] { (7, expected, worn == expected ? 1d : 200d) }));
+        Assert.That(bot.Inventory!.Items.Select(x => ((int)x.ItemSlot, (int?)x.Definition!.Number, x.Durability)), Is.EqualTo(expected is null ? [] : new[] { (7, expected, worn == expected ? 1d : expected switch { 2 => 200d, 5 => 214d, _ => 247d }) }));
     }
 
-    /// <summary>Classes without a second class get the Cape of Lord with their first one, and those with energy get the first wings.</summary>
+    /// <summary>Lords and fighters get their cape at level 180 already, and those with energy get the first wings.</summary>
     /// <param name="classNumber">The class.</param>
     /// <param name="level">The level.</param>
     /// <param name="group">The group of the wings.</param>
     /// <param name="number">The number of the wings.</param>
     /// <returns>The task.</returns>
     [TestCase(16, 280, 13, 30)]
-    [TestCase(16, 180, 12, 2)]
+    [TestCase(16, 180, 13, 30)]
     [TestCase(0, 180, 12, 1)]
     public async Task ClassesAsync(int classNumber, int level, int group, int number)
     {
@@ -424,6 +440,48 @@ internal sealed class BotEquipmentTests : BotProgressTestBase
         var result = this.AddItem(14, 0, null);
         result.Number = (short)number;
         return result;
+    }
+
+    /// <summary>The second and third wings have a level, and all have luck and an option.</summary>
+    /// <param name="level">The level of the bot.</param>
+    /// <param name="worn">The number of the worn wings, if any.</param>
+    /// <param name="wornLevel">The level of these.</param>
+    /// <param name="expected">The number of the wings, their level and the level of the option.</param>
+    /// <returns>The task.</returns>
+    [TestCase(180, null, 0, "2+0 3")]
+    [TestCase(280, null, 0, "5+9 4")]
+    [TestCase(400, null, 0, "36+15 4")]
+    [TestCase(180, null, 0, "49+0 3", true)]
+    [TestCase(280, null, 0, "49+9 4", true)]
+    [TestCase(280, 49, 8, "49+9 4", true)]
+    [TestCase(280, 49, 9, null, true)]
+    [TestCase(180, 49, 0, null, true)]
+    public async Task WingOptionsAsync(int level, int? worn, int wornLevel, string? expected, bool isCape = false)
+    {
+        var kinds = (isCape ? new[] { 49 } : [2, 5, 36]).ToDictionary(x => x, this.AddWings);
+        foreach (var kind in kinds.Values)
+        {
+            var options = new Model.ItemOptionDefinition { Id = Guid.NewGuid() };
+            options.PossibleOptions.Add(ModelBuilder.Option(ItemOptionTypes.Luck));
+            options.PossibleOptions.Add(ModelBuilder.Option(ItemOptionTypes.Option));
+            options.PossibleOptions.Add(ModelBuilder.Option(ItemOptionTypes.Excellent));
+            kind.PossibleItemOptions.Add(options);
+        }
+
+        var bot = await this.SpawnAsync(level, 0, level == 400 ? 7 : 6).ConfigureAwait(false);
+        if (worn is { } number)
+        {
+            await this.GiveAsync(bot, 7, kinds[number], (byte)wornLevel).ConfigureAwait(false);
+        }
+
+        Assert.That(await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false), Is.EqualTo(expected is not null));
+        Assert.That(await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false), Is.False);
+        if (expected is not null)
+        {
+            var wings = bot.Inventory!.Items.Single();
+            Assert.That(wings.ItemOptions.Select(x => x.ItemOption!.OptionType!.Id), Is.EqualTo(new[] { ItemOptionTypes.Luck.Id, ItemOptionTypes.Option.Id }));
+            Assert.That($"{wings.Definition!.Number}+{wings.Level} {wings.ItemOptions.Last().Level}", Is.EqualTo(expected));
+        }
     }
 
     private Model.ItemDefinition AddWings(int number)

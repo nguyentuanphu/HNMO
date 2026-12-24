@@ -68,6 +68,10 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<Account>> GetAccountsOrderedByLoginNameAsync(int skip, int count, CancellationToken cancellationToken = default)
+        => [.. (await this.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).OrderBy(x => x.LoginName, StringComparer.Ordinal).Skip(skip).Take(count)];
+
+    /// <inheritdoc />
     public async ValueTask<Guid?> GetAccountIdByLoginNameAsync(string loginName, CancellationToken cancellationToken = default)
         => (await this.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false))?.GetId();
 

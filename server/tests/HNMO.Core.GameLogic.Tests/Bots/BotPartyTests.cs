@@ -107,6 +107,8 @@ internal sealed class BotPartyTests
         var bots = await this.SpawnAsync((4, "Aa", 100), (8, "Bb", 101), (12, "Cc", 102), (16, "Dd", 103), (0, "Ee", 104)).ConfigureAwait(false);
         var human = await this.EnterAsync(100).ConfigureAwait(false);
         await new PartyRequestAction().HandlePartyRequestAsync(human, bots[4]).ConfigureAwait(false);
+        await this.PassAnswerTimeAsync().ConfigureAwait(false);
+        Assert.That(() => human.Party, Is.Not.Null.After(2000, 5));
         var kept = human.Party!;
         Assert.That(kept.PartyList, Is.EqualTo(new Player[] { human, bots[4] }));
         for (var i = 0; i < 5; i++)
@@ -136,14 +138,18 @@ internal sealed class BotPartyTests
         Assert.That(bots.Select(x => x.Party), Is.All.Null, "Two are left, and less than two of them should be in a party.");
     }
 
-    /// <summary>A bot goes with a player who asks, if the level fits.</summary>
+    /// <summary>A bot goes with a player who asks, whatever the levels and the sizes of the parties are.</summary>
     /// <param name="case">What's special.</param>
     /// <param name="isExpected">Whether it goes.</param>
     /// <returns>The task.</returns>
     [TestCase("alone", true)]
-    [TestCase("level", false)]
+    [TestCase("level", true)]
     [TestCase("member", true)]
-    [TestCase("leader", false)]
+    [TestCase("leader", true)]
+    [TestCase("not the leader", false)]
+    [TestCase("full", false)]
+    [TestCase("dead", false)]
+    [TestCase("revenge", false)]
     [TestCase("leader of as many", true)]
     [TestCase("with a player", false)]
     [TestCase("asked by a bot", false)]
@@ -164,6 +170,19 @@ internal sealed class BotPartyTests
                 this._world.PartyManager.CreateParty(bots[0], bots[1]);
                 this._world.PartyManager.CreateParty(human, other);
                 break;
+            case "not the leader":
+                this._world.PartyManager.CreateParty(other, human);
+                break;
+            case "full":
+                this._world.Configuration.MaximumPartySize = 2;
+                this._world.PartyManager.CreateParty(human, other);
+                break;
+            case "dead":
+                await bots[0].TakeHitAsync(new HitResult(new HitInfo(100_000, 0, default)), TestCombatant.Monster()).ConfigureAwait(false);
+                break;
+            case "revenge":
+                bots[0].Navigator.OnKilledByPlayer(this._world.SecondMap.Definition, default);
+                break;
             case "with a player":
                 this._world.PartyManager.CreateParty(other, bots[0]);
                 break;
@@ -177,8 +196,48 @@ internal sealed class BotPartyTests
 
         var before = bots[0].Party;
         await new PartyRequestAction().HandlePartyRequestAsync(human, bots[0]).ConfigureAwait(false);
+        Assert.That(BotPartyHandler.TryScheduleAccept(bots[0], human), Is.False, "It has been asked already, or it doesn't go.");
+        Assert.That(bots[0].Party, Is.SameAs(before), "It takes its time.");
+        await this.PassAnswerTimeAsync().ConfigureAwait(false);
+        Assert.That(() => human.Party is { } party && bots[0].Party == party, Is.EqualTo(isExpected).After(2000, 5));
         Assert.That(bots[0].Party, isExpected ? Is.Not.Null.And.SameAs(human.Party) : Is.SameAs(before));
         Assert.That(before?.PartyList.Contains(bots[0]) is true, Is.EqualTo(before is not null && !isExpected));
+    }
+
+    /// <summary>What has changed until the bot answers counts.</summary>
+    /// <param name="change">What has changed.</param>
+    /// <returns>The task.</returns>
+    [TestCase("party")]
+    [TestCase("gone")]
+    public async Task ChangedAsync(string change)
+    {
+        var bot = (await this.SpawnAsync((4, "Aa", 100)).ConfigureAwait(false))[0];
+        var human = await this.EnterAsync(100).ConfigureAwait(false);
+        var other = await this.EnterAsync(100).ConfigureAwait(false);
+        Assert.That(BotPartyHandler.TryScheduleAccept(bot, human), Is.True);
+        if (change == "party")
+        {
+            this._world.PartyManager.CreateParty(other, human);
+        }
+        else
+        {
+            await human.DisconnectAsync().ConfigureAwait(false);
+        }
+
+        await this.PassAnswerTimeAsync().ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(bot.Party, Is.Null);
+        Assert.That(() => BotPartyHandler.TryScheduleAccept(bot, other), Is.EqualTo(true).After(2000, 5), "It can be asked again.");
+    }
+
+    /// <summary>Lets the time pass until a bot answers; that's between two and five seconds.</summary>
+    private async Task PassAnswerTimeAsync()
+    {
+        for (var i = 0; i < 26; i++)
+        {
+            this._world.Clock.Advance(200);
+            await Task.Delay(2).ConfigureAwait(false);
+        }
     }
 
     private async Task<BotPlayer[]> SpawnAsync(params (int Class, string Name, int Level)[] bots)

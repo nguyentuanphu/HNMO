@@ -5,10 +5,14 @@
 namespace HNMO.GameLogic.Bots;
 
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.Party;
 
 /// <summary>Makes the parties of the bots, and lets bots go with players.</summary>
 public static class BotPartyHandler
 {
+    private const int ShortestAnswerTime = 2000;
+    private const int LongestAnswerTime = 5000;
+
     /// <summary>Makes all parties anew which only consist of bots. Who is with a player stays there.</summary>
     /// <param name="bots">The bots.</param>
     /// <param name="random">The random source.</param>
@@ -33,34 +37,37 @@ public static class BotPartyHandler
         }
     }
 
-    /// <summary>Determines whether a bot goes with somebody who asks. If so, it leaves its party of bots.</summary>
+    /// <summary>Lets a bot go with a player who asks, two to five seconds later. Then it leaves its party of bots.</summary>
     /// <param name="bot">The bot.</param>
     /// <param name="requester">The one who asks.</param>
-    /// <returns><c>true</c>, if it's free now.</returns>
-    /// <remarks>Unconfirmed: it stays if it leads more members than the other party has.</remarks>
-    public static bool TryGetFree(BotPlayer bot, Player requester)
+    /// <returns><c>false</c>, if it doesn't go: with another bot, if it's with a player already, or if it's busy.</returns>
+    /// <remarks>The levels don't matter. Unconfirmed: whether it can go is looked up again after the time, and nobody is told if it can't anymore.</remarks>
+    public static bool TryScheduleAccept(BotPlayer bot, Player requester)
     {
-        if (!BotPartyPolicy.IsLevelGapAllowed(TargetSafety.GetEffectiveLevel(bot), TargetSafety.GetEffectiveLevel(requester)))
+        if (!CanGo(bot, requester) || !bot.TryReservePartyAnswer())
         {
             return false;
         }
 
-        if (bot.Party is not { } party)
+        bot.RunInBackground(async () =>
         {
-            return true;
-        }
-
-        if (!HasOnlyBots(party)
-            || BotFairnessRules.IsBot(requester)
-            || party == requester.Party
-            || (party.PartyMaster == bot && party.PartyList.Count > (requester.Party?.PartyList.Count ?? 1)))
-        {
-            return false;
-        }
-
-        party.Remove(bot);
-        return bot.Party is null;
+            await bot.GameContext.Clock.Delay(TimeSpan.FromMilliseconds(bot.Random.NextInt(ShortestAnswerTime, LongestAnswerTime + 1))).ConfigureAwait(false);
+            bot.EndPartyAnswer();
+            if (CanGo(bot, requester))
+            {
+                bot.Party?.Remove(bot);
+                PartyResponseAction.Join(requester, bot);
+            }
+        });
+        return true;
     }
+
+    private static bool CanGo(BotPlayer bot, Player requester)
+        => !BotFairnessRules.IsBot(requester)
+            && HasOnlyBots(bot.Party)
+            && bot is { IsAlive: true, CurrentMap: not null, Navigator.IsBusy: false }
+            && requester is { CurrentMap: not null, IsInDuel: false, CurrentMiniGame: not { Definition.AllowParty: false } }
+            && (requester.Party is not { } party || (party.PartyMaster == requester && party.PartyList.Count < bot.GameContext.Configuration.MaximumPartySize));
 
     private static bool HasOnlyBots(Party? party) => party?.PartyList.All(x => x is BotPlayer) is not false;
 }

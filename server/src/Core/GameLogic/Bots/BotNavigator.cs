@@ -93,6 +93,9 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     /// <summary>Gets where the bot hunts, or where it goes to hunt.</summary>
     public HuntingSpot? Spot { get; private set; }
 
+    /// <summary>Gets a value indicating whether the bot has something else to do than to hunt, so that it goes with nobody.</summary>
+    internal bool IsBusy => this._errand is not null || this._deathSite is not null || bot.CurrentMiniGame is not null;
+
     private DateTime Now => bot.GameContext.Clock.UtcNow;
 
     private int Range => Math.Max(1, bot.MuHelperSettings?.HuntingRange ?? 1);
@@ -652,10 +655,10 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private bool HasToYield(GameMap map, Point place)
         => BotFairnessRules.ShouldYieldHuntingSpotsToHumans(bot.GameContext)
             && !map.Terrain.IsSafe(place)
-            && map.GetAttackablesInRange(place, 2 * this.Range).OfType<Player>().Any(x => x is { IsAlive: true, IsTemplatePlayer: false }
+            && map.GetAttackablesInRange(place, 4 * this.Range).OfType<Player>().Any(x => x is { IsAlive: true, IsTemplatePlayer: false }
                 && !BotFairnessRules.IsBot(x)
                 && !(bot.Party is { } party && party == x.Party)
-                && MovementHandler.GetDistance(place, x.Position) <= this.Range
+                && MovementHandler.GetDistance(place, x.Position) <= 2 * this.Range
                 && !map.Terrain.IsSafe(x.Position));
 
     private bool IsStillGood(GameMap map)
@@ -677,7 +680,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
             return true;
         }
 
-        if (now >= this._nextYield && this.HasToYield(map, bot.HuntingOrigin))
+        if (now >= this._nextYield && this.HasToYield(map, bot.Position))
         {
             this._nextYield = now + YieldCooldown;
             this.Avoid(this.Spot.Area);

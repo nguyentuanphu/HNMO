@@ -24,7 +24,7 @@ public static class BotFairnessRules
     private const int NoLimit = 255;
 
     /// <summary>The monsters of the golden invasion.</summary>
-    private static readonly HashSet<short> GoldenMonsters = [43, 53, 54, 78, 79, 80, 81, 82, 83];
+    private static readonly HashSet<short> GoldenMonsters = [43, 53, 54, 78, 79, 80, 81, 82, 83, 493, 494, 495, 496, 497, 498, 499, 500, 501, 502];
 
     /// <summary>Determines whether bots count in the shown number of players.</summary>
     /// <param name="gameContext">The running game.</param>

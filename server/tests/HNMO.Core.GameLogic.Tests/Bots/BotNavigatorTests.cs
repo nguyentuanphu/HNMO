@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Bots;
 
+using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -281,7 +282,7 @@ internal sealed class BotNavigatorTests
         await this.PassAsync(1).ConfigureAwait(false);
         var before = bot.Navigator.Spot;
         var place = bot.HuntingOrigin;
-        var (player, _) = await this.EnterAsync(this.First, (byte)(place.X + (who == "far" ? 9 : 8)), place.Y).ConfigureAwait(false);
+        var (player, _) = await this.EnterAsync(this.First, (byte)(bot.Position.X + (who == "far" ? 17 : 16)), bot.Position.Y).ConfigureAwait(false);
         if (who == "bot")
         {
             player.Account!.IsBot = true;
@@ -460,6 +461,29 @@ internal sealed class BotNavigatorTests
         Assert.That(player.Attributes[Stats.CurrentHealth], Is.GreaterThanOrEqualTo(health), "It's over.");
     }
 
+    /// <summary>A bot goes after whoever has attacked it within five minutes, if that one isn't more than 16 tiles away.</summary>
+    /// <param name="distance">The distance.</param>
+    /// <param name="seconds">The time since the attack.</param>
+    /// <param name="isPursued">Whether the bot goes after the other one.</param>
+    /// <returns>The task.</returns>
+    [TestCase(16, 0, true)]
+    [TestCase(17, 0, false)]
+    [TestCase(5, 290, true)]
+    [TestCase(5, 301, false)]
+    public async Task PursuitAsync(int distance, int seconds, bool isPursued)
+    {
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerKillPenaltyExemptionPlugIn>(new Exemption());
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        var (player, _) = await this.EnterAsync(this.First, (byte)(100 + distance), 100).ConfigureAwait(false);
+        await this.PassAsync(4).ConfigureAwait(false);
+        Assert.That(bot.Position, Is.EqualTo(new Point(100, 100)), "Nobody has attacked it yet.");
+        this._world.Clock.Shift += TimeSpan.FromMinutes(1);
+        await new BotSelfDefensePlugIn().AttackableGotHitAsync(bot, player, default).ConfigureAwait(false);
+        this._world.Clock.Shift += TimeSpan.FromSeconds(seconds);
+        await this.PassAsync(4).ConfigureAwait(false);
+        Assert.That(bot.Position != new Point(100, 100), Is.EqualTo(isPursued));
+    }
+
     /// <summary>It goes back to where a player has killed it, but after the second time it keeps away.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -535,11 +559,11 @@ internal sealed class BotNavigatorTests
         await this.MeasureAsync(() => MovementHandler.GetDistance(bot.Position, new(105, 100)) <= 3, 10).ConfigureAwait(false);
         await this.MeasureAsync(() => false, 1, false).ConfigureAwait(false);
         var first = bot.Navigator.Spot;
-        var next = this.AddArea(this.First, 50, 105, 112, 105, 112);
+        var next = this.AddArea(this.First, 50, 105, 120, 105, 120);
         await this.EnterAsync(this.First, 106, 101).ConfigureAwait(false);
         await this.MeasureAsync(() => bot.Navigator.Spot != first, 2).ConfigureAwait(false);
         var total = await this.MeasureAsync(() => bot.Navigator.Spot?.Area == next, 12).ConfigureAwait(false);
-        await this.EnterAsync(this.First, 106, 113).ConfigureAwait(false);
+        await this.EnterAsync(this.First, 106, 121).ConfigureAwait(false);
         total += await this.MeasureAsync(() => bot.Navigator.Spot?.Area != next, 25).ConfigureAwait(false);
         Assert.That(total, Is.InRange(19.5, 20.9));
     }
@@ -919,5 +943,11 @@ internal sealed class BotNavigatorTests
                 await release.Task.ConfigureAwait(false);
             }
         }
+    }
+
+    [Guid("5B1C7F02-6E4D-4A39-8D71-C3A9E0B4F612")]
+    private sealed class Exemption : IPlayerKillPenaltyExemptionPlugIn
+    {
+        public void CheckExemption(PlayerKillPenaltyExemptionArgs args) => args.IsExempted = true;
     }
 }

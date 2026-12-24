@@ -21,6 +21,13 @@ public sealed class BotStarterGear
     private const byte BowGroup = 4;
     private const short BoltNumber = 7;
     private const short ArrowNumber = 15;
+    private const byte HighestWeaponGroup = 5;
+    private const byte HelmGroup = 7;
+    private const byte ArmorGroup = 8;
+    private const byte BootsGroup = 11;
+
+    /// <summary>The numbers of the sets of armor, the first ones before the others.</summary>
+    private static readonly short[] ArmorSets = [5, 2, 10, 39, 6, 0, 4, 8];
 
     private readonly GameConfiguration _configuration;
     private readonly IItemStatSettings _settings;
@@ -66,13 +73,7 @@ public sealed class BotStarterGear
 
         if (withArmor)
         {
-            foreach (var slot in new[] { EquipmentSlots.ArmorSlot, EquipmentSlots.PantsSlot, EquipmentSlots.HelmSlot, EquipmentSlots.GlovesSlot, EquipmentSlots.BootsSlot })
-            {
-                if (this.SelectBest(this.GetCandidates(slot), _ => slot, itemLevel) is { } armor)
-                {
-                    result.Add(armor);
-                }
-            }
+            result.AddRange(this.SelectArmor(itemLevel));
         }
 
         return result;
@@ -97,7 +98,24 @@ public sealed class BotStarterGear
     {
         var groups = GetWeaponGroups(build);
         var weapons = this.GetCandidates(EquipmentSlots.LeftHandSlot).Union(this.GetCandidates(EquipmentSlots.RightHandSlot)).Where(x => x.IsWeapon()).ToList();
-        return this.SelectBest(weapons.Where(x => groups.Contains(x.Group)), GetHand, itemLevel) ?? this.SelectBest(weapons, GetHand, itemLevel);
+        return this.SelectLowest(weapons.Where(x => groups.Contains(x.Group)), itemLevel) ?? this.SelectLowest(weapons.Where(x => x.Group <= HighestWeaponGroup), itemLevel);
+    }
+
+    /// <summary>Selects the first set of which the bot can wear the armor. What it can't wear or afford of the other parts is left out.</summary>
+    private List<Item> SelectArmor(byte itemLevel)
+    {
+        var parts = Enumerable.Range(HelmGroup, BootsGroup - HelmGroup + 1)
+            .SelectMany(x => this.GetCandidates((byte)(x - HelmGroup + EquipmentSlots.HelmSlot)).Where(item => item.Group == x))
+            .ToList();
+        foreach (var number in ArmorSets)
+        {
+            if (parts.Find(x => x.Group == ArmorGroup && x.Number == number) is { } armor && this.Make(armor, EquipmentSlots.ArmorSlot, itemLevel) is { } first)
+            {
+                return [first, .. parts.Where(x => x.Number == number && x != armor).Select(x => this.Make(x, (byte)(x.Group - HelmGroup + EquipmentSlots.HelmSlot), itemLevel)).OfType<Item>()];
+            }
+        }
+
+        return [];
     }
 
     private IEnumerable<ItemDefinition> GetCandidates(byte slot)
@@ -106,19 +124,20 @@ public sealed class BotStarterGear
             && x.ItemSlot?.ItemSlots.Contains(slot) is true
             && x.QualifiedCharacters.Contains(this._class));
 
-    private Item? SelectBest(IEnumerable<ItemDefinition> candidates, Func<ItemDefinition, byte> getSlot, byte itemLevel)
+    private Item? SelectLowest(IEnumerable<ItemDefinition> candidates, byte itemLevel)
+        => candidates.OrderBy(x => x.DropLevel).ThenBy(x => x.Group).ThenBy(x => x.Number).Select(x => this.Make(x, GetHand(x), itemLevel)).FirstOrDefault(x => x is not null);
+
+    /// <summary>Makes an item, if the points are enough for it.</summary>
+    private Item? Make(ItemDefinition definition, byte slot, byte itemLevel)
     {
-        foreach (var definition in candidates.OrderByDescending(x => x.DropLevel).ThenBy(x => x.Group).ThenBy(x => x.Number))
+        var item = new TemporaryItem { Definition = definition, ItemSlot = slot, Level = Math.Min(itemLevel, definition.MaximumItemLevel) };
+        if (!this.TryAfford(item))
         {
-            var item = new TemporaryItem { Definition = definition, ItemSlot = getSlot(definition), Level = Math.Min(itemLevel, definition.MaximumItemLevel) };
-            if (this.TryAfford(item))
-            {
-                item.Durability = ItemDurability.GetMaximumOfOnePiece(new ItemFacts(item, this._settings));
-                return item;
-            }
+            return null;
         }
 
-        return null;
+        item.Durability = ItemDurability.GetMaximumOfOnePiece(new ItemFacts(item, this._settings));
+        return item;
     }
 
     /// <summary>Notes what an item needs, if the points are enough for it and for the items before.</summary>

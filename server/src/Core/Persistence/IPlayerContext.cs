@@ -73,6 +73,13 @@ public interface IPlayerContext : IContext
     /// <returns>The account, if there is one.</returns>
     ValueTask<Account?> GetAccountByLoginNameAsync(string loginName, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets a part of all accounts, ordered by their login names.</summary>
+    /// <param name="skip">How many accounts come before.</param>
+    /// <param name="count">The highest number of accounts.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The accounts.</returns>
+    ValueTask<IReadOnlyList<Account>> GetAccountsOrderedByLoginNameAsync(int skip, int count, CancellationToken cancellationToken = default);
+
     /// <summary>Gets the identifier of an account. The exact name comes before one in other letters.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

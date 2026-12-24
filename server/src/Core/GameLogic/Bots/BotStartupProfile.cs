@@ -17,7 +17,6 @@ public sealed record BotStartupProfile(int MinimumLevel, int MaximumLevel, int M
     /// <param name="maximumLevel">The highest level of the server.</param>
     /// <param name="maximumResets">The highest number of resets for new bots; 0 on a server without resets.</param>
     /// <returns>The profile.</returns>
-    /// <remarks>Missing: how high the number of resets can be.</remarks>
     public static BotStartupProfile For(BotConfiguration settings, int maximumLevel, int maximumResets)
         => settings.StartAsFreshCharacters
             ? new(1, 1, 0, 0, false)
