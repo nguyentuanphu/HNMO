@@ -18,4 +18,14 @@ public static class ExperienceTableExtensions
     /// <returns>The experience of the next level.</returns>
     public static long ExperienceForNextLevel(this long[] experienceTable, int level) =>
         experienceTable[Math.Clamp(level + 1, 0, experienceTable.Length - 1)];
+
+    /// <summary>
+    /// Gets whether the table has the level after <paramref name="level"/>. When the host raises the maximum level, the
+    /// table is built again a moment after the configuration changed; until then a character above the old maximum
+    /// neither gains nor loses experience.
+    /// </summary>
+    /// <param name="experienceTable">The cumulative experience, indexed by level.</param>
+    /// <param name="level">The current level.</param>
+    /// <returns><c>true</c>, if the table has the next level.</returns>
+    public static bool HasNextLevel(this long[] experienceTable, int level) => level + 1 < experienceTable.Length;
 }
