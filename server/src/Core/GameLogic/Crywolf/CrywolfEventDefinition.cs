@@ -42,6 +42,9 @@ public class CrywolfEventDefinition
     /// <summary>Gets or sets the time between two announcements.</summary>
     public TimeSpan NotificationInterval { get; set; } = TimeSpan.FromSeconds(70);
 
+    /// <summary>Gets or sets when the army attacks the statue, from the beginning of the fight on.</summary>
+    public TimeSpan StatueAttackDelay { get; set; } = TimeSpan.FromMinutes(5);
+
     /// <summary>Gets or sets when Balgass comes, from the beginning of the fight on.</summary>
     public TimeSpan BalgassAppearanceDelay { get; set; } = TimeSpan.FromMinutes(10);
 
@@ -68,6 +71,48 @@ public class CrywolfEventDefinition
 
     /// <summary>Gets or sets the number of the wave with Balgass.</summary>
     public byte BalgassWaveNumber { get; set; } = 5;
+
+    /// <summary>Gets or sets how far away from the statue the army stops until it attacks it.</summary>
+    public int AdvanceDistance { get; set; } = 10;
+
+    /// <summary>Gets or sets the time after which each leader brings back one soldier.</summary>
+    public TimeSpan ReviveInterval { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Gets or sets the number of the skill with which a leader does that.</summary>
+    public short ReviveSkillNumber { get; set; } = 6;
+
+    /// <summary>Gets or sets how far away from the leader a soldier comes back.</summary>
+    public byte ReviveDistance { get; set; } = 2;
+
+    /// <summary>Gets or sets the skills of the monsters.</summary>
+    public IList<CrywolfMonsterSkill> MonsterSkills { get; set; } = [];
+
+    /// <summary>Gets or sets the ballistas.</summary>
+    public IList<CrywolfBallista> Ballistas { get; set; } = [];
+
+    /// <summary>Gets or sets the time between two shots of a ballista.</summary>
+    public TimeSpan BallistaInterval { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Gets or sets how far a shot misses its target at most, in each direction.</summary>
+    public int BallistaTargetSpread { get; set; } = 4;
+
+    /// <summary>Gets or sets how far away from the hit players see a shot.</summary>
+    public int BallistaViewRange { get; set; } = 10;
+
+    /// <summary>Gets or sets how far away from the hit players are hurt.</summary>
+    public int BallistaHitRange { get; set; } = 6;
+
+    /// <summary>Gets or sets the time between two actions of Balgass.</summary>
+    public TimeSpan BalgassActionInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Gets or sets the health below which Balgass tries to escape.</summary>
+    public int BalgassEscapeHealth { get; set; } = 10_000;
+
+    /// <summary>Gets or sets the chance for that in percent.</summary>
+    public int BalgassEscapeChance { get; set; } = 70;
+
+    /// <summary>Gets or sets how far it escapes.</summary>
+    public int BalgassEscapeDistance { get; set; } = 5;
 
     /// <summary>Gets or sets the numbers of the classes which can protect an altar.</summary>
     public IList<byte> ContractCharacterClassNumbers { get; set; } = [];

@@ -42,6 +42,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
     private volatile CrywolfState _state;
     private volatile Monster? _balgass;
     private volatile bool _isBalgassDead;
+    private volatile CrywolfArmy? _army;
     private GameMap? _map;
     private DateTime _stateStart;
     private DateTime _nextState;
@@ -296,6 +297,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
 
         if (this.IsEventRunning)
         {
+            await this.UpdateArmyAsync(now).ConfigureAwait(false);
             this.ShowProgress();
         }
     }
@@ -342,10 +344,8 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
         this.SetState(CrywolfState.Ready, now, this._settings.ReadyDuration);
         await this.TellEverybodyAsync(PlayerMessage.CrywolfReady).ConfigureAwait(false);
         this.TellMap(GetCountdown(this._settings.ReadyDuration, PlayerMessage.CrywolfAttackStartsInMinutes, PlayerMessage.CrywolfAttackStartsInSeconds));
-        foreach (var wave in this._settings.ArmyWaveNumbers)
-        {
-            await this._gameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this._map!, this, wave).ConfigureAwait(false);
-        }
+        this._army = new(this._gameContext, this._settings, this._map!, this);
+        await this._army.GatherAsync(now).ConfigureAwait(false);
     }
 
     /// <summary>Checks how the fight goes. The death of Balgass counts first, so the last contract can end at the same time.</summary>
@@ -373,17 +373,33 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
         }
         else if (this._balgass is null && now >= this._stateStart + this._settings.BalgassAppearanceDelay)
         {
-            foreach (var area in this._map!.Definition.MonsterSpawns.Where(x => x.WaveNumber == this._settings.BalgassWaveNumber && x.SpawnTrigger is SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave).ToList())
+            this._balgass = await this._army!.CallBalgassAsync().ConfigureAwait(false);
+            if (this._balgass is not null)
             {
-                await this._gameContext.MapInitializer.InitializeMonsterAsync(this._map, area, this, null, x => this._balgass = x).ConfigureAwait(false);
+                this.TellMap(PlayerMessage.CrywolfBalgassAppeared);
             }
-
-            this.TellMap(PlayerMessage.CrywolfBalgassAppeared);
         }
         else
         {
             // The fight goes on.
         }
+    }
+
+    private async ValueTask UpdateArmyAsync(DateTime now)
+    {
+        var stage = this._state != CrywolfState.Start ? CrywolfArmyStage.Wait
+            : now < this._stateStart + this._settings.StatueAttackDelay ? CrywolfArmyStage.Advance
+            : CrywolfArmyStage.AttackGoal;
+        if (stage != this._army!.Stage)
+        {
+            this._army.Stage = stage;
+            if (stage == CrywolfArmyStage.AttackGoal)
+            {
+                this.TellMap(PlayerMessage.CrywolfStatueAttack);
+            }
+        }
+
+        await this._army.UpdateAsync(now).ConfigureAwait(false);
     }
 
     private async ValueTask EndBattleAsync(DateTime now, bool isDefended)

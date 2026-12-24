@@ -18,15 +18,6 @@ internal static class PathFinderPool
     private static readonly ConcurrentBag<PathFinder> Unused = [];
     private static readonly ConcurrentBag<PathFinder> UnusedForLongWays = [];
 
-    /// <summary>Finds the first step of the shortest way.</summary>
-    /// <param name="terrain">The terrain.</param>
-    /// <param name="from">The start.</param>
-    /// <param name="to">The target.</param>
-    /// <param name="includeSafezone">Whether the way may lead through a safezone.</param>
-    /// <returns>The step; <c>null</c> without a way.</returns>
-    public static WalkingStep? FindFirstStep(GameMapTerrain terrain, Point from, Point to, bool includeSafezone)
-        => FindWay(terrain, from, to, includeSafezone, false) is [var first, ..] ? first : null;
-
     /// <summary>Finds the shortest way.</summary>
     /// <param name="terrain">The terrain.</param>
     /// <param name="from">The start.</param>

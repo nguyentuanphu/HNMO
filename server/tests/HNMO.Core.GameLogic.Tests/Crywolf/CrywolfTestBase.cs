@@ -13,6 +13,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
+using HNMO.Pathfinding;
 using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -129,9 +130,15 @@ internal abstract class CrywolfTestBase : MiniGameRunTestBase
     /// <param name="player">The player.</param>
     /// <param name="map">The map.</param>
     /// <param name="column">The column.</param>
-    protected static async Task GoAsync(Player player, GameMapDefinition map, byte column)
+    protected static Task GoAsync(Player player, GameMapDefinition map, byte column) => GoAsync(player, map, new Point(column, AltarRow));
+
+    /// <summary>Brings a player somewhere.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="map">The map.</param>
+    /// <param name="place">The place.</param>
+    protected static async Task GoAsync(Player player, GameMapDefinition map, Point place)
     {
-        Assert.That(await player.WarpToAsync(new Model.ExitGate { Id = Guid.NewGuid(), Map = (Model.GameMapDefinition)map, X1 = column, X2 = column, Y1 = AltarRow, Y2 = AltarRow }).ConfigureAwait(false), Is.True);
+        Assert.That(await player.WarpToAsync(new Model.ExitGate { Id = Guid.NewGuid(), Map = (Model.GameMapDefinition)map, X1 = place.X, X2 = place.X, Y1 = place.Y, Y2 = place.Y }).ConfigureAwait(false), Is.True);
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         Assert.That(player.CurrentMap!.Definition, Is.SameAs(map));
     }

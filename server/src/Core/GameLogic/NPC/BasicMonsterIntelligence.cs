@@ -86,9 +86,10 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
     /// <summary>Takes one step towards a place.</summary>
     /// <param name="target">The place.</param>
+    /// <param name="isLong">Whether the place can be further away than the view of a usual monster.</param>
     /// <returns>The time until the monster acts again.</returns>
-    protected ValueTask<TimeSpan> StepTowardsAsync(Point target)
-        => this.StepAsync(monster.CanWalk ? PathFinderPool.FindFirstStep(monster.CurrentMap.Terrain, monster.Position, target, this.MayEnterSafezone()) : null);
+    protected ValueTask<TimeSpan> StepTowardsAsync(Point target, bool isLong = false)
+        => this.StepAsync(monster.CanWalk && PathFinderPool.FindWay(monster.CurrentMap.Terrain, monster.Position, target, this.MayEnterSafezone(), isLong) is [var first, ..] ? first : null);
 
     private bool MayEnterSafezone() => this.WalksInSafezone || monster.CurrentMap.Terrain.SafezoneMap[monster.Position.X, monster.Position.Y];
 
