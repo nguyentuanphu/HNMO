@@ -34,11 +34,11 @@ public class DoppelgangerPathArea
     /// <summary>Gets the tile to which monsters go.</summary>
     /// <param name="terrain">The terrain.</param>
     /// <returns>The middle; the first walkable tile if nobody can walk there; <c>null</c> if there is none.</returns>
-    /// <remarks>Unconfirmed: the middle of an even number of tiles is the lower one of the two.</remarks>
+    /// <remarks>The middle is the one between the two bounds, rounded down. Because the lower one doesn't belong to the area, it's a tile lower than the true middle of an odd number of tiles.</remarks>
     public Point? GetTarget(GameMapTerrain terrain)
     {
         var tiles = this.GetTiles();
-        var middle = new Point((byte)((tiles.X1 + tiles.X2) / 2), (byte)((tiles.Y1 + tiles.Y2) / 2));
+        var middle = new Point((byte)(this.X1 + ((this.X2 - this.X1) / 2)), (byte)(this.Y1 + ((this.Y2 - this.Y1) / 2)));
         return terrain.WalkMap[middle.X, middle.Y] ? middle : terrain.GetWalkableCoordinate(tiles);
     }
 }

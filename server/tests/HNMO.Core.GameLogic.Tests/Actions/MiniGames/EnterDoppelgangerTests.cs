@@ -84,14 +84,14 @@ internal class EnterDoppelgangerTests : MiniGameTestBase
         Assert.That(this.Player.CurrentMiniGame!.Definition.GameLevel, Is.EqualTo(level));
     }
 
-    /// <summary>ELT-26: it isn't there in every realm, and not without the feature. The ticket stays.</summary>
+    /// <summary>ELT-26: it isn't there in every realm. The ticket stays then. The feature only has the settings.</summary>
     /// <param name="realm">The realm.</param>
     /// <param name="isOn">Whether the feature is on.</param>
     /// <param name="isIn">Whether the player enters.</param>
     [TestCase(RealmKind.SeasonSix, true, true)]
     [TestCase(RealmKind.SeasonNine, true, true)]
     [TestCase(RealmKind.Classic, true, false)]
-    [TestCase(RealmKind.SeasonSix, false, false)]
+    [TestCase(RealmKind.SeasonSix, false, true)]
     public async Task DisabledAsync(RealmKind realm, bool isOn, bool isIn)
     {
         await this.AddTicketAsync(12, "14:111+0").ConfigureAwait(false);

@@ -17,9 +17,6 @@ public class DoppelgangerFeaturePlugIn : IFeaturePlugIn, ISupportCustomConfigura
     public DoppelgangerEventDefinition? Configuration { get; set; }
 
     /// <inheritdoc />
-    /// <remarks>Missing: the monsters and the paths, which come with the data.</remarks>
-    public object CreateDefaultConfig() => new DoppelgangerEventDefinition
-    {
-        HerdSizes = [new() { BaseCount = 1 }, new() { StartsAfter = TimeSpan.FromMinutes(3), BaseCount = 2 }, new() { StartsAfter = TimeSpan.FromMinutes(6), BaseCount = 3 }],
-    };
+    /// <remarks>Here nobody knows the monsters. They come with the default data.</remarks>
+    public object CreateDefaultConfig() => DoppelgangerDefaults.Create([]);
 }

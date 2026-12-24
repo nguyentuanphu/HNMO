@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 /// A monster, which walks and attacks. Guards and summoned monsters are monsters, too.
 /// </summary>
 /// <remarks>
-/// It begins to act one move delay after it appeared. Don't let it appear twice at the same time.
+/// It begins to act one move delay after it appeared, unless something else is set. Don't let it appear twice at the same time.
 /// Unconfirmed: a frozen monster doesn't walk, but attacks; stunned or asleep it does nothing.
 /// Not here yet: its health doesn't regenerate, and a summoned one doesn't follow its owner.
 /// </remarks>
@@ -89,6 +89,9 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <summary>Gets or sets what is done after each step which was shown.</summary>
     internal Func<ValueTask>? Stepped { get; set; }
 
+    /// <summary>Gets or sets the time after which it acts for the first time; by default it's the time between two steps.</summary>
+    internal TimeSpan? FirstActDelay { get; set; }
+
     /// <summary>Gets the random source for the decisions.</summary>
     internal IRandomizer Random => this.Randomizer;
 
@@ -107,7 +110,7 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
         finally
         {
             // Even if a plug-in fails, it can be on the map. Otherwise this ends by itself.
-            this._heartbeat.Start(this.Definition.MoveDelay);
+            this._heartbeat.Start(this.FirstActDelay ?? this.Definition.MoveDelay);
         }
     }
 

@@ -18,10 +18,9 @@ using HNMO.Pathfinding;
 
 /// <summary>A Doppelganger event: the monsters go to the magic circle, and only a few of them may reach it.</summary>
 /// <remarks>
-/// As before, whoever comes back after a lost connection hasn't failed any more. Unconfirmed: a player who stands outside of the way
-/// is shown where it was before; if no monster of a herd is left, the last place of the first one stays; ice walkers and larvae have
-/// the strength of the others, but don't get stronger; larvae come next to the chest and behave like usual monsters; the interim chests
-/// lie around the killed monster; and what is in a chest depends neither on the rates nor on the groups of the player and the map.
+/// Whoever has failed stays so, also after coming back. Ice walkers and larvae have the strength of the others, but don't get stronger.
+/// What is in a chest depends on the rates, but not on the groups of the player, the map and the quests, and there is no money.
+/// Unconfirmed: if no monster of a herd is left, the last place of the first one stays; and the interim chests lie around the killed monster.
 /// </remarks>
 public class DoppelgangerGame : HostedMiniGame
 {
@@ -39,11 +38,10 @@ public class DoppelgangerGame : HostedMiniGame
     private readonly IRandomizer _random;
     private readonly DropGeneratorSource _generators;
     private readonly Lock _lock = new();
-    private readonly HashSet<Player> _failed = [];
+    private readonly HashSet<Guid> _failed = [];
     private readonly Dictionary<Monster, DoppelgangerIntelligence> _walkers = [];
     private readonly HashSet<Monster> _iceWalkers = [];
     private readonly Dictionary<DoppelgangerChest, IReadOnlyList<DoppelgangerChest>> _chests = [];
-    private readonly Dictionary<Player, int> _places = [];
     private DoppelgangerStrength _strength = new(1, 1, 1, 1);
     private bool _isStronger;
     private bool _areIceWalkersThere;
@@ -57,7 +55,7 @@ public class DoppelgangerGame : HostedMiniGame
     public DoppelgangerGame(MiniGameDefinition definition, GameContext gameContext, IRandomizer? random = null)
         : base(definition, gameContext)
     {
-        this._event = gameContext.FeaturePlugIns.GetPlugIn<DoppelgangerFeaturePlugIn>()?.Configuration ?? new();
+        this._event = gameContext.FeaturePlugIns.GetPlugIn<DoppelgangerFeaturePlugIn>()?.Configuration ?? DoppelgangerDefaults.Create(gameContext.Configuration.Monsters);
         this._areas = [.. this._event.Paths.FirstOrDefault(x => x.MapNumber == this.Map.Definition.Number)?.Areas ?? []];
         this._random = random ?? Rand.GetRandomizer();
         this._generators = new(random);
@@ -107,7 +105,7 @@ public class DoppelgangerGame : HostedMiniGame
         }
 
         await this.Map.NotifyAsync(chest, observer => observer.ShowAsync<IObjectGotKilledPlugIn>(x => x.ObjectGotKilledAsync(chest, player))).ConfigureAwait(false);
-        if (chest.Definition == this._event.InterimRewardChest && this._random.NextRandomBool(this._event.LarvaChance))
+        if (chest.Definition.Number == this._event.InterimRewardChest?.Number && this._random.NextRandomBool(this._event.LarvaChance))
         {
             await this.SpawnLarvaeAsync(chest.Position).ConfigureAwait(false);
         }
@@ -156,7 +154,7 @@ public class DoppelgangerGame : HostedMiniGame
             });
         }
 
-        if (this._event.IceWalker is { } iceWalker)
+        if (this._event.IceWalker is { IsActive: true } iceWalker)
         {
             this.RunLater(this._event.IceWalkerSpawnTime, () => this.SpawnIceWalkersAsync(iceWalker));
         }
@@ -184,7 +182,7 @@ public class DoppelgangerGame : HostedMiniGame
                 this.CheckIceWalkers();
             }
 
-            if (this._event.InterimRewardChest is { } chest && this._event.InterimChestMonsters.Contains(monster.Definition))
+            if (this._event.InterimRewardChest is { } chest && Contains(this._event.InterimChestMonsters, monster.Definition))
             {
                 await this.LeaveChestsAsync(chest, death.Position).ConfigureAwait(false);
             }
@@ -216,20 +214,20 @@ public class DoppelgangerGame : HostedMiniGame
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: the end is shown before the result.</remarks>
+    /// <remarks>The result comes before the end. Whoever has failed before sees neither of them.</remarks>
     protected override async ValueTask GameEndedAsync(IReadOnlyCollection<Player> finishers)
     {
-        this.ShowToAll<IDoppelgangerEventViewPlugIn>(x => x.ShowStateAsync(DoppelgangerState.Ended));
         var isLost = this.GoalCount >= this._event.MaximumGoalCount;
         List<Player> others;
         lock (this._lock)
         {
-            others = [.. finishers.Where(x => !this._failed.Contains(x))];
+            others = [.. finishers.Where(x => !this.HasFailed(x))];
         }
 
         foreach (var player in others)
         {
             ShowResult(player, isLost ? DoppelgangerResult.MonstersReachedMagicCircle : DoppelgangerResult.Success);
+            player.Show<IDoppelgangerEventViewPlugIn>(x => x.ShowStateAsync(DoppelgangerState.Ended));
         }
 
         if (!isLost && this._event.FinalRewardChest is { } chest && others.Find(x => x.IsAlive && x.CurrentMap == this.Map) is { } first)
@@ -239,6 +237,14 @@ public class DoppelgangerGame : HostedMiniGame
     }
 
     private static void ShowResult(Player player, DoppelgangerResult result) => player.Show<IDoppelgangerEventViewPlugIn>(x => x.ShowResultAsync(result));
+
+    private static bool Contains(IEnumerable<MonsterDefinition> kinds, MonsterDefinition kind) => kinds.Any(x => x.Number == kind.Number);
+
+    /// <summary>Gets what stays the same when a player comes back.</summary>
+    private static Guid GetKey(Player player) => player.SelectedCharacter?.Id ?? default;
+
+    /// <summary>Finds out whether a player has already failed. It's called under the lock.</summary>
+    private bool HasFailed(Player player) => this._failed.Contains(GetKey(player));
 
     private void ShowProgress(Player player)
     {
@@ -252,7 +258,7 @@ public class DoppelgangerGame : HostedMiniGame
     {
         lock (this._lock)
         {
-            if (!this._failed.Add(player))
+            if (!this._failed.Add(GetKey(player)))
             {
                 return;
             }
@@ -267,7 +273,7 @@ public class DoppelgangerGame : HostedMiniGame
         int position;
         lock (this._lock)
         {
-            players = [.. this.Players.Where(x => x.IsAlive && x.CurrentMap == this.Map).Select(x => (x, this.FindPlace(x)))];
+            players = [.. this.Players.Where(x => x.IsAlive && x.CurrentMap == this.Map && !this.HasFailed(x)).Select(x => (x, this.FindPlace(x)))];
             position = this._walkers.Count == 0 ? this._shownPosition : this._walkers.Values.Max(x => x.Position);
         }
 
@@ -282,17 +288,19 @@ public class DoppelgangerGame : HostedMiniGame
         return default;
     }
 
+    /// <summary>Gets the first area in which a player stands; 0 outside of the way.</summary>
     private int FindPlace(Player player)
     {
-        for (var i = this._areas.Count - 1; i >= 0; i--)
+        var position = player.Position;
+        for (var i = 0; i < this._areas.Count; i++)
         {
-            if (this._areas[i].Contains(player.Position))
+            if (this._areas[i].Contains(position))
             {
-                return this._places[player] = i;
+                return i;
             }
         }
 
-        return this._places.GetValueOrDefault(player);
+        return 0;
     }
 
     private async ValueTask SpawnHerdAsync()
@@ -301,7 +309,7 @@ public class DoppelgangerGame : HostedMiniGame
         for (var i = 0; i < count && this.IsEventRunning && this._event.HerdMonsters.Count > 0; i++)
         {
             var kind = this._event.HerdMonsters[this._random.NextInt(0, this._event.HerdMonsters.Count)];
-            await this.SpawnWalkerAsync(kind, this._event.AlwaysAttackingMonsters.Contains(kind) || this._random.NextRandomBool(this._event.AttackFirstChance)).ConfigureAwait(false);
+            await this.SpawnWalkerAsync(kind, Contains(this._event.AlwaysAttackingMonsters, kind) || this._random.NextRandomBool(this._event.AttackFirstChance)).ConfigureAwait(false);
         }
     }
 
@@ -330,13 +338,14 @@ public class DoppelgangerGame : HostedMiniGame
     /// <param name="kind">Its kind.</param>
     /// <param name="tiles">Where it appears.</param>
     /// <param name="strength">How strong it is.</param>
-    /// <param name="intelligence">Makes what decides for it; <c>null</c> for the usual behaviour.</param>
+    /// <param name="intelligence">Makes what decides for it.</param>
     /// <param name="register">Remembers it. It's called under the lock, before others can see it.</param>
-    private ValueTask SpawnAsync(MonsterDefinition kind, TileArea tiles, DoppelgangerStrength strength, Func<Monster, INpcIntelligence>? intelligence, Action<Monster>? register = null)
+    private ValueTask SpawnAsync(MonsterDefinition kind, TileArea tiles, DoppelgangerStrength strength, Func<Monster, INpcIntelligence> intelligence, Action<Monster>? register = null)
     {
         var area = new MonsterSpawnArea { MonsterDefinition = kind, GameMap = this.Map.Definition, X1 = tiles.X1, Y1 = tiles.Y1, X2 = tiles.X2, Y2 = tiles.Y2, Quantity = 1, SpawnTrigger = SpawnTrigger.ManuallyForEvent };
         return this.GameContext.MapInitializer.InitializeMonsterAsync(this.Map, area, this, intelligence, monster =>
         {
+            monster.FirstActDelay = monster.Definition.AttackDelay;
             foreach (var (attribute, factor) in new[]
             {
                 (Stats.Level, strength.Level),
@@ -391,7 +400,7 @@ public class DoppelgangerGame : HostedMiniGame
         {
             var place = Math.Clamp(this._random.NextInt(this._event.IceWalkerMinimumPosition, this._event.IceWalkerMaximumPosition + 1), 0, this._areas.Count - 1);
             first ??= place;
-            await this.SpawnAsync(kind, this._areas[place].GetTiles(), this._strength, x => new DoppelgangerIntelligence(x, this._areas, true, false, () => default), x => this._iceWalkers.Add(x)).ConfigureAwait(false);
+            await this.SpawnAsync(kind, this._areas[place].GetTiles(), this._strength, this.StandStill, x => this._iceWalkers.Add(x)).ConfigureAwait(false);
         }
 
         if (first is not { } shown)
@@ -410,6 +419,9 @@ public class DoppelgangerGame : HostedMiniGame
         this.RunLater(this._event.IceWalkerMissionDuration, this.EndMissionAsync);
         this.CheckIceWalkers();
     }
+
+    /// <summary>Makes the behaviour of those who stay where they are, and attack whoever comes near.</summary>
+    private DoppelgangerIntelligence StandStill(Monster monster) => new(monster, this._areas, true, false, () => default);
 
     private ValueTask ShowCountdownAsync()
     {
@@ -483,6 +495,11 @@ public class DoppelgangerGame : HostedMiniGame
     private async ValueTask<IReadOnlyList<DoppelgangerChest>> AddChestsAsync(MonsterDefinition kind, Point place, int count)
     {
         var chests = new List<DoppelgangerChest>();
+        if (!kind.IsActive)
+        {
+            return chests;
+        }
+
         for (var i = 0; i < count; i++)
         {
             var point = this.Map.Terrain.GetRandomCoordinate(place, ChestDistance, this._random);
@@ -535,15 +552,16 @@ public class DoppelgangerGame : HostedMiniGame
 
         for (var i = 0; i < this.StartPlayerCount; i++)
         {
-            var point = this.Map.Terrain.GetRandomCoordinate(place, ContentDistance, this._random);
-            await this.SpawnAsync(larva, new(point.X, point.Y, point.X, point.Y), this._strength, null).ConfigureAwait(false);
+            var point = this.Map.Terrain.GetRandomCoordinate(place, ChestDistance, this._random);
+            await this.SpawnAsync(larva, new(point.X, point.Y, point.X, point.Y), this._strength, this.StandStill).ConfigureAwait(false);
         }
     }
 
     private async ValueTask DropContentAsync(Player player, DoppelgangerChest chest)
     {
         var catalog = this.GameContext.DropCatalog;
-        foreach (var item in this._generators.Get(catalog).GenerateItemDrops(new() { Monster = catalog.GetMonster(chest.Definition) }).Items)
+        var kill = new MonsterKill { Monster = catalog.GetMonster(chest.Definition), Rates = this.GameContext.DropRates.GetRates(this.Map) };
+        foreach (var item in this._generators.Get(catalog).GenerateItemDrops(kill).Items)
         {
             var place = this.Map.Terrain.GetRandomCoordinate(chest.Position, ContentDistance, this._random);
             await this.Map.TryAddDropAsync(new DroppedItem(catalog.CreateItem(item), place, this.Map, this.GameContext.Configuration.ItemDropDuration, KillDrops.GetOwners(player), this.GameContext.Clock)).ConfigureAwait(false);

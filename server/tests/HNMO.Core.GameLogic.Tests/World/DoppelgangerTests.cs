@@ -52,11 +52,6 @@ internal class DoppelgangerTests : MiniGameRunTestBase
             this._event.Paths[0].Areas.Add(new() { X1 = (byte)(9 + (i * 10)), Y1 = 49, X2 = (byte)(19 + (i * 10)), Y2 = 54 });
         }
 
-        for (var step = 50; step <= 800; step += 50)
-        {
-            this._event.MonsterScalings.Add(Scaling(step));
-        }
-
         this._event.HerdMonsters.Add(Monster(Walker));
         (this._event.IceWalkerMinimumPosition, this._event.IceWalkerMaximumPosition) = (1, 4);
         (this._event.InterimRewardChest, this._event.FinalRewardChest) = (this.Chest(InterimChest, 1), this.Chest(FinalChest, 5));
@@ -66,7 +61,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         this.World.PlugInManager.RegisterPlugIn<IPlayerTalkToNpcPlugIn, DoppelgangerRewardChestPlugIn>();
         await this.Game.DisposeAsync().ConfigureAwait(false);
         this._random = new();
-        this.Game = new(this.World.Configuration, this.World.PersistenceContextProvider, this.World.PlugInManager, this.World, RealmKind.SeasonSix, this.World.Clock) { MiniGameRandomizer = this._random };
+        this.Game = new(this.World.Configuration, this.World.PersistenceContextProvider, this.World.PlugInManager, this.World, RealmKind.SeasonSix, this.World.Clock) { MiniGameRandomizer = this._random, DropRates = this.World };
         this.Game.FeaturePlugIns.GetPlugIn<DoppelgangerFeaturePlugIn>()!.Configuration = this._event;
     }
 
@@ -77,6 +72,8 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     [TestCase(151, 1, 3f, 20f, 4f, 5f)]
     [TestCase(0, 0, 1.5f, 5f, 1f, 1.25f)]
     [TestCase(1000, 9, 9f, 240f, 28.8f, 36f)]
+    [TestCase(50, 2, 1.5f, 7.5f, 1.2f, 1.5f)]
+    [TestCase(400, 3, 5f, 80f, 11.2f, 14f)]
     public void Strength(int level, int players, float levelFactor, float health, float damage, float defense)
         => Assert.That(DoppelgangerStrength.Find(this._event.MonsterScalings.Reverse(), level, players), Is.EqualTo(new DoppelgangerStrength(levelFactor, health, damage, defense)));
 
@@ -86,6 +83,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     {
         Assert.That(DoppelgangerStrength.Find([], 100, 1), Is.EqualTo(new DoppelgangerStrength(1, 1, 1, 1)));
         Assert.That(DoppelgangerStrength.Find([new() { LevelMultipliers = { 3 } }], 100, 1), Is.EqualTo(new DoppelgangerStrength(3, 1, 1, 1)));
+        Assert.That(DoppelgangerStrength.Find([new() { HealthMultipliers = [1, 2, 3, 4, 5, 6, 7] }], 100, 7).Health, Is.EqualTo(5), "Nobody counts more than five players.");
         Assert.That(new DoppelgangerStrength(2, 3, 4, 5).Raise(2), Is.EqualTo(new DoppelgangerStrength(2, 6, 8, 10)));
     }
 
@@ -109,6 +107,25 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         Assert.That((settings.IceWalkerSpawnTime, settings.IceWalkerMissionDuration, settings.IceWalkerMinimumPosition, settings.IceWalkerMaximumPosition, settings.IceWalkerMissionFailedMultiplier), Is.EqualTo((TimeSpan.FromSeconds(355), TimeSpan.FromMinutes(1), 3, 18, 2f)));
         Assert.That((settings.InterimChestCount, settings.InterimChestDuration, settings.LarvaChance), Is.EqualTo((3, TimeSpan.FromMinutes(1), 0.6)));
         Assert.That(DoppelgangerGame.GetHerdSize([], TimeSpan.Zero, 5), Is.Zero);
+        Assert.That(settings.MonsterScalings.Select(x => x.MaximumPlayerLevel), Is.EqualTo(Enumerable.Range(1, 16).Select(x => x * 50)));
+        Assert.That(settings.MonsterScalings[2].HealthMultipliers, Is.EqualTo(new[] { 15f, 22.5f, 30f, 37.5f, 45f }));
+        Assert.That(settings.MonsterScalings[2].LevelMultipliers, Is.EqualTo(new[] { 2.5f, 2.5f, 2.5f, 2.5f, 2.5f }));
+    }
+
+    /// <summary>The default settings have references to the monsters which are there. A bare object has none.</summary>
+    [Test]
+    public void DefaultMonsters()
+    {
+        var settings = DoppelgangerDefaults.Create(Enumerable.Range(529, 14).Where(x => x != 538).Select(x => Monster((short)x)));
+        Assert.That(Numbers(settings.HerdMonsters), Is.EqualTo(new[] { 533, 534, 535, 536, 537, 539 }));
+        Assert.That((Numbers(settings.AlwaysAttackingMonsters).Single(), Numbers(settings.InterimChestMonsters)), Is.EqualTo((533, new[] { 529, 530 })).Using<(int, int[])>((x, y) => x.Item1 == y.Item1 && x.Item2.SequenceEqual(y.Item2)));
+        Assert.That(settings.AdditionalSpawns.Select(x => (x.SpawnTime.TotalMinutes, Numbers(x.Monsters).Single())), Is.EqualTo(new[] { (1d, 530), (4d, 530), (7d, 529) }), "538 is missing.");
+        Assert.That(new[] { settings.IceWalker, settings.Larva, settings.InterimRewardChest, settings.FinalRewardChest }.Select(x => (int)x!.Number), Is.EqualTo(new[] { 531, 532, 541, 542 }));
+
+        var bare = new DoppelgangerEventDefinition();
+        Assert.That((bare.HerdMonsters.Count, bare.HerdSizes.Count, bare.MonsterScalings.Count, bare.IceWalker, bare.MaximumGoalCount), Is.EqualTo((0, 0, 0, (MonsterDefinition?)null, 3)));
+
+        static int[] Numbers(IEnumerable<MonsterDefinition> kinds) => [.. kinds.Select(x => (int)x.Number)];
     }
 
     /// <summary>The lower bounds of an area don't belong to it. Monsters go to the middle, or to the first tile where they can stand.</summary>
@@ -117,11 +134,14 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     {
         var area = this._event.Paths[0].Areas[0];
         Assert.That(new Point[] { new(9, 50), new(10, 49), new(10, 50), new(19, 54), new(20, 54), new(19, 55) }.Select(area.Contains), Is.EqualTo(new[] { false, false, true, true, false, false }));
-        Assert.That(this.Target(area), Is.EqualTo(new Point(14, 52)));
-        this.Block(14, 52);
+        Assert.That(this.Target(area), Is.EqualTo(new Point(14, 51)));
+        this.Block(14, 51);
         Assert.That(this.Target(area), Is.EqualTo(new Point(10, 50)));
         this.Block(10, 50);
         Assert.That(this.Target(area), Is.EqualTo(new Point(10, 51)));
+        Assert.That(this.Target(new() { X1 = 9, Y1 = 49, X2 = 18, Y2 = 52 }), Is.EqualTo(new Point(13, 50)), "The middle is the one of the bounds.");
+        this.Block(13, 51);
+        this.Block(14, 52);
         Assert.That(this.Target(new() { X1 = 13, Y1 = 51, X2 = 14, Y2 = 52 }), Is.Null);
     }
 
@@ -152,10 +172,10 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         Assert.That(Numbers(game), Has.Length.EqualTo(4));
         await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel info 597 P1@2 P2@3")).ConfigureAwait(false);
 
-        // Outside of the way the last place stays.
+        // Outside of the way it's the first place.
         await all[1].Player.MoveAsync(new(45, 80)).ConfigureAwait(false);
         await this.PassAsync(1000).ConfigureAwait(false);
-        await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel info 596 P1@2 P2@3")).ConfigureAwait(false);
+        await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel info 596 P1@2 P2@0")).ConfigureAwait(false);
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 
@@ -205,7 +225,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
 
         await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel MonstersReachedMagicCircle")).ConfigureAwait(false);
         Assert.That((game.State, Numbers(game).Length), Is.EqualTo((MiniGameState.Ended, 0)));
-        Assert.That(TakeDoppel(all[0].Views).Where(x => !x.Contains("info", StringComparison.Ordinal)).TakeLast(3), Is.EqualTo(new[] { "doppel goal 3/3", "doppel Ended", "doppel MonstersReachedMagicCircle" }));
+        Assert.That(TakeDoppel(all[0].Views).Where(x => !x.Contains("info", StringComparison.Ordinal)).TakeLast(3), Is.EqualTo(new[] { "doppel goal 3/3", "doppel MonstersReachedMagicCircle", "doppel Ended" }));
         Assert.That(Chests(game), Is.Empty);
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
@@ -239,7 +259,12 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         await far.MoveAsync(new(26, 52)).ConfigureAwait(false);
         await calm.ActAsync().ConfigureAwait(false);
         Assert.That(angry.IsWalking, Is.True);
+        await angry.MoveAsync(new(30, 52)).ConfigureAwait(false);
+        await far.MoveAsync(new(28, 52)).ConfigureAwait(false);
+        await calm.ActAsync().ConfigureAwait(false);
+        Assert.That(angry.IsWalking, Is.True, "Whoever was out of reach is forgotten.");
         await angry.MoveAsync(new(28, 52)).ConfigureAwait(false);
+        calm.RegisterHit(far);
         calm.Forget();
         await calm.ActAsync().ConfigureAwait(false);
         Assert.That(angry.IsWalking, Is.True);
@@ -313,12 +338,12 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     public async Task AttackFirstAsync(short number, double chance, bool isAngry)
     {
         var kind = Monster(number);
-        (kind.AttackRange, kind.MoveDelay) = (200, TimeSpan.FromMilliseconds(100));
+        (kind.AttackRange, kind.AttackDelay) = (200, TimeSpan.FromMilliseconds(700));
         this._event.HerdMonsters[0] = kind;
         this._event.HerdInterval = TimeSpan.FromHours(1);
         if (number == Attacker)
         {
-            this._event.AlwaysAttackingMonsters.Add(kind);
+            this._event.AlwaysAttackingMonsters.Add(Monster(Attacker));
         }
 
         this._random.Chance = chance;
@@ -326,9 +351,9 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         await this.BeginAsync(game).ConfigureAwait(false);
         await this.UntilAsync(() => Numbers(game).Length == 1).ConfigureAwait(false);
         var monster = Monsters(game, number)[0];
-        await this.PassAsync(100).ConfigureAwait(false);
-        await this.UntilWaitingAsync(TimeSpan.FromHours(2).TotalMilliseconds).ConfigureAwait(false);
-        Assert.That(monster.IsWalking, Is.Not.EqualTo(isAngry));
+        await this.PassAsync(700).ConfigureAwait(false);
+        await this.UntilWaitingAsync(700).ConfigureAwait(false);
+        Assert.That(monster.IsWalking, Is.Not.EqualTo(isAngry), "It acts after the time between two attacks, however slowly it walks.");
     }
 
     /// <summary>SMS-13: an ice walker for each player. If one is left after a minute, the next monsters are twice as strong, but not the others.</summary>
@@ -444,7 +469,18 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         await all[1].Player.DisconnectAsync().ConfigureAwait(false);
         var chest = Chests(game)[1];
         await all[0].Player.MoveAsync(chest.Position).ConfigureAwait(false);
+        this._event.Larva!.AttackDelay = TimeSpan.FromMilliseconds(700);
+        this._event.Larva.AttackRange = 6;
         Assert.That(await game.TryOpenChestAsync(all[0].Player, chest).ConfigureAwait(false), Is.True);
+        var places = Monsters(game, Larva).Select(x => x.Position).ToList();
+        Assert.That(places.Select(x => x.EuclideanDistanceTo(chest.Position)), Has.All.LessThan(3));
+        await this.PassAsync(700).ConfigureAwait(false);
+        await this.UntilWaitingAsync(700).ConfigureAwait(false);
+        Assert.That(Monsters(game, Larva).All(x => !x.IsWalking && x.Rotation == x.Position.GetDirectionTo(all[0].Player.Position)), Is.True, "They stand, and attack whoever is near.");
+        await all[0].Player.MoveAsync(new(100, 100)).ConfigureAwait(false);
+        await this.PassAsync(700).ConfigureAwait(false);
+        await this.UntilWaitingAsync(700).ConfigureAwait(false);
+        Assert.That(Monsters(game, Larva).Select(x => x.Position), Is.EqualTo(places), "They follow nobody.");
         Assert.That((Monsters(game, Larva).Length, game.Map.GetObjects().OfType<DroppedItem>().Count()), Is.EqualTo((2, 0)));
         Assert.That(Monsters(game, Larva).Select(x => x.Attributes[Stats.MaximumHealth]), Has.All.EqualTo(750));
     }
@@ -478,7 +514,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         foreach (var (_, views) in all)
         {
             await this.UntilAsync(() => views.Lines.Contains("doppel Success")).ConfigureAwait(false);
-            Assert.That(TakeDoppel(views).TakeLast(2), Is.EqualTo(new[] { "doppel Ended", "doppel Success" }));
+            Assert.That(TakeDoppel(views).TakeLast(2), Is.EqualTo(new[] { "doppel Success", "doppel Ended" }));
         }
 
         var chest = Chests(game).Single();
@@ -510,10 +546,10 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         await this.UntilAsync(() => all[2].Views.Lines.Contains("doppel Success")).ConfigureAwait(false);
         await this.UntilAsync(() => Chests(game).Length == 1).ConfigureAwait(false);
         Assert.That(Chests(game)[0].Position.EuclideanDistanceTo(all[2].Player.Position), Is.LessThan(3));
-        Assert.That(all.Take(2).Select(x => x.Views.Lines.Count(y => y is "doppel Failed" or "doppel Success")), Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(all.Take(2).Select(x => x.Views.Lines.Count(y => y is "doppel Failed" or "doppel Success" or "doppel Ended")), Is.EqualTo(new[] { 1, 1 }));
     }
 
-    /// <summary>Whoever comes back sees again how it stands.</summary>
+    /// <summary>Whoever comes back sees again how it stands. But it has failed: it isn't shown on the way, and there is neither a result nor the end for it.</summary>
     [Test]
     public async Task RejoinAsync()
     {
@@ -536,6 +572,62 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         Assert.That(player.CurrentMiniGame, Is.SameAs(game));
         await this.UntilAsync(() => views.Lines.Contains("doppel goal 0/3")).ConfigureAwait(false);
         Assert.That(views.Lines, Does.Contain("doppel AfterStart"));
+        await this.PassAsync(1000).ConfigureAwait(false);
+        await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel info 599 P1@2")).ConfigureAwait(false);
+        this.World.Clock.Advance(GameTime - 1000);
+        await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel Ended")).ConfigureAwait(false);
+        await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
+        Assert.That(player.CurrentMiniGame, Is.SameAs(game));
+        Assert.That(views.Lines, Does.Not.Contain("doppel Success").And.Not.Contain("doppel Ended").And.Not.Contain("doppel Failed"));
+    }
+
+    /// <summary>The rates of the map, the events and the server count for the contents of a chest. Its money isn't dropped.</summary>
+    /// <param name="rate">The rate of the server.</param>
+    /// <param name="chance">What the random source gives.</param>
+    /// <param name="expected">The number of items.</param>
+    [TestCase(1, 0.61, 1)]
+    [TestCase(1.15, 0.7, 2)]
+    [TestCase(1.35, 0.61, 3)]
+    [TestCase(0.35, 0.7, 1)]
+    [TestCase(0.35, 0.71, 0)]
+    public async Task RatesAsync(double rate, double chance, int expected)
+    {
+        // The larger one of the event and the happy hour counts, so the whole is twice the rate of the server.
+        this.World.Rates = rate is 1 ? new() : new() { MapItems = 0.5, BonusItems = 4, HappyHourItems = 3, ServerItems = rate };
+        this._random.Chance = chance;
+        var kind = (Model.MonsterDefinition)this._event.InterimRewardChest!;
+        kind.NumberOfMaximumItemDrops = 2;
+        kind.DropItemGroups.Add(new Model.DropItemGroup { Id = Guid.NewGuid(), Chance = 1, ItemType = SpecialItemType.Money });
+        var (game, all) = await this.LeaveChestsAsync(1).ConfigureAwait(false);
+        var chest = Chests(game)[0];
+        await all[0].Player.MoveAsync(chest.Position).ConfigureAwait(false);
+        Assert.That(await game.TryOpenChestAsync(all[0].Player, chest).ConfigureAwait(false), Is.True);
+        Assert.That((game.Map.GetObjects().OfType<DroppedItem>().Count(), game.Map.GetObjects().OfType<DroppedMoney>().Count()), Is.EqualTo((expected, 0)));
+    }
+
+    /// <summary>What is switched off doesn't appear. The game goes on.</summary>
+    [Test]
+    public async Task SwitchedOffAsync()
+    {
+        (this._event.IceWalker, this._event.FinalRewardChest!.IsActive) = (Monster(IceWalker), false);
+        this._event.IceWalker.IsActive = false;
+        var (game, all) = await this.JoinAllAsync(1).ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        this.World.Clock.Advance(GameTime);
+        await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel Ended")).ConfigureAwait(false);
+        await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
+        Assert.That((Chests(game).Length, all[0].Views.Lines.Count(x => x.StartsWith("doppel ice", StringComparison.Ordinal))), Is.EqualTo((0, 0)));
+        Assert.That(this.World.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>Where two areas overlap, a player has the lower place.</summary>
+    [Test]
+    public async Task OverlappingAreasAsync()
+    {
+        this._event.Paths[0].Areas[1].X2 = 45;
+        var (game, all) = await this.JoinAllAsync(1).ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel info 600 P1@1")).ConfigureAwait(false);
     }
 
     /// <summary>Without a way there are no monsters, and it's logged.</summary>
@@ -554,23 +646,6 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         var result = Npc(number, values);
         (result.ObjectKind, result.MoveDelay, result.AttackDelay) = (NpcObjectKind.Monster, TimeSpan.FromHours(2), TimeSpan.FromHours(2));
         return result;
-    }
-
-    /// <summary>The settings which the formulas of the specification give.</summary>
-    private static DoppelgangerMonsterScaling Scaling(int step)
-    {
-        var result = new DoppelgangerMonsterScaling { MaximumPlayerLevel = step };
-        for (var others = 0; others < 5; others++)
-        {
-            result.LevelMultipliers.Add(Round(1 + (step / 100.0)));
-            result.HealthMultipliers.Add(Round(Math.Max(1, step / 10.0) * (1 + (0.5 * others))));
-            result.DamageMultipliers.Add(Round(Math.Max(1, step / 50.0) * (1 + (0.2 * others))));
-            result.DefenseMultipliers.Add(Round(Math.Max(1, step / 40.0) * (1 + (0.2 * others))));
-        }
-
-        return result;
-
-        static float Round(double value) => (float)Math.Round(value, 2);
     }
 
     private static Monster[] Monsters(DoppelgangerGame game, short number) => [.. game.Map.GetObjects().OfType<Monster>().Where(x => x.Definition.Number == number)];
