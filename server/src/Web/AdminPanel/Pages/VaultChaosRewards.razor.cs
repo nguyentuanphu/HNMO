@@ -205,39 +205,9 @@ public partial class VaultChaosRewards : ComponentBase
         this._loadError = false;
         try
         {
-            var (chaosExists, chaosActive, chaosSaved) = await PlugInSettings.ReadStoredAsync<ChaosRatesConfiguration>(this.PersistenceContextProvider, typeof(ChaosRatesPlugIn), default).ConfigureAwait(true);
-            var (vaultExists, vaultActive, vaultSaved) = await PlugInSettings.ReadStoredAsync<MultiVaultConfiguration>(this.PersistenceContextProvider, typeof(MultiVaultPlugIn), default).ConfigureAwait(true);
-            var recipes = await this.RewardsOperations.LoadChaosRecipesAsync(default).ConfigureAwait(true);
-            var (defs, rows, groups) = await this.RewardsOperations.LoadRewardsAsync(default).ConfigureAwait(true);
-            var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
-            if (this._disposed)
-            {
-                return;
-            }
-
-            this._game = game;
-            this._chaosConfig = Clone(chaosSaved ?? new ChaosRatesConfiguration());
-            if (chaosExists && !chaosActive)
-            {
-                this._chaosConfig.Enabled = false;
-            }
-
-            this._vaultConfig = Clone(vaultSaved ?? new MultiVaultConfiguration());
-            if (vaultExists && !vaultActive)
-            {
-                this._vaultConfig.Enabled = false;
-            }
-            this._recipes = recipes;
-            this._definitions = defs;
-            this._allRewards = rows.ToList();
-            this._dropGroups = groups;
-
-            if (this._selectedDefinitionId == Guid.Empty && defs.Count > 0)
-            {
-                this._selectedDefinitionId = defs[0].Id;
-            }
-
-            this.RefreshSelectedRewards();
+            await this.LoadChaosAsync().ConfigureAwait(true);
+            await this.LoadVaultAsync().ConfigureAwait(true);
+            await this.LoadRewardsAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Forbidden)
         {
@@ -263,6 +233,60 @@ public partial class VaultChaosRewards : ComponentBase
         {
             this._isLoading = false;
         }
+    }
+
+    private async Task LoadChaosAsync()
+    {
+        var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<ChaosRatesConfiguration>(this.PersistenceContextProvider, typeof(ChaosRatesPlugIn), default).ConfigureAwait(true);
+        var recipes = await this.RewardsOperations.LoadChaosRecipesAsync(default).ConfigureAwait(true);
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._chaosConfig = Clone(saved ?? new ChaosRatesConfiguration());
+        if (exists && !isActive)
+        {
+            this._chaosConfig.Enabled = false;
+        }
+
+        this._recipes = recipes;
+    }
+
+    private async Task LoadVaultAsync()
+    {
+        var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<MultiVaultConfiguration>(this.PersistenceContextProvider, typeof(MultiVaultPlugIn), default).ConfigureAwait(true);
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._vaultConfig = Clone(saved ?? new MultiVaultConfiguration());
+        if (exists && !isActive)
+        {
+            this._vaultConfig.Enabled = false;
+        }
+    }
+
+    private async Task LoadRewardsAsync()
+    {
+        var (definitions, rewards, groups) = await this.RewardsOperations.LoadRewardsAsync(default).ConfigureAwait(true);
+        var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._game = game;
+        this._definitions = definitions;
+        this._allRewards = rewards.ToList();
+        this._dropGroups = groups;
+        if (this._selectedDefinitionId == Guid.Empty && definitions.Count > 0)
+        {
+            this._selectedDefinitionId = definitions[0].Id;
+        }
+
+        this.RefreshSelectedRewards();
     }
 
     private void OnEventChanged(ChangeEventArgs args)
@@ -308,10 +332,10 @@ public partial class VaultChaosRewards : ComponentBase
     }
 
     private Task SaveChaosAsync() =>
-        this.SavePlugInAsync(typeof(ChaosRatesPlugIn), this._chaosConfig, this._chaosConfig.Enabled, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
+        this.SavePlugInAsync(typeof(ChaosRatesPlugIn), this._chaosConfig, this._chaosConfig.Enabled, this.LoadChaosAsync, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
 
     private Task SaveVaultAsync() =>
-        this.SavePlugInAsync(typeof(MultiVaultPlugIn), this._vaultConfig, this._vaultConfig.Enabled, L("Saved multi-vault settings.", "Đã lưu cài đặt nhiều rương."));
+        this.SavePlugInAsync(typeof(MultiVaultPlugIn), this._vaultConfig, this._vaultConfig.Enabled, this.LoadVaultAsync, L("Saved multi-vault settings.", "Đã lưu cài đặt nhiều rương."));
 
     private async Task SaveEventRewardsAsync()
     {
@@ -325,7 +349,7 @@ public partial class VaultChaosRewards : ComponentBase
         {
             await this.RewardsOperations.SaveRewardsForDefinitionAsync(this._selectedDefinitionId, this._editableRewards, default).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Saved event level rewards.", "Đã lưu phần thưởng cấp sự kiện."));
-            await this.LoadAsync().ConfigureAwait(true);
+            await this.LoadRewardsAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -338,7 +362,7 @@ public partial class VaultChaosRewards : ComponentBase
         }
     }
 
-    private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, string successMessage)
+    private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, Func<Task> reload, string successMessage)
         where T : class
     {
         this._isSaving = true;
@@ -365,7 +389,9 @@ public partial class VaultChaosRewards : ComponentBase
             }
 
             this.ToastService.ShowSuccess(successMessage);
-            await this.LoadAsync().ConfigureAwait(true);
+
+            // Only this part is read again, so what the host changed in the other two and didn't save yet stays.
+            await reload().ConfigureAwait(true);
         }
         catch (Exception ex)
         {

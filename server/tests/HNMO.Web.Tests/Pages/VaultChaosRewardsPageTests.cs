@@ -195,6 +195,28 @@ public sealed class VaultChaosRewardsPageTests
             LoadTimeout);
     }
 
+    /// <summary>Saving one part leaves what was changed in the other two and isn't saved yet.</summary>
+    /// <param name="save">The button which saves one part.</param>
+    [TestCase("#vcr-chaos-save")]
+    [TestCase("#vcr-vault-save")]
+    [TestCase("#vcr-ev-save")]
+    public void SavingOnePartLeavesTheOthersOnThePage(string save)
+    {
+        this._vaultPlugin.CustomConfiguration = JsonSerializer.Serialize(new MultiVaultConfiguration { FileName = this._file, Enabled = true });
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".vcr-reward"), Has.Count.EqualTo(1)), LoadTimeout);
+        cut.Find("#vcr-chaos-mult").Change("1.5");
+        cut.Find("#vcr-v-vip").Change("7");
+        cut.Find("#vcr-ev-0-amount").Change("1234");
+        cut.Find(save).Click();
+        cut.WaitForAssertion(() => Assert.That(cut.Find(save).HasAttribute("disabled"), Is.False), LoadTimeout);
+
+        string? Shown(string id) => cut.Find(id).GetAttribute("value");
+        Assert.That((Shown("#vcr-chaos-mult"), Shown("#vcr-v-vip"), Shown("#vcr-ev-0-amount")), Is.EqualTo(("1.5", "7", "1234")));
+        Assert.That(this._config.MiniGameDefinitions.Single().Rewards.Single().RewardAmount, Is.EqualTo(save == "#vcr-ev-save" ? 1234 : 50000));
+        Assert.That(Again<MultiVaultConfiguration>(this._vaultPlugin).Contains("\"VipExtraVaults\":7", StringComparison.Ordinal), Is.EqualTo(save == "#vcr-vault-save"));
+    }
+
     /// <summary>The sentences say what a combination and a reward do.</summary>
     [Test]
     public void SentencesFollowTheFields()

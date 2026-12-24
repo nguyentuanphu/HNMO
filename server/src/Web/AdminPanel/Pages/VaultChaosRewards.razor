@@ -115,7 +115,7 @@ else
                 </div>
                 @if (this._editableRewards.Any(r => this.KillOf(r) is not null))
                 {
-                    <div class="alert alert-warning" role="status" id="vcr-kill-warning">@L("Some rewards here are only for players who saw a certain monster or gate fall. Saving on this page drops that rule: these rewards then go to everyone who fits the other rules.", "Một số phần thưởng chỉ dành cho khi một quái hoặc cổng nhất định bị hạ. Lưu ở trang này sẽ bỏ quy tắc đó: ai đạt các điều kiện còn lại đều nhận.")</div>
+                    <div class="alert alert-info" role="status" id="vcr-kill-note">@L("Some rewards here are only given after a certain monster or gate fell. Saving keeps that rule; it can't be changed on this page, and a reward you add here doesn't have it.", "Một số phần thưởng chỉ được trao sau khi một quái hoặc cổng nhất định bị hạ. Khi lưu, quy tắc đó vẫn được giữ; không thể đổi quy tắc ở trang này và phần thưởng bạn thêm ở đây không có quy tắc đó.")</div>
                 }
                 <div class="edit-rows" id="vcr-rewards-list">
                     @for (var i = 0; i < this._editableRewards.Count; i++)
