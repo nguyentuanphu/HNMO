@@ -95,11 +95,19 @@ internal class ImperialGuardianIntelligenceTests : MiniGameRunTestBase
     /// <param name="chance">The chance in percent.</param>
     /// <param name="roll">The random number.</param>
     /// <param name="isStunned">Whether the player is stunned.</param>
+    /// <param name="isEffectThere">Whether the data has the effect.</param>
     [TestCase(10, 10, true)]
     [TestCase(10, 11, false)]
     [TestCase(0, 0, false)]
-    public async Task StunAsync(int chance, int roll, bool isStunned)
+    [TestCase(10, 0, false, false)]
+    public async Task StunAsync(int chance, int roll, bool isStunned, bool isEffectThere = true)
     {
+        this.World.Configuration.MagicEffects.Clear();
+        if (isEffectThere)
+        {
+            this.World.Configuration.MagicEffects.Add(new Model.MagicEffectDefinition { Number = 61, StopByDeath = true });
+        }
+
         this.World.HasStoredStates = false;
         this._event.SkillChance = 100;
         this._event.MonsterSkills = [Skill(55)];

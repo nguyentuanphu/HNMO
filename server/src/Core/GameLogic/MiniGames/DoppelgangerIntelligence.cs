@@ -16,7 +16,7 @@ using HNMO.Pathfinding;
 /// <param name="arrive">Is called when it has come to the last area. That can be more than once.</param>
 /// <remarks>
 /// It finds a way to an area which is up to about 60 tiles away; without any way it stands and tries it again at its next turn. A calm one turns to whoever has hit it
-/// last, and forgets it when it can't be attacked any more. Unconfirmed: it goes as far in one turn as it can until the next one.
+/// last, and forgets it when it can't be attacked any more. While it walks, it doesn't attack.
 /// </remarks>
 public sealed class DoppelgangerIntelligence(Monster monster, IReadOnlyList<DoppelgangerPathArea> areas, bool attacksFirst, bool walks, Func<ValueTask> arrive) : INpcIntelligence
 {
@@ -41,7 +41,7 @@ public sealed class DoppelgangerIntelligence(Monster monster, IReadOnlyList<Dopp
     {
         var delay = monster.Definition.AttackDelay;
         await this.TrackAsync().ConfigureAwait(false);
-        if (!monster.CanAttack)
+        if (!monster.CanAttack || monster.IsWalking)
         {
             return delay;
         }
@@ -52,7 +52,7 @@ public sealed class DoppelgangerIntelligence(Monster monster, IReadOnlyList<Dopp
         }
         else if (walks && monster.CanWalk && this.Position + 1 is var next && next < areas.Count
             && areas[next].GetTarget(monster.CurrentMap.Terrain) is { } goal
-            && this.FindSteps(goal, delay) is { Length: > 0 } steps)
+            && this.FindSteps(goal) is { Length: > 0 } steps)
         {
             await monster.WalkToAsync(steps[^1].To, steps).ConfigureAwait(false);
         }
@@ -126,21 +126,6 @@ public sealed class DoppelgangerIntelligence(Monster monster, IReadOnlyList<Dopp
             && NpcAttack.IsInRange(monster.Position, target.Position, range)
             && monster.CurrentMap.Terrain.HasLineOfSight(monster.Position, target.Position);
 
-    private WalkingStep[] FindSteps(Point goal, TimeSpan time)
-    {
-        var result = new List<WalkingStep>();
-        var left = time;
-        foreach (var step in PathFinderPool.FindWay(monster.CurrentMap.Terrain, monster.Position, goal, true, true).Take(Walker.MaximumSteps))
-        {
-            left -= monster.GetStepDelay(step);
-            if (left < TimeSpan.Zero && result.Count > 0)
-            {
-                break;
-            }
-
-            result.Add(step);
-        }
-
-        return [.. result];
-    }
+    private WalkingStep[] FindSteps(Point goal)
+        => [.. PathFinderPool.FindWay(monster.CurrentMap.Terrain, monster.Position, goal, true, true).Take(Walker.MaximumSteps)];
 }

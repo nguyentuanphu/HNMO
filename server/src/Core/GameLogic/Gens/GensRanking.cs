@@ -125,7 +125,7 @@ public sealed class GensRanking
         this._places = places;
         var until = context.Clock.UtcNow - settings.AbuseResetTime;
         using var kills = Open<GensAbuse>(context);
-        foreach (var entry in (await kills.GetAsync<GensAbuse>().ConfigureAwait(false)).Where(x => x.LastKillAt <= until).ToList())
+        foreach (var entry in (await kills.GetAsync<GensAbuse>().ConfigureAwait(false)).Where(x => x.LastKillAt < until).ToList())
         {
             await kills.DeleteAsync(entry).ConfigureAwait(false);
         }

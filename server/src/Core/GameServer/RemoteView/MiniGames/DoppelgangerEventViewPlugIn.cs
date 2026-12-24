@@ -29,7 +29,7 @@ public class DoppelgangerEventViewPlugIn(RemotePlayer player) : IDoppelgangerEve
     {
         DoppelgangerState.Waiting => DoppelgangerStateUpdate.DoppelgangerState.Waiting,
         DoppelgangerState.Ready => DoppelgangerStateUpdate.DoppelgangerState.Ready,
-        DoppelgangerState.AfterStart => DoppelgangerStateUpdate.DoppelgangerState.Playing,
+        DoppelgangerState.Playing => DoppelgangerStateUpdate.DoppelgangerState.Playing,
         _ => DoppelgangerStateUpdate.DoppelgangerState.Ended,
     });
 

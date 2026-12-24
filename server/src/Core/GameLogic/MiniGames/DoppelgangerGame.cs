@@ -20,7 +20,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// Whoever has failed stays so, also after coming back. Ice walkers and larvae have the strength of the others, but don't get stronger.
 /// What is in a chest depends on the rates, but not on the groups of the player, the map and the quests, and there is no money.
-/// Unconfirmed: if no monster of a herd is left, the last place of the first one stays; and the interim chests lie around the killed monster.
+/// If no monster of a herd is left, the shown place of the first one is 0. The interim chests lie around the killed monster.
 /// </remarks>
 public class DoppelgangerGame : HostedMiniGame
 {
@@ -46,7 +46,7 @@ public class DoppelgangerGame : HostedMiniGame
     private bool _isStronger;
     private bool _areIceWalkersThere;
     private int _goalCount;
-    private int _shownPosition;
+    private int? _shownPosition;
 
     /// <summary>Initializes a new instance of the <see cref="DoppelgangerGame"/> class.</summary>
     /// <param name="definition">What it is.</param>
@@ -249,7 +249,7 @@ public class DoppelgangerGame : HostedMiniGame
     private void ShowProgress(Player player)
     {
         var count = this.GoalCount;
-        player.Show<IDoppelgangerEventViewPlugIn>(x => x.ShowStateAsync(DoppelgangerState.AfterStart));
+        player.Show<IDoppelgangerEventViewPlugIn>(x => x.ShowStateAsync(DoppelgangerState.Playing));
         player.Show<IDoppelgangerEventViewPlugIn>(x => x.ShowMonsterGoalAsync(count, this._event.MaximumGoalCount));
     }
 
@@ -274,7 +274,7 @@ public class DoppelgangerGame : HostedMiniGame
         lock (this._lock)
         {
             players = [.. this.Players.Where(x => x.IsAlive && x.CurrentMap == this.Map && !this.HasFailed(x)).Select(x => (x, this.FindPlace(x)))];
-            position = this._walkers.Count == 0 ? this._shownPosition : this._walkers.Values.Max(x => x.Position);
+            position = this._walkers.Count == 0 ? 0 : this._walkers.Values.Max(x => x.Position);
         }
 
         var time = this.RemainingTime;

@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameLogic.Views.NPC;
 
 /// <summary>What a player can do at the gateway to the Kanturu event.</summary>
 public class KanturuGatewayAction
@@ -49,12 +50,17 @@ public class KanturuGatewayAction
             await start.GetMiniGameContextAsync(player.GameContext, definition).ConfigureAwait(false);
         }
 
-        var result = EnterResult.Failed;
-        await player.RunPersistenceExclusiveAsync(async () => result = await EnterMiniGameAction.EnterAsync(player, MiniGameType.Kanturu, GameLevel, NoTicket).ConfigureAwait(false)).ConfigureAwait(false);
+        var (result, isFromGame) = (EnterResult.Failed, false);
+        await player.RunPersistenceExclusiveAsync(async () => (result, isFromGame) = await EnterMiniGameAction.EnterAsync(player, MiniGameType.Kanturu, GameLevel, NoTicket).ConfigureAwait(false)).ConfigureAwait(false);
         if (result != EnterResult.Success)
         {
+            // Without a text, the game is full, or it was closed just now.
+            if (!isFromGame || result is not (EnterResult.Full or EnterResult.NotOpen))
+            {
+                ShowReason(player, definition, result);
+            }
+
             player.Show<IKanturuEventViewPlugIn>(x => x.ShowEnterResultAsync(false));
-            player.ShowMessage(GetReason(player, definition, result));
         }
     }
 
@@ -108,6 +114,26 @@ public class KanturuGatewayAction
         return isThere;
     }
 
+    /// <summary>Shows why a player can't enter. The gateway says it, except if the map refuses the player.</summary>
+    private static void ShowReason(Player player, MiniGameDefinition? definition, EnterResult result)
+    {
+        if (definition is not null && result == EnterResult.Failed && !player.IsInGuildWar && IsMapRefused(player, definition, out var missing))
+        {
+            player.ShowMessage(missing);
+            return;
+        }
+
+        var reason = GetReason(player, definition, result);
+        if (player.OpenedNpc is { } npc)
+        {
+            player.Show<IShowMessageOfObjectPlugIn>(x => x.ShowMessageOfObjectAsync(reason, npc));
+        }
+        else
+        {
+            player.ShowMessage(reason);
+        }
+    }
+
     private static string GetReason(Player player, MiniGameDefinition? definition, EnterResult result)
     {
         if (definition is null)
@@ -124,7 +150,6 @@ public class KanturuGatewayAction
             EnterResult.NotEnoughMoney => string.Format(PlayerMessage.Culture, PlayerMessage.MiniGameEntranceFeeRequiredFormat, definition.EntranceFee),
             EnterResult.PlayerKillerCantEnter => PlayerMessage.MiniGamePlayerKillersCantEnter,
             EnterResult.Failed when player.IsInGuildWar => PlayerMessage.MiniGameNotDuringGuildWar,
-            EnterResult.Failed when IsMapRefused(player, definition, out var missing) => missing,
             _ => PlayerMessage.MiniGameEnterFailed,
         };
     }

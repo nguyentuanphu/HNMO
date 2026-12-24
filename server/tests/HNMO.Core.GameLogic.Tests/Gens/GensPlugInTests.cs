@@ -53,6 +53,10 @@ internal class GensPlugInTests : GensTestBase
         await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseLimitFormat, "B")], 30, 50, 0).ConfigureAwait(false);
         this.World.Clock.Advance(3_600_000);
         await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseLimitFormat, "B")], 30, 50, 0).ConfigureAwait(false);
+        Assert.That(this.Read<GensAbuse>().Single().KillCount, Is.EqualTo(8), "Exactly 60 minutes aren't enough.");
+        this.World.Clock.Advance(3_601_000);
+        await this.KillAsync(victim).ConfigureAwait(false);
         await this.ExpectAsync(views, [Format(PlayerMessage.GensContributionGainedFormat, 5)], 35, 47, 3).ConfigureAwait(false);
         var entry = this.Read<GensAbuse>().Single();
         Assert.That((entry.KillerId, entry.VictimId, entry.KillCount, entry.LastKillAt), Is.EqualTo((this.Player.SelectedCharacter!.Id, victim.SelectedCharacter!.Id, 1, this.World.Clock.UtcNow)));
@@ -421,8 +425,10 @@ internal class GensPlugInTests : GensTestBase
         Assert.That(new[] { this.Player, later, low, rival, former }.Select(x => (x.GensMember!.RankingPosition, (int)x.GensMember.Rank)), Is.EqualTo(new[] { (1, 1), (2, 2), (3, 13), (1, 1), (0, 14) }));
         Assert.That(this.Stored.Select(x => (x.RankingPosition, (int)x.Rank)), Is.EquivalentTo(new[] { (1, 1), (2, 2), (3, 13), (1, 1), (0, 14) }));
         Assert.That(this.Views.TakeLog()[0], Is.EqualTo("gens Duprian 12005 1 1"));
-        Assert.That(this.Read<GensAbuse>(), Has.Count.EqualTo(1));
         this.World.Clock.Advance(1_000);
+        await this.MakeRankingAsync().ConfigureAwait(false);
+        Assert.That(this.Read<GensAbuse>(), Has.Count.EqualTo(1));
+        this.World.Clock.Advance(1);
         await this.MakeRankingAsync().ConfigureAwait(false);
         Assert.That(this.Read<GensAbuse>(), Is.Empty);
     }

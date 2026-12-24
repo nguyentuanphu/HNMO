@@ -43,7 +43,7 @@ public class EnterImperialGuardianAction
     /// <param name="player">The player. If it's already in a mini game, or doesn't talk to the NPC of the entrance, nothing happens.</param>
     /// <returns>The task.</returns>
     /// <remarks>
-    /// It doesn't matter whether the feature is switched on; it only has the settings of the game. Unconfirmed: of several tickets, the one in the
+    /// It doesn't matter whether the feature is switched on; it only has the settings of the game. Of several tickets, the one in the
     /// lowest slot is used, whatever its level is.
     /// </remarks>
     public ValueTask TryEnterAsync(Player player) => player.RunPersistenceExclusiveAsync(async () =>

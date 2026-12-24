@@ -498,12 +498,14 @@ internal class SelupanIntelligenceTests : RaklionTestBase, ISelupanEvent
     /// <param name="chance">The setting.</param>
     /// <returns>The task.</returns>
     [TestCase(0, true)]
-    [TestCase(30, true)]
-    [TestCase(31, false)]
+    [TestCase(29, true)]
+    [TestCase(30, false)]
     [TestCase(99, false)]
     [TestCase(0, false, 4)]
     [TestCase(0, false, 1)]
-    [TestCase(50, true, 0, 50)]
+    [TestCase(49, true, 0, 50)]
+    [TestCase(0, false, 0, 0)]
+    [TestCase(99, true, 0, 100)]
     public async Task IronKnightAsync(int drawn, bool stabs, int tile = 0, int chance = 30)
     {
         // A wall between them, or the safe zone below the knight.

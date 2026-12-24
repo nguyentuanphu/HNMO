@@ -153,8 +153,8 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         var (game, all) = await this.JoinAllAsync(2).ConfigureAwait(false);
         await this.BeginAsync(game).ConfigureAwait(false);
         await this.UntilAsync(() => Numbers(game).Length == 2).ConfigureAwait(false);
-        await this.UntilAsync(() => all[0].Views.Lines.Count >= 3).ConfigureAwait(false);
-        Assert.That(TakeDoppel(all[0].Views).Order(), Is.EqualTo(new[] { "doppel AfterStart", "doppel goal 0/3", "doppel info 600 P1@2 P2@2" }));
+        await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel first 0")).ConfigureAwait(false);
+        Assert.That(TakeDoppel(all[0].Views).Order(), Is.EqualTo(new[] { "doppel first 0", "doppel goal 0/3", "doppel info 600 P1@2 P2@2", "doppel Playing" }));
         var monster = Monsters(game, Walker)[0];
         Assert.That(
             new[] { Stats.Level, Stats.MaximumHealth, Stats.MinimumPhysBaseDmg, Stats.MaximumPhysBaseDmg, Stats.DefenseBase }.Select(x => monster.Attributes[x]),
@@ -215,7 +215,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         Assert.That(all[0].Views.Lines, Has.None.Contains(" dead by "));
         await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel goal 1/3")).ConfigureAwait(false);
         var positions = all[0].Views.Lines.Where(x => x.StartsWith("doppel first", StringComparison.Ordinal)).ToList();
-        Assert.That(positions.Take(4), Is.EqualTo(new[] { "doppel first 1", "doppel first 2", "doppel first 3", "doppel first 4" }));
+        Assert.That(positions.Take(5), Is.EqualTo(new[] { "doppel first 0", "doppel first 1", "doppel first 2", "doppel first 3", "doppel first 4" }));
 
         for (var i = 0; i < 600 && game.State == MiniGameState.Playing; i++)
         {
@@ -251,7 +251,13 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         // Calm ones go on, until somebody hits them.
         var calm = new DoppelgangerIntelligence(angry, areas, false, true, Arrive);
         await calm.ActAsync().ConfigureAwait(false);
-        Assert.That((angry.IsWalking, angry.WalkingSteps[^1].To.X), Is.EqualTo((true, 31)));
+        Assert.That((angry.IsWalking, angry.WalkingSteps[0].To.X), Is.EqualTo((true, 44)), "It goes to the middle of the next area.");
+
+        // It doesn't attack while it walks.
+        var rotation = angry.Rotation;
+        calm.RegisterHit(far);
+        await calm.ActAsync().ConfigureAwait(false);
+        Assert.That((angry.IsWalking, angry.Rotation), Is.EqualTo((true, rotation)));
         await angry.MoveAsync(new(30, 52)).ConfigureAwait(false);
         calm.RegisterHit(far);
         await calm.ActAsync().ConfigureAwait(false);
@@ -269,15 +275,16 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         await calm.ActAsync().ConfigureAwait(false);
         Assert.That(angry.IsWalking, Is.True);
 
-        // The next area can be far away.
+        // The next area can be far away, but there are at most 16 steps at once.
         await angry.MoveAsync(new(30, 95)).ConfigureAwait(false);
         await calm.ActAsync().ConfigureAwait(false);
-        Assert.That(angry.WalkingSteps[0].To.Y, Is.EqualTo(94));
+        Assert.That(angry.WalkingSteps, Has.Length.EqualTo(16));
+        Assert.That(angry.WalkingSteps[^1].To.Y, Is.EqualTo(94));
 
         // The position never goes back, and one which doesn't walk stays.
         await angry.MoveAsync(new(12, 52)).ConfigureAwait(false);
         await calm.ActAsync().ConfigureAwait(false);
-        Assert.That((calm.Position, angry.WalkingSteps[0].To.X), Is.EqualTo((2, 13)));
+        Assert.That((calm.Position, angry.WalkingSteps[^1].To.X), Is.EqualTo((2, 13)));
         await angry.MoveAsync(new(12, 52)).ConfigureAwait(false);
         await new DoppelgangerIntelligence(angry, areas, true, false, Arrive).ActAsync().ConfigureAwait(false);
         Assert.That((angry.IsWalking, arrivals), Is.EqualTo((false, 0)));
@@ -571,7 +578,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         Assert.That(player.CurrentMiniGame, Is.SameAs(game));
         await this.UntilAsync(() => views.Lines.Contains("doppel goal 0/3")).ConfigureAwait(false);
-        Assert.That(views.Lines, Does.Contain("doppel AfterStart"));
+        Assert.That(views.Lines, Does.Contain("doppel Playing"));
         await this.PassAsync(1000).ConfigureAwait(false);
         await this.UntilAsync(() => all[0].Views.Lines.Contains("doppel info 599 P1@2")).ConfigureAwait(false);
         this.World.Clock.Advance(GameTime - 1000);

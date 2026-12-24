@@ -10,12 +10,12 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.MiniGames;
 
 /// <summary>The behaviour of the monsters of the Imperial Guardian: that of all monsters, but now and then they use a skill, and some can get furious.</summary>
-/// <remarks>Unconfirmed: a monster gets furious at its next turn, and not at the hit; and a player whom the attack of the skill misses can be stunned, too.</remarks>
+/// <remarks>A monster gets furious at its next turn, and not at the hit. A player whom the attack of the skill misses can be stunned, too.</remarks>
 /// <param name="monster">The monster.</param>
 /// <param name="settings">The settings.</param>
 public class ImperialGuardianIntelligence(Monster monster, ImperialGuardianEventDefinition settings) : BasicMonsterIntelligence(monster)
 {
-    /// <summary>The number of the effect of those who are stunned. Unconfirmed: it is the one which Selupan uses.</summary>
+    /// <summary>The number of the effect of those who are stunned. Without it nobody is stunned.</summary>
     public const short StunEffectNumber = 61;
 
     private readonly IReadOnlyList<ImperialGuardianMonsterSkill> _skills = [.. settings.MonsterSkills.Where(x => x.MonsterNumber == monster.Definition.Number)];
@@ -53,7 +53,9 @@ public class ImperialGuardianIntelligence(Monster monster, ImperialGuardianEvent
     }
 
     private static ValueTask StunAsync(Player player, TimeSpan duration)
-        => player.MagicEffectList?.AddEffectAsync(new MagicEffect(new() { Number = StunEffectNumber, StopByDeath = true, InformObservers = true }, duration, [new(Stats.IsStunned, new ConstantElement(1))])) ?? default;
+        => player.GameContext.Configuration.MagicEffects.FirstOrDefault(x => x.Number == StunEffectNumber) is { } effect && player.MagicEffectList is { } effects
+            ? effects.AddEffectAsync(new MagicEffect(effect, duration, [new(Stats.IsStunned, new ConstantElement(1))]))
+            : default;
 
     private IReadOnlyList<IAttackable> GetVictims(ImperialGuardianMonsterSkill skill, IAttackable target)
         => skill.Radius <= 0

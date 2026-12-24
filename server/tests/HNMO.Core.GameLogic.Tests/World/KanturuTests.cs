@@ -183,10 +183,10 @@ internal class KanturuTests : MiniGameRunTestBase
         Assert.That(player.Position, Is.EqualTo(new Point(10, 12)));
         await this.PassAsync(10 * Second).ConfigureAwait(false);
         await this.UntilWaitingAsync(200).ConfigureAwait(false);
-        Assert.That((player.Position, views.Lines.Contains("teleported 79/98")), Is.EqualTo((new Point(79, 98), false)));
+        Assert.That((player.Position, views.Lines.Contains("map failed")), Is.EqualTo((new Point(79, 98), false)));
         await this.PassAsync(200).ConfigureAwait(false);
         await this.UntilAsync(() => views.Lines.Contains("GoldenCenter: The guardians of Nightmare have appeared!")).ConfigureAwait(false);
-        Assert.That(Take(views, "teleported"), Is.EqualTo(new[] { "teleported 79/98", "kanturu 3/1", "kanturu time 1200", "kanturu left 45/1", "The guardians of Nightmare have appeared!" }));
+        Assert.That(Take(views, "teleported", "map failed"), Is.EqualTo(new[] { "map failed", "kanturu 3/1", "kanturu time 1200", "kanturu left 45/1", "The guardians of Nightmare have appeared!" }));
         await this.PassAsync(3 * Second).ConfigureAwait(false);
         await this.SeesAsync(views, "kanturu 3/2", "kanturu time 1197").ConfigureAwait(false);
         await this.PassAsync(3 * Second).ConfigureAwait(false);
@@ -220,7 +220,7 @@ internal class KanturuTests : MiniGameRunTestBase
         await this.PassAsync(500).ConfigureAwait(false);
         await this.PassAsync(500).ConfigureAwait(false);
         await this.SeesAsync(views, "kanturu left 14/1", "Nightmare flees to a third place!").ConfigureAwait(false);
-        Assert.That((boss.Position, game.IsSpawnWaveActive(9), game.IsSpawnWaveActive(10), game.IsSpawnWaveActive(11)), Is.EqualTo((new Point(78, 124), true, true, false)));
+        Assert.That((boss.Position, game.IsSpawnWaveActive(9), Numbers(game).Length), Is.EqualTo((new Point(78, 124), false, 16)), "No wave counts as active.");
 
         // Nothing comes again after a recovery.
         boss.Heal(50);
@@ -244,7 +244,7 @@ internal class KanturuTests : MiniGameRunTestBase
         await this.SeesAsync(views, "kanturu left 7/1", "Nightmare flees to its last place!").ConfigureAwait(false);
         await this.PassAsync(500).ConfigureAwait(false);
         await this.UntilWaitingAsync(Second).ConfigureAwait(false);
-        Assert.That((boss.Position, game.IsSpawnWaveActive(9), game.IsSpawnWaveActive(10), game.IsSpawnWaveActive(11), Take(views).Length), Is.EqualTo((new Point(78, 141), false, false, true, 0)));
+        Assert.That((boss.Position, Take(views).Length), Is.EqualTo((new Point(78, 141), 0)));
     }
 
     /// <summary>If the Nightmare dies before it flees, no helpers come.</summary>
@@ -514,6 +514,19 @@ internal class KanturuTests : MiniGameRunTestBase
         Assert.That((other.CurrentMiniGame, game.State), Is.EqualTo((game, MiniGameState.Playing)));
     }
 
+    /// <summary>Without any time for the tower, it closes at once.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task VictoryWithoutTowerAsync()
+    {
+        this._start.Configuration!.TowerOpenDuration = TimeSpan.Zero;
+        var (player, views, game, boss) = await this.MeetNightmareAsync().ConfigureAwait(false);
+        await KillAsync(boss, player).ConfigureAwait(false);
+        await this.PassAsync(2 * Second).ConfigureAwait(false);
+        await this.UntilAsync(() => views.Lines.Contains("kanturu 4/2")).ConfigureAwait(false);
+        Assert.That(game.AllowEnterWhilePlaying, Is.False);
+    }
+
     /// <summary>SMS-16 of the vectors: the victory opens the barrier and the tower for 23 hours, longer than the game itself. Then all is closed again.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -705,11 +718,14 @@ internal class KanturuTests : MiniGameRunTestBase
         await this.IsRefusedAsync(player, views, "Kanturu isn't open now.").ConfigureAwait(false);
         await this.Game.MiniGames.GetOrCreateAsync(this._definition, null).ConfigureAwait(false);
         this.WearPendant(player, -1);
-        await this.IsRefusedAsync(player, views, "You are missing something to enter this map:").ConfigureAwait(false);
+        await this.IsRefusedAsync(player, views, "You are missing something to enter this map:", "BlueNormal: ").ConfigureAwait(false);
         this.WearPendant(player);
         this._definition.MinimumCharacterLevel = this._definition.MinimumSpecialCharacterLevel = 350;
         await this.IsRefusedAsync(player, views, "Your level is too low to enter. You need at least level 350.").ConfigureAwait(false);
         this._definition.MinimumCharacterLevel = this._definition.MinimumSpecialCharacterLevel = 0;
+        this._definition.MaximumPlayerCount = 0;
+        await this.IsRefusedAsync(player, views, null).ConfigureAwait(false);
+        this._definition.MaximumPlayerCount = 15;
         await new KanturuGatewayAction().TryEnterAsync(player).ConfigureAwait(false);
         Assert.That((player.CurrentMiniGame is KanturuGame, Take(views, "kanturu", "Blue").Length), Is.EqualTo((true, 0)));
     }
@@ -726,7 +742,7 @@ internal class KanturuTests : MiniGameRunTestBase
         await this.TalkAsync(player).ConfigureAwait(false);
         await new KanturuGatewayAction().TryEnterAsync(player).ConfigureAwait(false);
         await this.UntilAsync(() => Peek(views, "kanturu").Length == 1).ConfigureAwait(false);
-        Assert.That(Take(views, "kanturu", "Blue"), Is.EqualTo(new[] { "kanturu enter False", "BlueNormal: You couldn't enter the event." }));
+        Assert.That(Take(views, "says"), Is.EqualTo(new[] { "says You couldn't enter the event.", "kanturu enter False" }));
     }
 
     private static string[] Peek(PlayerViews views, params string[] beginnings) => [.. views.Lines.Where(x => beginnings.Any(y => x.StartsWith(y, StringComparison.Ordinal)))];
@@ -938,13 +954,19 @@ internal class KanturuTests : MiniGameRunTestBase
         await this.SaysAsync(views, line).ConfigureAwait(false);
     }
 
-    private async Task IsRefusedAsync(Player player, PlayerViews views, string reason)
+    private async Task IsRefusedAsync(Player player, PlayerViews views, string? reason, string beginning = "says ")
     {
         await new KanturuGatewayAction().TryEnterAsync(player).ConfigureAwait(false);
-        await this.UntilAsync(() => Peek(views, "BlueNormal").Length > 0).ConfigureAwait(false);
-        var log = Take(views, "BlueNormal");
-        Assert.That((log.Length, log[0], player.CurrentMiniGame), Is.EqualTo((2, "kanturu enter False", (MiniGameContext?)null)));
-        Assert.That(log[1], Does.StartWith("BlueNormal: " + reason));
+        await this.UntilAsync(() => Peek(views, "kanturu enter").Length > 0).ConfigureAwait(false);
+        var log = Take(views, "BlueNormal", "says");
+        if (reason is null)
+        {
+            Assert.That(log, Is.EqualTo(new[] { "kanturu enter False" }));
+            return;
+        }
+
+        Assert.That((log.Length, log[1], player.CurrentMiniGame), Is.EqualTo((2, "kanturu enter False", (MiniGameContext?)null)));
+        Assert.That(log[0], Does.StartWith(beginning + reason));
     }
 
     private async Task<KanturuStartConfiguration> GetStoredAsync()

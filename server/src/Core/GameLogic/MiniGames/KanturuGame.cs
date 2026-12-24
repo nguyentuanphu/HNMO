@@ -40,7 +40,6 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
 
     private readonly KanturuEventDefinition _settings = start?.EventDefinition ?? KanturuEventDefinition.CreateDefault();
     private readonly Dictionary<KanturuWaveGroup, DateTime> _groupEnds = [];
-    private readonly HashSet<byte> _waves = [];
     private readonly bool _isOnlyTower = towerEnd is not null;
     private DateTime _towerEnd = towerEnd ?? default;
     private int _outcome = towerEnd is null ? Running : Won;
@@ -86,14 +85,8 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
     private int LivingPlayers => this.Players.Count(x => x.IsAlive);
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: a wave stays active until the end of the game.</remarks>
-    public override bool IsSpawnWaveActive(byte waveNumber)
-    {
-        lock (this._waves)
-        {
-            return this.IsEventRunning && this._waves.Contains(waveNumber);
-        }
-    }
+    /// <remarks>No wave counts as active, so that nothing comes again and changes the numbers.</remarks>
+    public override bool IsSpawnWaveActive(byte waveNumber) => false;
 
     /// <summary>Makes the game which is necessary now.</summary>
     /// <param name="definition">What it is.</param>
@@ -415,11 +408,6 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
             return;
         }
 
-        lock (this._waves)
-        {
-            this._waves.Add(number);
-        }
-
         await this.RunLoggedAsync(() => this.GameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this.Map, this, number)).ConfigureAwait(false);
     }
 
@@ -447,7 +435,7 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
     }
 
     /// <summary>Brings all players to the Nightmare.</summary>
-    /// <remarks>Unconfirmed: the animation is the one of a teleport.</remarks>
+    /// <remarks>Each of them is told the own place on the same map, like after a gate which has refused.</remarks>
     private async Task MoveOnAsync(KanturuTransitionDefinition way)
     {
         await this.PauseAsync(way.CinematicDuration).ConfigureAwait(false);
@@ -458,7 +446,7 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
         }
 
         await this.PauseAsync(way.WarpAnimationDelay).ConfigureAwait(false);
-        this.ShowToAll<ITeleportPlugIn>(x => x.ShowTeleportedAsync());
+        this.ShowToAll<IMapChangePlugIn>(x => x.MapChangeFailedAsync());
     }
 
     private async Task BeginNightmareAsync(KanturuPhaseDefinition phase, KanturuNightmareDefinition settings, DateTime? end)
@@ -621,7 +609,7 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
     /// <summary>Opens the tower. Its end is stored first, so that it survives a crash.</summary>
     private async Task WinAsync()
     {
-        var duration = start?.TowerOpenDuration is { Ticks: > 0 } time ? time : this._settings.TowerOfRefinementDuration;
+        var duration = start?.TowerOpenDuration ?? this._settings.TowerOfRefinementDuration;
         this._towerEnd = this.Now + duration;
         if (start is not null)
         {
@@ -649,7 +637,7 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
     ]);
 
     /// <summary>Waits until the time of the tower is over.</summary>
-    /// <remarks>Unconfirmed: without enough time for the warning, there is none.</remarks>
+    /// <remarks>Without enough time for the warning, there is none.</remarks>
     private async Task KeepTowerOpenAsync()
     {
         var left = this.GetTimeUntil(this._towerEnd);

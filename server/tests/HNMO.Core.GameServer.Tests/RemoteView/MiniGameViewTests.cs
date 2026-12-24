@@ -196,7 +196,7 @@ internal class MiniGameViewTests : ViewTestBase
     [Test]
     public async Task DoppelgangerAsync()
     {
-        foreach (var (state, expected) in new[] { (DoppelgangerState.Waiting, 0), (DoppelgangerState.Ready, 1), (DoppelgangerState.AfterStart, 2), (DoppelgangerState.Ended, 3) })
+        foreach (var (state, expected) in new[] { (DoppelgangerState.Waiting, 0), (DoppelgangerState.Ready, 1), (DoppelgangerState.Playing, 2), (DoppelgangerState.Ended, 3) })
         {
             Assert.That(await ShowAsync(x => x.ShowStateAsync(state)).ConfigureAwait(false), Is.EqualTo(Hex($"C1 05 BF 10 {expected:X2}")));
         }

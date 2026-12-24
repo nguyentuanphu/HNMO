@@ -316,7 +316,7 @@ public static class GensRegister
         }).ConfigureAwait(false);
 
         // Unconfirmed: exactly after the time it's already over. The test vector GGW-10 says so.
-        bool IsOver(GensAbuse entry) => now - entry.LastKillAt >= settings.AbuseResetTime;
+        bool IsOver(GensAbuse entry) => now - entry.LastKillAt > settings.AbuseResetTime;
 
         int Count(GensAbuse entry)
         {

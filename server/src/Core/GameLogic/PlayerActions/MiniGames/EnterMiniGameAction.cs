@@ -30,7 +30,7 @@ public class EnterMiniGameAction
     /// </remarks>
     public ValueTask TryEnterMiniGameAsync(Player player, MiniGameType miniGameType, int gameLevel, byte gameTicketInventoryIndex) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        var result = await EnterAsync(player, miniGameType, gameLevel, gameTicketInventoryIndex).ConfigureAwait(false);
+        var (result, _) = await EnterAsync(player, miniGameType, gameLevel, gameTicketInventoryIndex).ConfigureAwait(false);
         player.Show<IShowMiniGameEnterResultPlugIn>(x => x.ShowResultAsync(miniGameType, result));
     });
 
@@ -39,10 +39,10 @@ public class EnterMiniGameAction
     /// <param name="miniGameType">The type of the mini game.</param>
     /// <param name="gameLevel">The level of the mini game.</param>
     /// <param name="gameTicketInventoryIndex">The slot of the ticket; 0xFF if the client doesn't name any.</param>
-    /// <returns>The answer.</returns>
+    /// <returns>The answer, and whether it comes from the game itself, and not from the checks before.</returns>
     /// <exception cref="InvalidOperationException">The player has no character in the world, or it has no class.</exception>
     /// <remarks>Only the one who has the turn of the persistence may call it.</remarks>
-    internal static async ValueTask<EnterResult> EnterAsync(Player player, MiniGameType miniGameType, int gameLevel, byte gameTicketInventoryIndex)
+    internal static async ValueTask<(EnterResult Result, bool IsFromGame)> EnterAsync(Player player, MiniGameType miniGameType, int gameLevel, byte gameTicketInventoryIndex)
     {
         if (player.SelectedCharacter?.CharacterClass is null)
         {
@@ -50,17 +50,17 @@ public class EnterMiniGameAction
         }
 
         return await player.GameContext.Restrictions.RefuseInRealmAsync(player, RestrictedAction.Warp).ConfigureAwait(false)
-            ? EnterResult.Failed
+            ? (EnterResult.Failed, false)
             : await TryEnterAsync(player, miniGameType, gameLevel, gameTicketInventoryIndex).ConfigureAwait(false);
     }
 
-    private static async ValueTask<EnterResult> TryEnterAsync(Player player, MiniGameType type, int gameLevel, byte ticketSlot)
+    private static async ValueTask<(EnterResult Result, bool IsFromGame)> TryEnterAsync(Player player, MiniGameType type, int gameLevel, byte ticketSlot)
     {
         var context = player.GameContext;
         if (context.Configuration.MiniGameDefinitions.FirstOrDefault(x => x.Type == type && x.GameLevel == gameLevel && x.IsAvailable(context)) is not { Entrance: { Map: { } map } entrance } definition
             || player is not { SelectedCharacter: { } character, Attributes: { } attributes })
         {
-            return EnterResult.Failed;
+            return (EnterResult.Failed, false);
         }
 
         var running = context.MiniGames.TryGetRunningMiniGame(definition, player);
@@ -87,16 +87,16 @@ public class EnterMiniGameAction
         var result = entry.Check();
         if (result != EnterResult.Success)
         {
-            return result;
+            return (result, false);
         }
 
         if (await context.MiniGames.GetOrCreateAsync(definition, player).ConfigureAwait(false) is not { } game)
         {
-            return EnterResult.NotOpen;
+            return (EnterResult.NotOpen, true);
         }
 
         result = await game.TryEnterAsync(player).ConfigureAwait(false);
-        return result == EnterResult.Success ? await PayAndGoAsync(player, game, game.GetEntrance() ?? entrance, ticket, fee).ConfigureAwait(false) : result;
+        return (result == EnterResult.Success ? await PayAndGoAsync(player, game, game.GetEntrance() ?? entrance, ticket, fee).ConfigureAwait(false) : result, true);
     }
 
     /// <summary>Checks whether the player does something else.</summary>

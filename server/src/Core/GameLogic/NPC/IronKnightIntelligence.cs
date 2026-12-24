@@ -15,7 +15,7 @@ public class IronKnightIntelligence(Monster monster) : BasicMonsterIntelligence(
     /// <inheritdoc />
     protected override async ValueTask AttackAsync(IAttackable target)
     {
-        if (!this.CanStab(target) || !this.Monster.Random.NextRandomBool(RaklionPlugIn.GetStabChance(this.Monster.CurrentMap.GameContext)))
+        if (!this.CanStab(target) || !this.Monster.Random.NextPercent(RaklionPlugIn.GetStabChance(this.Monster.CurrentMap.GameContext)))
         {
             await base.AttackAsync(target).ConfigureAwait(false);
             return;

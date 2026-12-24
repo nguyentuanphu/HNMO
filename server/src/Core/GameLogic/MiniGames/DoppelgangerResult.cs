@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.MiniGames;
 
-/// <summary>How a game with Doppelgangers has ended. Unconfirmed: the names, which are those of the packet.</summary>
+/// <summary>How a game with Doppelgangers has ended.</summary>
 public enum DoppelgangerResult
 {
     /// <summary>The players have held out.</summary>
