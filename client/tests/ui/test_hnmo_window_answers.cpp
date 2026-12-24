@@ -6,6 +6,7 @@
 #include <doctest.h>
 
 #include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "ServerAnswer.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
@@ -271,6 +272,45 @@ TEST_CASE("the guild level window shows level, rank, buff and ladder [ui][hnmo]"
     CHECK(model.ladder[0].line == "1. Alpha, level 3: 6,500");
     CHECK(model.ladder[0].mine);
     CHECK(model.rewardsText.find("Monday rewards for every member: #1 ") == 0);
+}
+
+TEST_CASE("without a cash shop the windows promise no coins [ui][hnmo]")
+{
+    Language english(L"en");
+    struct Realm
+    {
+        Realm()
+        {
+            const std::string json = R"({"season":"classic","isClassic":true,"cashShop":false})";
+            const auto packet = AnswerPacket(0x59, json);
+            REQUIRE(GameLogic::SeasonNine::ClientState().HandlePacket(packet.data(), static_cast<int32_t>(packet.size())));
+        }
+        ~Realm() { GameLogic::SeasonNine::ClientState().Reset(); }
+    } classic;
+    REQUIRE_FALSE(GameLogic::SeasonNine::ClientState().CashShopEnabled());
+
+    auto& guild = mu::ui::hnmo::CHnmoGuildLevelsWindow::Instance();
+    REQUIRE(Show(guild, 0x12, "guild-levels"));
+    CHECK(guild.ModelForTesting().rewardsText.empty()); // these ranks give coins only
+
+    auto& lucky = mu::ui::hnmo::CHnmoLuckyNumberWindow::Instance();
+    REQUIRE(Show(lucky, 0x35, "lucky-number"));
+    REQUIRE(lucky.ModelForTesting().prizes.size() == 2);
+    for (const auto& prize : lucky.ModelForTesting().prizes)
+    {
+        CHECK(prize.line.find("Jewel of Bless") != std::string::npos);
+        CHECK(prize.line.find("Coin") == std::string::npos);
+        CHECK(prize.line.find("Goblin") == std::string::npos);
+    }
+
+    auto& missions = mu::ui::hnmo::CHnmoMissionsWindow::Instance();
+    REQUIRE(Show(missions, 0x09, "missions"));
+    CHECK(missions.ModelForTesting().coinsLabel == "Streak");
+    CHECK(missions.ModelForTesting().earnedHead.empty());
+
+    auto& codes = mu::ui::hnmo::CHnmoGiftCodesWindow::Instance();
+    REQUIRE(Show(codes, 0x1B, "gift-codes"));
+    CHECK(codes.ModelForTesting().introText.find("coin") == std::string::npos);
 }
 
 TEST_CASE("the marriage window shows a proposal, then the couple [ui][hnmo]")
