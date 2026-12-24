@@ -101,6 +101,32 @@ internal class SharedCoinCoordinatorPostgresTests
         }
     }
 
+    /// <summary>Gives each task the season database it works for, as each season's program has its own.</summary>
+    private sealed class SeasonOfTheTaskSettingProvider(IDatabaseConnectionSettingProvider inner) : IDatabaseConnectionSettingProvider
+    {
+        public static AsyncLocal<string?> Database { get; } = new();
+
+        public Task? Initialization => inner.Initialization;
+
+        public Task InitializeAsync(CancellationToken cancellationToken) => inner.InitializeAsync(cancellationToken);
+
+        public ConnectionSetting GetConnectionSetting<TContextType>()
+            where TContextType : Microsoft.EntityFrameworkCore.DbContext => this.GetConnectionSetting(typeof(TContextType));
+
+        public ConnectionSetting GetConnectionSetting(Type contextType)
+        {
+            var setting = inner.GetConnectionSetting(contextType);
+            return Database.Value is not { } database
+                ? setting
+                : new ConnectionSetting
+                {
+                    ContextTypeName = setting.ContextTypeName,
+                    DatabaseEngine = setting.DatabaseEngine,
+                    ConnectionString = new NpgsqlConnectionStringBuilder(setting.ConnectionString) { Database = database }.ConnectionString,
+                };
+        }
+    }
+
     /// <summary>Executes commit, full fee refusal, and locked recovery against real PostgreSQL 2PC.</summary>
     /// <returns>A task.</returns>
     [Test]
@@ -210,6 +236,444 @@ internal class SharedCoinCoordinatorPostgresTests
         {
             Assert.That((await verifyLocal.GetAssetOperationAsync(opCommit).ConfigureAwait(false))?.AccountId, Is.EqualTo(localAccId));
         }
+    }
+
+    /// <summary>Coin changes of twenty accounts at once with a single connection to the shared database: all finish, with the right sums on both sides.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ManyCoinChangesFinishWithOneSharedConnectionAsync()
+    {
+        using var localScope = ConnectionConfigurator.UseTemporarily(this._localSettings!);
+        var store = new PostgresSharedAccountStore(this.OneConnection("coins-many", 60));
+        var logins = Enumerable.Range(0, 20).Select(i => $"onecon{i:00}").ToList();
+        foreach (var login in logins)
+        {
+            await this.ResetAccountsAsync(100, login).ConfigureAwait(false);
+        }
+
+        var results = await Task.WhenAll(logins.Select((login, i) => Task.Run(() => this.SpendAsync(store, login, Guid.NewGuid(), i + 1)))).ConfigureAwait(false);
+
+        Assert.That(results.Select(r => r.Outcome), Is.All.EqualTo(SharedCoinCommitOutcome.Committed));
+        for (var i = 0; i < logins.Count; i++)
+        {
+            await this.AssertCoinsAsync(logins[i], 100 - (i + 1)).ConfigureAwait(false);
+        }
+
+        Assert.That(await store.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.OpenLocksAsync("coins-many").ConfigureAwait(false), Is.Zero);
+    }
+
+    /// <summary>The connection breaks after the change was prepared: the change is still ended once, on another connection.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CoinChangeSurvivesALostConnectionAfterThePrepareAsync()
+    {
+        using var localScope = ConnectionConfigurator.UseTemporarily(this._localSettings!);
+        var store = new PostgresSharedAccountStore(this.OneConnection("coins-lost", 15));
+        await this.ResetAccountsAsync(100).ConfigureAwait(false);
+
+        var recoveryStore = new PostgresSharedAccountStore(this._canonicalConn);
+        Func<IPlayerContext> local = () => this._localProvider.CreateNewPlayerContext(this._localConfig);
+        SharedCoinRecoveryReport? during = null;
+
+        // The lock is gone with the connection, but the recovery still leaves the change alone.
+        var result = await this.SpendAsync(store, Login, Guid.NewGuid(), 30, async () =>
+        {
+            await this.EndConnectionsAsync("coins-lost").ConfigureAwait(false);
+            during = await SharedCoinCoordinator.RecoverAsync(recoveryStore, local, "s9").ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        Assert.That(during!.SkippedActive, Has.Count.EqualTo(1));
+        Assert.That(result.Outcome, Is.EqualTo(SharedCoinCommitOutcome.Committed));
+        await this.AssertCoinsAsync(Login, 70).ConfigureAwait(false);
+
+        // The same, and the program stops before the end of the change: the recovery ends it, and only once.
+        result = await this.SpendAsync(new CommitDiesStore(store), Login, Guid.NewGuid(), 20, () => this.EndConnectionsAsync("coins-lost")).ConfigureAwait(false);
+        Assert.That(result.Outcome, Is.EqualTo(SharedCoinCommitOutcome.CanonicalCommitDeferred));
+        Assert.That((await SharedCoinCoordinator.RecoverAsync(recoveryStore, local, "s9").ConfigureAwait(false)).Committed, Has.Count.EqualTo(1));
+        Assert.That((await SharedCoinCoordinator.RecoverAsync(recoveryStore, local, "s9").ConfigureAwait(false)).Committed, Is.Empty);
+        await this.AssertCoinsAsync(Login, 50).ConfigureAwait(false);
+    }
+
+    /// <summary>The recovery leaves a change alone while its own save runs.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task RecoverySkipsACoinChangeWhoseSaveRunsAsync()
+    {
+        using var localScope = ConnectionConfigurator.UseTemporarily(this._localSettings!);
+        var store = new PostgresSharedAccountStore(this.OneConnection("coins-saving", 15));
+        await this.ResetAccountsAsync(100).ConfigureAwait(false);
+        var operation = Guid.NewGuid();
+        SharedCoinRecoveryReport? during = null;
+        var locks = 0L;
+
+        var result = await this.SpendAsync(store, Login, operation, 30, async () =>
+        {
+            locks = await this.OpenLocksAsync("coins-saving").ConfigureAwait(false);
+            during = await SharedCoinCoordinator.RecoverAsync(
+                new PostgresSharedAccountStore(this._canonicalConn),
+                () => this._localProvider.CreateNewPlayerContext(this._localConfig),
+                "s9").ConfigureAwait(false);
+        }).ConfigureAwait(false);
+
+        Assert.That(locks, Is.EqualTo(1), "the session's lock is the only one, and no transaction is open");
+        Assert.That(during!.SkippedActive, Is.EqualTo(new[] { SharedCoinGid.Build("s9", operation) }));
+        Assert.That(during.RolledBack.Concat(during.Committed), Is.Empty);
+        Assert.That(result.Outcome, Is.EqualTo(SharedCoinCommitOutcome.Committed));
+        await this.AssertCoinsAsync(Login, 70).ConfigureAwait(false);
+    }
+
+    /// <summary>A refused, failed or canceled change gives its connection back without lock and without transaction.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task FailedCoinChangeGivesItsConnectionBackCleanAsync()
+    {
+        using var localScope = ConnectionConfigurator.UseTemporarily(this._localSettings!);
+        var store = new PostgresSharedAccountStore(this.OneConnection("coins-failed", 15));
+        await this.ResetAccountsAsync(100).ConfigureAwait(false);
+
+        async Task<PreparedCoinTransaction?> BeginAsync(int coins, CancellationToken cancellationToken = default)
+        {
+            var gid = SharedCoinGid.Build("s9", Guid.NewGuid());
+            return await store.BeginPreparedCoinChangeAsync(Login, new CoinBalances(coins, 0, 0), gid, SharedCoinGid.OperationLockKey(gid), cancellationToken).ConfigureAwait(false);
+        }
+
+        Assert.That(await BeginAsync(-1000).ConfigureAwait(false), Is.Null);
+        Assert.That(await this.OpenLocksAsync("coins-failed").ConfigureAwait(false), Is.Zero, "refused");
+
+        await using (var other = new NpgsqlConnection(this._canonicalConn))
+        {
+            await other.OpenAsync().ConfigureAwait(false);
+            await using var transaction = await other.BeginTransactionAsync().ConfigureAwait(false);
+            await using (var hold = new NpgsqlCommand("""SELECT 1 FROM data."Account" WHERE "LoginName" = @login FOR UPDATE""", other, transaction))
+            {
+                hold.Parameters.AddWithValue("login", Login);
+                await hold.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            Assert.CatchAsync<PostgresException>(async () => await BeginAsync(-10).ConfigureAwait(false), "gives up waiting for the row");
+            Assert.That(await this.OpenLocksAsync("coins-failed").ConfigureAwait(false), Is.Zero, "failed");
+
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            Assert.CatchAsync<OperationCanceledException>(async () => await BeginAsync(-10, cancel.Token).ConfigureAwait(false));
+            Assert.That(await this.OpenLocksAsync("coins-failed").ConfigureAwait(false), Is.Zero, "canceled");
+        }
+
+        Assert.That(await store.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Is.Empty);
+        Assert.That((await this.SpendAsync(store, Login, Guid.NewGuid(), 10).ConfigureAwait(false)).Outcome, Is.EqualTo(SharedCoinCommitOutcome.Committed));
+        await this.AssertCoinsAsync(Login, 90).ConfigureAwait(false);
+    }
+
+    /// <summary>A change canceled at any point leaves no lock, no open transaction and no changed balance.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CoinChangeCanceledAtAnyPointLeavesNothingBehindAsync()
+    {
+        using var localScope = ConnectionConfigurator.UseTemporarily(this._localSettings!);
+        var store = new PostgresSharedAccountStore(this.OneConnection("coins-canceled", 15));
+        await this.ResetAccountsAsync(100).ConfigureAwait(false);
+
+        // How long a change takes here, so that the cancellations are spread over all of its commands.
+        var whole = TimeSpan.MaxValue;
+        for (var i = 0; i < 5; i++)
+        {
+            var gid = SharedCoinGid.Build("s9", Guid.NewGuid());
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await using var prepared = await store.BeginPreparedCoinChangeAsync(Login, new CoinBalances(-10, 0, 0), gid, SharedCoinGid.OperationLockKey(gid)).ConfigureAwait(false);
+            whole = watch.Elapsed < whole ? watch.Elapsed : whole;
+            await store.RollbackPreparedAsync(gid).ConfigureAwait(false);
+        }
+
+        const int attempts = 100;
+        var canceled = 0;
+        for (var i = 0; i < attempts; i++)
+        {
+            var gid = SharedCoinGid.Build("s9", Guid.NewGuid());
+            using var cancel = new CancellationTokenSource();
+            var delay = whole * (1.5 * i / attempts);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var canceling = Task.Run(() =>
+            {
+                SpinWait.SpinUntil(() => watch.Elapsed >= delay);
+                cancel.Cancel();
+            });
+            try
+            {
+                if (await store.BeginPreparedCoinChangeAsync(Login, new CoinBalances(-10, 0, 0), gid, SharedCoinGid.OperationLockKey(gid), cancel.Token).ConfigureAwait(false) is { } prepared)
+                {
+                    await store.RollbackPreparedAsync(gid).ConfigureAwait(false);
+                    await prepared.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                canceled++;
+            }
+
+            await canceling.ConfigureAwait(false);
+            Assert.That(await this.OpenLocksAsync("coins-canceled").ConfigureAwait(false), Is.Zero, $"canceled after {delay}");
+        }
+
+        TestContext.Out.WriteLine($"{canceled} of {attempts} changes were canceled before they were prepared (a whole one takes {whole.TotalMilliseconds:0.0} ms).");
+        Assert.That(canceled, Is.Positive);
+        await SharedCoinCoordinator.RecoverAsync(new PostgresSharedAccountStore(this._canonicalConn), () => this._localProvider.CreateNewPlayerContext(this._localConfig), "s9").ConfigureAwait(false);
+        Assert.That(await store.ListPreparedTransactionsAsync("s9").ConfigureAwait(false), Is.Empty);
+        await this.AssertCoinsAsync(Login, 100).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Three seasons, each with a database and a shared pool of its own, change the coins of the same hundred accounts at
+    /// once, some requests are sent twice, and the recovery runs meanwhile: nothing is lost, doubled or left behind.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ThreeSeasonsChangeTheSameCoinsAtOnceAsync()
+    {
+        const int accountCount = 100;
+        const int changesPerSeason = 200;
+        const int startCoins = 1000;
+        string[] seasons = [HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
+        var poolSize = DatabaseConnectionLimits.SharedDatabasePoolSizeFor(DatabaseConnectionLimits.ProgramsPerServer);
+        var logins = Enumerable.Range(0, accountCount).Select(i => $"load{i:000}").ToList();
+        using (ConnectionConfigurator.UseTemporarily(this._localSettings!))
+        {
+            foreach (var login in logins)
+            {
+                await this.ResetAccountsAsync(startCoins, login).ConfigureAwait(false);
+            }
+        }
+
+        var template = new NpgsqlConnectionStringBuilder(this._localSettings!.GetConnectionSetting(typeof(EntityDataContext)).ConnectionString!).Database!;
+        var databases = seasons.ToDictionary(season => season, season => $"{template}_load_{season}");
+        try
+        {
+            foreach (var database in databases.Values)
+            {
+                await this.CopyDatabaseAsync(template, database).ConfigureAwait(false);
+            }
+
+            using var localScope = ConnectionConfigurator.UseTemporarily(new SeasonOfTheTaskSettingProvider(this._localSettings!));
+            var stores = seasons.ToDictionary(season => season, season => new PostgresSharedAccountStore(new NpgsqlConnectionStringBuilder(this._canonicalConn)
+            {
+                MinPoolSize = 0,
+                MaxPoolSize = poolSize,
+                Timeout = DatabaseConnectionLimits.PoolWaitSeconds,
+                ApplicationName = $"coins-load-{season}",
+            }.ConnectionString));
+
+            // As the server does: one change of an account at a time in each season, the seasons know nothing of each other.
+            var accountLocks = seasons.SelectMany(season => logins.Select(login => (season, login))).ToDictionary(key => key, _ => new SemaphoreSlim(1, 1));
+            var seasonCoins = new System.Collections.Concurrent.ConcurrentDictionary<(string Season, string Login), int>();
+            var outcomes = new System.Collections.Concurrent.ConcurrentBag<SharedCoinCommitOutcome>();
+            var random = new Random(20261224);
+            var changes = seasons.SelectMany(season => Enumerable.Range(0, changesPerSeason).Select(i => (
+                Season: season,
+                Login: logins[i < accountCount ? i : random.Next(10)],
+                Coins: random.Next(1, 10),
+                Operation: Guid.NewGuid(),
+                Twice: i % 10 == 0))).OrderBy(_ => random.Next()).ToList();
+
+            async Task ChangeAsync((string Season, string Login, int Coins, Guid Operation, bool Twice) change)
+            {
+                SeasonOfTheTaskSettingProvider.Database.Value = databases[change.Season];
+                var accountLock = accountLocks[(change.Season, change.Login)];
+                await accountLock.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    var result = await this.SpendAsync(stores[change.Season], change.Login, change.Operation, change.Coins, realm: change.Season).ConfigureAwait(false);
+                    outcomes.Add(result.Outcome);
+
+                    // A repeated request reads the shared balance, but saves nothing.
+                    if (result.Outcome == SharedCoinCommitOutcome.Committed)
+                    {
+                        seasonCoins[(change.Season, change.Login)] = result.After.WCoinC;
+                    }
+                }
+                finally
+                {
+                    accountLock.Release();
+                }
+            }
+
+            using var finished = new CancellationTokenSource();
+            var recoveries = 0;
+            var watching = this.WatchConnectionsAsync("coins-load-", finished.Token);
+            var recovering = seasons.Select(season => Task.Run(async () =>
+            {
+                SeasonOfTheTaskSettingProvider.Database.Value = databases[season];
+                while (!finished.IsCancellationRequested)
+                {
+                    var report = await SharedCoinCoordinator.RecoverAsync(stores[season], () => this._localProvider.CreateNewPlayerContext(this._localConfig), season).ConfigureAwait(false);
+                    Assert.That(report.RolledBack, Is.Empty, "no change died");
+                    Interlocked.Increment(ref recoveries);
+                    await Task.Delay(100).ConfigureAwait(false);
+                }
+            })).ToList();
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                await Task.WhenAll(changes.Concat(changes.Where(change => change.Twice)).Select(change => Task.Run(() => ChangeAsync(change)))).ConfigureAwait(false);
+            }
+            finally
+            {
+                watch.Stop();
+                await finished.CancelAsync().ConfigureAwait(false);
+            }
+
+            await Task.WhenAll(recovering).ConfigureAwait(false);
+            var (peak, peakOfOne) = await watching.ConfigureAwait(false);
+            TestContext.Out.WriteLine($"{changes.Count} changes ({outcomes.Count} requests) of {accountCount} accounts in {watch.Elapsed.TotalSeconds:0.0} s, {recoveries} recoveries, at most {peak} connections ({peakOfOne} of one season; pools {seasons.Length} x {poolSize}).");
+
+            Assert.That(outcomes.Count(o => o == SharedCoinCommitOutcome.Committed), Is.EqualTo(changes.Count));
+            Assert.That(outcomes.Count(o => o == SharedCoinCommitOutcome.AlreadyCommitted), Is.EqualTo(changes.Count(change => change.Twice)));
+            Assert.That(peak, Is.Positive.And.LessThanOrEqualTo(seasons.Length * poolSize));
+            Assert.That(peakOfOne, Is.LessThanOrEqualTo(poolSize));
+
+            // The shared balances: every change of every season, once.
+            foreach (var login in logins)
+            {
+                var spent = changes.Where(change => change.Login == login).Sum(change => change.Coins);
+                Assert.That((await stores[seasons[0]].FindAsync(login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(startCoins - spent), login);
+            }
+
+            foreach (var season in seasons)
+            {
+                Assert.That(await stores[season].ListPreparedTransactionsAsync(season).ConfigureAwait(false), Is.Empty, season);
+                Assert.That(await this.OpenLocksAsync($"coins-load-{season}").ConfigureAwait(false), Is.Zero, season);
+
+                // The season's side: exactly its own receipts with the right amounts, and the balance after its last change.
+                var expected = changes.Where(change => change.Season == season).ToDictionary(change => change.Operation, change => (change.Login, -change.Coins));
+                Assert.That(await this.ReadReceiptsAsync(databases[season]).ConfigureAwait(false), Is.EquivalentTo(expected), season);
+                SeasonOfTheTaskSettingProvider.Database.Value = databases[season];
+                using var context = this._localProvider.CreateNewPlayerContext(this._localConfig);
+                foreach (var login in logins)
+                {
+                    Assert.That((await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.WCoinC, Is.EqualTo(seasonCoins[(season, login)]), $"{login}, {season}");
+                }
+            }
+        }
+        finally
+        {
+            SeasonOfTheTaskSettingProvider.Database.Value = null;
+            foreach (var database in databases.Values)
+            {
+                await this.DropDatabaseAsync(database).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<(long All, long One)> WatchConnectionsAsync(string prefix, CancellationToken cancellationToken)
+    {
+        var all = 0L;
+        var one = 0L;
+        await using var conn = new NpgsqlConnection(this._canonicalConn);
+        await conn.OpenAsync(CancellationToken.None).ConfigureAwait(false);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            await using (var cmd = new NpgsqlCommand("SELECT count(*) FROM pg_stat_activity WHERE starts_with(application_name, @prefix) GROUP BY application_name", conn))
+            {
+                cmd.Parameters.AddWithValue("prefix", prefix);
+                var sum = 0L;
+                await using var reader = await cmd.ExecuteReaderAsync(CancellationToken.None).ConfigureAwait(false);
+                while (await reader.ReadAsync(CancellationToken.None).ConfigureAwait(false))
+                {
+                    one = Math.Max(one, reader.GetInt64(0));
+                    sum += reader.GetInt64(0);
+                }
+
+                all = Math.Max(all, sum);
+            }
+
+            await Task.Delay(10, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return (all, one);
+    }
+
+    private async Task<Dictionary<Guid, (string Login, int Coins)>> ReadReceiptsAsync(string database)
+    {
+        await using var conn = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(this._canonicalConn) { Database = database, Pooling = false }.ConnectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("""SELECT "Id", "Detail" FROM data."AssetOperation" WHERE "Detail" LIKE '%"loginName":"load%'""", conn);
+        var receipts = new Dictionary<Guid, (string Login, int Coins)>();
+        await using var reader = await cmd.ExecuteReaderAsync().ConfigureAwait(false);
+        while (await reader.ReadAsync().ConfigureAwait(false))
+        {
+            using var detail = System.Text.Json.JsonDocument.Parse(reader.GetString(1));
+            receipts.Add(reader.GetGuid(0), (detail.RootElement.GetProperty("loginName").GetString()!, detail.RootElement.GetProperty("delta").GetProperty("c").GetInt32()));
+        }
+
+        return receipts;
+    }
+
+    private async Task CopyDatabaseAsync(string from, string to)
+    {
+        await this.DropDatabaseAsync(to).ConfigureAwait(false);
+        NpgsqlConnection.ClearAllPools();
+        await this.ExecuteOnServerAsync($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{from}'").ConfigureAwait(false);
+        await this.ExecuteOnServerAsync($"CREATE DATABASE \"{to}\" TEMPLATE \"{from}\"").ConfigureAwait(false);
+    }
+
+    private Task DropDatabaseAsync(string database) => this.ExecuteOnServerAsync($"DROP DATABASE IF EXISTS \"{database}\" WITH (FORCE)");
+
+    private async Task ExecuteOnServerAsync(string sql)
+    {
+        await using var conn = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(this._canonicalConn) { Database = "postgres", Pooling = false }.ConnectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
+    private string OneConnection(string name, int waitSeconds)
+        => new NpgsqlConnectionStringBuilder(this._canonicalConn) { MinPoolSize = 0, MaxPoolSize = 1, Timeout = waitSeconds, ApplicationName = name }.ConnectionString;
+
+    private async Task<SharedCoinCommitResult> SpendAsync(ICoordinatedSharedCoinStore store, string login, Guid operation, int coins, Func<Task>? duringSave = null, string realm = "s9")
+    {
+        Func<IPlayerContext> create = () => this._localProvider.CreateNewPlayerContext(this._localConfig);
+        using var context = create();
+        var account = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!;
+        return await SharedCoinCoordinator.ExecuteAsync(
+            store,
+            context,
+            create,
+            account,
+            operation,
+            new CoinBalances(-coins, 0, 0),
+            "shared-coin-spend",
+            "game",
+            "h",
+            realm,
+            beforeLocalSave: async (_, _) => await (duringSave?.Invoke() ?? Task.CompletedTask).ConfigureAwait(false)).ConfigureAwait(false);
+    }
+
+    private async Task AssertCoinsAsync(string login, int coins)
+    {
+        Assert.That((await new PostgresSharedAccountStore(this._canonicalConn).FindAsync(login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(coins), $"{login}, shared");
+        using var context = this._localProvider.CreateNewPlayerContext(this._localConfig);
+        Assert.That((await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.WCoinC, Is.EqualTo(coins), $"{login}, season");
+    }
+
+    private async Task<long> OpenLocksAsync(string name)
+    {
+        await using var conn = new NpgsqlConnection(this._canonicalConn);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT (SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.application_name = @name AND l.locktype = 'advisory')
+                 + (SELECT count(*) FROM pg_stat_activity WHERE application_name = @name AND state <> 'idle')
+            """,
+            conn);
+        cmd.Parameters.AddWithValue("name", name);
+        return (long)(await cmd.ExecuteScalarAsync().ConfigureAwait(false))!;
+    }
+
+    private async Task EndConnectionsAsync(string name)
+    {
+        await using var conn = new NpgsqlConnection(this._canonicalConn);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE application_name = @name", conn);
+        cmd.Parameters.AddWithValue("name", name);
+        Assert.That(await cmd.ExecuteScalarAsync().ConfigureAwait(false), Is.EqualTo(1L), "the change holds exactly one connection");
     }
 
     /// <summary>
@@ -448,7 +912,7 @@ internal class SharedCoinCoordinatorPostgresTests
         Assert.That(await insert.ExecuteNonQueryAsync().ConfigureAwait(false), Is.EqualTo(1));
     }
 
-    private async Task ResetAccountsAsync(int coins)
+    private async Task ResetAccountsAsync(int coins, string login = Login)
     {
         await using (var conn = new NpgsqlConnection(this._canonicalConn))
         {
@@ -460,20 +924,20 @@ internal class SharedCoinCoordinatorPostgresTests
                 VALUES (@id, @login, 'x', '', '', now(), 0, 0, false, false, false, false, '', @coins, 0, 0);
                 """;
             cmd.Parameters.AddWithValue("id", GuidV7.NewGuid());
-            cmd.Parameters.AddWithValue("login", Login);
+            cmd.Parameters.AddWithValue("login", login);
             cmd.Parameters.AddWithValue("coins", coins);
             await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
         }
 
         using var local = this._localProvider.CreateNewPlayerContext(this._localConfig);
-        if (await local.GetAccountByLoginNameAsync(Login).ConfigureAwait(false) is { } old)
+        if (await local.GetAccountByLoginNameAsync(login).ConfigureAwait(false) is { } old)
         {
             await local.DeleteAsync(old).ConfigureAwait(false);
             await local.SaveChangesAsync().ConfigureAwait(false);
         }
 
         var acc = local.CreateNew<Account>();
-        acc.LoginName = Login;
+        acc.LoginName = login;
         acc.PasswordHash = "x";
         acc.Vault = local.CreateNew<ItemStorage>();
         acc.WCoinC = coins;
