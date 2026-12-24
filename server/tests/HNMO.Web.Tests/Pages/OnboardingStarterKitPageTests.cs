@@ -228,12 +228,14 @@ public sealed class OnboardingStarterKitPageTests
         var step = new OnboardingStep { Id = "one", TitleEn = "First step", Target = 1 };
         var errors = OnboardingStarterKit.Apply(
             new OnboardingConfiguration { FileName = string.Empty },
-            [(step, "0 58 0 1")],
+            [(step, "0 58 0 1"), (new OnboardingStep { Id = "two", TitleEn = "Second step", Target = 0 }, "a sword")],
             string.Empty,
             [new StarterKitItem { Group = 0, Number = 58, Count = 0, ClassNumber = 4 }, new StarterKitItem { Group = 0, Number = 58, Count = 1, ClassNumber = -1 }],
             game);
         Assert.That(errors, Is.EqualTo(new[]
         {
+            string.Format(Resources.OnboardingErrorTarget, "Second step"),
+            string.Format(Resources.MissionsErrorItems, "Second step"),
             string.Format(Resources.OnboardingErrorKitItem, "Test Sword for Dark Knight"),
             string.Format(Resources.OnboardingErrorInactiveItem, "Test Sword for Dark Knight"),
             string.Format(Resources.OnboardingErrorInactiveItem, "Test Sword for every class"),

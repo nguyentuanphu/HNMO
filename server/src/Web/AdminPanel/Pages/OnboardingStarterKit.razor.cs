@@ -39,6 +39,7 @@ public partial class OnboardingStarterKit : ComponentBase
     private OnboardingConfiguration? _configuration;
     private MissionRewardText _finalReward = new();
     private int _previewClassNumber;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -91,7 +92,7 @@ public partial class OnboardingStarterKit : ComponentBase
 
             if (step.Target < 1)
             {
-                errors.Add(string.Format(Resources.OnboardingErrorTarget, step.Id));
+                errors.Add(string.Format(Resources.OnboardingErrorTarget, StepName(step)));
             }
 
             if (MissionConfigurationText.TryParseItems(itemsText, out var items))
@@ -100,7 +101,7 @@ public partial class OnboardingStarterKit : ComponentBase
             }
             else
             {
-                errors.Add(string.Format(Resources.MissionsErrorItems, step.Id));
+                errors.Add(string.Format(Resources.MissionsErrorItems, StepName(step)));
             }
 
             step.Reward.Zen = Math.Max(0, step.Reward.Zen);
@@ -311,6 +312,7 @@ public partial class OnboardingStarterKit : ComponentBase
             // Straight from the database: the panel's cached game configuration can miss the row the game
             // server added when it first started.
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<OnboardingConfiguration>(this.PersistenceContextProvider, typeof(OnboardingPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(OnboardingPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -624,31 +626,14 @@ public partial class OnboardingStarterKit : ComponentBase
         this._errors.AddRange(Apply(configuration, this._rows.Select(r => (r.Step, r.Reward.ItemsText)).ToList(), this._finalReward.ItemsText, this._kitItems, this._gameConfiguration));
         if (this._errors.Count > 0)
         {
+            this._switches.TakeBack();
             return;
         }
 
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(OnboardingPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<OnboardingConfiguration>(this.PersistenceContextProvider, typeof(OnboardingPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the onboarding configuration: {Count} steps, {Items} kit items, active: {Active}.", configuration.Steps.Count, configuration.StarterKit.Items.Count, this._isActive);
             this.ToastService.ShowSuccess(Resources.OnboardingSaved);
@@ -656,10 +641,12 @@ public partial class OnboardingStarterKit : ComponentBase
         }
         catch (AdminOperationException ex)
         {
+            this._switches.TakeBack();
             this.ToastService.ShowError(ex.Message);
         }
         catch (Exception ex)
         {
+            this._switches.TakeBack();
             this.Logger.LogError(ex, "Error saving the onboarding configuration.");
             this.ToastService.ShowError(string.Format(Resources.UnexpectedErrorOccurred, ex.Message));
         }
