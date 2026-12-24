@@ -70,7 +70,7 @@ function render(): void {
       actors.textContent = copy(`${entry.winner ?? unknown} defeated ${entry.defeated ?? unknown}`, `${entry.winner ?? unknown} hạ ${entry.defeated ?? unknown}`);
       row.append(actors);
     }
-    const location = [entry.serverId === null ? '' : copy(`Server ${entry.serverId}`, `Máy chủ ${entry.serverId}`),
+    const location = [entry.serverId === null ? '' : copy(`Server ${(entry.serverId % 20) + 1}`, `Máy chủ ${(entry.serverId % 20) + 1}`),
       entry.mapNumber === null ? '' : copy(`Map ${entry.mapNumber}`, `Bản đồ ${entry.mapNumber}`)].filter(Boolean);
     if (location.length) {
       const place = document.createElement('p');

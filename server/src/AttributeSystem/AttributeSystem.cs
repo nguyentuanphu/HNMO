@@ -107,6 +107,24 @@ public class AttributeSystem : IAttributeSystem, IEnumerable<IAttribute>, IDispo
     }
 
     /// <summary>
+    /// Changes the stat attribute depending on its current value, without losing a change which another thread makes
+    /// at the same time (see <see cref="StatAttribute.Update"/>). Other attributes don't change.
+    /// </summary>
+    /// <param name="attributeDefinition">The attribute definition.</param>
+    /// <param name="update">Calculates the new value of the current one. It may be called more than once.</param>
+    /// <returns>The value before and after this change.</returns>
+    public (float Previous, float Current) UpdateStatAttribute(AttributeDefinition attributeDefinition, Func<float, float> update)
+    {
+        if (this.GetAttribute(attributeDefinition) is StatAttribute statAttribute)
+        {
+            return statAttribute.Update(update);
+        }
+
+        var value = this.GetValueOfAttribute(attributeDefinition);
+        return (value, value);
+    }
+
+    /// <summary>
     /// Sets the stat attribute, if the <paramref name="attributeDefinition"/> is a stat attribute.
     /// </summary>
     /// <param name="attributeDefinition">The attribute definition.</param>

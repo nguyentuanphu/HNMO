@@ -259,5 +259,60 @@ public static class AssetOperationCommitter
         return null;
     }
 
+    /// <summary>
+    /// Commits what two players hand over to each other (a trade, a personal store sale) with its receipt. When the answer
+    /// of the commit is lost, the outcome is read with a context of its own, so what is in the database isn't taken back
+    /// in memory. When it can't be read, both players are disconnected without a save: the next login loads what is true.
+    /// </summary>
+    /// <param name="player">The player whose account gets the receipt.</param>
+    /// <param name="partner">The other player.</param>
+    /// <param name="context">The context which tracks the items.</param>
+    /// <param name="request">The operation.</param>
+    /// <param name="moneyChanges">The Zen changes.</param>
+    /// <returns><c>true</c>, if it's committed; otherwise, the caller takes it back in memory.</returns>
+    internal static async ValueTask<bool> CommitHandoverAsync(Player player, Player? partner, IAtomicTradeContext context, AssetOperationRequest request, IReadOnlyList<TradeMoneyDelta> moneyChanges)
+    {
+        try
+        {
+            var status = await context.SaveTradeWithAssetOperationAsync(request, moneyChanges).ConfigureAwait(false);
+            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+            {
+                return true;
+            }
+
+            player.Logger.LogWarning("The {Kind} {Operation} of {Player} and {Partner} wasn't written ({Status}).", request.Kind, request.OperationId, player.Name, partner?.Name, status);
+            return false;
+        }
+        catch (PersistenceConflictException ex)
+        {
+            player.Logger.LogError(ex, "The {Kind} {Operation} of {Player} and {Partner} was rejected by the database.", request.Kind, request.OperationId, player.Name, partner?.Name);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "The {Kind} {Operation} of {Player} and {Partner} failed or lost its answer; reading the outcome.", request.Kind, request.OperationId, player.Name, partner?.Name);
+        }
+
+        for (var attempt = 0; attempt < OutcomeReadAttempts; attempt++)
+        {
+            var (isRead, receipt) = await TryReadReceiptAsync(player, request.OperationId).ConfigureAwait(false);
+            if (isRead)
+            {
+                return receipt?.PayloadHash == request.PayloadHash;
+            }
+
+            await Task.Delay(OutcomeReadDelay * (attempt + 1)).ConfigureAwait(false);
+        }
+
+        player.Logger.LogError("The outcome of the {Kind} {Operation} of {Player} and {Partner} is unknown; both are disconnected without a save.", request.Kind, request.OperationId, player.Name, partner?.Name);
+        MarkOutcomeLost(player, request);
+        if (partner?.Account is { } partnerAccount)
+        {
+            MarkOutcomeLost(partner, request with { AccountId = partnerAccount.GetId() });
+        }
+
+        return false;
+    }
+
     private readonly record struct UncertainEntry(Guid OperationId, DateTime SinceUtc, long Generation);
 }

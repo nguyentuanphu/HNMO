@@ -426,7 +426,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     {
         var attributes = player.Attributes!;
         TopRacesPlugIn.ObserveCharacter(player.GameContext, subject.CharacterId, subject.Name, subject.Login, subject.Class, subject.Level, subject.Resets);
-        ResetApplier.Apply(player.SelectedCharacter!, plan, keepBuild, a => attributes[a], (a, v) => attributes[a] = v);
+        ResetApplier.Apply(player.SelectedCharacter!, plan, keepBuild, player.GameContext.ExperienceTable, a => attributes[a], (a, v) => attributes[a] = v);
         this.GetEngine().Record(subject, plan, now, source);
         CatchupCapPlugIn.Get(player.GameContext)?.GetEngine().ObserveResets(subject.Name, plan.ResetsAfter, now);
         TopRacesPlugIn.ObserveCharacter(player.GameContext, subject.CharacterId, subject.Name, subject.Login, subject.Class, plan.LevelAfter, plan.ResetsAfter);

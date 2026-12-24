@@ -155,6 +155,49 @@ public sealed class VaultChaosRewardsPageTests
         Assert.That(audits.Any(e => e.Operation == "event_rewards_save"), Is.True);
     }
 
+    /// <summary>
+    /// Saving changes the rows which exist in place: the monster which has to be destroyed for a reward isn't on the
+    /// page and must stay. A removed row goes, a new one comes.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SavingEventRewardsKeepsTheRequiredKillAsync()
+    {
+        var definition = this._config.MiniGameDefinitions.Single();
+        var gate = definition.Rewards.Single();
+        MiniGameReward statue;
+        using (var setup = this._provider.CreateNewContext())
+        {
+            var monster = setup.CreateNew<MonsterDefinition>();
+            monster.Number = 131;
+            this._config.Monsters.Add(monster);
+            gate.RequiredKill = monster;
+            statue = setup.CreateNew<MiniGameReward>();
+            statue.RewardType = MiniGameRewardType.Experience;
+            statue.RewardAmount = 70;
+            statue.RequiredKill = monster;
+            definition.Rewards.Add(statue);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var operations = this._context.Services.GetRequiredService<EventRewardsOperations>();
+        var definitionId = ((HNMO.Persistence.IIdentifiable)definition).Id;
+        var rows = (await operations.LoadRewardsAsync(default).ConfigureAwait(false)).Rewards.ToList();
+        rows[0].RewardAmount = 60000;
+        rows.Add(new MiniGameRewardEntryDto { MiniGameDefinitionId = definitionId, RewardType = MiniGameRewardType.Money, RewardAmount = 5 });
+        await operations.SaveRewardsForDefinitionAsync(definitionId, rows, default).ConfigureAwait(false);
+
+        Assert.That(definition.Rewards, Has.Count.EqualTo(3));
+        Assert.That(definition.Rewards, Does.Contain(gate).And.Contain(statue), "The rows are changed in place.");
+        Assert.That((gate.RewardAmount, gate.RequiredKill?.Number), Is.EqualTo((60000, (short?)131)));
+        Assert.That((statue.RewardAmount, statue.RequiredKill?.Number), Is.EqualTo((70, (short?)131)));
+
+        rows = (await operations.LoadRewardsAsync(default).ConfigureAwait(false)).Rewards.Where(row => row.RewardId != ((HNMO.Persistence.IIdentifiable)gate).Id).ToList();
+        await operations.SaveRewardsForDefinitionAsync(definitionId, rows, default).ConfigureAwait(false);
+        Assert.That(definition.Rewards, Has.Count.EqualTo(2).And.No.Member(gate));
+        Assert.That(statue.RequiredKill?.Number, Is.EqualTo(131));
+    }
+
     /// <summary>Verifies Vietnamese localization renders properly.</summary>
     [Test]
     public void RendersVietnameseLabels()

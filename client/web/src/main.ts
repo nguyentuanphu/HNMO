@@ -5,7 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
-import { appendSeasonToUrl, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
+import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
@@ -59,6 +59,7 @@ import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
 import { ArenaWindow, savedArenaHome, type ArenaHome, type ArenaRealm } from './ui/arenaWindow.js';
+import { setHomeOnlyWindows } from './ui/serverAnswer.js';
 import { BugReportWindow, installErrorLog, isBugReportShortcut } from './ui/bugReportWindow.js';
 import { autoErrorScope, installAutoErrorReports, reportAutoError, setAutoErrorSender, setPreAuthAutoErrorSender } from './autoErrors.js';
 import { createWebGLRenderer, handleWebGLContextLost, showWebGLUnavailable } from './webglGuard.js';
@@ -148,16 +149,17 @@ import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
 import { DEFAULT_SERVER_GROUP_NAME, DEFAULT_SERVER_GROUP_NAME_VI, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
-import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
+import { type ServerListEntry, LoginRefusedError, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
 import type { TerrainMesh } from './terrain.js';
 import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
-import { Connection } from './net/connection.js';
+import { Connection, ConnectionError } from './net/connection.js';
 import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
-import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
+import { attemptAfterLoss, clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
+import { gaveUpLines, LOSS_TEXTS, refusalOf } from './net/connectionLoss.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
 import { LoadingProgress, loadingWord } from './ui/loadingProgress.js';
 import { LoadMeter, trackLoad } from './loadProgress.js';
@@ -554,7 +556,7 @@ function setStatus(text: string, progress?: number): void {
   if (!box) return;
   clearTimeout(statusTimer);
   box.style.transition = 'opacity .6s';
-  box.style.opacity = '1';
+  box.style.opacity = text || progress !== undefined ? '1' : '0'; // nothing to say: no empty bar
   // The touch HUD's toast goes sooner.
   if (progress === 1) statusTimer = setTimeout(() => { box.style.opacity = '0'; }, document.body.classList.contains('hnmo-modern-hud') ? 4000 : 6000);
 }
@@ -1195,7 +1197,8 @@ function showError(error: unknown): void {
   worldMeter = null;
   hideLoadingScreen();
   setStatus('');
-  ui.loginError.textContent = error instanceof Error ? error.message : String(error);
+  // A lost connection is said in plain words; its technical text is in the console.
+  ui.loginError.textContent = error instanceof ConnectionError ? LOSS_TEXTS.unreachable : error instanceof Error ? error.message : String(error);
   ui.loginError.hidden = false;
 }
 
@@ -2121,6 +2124,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
+  setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
   resetRealmFeatures(server.season);
@@ -2164,14 +2168,36 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (connection.socket?.readyState !== WebSocket.OPEN) throw new Error('closed');
     connection.send('ClientToServer', 'HnmoAutoErrorReport', { Json: json });
   }, scope);
-  const character = await chooseCharacter(connection);
+  // What a reconnect comes back to (net/reconnect.ts): this server and, once one is picked, this character.
+  const comeBack: Omit<ResumePlan, 'attempt' | 'lostAt'> = {
+    account: settings.username, relay: settings.relay, connect: server.connect, column: columnOf(server), serverId: server.id, character: '',
+  };
+  /** The connection ended: the tries to come back, or (it was ended on purpose) the question how to go on. */
+  const connectionEnded = (): void => {
+    if (leavingPage) return;
+    const again = resuming; // lost again on the way back: the next try, not the first
+    resuming = null;
+    const plan: ResumePlan = { ...comeBack, character: comeBack.character || again?.character || '', attempt: attemptAfterLoss(again, cameBack, performance.now()), lostAt: Date.now(), autoPlay: again ? again.autoPlay : state.autoPlay?.active ?? false };
+    if (!connection.closedByGame && !closedByServer) { startReconnect(plan); return; }
+    setStatus('');
+    void askHowToGoOn(plan, [kickMessage ?? LOSS_TEXTS.disconnected]);
+  };
+  // Lost while the characters show: nothing answers there any more, so the choice ends and the character list comes back.
+  const choiceLost = new Promise<never>((_, reject) => {
+    connection.onClose = () => {
+      if (state.connection !== connection) return;
+      reject(new StartupAbortedError('Connection closed at the character choice'));
+      ui.characters.hidden = true;
+      releaseStage();
+      connectionEnded();
+    };
+  });
+  choiceLost.catch(() => undefined);
+  const character = await Promise.race([chooseCharacter(connection), choiceLost]);
+  comeBack.character = character.name;
   ui.characters.hidden = true;
   saveQuickPlay({ username: settings.username, column: columnOf(server), serverId: server.id, character: character.name });
   resumeStep('joining');
-  // What a reconnect comes back to (net/reconnect.ts): this server and this character.
-  const comeBack: Omit<ResumePlan, 'attempt' | 'lostAt'> = {
-    account: settings.username, relay: settings.relay, connect: server.connect, column: columnOf(server), serverId: server.id, character: character.name,
-  };
   let startupActive = true;
   let abortStartup: ((reason: unknown) => void) | null = null;
   let cleanupStartupUi: (() => void) | null = null;
@@ -2196,37 +2222,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     window.dispatchEvent(new Event('hnmo-connection-closed'));
     document.body.classList.add('hnmo-offline');
     onCloseExtras?.();
-    // The server or the network dropped it while playing (not a logout, the server's logout answer, a ban or the page
-    // being left): the reconnect box, and tries to come back to this server and this character.
-    if (!connection.closedByGame && !closedByServer && !leavingPage) {
-      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
-      return;
-    }
-    setStatus(kickMessage ?? 'Disconnected from the server.', 1);
-    document.getElementById('hnmoDisconnectBar')?.remove();
-    const bar = document.createElement('div');
-    bar.id = 'hnmoDisconnectBar';
-    Object.assign(bar.style, {
-      position: 'fixed', left: '50%', top: '18%', transform: 'translateX(-50%)', zIndex: '95',
-      display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 14px',
-      borderRadius: '10px', border: '1px solid #d9b155', background: 'rgba(12,16,26,0.92)',
-      color: '#f3e2bd', font: '600 13px system-ui, sans-serif',
-    });
-    const label = document.createElement('span');
-    label.textContent = kickMessage ?? (currentLanguage() === 'vi' ? 'Mất kết nối máy chủ.' : 'Disconnected from the server.');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = currentLanguage() === 'vi' ? 'Kết nối lại' : 'Reconnect';
-    Object.assign(btn.style, {
-      padding: '6px 12px', borderRadius: '6px', border: '1px solid #d9b155',
-      background: '#d9b155', color: '#1b1408', fontWeight: '700', cursor: 'pointer',
-    });
-    btn.onclick = () => {
-      bar.remove();
-      startReconnect({ ...comeBack, attempt: 0, lostAt: Date.now() });
-    };
-    bar.append(label, btn);
-    document.body.append(bar);
+    // The server or the network dropped it while playing: the reconnect box, and tries to come back to this server and
+    // this character; after the server's logout answer, a ban or a kick the player is asked.
+    connectionEnded();
   };
   showLoadingScreen(); // until the world is ready (CLoadingScene)
   deferBackgroundPrepare(true);
@@ -2868,7 +2866,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'm' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void moveWindow.toggle(); }
+    if (event.key.toLowerCase() === 'm' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); void moveWindow.toggle(); }
   });
   inventory.onChange(() => moveWindow.refresh());
   stats.onChange(() => moveWindow.refresh());
@@ -3017,7 +3015,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { missions.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'j' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); missions.toggle(); }
+    if (event.key.toLowerCase() === 'j' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); missions.toggle(); }
   });
   // HNMO's world bosses (N): the line on the screen while a boss is alive, the window, the announcements in the chat.
   const worldBosses = new WorldBossWindow({
@@ -3107,7 +3105,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.key.toLowerCase() === 'm' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); marriage.toggle(); }
   });
   window.addEventListener('hnmo-marriage-open', () => { if (!realmFeatures().isClassic) marriage.open(); });
-  // HNMO's item market (F6, or NPC 547 Market Julia): escrow listings for Zen or CashShop coins.
+  // HNMO's item market (F6, or the NPC the host chose): escrow listings for Zen or CashShop coins.
   const market = new MarketWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
@@ -3408,7 +3406,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   for (const bytes of earlyPackets) giftCodes.handle(bytes);
   giftCodes.start();
   window.addEventListener('hnmo-gift-codes-open', () => giftCodes.open());
-  // HNMO's top-up milestones ("thưởng mốc nạp", U key): cumulative VND rewards claimed once per step.
+  // HNMO's top-up milestones ("thưởng mốc nạp", Alt+T; U is the menu's, as on the desktop): cumulative VND rewards claimed once per step.
   const topUpMilestones = new TopUpMilestonesWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     message: (text) => chat.add(text, 'system'),
@@ -3419,7 +3417,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   topUpMilestones.requestState();
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
-    if (event.key.toLowerCase() === 'u' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    if (event.key.toLowerCase() === 't' && event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       topUpMilestones.toggle();
     }
@@ -4181,7 +4179,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // Back after a lost connection: the box goes, and a line in the chat says what happened.
   if (resuming) {
     chat.add('Reconnected: the connection to the server was lost.', 'system');
+    const { autoPlay: wasPlaying } = resuming;
     endResume();
+    if (wasPlaying) autoPlay.requestStart();
   }
   const measurePing = () => {
     const start = performance.now();
@@ -4248,6 +4248,8 @@ function consumePasswordSwitch(): { account: string; password: string; resume: b
 let reconnectPassword: { account: string; password: string } | null = null;
 /** The plan being come back to after the reload, until the world is there again (or Cancel). */
 let resuming: ResumePlan | null = null;
+/** The last come-back: which try it was, and when it was over. */
+let cameBack: { attempt: number; at: number } | null = null;
 let reconnectBox: ReconnectDialog | null = null;
 let reconnector: Reconnector | null = null;
 
@@ -4275,28 +4277,61 @@ function resumeStep(step: ReconnectStep): void {
 
 /** The come-back is over (in the world again, or on the character list): the box and the plan go. */
 function endResume(): void {
+  if (resuming) cameBack = { attempt: resuming.attempt, at: performance.now() };
   resuming = null;
   clearResumePlan();
   closeReconnectBox();
 }
 
-/** Starts the tries for a plan (a lost connection, or the next try after a failed reload); they go on until Cancel. */
-function startReconnect(plan: ResumePlan): void {
+/**
+ * Starts the tries for a plan (a lost connection, or the next try after a failed reload); they go on until Cancel or
+ * until they are spent. `note`: why the last one failed, for the player.
+ */
+function startReconnect(plan: ResumePlan, note = ''): void {
   if (reconnector?.active || returnToChoice) return;
   const box = showReconnectBox(state.online ? 'world' : 'page');
+  let reason = note;
+  box.setNote(reason);
   const run = new Reconnector({
     show: (step, countdown) => box.set(step, countdown),
-    probe: probeGameServer,
+    probe: (p, signal) => probeGameServer(p, signal).catch((error: unknown) => {
+      // The server doesn't answer now: that, not why it refused before.
+      if (!signal.aborted) { reason = ''; box.setNote(''); }
+      throw error;
+    }),
     ticket: reconnectTicket,
     resume: (_plan, entry) => {
       leavingPage = true;
       location.hash = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName, resume: '1' }).toString();
       location.reload();
     },
-    cancelled: cancelReconnect,
+    signedOut: () => { void askToSignInAgain(plan); },
+    gaveUp: (last) => { void askHowToGoOn(last, gaveUpLines(reason)); },
+    cancelled: () => cancelReconnect(),
   });
   reconnector = run;
   void run.run(plan);
+}
+
+// The network is back, or the player looks at the page again: no waiting for the next try.
+window.addEventListener('online', () => reconnector?.tryNow());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnector?.tryNow(); });
+
+/**
+ * No (more) tries by themselves: the game's box says why, and the player tries again (the same server and character) or
+ * chooses a server. Without a plan there is no place to come back to: "Try again" is the server choice.
+ */
+async function askHowToGoOn(plan: ResumePlan | null, lines: string[]): Promise<void> {
+  closeReconnectBox();
+  const answer = await showConfirm({
+    lines,
+    primaryLabel: plan ? LOSS_TEXTS.tryAgain : LOSS_TEXTS.servers,
+    secondaryLabel: plan ? LOSS_TEXTS.servers : undefined,
+    tag: 'connection-lost',
+  });
+  if (leavingPage) return;
+  if (plan && answer.button === 'primary') startReconnect({ ...plan, attempt: 0, lostAt: Date.now() });
+  else cancelReconnect();
 }
 
 /** The game server is back: the connect server gives its address and the server greets a new connection. */
@@ -4312,12 +4347,16 @@ async function probeGameServer(plan: ResumePlan, signal: AbortSignal): Promise<v
   }, 6000);
 }
 
+/** The website's last answer to a try to come back was a ticket of another account (signed in on another tab). */
+let otherAccountSignedIn = false;
+
 /** A one-time ticket of the website session for the plan's account; a password login signs the website in first. */
 async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
   const revision = websiteSessionRevision;
   // Cancelled, or the website session changed under the request (another tab): this answer is not to be used.
   const stale = (): boolean => signal.aborted || websiteSessionRevision !== revision;
   const gone = (): never => { throw new DOMException('Aborted', 'AbortError'); };
+  otherAccountSignedIn = false;
   let entry = await requestLoginTicket(signal);
   if (signal.aborted) gone();
   if (entry === 'signed-out' && reconnectPassword && reconnectPassword.account.toLowerCase() === plan.account.toLowerCase()) {
@@ -4330,19 +4369,39 @@ async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{
   }
   if (stale()) return 'signed-out';
   // The website signed in as another account: that one's characters aren't these.
-  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) return 'signed-out';
+  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) {
+    otherAccountSignedIn = true;
+    return 'signed-out';
+  }
   return entry;
 }
 
+/**
+ * The server answers but the player's website session is gone (HNMO was restarted, or the session ended by itself): says so, and
+ * the button leads to the website's login. Signed in as another account meanwhile, the button leads to that one's server choice.
+ */
+async function askToSignInAgain(plan: ResumePlan): Promise<void> {
+  closeReconnectBox();
+  const vi = currentLanguage() === 'vi';
+  await showConfirm({
+    lines: otherAccountSignedIn
+      ? [vi ? 'Bạn đang đăng nhập tài khoản khác.' : 'You are signed in as another account.']
+      : (vi ? ['Phiên đăng nhập đã hết.', 'Hãy đăng nhập lại.'] : ['Your sign-in has ended.', 'Please sign in again.']),
+    primaryLabel: vi ? 'Tiếp tục' : (otherAccountSignedIn ? 'Continue' : 'Sign in'),
+    tag: 'reconnect-sign-in',
+  });
+  if (!leavingPage) cancelReconnect(appendSeasonToUrl('/account.html?play=1', parseLaunchSeason(plan.column)));
+}
+
 /** Cancel (the box's button): the box closes at once, the tries are already stopped, and the game goes back to the server choice. */
-function cancelReconnect(): void {
+function cancelReconnect(signedOutUrl?: string): void {
   closeReconnectBox();
   resuming = null;
   clearResumePlan();
   if (returnToChoice) return;
   const controller = new AbortController();
   returnToChoice = controller;
-  void backToServerChoice(controller.signal).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
+  void backToServerChoice(controller.signal, signedOutUrl).finally(() => { if (returnToChoice === controller) returnToChoice = null; });
 }
 
 /**
@@ -4352,7 +4411,7 @@ function cancelReconnect(): void {
  * isn't told they are signed out). A page that logged in with the developers' password form goes to its login. The page
  * leaving (`signal` aborts, or leavingPage) ends it after whatever await it is in.
  */
-async function backToServerChoice(signal: AbortSignal): Promise<void> {
+async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.html?session=ended'): Promise<void> {
   const over = (): boolean => signal.aborted || leavingPage;
   for (;;) {
     let entry: Awaited<ReturnType<typeof requestLoginTicket>>;
@@ -4377,7 +4436,7 @@ async function backToServerChoice(signal: AbortSignal): Promise<void> {
       location.reload();
       return;
     }
-    location.href = reconnectPassword ? '/index.html' : '/index.html?session=ended';
+    location.href = reconnectPassword ? '/index.html' : signedOutUrl;
     return;
   }
 }
@@ -4412,7 +4471,8 @@ function startGame(play: () => Promise<void>): void {
     worldMeter?.dispose();
     worldMeter = null;
     hideLoadingScreen();
-    if (error instanceof StartupAbortedError) {
+    // The connection was lost on the way in: the reconnect box or its question is up already.
+    if (error instanceof StartupAbortedError || reconnector?.active) {
       state.connection = undefined;
       return;
     }
@@ -4432,9 +4492,16 @@ function startGame(play: () => Promise<void>): void {
       if (plan) endResume();
       return;
     }
+    const refusal = refusalOf(error);
     if (plan) {
       resuming = null;
-      startReconnect({ ...plan, attempt: plan.attempt + 1 });
+      if (refusal.again) startReconnect({ ...plan, attempt: plan.attempt + 1 }, refusal.note);
+      else void askHowToGoOn(null, [refusal.note]);
+      return;
+    }
+    // The first way in with the website's ticket (which is spent now): the server choice again, with a new one.
+    if (!reconnectPassword && (error instanceof ConnectionError || (error instanceof LoginRefusedError && refusal.again))) {
+      void askHowToGoOn(null, [error instanceof ConnectionError ? LOSS_TEXTS.unreachable : refusal.note || error.message]);
     }
   });
 }

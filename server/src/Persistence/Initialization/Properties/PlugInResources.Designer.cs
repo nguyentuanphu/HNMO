@@ -1097,6 +1097,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized AddHitShockSettingsPlugIn_Description text.</summary>
         public static string AddHitShockSettingsPlugIn_Description => ResourceManager.GetString("AddHitShockSettingsPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized FixKarutanTerrainUpdatePlugIn_Name text.</summary>
+        public static string FixKarutanTerrainUpdatePlugIn_Name => ResourceManager.GetString("FixKarutanTerrainUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized FixKarutanTerrainUpdatePlugIn_Description text.</summary>
+        public static string FixKarutanTerrainUpdatePlugIn_Description => ResourceManager.GetString("FixKarutanTerrainUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FixKanturuRuins3LandingUpdatePlugIn_Name text.</summary>
         public static string FixKanturuRuins3LandingUpdatePlugIn_Name => ResourceManager.GetString("FixKanturuRuins3LandingUpdatePlugIn_Name", resourceCulture)!;
 

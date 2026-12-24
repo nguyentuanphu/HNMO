@@ -80,10 +80,12 @@ public class SoulBarrierStrengSkillAction : TargetedSkillDefaultPlugin
             skillEntry.PowerUps =
             [
                 .. skillEntry.PowerUps!,
-                (Stats.SoulBarrierManaTollPerHit, new AttributeRelationshipElement(
-                    [player.Attributes!.GetOrCreateAttribute(Stats.MaximumMana)],
-                    new ConstantElement(strengSkillLevel!.Level * 0.001f), // extra 0.1% per streng skill level
-                    InputOperator.Multiply))
+                (Stats.SoulBarrierManaTollPerHit, new ComposedElement(
+                    Stats.SoulBarrierManaTollPerHit,
+                    AggregateType.AddRaw,
+                    null,
+                    null,
+                    [(player.Attributes!.GetOrCreateAttribute(Stats.MaximumMana), new ConstantElement(strengSkillLevel!.Level * 0.001f), InputOperator.Multiply)])) // extra 0.1% per streng skill level
             ];
 
             skillEntry.PowerUpsPvp = skillEntry.PowerUps;

@@ -112,7 +112,11 @@ export class CharacterStats implements StatValues {
       this.changed('experience', p);
     } else if (bytes[0] === 0xc1 && bytes[2] === 0xf3 && bytes[3] === 0x05) {
       const p = read('ServerToClient', 'CharacterLevelUpdateExtended', bytes);
-      this.level = num(p, 'Level'); this.levelUpPoints = num(p, 'LevelUpPoints');
+      const level = num(p, 'Level');
+      // A reset without going back to the character selection: the server starts at the experience of the new level
+      // and only sends the level.
+      if (level < this.level) this.experience = experienceForLevel(level);
+      this.level = level; this.levelUpPoints = num(p, 'LevelUpPoints');
       this.maxLife = num(p, 'MaximumHealth') || 1; this.maxMana = num(p, 'MaximumMana') || 1;
       this.maxShield = num(p, 'MaximumShield') || 1; this.maxAbility = num(p, 'MaximumAbility') || 1;
       // The next level's experience, as the server's experience table gives it (the desktop's formula).

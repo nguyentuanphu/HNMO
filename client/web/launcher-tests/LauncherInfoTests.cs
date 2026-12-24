@@ -381,7 +381,7 @@ public sealed class LauncherInfoTests
                 using var browser = new HttpClient { BaseAddress = new Uri(address) };
                 using var doc = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info"));
 
-                Assert.That(doc.RootElement.GetProperty("version").GetString(), Is.EqualTo("1.0.7"));
+                Assert.That(doc.RootElement.GetProperty("version").GetString(), Is.EqualTo(RunningVersion()), "the version that runs, not a fixed number");
                 var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
                     .Select(s => (Id: s.GetProperty("id").GetString()!, Port: s.GetProperty("port").GetInt32()))
                     .ToList();
@@ -525,5 +525,17 @@ public sealed class LauncherInfoTests
 
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
+    }
+
+    /// <summary>The version of the checkout the tests were built from (its VERSION file).</summary>
+    private static string RunningVersion()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "VERSION")))
+        {
+            directory = directory.Parent;
+        }
+
+        return File.ReadAllText(Path.Combine(directory!.FullName, "VERSION")).Trim();
     }
 }

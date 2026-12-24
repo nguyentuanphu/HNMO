@@ -518,9 +518,9 @@ public static class TimetableSourceCollector
                 dropsVi),
             MiniGameType.IllusionTemple => (
                 "Illusion Temple",
-                "Bạch Long Điện (Illusion Temple)",
+                "Đền Ảo Ảnh (Illusion Temple)",
                 mapEn ?? "Illusion Temple (Mirage in Devias)",
-                mapVi ?? "Bạch Long Điện (Mirage ở Devias)",
+                mapVi ?? "Đền Ảo Ảnh (Mirage ở Devias)",
                 dropsEn,
                 dropsVi),
             MiniGameType.Kanturu => (

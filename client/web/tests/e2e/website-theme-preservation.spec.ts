@@ -109,9 +109,9 @@ test('changing a game server leaves the website skin unchanged and shares one se
   await page.route('**/website/data', route => route.fulfill({ json: { updatedAt: '2026-11-22T00:00:00Z', servers: [0, 1].map(id => ({ id, players: 3, capacity: 100, experienceRate: 1, masterExperienceRate: 1, maximumLevel: 400, maximumMasterLevel: 200, maximumCharactersPerAccount: 5, maximumPartySize: 5, classes: [], maps: [], events: [] })) } }));
   await page.goto('/home.html');
   await expect(page.locator('#server option')).toHaveCount(2);
-  await page.locator('#server').selectOption('1');
+  await page.locator('#server').selectOption('s6:1');
   await expect(page.locator('html')).toHaveAttribute('data-website-theme', 'ember');
-  await page.locator('#server').selectOption('0');
+  await page.locator('#server').selectOption('s6:0');
   await expect(page.locator('html')).toHaveAttribute('data-website-theme', 'ember');
   expect(settingsRequests).toBe(1);
 });

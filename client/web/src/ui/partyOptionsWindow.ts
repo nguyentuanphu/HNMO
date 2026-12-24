@@ -5,6 +5,7 @@ import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { createHnmoPanel, type HnmoPanel } from './hnmoPanel.js';
 import { escapeHtml } from './escapeHtml.js';
+import { refusedInArena } from './serverAnswer.js';
 
 export interface PartySpotAdState {
   leaderName: string;
@@ -95,6 +96,7 @@ export class PartyOptionsWindow {
   }
 
   public open(): void {
+    if (refusedInArena()) return;
     this.panel.setTitle(tx('Auto-Party & Password (P)', 'Tổ Đội Nhanh & Mật Khẩu (P)'));
     this.panel.open();
     this.requestState();

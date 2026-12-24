@@ -1,3 +1,4 @@
+import { serverNumber } from "./websiteServerName.js";
 import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
@@ -27,6 +28,7 @@ const copy = {
     newKit: "Starter kit",
     newKitPerAccount: "Once per account, for its first new character.",
     newKitPerCharacter: "For every new character.",
+    newKitMoneyPerAccount: "%s: once per account, for its first new character.",
     newKitAll: "Every class",
     newKitPoints: "%d extra stat points",
     newKitBuff: "%s for %d minutes",
@@ -359,7 +361,7 @@ const copy = {
     downloadLink: "Download HNMO →",
     marketNav: "Item Market",
     marketTitle: "Escrow Item Market",
-    marketHint: "Safe player-to-player escrow market in-game (F6 or NPC 547 Julia) and on the website. Bought items arrive in your escrow mailbox in-game.",
+    marketHint: "Safe player-to-player escrow market in-game (F6) and on the website. Bought items arrive in your escrow mailbox in-game.",
     marketOffline: "Item Market data is unavailable: the server didn't answer.",
     marketOff: "Item Market is turned off on this server.",
     marketNone: "No items listed right now.",
@@ -498,6 +500,7 @@ const copy = {
     newKit: "Quà tân thủ",
     newKitPerAccount: "Một lần mỗi tài khoản, cho nhân vật mới đầu tiên.",
     newKitPerCharacter: "Cho mỗi nhân vật mới.",
+    newKitMoneyPerAccount: "%s: một lần mỗi tài khoản, cho nhân vật mới đầu tiên.",
     newKitAll: "Mọi lớp",
     newKitPoints: "%d điểm cộng thêm",
     newKitBuff: "%s trong %d phút",
@@ -829,7 +832,7 @@ const copy = {
     downloadLink: "Tải HNMO →",
     marketNav: "Chợ vật phẩm",
     marketTitle: "Chợ vật phẩm an toàn",
-    marketHint: "Mua bán vật phẩm qua kho giữ đồ trong game (phím F6 hoặc NPC 547 Julia) và trên website. Đồ đã mua sẽ được chuyển vào Kho chợ trong game.",
+    marketHint: "Mua bán vật phẩm qua kho giữ đồ trong game (phím F6) và trên website. Đồ đã mua sẽ được chuyển vào Kho chợ trong game.",
     marketOffline: "Không xem được Chợ vật phẩm: máy chủ không trả lời.",
     marketOff: "Chợ vật phẩm đang tắt trên máy chủ này.",
     marketNone: "Hiện chưa có vật phẩm nào được rao bán.",
@@ -979,6 +982,8 @@ interface Realm {
   id: number;
   description?: string;
   season?: "s6" | "s9" | "classic" | "arena";
+  /** The season whose own program sent this entry; empty for the main program (its worlds may be of another season). */
+  program?: "s6" | "s9" | "classic" | "arena";
   vipOnly?: boolean;
   pvpEnabled?: boolean;
   players: number;
@@ -1005,6 +1010,8 @@ interface WorldGroup {
   worldId: string;
   /** "s6" or "s9"; a server from before worlds had a season sends none (Season 6.3). */
   season?: string;
+  /** As Realm.program. */
+  program?: string;
   seasonBadge?: string;
   nameEn: string;
   nameVi: string;
@@ -1114,6 +1121,10 @@ function current(): Realm | undefined {
   const wanted = activeSeason();
   return servers.find((server) => String(server.id) === selected && (server.season ?? "s6") === wanted)
     ?? servers.find((server) => String(server.id) === selected);
+}
+/** Every season has servers with the same ids: a choice is the season and the id. */
+function serverKey(season: string | undefined, id: number | string): string {
+  return `${season ?? "s6"}:${id}`;
 }
 function empty(id: string): void {
   clear(id).append(node("p", t("empty"), "muted"));
@@ -1248,6 +1259,8 @@ function render(): void {
         seasonFilter = key;
         if (key === "s6" || key === "s9" || key === "classic" || key === "arena") {
           selectedRealmSeason = key;
+          const ofSeason = (snapshot?.servers ?? []).filter((server) => (server.season ?? "s6") === key);
+          if (ofSeason.length > 0 && !ofSeason.some((server) => String(server.id) === selected)) selected = String(ofSeason[0].id);
         }
         render();
         if (activeSeason() !== previousSeason) refreshSeasonFeeds();
@@ -1263,7 +1276,9 @@ function render(): void {
       const optgroup = document.createElement("optgroup");
       optgroup.label = worldName;
       for (const srv of world.servers) {
-        optgroup.append(new Option(`${worldName} · ${t("all")} ${srv.id}`, String(srv.id)));
+        const option = new Option(`${worldName} · ${world.seasonBadge ?? "S6.3"} · ${t("all")} ${serverNumber(srv.id)}`, serverKey(world.season, srv.id));
+        option.dataset.program = world.program ?? "";
+        optgroup.append(option);
       }
       select.add(optgroup);
 
@@ -1271,7 +1286,7 @@ function render(): void {
       const header = document.createElement("header");
       const title = document.createElement("strong");
       title.textContent = worldName;
-      const seasonKey = world.season === "s9" ? "s9" : world.season === "classic" ? "classic" : "s6";
+      const seasonKey = parseLaunchSeason(world.season) ?? "s6";
       const season = node("span", world.seasonBadge ?? "S6.3", `season-badge season-${seasonKey}`);
       season.title = t("seasonHint");
       title.append(" ", season);
@@ -1288,17 +1303,16 @@ function render(): void {
       );
       const buttons = node("div", "", "world-servers");
       for (const srv of world.servers) {
-        const srvRealm = snapshot?.servers.find((s) => s.id === srv.id);
+        const srvRealm = snapshot?.servers.find((s) => s.id === srv.id && (s.season ?? "s6") === (world.season ?? "s6"));
         const btn = document.createElement("button");
         btn.type = "button";
         const vipTag = srvRealm?.vipOnly ? ` 🔒 ${t("vipOnlyBadge")}` : "";
-        btn.textContent = `${t("server")} ${srv.id} (${srv.players}/${srv.capacity})${vipTag}`;
+        btn.textContent = `${t("server")} ${serverNumber(srv.id)} (${srv.players}/${srv.capacity})${vipTag}`;
         btn.setAttribute("aria-current", String(String(srv.id) === selected && (world.season ?? "s6") === selectedRealmSeason));
         btn.addEventListener("click", () => {
           const previousSeason = activeSeason();
           selected = String(srv.id);
-          const worldSeason = world.season === "s9" || world.season === "classic" || world.season === "arena" ? world.season : "s6";
-          selectedRealmSeason = worldSeason;
+          selectedRealmSeason = parseLaunchSeason(world.season) ?? "s6";
           render();
           if (activeSeason() !== previousSeason) refreshSeasonFeeds();
           else if (details) renderDetails();
@@ -1310,12 +1324,14 @@ function render(): void {
     }
   } else {
     for (const realm of snapshot?.servers ?? []) {
-      const option = new Option(`${t("all")} ${realm.id}`, String(realm.id));
+      const option = new Option(`${t("all")} ${serverNumber(realm.id)}`, serverKey(realm.season, realm.id));
+      option.dataset.program = realm.program ?? "";
       select.add(option);
     }
   }
-  select.value = selected;
-  const matchedWorld = worlds.find((w) => w.servers.some((s) => String(s.id) === selected));
+  const holds = (w: WorldGroup) => w.servers.some((s) => String(s.id) === selected);
+  const matchedWorld = worlds.find((w) => holds(w) && (w.season ?? "s6") === activeSeason()) ?? worlds.find(holds);
+  select.value = serverKey(matchedWorld?.season ?? current()?.season, selected);
   renderHeroSeason(matchedWorld);
   if (matchedWorld && !matchedWorld.isOpen) {
     element("notice").textContent = t("worldLockedNotice").replace("%s", matchedWorld.openingDateSydney || matchedWorld.openingDateUtc || "");
@@ -1387,7 +1403,9 @@ async function refresh(): Promise<void> {
       const seasonsRes = await fetch("/data/seasons.json", { cache: "no-store", signal: AbortSignal.timeout(4000) });
       const seasonsJson = seasonsRes.ok ? (await seasonsRes.json()) as { connect?: Record<string, number | boolean | null> } : null;
       const fetches: Promise<void>[] = [];
-      for (const extraKey of ["s9", "classic"] as const) {
+      for (const extraKey of ["s9", "arena", "classic"] as const) {
+        // The first season of this host is the base; one Season 9 world inside Season 6.3 isn't.
+        if (baseServers.length > 0 && baseServers.every((srv) => srv.season === extraKey)) continue;
         if (typeof seasonsJson?.connect?.[extraKey] === "number") {
           fetches.push((async () => {
             try {
@@ -1395,12 +1413,12 @@ async function refresh(): Promise<void> {
               if (!extraRes.ok) return;
               const extra = (await extraRes.json()) as Snapshot;
               if (Array.isArray(extra?.servers)) {
-                for (const s of extra.servers) extraServers.push({ ...s, season: extraKey });
+                for (const s of extra.servers) extraServers.push({ ...s, season: extraKey, program: extraKey });
               }
               if (Array.isArray(extra?.worlds)) {
                 for (const w of extra.worlds) {
                   if (!mergedWorlds.some((existing) => existing.worldId === w.worldId && (existing.season ?? "s6") === extraKey)) {
-                    mergedWorlds.push({ ...w, season: extraKey });
+                    mergedWorlds.push({ ...w, season: extraKey, program: extraKey });
                   }
                 }
               }
@@ -1433,8 +1451,12 @@ for (const lang of ["en", "vi"] as const)
     render();
   });
 element("server").addEventListener("change", (event) => {
-  selected = (event.target as HTMLSelectElement).value;
+  const [season, id] = (event.target as HTMLSelectElement).value.split(":");
+  const previousSeason = activeSeason();
+  selected = id ?? "";
+  selectedRealmSeason = parseLaunchSeason(season) ?? "s6";
   render();
+  if (activeSeason() !== previousSeason) refreshSeasonFeeds();
 });
 element("search").addEventListener("input", renderMaps);
 element("refresh").addEventListener("click", () => void refresh());
@@ -1672,7 +1694,7 @@ interface PublicKitItem { group: number; number: number; level: number; count: n
 interface PublicStep { id: string; kind: string; titleEn: string; titleVi: string; hintEn: string; hintVi: string; target: number; optional: boolean; reward: PublicReward }
 interface PublicOnboarding {
   enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; steps?: PublicStep[] | null; final?: PublicReward | null;
-  kit?: { perAccount: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
+  kit?: { perAccount: boolean; moneyPerAccount?: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
 }
 let onboarding: PublicOnboarding | null = null;
 
@@ -1710,7 +1732,7 @@ function renderOnboarding(): void {
       card.append(line);
     }
     const extra = rewardLine({ zen: kit.zen, coins: kit.coins, coinType: kit.coinType, items: [] });
-    if (extra) card.append(node("p", extra));
+    if (extra) card.append(node("p", kit.moneyPerAccount ? t("newKitMoneyPerAccount").replace("%s", extra) : extra));
     if (kit.points > 0) card.append(node("p", t("newKitPoints").replace("%d", String(kit.points))));
     if (kit.buffMinutes > 0) {
       card.append(node("p", kit.buffName

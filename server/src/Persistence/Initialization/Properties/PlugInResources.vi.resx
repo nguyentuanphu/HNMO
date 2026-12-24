@@ -834,6 +834,12 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve">
     <value>Thêm cài đặt toàn cục về tỉ lệ choáng khi trúng đòn và ngưỡng sát thương, và dấu Uniria để người chơi cưỡi Uniria không bị choáng khi trúng đòn.</value>
   </data>
+  <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve">
+    <value>Sửa nền đất của Karutan 1 và 2</value>
+  </data>
+  <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve">
+    <value>Dời vùng đi được của Karutan 1 và Karutan 2 một ô, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
+  </data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">
     <value>Sửa vùng đáp xuống Kanturu Ruins 3</value>
   </data>

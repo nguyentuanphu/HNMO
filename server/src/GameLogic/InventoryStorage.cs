@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Threading;
 using HNMO.DataModel;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.Talismans;
@@ -19,6 +20,12 @@ public class InventoryStorage : Storage, IInventoryStorage
     private readonly IGameContext _gameContext;
 
     private readonly Player _player;
+
+    /// <summary>
+    /// Serializes the updates of the power-ups. Several monsters which hit the player at the same time wear out the
+    /// equipment on their own threads, and an update removes the old power-ups before it adds the new ones.
+    /// </summary>
+    private readonly Lock _powerUpLock = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InventoryStorage" /> class.
@@ -194,31 +201,25 @@ public class InventoryStorage : Storage, IInventoryStorage
             p => p.AppearanceChangedAsync(this._player, item, isEquipped),
             false).ConfigureAwait(false); // in my tests it was not needed to send the appearance to the own players client.
 
-        if (this._player.Attributes is null)
+        lock (this._powerUpLock)
         {
-            return;
-        }
-
-        if (this._player.Attributes.ItemPowerUps.Remove(item, out var itemPowerUps))
-        {
-            foreach (var powerUp in itemPowerUps)
+            if (this._player.Attributes is not { } attributes)
             {
-                powerUp.Dispose();
+                return;
             }
-        }
 
-        this.UpdateSetPowerUps();
+            RemoveItemPowerUps(attributes, item);
+            this.UpdateSetPowerUps();
 
-        var itemAdded = this.EquippedItems.Contains(item);
-        if (itemAdded)
-        {
-            var factory = this._gameContext.ItemPowerUpFactory;
-            this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
-
-            // reset player equipped ammunition amount
-            if (this.EquippedAmmunitionItem is { } ammoItem)
+            if (this.EquippedItems.Contains(item))
             {
-                this._player.Attributes[Stats.AmmunitionAmount] = (float)ammoItem.Durability;
+                attributes.ItemPowerUps[item] = this._gameContext.ItemPowerUpFactory.GetPowerUps(item, attributes).ToList();
+
+                // reset player equipped ammunition amount
+                if (this.EquippedAmmunitionItem is { } ammoItem)
+                {
+                    attributes[Stats.AmmunitionAmount] = (float)ammoItem.Durability;
+                }
             }
         }
     }
@@ -229,21 +230,29 @@ public class InventoryStorage : Storage, IInventoryStorage
     /// <param name="item">The equipped item.</param>
     internal void RefreshEquippedItemPowerUps(Item item)
     {
-        if (this._player.Attributes is null || !this.EquippedItems.Contains(item))
+        lock (this._powerUpLock)
+        {
+            if (this._player.Attributes is not { } attributes || !this.EquippedItems.Contains(item))
+            {
+                return;
+            }
+
+            RemoveItemPowerUps(attributes, item);
+            attributes.ItemPowerUps[item] = this._gameContext.ItemPowerUpFactory.GetPowerUps(item, attributes).ToList();
+        }
+    }
+
+    private static void RemoveItemPowerUps(ItemAwareAttributeSystem attributes, Item item)
+    {
+        if (!attributes.ItemPowerUps.Remove(item, out var powerUps))
         {
             return;
         }
 
-        if (this._player.Attributes.ItemPowerUps.Remove(item, out var existing))
+        foreach (var powerUp in powerUps)
         {
-            foreach (var powerUp in existing)
-            {
-                powerUp.Dispose();
-            }
+            powerUp.Dispose();
         }
-
-        var factory = this._gameContext.ItemPowerUpFactory;
-        this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
     }
 
     private void InitializePowerUps()

@@ -41,7 +41,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
     private EventHandler? _featureGateHandler;
 
-    private int _offlevelStopRequested;
+    private int _stopRequested;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="OfflinePlayerMuHelper"/> class.
@@ -81,7 +81,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
             {
-                this.TriggerStopOfflevelOnRevoke();
+                this.TriggerStopOfSession();
                 return;
             }
 
@@ -89,7 +89,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             {
                 if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
                 {
-                    this.TriggerStopOfflevelOnRevoke();
+                    this.TriggerStopOfSession();
                 }
             };
             HubFeatureGate.Default.FeatureAvailabilityChanged += this._featureGateHandler;
@@ -143,17 +143,20 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         base.Dispose(disposing);
     }
 
-    private void TriggerStopOfflevelOnRevoke()
+    /// <summary>
+    /// Ends the session, once, outside of the tick: the end waits until the tick loop is done, so a tick which waits for the end never finishes.
+    /// </summary>
+    private void TriggerStopOfSession()
     {
-        if (Interlocked.CompareExchange(ref this._offlevelStopRequested, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref this._stopRequested, 1, 0) != 0)
         {
             return;
         }
 
-        _ = Task.Run(this.StopOfflevelOnRevokeAsync);
+        _ = DetachedTask.Run(this.StopSessionAsync);
     }
 
-    private async Task StopOfflevelOnRevokeAsync()
+    private async Task StopSessionAsync()
     {
         try
         {
@@ -164,7 +167,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
         catch (Exception ex)
         {
-            this._player.Logger.LogWarning(ex, "Error stopping /offlevel session on feature revoke for {AccountLoginName}.", this._player.AccountLoginName);
+            this._player.Logger.LogWarning(ex, "Error stopping the offline session of {AccountLoginName}.", this._player.AccountLoginName);
         }
     }
 
@@ -218,6 +221,12 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         // with the combat handler - so nothing mutates the skill list while combat is enumerating it.
         await this._player.DrainPendingBotActionsAsync().ConfigureAwait(false);
 
+        if (Volatile.Read(ref this._stopRequested) != 0)
+        {
+            // The session ends in a moment, it doesn't play or pay anymore.
+            return;
+        }
+
         if (await this.HandleDeathAsync().ConfigureAwait(false))
         {
             return;
@@ -232,7 +241,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             && !this._player.IsOffTrade
             && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
         {
-            this.TriggerStopOfflevelOnRevoke();
+            this.TriggerStopOfSession();
             return;
         }
 
@@ -243,11 +252,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (!await this._zenHandler.DeductZenAsync().ConfigureAwait(false))
         {
-            if (this._player.Account?.LoginName is { } loginName)
-            {
-                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
-            }
-
+            this.TriggerStopOfSession();
             return;
         }
 
@@ -309,7 +314,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             if (this._player.Account?.LoginName is { } loginName)
             {
                 this._player.Logger.LogInformation("Offline player died and successfully respawned. Stopping session for {0}.", loginName);
-                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
+                this.TriggerStopOfSession();
             }
 
             return true;
