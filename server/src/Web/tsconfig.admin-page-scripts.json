@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "None",
+    "moduleDetection": "legacy",
+    "rootDir": "AdminPanel/Scripts",
+    "outDir": "AdminPanel/wwwroot/js"
+  },
+  "files": [
+    "AdminPanel/Scripts/event-calendar.ts",
+    "AdminPanel/Scripts/phone-tables.ts"
+  ]
+}

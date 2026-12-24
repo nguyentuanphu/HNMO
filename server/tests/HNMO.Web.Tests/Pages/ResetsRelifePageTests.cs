@@ -9,6 +9,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -22,6 +23,9 @@ using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Components.EasyForm;
+using HNMO.Web.Shared.Components.Form;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.Mcp;
 
@@ -100,15 +104,19 @@ public sealed class ResetsRelifePageTests
         cut.WaitForState(() => cut.FindAll("#resets-save").Count == 1, LoadTimeout);
         Assert.That(cut.FindAll(".resets-tier"), Has.Count.EqualTo(3));
 
-        cut.FindAll(".resets-tier .tier-zen")[0].Change("1234");
-        cut.FindAll(".resets-tier .tier-daily")[0].Change("7");
+        OpenAll(cut);
+        cut.FindAll(".resets-tier .tier-zen input")[0].Change("1234");
+        cut.FindAll(".resets-tier .tier-daily input")[0].Change("7");
         cut.Find("#resets-add-tier").Click();
         Assert.That(cut.FindAll(".resets-tier"), Has.Count.EqualTo(4));
-        cut.FindAll(".resets-tier .tier-items")[3].Change("14:13:0:2; 14:22");
+        void Add(IRenderedComponent<IComponent> within, short number) => cut.InvokeAsync(() => within.FindComponents<LookupNumberField>().Last().Instance.Chosen.InvokeAsync(new GameObjectChoice(GamePictureKind.Item, 14, number, "Jewel", string.Empty, true)));
+        Add(cut.FindComponents<ItemsField>()[3], 13);
+        cut.FindAll(".resets-tier")[3].QuerySelector(".reward-editor__item input")!.Change("2");
+        Add(cut.FindComponents<ItemsField>()[3], 22);
         cut.FindAll(".resets-tier .tier-mode")[3].Change(nameof(ResetPointsMode.Add));
         cut.Find("#resets-vip-level").Change("33");
         cut.Find("#resets-relife-resets").Change("80");
-        cut.Find("#resets-relife-items").Change("14:22:0:1");
+        Add(cut.FindComponents<ItemsField>()[4], 22);
         cut.Find("#resets-delegated-zen").Change("999");
         cut.Find("#resets-web-clear").Change(false);
         cut.Find("#resets-save").Click();
@@ -123,6 +131,30 @@ public sealed class ResetsRelifePageTests
         Assert.That(saved.Tiers[3].Items.Select(i => (i.Group, i.Number, i.Count)), Is.EqualTo(new[] { ((short)14, (short)13, 2), ((short)14, (short)22, 1) }));
         Assert.That((saved.Relife.ResetsNeeded, saved.Relife.Items.Single().Number, saved.Delegated.ExtraZen, saved.Website.AllowClearStats), Is.EqualTo((80, (short)22, 999, false)));
         Assert.That(saved.FileName, Is.EqualTo(this._file));
+    }
+
+    /// <summary>
+    /// Changing one value changes nothing else, also with an item this season doesn't have; the sentences follow.
+    /// </summary>
+    [Test]
+    public void SavingKeepsEverythingElse()
+    {
+        var before = new ResetOptionsConfiguration { FileName = this._file, TimeZone = "Mars/Base" };
+        before.Tiers[1].Items.Add(new ResetItemCost { Group = 15, Number = 498, MinimumLevel = 9, Count = 77 });
+        before.Tiers[1].ZenTimesResetNumber = true;
+        before.Relife.Items.Add(new ResetItemCost { Group = 15, Number = 499, Count = 3 });
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+        var cut = this._context.Render<ResetsRelife>();
+        cut.WaitForState(() => cut.FindAll("#resets-save").Count == 1, LoadTimeout);
+        var tier = cut.FindAll(".resets-tier")[1].TextContent;
+        Assert.That(tier, Does.Contain("Reset 51 to 100").And.Contain("10 million Zen and 77 × something unknown in this season +9 (the Zen times the number of the reset)"));
+        OpenAll(cut);
+        cut.Find("#resets-relife-resets").Change("81");
+        Assert.That(cut.Find("#resets-relife").TextContent, Does.Contain("After 81 resets, at level 400"));
+        cut.Find("#resets-save").Click();
+        cut.WaitForState(() => this.Saved()?.Relife.ResetsNeeded == 81, LoadTimeout);
+        before.Relife.ResetsNeeded = 81;
+        Assert.That(JsonSerializer.Serialize(this.Saved()), Is.EqualTo(JsonSerializer.Serialize(before)));
     }
 
     /// <summary>
@@ -144,10 +176,12 @@ public sealed class ResetsRelifePageTests
 
         var cut = this._context.Render<ResetsRelife>();
         cut.WaitForState(() => cut.FindAll("#resets-save").Count == 1, LoadTimeout);
-        cut.FindAll(".resets-tier .tier-items")[0].Change("nope");
+        OpenAll(cut);
+        Assert.That((cut.FindAll(".resets-tier .tier-from input")[1].GetAttribute("value"), cut.FindAll(".resets-tier .tier-to input")[1].GetAttribute("value")), Is.EqualTo(("51", "100")), "The fields count like the title.");
+        cut.FindAll(".resets-tier .tier-from input")[1].Change("50");
         cut.Find("#resets-save").Click();
-        Assert.That(cut.Find("#resets-errors").TextContent, Does.Contain("Tier 1"));
-        Assert.That(JsonSerializer.Deserialize<ResetOptionsConfiguration>(this._plugin.CustomConfiguration!)!.Tiers[0].Items, Is.Empty);
+        Assert.That(cut.Find("#resets-errors").TextContent, Does.Contain("Tiers 1 and 2 overlap"));
+        Assert.That(JsonSerializer.Deserialize<ResetOptionsConfiguration>(this._plugin.CustomConfiguration!)!.Tiers[1].FromResets, Is.EqualTo(50));
     }
 
     /// <summary>
@@ -173,6 +207,14 @@ public sealed class ResetsRelifePageTests
         vietnamese.WaitForState(() => vietnamese.FindAll("#resets-log").Count == 1, LoadTimeout);
         Assert.That(vietnamese.Find("h1").TextContent, Is.EqualTo("Reset và relife"));
         Assert.That(vietnamese.Markup, Does.Contain("Các mức reset").And.Contain("Ủy thác"));
+    }
+
+    private static void OpenAll(IRenderedComponent<ResetsRelife> cut)
+    {
+        for (var i = 0; i < cut.FindAll(".resets-tier").Count; i++)
+        {
+            cut.FindAll(".resets-tier")[i].TriggerEvent("ontoggle", EventArgs.Empty);
+        }
     }
 
     private ResetOptionsConfiguration? Saved() =>

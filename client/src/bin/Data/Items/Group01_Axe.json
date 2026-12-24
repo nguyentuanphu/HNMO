@@ -9,7 +9,8 @@
         "de": "Kleine Axt",
         "es": "Hacha Pequeña",
         "pl": "Mały topór",
-        "pt": "Machado pequeno"
+        "pt": "Machado pequeno",
+        "vi": "Rìu nhỏ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -43,7 +44,8 @@
         "de": "Handaxt",
         "es": "Hacha de Mano",
         "pl": "Toporek",
-        "pt": "Machado de mão"
+        "pt": "Machado de mão",
+        "vi": "Rìu tay"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -77,7 +79,8 @@
         "de": "Doppelaxt",
         "es": "Hacha Doble",
         "pl": "Podwójny topór",
-        "pt": "Machado duplo"
+        "pt": "Machado duplo",
+        "vi": "Rìu đôi"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -140,7 +143,8 @@
         "de": "Elfenaxt",
         "es": "Hacha de los Elfos",
         "pl": "Elfi topór",
-        "pt": "Machado élfico"
+        "pt": "Machado élfico",
+        "vi": "Rìu yêu tinh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -172,7 +176,8 @@
         "de": "Kampfaxt",
         "es": "Hacha de Batalla",
         "pl": "Topór bojowy",
-        "pt": "Machado de batalha"
+        "pt": "Machado de batalha",
+        "vi": "Rìu chiến"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -204,7 +209,8 @@
         "de": "Nikea-Axt",
         "es": "Hacha Nikea",
         "pl": "Topór Nikei",
-        "pt": "Machado de Nikea"
+        "pt": "Machado de Nikea",
+        "vi": "Rìu Nikkea"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -236,7 +242,8 @@
         "de": "Larkan-Axt",
         "es": "Hacha Larkan",
         "pl": "Topór Larkana",
-        "pt": "Machado de Larkan"
+        "pt": "Machado de Larkan",
+        "vi": "Rìu Larkan"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -267,7 +274,8 @@
         "de": "Halbmondaxt",
         "es": "Hacha Medialuna",
         "pl": "Topór półksiężyca",
-        "pt": "Machado crescente"
+        "pt": "Machado crescente",
+        "vi": "Rìu lưỡi liềm"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,

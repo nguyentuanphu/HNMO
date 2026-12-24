@@ -89,23 +89,23 @@ else
             <div class="row g-3">
                 <div class="col-md-6" title="@L("Headline displayed to English players.", "Tiêu đề hiển thị bằng tiếng Anh.")">
                     <label class="form-label" for="news-title-en">@L("English title", "Tiêu đề tiếng Anh")</label>
-                    <input class="form-control" id="news-title-en" maxlength="160" @bind="this._titleEn" />
+                    <input class="form-control" id="news-title-en" maxlength="160" @bind="this._titleEn" @bind:event="oninput" @onchange="args => this._titleEn = args.Value?.ToString() ?? string.Empty" />
                 </div>
                 <div class="col-md-6" title="@L("Headline displayed to Vietnamese players.", "Tiêu đề hiển thị bằng tiếng Việt.")">
                     <label class="form-label" for="news-title-vi">@L("Vietnamese title", "Tiêu đề tiếng Việt")</label>
-                    <input class="form-control" id="news-title-vi" maxlength="160" @bind="this._titleVi" />
+                    <input class="form-control" id="news-title-vi" maxlength="160" @bind="this._titleVi" @bind:event="oninput" @onchange="args => this._titleVi = args.Value?.ToString() ?? string.Empty" />
                 </div>
                 <div class="col-md-6" title="@L("Full post content in English.", "Nội dung đầy đủ bằng tiếng Anh.")">
                     <label class="form-label" for="news-body-en">@L("English content", "Nội dung tiếng Anh")</label>
-                    <textarea class="form-control" id="news-body-en" rows="4" @bind="this._bodyEn"></textarea>
+                    <textarea class="form-control" id="news-body-en" rows="4" @bind="this._bodyEn" @bind:event="oninput" @onchange="args => this._bodyEn = args.Value?.ToString() ?? string.Empty"></textarea>
                 </div>
                 <div class="col-md-6" title="@L("Full post content in Vietnamese.", "Nội dung đầy đủ bằng tiếng Việt.")">
                     <label class="form-label" for="news-body-vi">@L("Vietnamese content", "Nội dung tiếng Việt")</label>
-                    <textarea class="form-control" id="news-body-vi" rows="4" @bind="this._bodyVi"></textarea>
+                    <textarea class="form-control" id="news-body-vi" rows="4" @bind="this._bodyVi" @bind:event="oninput" @onchange="args => this._bodyVi = args.Value?.ToString() ?? string.Empty"></textarea>
                 </div>
                 <div class="col-md-4" title="@L("Optional image URL (/images/... or https://...).", "Đường dẫn ảnh tùy chọn (/images/... hoặc https://...).")">
                     <label class="form-label" for="news-image-url">@L("Image URL (optional)", "Link ảnh (tùy chọn)")</label>
-                    <input class="form-control" id="news-image-url" maxlength="512" placeholder="/images/banner.jpg" @bind="this._imageUrl" />
+                    <input class="form-control" id="news-image-url" maxlength="512" placeholder="/images/banner.jpg" @bind="this._imageUrl" @bind:event="oninput" @onchange="args => this._imageUrl = args.Value?.ToString() ?? string.Empty" />
                 </div>
                 <div class="col-md-4" title="@L("Publish date and time in Australia/Sydney timezone.", "Thời gian đăng bài theo giờ Australia/Sydney.")">
                     <label class="form-label" for="news-publish-sydney">@L("Publish time (Sydney)", "Giờ đăng (Sydney)")</label>
@@ -132,6 +132,8 @@ else
             </div>
         </div>
     </section>
+
+    <NewsPreview Draft="this.DraftForPreview()" Configuration="this._configuration" IsActive="this._isActive" OtherPosts="this._posts" />
 
     <section class="card" id="news-list-card">
         <div class="card-body">

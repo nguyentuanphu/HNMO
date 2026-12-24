@@ -10,6 +10,7 @@ using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
@@ -41,6 +42,12 @@ public partial class BannedWords : ComponentBase
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
 
     [Inject]
     private ILogger<BannedWords> Logger { get; set; } = null!;
@@ -175,6 +182,7 @@ public partial class BannedWords : ComponentBase
         }
 
         this._configuration.MigrationNoticeDismissed = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         await this.SaveAsync().ConfigureAwait(true);
     }
 

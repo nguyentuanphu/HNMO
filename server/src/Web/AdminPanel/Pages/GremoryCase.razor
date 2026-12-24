@@ -1,6 +1,7 @@
 @page "/gremory-case"
 @attribute [Authorize(Policy = AdminPolicies.Operator)]
 
+@using HNMO.DataModel.Configuration.Items
 @using HNMO.Web.AdminPanel.Auth
 
 <AdminPageTitle>@L("Gremory Case", "Kho Thưởng Gremory")</AdminPageTitle>
@@ -8,7 +9,7 @@
 
 <div class="gremory-case-admin">
     <h1>@L("Gremory Case", "Kho Thưởng Gremory")</h1>
-    <PageHelp Text="@L("Season 9: what waits in a player's Gremory Case on this Realm (event rewards that didn't fit the bag, and gifts). Gifts follow the host/delegate gift rule, need a reason and are audited; the player claims them in game.", "Season 9: phần thưởng đang chờ trong Kho Thưởng Gremory của người chơi trên Realm này (thưởng sự kiện không vừa túi đồ và quà tặng). Quà theo luật tặng quà của chủ máy/người được ủy quyền, cần lý do và được ghi nhật ký; người chơi nhận trong game.")" />
+    <PageHelp Text="@L("Season 9: the Gremory Case keeps event rewards that didn't fit the bag, and gifts, until the player takes them in the game. Here you see what waits and can give an item. A gift needs a reason and is written into the log.", "Season 9: Kho Thưởng Gremory giữ thưởng sự kiện không vừa túi đồ và quà tặng cho đến khi người chơi nhận trong game. Tại đây bạn xem những gì đang chờ và tặng vật phẩm. Quà cần có lý do và được ghi vào nhật ký.")" />
 
     @if (!string.IsNullOrWhiteSpace(this._statusMessage))
     {
@@ -65,44 +66,61 @@
     </div>
 
     <AuthorizeView Policy="@AdminPolicies.Administrator">
-        <div class="card mb-3">
-            <div class="card-header py-2"><strong>@L("Settings", "Cài đặt")</strong></div>
-            <div class="card-body">
-                <div class="row g-2 align-items-end">
-                    <div class="col-md-4">
-                        <label class="form-label form-label-sm" for="gc-event-days">@L("Days an event reward waits (host or delegate)", "Số ngày thưởng sự kiện chờ (chủ máy hoặc người được ủy quyền)")</label>
-                        <input id="gc-event-days" type="number" min="1" max="365" class="form-control form-control-sm" @bind="this._eventRewardDays" />
+        <div class="mb-3">
+            <EventCard Id="gc-settings" Title="@L("How long event rewards wait", "Thưởng sự kiện chờ bao lâu")" HasSwitch="false" Summary="@string.Format(L("An event reward that doesn't fit the bag waits {0} days in the case, then it is gone.", "Thưởng sự kiện không vừa túi đồ chờ {0} ngày trong kho, sau đó sẽ mất."), this._eventRewardDays)">
+                <ChildContent>
+                    <div class="d-flex flex-wrap align-items-end gap-3">
+                        <AmountField Id="gc-event-days" TValue="int" Label="@L("Waits for", "Chờ trong")" Unit="@L("days", "ngày")" Hint="@L("Only the host or a person the host allowed to give gifts can change it.", "Chỉ chủ máy hoặc người được chủ máy cho phép tặng quà mới đổi được.")" Min="1" Max="365" @bind-Value="this._eventRewardDays" />
+                        <button id="gc-save-settings" type="button" title="@L("Save how long event rewards wait in the case", "Lưu thời gian thưởng sự kiện chờ trong kho")" class="btn btn-sm btn-primary" disabled="@this._busy" @onclick="this.SaveSettingsAsync">@L("Save", "Lưu")</button>
                     </div>
-                    <div class="col-md-2">
-                        <button id="gc-save-settings" type="button" title="@L("Save how long event rewards wait in the case (audited)", "Lưu thời gian thưởng sự kiện chờ trong kho (ghi nhật ký)")" class="btn btn-sm btn-outline-primary" disabled="@this._busy" @onclick="this.SaveSettingsAsync">@L("Save", "Lưu")</button>
-                    </div>
-                </div>
-            </div>
+                </ChildContent>
+            </EventCard>
         </div>
 
         <div class="card mb-3">
             <div class="card-header py-2"><strong>@L("Give an item into the case", "Tặng vật phẩm vào kho")</strong></div>
             <div class="card-body">
-                <div class="row g-2">
-                    <div class="col-md-3">
-                        <label class="form-label form-label-sm" for="gc-character">@L("Character (empty = account storage)", "Nhân vật (để trống = ngăn tài khoản)")</label>
-                        <input id="gc-character" class="form-control form-control-sm" maxlength="10" @bind="this._character" disabled="@(this._confirmationToken is not null)" />
+                @{ var locked = this._confirmationToken is not null; var item = this.Item; }
+                <p class="event-card__summary" id="gc-sentence" aria-live="polite">@this.GiftSentence</p>
+                <div class="event-fields">
+                    <div class="event-fields__wide"><LookupNumberField Id="gc-item" Kind="GamePictureKind.Item" Label="@L("Item", "Vật phẩm")" PictureSize="64" Group="this._group" Number="this._number" Disabled="locked" Chosen="this.ChooseItem" /></div>
+                    <div>
+                        <label class="form-label" for="gc-character" title="@L("Empty: every character of the account can take it.", "Để trống: nhân vật nào của tài khoản cũng nhận được.")">@L("Only for this character", "Chỉ cho nhân vật này")</label>
+                        <input id="gc-character" class="form-control form-control-sm" maxlength="10" placeholder="@L("Every character", "Mọi nhân vật")" @bind="this._character" @bind:event="oninput" disabled="@locked" />
                     </div>
-                    <div class="col-md-2"><label class="form-label form-label-sm" for="gc-group">@L("Group", "Nhóm")</label><input id="gc-group" type="number" min="0" max="15" class="form-control form-control-sm" @bind="this._group" disabled="@(this._confirmationToken is not null)" /></div>
-                    <div class="col-md-2"><label class="form-label form-label-sm" for="gc-number">@L("Number", "Số")</label><input id="gc-number" type="number" min="0" max="511" class="form-control form-control-sm" @bind="this._number" disabled="@(this._confirmationToken is not null)" /></div>
-                    <div class="col-md-1"><label class="form-label form-label-sm" for="gc-level">+Lv</label><input id="gc-level" type="number" min="0" max="15" class="form-control form-control-sm" @bind="this._level" disabled="@(this._confirmationToken is not null)" /></div>
-                    <div class="col-md-1"><label class="form-label form-label-sm" for="gc-option">@HNMO.Web.AdminPanel.Properties.Resources.ItemOptionShort</label><input id="gc-option" type="number" min="0" max="7" class="form-control form-control-sm" @bind="this._optionLevel" disabled="@(this._confirmationToken is not null)" /></div>
-                    <div class="col-md-1"><label class="form-label form-label-sm" for="gc-exc">@HNMO.Web.AdminPanel.Properties.Resources.ItemExcellentShort</label><input id="gc-exc" type="number" min="0" max="63" class="form-control form-control-sm" @bind="this._excellent" disabled="@(this._confirmationToken is not null)" /></div>
-                    <div class="col-md-2"><label class="form-label form-label-sm" for="gc-days">@L("Days in the case", "Số ngày trong kho")</label><input id="gc-days" type="number" min="1" max="365" class="form-control form-control-sm" @bind="this._days" disabled="@(this._confirmationToken is not null)" /></div>
-                </div>
-                <div class="row g-2 mt-1">
-                    <div class="col-md-2"><label class="form-check-label"><input type="checkbox" class="form-check-input me-1" @bind="this._luck" disabled="@(this._confirmationToken is not null)" />@HNMO.Web.AdminPanel.Properties.Resources.ItemLuck</label></div>
-                    <div class="col-md-2"><label class="form-check-label"><input type="checkbox" class="form-check-input me-1" @bind="this._skill" disabled="@(this._confirmationToken is not null)" />@HNMO.Web.AdminPanel.Properties.Resources.ItemSkill</label></div>
-                    <div class="col-md-3"><label class="form-check-label"><input id="gc-bound" type="checkbox" class="form-check-input me-1" @bind="this._bound" disabled="@(this._confirmationToken is not null)" />@L("Bound (host only)", "Khóa (chỉ chủ máy)")</label></div>
-                </div>
-                <div class="mt-2">
-                    <label class="form-label form-label-sm" for="gc-reason">@L("Reason (private, audited)", "Lý do (riêng tư, ghi nhật ký)")</label>
-                    <input id="gc-reason" class="form-control form-control-sm" maxlength="500" @bind="this._reason" disabled="@(this._confirmationToken is not null)" />
+                    <AmountField Id="gc-days" TValue="int" Label="@L("Waits for", "Chờ trong")" Unit="@L("days", "ngày")" Min="1" Max="365" Disabled="locked" @bind-Value="this._days" />
+                    <AmountField Id="gc-level" TValue="int" Label="@L("Item level", "Cấp vật phẩm")" Unit="+" Min="0" Max="15" Disabled="locked" @bind-Value="this._level" />
+                    @if (this._optionLevel > 0 || CanHave(item, ItemOptionTypes.Option))
+                    {
+                        <div>
+                            <label class="form-label" for="gc-option">@L("Additional option", "Tùy chọn cộng thêm")</label>
+                            <select id="gc-option" class="form-select form-select-sm" disabled="@locked" @bind="this._optionLevel">
+                                @for (var level = 0; level <= 7; level++)
+                                {
+                                    <option value="@level">@(level == 0 ? L("None", "Không") : string.Format(L("Step {0}", "Bậc {0}"), level))</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                    <div class="event-fields__all d-flex flex-wrap gap-4">
+                        @if (this._luck || CanHave(item, ItemOptionTypes.Luck))
+                        {
+                            <label class="form-check"><input id="gc-luck" type="checkbox" class="form-check-input" @bind="this._luck" disabled="@locked" /><span class="form-check-label">@HNMO.Web.AdminPanel.Properties.Resources.ItemLuck</span></label>
+                        }
+                        @if (this._skill || item?.Skill is not null)
+                        {
+                            <label class="form-check"><input id="gc-skill" type="checkbox" class="form-check-input" @bind="this._skill" disabled="@locked" /><span class="form-check-label">@L("With its skill", "Có kỹ năng")@(item?.Skill is { } skill ? $": {skill.Name}" : null)</span></label>
+                        }
+                        <label class="form-check" title="@L("A bound item can't be traded or sold. Only the host decides about it.", "Vật phẩm khóa không giao dịch hay bán được. Chỉ chủ máy quyết định.")"><input id="gc-bound" type="checkbox" class="form-check-input" @bind="this._bound" disabled="@locked" /><span class="form-check-label">@L("Bound to the player (host only)", "Khóa với người chơi (chỉ chủ máy)")</span></label>
+                    </div>
+                    @if (this._excellent > 0 || CanHave(item, ItemOptionTypes.Excellent))
+                    {
+                        <div class="event-fields__all"><ExcellentField Id="gc-exc" Items="@(item is null ? [] : [item])" Disabled="locked" @bind-Value="this._excellent" /></div>
+                    }
+                    <div class="event-fields__all">
+                        <label class="form-label" for="gc-reason">@L("Reason (the player doesn't see it, it is kept in the log)", "Lý do (người chơi không thấy, được ghi vào nhật ký)")</label>
+                        <input id="gc-reason" class="form-control form-control-sm" maxlength="500" @bind="this._reason" disabled="@locked" />
+                    </div>
                 </div>
                 <div class="mt-2">
                     @if (this._confirmationToken is null)

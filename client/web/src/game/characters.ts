@@ -9,6 +9,7 @@ import { sampleHeight, sampleModelLight } from '../terrain.js';
 import { BODY_PART_SLOTS as BODY_PART_SLOT_NAMES, describeMonster, isSkeletonSkin, MonsterAction } from './monsterData.js';
 import { itemDefinition, itemModel, partModel, ItemGroup } from './items.js';
 import { addItemGlow, reflectionMaterial, setCloaked, setItemGlowState, updateReflections } from './itemGlow.js';
+import { glowLevelOf } from './itemVariants.js';
 import { performanceFlags } from '../render/quality.js';
 import { createCompanions, isDarkRaven } from './pets.js';
 import type { Companion, CompanionOwner } from './pets.js';
@@ -170,6 +171,7 @@ function lookTexture(path: string): { dir: string; name: string } {
 
 // A mesh as one drawing of its look draws it (game/itemLooks.ts).
 async function drawMaterial(textureDir: string[], textureName: string, draw: MeshDraw): Promise<THREE.MeshBasicMaterial> {
+  if (draw.flat) return new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const texture = draw.texture ? lookTexture(draw.texture) : null;
   const material = await createMaterial(texture ? [texture.dir] : textureDir, texture ? texture.name : textureName, { glow: draw.additive });
   // An additive drawing keeps its light as its colour (setLight leaves additive materials alone).
@@ -187,7 +189,7 @@ const drawOrder = (draw: MeshDraw, all: readonly MeshDraw[]): number => (draw.un
  * `place`: worn by a character, in a window, or on the ground (some looks differ).
  */
 export async function createItemModel(item: AppearanceItem, place: ItemPlace = 'worn'): Promise<AnimatedModel | null> {
-  const source = itemModel(item.group, item.number, item.glowLevel ?? 0);
+  const source = itemModel(item.group, item.number, item.glowLevel ?? 0, place);
   return source ? createSourceModel(source, item, place) : null;
 }
 
@@ -196,8 +198,9 @@ async function createSourceModel(source: ItemModelSource, item: AppearanceItem, 
   const model = await loadModel(source.dir, source.fileName);
   // Worn by a character it shares its model's geometry, skinned on the GPU; a window or the ground poses its own.
   const skinned = place === 'worn';
-  const parts = skinned ? sharedGeometries(model) : buildGeometries(model, computeBoneMatrices(model, 0, 0));
-  const draws = meshDraws({ ...source.look, level: item.glowLevel ?? 0 }, {
+  const skeleton = source.onCharacterSkeleton ? await loadModel(PLAYER_SKELETON.dir, PLAYER_SKELETON.fileName) : model;
+  const parts = skinned ? sharedGeometries(model) : buildGeometries(model, computeBoneMatrices(skeleton, 0, 0));
+  const draws = meshDraws({ ...source.look, level: glowLevelOf(source.glow, item.glowLevel ?? 0) }, {
     meshTextures: model.meshes.map((mesh) => mesh.texture),
     hiddenByTexture: (mesh) => isHiddenTexture(model.meshes[mesh]?.textureName ?? ''),
   }, place);
@@ -216,7 +219,7 @@ async function createSourceModel(source: ItemModelSource, item: AppearanceItem, 
     const first = base(part);
     return first ? drawMaterial(source.textureDir, part.textureName, first) : Promise.resolve(hidden());
   }));
-  const animated = new AnimatedModel(model, parts, materials, { skinned });
+  const animated = new AnimatedModel(skeleton, parts, materials, { skinned });
   /** The drawings whose light or scroll moves with the clock, and what they move. */
   const moving: { material: THREE.MeshBasicMaterial; draw: MeshDraw; part: ModelPart | null }[] = [];
   const keepMoving = (material: THREE.MeshBasicMaterial, draw: MeshDraw, part: ModelPart | null): void => {

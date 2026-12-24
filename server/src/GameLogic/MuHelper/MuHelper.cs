@@ -90,6 +90,16 @@ public class MuHelper : AsyncDisposable
             return false;
         }
 
+        if (this._player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog keeps a backup of the money, which comes back when it's cancelled.
+            var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await this._player.ShowBlueMessageAsync(vietnamese
+                ? "Hãy đóng cửa sổ giao dịch hoặc ép đồ trước khi bật tự động đánh."
+                : "Close the trade or crafting window before starting the helper.").ConfigureAwait(false);
+            return false;
+        }
+
         this._startTimestamp = DateTime.UtcNow;
         var requiredMoney = this.CalculateRequiredMoney();
 
@@ -107,7 +117,11 @@ public class MuHelper : AsyncDisposable
         this._stopCts?.Dispose();
         this._stopCts = new CancellationTokenSource();
         var cts = this._stopCts.Token;
-        this._runTask = this.RunLoopAsync(cts);
+
+        // Detached: the loop must not inherit that the starting request holds the player's lock, because it takes the lock itself.
+        // The timer starts here with the settings of the start, not when the loop gets its turn.
+        var timer = configuration.PayInterval > TimeSpan.Zero ? new PeriodicTimer(configuration.PayInterval, this.Clock) : null;
+        this._runTask = DetachedTask.Run(() => this.RunLoopAsync(timer, cts), CancellationToken.None);
         return true;
     }
 
@@ -160,18 +174,17 @@ public class MuHelper : AsyncDisposable
             ? this._startedWithFeature
             : !this.CurrentConfiguration.Enabled;
 
-    private async Task RunLoopAsync(CancellationToken cancellationToken)
+    private async Task RunLoopAsync(PeriodicTimer? payTimer, CancellationToken cancellationToken)
     {
         try
         {
-            var payInterval = this.CurrentConfiguration.PayInterval;
-            if (payInterval <= TimeSpan.Zero)
+            using var timer = payTimer;
+            if (timer is null)
             {
-                this._player.Logger.LogDebug("MU Helper PayInterval is {PayInterval}. Stopping for {CharacterName}.", payInterval, this._player.Name);
+                this._player.Logger.LogDebug("MU Helper has no PayInterval. Stopping for {CharacterName}.", this._player.Name);
                 return;
             }
 
-            using var timer = new PeriodicTimer(payInterval, this.Clock);
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -185,9 +198,9 @@ public class MuHelper : AsyncDisposable
                     return;
                 }
 
-                if (!await this.TryCollectAsync().ConfigureAwait(false))
+                if (!await this.TryCollectAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    // Not awaited, as above.
+                    // Not awaited, for the same reason as above.
                     _ = this.StopAsync().AsTask();
                     return;
                 }
@@ -207,24 +220,31 @@ public class MuHelper : AsyncDisposable
     }
 
     /// <summary>
-    /// Performs the money collection.
+    /// Takes the fee of the current interval. While a trade or crafting dialog is open, nothing is taken and the helper goes on:
+    /// the dialog keeps a backup of the money, which comes back when it's cancelled.
     /// </summary>
-    /// <returns><see langword="true"/>, if the helper is paid; <see langword="false"/>, if it has to stop.</returns>
-    private async ValueTask<bool> TryCollectAsync()
+    /// <returns><c>true</c>, if the helper goes on; <c>false</c>, if the fee couldn't be paid.</returns>
+    private async ValueTask<bool> TryCollectAsync(CancellationToken cancellationToken)
     {
-        var amount = this.CalculateRequiredMoney();
-        if (amount <= 0)
+        // The token ends the wait for the lock: a stop is awaited by a request which holds it.
+        var amount = await this._player.RunPersistenceExclusiveAsync(
+            () =>
+            {
+                if (this._player.BackupInventory is not null)
+                {
+                    return ValueTask.FromResult<int?>(0);
+                }
+
+                // When the host made it free, the helper goes on.
+                var required = Math.Max(0, this.CalculateRequiredMoney());
+                return ValueTask.FromResult<int?>(required == 0 || this._player.TryRemoveMoney(required) ? required : null);
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (amount > 0)
         {
-            // The host made it free.
-            return true;
+            await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount.Value)).ConfigureAwait(false);
         }
 
-        if (this._player.TryRemoveMoney(amount))
-        {
-            await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount)).ConfigureAwait(false);
-            return true;
-        }
-
-        return false;
+        return amount is not null;
     }
 }
