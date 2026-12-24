@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions;
 
 using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -51,7 +52,7 @@ public class WarpAction
         }
 
         // Unconfirmed: a negative price costs nothing.
-        var price = Math.Max(0, WarpCosts.GetPrice(warpInfo.Costs, player.IsOutlaw, player.GameContext.WarpRules.IsBattleZone(map)));
+        var price = Math.Max(0, WarpCosts.GetPrice(warpInfo.Costs, player.IsOutlaw, GensRegister.IsBattleZone(player.GameContext, map.Number)));
         if (price > int.MaxValue || !player.TryRemoveMoney((int)price))
         {
             player.ShowMessage(PlayerMessage.NotEnoughMoneyToProceed);

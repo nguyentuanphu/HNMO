@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Stands in for the original rules about warps.</summary>
-/// <remarks>Missing: the maps where the families fight. Unconfirmed: the text for a map which the realm doesn't have.</remarks>
+/// <remarks>Unconfirmed: the text for a map which the realm doesn't have.</remarks>
 public sealed class WarpRules : IWarpRules
 {
     /// <summary>Gets the instance.</summary>
@@ -43,9 +43,6 @@ public sealed class WarpRules : IWarpRules
 
         return map.TryGetRequirementError(player, out var error) ? error : null;
     }
-
-    /// <inheritdoc />
-    public bool IsBattleZone(GameMapDefinition map) => false;
 
     private static string Select(string english, string vietnamese)
         => (PlayerMessage.Culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName == "vi" ? vietnamese : english;

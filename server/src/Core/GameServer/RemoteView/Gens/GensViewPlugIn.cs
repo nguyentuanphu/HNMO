@@ -39,6 +39,6 @@ public class GensViewPlugIn(RemotePlayer player) : IGensViewPlugIn
                 member.RankingPosition.ToInteger(),
                 member.Rank,
                 member.Contribution.ToInteger(),
-                GensRanks.GetMissingContributionForNextRank(member.Contribution, member.Rank).ToInteger())
+                (GensRegister.GetSettings(player.GameContext)?.GetMissingContributionForNextRank(member.Contribution, member.Rank) ?? 0).ToInteger())
             : player.Connection.SendGensInfoAsync(GensType.None.ToClient(), 0, 0, 0, 0);
 }

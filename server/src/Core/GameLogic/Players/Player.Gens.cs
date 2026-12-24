@@ -10,6 +10,6 @@ using HNMO.DataModel.Entities;
 public partial class Player
 {
     /// <summary>Gets or sets what the character is in its gens, if it has ever been in one.</summary>
-    /// <remarks>Missing: it isn't loaded when the character comes into the world. Unconfirmed: that the player keeps it.</remarks>
+    /// <remarks>Unconfirmed: that the player keeps it.</remarks>
     public GensMember? GensMember { get; set; }
 }

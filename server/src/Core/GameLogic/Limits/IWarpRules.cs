@@ -14,9 +14,4 @@ public interface IWarpRules
     /// <param name="map">The map.</param>
     /// <returns>The text for the player; <c>null</c> if it can.</returns>
     string? GetRefusal(Player player, GameMapDefinition map);
-
-    /// <summary>Determines whether the two families fight on a map. Warps to it cost outlaws less.</summary>
-    /// <param name="map">The map.</param>
-    /// <returns><c>true</c>, if they do.</returns>
-    bool IsBattleZone(GameMapDefinition map);
 }

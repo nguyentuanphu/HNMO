@@ -22,6 +22,7 @@ internal class GensAndMuHelperViewTests : ViewTestBase
     [Test]
     public async Task GensInfoAsync()
     {
+        this.World.PlugInManager.RegisterPlugIn<IFeaturePlugIn, GensFeaturePlugIn>();
         this.Player.GensMember = new() { Gens = GensType.Duprian, RankingPosition = 300, Rank = 9, Contribution = 10_000 };
         Assert.That(await ShowAsync().ConfigureAwait(false), Is.EqualTo(Hex("C1 18 F8 07 01 000000 2C010000 09000000 10270000 00000000")));
         this.Player.GensMember = new() { Gens = GensType.Vanert, Rank = 13, Contribution = 1_200 };

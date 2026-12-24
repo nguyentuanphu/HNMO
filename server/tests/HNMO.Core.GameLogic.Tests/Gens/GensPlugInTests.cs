@@ -1,0 +1,306 @@
+// <copyright file="GensPlugInTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Gens;
+
+using System.ComponentModel;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Views.Guild;
+using HNMO.Interfaces;
+using HNMO.Pathfinding;
+using Model = HNMO.Persistence.BasicModel;
+
+/// <summary>Tests for the battle zone, the ranking and the rules between the gens.</summary>
+[TestFixture]
+internal class GensPlugInTests : GensTestBase
+{
+    private readonly GensBattleZonePlugIn _battleZone = new();
+    private readonly GensRelationshipRulesPlugIn _rules = new();
+
+    /// <summary>The kills of the same victim: GGW-07 to GGW-10.</summary>
+    [Test]
+    public async Task KillsAsync()
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian, 10).ConfigureAwait(false);
+        var (victim, views) = await this.EnterMemberAsync(GensType.Vanert, 11).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensContributionGainedFormat, 5)], 15, 8, 3).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensContributionGainedFormat, 5)], 20, 5, 3).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseWarningFormat, "B", 3, 6), Format(PlayerMessage.GensContributionGainedFormat, 5)], 25, 2, 3).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseWarningFormat, "B", 4, 6), Format(PlayerMessage.GensContributionGainedFormat, 5)], 30, 0, 2).ConfigureAwait(false);
+
+        // Without a contribution there is nothing to win, but the kill is counted.
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseWarningFormat, "B", 5, 6)], 30, 0, 0).ConfigureAwait(false);
+        await GensRegister.Get(this.World).ChangeAsync(victim, x => x.Contribution = 50).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseLimitFormat, "B")], 30, 50, 0).ConfigureAwait(false);
+
+        // Each kill makes the time longer.
+        this.World.Clock.Advance(3_599_000);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseLimitFormat, "B")], 30, 50, 0).ConfigureAwait(false);
+        this.World.Clock.Advance(3_600_000);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [Format(PlayerMessage.GensContributionGainedFormat, 5)], 35, 47, 3).ConfigureAwait(false);
+        var entry = this.Read<GensAbuse>().Single();
+        Assert.That((entry.KillerId, entry.VictimId, entry.KillCount, entry.LastKillAt), Is.EqualTo((this.Player.SelectedCharacter!.Id, victim.SelectedCharacter!.Id, 1, this.World.Clock.UtcNow)));
+    }
+
+    /// <summary>The levels and the ranks count.</summary>
+    [Test]
+    public async Task KillOfBetterRankAsync()
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian, 10, 8).ConfigureAwait(false);
+        var (victim, _) = await this.EnterMemberAsync(GensType.Vanert, 100, 6).ConfigureAwait(false);
+        SetLevel(victim, 101);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        Assert.That((this.Player.GensMember!.Contribution, victim.GensMember!.Contribution, this.Player.GensMember.Rank), Is.EqualTo((21, 97, (byte)8)));
+    }
+
+    /// <summary>Which kills don't count at all.</summary>
+    /// <param name="reason">The reason.</param>
+    [TestCase("same")]
+    [TestCase("killer")]
+    [TestCase("victim")]
+    [TestCase("map")]
+    [TestCase("off")]
+    [TestCase("monster")]
+    public async Task KillDoesNotCountAsync(string reason)
+    {
+        if (reason != "killer")
+        {
+            await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        }
+
+        var (victim, views) = reason == "victim"
+            ? await this.EnterAsync("B").ConfigureAwait(false)
+            : await this.EnterMemberAsync(reason == "same" ? GensType.Duprian : GensType.Vanert).ConfigureAwait(false);
+        if (reason == "map")
+        {
+            this.Settings.BattleZoneMapNumbers = [9];
+        }
+        else if (reason == "off")
+        {
+            this.World.PlugInManager.DeactivatePlugIn<GensFeaturePlugIn>();
+        }
+
+        this.Views.TakeLog();
+        await this._battleZone.AttackableGotKilledAsync(victim, reason == "monster" ? TestCombatant.Monster() : this.Player).ConfigureAwait(false);
+        Assert.That((this.Read<GensAbuse>().Count, this.Views.TakeLog().Length, views.TakeLog().Length), Is.EqualTo((0, 0, 0)));
+    }
+
+    /// <summary>Kills between the gens have no penalty in the battle zone.</summary>
+    /// <param name="gens">The gens of the victim.</param>
+    /// <param name="isBattleZone">Whether the map is one.</param>
+    /// <param name="isFree">Whether there is no penalty.</param>
+    [TestCase(GensType.Vanert, true, true)]
+    [TestCase(GensType.Vanert, false, false)]
+    [TestCase(GensType.Duprian, true, false)]
+    public async Task PenaltyAsync(GensType gens, bool isBattleZone, bool isFree)
+    {
+        this.Settings.BattleZoneMapNumbers = isBattleZone ? this.Settings.BattleZoneMapNumbers : [9];
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var (victim, _) = await this.EnterMemberAsync(gens).ConfigureAwait(false);
+        await victim.TakeHitAsync(new(new HitInfo(500, 0, default)), this.Player).ConfigureAwait(false);
+        Assert.That((victim.IsAlive, this.Player.SelectedCharacter!.PlayerKillCount), Is.EqualTo((false, isFree ? 0 : 1)));
+    }
+
+    /// <summary>Only members can warp into the battle zone: GGW-17.</summary>
+    [Test]
+    public async Task EnterBattleZoneAsync()
+    {
+        this.Settings.BattleZoneMapNumbers = [this.World.SecondMap.Definition.Number];
+        this.World.PlugInManager.RegisterPlugIn<IWarpGateEnteringPlugIn, GensBattleZonePlugIn>();
+        var warp = new Model.WarpInfo { Id = Guid.NewGuid(), Gate = PlayerWorld.Gate(this.World.SecondMap, 5, 5, 5, 5) };
+        await new WarpAction().WarpToAsync(this.Player, warp).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"BlueNormal: {PlayerMessage.GensBattleZoneMembersOnly}" }));
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        await new WarpAction().WarpToAsync(this.Player, warp).ConfigureAwait(false);
+        Assert.That((this.Views.TakeLog().Contains("map"), this.Player.CurrentMap), Is.EqualTo((true, (GameMap?)null)));
+
+        var first = new WarpGateEnteringArgs(this.Player, PlayerWorld.Gate(this.World.FirstMap, 5, 5, 5, 5));
+        this.Player.GensMember = null;
+        await this._battleZone.WarpGateEnteringAsync(first).ConfigureAwait(false);
+        Assert.That(first.Cancel, Is.False);
+    }
+
+    /// <summary>Who comes to the battle zone leaves its party: GGW-17.</summary>
+    /// <param name="isBattleZone">Whether the map is one.</param>
+    /// <param name="isAllowed">Whether the host allows parties there.</param>
+    /// <param name="leaves">Whether the player leaves its party.</param>
+    [TestCase(true, false, true)]
+    [TestCase(true, true, false)]
+    [TestCase(false, false, false)]
+    public async Task PartyInBattleZoneAsync(bool isBattleZone, bool isAllowed, bool leaves)
+    {
+        this.Settings.AllowPartyInBattleZone = isAllowed;
+        this.Settings.BattleZoneMapNumbers = isBattleZone ? this.Settings.BattleZoneMapNumbers : [9];
+        var (other, _) = await this.EnterAsync("B").ConfigureAwait(false);
+        var (third, _) = await this.EnterAsync("C").ConfigureAwait(false);
+        var party = this.World.PartyManager.CreateParty(this.Player, other)!;
+        Assert.That(party.Add(third), Is.True);
+        this.Views.TakeLog();
+        await this._battleZone.ObjectAddedToMapAsync(this.World.FirstMap, this.Player).ConfigureAwait(false);
+        Assert.That((this.Player.Party is null, other.Party), Is.EqualTo((leaves, party)));
+        Assert.That(this.Views.TakeLog().Contains($"BlueNormal: {PlayerMessage.GensPartyLeftInBattleZone}"), Is.EqualTo(leaves));
+        await this._battleZone.ObjectAddedToMapAsync(this.World.FirstMap, this.Npc(default)).ConfigureAwait(false);
+    }
+
+    /// <summary>GGW-18, and parties in the battle zone.</summary>
+    /// <param name="first">The gens of the one who asks.</param>
+    /// <param name="second">The gens of the other one.</param>
+    /// <param name="setting">What the host has chosen.</param>
+    /// <param name="message">The message, if there is no party.</param>
+    [TestCase(GensType.Duprian, GensType.Vanert, "", nameof(PlayerMessage.GensNoPartyWithOtherGens))]
+    [TestCase(GensType.Duprian, GensType.Vanert, "mixed", null)]
+    [TestCase(GensType.Duprian, GensType.Duprian, "", null)]
+    [TestCase(GensType.None, GensType.Vanert, "", null)]
+    [TestCase(GensType.Duprian, GensType.None, "", null)]
+    [TestCase(GensType.Duprian, GensType.Duprian, "zone", nameof(PlayerMessage.GensNoPartyInBattleZone))]
+    [TestCase(GensType.Duprian, GensType.Duprian, "zone allowed", null)]
+    [TestCase(GensType.Duprian, GensType.Vanert, "off", null)]
+    public async Task PartyAsync(GensType first, GensType second, string setting, string? message)
+    {
+        var (other, _) = await this.EnterAsync("B").ConfigureAwait(false);
+        (this.Player.GensMember, other.GensMember) = (new() { Gens = first }, new() { Gens = second });
+        this.Settings.AllowPartyWithOtherGens = setting == "mixed";
+        this.Settings.AllowPartyInBattleZone = setting == "zone allowed";
+        this.Settings.BattleZoneMapNumbers = setting.StartsWith("zone") ? this.Settings.BattleZoneMapNumbers : [9];
+        if (setting == "off")
+        {
+            this.World.PlugInManager.DeactivatePlugIn<GensFeaturePlugIn>();
+        }
+
+        this.Views.TakeLog();
+        var args = new PartyRequestingArgs(this.Player, other);
+        await this._rules.PartyRequestingAsync(args).ConfigureAwait(false);
+        Assert.That(args.Cancel, Is.EqualTo(message is not null));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(message is null ? Array.Empty<string>() : [$"BlueNormal: {Text(message)}"]));
+
+        var cancelled = new PartyRequestingArgs(this.Player, other) { Cancel = true };
+        await this._rules.PartyRequestingAsync(cancelled).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.Empty);
+    }
+
+    /// <summary>The rules for guilds, only if the host wants them.</summary>
+    /// <param name="own">The gens of the player.</param>
+    /// <param name="other">The gens of the other one.</param>
+    /// <param name="create">Whether the player can found a guild.</param>
+    /// <param name="join">The answer when it wants to join the guild of the other one.</param>
+    /// <param name="alliance">The answer when it wants an alliance.</param>
+    [TestCase(GensType.None, GensType.None, false, "GuildMasterNotInGens", "AllianceMasterNotInGens")]
+    [TestCase(GensType.None, GensType.Vanert, false, "NotInGensOfGuildMaster", "AllianceMasterNotInGens")]
+    [TestCase(GensType.Duprian, GensType.None, true, "GuildMasterNotInGens", "GuildMasterNotInGens")]
+    [TestCase(GensType.Duprian, GensType.Vanert, true, "GuildMasterInDifferentGens", "DifferentGens")]
+    [TestCase(GensType.Duprian, GensType.Duprian, true, null, null)]
+    public async Task GuildsAsync(GensType own, GensType other, bool create, string? join, string? alliance)
+    {
+        var (master, _) = await this.EnterAsync("B").ConfigureAwait(false);
+        (this.Player.GensMember, master.GensMember) = (new() { Gens = own }, new() { Gens = other });
+        this.Views.TakeLog();
+        foreach (var isLimited in new[] { false, true })
+        {
+            this.Settings.GuildRequiresGens = isLimited;
+            var creating = new GuildCreatingArgs(this.Player, "Lions");
+            await this._rules.GuildCreatingAsync(creating).ConfigureAwait(false);
+            Assert.That(creating.Cancel, Is.EqualTo(isLimited && !create));
+            Assert.That(this.Views.TakeLog(), Is.EqualTo(creating.Cancel ? [$"BlueNormal: {PlayerMessage.GensRequiredToCreateGuild}"] : Array.Empty<string>()));
+
+            var joining = new GuildJoinRequestingArgs(this.Player, master);
+            await this._rules.GuildJoinRequestingAsync(joining).ConfigureAwait(false);
+            this.ExpectRefusal(joining, isLimited ? join : null);
+
+            foreach (var type in new[] { GuildRelationshipType.Alliance, GuildRelationshipType.Hostility })
+            {
+                foreach (var request in new[] { GuildRelationshipRequestType.Join, GuildRelationshipRequestType.Leave })
+                {
+                    var args = new CancelEventArgs();
+                    await this._rules.GuildRelationshipChangingAsync(this.Player, master, type, request, args).ConfigureAwait(false);
+                    this.ExpectRefusal(args, isLimited && (type, request) == (GuildRelationshipType.Alliance, GuildRelationshipRequestType.Join) ? alliance : null);
+                }
+            }
+        }
+    }
+
+    /// <summary>Who comes into the world gets its gens from the storage. The others see it with the character, or afterwards.</summary>
+    [Test]
+    public async Task LoadAsync()
+    {
+        this.World.PlugInManager.RegisterPlugIn<IPlayerStateChangedPlugIn, GensMembershipPlugIn>();
+        var (member, _) = await this.EnterMemberAsync(GensType.Vanert, 700, 13).ConfigureAwait(false);
+        var character = member.SelectedCharacter!;
+        await member.DisposeAsync().ConfigureAwait(false);
+        this.Views.TakeLog();
+        var (player, views) = await this.World.LogInAsync().ConfigureAwait(false);
+        await player.EnterWorldAsync(character).ConfigureAwait(false);
+        Assert.That(() => views.TakeLog(), Has.Member("gens Vanert 700 13 0").After(2000, 10));
+        Assert.That((player.GensMember!.Gens, player.GensMember.Contribution), Is.EqualTo((GensType.Vanert, 700)));
+        this.Views.TakeLog();
+        await GensRegister.Get(this.World).LoadAsync(player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "assign B Vanert" }));
+        await player.DisposeAsync().ConfigureAwait(false);
+
+        var (stranger, strangerViews) = await this.EnterAsync("C").ConfigureAwait(false);
+        Assert.That((stranger.GensMember, strangerViews.TakeLog().Length), Is.EqualTo(((GensMember?)null, 0)));
+    }
+
+    /// <summary>GGW-14: the places in both rankings. Old kills are forgotten.</summary>
+    [Test]
+    public async Task RankingAsync()
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian, 12_000).ConfigureAwait(false);
+        this.World.Clock.Advance(1_000);
+        var (later, _) = await this.EnterMemberAsync(GensType.Duprian, 12_000).ConfigureAwait(false);
+        var (low, _) = await this.EnterMemberAsync(GensType.Duprian, 600).ConfigureAwait(false);
+        var (rival, _) = await this.EnterMemberAsync(GensType.Vanert, 10_000).ConfigureAwait(false);
+        var (former, _) = await this.EnterMemberAsync(GensType.Vanert, 20_000).ConfigureAwait(false);
+        await GensRegister.Get(this.World).ChangeAsync(former, x => x.Gens = GensType.None).ConfigureAwait(false);
+        await this.KillAsync(rival).ConfigureAwait(false);
+        await GensRegister.Get(this.World).ChangeAsync(rival, x => x.Contribution = 10_000).ConfigureAwait(false);
+        this.World.Clock.Advance(3_599_000);
+        this.Views.TakeLog();
+        await GensRegister.Get(this.World).MakeRankingAsync().ConfigureAwait(false);
+        Assert.That(new[] { this.Player, later, low, rival, former }.Select(x => (x.GensMember!.RankingPosition, (int)x.GensMember.Rank)), Is.EqualTo(new[] { (1, 1), (2, 2), (3, 13), (1, 1), (0, 14) }));
+        Assert.That(this.Stored.Select(x => (x.RankingPosition, (int)x.Rank)), Is.EquivalentTo(new[] { (1, 1), (2, 2), (3, 13), (1, 1), (0, 14) }));
+        Assert.That(this.Views.TakeLog()[0], Is.EqualTo("gens Duprian 12005 1 1"));
+        Assert.That(this.Read<GensAbuse>(), Has.Count.EqualTo(1));
+        this.World.Clock.Advance(1_000);
+        await GensRegister.Get(this.World).MakeRankingAsync().ConfigureAwait(false);
+        Assert.That(this.Read<GensAbuse>(), Is.Empty);
+    }
+
+    private static string Format(string format, params object[] values) => $"BlueNormal: {string.Format(System.Globalization.CultureInfo.InvariantCulture, format, values)}";
+
+    private static string Text(string name) => (string)typeof(PlayerMessage).GetProperty(name)!.GetValue(null)!;
+
+    private async Task KillAsync(Player victim)
+    {
+        await this._battleZone.AttackableGotKilledAsync(victim, this.Player).ConfigureAwait(false);
+    }
+
+    private Task ExpectAsync(PlayerViews victimViews, string[] messages, int contribution, int victimContribution, int loss)
+    {
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(messages));
+        Assert.That(victimViews.TakeLog(), Is.EqualTo(loss > 0 ? [Format(PlayerMessage.GensContributionLostFormat, loss)] : Array.Empty<string>()));
+        Assert.That(this.Stored.OrderBy(x => x.Gens).Select(x => x.Contribution), Is.EqualTo(new[] { contribution, victimContribution }));
+        Assert.That(this.Player.GensMember!.Contribution, Is.EqualTo(contribution));
+        return Task.CompletedTask;
+    }
+
+    private void ExpectRefusal(CancelEventArgs args, string? result)
+    {
+        var log = this.Views.TakeLog();
+        Assert.That((args.Cancel, log.Length), Is.EqualTo((result is not null, result is null ? 0 : 1)));
+        Assert.That(result is null || log[0].Contains(result), Is.True);
+    }
+}

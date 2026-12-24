@@ -70,6 +70,11 @@ internal class PacketHandlerCatalogTests
         EnterOnWerewolfHandlerPlugIn 3ECA37DE-2D8E-4617-8A44-B1A616B7C74C D0:07 3.0.Invariant - C1
         EventQuestStateRequestHandlerPlugIn 907FFFF8-0CF2-4DCD-931F-8AA17FE2EF3D F6:21 - - C1
         FriendAddResponseHandlerPlugIn 171B8F75-3927-4325-B694-54130365E4A2 C2 - - C1
+        GensGroupHandlerPlugIn 4D8B2E61-A3F7-4C09-B5D1-7E2A9C6F3B80 F8 6.0.Invariant - C1
+        GensJoinRequestHandlerPlugIn 7A1C5E93-2B64-4D8F-A0E7-C3B9F5D21A46 F8:01 6.0.Invariant - C1
+        GensLeaveRequestHandlerPlugIn C58E3B17-9D42-4A6E-8F31-B2D7A4E90C65 F8:03 6.0.Invariant - C1
+        GensRankingRequestHandlerPlugIn 2E9F6A34-C1B8-4D57-9A03-F8D4B6C1E297 F8:0B 6.0.Invariant - C1
+        GensRewardRequestHandlerPlugIn 9B3D7F52-E6A1-4C08-B74F-1A5C8E2D9036 F8:09 6.0.Invariant - C1
         GoldenArcherWindowExitHandlerPlugIn ED982BA5-39A0-449D-BB11-4BD31C77926A 97 0.90.Invariant - C1
         GoldenArcherWindowHandlerPlugIn F68AFB2B-CEE0-420E-89F2-30694045ED45 95 0.90.Invariant - C1
         GuildCreateHandlerPlugIn 0AAE71C1-72DF-47D6-AF88-CDDC5D5C7311 55 1.0.Invariant - C1

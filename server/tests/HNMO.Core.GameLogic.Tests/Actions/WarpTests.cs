@@ -44,7 +44,9 @@ internal sealed class WarpTests : ActionTestBase
     [TestCase(HeroState.Normal, false, -5, 100, 100, true)]
     public async Task PriceAsync(HeroState state, bool isBattleZone, int costs, int money, int left, bool isPaid)
     {
-        this.World.WarpRules = new Rules { IsZone = isBattleZone };
+        this.World.WarpRules = new Rules();
+        this.World.PlugInManager.RegisterPlugIn<IFeaturePlugIn, GensFeaturePlugIn>();
+        this.World.PlugInManager.GetActivePlugInsOf<IFeaturePlugIn>().OfType<GensFeaturePlugIn>().Single().Configuration = new() { BattleZoneMapNumbers = [isBattleZone ? this.World.SecondMap.Definition.Number : (short)77] };
         this.World.Configuration.MaximumInventoryMoney = 2000000;
         this.Player.SelectedCharacter!.State = state;
         this.Money = money;
@@ -225,11 +227,7 @@ internal sealed class WarpTests : ActionTestBase
 
     private sealed class Rules : IWarpRules
     {
-        public bool IsZone { get; init; }
-
         public string? GetRefusal(Player player, GameMapDefinition map) => null;
-
-        public bool IsBattleZone(GameMapDefinition map) => this.IsZone;
     }
 
     private sealed class Taxes(bool isPaid) : ICastleSiegeTaxProvider

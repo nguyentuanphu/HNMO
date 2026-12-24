@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Globalization;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -82,7 +83,11 @@ internal static class PlayerKilling
     private static HeroState GetState(Player player) => player.SelectedCharacter?.State ?? default;
 
     private static PvpSituation GetSituation(Player aggressor, Player victim)
-        => new(GetParticipant(aggressor), GetParticipant(victim)) { AreRivalGuilds = aggressor.IsGuildRival(victim) };
+        => new(GetParticipant(aggressor), GetParticipant(victim))
+        {
+            AreRivalGuilds = aggressor.IsGuildRival(victim),
+            IsGensBattleZone = victim.CurrentMap is { } map && GensRegister.IsBattleZone(victim.GameContext, map.Definition.Number),
+        };
 
     private static PvpParticipant GetParticipant(Player player) => new(GetState(player))
     {
@@ -90,6 +95,7 @@ internal static class PlayerKilling
 
         // Also while the result of the duel is shown.
         Duel = player.DuelRoom is { State: DuelState.DuelStarted or DuelState.DuelFinished } room && room.GetOpponent(player) is not null ? room : null,
+        Gens = GensRegister.GetGens(player) is not GensType.None and var gens ? (int)gens : null,
     };
 
     private static void Show(Player player, string text)
