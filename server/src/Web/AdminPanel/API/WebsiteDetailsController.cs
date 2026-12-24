@@ -100,6 +100,7 @@ public sealed class WebsiteDetailsController(
             updatedAt = DateTimeOffset.UtcNow,
             characters = rankings?.Characters,
             eventRankings = rankings?.EventRankings,
+            hallOfFame = rankings?.HallOfFame,
             bannedCharacters = rankings?.BannedCharacters,
             data.Upcoming,
             data.Drops,
@@ -135,8 +136,23 @@ public sealed class WebsiteDetailsController(
         bool CanPublish(string character, bool ranking) => visible.TryGetValue(character, out var owner)
             && IsPublicCandidate(character, owner.Account, owner.State, blocked, ranking);
 
-        var characters = data.Characters?.Select((entry, index) => (Entry: entry, Rank: index + 1))
+        var eligibleCharacters = data.Characters?.Select((entry, index) => (Entry: entry, Rank: index + 1))
                 .Where(row => CanPublish(row.Entry.Name, true))
+                .ToArray();
+        if (eligibleCharacters is [{ Entry: var champion }, ..])
+        {
+            WebsiteHallOfFameStore.TryRecordCurrentMonthSafely(
+                now,
+                new WebsiteHallOfFameStore.HallOfFameCandidate(
+                    champion.Name,
+                    champion.CharacterClassName,
+                    champion.Level,
+                    champion.MasterLevel,
+                    champion.Resets));
+        }
+
+        var hallOfFame = WebsiteHallOfFameStore.ReadAllSafely(showNames);
+        var characters = eligibleCharacters?
                 .Select(row => new { row.Rank, name = showNames ? row.Entry.Name : null, className = row.Entry.CharacterClassName, row.Entry.Level, row.Entry.MasterLevel, row.Entry.Resets }).ToArray();
         var eventRankings = data.EventRankings?.Select(board => new
             {
@@ -145,9 +161,12 @@ public sealed class WebsiteDetailsController(
                     .Select(entry => new { entry.Rank, name = showNames ? entry.CharacterName : null, entry.ClassName, score = entry.TotalScore, games = entry.GameCount }).ToArray(),
             }).ToArray();
         var bannedCharacters = showBans
-            ? bans.Where(ban => ban.IsEnforcedAt(now) && CanPublish(ban.TargetDisplay, false)).Select(ban => ban.TargetDisplay).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            ? bans.Where(ban => ban.IsEnforcedAt(now) && CanPublish(ban.TargetDisplay, false))
+                .DistinctBy(ban => ban.TargetDisplay, StringComparer.OrdinalIgnoreCase)
+                .Select(ban => new PublicCharacterBan(ban.TargetDisplay, ban.ReasonEn, ban.ReasonVi, ban.ExpiresAtUtc))
+                .ToArray()
             : null;
-        return new PublishedRankings(characters, eventRankings, bannedCharacters);
+        return new PublishedRankings(characters, eventRankings, hallOfFame, bannedCharacters);
     }
 
     internal static bool IsPublicCandidate(string character, string login, AccountState state, IReadOnlySet<string> optOuts, bool ranking)
@@ -193,7 +212,14 @@ public sealed class WebsiteDetailsController(
 
     private sealed record EventRanking(string Type, MiniGameLeaderboardEntry[] Entries);
 
-    private sealed record PublishedRankings(object? Characters, object? EventRankings, string[]? BannedCharacters);
+    private sealed record PublishedRankings(
+        object? Characters,
+        object? EventRankings,
+        IReadOnlyList<WebsiteHallOfFameStore.HallOfFameRow>? HallOfFame,
+        PublicCharacterBan[]? BannedCharacters);
+
+    /// <summary>Publicly visible character ban row (character name, reason, end time).</summary>
+    internal sealed record PublicCharacterBan(string Name, string ReasonEn, string ReasonVi, DateTime? ExpiresAtUtc);
 
     private sealed record DetailsData(IReadOnlyList<CharacterSummary>? Characters, IReadOnlyList<EventRanking>? EventRankings, object? Upcoming, object? Drops);
 
