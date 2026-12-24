@@ -236,7 +236,7 @@ div { display: block; }
 	padding: 6dp;
 	border-width: 0;
 	background-color: transparent;
-	decorator: tiled-box(hnmo-area-tl, hnmo-area-t, hnmo-area-tr, hnmo-area-l, hnmo-area-r, hnmo-area-bl, hnmo-area-b, hnmo-area-br);
+	decorator: tiled-box(hnmo-area-tl, hnmo-area-t, hnmo-area-tr, hnmo-area-l, hnmo-back, hnmo-area-r, hnmo-area-bl, hnmo-area-b, hnmo-area-br);
 	pointer-events: auto;
 }
 
