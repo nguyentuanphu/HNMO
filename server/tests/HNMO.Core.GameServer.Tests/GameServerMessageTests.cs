@@ -185,8 +185,9 @@ internal class GameServerMessageTests : GameServerTestBase
         await ExpectAsync(views, "A in 7 False").ConfigureAwait(false);
         await ExpectAsync(others, "A in 7 False").ConfigureAwait(false);
         await this.Server.GuildPlayerKickedAsync("B").ConfigureAwait(false);
+        var delays = this.World.Clock.RunningDelays;
         await this.Server.GuildPlayerKickedAsync("A").ConfigureAwait(false);
-        Assert.That(player.GuildStatus, Is.Null);
+        Assert.That((player.GuildStatus, this.World.Clock.RunningDelays), Is.EqualTo(((GuildMemberStatus?)null, delays)), "nothing waits any more");
         Assert.That((views.TakeLog(), others.TakeLog()), Is.EqualTo((new[] { "A left as GuildMaster" }, new[] { "A left as GuildMaster" })));
     }
 
@@ -256,10 +257,12 @@ internal class GameServerMessageTests : GameServerTestBase
         var (_, views) = await this.JoinAsync("A").ConfigureAwait(false);
         await this.ConnectAsync().ConfigureAwait(false);
         Assert.That(await this.Server.SendHostUpdateNoticeAsync(3).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await this.Server.SendHostUpdateNoticeAsync(1).ConfigureAwait(false), Is.EqualTo(1));
         Assert.That(await this.Server.SendHostUpdateNoticeAsync(0).ConfigureAwait(false), Is.EqualTo(1));
         await ExpectAsync(
             views,
             "GoldenCenter: The server restarts for an update in 3 minutes.",
+            "GoldenCenter: The server restarts for an update in 1 minutes.",
             "GoldenCenter: The server now restarts for an update. Please come back in a few minutes.").ConfigureAwait(false);
         var (_, vietnameseViews) = await this.JoinAsync("B", "other", "vi").ConfigureAwait(false);
         Assert.That(await this.Server.SendHostUpdateNoticeAsync(0).ConfigureAwait(false), Is.EqualTo(2));
@@ -319,5 +322,6 @@ internal class GameServerMessageTests : GameServerTestBase
         var (_, views) = await this.JoinAsync("A").ConfigureAwait(false);
         await this.Server.ChatRoomCreatedAsync(new(0, room, "A", host, "123"), "B").ConfigureAwait(false);
         await ExpectAsync(views, $"chat with B {isUsable}").ConfigureAwait(false);
+        Assert.That(this.World.Logger.Messages.Count(x => x.StartsWith("A chat room can't be used", StringComparison.Ordinal)), Is.EqualTo(isUsable ? 0 : 1));
     }
 }

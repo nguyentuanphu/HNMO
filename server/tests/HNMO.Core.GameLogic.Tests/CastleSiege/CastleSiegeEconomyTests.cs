@@ -116,6 +116,37 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         string[] TakeResults() => [.. views.TakeLog().Where(x => x.StartsWith("tribute", StringComparison.Ordinal))];
     }
 
+    /// <summary>The taxes of the last seconds can be taken at once, to the last coin. A refused request doesn't change the treasury.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WithdrawEverythingAsync()
+    {
+        var (buyer, _) = await this.ComeAsync("Buyer", money: 10_300).ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Master", 1).ConfigureAwait(false);
+        Assert.That(await new CastleSiegeTaxProvider().TryPayStoreCostAsync(buyer, 10_000).ConfigureAwait(false), Is.True);
+        foreach (var amount in new uint[] { 301, 300, 1 })
+        {
+            await this.Siege.WithdrawAsync(master, amount).ConfigureAwait(false);
+        }
+
+        Assert.That(views.TakeLog().Where(x => x.StartsWith("tribute", StringComparison.Ordinal)), Is.EqualTo(new[] { "tribute Failed 0", "tribute Success 300", "tribute Failed 0" }));
+        Assert.That((master.Money, (await this.LoadAsync().ConfigureAwait(false)).TributeMoney), Is.EqualTo((300, 0L)));
+    }
+
+    /// <summary>Only the guild master of the owner opens and closes the hunting zone.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OpenHuntZoneAsync()
+    {
+        var (master, _) = await this.ComeAsync("Master", 1).ConfigureAwait(false);
+        var (assistant, _) = await this.ComeAsync("Assistant", 1, GuildPosition.AssistantMaster).ConfigureAwait(false);
+        foreach (var (player, isPublic, expected) in new[] { (assistant, true, false), (master, true, true), (assistant, false, true), (master, false, false) })
+        {
+            await this.Siege.OpenHuntZoneAsync(player, isPublic).ConfigureAwait(false);
+            Assert.That((await this.LoadAsync().ConfigureAwait(false)).IsHuntZoneEnabled, Is.EqualTo(expected));
+        }
+    }
+
     /// <summary>The guild master of the owner changes the taxes, and everybody is told.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -251,6 +282,25 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         {
             (CastleSiegeRules.GateNumber, (byte)1, 1_900_000, (byte)0, (byte)0), (CastleSiegeRules.GateNumber, (byte)2, 0, (byte)0, (byte)0), (CastleSiegeRules.StatueNumber, (byte)1, 1_500_000, (byte)0, (byte)0),
         }));
+    }
+
+    /// <summary>A structure stands as long as it has one point of health. So it can be repaired and upgraded, but not bought.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LastPointOfHealthAsync()
+    {
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 1, 0, 0, 0), (CastleSiegeRules.GateNumber, 2, 1, 0, 0, 0)).ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Master", 1, money: 9_500_995).ConfigureAwait(false);
+        var jewel = ModelBuilder.Item(new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 31, Width = 1, Height = 1, Durability = 1 });
+        Assert.That(await master.Inventory!.AddItemAsync(12, jewel).ConfigureAwait(false), Is.True);
+        await this.Siege.BuyStructureAsync(master, 277, 1).ConfigureAwait(false);
+        await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Defense, 1).ConfigureAwait(false);
+        await this.Siege.RepairStructureAsync(master, 277, 2).ConfigureAwait(false);
+        Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EqualTo(new[]
+        {
+            "structure bought RequirementNotMet 277/1", "structure upgraded Success 277/1 Defense 1", "structure repaired Success 277/2 1900000/1900000",
+        }));
+        Assert.That(master.Money, Is.Zero);
     }
 
     /// <summary>An upgrade costs jewels and money, and goes level by level.</summary>

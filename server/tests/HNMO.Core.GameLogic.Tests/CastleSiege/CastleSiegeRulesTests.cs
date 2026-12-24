@@ -116,8 +116,30 @@ internal class CastleSiegeRulesTests : CastleSiegeTestBase
     /// <param name="price">The price.</param>
     [TestCase(CastleSiegeRules.GateNumber, 1_500_000, 3_500_000, 2, 0, 12_000_000)]
     [TestCase(CastleSiegeRules.StatueNumber, 2_000_000, 5_000_000, 3, 2, 14_000_000)]
+    [TestCase(CastleSiegeRules.GateNumber, 1_900_000, 1_900_000, 0, 0, 0)]
+    [TestCase(CastleSiegeRules.StatueNumber, 1_500_001, 1_500_000, 0, 1, 1_000_000)]
     public void RepairPrice(short number, int health, int maximum, int defense, int regeneration, long price)
         => Assert.That(CastleSiegeRules.GetRepairPrice(this.Settings, new() { MonsterNumber = number, CurrentHp = health, DefenseLevel = (byte)defense, RegenLevel = (byte)regeneration }, maximum), Is.EqualTo(price));
+
+    /// <summary>A tax is rounded down. Without a rate there is none, and more than the highest rate doesn't count.</summary>
+    /// <param name="percent">The rate.</param>
+    /// <param name="tax">The tax for 199.</param>
+    [TestCase(-1, 0)]
+    [TestCase(0, 0)]
+    [TestCase(1, 1)]
+    [TestCase(3, 5)]
+    [TestCase(4, 5)]
+    public void Tax(int percent, long tax) => Assert.That(CastleSiegeRules.GetTax(199, percent), Is.EqualTo(tax));
+
+    /// <summary>The highest health; without the level or the kind there is none.</summary>
+    /// <param name="number">The kind of structure.</param>
+    /// <param name="level">The level of its life.</param>
+    /// <param name="health">The health.</param>
+    [TestCase(CastleSiegeRules.GateNumber, 2, 3_500_000)]
+    [TestCase(CastleSiegeRules.GateNumber, 3, 0)]
+    [TestCase(CastleSiegeRules.StatueNumber, 3, 5_000_000)]
+    [TestCase(216, 0, 0)]
+    public void MaximumHealth(short number, byte level, int health) => Assert.That(CastleSiegeRules.GetMaximumHealth(this.Settings, number, level), Is.EqualTo(health));
 
     /// <summary>The taxes which are possible.</summary>
     /// <param name="type">The kind of tax.</param>

@@ -183,6 +183,27 @@ internal class GameServerContextTests : ServerTestBase
         }
     }
 
+    /// <summary>The map with the number 0 can be shared like all others, but not if it's switched off.</summary>
+    /// <param name="isActive">Whether it's active.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task FirstMapOfOtherServerAsync(bool isActive)
+    {
+        var servers = new Dictionary<int, IGameServer>();
+        await using var other = this.CreateContext(this.CreateDefinition(9));
+        servers.Add(9, FakeServer.Create(other, ServerState.Started));
+        var definition = this.CreateDefinition(3);
+        var shared = this.World.Configuration.Maps.Single(x => x.Number == 0);
+        definition.ServerConfiguration!.Maps.Remove(shared);
+        this.Game = this.CreateContext(definition, new InProcessMapHostLocator(servers));
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(player.CurrentMap, Is.SameAs(await other.GetOwnMapAsync(0).ConfigureAwait(false)));
+        shared.IsActive = isActive;
+        Assert.That(await player.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = shared, X1 = 5, X2 = 5, Y1 = 6, Y2 = 6 }).ConfigureAwait(false), Is.EqualTo(isActive));
+    }
+
     /// <summary>A player goes to the map of another server and stays a player of the own one.</summary>
     /// <returns>The task.</returns>
     [Test]

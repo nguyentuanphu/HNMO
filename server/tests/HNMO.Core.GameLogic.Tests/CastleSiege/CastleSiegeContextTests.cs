@@ -88,6 +88,8 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         await this.GoToAsync(DayOfWeek.Saturday, "22:05").ConfigureAwait(false);
         Assert.That(this.Siege.Guilds, Is.Empty);
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Is.Empty);
+        using var stored = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeGuild), false, this.World.Configuration);
+        Assert.That(await stored.GetAsync<CastleSiegeGuild>().ConfigureAwait(false), Is.Empty);
         Assert.That(changes.Log, Is.EqualTo(new[] { "Idle3 Notify", "Notify Ready", "Ready Start", "Start End", "End EndCycle", "EndCycle RegisterGuild" }));
     }
 
@@ -108,6 +110,60 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         Assert.That(this.Siege.OwnerGuildId, Is.EqualTo(guild.Id));
         await this.GoToAsync(DayOfWeek.Saturday, "22:10").ConfigureAwait(false);
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>A server which doesn't decide sees new data after exactly ten seconds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReadAgainAsync()
+    {
+        this.Settings.NpcDefinitions.Clear();
+        var guild = await this.AddGuildAsync("Lions").ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Thursday, "12:00:00").ConfigureAwait(false);
+        await this.ReplaceGameAsync(1).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Thursday, "13:00:00").ConfigureAwait(false);
+        await this.StoreAsync((data, _) => (data.IsOccupied, data.OwnerGuildId) = (true, guild.Id)).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Thursday, "13:00:09").ConfigureAwait(false);
+        Assert.That(this.Siege.OwnerGuildId, Is.Null);
+        await this.GoToAsync(DayOfWeek.Thursday, "13:00:10").ConfigureAwait(false);
+        Assert.That(this.Siege.OwnerGuildId, Is.EqualTo(guild.Id));
+    }
+
+    /// <summary>The settings can lower the number of attackers, but not raise it over three. One mark is enough, but none isn't.</summary>
+    /// <param name="maximum">The number in the settings.</param>
+    /// <param name="expected">The guilds which attack.</param>
+    /// <returns>The task.</returns>
+    [TestCase(1, "Three")]
+    [TestCase(3, "Three Two One")]
+    [TestCase(9, "Three Two One")]
+    public async Task AttackersAsync(int maximum, string expected)
+    {
+        this.Settings.MaxAttackingGuilds = maximum;
+        List<(Guid, int)> guilds = [];
+        foreach (var (name, members, marks) in new[] { ("None", 90, 0), ("One", 22, 1), ("Late", 20, 1), ("Two", 20, 2), ("Three", 20, 3) })
+        {
+            guilds.Add(((await this.AddGuildAsync(name, members).ConfigureAwait(false)).Id, marks));
+        }
+
+        await this.RegisterAsync([.. guilds]).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Friday, "12:00").ConfigureAwait(false);
+        Assert.That(string.Join(' ', this.Siege.Guilds.Select(x => x.GuildName)), Is.EqualTo(expected));
+    }
+
+    /// <summary>Everybody learns that the taxes of a new owner begin with nothing. If nobody attacks on the side, nothing happens.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CaptureAsync()
+    {
+        var (owner, enemy) = (await this.AddGuildAsync("Owner").ConfigureAwait(false), await this.AddGuildAsync("Enemy").ConfigureAwait(false));
+        await this.StoreAsync((data, _) => (data.IsOccupied, data.OwnerGuildId, data.TaxStore, data.TaxChaos) = (true, owner.Id, 3, 2)).ConfigureAwait(false);
+        await this.RegisterAsync((enemy.Id, 5)).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Saturday, "20:30").ConfigureAwait(false);
+        var (_, views) = await this.ComeAsync("Buyer").ConfigureAwait(false);
+        Assert.That(await this.Siege.ChangeOwnerAsync(CastleSiegeJoinSide.Attack3).ConfigureAwait(false), Is.False);
+        Assert.That((views.TakeLog().Length, this.Siege.OwnerGuildId), Is.EqualTo((0, (Guid?)owner.Id)));
+        Assert.That(await this.Siege.ChangeOwnerAsync(CastleSiegeJoinSide.Attack1).ConfigureAwait(false), Is.True);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "new tax ChaosMachine 0", "new tax Store 0" }));
     }
 
     /// <summary>The lowest server which has the map of the castle decides. In the time of the start another one can take it over, but not later.</summary>

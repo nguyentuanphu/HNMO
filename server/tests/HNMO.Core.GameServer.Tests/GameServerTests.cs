@@ -88,6 +88,25 @@ internal class GameServerTests : GameServerTestBase
         Assert.That(this.Server.ServerState, Is.EqualTo(ServerState.Started));
     }
 
+    /// <summary>Items without a profile are named in the log, but not more than ten.</summary>
+    /// <param name="count">The number of such items.</param>
+    /// <param name="expected">What is logged.</param>
+    /// <returns>The task.</returns>
+    [TestCase(0, new string[0])]
+    [TestCase(1, new[] { "1 items which can be worn have no own profile, for example: I0 (7/0)" })]
+    [TestCase(12, new[] { "12 items which can be worn have no own profile, for example: I0 (7/0), I1 (7/1), I2 (7/2), I3 (7/3), I4 (7/4), I5 (7/5), I6 (7/6), I7 (7/7), I8 (7/8), I9 (7/9)" })]
+    public async Task ItemsInLogAsync(int count, string[] expected)
+    {
+        var slot = new Model.ItemSlotType { Id = Guid.NewGuid() };
+        for (short i = 0; i < count; i++)
+        {
+            this.World.Configuration.Items.Add(new Model.ItemDefinition { Id = Guid.NewGuid(), Name = $"I{i}", Group = 7, Number = i, ItemSlot = slot });
+        }
+
+        await this.Server.StartAsync().ConfigureAwait(false);
+        Assert.That(this.World.Logger.Messages.Where(x => x.Contains("no own profile", StringComparison.Ordinal)), Is.EqualTo(expected));
+    }
+
     /// <summary>If a listener can't start, all are stopped, and the server can be started later.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -199,19 +218,41 @@ internal class GameServerTests : GameServerTestBase
         Assert.That(this.Servers.TakeLog().Count(x => x.StartsWith("PlayerLeftGameAsync 4", StringComparison.Ordinal)), Is.EqualTo(2));
     }
 
-    /// <summary>A player of another server who is on a map of this one goes to the safe zone.</summary>
+    /// <summary>A server which is disposed stops first, and then its game ends.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task GuestAsync()
+    public async Task DisposeAsync()
+    {
+        await this.Server.StartAsync().ConfigureAwait(false);
+        var (player, _) = await this.JoinAsync("A").ConfigureAwait(false);
+        var context = (GameServerContext)this.Server.Context;
+        Assert.That(await context.GetOwnMapAsync(0).ConfigureAwait(false), Is.Not.Null);
+        this.Events.Clear();
+        await this.Server.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        Assert.That(this.Events, Is.EqualTo(new[] { "Stopping", "stop", "Stopped" }));
+        Assert.That(player.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True);
+        Assert.That(await context.GetOwnMapAsync(0).ConfigureAwait(false), Is.Null);
+    }
+
+    /// <summary>A player of another server who is on a map of this one goes to the safe zone.</summary>
+    /// <param name="hasGate">Whether there is a safe zone. Otherwise the player stays, which is logged.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task GuestAsync(bool hasGate)
     {
         await this.Server.StartAsync().ConfigureAwait(false);
         var map = await ((GameServerContext)this.Server.Context).GetOwnMapAsync(0).ConfigureAwait(false);
         var home = await this.Context.GetOwnMapAsync(0).ConfigureAwait(false);
-        this.AddSpawnGate(home!.Definition);
+        if (hasGate)
+        {
+            this.AddSpawnGate(home!.Definition);
+        }
+
         var guest = await this.EnterAsync("Guest").ConfigureAwait(false);
         await guest.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         Assert.That(guest.CurrentMap, Is.SameAs(home));
-        await home.RemoveAsync(guest).ConfigureAwait(false);
+        await home!.RemoveAsync(guest).ConfigureAwait(false);
         await map!.AddAsync(guest).ConfigureAwait(false);
         guest.PlayerDisconnected += _ =>
         {
@@ -220,7 +261,7 @@ internal class GameServerTests : GameServerTestBase
         };
         await this.Server.ShutdownAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
         Assert.That((this.Events[^1], this.Events.Contains("left"), guest.PlayerState.CurrentState.IsDisconnectedOrFinished()), Is.EqualTo(("Stopped", false, false)));
-        Assert.That((guest.Position.X, guest.Position.Y), Is.EqualTo((77, 78)));
+        Assert.That((guest.Position.X == 77 && guest.Position.Y == 78, this.World.Logger.Messages.Count(x => x.StartsWith("Player Guest", StringComparison.Ordinal))), Is.EqualTo((hasGate, hasGate ? 0 : 1)));
     }
 
     /// <summary>The arguments of the events.</summary>

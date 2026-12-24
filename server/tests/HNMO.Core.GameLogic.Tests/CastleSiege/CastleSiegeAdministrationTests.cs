@@ -207,6 +207,21 @@ internal class CastleSiegeAdministrationTests : CastleSiegeTestBase
         Assert.That((this.Siege.Period, this.Siege.Guilds.Count), Is.EqualTo((period, 1)));
     }
 
+    /// <summary>If the choice is forced once more, it begins anew.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ForceChoiceAgainAsync()
+    {
+        var (lions, bears) = (await this.AddGuildAsync("Lions").ConfigureAwait(false), await this.AddGuildAsync("Bears").ConfigureAwait(false));
+        await this.RegisterAsync((lions.Id, 5)).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Friday, "12:00").ConfigureAwait(false);
+        Assert.That(this.Siege.Guilds.Select(x => x.GuildName), Is.EqualTo(new[] { "Lions" }));
+        await this.RegisterAsync((bears.Id, 9)).ConfigureAwait(false);
+        Assert.That(this.Administration.ForceState(this.Game, CastleSiegeState.Notify).IsSuccess, Is.True);
+        await this.GoToAsync(DayOfWeek.Friday, "12:01").ConfigureAwait(false);
+        Assert.That(this.Siege.Guilds.Select(x => (x.GuildName, x.Side)), Is.EqualTo(new[] { ("Bears", CastleSiegeJoinSide.Attack1), ("Lions", CastleSiegeJoinSide.Attack2) }));
+    }
+
     /// <summary>Another timetable counts at once.</summary>
     /// <returns>The task.</returns>
     [Test]
