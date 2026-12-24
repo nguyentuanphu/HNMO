@@ -8,6 +8,7 @@ using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.GmManager;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 
 /// <summary>
 /// Internal hook allowing <see cref="PlayerActions.Chat.ChatMessageCommandProcessor"/> to inject an isolated <see cref="GmPermissionStore"/> for tests.
@@ -47,6 +48,11 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
             {
                 await this.DoHandleCommandAsync(player, arguments).ConfigureAwait(false);
             }
+        }
+        catch (PersistenceConflictException ex)
+        {
+            player.Logger.LogWarning(ex, "The change of the chat command '{command}' was not saved.", this.Key);
+            await ShowNotSavedAsync(player).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

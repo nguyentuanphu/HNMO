@@ -244,7 +244,15 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         var number = value!.GetValue<int>();
                         if (EditableStats.TryGetValue(field, out var stat))
                         {
-                            character.Attributes.Single(a => a.Definition.Id == stat.Id).Value = number;
+                            var attribute = character.Attributes.Single(a => a.Definition.Id == stat.Id);
+                            var isOther = (int)attribute.Value != number;
+                            attribute.Value = number;
+                            if (!isOther)
+                            {
+                                // The same level again: the progress inside of this level stays.
+                                continue;
+                            }
+
                             if (field == "level")
                             {
                                 character.Experience = ResetApplier.ExperienceOfLevel(GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel), number);
