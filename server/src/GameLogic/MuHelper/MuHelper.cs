@@ -48,6 +48,11 @@ public class MuHelper : AsyncDisposable
     }
 
     /// <summary>
+    /// Gets or sets the clock of the payments; tests use their own.
+    /// </summary>
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    /// <summary>
     /// Gets the current configuration, so that changes of the host count for a helper which already exists.
     /// </summary>
     private MuHelperConfiguration CurrentConfiguration =>
@@ -123,12 +128,8 @@ public class MuHelper : AsyncDisposable
 
             await stopCts.CancelAsync().ConfigureAwait(false);
 
-            // Skip awaiting the loop task if we are currently executing inside it
-            // (i.e. CollectAsync triggered StopAsync), to avoid a self-deadlock.
-            if (runTask.Id != Task.CurrentId)
-            {
-                await runTask.ConfigureAwait(false);
-            }
+            // The loop itself never waits for this method, otherwise both would wait for each other.
+            await runTask.ConfigureAwait(false);
 
             this._runTask = null;
             stopCts.Dispose();
@@ -170,7 +171,7 @@ public class MuHelper : AsyncDisposable
                 return;
             }
 
-            using var timer = new PeriodicTimer(payInterval);
+            using var timer = new PeriodicTimer(payInterval, this.Clock);
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -184,7 +185,12 @@ public class MuHelper : AsyncDisposable
                     return;
                 }
 
-                await this.CollectAsync().ConfigureAwait(false);
+                if (!await this.TryCollectAsync().ConfigureAwait(false))
+                {
+                    // Not awaited, as above.
+                    _ = this.StopAsync().AsTask();
+                    return;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -194,22 +200,31 @@ public class MuHelper : AsyncDisposable
         catch (Exception ex)
         {
             this._player.Logger.LogError(ex, "Unexpected error in MU Helper pay loop for {Character}.", this._player.Name);
+
+            // Without payments the helper doesn't stay on. Not awaited, as above.
+            _ = this.StopAsync().AsTask();
         }
     }
 
     /// <summary>
     /// Performs the money collection.
     /// </summary>
-    private async ValueTask CollectAsync()
+    /// <returns><see langword="true"/>, if the helper is paid; <see langword="false"/>, if it has to stop.</returns>
+    private async ValueTask<bool> TryCollectAsync()
     {
         var amount = this.CalculateRequiredMoney();
-        if (amount > 0 && this._player.TryRemoveMoney(amount))
+        if (amount <= 0)
+        {
+            // The host made it free.
+            return true;
+        }
+
+        if (this._player.TryRemoveMoney(amount))
         {
             await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount)).ConfigureAwait(false);
+            return true;
         }
-        else
-        {
-            await this.StopAsync().ConfigureAwait(false);
-        }
+
+        return false;
     }
 }
