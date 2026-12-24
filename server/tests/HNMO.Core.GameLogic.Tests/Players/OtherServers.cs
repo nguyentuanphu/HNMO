@@ -83,7 +83,7 @@ internal sealed class OtherServers
             if (answer is Task task)
             {
                 // The answer comes later.
-                return type.GetConstructor([typeof(Task<>).MakeGenericType(value)])!.Invoke([task]);
+                return type.GetGenericTypeDefinition() == typeof(Task<>) ? task : type.GetConstructor([typeof(Task<>).MakeGenericType(value)])!.Invoke([task]);
             }
 
             return type.GetGenericTypeDefinition() == typeof(ValueTask<>)

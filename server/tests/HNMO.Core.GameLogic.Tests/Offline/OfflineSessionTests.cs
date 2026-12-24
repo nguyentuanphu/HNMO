@@ -18,6 +18,7 @@ using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.NPC;
@@ -272,6 +273,12 @@ internal sealed class OfflineSessionTests
         await using var gone = player.ConfigureAwait(false);
         var context = player.PersistenceContext;
         var login = new LoginAction().LoginAsync(player, Name, "right").AsTask();
+        if (seconds > 0)
+        {
+            Assert.That(() => this._world.Clock.RunningDelays, Is.Not.Zero.After(5000, 1));
+            await Task.Delay(30).ConfigureAwait(false);
+        }
+
         for (var i = 1; i <= seconds; i++)
         {
             Assert.That(login.IsCompleted, Is.EqualTo(i > 10));
@@ -287,6 +294,7 @@ internal sealed class OfflineSessionTests
         }
 
         await login.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(this._world.Clock.RunningDelays, Is.Zero, "Nobody waits any more.");
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { expected }));
         Assert.That(player.PersistenceContext != context, Is.EqualTo(expected == "login Ok"));
         Assert.That(this._world.Servers.TakeLog().Count(x => x == $"StopOfflineSessionAsync 3 {Name}"), Is.EqualTo(1));
@@ -300,6 +308,59 @@ internal sealed class OfflineSessionTests
 
             answer.SetResult(isStopped);
         }
+    }
+
+    /// <summary>Only a start which fails has a message about it.</summary>
+    /// <param name="isFree">Whether the login server lets the account in.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task FailureMessageAsync(bool isFree)
+    {
+        var (player, views) = await this.EnterAsync().ConfigureAwait(false);
+        var isAsked = false;
+        this._world.Servers.Answers[nameof(ILoginServer.TryLoginAsync)] = _ =>
+        {
+            isAsked = true;
+            return isFree && this._accounts.Add(Name);
+        };
+        await new OfflineLevelingChatCommandPlugIn().HandleCommandAsync(player, "/offlevel").ConfigureAwait(false);
+        Assert.That(() => isAsked, Is.True.After(5000, 5));
+        if (isFree)
+        {
+            await this.WaitAsync().ConfigureAwait(false);
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+        else
+        {
+            Assert.That(() => views.Lines, Has.Some.Contains(PlayerMessage.OfflineLevelingFailed).After(5000, 5));
+        }
+
+        Assert.That(views.Lines.Count(x => x.Contains(PlayerMessage.OfflineLevelingFailed, StringComparison.Ordinal)), Is.EqualTo(isFree ? 0 : 1));
+        Assert.That(this.Manager.IsActive(Name), Is.EqualTo(isFree));
+    }
+
+    /// <summary>Whoever ends it while it's just coming waits until it's there, and then it goes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StopWhileComingAsync()
+    {
+        var (player, _) = await this.EnterAsync().ConfigureAwait(false);
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        this._world.Servers.Answers[nameof(ILoginServer.TryLoginAsync)] = _ =>
+        {
+            this._accounts.Add(Name);
+            return answer.Task;
+        };
+        var start = this.Manager.StartAsync(player, Name).AsTask();
+        Assert.That(() => this._accounts, Has.Count.EqualTo(1).After(5000, 1));
+        var stop = this.Manager.StopAsync(Name).AsTask();
+        await Task.Delay(30).ConfigureAwait(false);
+        Assert.That((start.IsCompleted, stop.IsCompleted), Is.EqualTo((false, false)));
+        answer.SetResult(true);
+        await stop.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That((this.Manager.IsActive(Name), this._accounts.Count), Is.EqualTo((false, 0)));
+        await start.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
     }
 
     /// <summary>The side of the other server.</summary>

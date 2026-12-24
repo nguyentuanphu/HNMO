@@ -71,18 +71,9 @@ public class KanturuStartPlugIn : MiniGameStartBasePlugIn<KanturuStartConfigurat
     {
         var settings = this.Settings;
         settings.TowerOpenUntilUtc = end;
-        if (gameContext.Configuration.PlugInConfigurations.FirstOrDefault(x => x.TypeId == typeof(KanturuStartPlugIn).GUID) is not { } known)
+        if (!await StoredPlugInSettings.SaveAsync(gameContext, typeof(KanturuStartPlugIn), settings).ConfigureAwait(false))
         {
             gameContext.LoggerFactory.CreateLogger<KanturuStartPlugIn>().LogWarning("The settings of the Kanturu event aren't stored, so the time of the tower is lost with the next start.");
-            return;
-        }
-
-        known.SetConfiguration(settings, gameContext.PlugInManager.CustomConfigReferenceHandler);
-        using var context = gameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-        if (await context.GetByIdAsync<PlugInConfiguration>(known.GetId()).ConfigureAwait(false) is { } stored)
-        {
-            stored.CustomConfiguration = known.CustomConfiguration;
-            await context.SaveChangesAsync().ConfigureAwait(false);
         }
     }
 

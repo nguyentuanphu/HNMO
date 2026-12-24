@@ -89,10 +89,11 @@ public sealed class BotManager
     public bool IsActive(string loginName, byte slot) => this._sessions.ContainsKey(GetKey(loginName, slot));
 
     /// <summary>Ends any bot. It doesn't come again by itself.</summary>
+    /// <param name="canStop">Decides by the login name which bots are possible; by default all are.</param>
     /// <returns>The login name of its account; <c>null</c> if there is no bot.</returns>
-    public async ValueTask<string?> StopRandomBotAsync()
+    public async ValueTask<string?> StopRandomBotAsync(Func<string, bool>? canStop = null)
     {
-        var sessions = this._sessions.Values.Where(x => x.IsStarted).ToList();
+        var sessions = this._sessions.Values.Where(x => x.IsStarted && canStop?.Invoke(x.LoginName) is not false).ToList();
         if (sessions.Count == 0)
         {
             return null;
