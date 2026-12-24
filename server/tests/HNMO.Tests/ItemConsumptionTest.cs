@@ -651,6 +651,40 @@ public class ItemConsumptionTest
         return player;
     }
 
+    /// <summary>
+    /// Tests that a jewel of harmony isn't used up by an item which has no option left to add, whatever the roll would be.
+    /// </summary>
+    /// <param name="successChance">The success chance.</param>
+    [TestCase(0)]
+    [TestCase(1)]
+    public async ValueTask JewelOfHarmonyStaysWithoutAnAddableOptionAsync(double successChance)
+    {
+        var consumeHandler = new HarmonyJewelConsumeHandlerPlugIn { Configuration = new ItemUpgradeConfiguration { SuccessChance = successChance } };
+        var player = await this.GetPlayerAsync().ConfigureAwait(false);
+        var target = this.GetItemWithPossibleOption();
+        Mock.Get(target.Definition!).Setup(d => d.Requirements).Returns(new List<AttributeRequirement>());
+        var option = target.Definition!.PossibleItemOptions.Single().PossibleOptions.Single();
+        option.OptionType = ItemOptionTypes.HarmonyOption;
+        foreach (var level in option.LevelDependentOptions)
+        {
+            // The item has no strength requirement, so its reduction isn't applicable.
+            level.PowerUpDefinition = new HNMO.DataModel.Attributes.PowerUpDefinition { TargetAttribute = Stats.RequiredStrengthReduction };
+        }
+
+        await player.Inventory!.AddItemAsync((byte)(ItemSlot + 1), target).ConfigureAwait(false);
+        var jewel = this.GetItem();
+        await player.Inventory.AddItemAsync(ItemSlot, jewel).ConfigureAwait(false);
+        jewel.Durability = 1;
+
+        var consumed = await consumeHandler.ConsumeItemAsync(player, jewel, target, FruitUsage.Undefined).ConfigureAwait(false);
+
+        Assert.That(consumed, Is.False);
+        Assert.That(jewel.Durability, Is.EqualTo(1));
+        Assert.That(player.Inventory.Items, Does.Contain(jewel));
+        Assert.That(target.ItemOptions, Is.Empty);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(p => p.ShowMessageAsync(It.IsAny<string>(), It.IsAny<HNMO.Interfaces.MessageType>()), Times.Once);
+    }
+
     private Item GetItemWithPossibleOption(bool hasLevelDependentOptions = true)
     {
         var item = new Mock<Item>();

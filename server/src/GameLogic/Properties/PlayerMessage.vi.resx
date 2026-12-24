@@ -1115,6 +1115,12 @@ Mở rộng hành trang: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>Máy chủ khởi động lại để cập nhật ngay bây giờ. Tiến trình của bạn đã được lưu; hãy đăng nhập lại sau vài phút.</value>
   </data>
+  <data name="NoOptionAvailableForItem" xml:space="preserve">
+    <value>Vật phẩm này không thể nhận tùy chọn từ viên ngọc này. Viên ngọc không bị mất.</value>
+  </data>
+  <data name="ProtectedItemsKept" xml:space="preserve">
+    <value>Đã giữ lại {0} vật phẩm được bảo vệ (bị khóa, bị tạm giữ vì nghi nhân bản, bị ràng buộc hoặc được mật khẩu cấp 2 bảo vệ).</value>
+  </data>
   <data name="ItemRegistrationMissingItem" xml:space="preserve">
     <value>Bạn không có vật phẩm cần thiết trong túi đồ.</value>
   </data>
