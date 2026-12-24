@@ -244,6 +244,8 @@ public sealed class LicenceShopTest
 
         DeveloperHub.ChangeState(s => s.HostAccountToken = "account-token");
         DeveloperHub.LicenceFile = LicenceFileOf("L-host", 3);
+        var oldFolder = DeveloperHub.FolderCode;
+        DeveloperHub.FolderCode = "00aa11bb22cc33dd";
         try
         {
             Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now, isLinked: false), Is.False, "not linked");
@@ -256,6 +258,7 @@ public sealed class LicenceShopTest
             var ask = hub.Last("/api/account/host-licence")!;
             Assert.That((ask["machine"]!.GetValue<string>(), ask["haveId"]!.GetValue<string>(), ask["haveRevision"]!.GetValue<int>()), Is.EqualTo(("1234567890abcdef", "L-host", 3)));
             Assert.That(hub.Authorization, Is.EqualTo("Bearer account-token"));
+            Assert.That(ask["folder"]!.GetValue<string>(), Is.EqualTo("00aa11bb22cc33dd"), "each folder has its own sign-in");
             Assert.That(hub.Count("/api/request"), Is.Zero, "no request was made");
             Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddMinutes(54), isLinked: true), Is.False);
             Assert.That(DeveloperHub.IsGivenLicenceCheckDue(now.AddMinutes(55), isLinked: true), Is.True);
@@ -279,6 +282,7 @@ public sealed class LicenceShopTest
         }
         finally
         {
+            DeveloperHub.FolderCode = oldFolder;
             DeveloperHub.LicenceFile = null;
         }
     }

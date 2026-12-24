@@ -939,6 +939,7 @@ public sealed class LicencePageTests
     /// <param name="status">The hub's answer.</param>
     /// <returns>The task.</returns>
     [TestCase(401)]
+    [TestCase(403)]
     [TestCase(409)]
     public async Task EndedSignInIsToldPlainlyAsync(int status)
     {
@@ -997,6 +998,7 @@ public sealed class LicencePageTests
     /// <returns>The task.</returns>
     [TestCase(200, "no new plan for this server", false)]
     [TestCase(401, "Sign in with Google or e-mail again", true)]
+    [TestCase(403, "Sign in with Google or e-mail again", true)]
     [TestCase(409, "Sign in with Google or e-mail again", true)]
     [TestCase(503, "couldn't be asked now", false)]
     public async Task CheckNowSaysWhatHappenedAsync(int status, string expected, bool signIn)

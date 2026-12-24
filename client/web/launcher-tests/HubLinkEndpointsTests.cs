@@ -198,6 +198,7 @@ public sealed class HubLinkEndpointsTests
             {
                 unlinkCalls++;
                 unlinkAuthHeader = req.Headers.Authorization?.ToString();
+                Assert.That(JsonNode.Parse(await req.Content!.ReadAsStringAsync())!["folder"]?.GetValue<string>(), Is.EqualTo(TestFolder));
                 Assert.That(req.Headers.TryGetValues("x-hnmo-account", out var csrf) && csrf.Single() == "1", Is.True);
                 return JsonResp(HttpStatusCode.OK, new JsonObject { ["ok"] = true });
             }

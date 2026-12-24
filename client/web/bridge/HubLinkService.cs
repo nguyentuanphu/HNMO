@@ -776,6 +776,7 @@ internal sealed class HubLinkService
     {
         var accountToken = HostAccountLinkStore.TryReadAccountToken(this._stateFile);
         var machine = this._machineIdProvider();
+        var folder = this._folderCodeProvider();
 
         // Always clear locally first so offline unlink cannot be blocked by Hub availability.
         HostAccountLinkStore.ClearLink(this._stateFile);
@@ -789,7 +790,7 @@ internal sealed class HubLinkService
                 var client = this._httpClientFactory();
                 using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(hubOrigin!, "/api/account/unlink-server"))
                 {
-                    Content = JsonContent.Create(new { machine }),
+                    Content = JsonContent.Create(new { machine, folder = string.IsNullOrWhiteSpace(folder) ? null : folder }),
                 };
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accountToken);
                 req.Headers.TryAddWithoutValidation("x-hnmo-account", "1");

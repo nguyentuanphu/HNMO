@@ -872,6 +872,7 @@ public static partial class DeveloperHub
             ["message"] = message,
             ["token"] = token,
         };
+        AddFolder(request);
         var (ok, status, answer, en, vi, _) = await PostWithStatusAndDateAsync("api/request", request, client, accountToken: accountToken).ConfigureAwait(false);
         if (!ok || answer?["request"]?.GetValue<string>() is not { Length: > 0 } id)
         {

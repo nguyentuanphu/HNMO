@@ -54,6 +54,7 @@ public static partial class DeveloperHub
             ["haveId"] = LicenceIdOf(LicenceFile),
             ["haveRevision"] = LicenceRevisionOf(LicenceFile) ?? 0,
         };
+        AddFolder(ask);
         var (ok, status, answer, _, _, _) = await PostWithStatusAndDateAsync("api/account/host-licence", ask, client, accountToken: token).ConfigureAwait(false);
 
         // Not signed in, not linked or an older hub: asking every hour wouldn't change it.
@@ -126,7 +127,7 @@ public static partial class DeveloperHub
         }
     });
 
-    /// <summary>The hub refuses the account: not signed in any more (401), not allowed (403) or not linked to this computer (409).</summary>
+    /// <summary>The hub refuses the account: not signed in any more (401), not allowed or signed in for another computer or folder (403) or not linked to this computer (409).</summary>
     private static bool IsAccountRefusal(int status) => status is 401 or 403 or 409;
 
     /// <summary>Remembers whether the hub took the account's sign-in; an answer that says nothing about it changes nothing.</summary>
