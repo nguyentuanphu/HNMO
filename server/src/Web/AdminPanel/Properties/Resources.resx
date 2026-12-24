@@ -1487,7 +1487,7 @@
     <value>Excellent item drop level delta</value>
   </data>
   <data name="ExcellentItemDropLevelDeltaHint" xml:space="preserve">
-    <value>A monster must be at least this many levels above the drop level of an item, so that the item can drop as excellent item.</value>
+    <value>A monster must be at least this many levels above the drop level of an item, so that the item can drop as excellent item. A change works after HNMO is started again.</value>
   </data>
   <data name="GameMap" xml:space="preserve">
     <value>Map</value>
@@ -1637,7 +1637,7 @@
     <value>Randomly dropped items</value>
   </data>
   <data name="RandomlyDroppedItemsDescription" xml:space="preserve">
-    <value>Defines which items can drop as random items (e.g. by the common and excellent drop groups) and at which monster levels.</value>
+    <value>Defines which items can drop as random items (e.g. by the common and excellent drop groups) and at which monster levels. Changes work after HNMO is started again.</value>
   </data>
   <data name="RemoveFromAllMaps" xml:space="preserve">
     <value>Remove from all maps</value>
@@ -5182,7 +5182,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Inspect any map inside the Three.js 3D viewport, paint terrain walk/safe/water/light flags, place spawns, gates, and 3D objects, regenerate minimaps, and save changes synchronously to server &amp; web client.</value>
   </data>
   <data name="PageHelpTextWorlds" xml:space="preserve">
-    <value>Create and manage isolated multi-world / multi-realm game servers, templates, Sydney scheduled opening countdowns, and safe character transfers.</value>
+    <value>The worlds of this season: their names, rates, texts and game servers.</value>
   </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Add a new entry or item to this list.</value>
