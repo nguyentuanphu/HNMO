@@ -32,6 +32,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets a value indicating whether nothing is saved any more.</summary>
     public bool SavesDisabled => Volatile.Read(ref this._isBlocked) != 0;
 
+    /// <summary>Gets or sets the context of the player's data.</summary>
+    internal IPlayerContext Context { get; set; } = context;
+
     /// <summary>Gets or sets a value indicating whether nothing is ever written to the database.</summary>
     internal bool IsTemporary { get; set; }
 
@@ -87,7 +90,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     public bool TryBlockSaves()
     {
         var isFirst = Interlocked.Exchange(ref this._isBlocked, 1) == 0;
-        (context as ISaveBlockingContext)?.BlockSaves();
+        (this.Context as ISaveBlockingContext)?.BlockSaves();
         return isFirst;
     }
 
@@ -111,7 +114,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 this.MakeChanges();
                 this.Saving?.Invoke();
                 hasBegun = true;
-                var isSaved = this.IsTemporary ? true : this.Store is { } store ? await store().ConfigureAwait(false) : await context.SaveChangesAsync().ConfigureAwait(false);
+                var isSaved = this.IsTemporary ? true : this.Store is { } store ? await store().ConfigureAwait(false) : await this.Context.SaveChangesAsync().ConfigureAwait(false);
                 if (isSaved is not false)
                 {
                     return isSaved;

@@ -292,6 +292,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>NpcChatCommandPlugIn_Name</c>.</summary>
     public static string NpcChatCommandPlugIn_Name => GetText(nameof(NpcChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>OfflineLevelingChatCommandPlugIn_Description</c>.</summary>
+    public static string OfflineLevelingChatCommandPlugIn_Description => GetText(nameof(OfflineLevelingChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>OfflineLevelingChatCommandPlugIn_Name</c>.</summary>
+    public static string OfflineLevelingChatCommandPlugIn_Name => GetText(nameof(OfflineLevelingChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>OnlineChatCommandPlugIn_Description</c>.</summary>
     public static string OnlineChatCommandPlugIn_Description => GetText(nameof(OnlineChatCommandPlugIn_Description));
 

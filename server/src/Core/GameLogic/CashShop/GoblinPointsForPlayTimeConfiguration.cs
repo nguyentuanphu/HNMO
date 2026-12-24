@@ -17,6 +17,5 @@ public class GoblinPointsForPlayTimeConfiguration
     public int MinimumLevel { get; set; }
 
     /// <summary>Gets or sets a value indicating whether characters get points which go on without their players.</summary>
-    /// <remarks>Missing: these characters. So nobody gets points this way yet.</remarks>
     public bool IncludeOfflineLeveling { get; set; }
 }

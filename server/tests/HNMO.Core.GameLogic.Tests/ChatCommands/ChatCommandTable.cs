@@ -51,6 +51,7 @@ internal static class ChatCommandTable
         "/movemonster MoveMonsterChatCommand B3DE58F3-B604-4F59-9122-E686AD90BE7B GameMaster on",
         "/mute MuteChatCommandPlugIn A4E61D22-8C24-4B9E-8F9B-48DF1539A201 GameMaster on",
         "/npc NpcChatCommandPlugIn D8AC2F15-AB30-4432-A042-A41ACA1B274D Normal off",
+        "/offlevel OfflineLevelingChatCommandPlugIn A1C4E7F2-3B8D-4A09-8E5C-2D6F0B3A7E14 Normal on",
         "/online OnlineChatCommandPlugIn 6693ABA3-7B35-4800-815B-096F3420E998 GameMaster on",
         "/openware OpenWarehouseChatCommandPlugIn 62027B6B-D8E7-4DDB-A16B-7070D1BC4A56 Normal off",
         "/pk PkChatCommandPlugIn 30B7EFF0-33EE-4136-BEB0-BE503B748DC6 GameMaster on",

@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Offline;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -99,6 +100,15 @@ public interface IGameContext
 
     /// <summary>Gets the resets of HNMO itself.</summary>
     IResetRules ResetRules => GameLogic.ResetRules.Instance;
+
+    /// <summary>Gets the characters which go on without their players.</summary>
+    OfflinePlayerManager OfflinePlayerManager { get; }
+
+    /// <summary>Gets what counts the licensed players.</summary>
+    ILicensedPlaces LicensedPlaces => GameLogic.LicensedPlaces.Instance;
+
+    /// <summary>Gets what knows which features the hub allows; <c>null</c> if there is no hub.</summary>
+    IHubFeatureGate? HubFeatureGate => null;
 
     /// <summary>Gets what is set up for Discord.</summary>
     IDiscordSettings DiscordSettings => GameLogic.DiscordSettings.Instance;

@@ -280,6 +280,12 @@
   <data name="NpcChatCommandPlugIn_Name" xml:space="preserve">
     <value>NPC open merchant chat command</value>
   </data>
+  <data name="OfflineLevelingChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Allows players to start offline leveling with /offlevel. The character stays in the world after the client disconnects and stops when the player logs back in.</value>
+  </data>
+  <data name="OfflineLevelingChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Offline Leveling Command</value>
+  </data>
   <data name="OnlineChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/online'. Gets the count of game masters and players online.</value>
   </data>

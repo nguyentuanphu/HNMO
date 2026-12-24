@@ -18,6 +18,9 @@ public class LoginAction
 
     private static readonly TimeSpan WaitTime = TimeSpan.FromMilliseconds(200);
 
+    /// <summary>How long a login waits for another server which ends the offline player of the account.</summary>
+    private static readonly TimeSpan OfflineSessionStopTimeout = TimeSpan.FromSeconds(10);
+
     private static int _templates;
 
     /// <summary>Logs a player in with a password.</summary>
@@ -88,9 +91,22 @@ public class LoginAction
             return blocked;
         }
 
+        // It comes before the check for a free place, because the offline player has one.
+        var wasOffline = !account.IsTemplate && player.GameContext.OfflinePlayerManager.IsActive(account.LoginName);
+        if (wasOffline)
+        {
+            // Whoever is refused anyway doesn't end the offline player.
+            if (JoinRequirementCheck.Refuse(player, account) is { } reason)
+            {
+                return reason;
+            }
+
+            await player.GameContext.OfflinePlayerManager.StopAsync(account.LoginName).ConfigureAwait(false);
+        }
+
         if (player.GameContext is not IGameServerContext context)
         {
-            return await EstablishAsync(player, account).ConfigureAwait(false);
+            return await EstablishAsync(player, account, wasOffline).ConfigureAwait(false);
         }
 
         if (!context.TryReserveLoginPlace())
@@ -100,7 +116,7 @@ public class LoginAction
 
         try
         {
-            return await EstablishAsync(player, account).ConfigureAwait(false);
+            return await EstablishAsync(player, account, wasOffline).ConfigureAwait(false);
         }
         finally
         {
@@ -108,7 +124,11 @@ public class LoginAction
         }
     }
 
-    private static async ValueTask<LoginResult> EstablishAsync(Player player, Account account)
+    /// <summary>Logs the player in.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="account">The account, as it was loaded for the checks.</param>
+    /// <param name="isOutdated">Whether somebody else has saved the account since then.</param>
+    private static async ValueTask<LoginResult> EstablishAsync(Player player, Account account, bool isOutdated)
     {
         if (account.IsTemplate)
         {
@@ -118,10 +138,10 @@ public class LoginAction
 
         if (player.GameContext is not IGameServerContext { LoginServer: { } logins } server)
         {
-            return await CompleteAsync(player, account).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
+            return await CompleteAsync(player, isOutdated ? await ReloadAsync(player, account).ConfigureAwait(false) : account).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
         }
 
-        if (!await TryEstablishSessionAsync(player, account, server).ConfigureAwait(false))
+        if (await TryEstablishSessionAsync(player, account, server).ConfigureAwait(false) is not { } hasWaited)
         {
             return LoginResult.AccountAlreadyConnected;
         }
@@ -129,10 +149,16 @@ public class LoginAction
         // The account is free again after the last save. The player can also have gone before it was logged in.
         // It's told only once, because the account can belong to the next player by then.
         var isLoggedOff = 0;
-        ValueTask LogOffAsync() => Interlocked.Exchange(ref isLoggedOff, 1) == 0 ? logins.LogOffAsync(account.LoginName, server.Id) : default;
+        var loginName = account.LoginName;
+        ValueTask LogOffAsync() => Interlocked.Exchange(ref isLoggedOff, 1) == 0 ? logins.LogOffAsync(loginName, server.Id) : default;
         try
         {
             player.PlayerDisconnected += _ => LogOffAsync();
+            if (isOutdated || hasWaited)
+            {
+                account = await ReloadAsync(player, account).ConfigureAwait(false);
+            }
+
             if (JoinRequirementCheck.Refuse(player, account) is { } reason)
             {
                 await LogOffAsync().ConfigureAwait(false);
@@ -156,26 +182,56 @@ public class LoginAction
 
     /// <summary>
     /// Takes the account at the login server. If a player of the same account is just leaving this server, it waits up to 10 seconds
-    /// until that one is saved.
+    /// until that one is saved. An offline player on another server is ended.
     /// </summary>
+    /// <returns><c>null</c> if the account isn't free; <c>true</c> if somebody else had it until now.</returns>
     /// <remarks>Unconfirmed: a player who is still there keeps the account.</remarks>
-    private static async ValueTask<bool> TryEstablishSessionAsync(Player player, Account account, IGameServerContext server)
+    private static async ValueTask<bool?> TryEstablishSessionAsync(Player player, Account account, IGameServerContext server)
     {
-        var wasLeaving = false;
+        var (wasLeaving, wasStopped) = (false, false);
         for (var i = 0; !await server.LoginServer.TryLoginAsync(account.LoginName, server.Id).ConfigureAwait(false); i++)
         {
             // The other one isn't among the players any more for a moment before its account is free.
             wasLeaving |= (await server.GetPlayersAsync().ConfigureAwait(false))
                 .Any(x => x.PlayerState.CurrentState.IsDisconnectedOrFinished() && string.Equals(x.Account?.LoginName, account.LoginName, StringComparison.OrdinalIgnoreCase));
+            if (!wasLeaving && !wasStopped && await StopElsewhereAsync(player, account, server).ConfigureAwait(false))
+            {
+                wasStopped = true;
+                continue;
+            }
+
             if (i == MaximumWaits || !wasLeaving || player.PlayerState.CurrentState != PlayerState.LoginScreen)
             {
-                return false;
+                return null;
             }
 
             await server.Clock.Delay(WaitTime).ConfigureAwait(false);
         }
 
-        return true;
+        return wasLeaving || wasStopped;
+    }
+
+    /// <summary>Asks the other servers to end the offline player of an account.</summary>
+    private static async ValueTask<bool> StopElsewhereAsync(Player player, Account account, IGameServerContext server)
+    {
+        var isStopped = false;
+        var stop = player.RunLoggedAsync(async () => isStopped = await server.EventPublisher.StopOfflineSessionAsync(server.Id, account.LoginName).ConfigureAwait(false));
+        if (!stop.IsCompleted)
+        {
+            using var end = new CancellationTokenSource();
+            await Task.WhenAny(stop, server.Clock.Delay(OfflineSessionStopTimeout, end.Token)).ConfigureAwait(false);
+            await end.CancelAsync().ConfigureAwait(false);
+        }
+
+        return stop.IsCompleted && isStopped;
+    }
+
+    /// <summary>Loads an account again after somebody else has saved it. Otherwise what happened since then would be lost, or items would exist twice.</summary>
+    private static async ValueTask<Account> ReloadAsync(Player player, Account account)
+    {
+        player.RenewPersistenceContext();
+        return await player.PersistenceContext.GetAccountByLoginNameAsync(account.LoginName).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The account isn't stored any more.");
     }
 
     /// <summary>Makes an account of its own for each player of a template. It's never saved.</summary>

@@ -8,6 +8,7 @@ using System.Reflection;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Gens;
 using HNMO.GameLogic.Views.MuHelper;
@@ -142,6 +143,16 @@ internal class GensAndMuHelperViewTests : ViewTestBase
         var packets = await this.EnterAsync(SeasonSix).ConfigureAwait(false);
         Assert.That(this.Player.MuHelperSettings, Is.Null);
         Assert.That(packets.Where(x => CodeOf(x) == "AE"), Is.Empty);
+    }
+
+    /// <summary>A character which goes on without its player keeps the settings which it got.</summary>
+    [Test]
+    public async Task HelperSettingsOfOfflinePlayerAsync()
+    {
+        var player = new OfflinePlayer(this.World) { MuHelperSettings = new MuHelperSettings() };
+        await using var gone = player.ConfigureAwait(false);
+        await new MuHelperSettingsInitializationPlugIn().PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        Assert.That(player.MuHelperSettings, Is.Not.Null);
     }
 
     /// <summary>The examples MUHELPER-01 to MUHELPER-03 of the specification.</summary>

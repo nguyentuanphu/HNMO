@@ -106,7 +106,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     public ILogger Logger { get; }
 
     /// <summary>Gets the access to the stored data of this player.</summary>
-    public IPlayerContext PersistenceContext { get; }
+    public IPlayerContext PersistenceContext { get; private set; }
 
     /// <summary>Gets the state.</summary>
     public StateMachine PlayerState { get; } = new(GameLogic.PlayerState.Initial);
@@ -672,6 +672,15 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this.PersistenceContext.Dispose();
             this.OnDisposed();
         }
+    }
+
+    /// <summary>Forgets everything which was loaded, because somebody else has changed the stored data meanwhile. Only possible before the login, within the turn for the stored data.</summary>
+    internal void RenewPersistenceContext()
+    {
+        var old = this.PersistenceContext;
+        this.PersistenceContext = this.GameContext.PersistenceContextProvider.CreateNewPlayerContext(this.GameContext.Configuration);
+        this._persistence.Context = this.PersistenceContext;
+        old.Dispose();
     }
 
     /// <summary>Waits until the player has left and is saved, also if somebody else has begun with it. Inside of what has to end before, it doesn't wait.</summary>

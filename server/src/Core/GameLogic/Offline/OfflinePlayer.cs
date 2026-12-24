@@ -1,0 +1,110 @@
+// <copyright file="OfflinePlayer.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Offline;
+
+using System.Threading;
+using HNMO.Core.PlugIns;
+using HNMO.Pathfinding;
+using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
+
+/// <summary>A player whose character goes on without a client.</summary>
+/// <remarks>Missing: the personal store without a client, which belongs to the originals of HNMO.</remarks>
+public class OfflinePlayer : Player
+{
+    private OfflinePlayerMuHelper? _helper;
+    private int _isStopping;
+
+    /// <summary>Initializes a new instance of the <see cref="OfflinePlayer"/> class.</summary>
+    /// <param name="gameContext">The running game.</param>
+    public OfflinePlayer(IGameContext gameContext)
+        : base(gameContext)
+    {
+        // Somebody else can end it as well, for example the host. The player waits for this call, so its end can't be awaited here.
+        this.PlayerDisconnected += _ =>
+        {
+            this.RunInBackground(this.StopAsync);
+            return default;
+        };
+    }
+
+    /// <summary>Gets the login name of the account; <c>null</c> before <see cref="InitializeAsync"/>.</summary>
+    public string? AccountLoginName { get; private set; }
+
+    /// <summary>Gets when it began, in UTC.</summary>
+    public DateTime StartTimestamp { get; private set; }
+
+    /// <summary>Gets the place around which it hunts.</summary>
+    public Point HuntingOrigin { get; private set; }
+
+    /// <summary>Gets a value indicating whether it goes on after a death. Otherwise that's the end.</summary>
+    public virtual bool RespawnAndContinue => false;
+
+    /// <summary>Loads the account, brings the character into the world where it was, and lets it play.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="characterName">The name of the character.</param>
+    /// <returns><c>false</c> if that's not possible. Then <see cref="StopAsync"/> has to follow.</returns>
+    /// <remarks>Unconfirmed: an account which is a template is refused, because its players only have copies.</remarks>
+    public async ValueTask<bool> InitializeAsync(string loginName, string characterName)
+    {
+        if (this.PlayerState.CurrentState != GameLogic.PlayerState.Initial
+            || await this.RunPersistenceExclusiveAsync(() => this.PersistenceContext.GetAccountByLoginNameAsync(loginName)).ConfigureAwait(false) is not { IsTemplate: false } account
+            || account.Characters.FirstOrDefault(x => x.Name == characterName) is not { } character)
+        {
+            return false;
+        }
+
+        this.Account = account;
+        this.AccountLoginName = account.LoginName;
+        foreach (var state in new[] { GameLogic.PlayerState.LoginScreen, GameLogic.PlayerState.Authenticated, GameLogic.PlayerState.CharacterSelection })
+        {
+            if (!await this.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false))
+            {
+                return false;
+            }
+        }
+
+        if (!await this.EnterWorldAsync(character).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        await this.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        this.StartTimestamp = this.GameContext.Clock.UtcNow;
+        this.HuntingOrigin = this.Position;
+        this._helper = new(this);
+        this._helper.Start();
+        return true;
+    }
+
+    /// <summary>Ends it: the character is saved and leaves the world and its party. Only the first call does something.</summary>
+    /// <returns>The task.</returns>
+    public virtual async ValueTask StopAsync()
+    {
+        if (Interlocked.Exchange(ref this._isStopping, 1) != 0)
+        {
+            return;
+        }
+
+        if (this._helper is { } helper)
+        {
+            await helper.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (this.SelectedCharacter is { } character)
+        {
+            if (!this.IsTemplatePlayer)
+            {
+                await this.SaveProgressAsync().ConfigureAwait(false);
+            }
+
+            this.GameContext.PartyManager.OnMemberLeft(this, character.Id, false);
+        }
+
+        await this.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => NoViews.Instance;
+}

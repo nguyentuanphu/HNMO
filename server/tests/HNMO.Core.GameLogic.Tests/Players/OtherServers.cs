@@ -80,6 +80,12 @@ internal sealed class OtherServers
 
             var value = type.GetGenericArguments()[0];
             answer ??= value.IsValueType ? Activator.CreateInstance(value) : null;
+            if (answer is Task task)
+            {
+                // The answer comes later.
+                return type.GetConstructor([typeof(Task<>).MakeGenericType(value)])!.Invoke([task]);
+            }
+
             return type.GetGenericTypeDefinition() == typeof(ValueTask<>)
                 ? type.GetConstructor([value])!.Invoke([answer])
                 : typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(value).Invoke(null, [answer]);

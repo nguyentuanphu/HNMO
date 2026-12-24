@@ -279,6 +279,12 @@
   <data name="NpcChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat mở cửa hàng NPC</value>
   </data>
+  <data name="OfflineLevelingChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cho phép người chơi luyện cấp offline bằng /offlevel. Nhân vật ở lại trong game sau khi client ngắt kết nối và dừng khi người chơi đăng nhập lại.</value>
+  </data>
+  <data name="OfflineLevelingChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh luyện cấp offline</value>
+  </data>
   <data name="OnlineChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/online'. Cho biết số Game Master và người chơi đang trực tuyến.</value>
   </data>

@@ -207,7 +207,7 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
         var provider = (FailingProvider)(object)proxy;
         (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
         this.World.PersistenceContextProvider = proxy;
-        this.Register(new ClearInventoryChatCommandPlugIn { Configuration = new() { MoneyCost = 100, RequireConfirmation = false } });
+        var plugIn = this.Register(new ClearInventoryChatCommandPlugIn { Configuration = new() { MoneyCost = 100, RequireConfirmation = false } });
         var carl = await this.EnterAsync("Carl").ConfigureAwait(false);
         await using var leaving = carl.ConfigureAwait(false);
         await this.GiveAsync(carl, 12).ConfigureAwait(false);
@@ -216,6 +216,8 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
         provider.IsFailing = true;
         Assert.That(await this.WriteAsync(carl, "/clearinv").ConfigureAwait(false), Does.StartWith("money 50|").And.EndWith("money 150|BlueNormal: The bag of Carl can't be cleared now."));
         Assert.That((carl.Money, carl.Inventory!.Items.Count()), Is.EqualTo((150, 1)));
+        plugIn.Configuration!.MoneyCost = 0;
+        Assert.That(await this.WriteAsync(carl, "/clearinv").ConfigureAwait(false), Does.Not.Contain("money").And.EndWith("BlueNormal: The bag of Carl can't be cleared now."));
         provider.IsFailing = false;
         this.World.Logger.Errors.Clear();
     }

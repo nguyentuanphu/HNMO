@@ -8,7 +8,7 @@ using HNMO.GameLogic.Views.Trade;
 
 /// <summary>Asks another player for a trade.</summary>
 /// <remarks>
-/// Missing until their parts are there: the arena, templates, offline players and bots, accounts for tests, players who don't want any
+/// Missing until their parts are there: the arena, accounts for tests, players who don't want any
 /// requests, and the lock for the safety of an account.
 /// </remarks>
 public class TradeRequestAction : BaseTradeAction
@@ -19,7 +19,7 @@ public class TradeRequestAction : BaseTradeAction
     /// <returns><c>false</c> if it's not possible now.</returns>
     public async ValueTask<bool> RequestTradeAsync(ITrader player, ITrader partner)
     {
-        if (ReferenceEquals(player, partner) || player is not Player requester || partner is not Player receiver)
+        if (ReferenceEquals(player, partner) || player is not Player requester || partner is not Player receiver || CannotTrade(requester) || CannotTrade(receiver))
         {
             return false;
         }
@@ -49,4 +49,7 @@ public class TradeRequestAction : BaseTradeAction
         receiver.Show<IShowTradeRequestPlugIn>(x => x.ShowTradeRequestAsync(requester));
         return true;
     }
+
+    /// <summary>Checks for somebody whose items aren't real, or who can't answer.</summary>
+    private static bool CannotTrade(Player player) => player.IsTemplatePlayer || player.Account?.IsBot is true || player.GameContext.DuelRules.IsUnattended(player);
 }

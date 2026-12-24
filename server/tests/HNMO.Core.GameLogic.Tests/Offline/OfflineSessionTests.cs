@@ -1,0 +1,588 @@
+// <copyright file="OfflineSessionTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Offline;
+
+using System.Reflection;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.World;
+using HNMO.Interfaces;
+using HNMO.Pathfinding;
+using Model = HNMO.Persistence.BasicModel;
+
+/// <summary>Tests for characters which go on without their players.</summary>
+[TestFixture]
+internal sealed class OfflineSessionTests
+{
+    private const string Name = "alice";
+
+    private static readonly int[] OneStage = [2];
+
+    private readonly HashSet<string> _accounts = [];
+    private PlayerWorld _world = null!;
+    private MuHelperConfiguration _settings = null!;
+
+    private OfflinePlayerManager Manager => this._world.OfflinePlayerManager;
+
+    /// <summary>Makes a world with a login server which knows who is connected.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._accounts.Clear();
+        this._world = new();
+        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
+        this._world.StoredValues.Add((Stats.Level, 100));
+        this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, MuHelperFeaturePlugIn>();
+        this._settings = new FeaturePlugInContainer(this._world.PlugInManager).GetPlugIn<MuHelperFeaturePlugIn>()!.Configuration!;
+        this._settings.CostPerStage = OneStage;
+        this._world.Servers.Answers[nameof(ILoginServer.TryLoginAsync)] = x => this._accounts.Add((string)x[0]!);
+        this._world.Servers.Answers[nameof(ILoginServer.LogOffAsync)] = x => this._accounts.Remove((string)x[0]!);
+    }
+
+    /// <summary>Everybody leaves, and nothing goes on.</summary>
+    /// <returns>The task.</returns>
+    [TearDown]
+    public async Task TearDownAsync()
+    {
+        foreach (var player in this.Manager.OfflinePlayers)
+        {
+            await this.Manager.StopAsync(player.AccountLoginName!).ConfigureAwait(false);
+        }
+
+        // Whoever has died waits for its return.
+        this._world.Clock.Advance(10_000);
+        Assert.That(() => this._world.Clock.RunningDelays, Is.Zero.After(5000, 5));
+        Assert.That(this._world.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>OFF-SESS-001: the character goes on where it was, and the account and its licensed place stay taken.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task HandoffAsync()
+    {
+        var places = new Places(this._world);
+        this._world.LicensedPlaces = places;
+        var (player, views) = await this.EnterAsync().ConfigureAwait(false);
+        var (character, settings) = (player.SelectedCharacter!, player.MuHelperSettings);
+        this._world.Servers.TakeLog();
+        await new OfflineLevelingChatCommandPlugIn().HandleCommandAsync(player, "/offlevel").ConfigureAwait(false);
+        var offline = await this.WaitAsync().ConfigureAwait(false);
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished));
+        Assert.That(views.TakeLog(), Has.Some.Contains("goes on playing offline"));
+        Assert.That(this._world.Servers.TakeLog().Where(x => x.Contains(Name, StringComparison.Ordinal) || x.EndsWith("fer Tester", StringComparison.Ordinal)), Is.EqualTo(new[] { $"LogOffAsync {Name} 3", $"TryLoginAsync {Name} 3", "transfer Tester" }));
+        Assert.That(this._accounts, Is.EqualTo(new[] { Name }));
+        Assert.That((offline.AccountLoginName, offline.SelectedCharacter!.Name, offline.CurrentMap, offline.Position), Is.EqualTo((Name, character.Name, this._world.FirstMap, new Point(100, 100))));
+        Assert.That((offline.HuntingOrigin, offline.StartTimestamp, offline.RespawnAndContinue), Is.EqualTo((new Point(100, 100), this._world.Clock.UtcNow, false)));
+        Assert.That((offline.MuHelperSettings, offline.PersistenceContext == player.PersistenceContext), Is.EqualTo((settings, false)));
+        Assert.That((this.Manager.IsActive("ALICE"), this.Manager.IsActive("bob"), this.Manager.TryGetPlayer("bob", out _)), Is.EqualTo((true, false, false)));
+        Assert.That(this.Manager.OfflinePlayers, Is.EqualTo(new[] { offline }));
+    }
+
+    /// <summary>What prevents the start. The player stays connected.</summary>
+    /// <param name="reason">What is wrong.</param>
+    /// <param name="expected">A part of the text.</param>
+    /// <returns>The task.</returns>
+    [TestCase("gate", "couldn't be started")]
+    [TestCase("template", "couldn't be started")]
+    [TestCase("disabled", "BlueNormal")]
+    [TestCase("character", "Choose a character")]
+    [TestCase("map", "on a map")]
+    [TestCase("dead", "must be alive")]
+    [TestCase("safe", "this status now")]
+    [TestCase("low", "101")]
+    [TestCase("high", "99")]
+    [TestCase("settings", "Start the helper")]
+    public async Task RefusalAsync(string reason, string expected)
+    {
+        var (player, views) = await this.EnterAsync(Name, isTemplate: reason == "template").ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        switch (reason)
+        {
+            case "gate":
+                this._world.HubFeatureGate = new Gate();
+                break;
+            case "disabled":
+                this._settings.Enabled = false;
+                break;
+            case "character":
+                await player.RemoveFromGameAsync().ConfigureAwait(false);
+                break;
+            case "map":
+                await player.WarpToAsync(new Model.ExitGate { Map = this._world.SecondMap.Definition, X1 = 90, X2 = 90, Y1 = 90, Y2 = 90 }).ConfigureAwait(false);
+                break;
+            case "dead":
+                await player.KillInstantlyAsync().ConfigureAwait(false);
+                break;
+            case "safe":
+                await player.MoveAsync(new(5, 100)).ConfigureAwait(false);
+                break;
+            case "low":
+                this._settings.MinLevel = 101;
+                break;
+            case "high":
+                (this._settings.MinLevel, this._settings.MaxLevel) = (1, 99);
+                break;
+            case "settings":
+                player.MuHelperSettings = null;
+                break;
+            default:
+                break;
+        }
+
+        views.TakeLog();
+        await new OfflineLevelingChatCommandPlugIn().HandleCommandAsync(player, "/offlevel").ConfigureAwait(false);
+        Assert.That(() => views.Lines, Has.Some.Contains(expected).After(5000, 5));
+        Assert.That(await this.Manager.StartAsync(player, Name).ConfigureAwait(false), Is.False);
+        Assert.That((player.PlayerState.CurrentState.IsDisconnectedOrFinished(), this.Manager.IsActive(Name)), Is.EqualTo((false, false)));
+    }
+
+    /// <summary>The settings can be exactly at the level of the character.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LevelLimitsAsync()
+    {
+        (this._settings.MinLevel, this._settings.MaxLevel) = (100, 100);
+        await this.StartAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>If somebody else gets the account, or the character can't come back, everything is free again.</summary>
+    /// <param name="isTaken">Whether somebody else gets the account.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task FailedStartAsync(bool isTaken)
+    {
+        var places = new Places(this._world);
+        this._world.LicensedPlaces = places;
+        var (player, _) = await this.EnterAsync().ConfigureAwait(false);
+        if (isTaken)
+        {
+            this._world.Servers.Answers[nameof(ILoginServer.TryLoginAsync)] = _ => false;
+        }
+        else
+        {
+            player.PlayerDisconnected += _ =>
+            {
+                player.Account!.Characters.Single().CurrentMap = null;
+                return default;
+            };
+        }
+
+        this._world.Servers.TakeLog();
+        Assert.That(await this.Manager.StartAsync(player, Name).ConfigureAwait(false), Is.False);
+        Assert.That((this.Manager.IsActive(Name), this._accounts.Count, this.Manager.OfflinePlayers.Count), Is.EqualTo((false, 0, 0)));
+        string[] expected = isTaken ? [$"LogOffAsync {Name} 3", $"TryLoginAsync {Name} 3"] : [$"LogOffAsync {Name} 3", $"TryLoginAsync {Name} 3", "transfer Tester", "release Tester", $"LogOffAsync {Name} 3"];
+        Assert.That(this._world.Servers.TakeLog().Where(x => x.Contains(Name, StringComparison.Ordinal) || x.Contains("Tester", StringComparison.Ordinal)), Is.EqualTo(expected));
+        this._world.Logger.Errors.Clear();
+    }
+
+    /// <summary>OFF-SESS-002: the player gets the character back with everything which it has earned.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TakeBackAsync()
+    {
+        this._world.LicensedPlaces = new Places(this._world);
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        Assert.That(offline.TryAddMoney(250), Is.True);
+        this._world.Servers.TakeLog();
+        this._world.FreePlaces = 1;
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        var context = player.PersistenceContext;
+        await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "login Ok" }));
+        Assert.That(this._world.Servers.TakeLog().Where(x => !x.StartsWith("Player", StringComparison.Ordinal)), Is.EqualTo(new[] { "release Tester", $"LogOffAsync {Name} 3", $"TryLoginAsync {Name} 3" }));
+        Assert.That((player.PersistenceContext != context, player.Account!.Characters.Single().Inventory!.Money), Is.EqualTo((true, 750)));
+        Assert.That((this.Manager.IsActive(Name), offline.PlayerState.CurrentState, offline.CurrentMap), Is.EqualTo((false, PlayerState.Finished, (GameMap?)null)));
+    }
+
+    /// <summary>Whoever is refused at the login doesn't end the character which goes on.</summary>
+    /// <param name="reason">Why the login is refused.</param>
+    /// <param name="expected">The answer.</param>
+    /// <returns>The task.</returns>
+    [TestCase("password", "login InvalidPassword")]
+    [TestCase("requirement", "login NoChargeInfo")]
+    public async Task RefusedLoginAsync(string reason, string expected)
+    {
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        if (reason == "requirement")
+        {
+            this._world.Requirements.Add(new Model.AttributeRequirement { Id = Guid.NewGuid(), Attribute = Stats.IsVip, MinimumValue = 1 });
+        }
+
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, Name, reason == "password" ? "wrong" : "right").ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { expected }));
+        Assert.That((this.Manager.IsActive(Name), offline.PlayerState.CurrentState.IsDisconnectedOrFinished()), Is.EqualTo((true, false)));
+    }
+
+    /// <summary>OFF-SESS-003: another server ends the character, or doesn't answer in time.</summary>
+    /// <param name="isStopped">Whether there was one on the other server.</param>
+    /// <param name="seconds">After how many seconds the other server answers.</param>
+    /// <param name="expected">The answer.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true, 0, "login Ok")]
+    [TestCase(false, 0, "login AccountAlreadyConnected")]
+    [TestCase(true, 9, "login Ok")]
+    [TestCase(true, 11, "login AccountAlreadyConnected")]
+    public async Task OtherServerAsync(bool isStopped, int seconds, string expected)
+    {
+        await this.StoreAsync().ConfigureAwait(false);
+        this._accounts.Add(Name);
+        var answer = new TaskCompletionSource<bool>();
+        this._world.Servers.Answers[nameof(IEventPublisher.StopOfflineSessionAsync)] = _ =>
+        {
+            if (seconds == 0)
+            {
+                Answer();
+            }
+
+            return answer.Task;
+        };
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        var context = player.PersistenceContext;
+        var login = new LoginAction().LoginAsync(player, Name, "right").AsTask();
+        for (var i = 1; i <= seconds; i++)
+        {
+            Assert.That(login.IsCompleted, Is.EqualTo(i > 10));
+            this._world.Clock.Advance(1000);
+            if (i == seconds)
+            {
+                Answer();
+            }
+            else if (i == 10)
+            {
+                await login.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+        }
+
+        await login.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { expected }));
+        Assert.That(player.PersistenceContext != context, Is.EqualTo(expected == "login Ok"));
+        Assert.That(this._world.Servers.TakeLog().Count(x => x == $"StopOfflineSessionAsync 3 {Name}"), Is.EqualTo(1));
+
+        void Answer()
+        {
+            if (isStopped)
+            {
+                this._accounts.Remove(Name);
+            }
+
+            answer.SetResult(isStopped);
+        }
+    }
+
+    /// <summary>The side of the other server.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StopForOtherServerAsync()
+    {
+        Assert.That(await this.Manager.StopForLoginOnOtherServerAsync(Name).ConfigureAwait(false), Is.False);
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        Assert.That(await this.Manager.StopForLoginOnOtherServerAsync(Name).ConfigureAwait(false), Is.True);
+        Assert.That((this._accounts.Count, offline.PlayerState.CurrentState.IsDisconnectedOrFinished()), Is.EqualTo((0, true)));
+    }
+
+    /// <summary>OFF-SESS-005: what the hub doesn't allow any more ends, but bots go on.</summary>
+    /// <param name="isTold">Whether somebody tells it. Otherwise the next step notices it.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RevocationAsync(bool isTold)
+    {
+        await this.StartAsync().ConfigureAwait(false);
+        await this.StartAsync("robot", true).ConfigureAwait(false);
+        Assert.That(await this.Manager.StopDisallowedOffLevelSessionsAsync().ConfigureAwait(false), Is.Zero);
+        Assert.That(await this.Manager.StopDisallowedOffLevelSessionsAsync(new Gate { Allowed = "ultimate-autoplay:offlevel" }).ConfigureAwait(false), Is.Zero);
+        this._world.HubFeatureGate = new Gate();
+        if (isTold)
+        {
+            Assert.That(await this.Manager.StopDisallowedOffLevelSessionsAsync().ConfigureAwait(false), Is.EqualTo(1));
+        }
+        else
+        {
+            await this.TickAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(() => this.Manager.OfflinePlayers.Select(x => x.AccountLoginName), Is.EqualTo(new[] { "robot" }).After(5000, 5));
+        await this.TickAsync().ConfigureAwait(false);
+        Assert.That(this.Manager.IsActive("robot"), Is.True);
+    }
+
+    /// <summary>The death is the end. The character is stored alive.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DeathAsync()
+    {
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        await this.TickAsync().ConfigureAwait(false);
+        Assert.That(this.Manager.IsActive(Name), Is.True);
+        await offline.KillInstantlyAsync().ConfigureAwait(false);
+        await this.TickAsync().ConfigureAwait(false);
+        Assert.That(() => this.Manager.IsActive(Name), Is.False.After(5000, 5));
+        Assert.That(this._accounts, Is.Empty);
+    }
+
+    /// <summary>The helper costs the same as usual, but only after each interval. Who can't pay ends.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PaymentAsync()
+    {
+        this._settings.PayInterval = TimeSpan.FromSeconds(2);
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        var money = new List<int>();
+        for (var i = 0; i < 9; i++)
+        {
+            await this.TickAsync().ConfigureAwait(false);
+            money.Add(offline.Money);
+        }
+
+        Assert.That(money, Is.EqualTo(new[] { 500, 500, 500, 300, 300, 300, 300, 100, 100 }));
+        for (var i = 0; i < 3; i++)
+        {
+            await this.TickAsync(i == 2).ConfigureAwait(false);
+        }
+
+        Assert.That(() => this.Manager.IsActive(Name), Is.False.After(5000, 5));
+        using var context = this._world.PersistenceContextProvider.CreateNewPlayerContext(this._world.Configuration);
+        Assert.That((await context.GetAccountByLoginNameAsync(Name).ConfigureAwait(false))!.Characters.Single().Inventory!.Money, Is.EqualTo(100));
+    }
+
+    /// <summary>What costs nothing goes on (unlike the helper of the client), and bots never pay.</summary>
+    /// <param name="cost">The price per level.</param>
+    /// <param name="seconds">The seconds between two payments.</param>
+    /// <param name="isBot">Whether it's a bot.</param>
+    /// <returns>The task.</returns>
+    [TestCase(0, 1, false)]
+    [TestCase(2, 0, false)]
+    [TestCase(2, 1, true)]
+    public async Task FreeAsync(int cost, int seconds, bool isBot)
+    {
+        (this._settings.CostPerStage, this._settings.PayInterval) = ([cost], TimeSpan.FromSeconds(seconds));
+        var offline = await this.StartAsync(Name, isBot).ConfigureAwait(false);
+        for (var i = 0; i < 10; i++)
+        {
+            await this.TickAsync().ConfigureAwait(false);
+        }
+
+        Assert.That((this.Manager.IsActive(Name), offline.Money), Is.EqualTo((true, 500)));
+    }
+
+    /// <summary>After 20 failures in a row, it ends. A good step in between begins the count anew.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FailuresAsync()
+    {
+        var gate = new Gate { Allowed = "ultimate-autoplay:offlevel" };
+        this._world.HubFeatureGate = gate;
+        await this.StartAsync().ConfigureAwait(false);
+        foreach (var count in new[] { 19, 19 })
+        {
+            gate.IsFailing = true;
+            for (var i = 0; i < count; i++)
+            {
+                await this.TickAsync().ConfigureAwait(false);
+            }
+
+            gate.IsFailing = false;
+            await this.TickAsync().ConfigureAwait(false);
+        }
+
+        Assert.That((this.Manager.IsActive(Name), this._world.Logger.Errors.Count), Is.EqualTo((true, 38)));
+        gate.IsFailing = true;
+        for (var i = 0; i < 20; i++)
+        {
+            await this.TickAsync(i == 19).ConfigureAwait(false);
+        }
+
+        Assert.That(() => this.Manager.IsActive(Name), Is.False.After(5000, 5));
+        Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(58));
+        this._world.Logger.Errors.Clear();
+    }
+
+    /// <summary>If somebody else disconnects it, for example the host, the account is free, too.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task KickAsync()
+    {
+        this._world.LicensedPlaces = new Places(this._world);
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        this._world.Servers.TakeLog();
+        await offline.DisconnectAsync().ConfigureAwait(false);
+        Assert.That((this.Manager.IsActive(Name), this._accounts.Count), Is.EqualTo((false, 0)));
+        await this.Manager.StopAsync(Name).ConfigureAwait(false);
+        Assert.That(this._world.Servers.TakeLog().Where(x => !x.StartsWith("Player", StringComparison.Ordinal)), Is.EqualTo(new[] { "release Tester", $"LogOffAsync {Name} 3" }));
+    }
+
+    /// <summary>It keeps the place in the party as long as it plays.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PartyAsync()
+    {
+        var (friend, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await using var friendGone = friend.ConfigureAwait(false);
+        var (other, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await using var otherGone = other.ConfigureAwait(false);
+        var (player, _) = await this.EnterAsync().ConfigureAwait(false);
+        var party = this._world.PartyManager.CreateParty(player, friend)!;
+        Assert.That(party.Add(other), Is.True);
+        Assert.That(await this.Manager.StartAsync(player, Name).ConfigureAwait(false), Is.True);
+        Assert.That(this.Manager.TryGetPlayer(Name, out var offline), Is.True);
+        Assert.That(party.PartyList, Is.EqualTo(new Player[] { offline!, friend, other }));
+        Assert.That((party.PartyMaster, offline!.Party), Is.EqualTo((offline, party)));
+        await this.Manager.StopAsync(Name).ConfigureAwait(false);
+        Assert.That(party.PartyList, Is.EqualTo(new[] { friend, other }));
+    }
+
+    /// <summary>A running game knows it as one of its players, and ends it with everybody else. Points for the time of play need a setting.</summary>
+    /// <param name="isIncluded">Whether it gets points.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task GameEndAsync(bool isIncluded)
+    {
+        await this.StoreAsync().ConfigureAwait(false);
+        this._world.Configuration.Maps.Add((Model.GameMapDefinition)this._world.FirstMap.Definition);
+        this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, CashShopFeaturePlugIn>();
+        this._world.Configuration.CashShopConfiguration = new Model.CashShopConfiguration { Id = Guid.NewGuid() };
+        var game = new ServerGame(this._world, 3, RealmKind.SeasonSix);
+        await using var gone = game.ConfigureAwait(false);
+        var views = new PlayerViews();
+        var player = new Player(game, views);
+        views.Player = player;
+        Assert.That(game.TryAddPlayer(player), Is.True);
+        await this.EnterAsync(player, Name).ConfigureAwait(false);
+        Assert.That(await game.OfflinePlayerManager.StartAsync(player, Name).ConfigureAwait(false), Is.True);
+        Assert.That(await game.GetPlayersAsync().ConfigureAwait(false), Is.EqualTo(game.OfflinePlayerManager.OfflinePlayers));
+        var points = new GoblinPointsForPlayTimePlugIn { Configuration = new() { IncludeOfflineLeveling = isIncluded } };
+        await points.ExecuteTaskAsync(game).ConfigureAwait(false);
+        this._world.Clock.Advance(3_600_000);
+        await points.ExecuteTaskAsync(game).ConfigureAwait(false);
+        var account = game.OfflinePlayerManager.OfflinePlayers.Single().Account!;
+        Assert.That(() => account.GoblinPoints, Is.EqualTo(isIncluded ? 10 : 0).After(isIncluded ? 5000 : 100, 5));
+        await game.DisposeAsync().ConfigureAwait(false);
+        Assert.That(() => game.OfflinePlayerManager.IsActive(Name), Is.False.After(5000, 5));
+        Assert.That(this._accounts, Is.Empty);
+    }
+
+    /// <summary>Nobody asks who can't answer.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnattendedAsync()
+    {
+        var offline = await this.StartAsync().ConfigureAwait(false);
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(player, offline).ConfigureAwait(false), Is.False);
+        Assert.That(this._world.DuelRules.IsUnattended(offline), Is.True);
+        Assert.That(this._world.DuelRules.IsUnattended(player), Is.False);
+    }
+
+    /// <summary>Lets the time go on by one step.</summary>
+    private async Task TickAsync(bool isLast = false)
+    {
+        Assert.That(() => this._world.Clock.IsWaiting(500), Is.True.After(5000, 1));
+        this._world.Clock.Advance(500);
+        if (!isLast)
+        {
+            Assert.That(() => this._world.Clock.IsWaiting(500) || !this.Manager.IsActive(Name), Is.True.After(5000, 1));
+        }
+
+        await Task.Yield();
+    }
+
+    private async Task<OfflinePlayer> StartAsync(string name = Name, bool isBot = false)
+    {
+        var (player, _) = await this.EnterAsync(name, isBot).ConfigureAwait(false);
+        Assert.That(await this.Manager.StartAsync(player, name).ConfigureAwait(false), Is.True);
+        Assert.That(this.Manager.TryGetPlayer(name, out var result), Is.True);
+        return result!;
+    }
+
+    private async Task<OfflinePlayer> WaitAsync()
+    {
+        Assert.That(() => this.Manager.OfflinePlayers.Any(x => x.StartTimestamp != default), Is.True.After(5000, 5));
+        await Task.Yield();
+        return this.Manager.OfflinePlayers.Single();
+    }
+
+    private async Task<(Player Player, PlayerViews Views)> ConnectAsync()
+    {
+        var views = new PlayerViews();
+        var player = new Player(this._world, views, this._world.Random);
+        views.Player = player;
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        return (player, views);
+    }
+
+    private async Task<(Player Player, PlayerViews Views)> EnterAsync(string name = Name, bool isBot = false, bool isTemplate = false)
+    {
+        await this.StoreAsync(name, isBot, isTemplate).ConfigureAwait(false);
+        var views = new PlayerViews();
+        var player = new Player(this._world, views, this._world.Random);
+        views.Player = player;
+        await this.EnterAsync(player, name).ConfigureAwait(false);
+        views.TakeLog();
+        return (player, views);
+    }
+
+    private async Task EnterAsync(Player player, string name)
+    {
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, name, "right").ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        Assert.That(await player.EnterWorldAsync(player.Account!.Characters.Single()).ConfigureAwait(false), Is.True);
+        player.MuHelperSettings = DispatchProxy.Create<IMuHelperSettings, Settings>();
+    }
+
+    private async Task StoreAsync(string name = Name, bool isBot = false, bool isTemplate = false)
+    {
+        using var context = this._world.PersistenceContextProvider.CreateNewPlayerContext(this._world.Configuration);
+        var account = context.CreateNew<Account>();
+        (account.LoginName, account.PasswordHash, account.IsBot, account.IsTemplate) = (name, BCrypt.Net.BCrypt.HashPassword("right", 4), isBot, isTemplate);
+        var character = this._world.Character();
+        character.Inventory!.Money = 500;
+        account.Characters.Add(character);
+        Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>Settings with only default values.</summary>
+    internal class Settings : DispatchProxy
+    {
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => targetMethod!.ReturnType.IsValueType ? Activator.CreateInstance(targetMethod.ReturnType) : null;
+    }
+
+    private sealed class Gate : IHubFeatureGate
+    {
+        public string? Allowed { get; init; }
+
+        public bool IsFailing { get; set; }
+
+        public bool IsAllowed(string feature) => this.IsFailing ? throw new InvalidOperationException("The hub is away.") : feature == this.Allowed;
+    }
+
+    /// <summary>Writes into the same log as the login server.</summary>
+    private sealed class Places(PlayerWorld world) : ILicensedPlaces
+    {
+        public void TransferToOffline(Player player, OfflinePlayer offlinePlayer) => world.Servers.Log.Add("transfer Tester");
+
+        public void Release(Player player) => world.Servers.Log.Add("release Tester");
+    }
+}

@@ -12,13 +12,14 @@ using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>A running game: its maps, its players, and what happens again and again.</summary>
 /// <remarks>
-/// Unconfirmed: nothing happens again and again before the first <see cref="ResumePeriodicTasks"/>; a map which is switched off isn't there; a login name counts exactly as it's written. Missing: players who stay without a client.
+/// Unconfirmed: nothing happens again and again before the first <see cref="ResumePeriodicTasks"/>; a map which is switched off isn't there; a login name counts exactly as it's written.
 /// </remarks>
 public class GameContext : IGameContext, IAsyncDisposable
 {
@@ -221,6 +222,15 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <inheritdoc />
     public IDiscordSettings DiscordSettings { get; init; } = GameLogic.DiscordSettings.Instance;
+
+    /// <inheritdoc />
+    public OfflinePlayerManager OfflinePlayerManager { get; } = new();
+
+    /// <inheritdoc />
+    public ILicensedPlaces LicensedPlaces { get; init; } = GameLogic.LicensedPlaces.Instance;
+
+    /// <inheritdoc />
+    public IHubFeatureGate? HubFeatureGate { get; init; }
 
     /// <inheritdoc />
     public IAccountBlocks AccountBlocks { get; init; } = GameLogic.AccountBlocks.Instance;

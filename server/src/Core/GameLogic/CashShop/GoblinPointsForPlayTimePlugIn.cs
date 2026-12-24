@@ -45,7 +45,7 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
         nextCheck.Value = now + CheckInterval;
         foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
-            if (player.SelectedCharacter is null || player.Attributes is not { } attributes || player.Account is not { IsBot: false })
+            if (player.SelectedCharacter is null || player.Attributes is not { } attributes || player.Account is not { IsBot: false } || (player is Offline.OfflinePlayer && !settings.IncludeOfflineLeveling))
             {
                 continue;
             }

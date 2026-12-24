@@ -13,6 +13,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Map;
 using HNMO.Interfaces;
@@ -148,6 +149,15 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <inheritdoc />
     public IResetRules ResetRules { get; set; } = GameLogic.ResetRules.Instance;
+
+    /// <inheritdoc />
+    public OfflinePlayerManager OfflinePlayerManager { get; } = new();
+
+    /// <inheritdoc />
+    public ILicensedPlaces LicensedPlaces { get; set; } = GameLogic.LicensedPlaces.Instance;
+
+    /// <inheritdoc />
+    public IHubFeatureGate? HubFeatureGate { get; set; }
 
     /// <inheritdoc />
     public IDiscordSettings DiscordSettings { get; set; } = GameLogic.DiscordSettings.Instance;
