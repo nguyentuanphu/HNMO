@@ -4,7 +4,10 @@
 
 #include "UI/HUD/HotKey.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoShortcuts.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
 #include "UI/Dialogs/CommonMessageBox.h"
@@ -53,6 +56,43 @@ int SeasonNineAltShortcutWindow()
     if (mu::ui::window::IsPress('E'))
         return mu::ui::window::INTERFACE_EVENT_INVENTORY;
     return -1;
+}
+
+// Opens or closes the HNMO window whose key was pressed; false when none was.
+bool RunHnmoShortcut()
+{
+    using mu::ui::hnmo::HnmoShortcut;
+    const bool alt = mu::ui::window::IsRepeat(VK_MENU);
+    const bool ctrl = mu::ui::window::IsRepeat(VK_CONTROL);
+    HnmoShortcut shortcut = HnmoShortcut::None;
+    for (const char key : {'G', 'U'})
+    {
+        if (mu::ui::window::IsPress(key))
+            shortcut = mu::ui::hnmo::HnmoShortcutOf(key, alt, ctrl);
+        if (shortcut != HnmoShortcut::None)
+            break;
+    }
+
+    const auto realm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
+    switch (shortcut)
+    {
+    case HnmoShortcut::GiftBox:
+        if (mu::ui::hnmo::CanOpenGiftBox(realm == GameLogic::SeasonNine::RealmKey::Arena))
+        {
+            mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().Toggle();
+            PlayBuffer(SOUND_CLICK01);
+        }
+        return true;
+    case HnmoShortcut::Vip:
+        if (GameLogic::SeasonNine::CanToggleVipHotkey(GameLogic::SeasonNine::ClientState()))
+        {
+            mu::ui::hnmo::CHnmoVipWindow::Instance().Toggle();
+            PlayBuffer(SOUND_CLICK01);
+        }
+        return true;
+    default:
+        return false;
+    }
 }
 } // namespace
 
@@ -145,6 +185,12 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         if (mu::ui::hnmo::CHnmoVipWindow::Instance().IsOpen())
         {
             mu::ui::hnmo::CHnmoVipWindow::Instance().Close();
+            PlayBuffer(SOUND_CLICK01);
+            return false;
+        }
+        if (mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().IsOpen())
+        {
+            mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().Close();
             PlayBuffer(SOUND_CLICK01);
             return false;
         }
@@ -285,6 +331,11 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
         }
         return false;
     }
+    // Before the plain letters: Alt+G is the gift box, G alone the guild.
+    else if (RunHnmoShortcut())
+    {
+        return false;
+    }
     else if (mu::ui::window::IsPress('P'))
     {
         TogglePartyWindow();
@@ -306,15 +357,6 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
         PlayBuffer(SOUND_CLICK01);
 
-        return false;
-    }
-    else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('U'))
-    {
-        if (GameLogic::SeasonNine::CanToggleVipHotkey(GameLogic::SeasonNine::ClientState()))
-        {
-            mu::ui::hnmo::CHnmoVipWindow::Instance().Toggle();
-            PlayBuffer(SOUND_CLICK01);
-        }
         return false;
     }
     else if (mu::ui::window::IsPress('U'))

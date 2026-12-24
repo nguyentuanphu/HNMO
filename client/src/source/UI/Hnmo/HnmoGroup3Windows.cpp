@@ -276,6 +276,9 @@ void CHnmoTimetableWindow::BindModel(Rml::DataModelConstructor& c, TimetableRmlM
     rowStruct.RegisterMember("name", &TimetableRowItem::name);
     rowStruct.RegisterMember("time", &TimetableRowItem::time);
     rowStruct.RegisterMember("status", &TimetableRowItem::status);
+    rowStruct.RegisterMember("maps", &TimetableRowItem::maps);
+    rowStruct.RegisterMember("drops", &TimetableRowItem::drops);
+    rowStruct.RegisterMember("active", &TimetableRowItem::active);
     c.RegisterArray<std::vector<TimetableRowItem>>();
 
     c.Bind("loading", &model.loading);
@@ -312,20 +315,36 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
 
+    // "now" is the server's clock: this computer's may be wrong.
+    const std::int64_t now = JsonLong(j, "now");
     std::vector<TimetableRowItem> rows;
-    if (j.contains("events") && j["events"].is_array())
+    if (j.contains("entries") && j["entries"].is_array())
     {
-        for (const auto& ev : j["events"])
+        for (const auto& entry : j["entries"])
         {
             TimetableRowItem row;
-            row.name = JsonStr(ev, vi ? "nameVi" : "nameEn", JsonStr(ev, "nameEn"));
-            row.time = JsonStr(ev, "nextTimeText", JsonStr(ev, "scheduleText"));
-            row.status = JsonBool(ev, "openNow", false) ? Tx("Open now", "Đang mở") : Tx("Scheduled", "Theo lịch");
+            row.name = JsonBoth(entry, "name");
+            row.active = JsonBool(entry, "active");
+            const std::int64_t start = JsonLong(entry, "nextStart");
+            const std::int64_t end = JsonLong(entry, "endsAt");
+            if (start > 0)
+                row.time = Tx("Next: ", "Lần tới: ") + LocalTimeOf(start);
+            if (row.active)
+                row.status = end > now ? Tx("Open, ", "Đang mở, còn ") + TimeLeft(end - now) + Tx(" left", "")
+                                       : std::string(Tx("Open now", "Đang mở"));
+            else if (start > 0)
+                row.status = Tx("In ", "Còn ") + TimeLeft(start - now);
+            if (const std::string maps = JsonBoth(entry, "maps"); !maps.empty())
+                row.maps = Tx("Map: ", "Bản đồ: ") + maps;
+            if (const std::string drops = JsonBoth(entry, "drops"); !drops.empty())
+                row.drops = Tx("Drops: ", "Rơi đồ: ") + drops;
             rows.push_back(std::move(row));
         }
     }
+    if (JsonBool(j, "off"))
+        SyncField(b, &TimetableRmlModel::emptyLabel, "empty_label",
+                  Tx("The host has switched the timetable off.", "Máy chủ đang tắt lịch sự kiện."));
 
     SyncField(b, &TimetableRmlModel::loading, "loading", false);
     SyncField(b, &TimetableRmlModel::isEmpty, "is_empty", rows.empty());

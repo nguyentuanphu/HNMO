@@ -463,7 +463,12 @@ mu_add_test(
 mu_add_test(
     NAME v7_hnmo_windows_tests
     SOURCES
+        test_hnmo_gift_box.cpp
+        test_hnmo_window_answers.cpp
         test_v7_hnmo_windows.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
+)
+target_compile_definitions(v7_hnmo_windows_tests PRIVATE
+    MU_SERVER_ANSWERS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/server-answers"
 )

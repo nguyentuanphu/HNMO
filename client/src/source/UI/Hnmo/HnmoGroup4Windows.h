@@ -219,45 +219,4 @@ private:
         [this](Rml::DataModelConstructor& c, LeftoversRmlModel& m) { BindModel(c, m); },
         {{"Data/Interface/RmlUi/leftovers_window.rml"}}};
 };
-
-struct GiftBoxRowItem
-{
-    Rml::String id;
-    Rml::String title;
-    Rml::String reward;
-    bool operator==(const GiftBoxRowItem&) const = default;
-};
-
-struct GiftBoxRmlModel
-{
-    bool loading = true;
-    bool isEmpty = true;
-    Rml::String title;
-    Rml::String loadingLabel;
-    Rml::String emptyLabel;
-    Rml::String claimLabel;
-    Rml::String refreshLabel;
-    Rml::String closeLabel;
-    std::vector<GiftBoxRowItem> rows;
-};
-
-class CHnmoGiftBoxWindow
-{
-public:
-    static CHnmoGiftBoxWindow& Instance();
-    void Open();
-    void Close();
-    bool HandlePacket(const std::uint8_t* data, std::size_t size);
-
-private:
-    CHnmoGiftBoxWindow() = default;
-    void BindModel(Rml::DataModelConstructor& c, GiftBoxRmlModel& model);
-    void RefreshLabels();
-
-    bool m_Open = false;
-    UI::RmlBridge::ThemedView<GiftBoxRmlModel> m_View{
-        "gift_box_window",
-        [this](Rml::DataModelConstructor& c, GiftBoxRmlModel& m) { BindModel(c, m); },
-        {{"Data/Interface/RmlUi/gift_box_window.rml"}}};
-};
 } // namespace mu::ui::hnmo

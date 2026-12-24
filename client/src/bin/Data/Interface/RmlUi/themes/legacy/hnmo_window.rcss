@@ -227,6 +227,8 @@ div { display: block; }
 .hnmo-price { flex: 0 0 auto; margin-left: 6dp; color: token(accent-gold); }
 .hnmo-check { flex: 0 0 auto; width: 15dp; height: 15dp; margin-right: 6dp; decorator: image(hnmo-check-off); }
 .hnmo-offer.selected .hnmo-check { decorator: image(hnmo-check-on); }
+/* A letter of the gift box: its own line breaks stay. */
+.hnmo-letter { margin: 4dp 0; white-space: pre-wrap; }
 .hnmo-status { padding: 4dp 0; text-align: center; color: token(text-hint); }
 .hnmo-btn-primary { font-weight: bold; color: token(accent-gold); }
 

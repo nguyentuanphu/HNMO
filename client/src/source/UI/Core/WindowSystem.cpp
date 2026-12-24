@@ -11,6 +11,7 @@
 #include "UI/Placement/WindowPlacement.h"
 #include "UI/Social/SocialWorkspace.h"
 #include "UI/Inventory/CursorItemLayer.h"
+#include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 
 // Defined in Winmain.cpp; only ever declared at file scope (see MainScene.cpp).
@@ -1903,6 +1904,7 @@ bool CSystem::Update()
     UI::RmlBridge::ResumeMainSceneDocuments();
     UI::Placement::Update();
     mu::ui::hnmo::CHnmoVipWindow::Instance().Tick();
+    mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().Tick();
 
     if (m_pNewItemMng)
     {

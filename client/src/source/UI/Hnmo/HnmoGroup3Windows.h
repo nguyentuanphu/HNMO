@@ -126,6 +126,9 @@ struct TimetableRowItem
     Rml::String name;
     Rml::String time;
     Rml::String status;
+    Rml::String maps;
+    Rml::String drops;
+    bool active = false;
     bool operator==(const TimetableRowItem&) const = default;
 };
 
@@ -148,7 +151,9 @@ public:
     void Open();
     void Close();
     void Toggle();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    const TimetableRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoTimetableWindow() = default;
