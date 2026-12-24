@@ -596,7 +596,39 @@ else if (this._configuration is { } c)
                 <input class="form-control" id="escrow-payout-ref" type="text" @bind="this._hostPayoutRef" placeholder="@L("Bank transfer reference when marking paid", "Mã bút toán ngân hàng khi trả người bán")" />
             </div>
             @{
-                var hostList = this._contracts.Where(x => x.HostVnd is not null && (x.Status is EscrowContractStatus.ReservedForPayment or EscrowContractStatus.Disputed || x.HostVnd.PayoutStatus != "None")).ToList();
+                var hostList = this._hostContracts;
+            }
+            @if (this._latePayments.Count > 0)
+            {
+                <h3 class="h6">@L("Transfers to send back", "Tiền chuyển khoản cần trả lại")</h3>
+                <p class="text-muted small mb-1">@L("These transfers carry the code of a contract but don't belong to its sale: too late, too small or sent twice. Send the money back by bank, enter the bank reference above, then mark it. The sale and the seller's payout don't change.", "Các khoản chuyển này mang mã của một hợp đồng nhưng không thuộc giao dịch đó: chuyển trễ, thiếu tiền hoặc chuyển hai lần. Hãy chuyển trả qua ngân hàng, nhập mã giao dịch ở trên rồi đánh dấu. Giao dịch và tiền của người bán không thay đổi.")</p>
+                <div class="table-responsive">
+                    <table class="table table-sm" id="escrow-late-payments-table">
+                        <thead>
+                            <tr>
+                                <th>@L("Contract", "Hợp đồng")</th>
+                                <th>@L("Buyer", "Người mua")</th>
+                                <th class="text-end">@L("Amount", "Số tiền")</th>
+                                <th>@L("Received (Sydney)", "Nhận lúc (Sydney)")</th>
+                                <th>@L("Transaction", "Giao dịch")</th>
+                                <th>@L("Actions", "Thao tác")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var (contract, late) in this._latePayments)
+                            {
+                                <tr>
+                                    <td><code>@contract.ContractId</code><div class="small text-muted">@late.PaymentReference</div></td>
+                                    <td>@(late.BuyerLogin.Length > 0 ? late.BuyerLogin : L("unknown, see the bank statement", "không rõ, xem sao kê ngân hàng"))</td>
+                                    <td class="text-end fw-semibold">@late.AmountVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
+                                    <td class="small">@EscrowEngine.ToSydneyText(late.ReceivedAtUtc)</td>
+                                    <td class="small"><code>@late.TxId</code></td>
+                                    <td><button type="button" class="btn btn-sm py-0 px-1 btn-warning" id="escrow-late-refunded-@late.Id" @onclick="() => this.MarkLatePaymentRefundedAsync(contract.ContractId, late)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Money sent back", "Đã trả lại tiền")</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             }
             @if (hostList.Count == 0)
             {
@@ -634,6 +666,10 @@ else if (this._configuration is { } c)
                                         @if (hv.PayoutStatus == "Queued" && h.Status != EscrowContractStatus.Disputed)
                                         {
                                             <button type="button" class="btn btn-sm py-0 px-1 btn-success" @onclick="() => this.MarkHostPayoutPaidAsync(h.ContractId)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Mark Payout Paid", "Đã chuyển trả")</button>
+                                        }
+                                        @if (hv.PayoutStatus == "RefundOwed")
+                                        {
+                                            <button type="button" class="btn btn-sm py-0 px-1 btn-warning" id="escrow-refunded-@h.ContractId" @onclick="() => this.MarkHostRefundedAsync(h)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Buyer refunded", "Đã hoàn tiền người mua")</button>
                                         }
                                         @if (h.Status == EscrowContractStatus.Disputed)
                                         {
@@ -717,11 +753,13 @@ else if (this._configuration is { } c)
                                     <td class="small">@r.AccountLogin: @r.BankName (@r.BankBin) <code>@r.BankAccountNumber</code> — @r.BankAccountName</td>
                                     <td class="text-end">@r.GrossUnits / @r.FeeUnits</td>
                                     <td class="text-end fw-semibold">@r.NetVnd.ToString("N0", CultureInfo.InvariantCulture) VND</td>
-                                    <td><span class="badge @(r.Status == "Paid" ? "bg-success" : "bg-warning text-dark")">@r.Status</span></td>
+                                    <td><span class="badge @(r.Status == "Paid" ? "bg-success" : r.Status == "Refused" ? "bg-secondary" : "bg-warning text-dark")">@CashOutStatusText(r.Status)</span></td>
                                     <td>
                                         @if (r.Status == "Queued")
                                         {
                                             <button type="button" class="btn btn-sm py-0 px-1 btn-success" @onclick="() => this.MarkTradeCreditCashOutPaidAsync(r.RequestId)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Mark Paid", "Đã chi")</button>
+                                            <button type="button" class="btn btn-sm py-0 px-1 btn-outline-danger" id="escrow-tc-refuse-@r.RequestId" @onclick="() => this.RefuseCashOutAsync(r)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Refuse and give back", "Từ chối và trả lại")</button>
+                                            <button type="button" class="btn btn-sm py-0 px-1 btn-outline-secondary" id="escrow-tc-bank-@r.RequestId" @onclick="() => this.EditBankOf(r)" title="@L("Puts this request's bank account into the form below", "Đưa tài khoản ngân hàng của yêu cầu này vào mẫu bên dưới")">@L("Change bank account", "Đổi tài khoản ngân hàng")</button>
                                         }
                                     </td>
                                 </tr>
@@ -730,6 +768,33 @@ else if (this._configuration is { } c)
                     </table>
                 </div>
             }
+
+            <div class="row g-2 align-items-end mt-2" id="escrow-tc-bank-form">
+                <p class="text-muted small mb-0">@L("A player can enter the bank account for cash-outs only once. Here you correct it; waiting requests of this account go to the new one, too. Check with the player first. \"Refuse and give back\" returns all units, the fee included, and needs a reason in the box above the contracts; the player can read it.", "Người chơi chỉ nhập tài khoản ngân hàng nhận tiền được một lần. Tại đây bạn sửa lại; các yêu cầu đang chờ của tài khoản này cũng chuyển sang tài khoản mới. Hãy hỏi lại người chơi trước. \"Từ chối và trả lại\" hoàn toàn bộ tín dụng, gồm cả phí, và cần lý do trong ô phía trên danh sách hợp đồng; người chơi đọc được lý do này.")</p>
+                <div class="col-md-2">
+                    <label class="form-label small" for="tc-bank-login">@L("Account login", "Tài khoản")</label>
+                    <input class="form-control form-control-sm" id="tc-bank-login" type="text" @bind="this._bankLogin" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small" for="tc-bank-bin">@L("Bank code (6 digits)", "Mã ngân hàng (6 số)")</label>
+                    <input class="form-control form-control-sm" id="tc-bank-bin" type="text" @bind="this._bankBin" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small" for="tc-bank-name">@L("Bank", "Ngân hàng")</label>
+                    <input class="form-control form-control-sm" id="tc-bank-name" type="text" @bind="this._bankName" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small" for="tc-bank-number">@L("Account number", "Số tài khoản")</label>
+                    <input class="form-control form-control-sm" id="tc-bank-number" type="text" @bind="this._bankNumber" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small" for="tc-bank-holder">@L("Account holder", "Chủ tài khoản")</label>
+                    <input class="form-control form-control-sm" id="tc-bank-holder" type="text" @bind="this._bankHolder" />
+                </div>
+                <div class="col-md-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="tc-bank-save" @onclick="this.ChangeBankAccountAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Change bank account", "Đổi tài khoản ngân hàng")</button>
+                </div>
+            </div>
 
             <hr class="my-3" />
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -743,6 +808,7 @@ else if (this._configuration is { } c)
                         <option value="ConvertToCoins">@L("Convert to Coins", "Đổi sang Coin")</option>
                         <option value="CashOutRequest">@L("Cash-Out Request", "Yêu cầu rút")</option>
                         <option value="CashOutPaid">@L("Cash-Out Paid", "Đã chi trả")</option>
+                        <option value="CashOutRefused">@L("Cash-Out Refused", "Từ chối rút")</option>
                         <option value="Fee">@L("Fee", "Phí")</option>
                     </select>
                     <input class="form-control form-control-sm w-auto" id="tc-ledger-search" type="search" placeholder="@L("Search account, ref, note...", "Tìm tài khoản, mã, ghi chú...")" @bind="this._tcLedgerSearch" @bind:event="oninput" />
