@@ -381,6 +381,11 @@ public sealed class SharedAccountAuthorityPostgresTests
     [TestCase(false)]
     public async Task TopUpConfirmedTwiceAtTheSameMomentIsPaidOnceAsync(bool separate)
     {
+        if (!separate && HnmoSeasonInstance.IsSecondary)
+        {
+            Assert.Ignore("Only Season 6.3 keeps its accounts in the shared database itself; every other season refuses to run without one.");
+        }
+
         var env = await this.CreateTwoDatabaseEnvAsync("tu").ConfigureAwait(false);
         var coinsConn = separate ? env.SharedConn : env.S9Conn;
         if (!separate)
@@ -406,8 +411,8 @@ public sealed class SharedAccountAuthorityPostgresTests
                 var (topUp, _) = BankTopUpPendingStore.Open(file).Create("richhero", 50_000, 500, bank.Accounts[0], "HNMO", "0123456789abcdef", DateTime.UtcNow);
                 var otherCopy = Path.Combine(folder.FullName, $"other{round}", HnmoStateStore.StateFileName);
                 Directory.CreateDirectory(Path.GetDirectoryName(otherCopy)!);
-                File.Copy(file, copy);
-                File.Copy(file, otherCopy);
+                CopyState(file, copy);
+                CopyState(file, otherCopy);
                 BankTopUpService Service(string path) => new(new CashShopCoinService(env.S9Provider, configSource), NullLogger<BankTopUpService>.Instance, BankTopUpPendingStore.Open(path));
 
                 using var start = new ManualResetEventSlim();
@@ -448,6 +453,15 @@ public sealed class SharedAccountAuthorityPostgresTests
         finally
         {
             folder.Delete(recursive: true);
+        }
+
+        // Every season but Season 6.3 keeps its file in a folder of its own, next to the given place.
+        static void CopyState(string from, string to)
+        {
+            var source = BankTopUpPendingStore.Open(from).StoreKey;
+            var target = Path.Combine(Path.GetDirectoryName(to)!, Path.GetRelativePath(Path.GetDirectoryName(from)!, source));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target);
         }
     }
 
