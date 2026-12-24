@@ -54,6 +54,11 @@ public sealed class KanturuContext : MiniGameContext
     /// </summary>
     private static readonly TimeSpan TowerIdleGracePeriod = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// The time after the end of the tower window, in which the tower shows its closing and ends the game itself.
+    /// </summary>
+    private static readonly TimeSpan TowerClosingGracePeriod = TimeSpan.FromMinutes(1);
+
     private readonly IMapInitializer _mapInitializer;
     private readonly IGameContext _gameContext;
     private readonly KanturuEventDefinition _definition;
@@ -68,6 +73,8 @@ public sealed class KanturuContext : MiniGameContext
     private readonly AsyncLock _stateLock = new();
 
     // Interlocked flags (0 = false, 1 = true) - avoids volatile by using explicit atomic reads/writes.
+    private volatile TimeLimitEnd? _timeLimitEnd;
+    private volatile TimeLimitEnd? _towerOpenUntil;
     private int _isVictory;
     private int _barrierOpened;
     private int _mayaAttacksPaused;
@@ -200,6 +207,26 @@ public sealed class KanturuContext : MiniGameContext
     protected override int MinimumPlayerCount => this.TowerMode ? 0 : 1;
 
     /// <summary>
+    /// Gets the remaining time of the open tower. It's open much longer than the event may take, and the winners stay in it.
+    /// </summary>
+    protected override TimeSpan RemainingExtraDuration
+    {
+        get
+        {
+            if (Volatile.Read(ref this._isVictory) == 0 && Volatile.Read(ref this._barrierOpened) == 0)
+            {
+                return TimeSpan.Zero;
+            }
+
+            // The tower closes by itself at the end of the window, and shows its messages before. The own value counts first,
+            // because saving the settings of the event may replace the stored one.
+            return (this._towerOpenUntil?.EndsAtUtc ?? KanturuTowerWindow.GetOpenUntilUtc(this._gameContext)) is { } openUntil
+                ? openUntil + TowerClosingGracePeriod - DateTime.UtcNow
+                : TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>
     /// Tower entrants spawn at the tower entry instead of the event start.
     /// </summary>
     /// <param name="player">The player which enters.</param>
@@ -301,6 +328,14 @@ public sealed class KanturuContext : MiniGameContext
             await this.ShowLiveMinionCountAsync().ConfigureAwait(false);
             await this.SendBarrierAttributesAsync().ConfigureAwait(false);
         }
+        else if (args.Object is Player player && this.IsEventRunning)
+        {
+            await this.ShowRunningFightAsync(player).ConfigureAwait(false);
+        }
+        else
+        {
+            // Everything is shown when the event starts.
+        }
     }
 
     /// <inheritdoc/>
@@ -308,14 +343,11 @@ public sealed class KanturuContext : MiniGameContext
     {
         var isVictory = Volatile.Read(ref this._isVictory) != 0;
 
-        await this.ShowGoldenMessageIfConfiguredAsync(isVictory
-            ? this._definition.VictoryMessageKey
-            : this._definition.DefeatMessageKey).ConfigureAwait(false);
-
-        // On defeat show the Failure_kantru.tga overlay. On victory the Success_kantru.tga and
-        // the tower state are sent from OpenElphisBarrierAsync.
+        // On defeat show the Failure_kantru.tga overlay. On victory the message, the Success_kantru.tga and
+        // the tower state are sent from OpenElphisBarrierAsync, because the game goes on for hours in the tower.
         if (!isVictory)
         {
+            await this.ShowGoldenMessageIfConfiguredAsync(this._definition.DefeatMessageKey).ConfigureAwait(false);
             await this.ForEachPlayerAsync(player =>
                 player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p =>
                     p.ShowBattleResultAsync(false)).AsTask()).ConfigureAwait(false);
@@ -380,7 +412,6 @@ public sealed class KanturuContext : MiniGameContext
             // in OpenElphisBarrierAsync makes sure that it only executes once.
             await this.OpenElphisBarrierAsync().ConfigureAwait(false);
 
-            await this.ShowGoldenMessageIfConfiguredAsync(this._definition.TowerConqueredMessageKey).ConfigureAwait(false);
             await this.RunTowerOfRefinementAsync(this._towerOpenDuration, this._definition.TowerClosingWarningOffset, ct).ConfigureAwait(false);
 
             this.FinishEvent();
@@ -444,9 +475,11 @@ public sealed class KanturuContext : MiniGameContext
 
         // A following phase of a wave shows the remaining shared time instead of a fresh timer.
         // An already expired remainder is not shown; the wait below fails the wave at once.
+        this._timeLimitEnd = null;
         if (this._waveTimer.GetEffectiveLimit(phase) is { } timeLimit
             && (timeLimit > TimeSpan.Zero || phase.TimeLimitGroup is null))
         {
+            this._timeLimitEnd = new TimeLimitEnd(DateTime.UtcNow + timeLimit);
             await this.ShowTimeLimitToAllAsync(timeLimit).ConfigureAwait(false);
         }
 
@@ -612,6 +645,7 @@ public sealed class KanturuContext : MiniGameContext
         // Persist the open window first, so it survives a server restart even if the
         // game ends before the tower closes.
         var towerOpenUntil = DateTime.UtcNow + this._towerOpenDuration;
+        this._towerOpenUntil = new TimeLimitEnd(towerOpenUntil);
         await KanturuTowerWindow.SetOpenUntilUtcAsync(this._gameContext, towerOpenUntil, this.Logger).ConfigureAwait(false);
         this.Logger.LogInformation("Kanturu: tower open until {TowerOpenUntilUtc}.", towerOpenUntil);
 
@@ -627,6 +661,7 @@ public sealed class KanturuContext : MiniGameContext
         await this.ForEachPlayerAsync(player =>
             player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p =>
                 p.ShowBattleResultAsync(true)).AsTask()).ConfigureAwait(false);
+        await this.ShowGoldenMessageIfConfiguredAsync(this._definition.VictoryMessageKey).ConfigureAwait(false);
 
         // The tower state makes the clients load the terrain file of the opened barrier,
         // switch to the tower music and play the success sound.
@@ -639,6 +674,7 @@ public sealed class KanturuContext : MiniGameContext
         this.ApplyBarrierTerrain();
 
         await this.SendBarrierAttributesAsync().ConfigureAwait(false);
+        await this.ShowGoldenMessageIfConfiguredAsync(this._definition.TowerConqueredMessageKey).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -951,10 +987,48 @@ public sealed class KanturuContext : MiniGameContext
         return KanturuMonsterComparer.IsSameMonster(this._nightmareMonsterDefinition, monster.Definition);
     }
 
+    /// <summary>
+    /// Shows the state, the remaining time and the numbers of the running fight to a player who came back.
+    /// </summary>
+    private async ValueTask ShowRunningFightAsync(Player player)
+    {
+        using (await this._stateLock.LockAsync().ConfigureAwait(false))
+        {
+            var state = this.CurrentKanturuState;
+            var detailState = this.CurrentKanturuDetailState;
+            await player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p => p.ShowStateChangeAsync(state, detailState)).ConfigureAwait(false);
+        }
+
+        if (Volatile.Read(ref this._inStandby) != 0 || this._killTracker.CurrentPhase is not { } phase)
+        {
+            return;
+        }
+
+        if (this._timeLimitEnd is { } end && end.EndsAtUtc - DateTime.UtcNow is var remaining && remaining > TimeSpan.Zero)
+        {
+            await player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p => p.ShowTimeLimitAsync(remaining)).ConfigureAwait(false);
+        }
+
+        if (phase.Kind == KanturuPhaseKind.Nightmare)
+        {
+            await this.ShowLiveMinionCountAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await this.ShowMonsterUserCountAsync(Math.Max(0, phase.KillTarget - this._killTracker.KillCount), this.PlayerCount).ConfigureAwait(false);
+        }
+    }
+
     private ValueTask ShowTimeLimitToAllAsync(TimeSpan timeLimit)
     {
         return this.ForEachPlayerAsync(player =>
             player.InvokeViewPlugInAsync<IKanturuEventViewPlugIn>(p =>
                 p.ShowTimeLimitAsync(timeLimit)).AsTask());
     }
+
+    /// <summary>
+    /// The end of a time limit. It's replaced as a whole.
+    /// </summary>
+    /// <param name="EndsAtUtc">The time when the limit ends.</param>
+    private sealed record TimeLimitEnd(DateTime EndsAtUtc);
 }

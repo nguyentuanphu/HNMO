@@ -181,7 +181,13 @@ public class MapEditorJ3Tests
         var dbName = "hnmo_mapeditor_j3_" + Guid.NewGuid().ToString("N");
         var server = new NpgsqlConnectionStringBuilder(connectionString);
         var dbConn = $"Server={server.Host};Port={server.Port};User Id={server.Username};Password={server.Password};Database={dbName};Command Timeout=120;";
-        ConnectionConfigurator.Initialize(new OneDatabaseSettingProvider(dbConn));
+        // Another PostgreSQL test of this process may have set the connection already.
+        var settings = new OneDatabaseSettingProvider(dbConn);
+        using var previousConnection = ConnectionConfigurator.IsInitialized ? ConnectionConfigurator.UseTemporarily(settings) : null;
+        if (previousConnection is null)
+        {
+            ConnectionConfigurator.Initialize(settings);
+        }
 
         var maintenance = new NpgsqlConnectionStringBuilder(connectionString) { Database = "postgres" };
         await using (var conn = new NpgsqlConnection(maintenance.ConnectionString))

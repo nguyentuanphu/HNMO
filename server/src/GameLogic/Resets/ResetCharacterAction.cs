@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Resets;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Login;
@@ -155,15 +156,12 @@ public class ResetCharacterAction
             return false;
         }
 
-        foreach (var item in requiredItems)
-        {
-            await this._player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-        }
+        await ItemCosts.TakeAsync(this._player, requiredItems).ConfigureAwait(false);
 
         return true;
     }
 
-    private async ValueTask<IList<Item>?> GetRequiredItemsToConsumeAsync(ResetConfiguration configuration, int requiredItemAmount)
+    private async ValueTask<IList<ItemCostPieces>?> GetRequiredItemsToConsumeAsync(ResetConfiguration configuration, int requiredItemAmount)
     {
         if (requiredItemAmount <= 0 || configuration.RequiredResetItem is null)
         {
@@ -176,14 +174,13 @@ public class ResetCharacterAction
         }
 
         var requiredDefinition = configuration.RequiredResetItem;
-        var requiredItems = this._player.Inventory.Items
-            .Where(item => item.Definition is { } definition
-                           && definition.Group == requiredDefinition.Group
-                           && definition.Number == requiredDefinition.Number)
-            .Take(requiredItemAmount)
-            .ToList();
-        if (requiredItems.Count < requiredItemAmount)
+        Func<Item, bool> isRequiredItem = item => item.Definition is { } definition
+                                                  && definition.Group == requiredDefinition.Group
+                                                  && definition.Number == requiredDefinition.Number;
+        var requiredItems = ItemCosts.PickFromBag(this._player, isRequiredItem, requiredItemAmount);
+        if (requiredItems is null)
         {
+            await ItemCosts.TellLockedAsync(this._player, isRequiredItem).ConfigureAwait(false);
             await this.ShowMessageAsync(
                 nameof(PlayerMessage.NotEnoughItemsForReset),
                 requiredItemAmount,

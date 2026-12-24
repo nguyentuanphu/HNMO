@@ -6,6 +6,7 @@ namespace HNMO.GameServer.RemoteView.NPC;
 
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.Views.NPC;
@@ -56,8 +57,10 @@ public class ItemRegistrationResultPlugIn : IItemRegistrationResultPlugIn
         }
 
         // Calculate the number of matching items in the inventory
-        int invItem = this._player.Inventory?.Items.Count(i =>
-            i.Definition?.Group == rule.AcceptedItemGroup && i.Definition?.Number == rule.AcceptedItemNumber) ?? 0;
+        int invItem = ItemCosts.Count(
+            this._player.Inventory?.Items ?? [],
+            i => i.Definition?.Group == rule.AcceptedItemGroup && i.Definition?.Number == rule.AcceptedItemNumber,
+            null);
 
         // Stateless NPCs (e.g. TraderBob) have no TargetStat - report 0 instead of skipping the packet entirely.
         int registered = 0;
@@ -71,6 +74,6 @@ public class ItemRegistrationResultPlugIn : IItemRegistrationResultPlugIn
         // must both send 0 - the client doesn't recognize other values and falls back to the wrong window.
         byte result = operation == ItemRegistrationOperation.MissingItem ? (byte)1 : (byte)0;
 
-        await connection.SendEventChipRegistrationResultAsync(result, (uint)registered, (ushort)invItem).ConfigureAwait(false);
+        await connection.SendEventChipRegistrationResultAsync(result, (uint)registered, (ushort)Math.Min(invItem, ushort.MaxValue)).ConfigureAwait(false);
     }
 }

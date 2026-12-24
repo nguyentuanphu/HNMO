@@ -1391,6 +1391,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Not enough free places for the result and the rest of the stacks. Make room in your inventory first..
+        /// </summary>
+        public static string MixNeedsFreePlaces {
+            get {
+                return ResourceManager.GetString("MixNeedsFreePlaces", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Inventory is full.
         /// </summary>
         public static string InventoryFull {
@@ -3349,6 +3358,15 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to This item can't get an option from this jewel. The jewel was not used up..
+        /// </summary>
+        public static string NoOptionAvailableForItem {
+            get {
+                return ResourceManager.GetString("NoOptionAvailableForItem", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to You don't have the required item in your inventory..
         /// </summary>
         public static string ItemRegistrationMissingItem {
@@ -3357,6 +3375,15 @@ namespace HNMO.GameLogic.Properties {
             }
         }
 
+        /// <summary>
+        ///   Looks up a localized string similar to {0} protected item(s) were kept (locked, bound or protected by the second password)..
+        /// </summary>
+        public static string ProtectedItemsKept {
+            get {
+                return ResourceManager.GetString("ProtectedItemsKept", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to You have reached the maximum inventory money limit..
         /// </summary>

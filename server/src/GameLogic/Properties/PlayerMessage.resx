@@ -600,6 +600,9 @@
   <data name="ItemUnknown" xml:space="preserve">
     <value>Item Unknown</value>
   </data>
+  <data name="MixNeedsFreePlaces" xml:space="preserve">
+    <value>Not enough free places for the result and the rest of the stacks. Make room in your inventory first.</value>
+  </data>
   <data name="InventoryFull" xml:space="preserve">
     <value>Inventory is full</value>
   </data>
@@ -1223,6 +1226,12 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>The server restarts for an update now. Your progress is saved; log in again in a few minutes.</value>
+  </data>
+  <data name="NoOptionAvailableForItem" xml:space="preserve">
+    <value>This item can't get an option from this jewel. The jewel was not used up.</value>
+  </data>
+  <data name="ProtectedItemsKept" xml:space="preserve">
+    <value>{0} protected item(s) were kept (locked, held back as a possible duplicate, bound or protected by the second password).</value>
   </data>
   <data name="ItemRegistrationMissingItem" xml:space="preserve">
     <value>You don't have the required item in your inventory.</value>
