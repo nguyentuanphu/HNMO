@@ -19,6 +19,9 @@ internal sealed class CrywolfSquad(CrywolfMonsterGroup group, int followDistance
     /// <summary>Gets who can bring the others back; <c>null</c> after its death.</summary>
     public Monster? Leader => this._leader is { IsAlive: true } leader ? leader : null;
 
+    /// <summary>Gets or sets when the leader can bring back the next one.</summary>
+    public DateTime NextRevival { get; set; }
+
     /// <summary>Gets the place to which a monster wants to go.</summary>
     /// <param name="monster">The monster.</param>
     /// <param name="role">What it is.</param>
