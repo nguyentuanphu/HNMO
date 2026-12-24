@@ -795,7 +795,7 @@ case "$RUNTIME" in
 esac
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
-# note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
+# note, which is kept outside this repository. See also PROTECTION.md.
 PROJECT_ID="$(cat "$REPO_ROOT/PROJECT_ID.txt")"
 STAMP="HNMO-$PROJECT_ID-$(date -u +%Y%m%d)"
 # 1) A hidden dot-file at a non-obvious path.

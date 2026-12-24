@@ -948,9 +948,9 @@ public static partial class DeveloperHub
     /// <returns>The answer.</returns>
     internal static async Task<HubLicenceAnswer> FetchAnswerAsync(HttpClient? client = null)
     {
-        // An open request, or any request while a purchase or trial waits for its licence.
+        // An open request, any request while a purchase or trial waits for its licence, or an answered one when a renewal is due.
         var state = ReadState();
-        if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null))
+        if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null && !IsRenewalAwaited(state, DateTime.UtcNow)))
         {
             return new HubLicenceAnswer(null, null, null);
         }

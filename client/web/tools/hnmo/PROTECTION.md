@@ -7,35 +7,9 @@ repo and is **not** copied into the shipped folder by `package-hnmo.sh`.
 Project id: `1abdb72e-f72e-457c-93d5-3141ad991109` (also `PROJECT_ID.txt`).
 Build stamp shape: `HNMO-<projectId>-<yyyyMMdd>`.
 
-## 1. Where the watermarks are
+## 1. and 2. Ownership marks
 
-Full location list (incl. the hidden markers) is in `WATERMARKS.private.md`. Summary:
-
-- **Server binaries** — every `HNMO.*.dll` carries `HNMO.ProjectId` / `HNMO.BuildStamp` assembly
-  metadata (bundled into the single-file `server/HNMO.Startup` in a shipped build). Also
-  `HNMO.Integrity.HnmoBuildStamp` as `const`s.
-- **Web JS** — the stamp is compiled into `web/wwwroot/js/main.min.js`; it is also logged to
-  the browser console and set on `window.__hnmoBuild`.
-- **Hidden dot-file** — `web/wwwroot/.hnmo-build`.
-- **Trailing comment** — appended after the end of `web/wwwroot/index.html`.
-
-## 2. Checking a suspect folder for the project id
-
-```bash
-# the id baked into the server binaries (single-file exe in a shipped build)
-strings suspect/server/HNMO.Startup | grep -i '1abdb72e-f72e-457c-93d5-3141ad991109'
-# the id baked into the web bundle
-grep -o 'HNMO-1abdb72e[^"]*' suspect/web/wwwroot/js/main.min.js
-grep -o '1abdb72e-f72e-457c-93d5-3141ad991109' suspect/web/wwwroot/js/main.min.js
-# the hidden markers
-cat suspect/web/wwwroot/.hnmo-build
-tail -c 120 suspect/web/wwwroot/index.html
-```
-
-In the running game, open the browser console and read `window.__hnmoBuild`.
-
-If any of these still show `1abdb72e-…`, the folder is a build of this project, however it is
-labelled.
+Where they are and how to check a suspect folder is kept outside this repository, with the owner.
 
 ## 3. How the integrity check works
 

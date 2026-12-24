@@ -172,10 +172,12 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
     private async Task FetchLicenceAsync()
     {
+        // An answered request is asked about again for a renewal; its older licence never replaces a better one in use.
+        var isAnswered = DeveloperHub.ReadState().Request is { Status: "issued" };
         var (status, licence) = await DeveloperHub.FetchLicenceAsync().ConfigureAwait(false);
         if (status == "issued" && licence is not null)
         {
-            await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger).ConfigureAwait(false);
+            await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger, keepBetter: isAnswered).ConfigureAwait(false);
         }
     }
 

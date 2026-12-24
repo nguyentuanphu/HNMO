@@ -176,7 +176,9 @@ public static partial class DeveloperHub
     /// <returns>Whether to ask now.</returns>
     public static bool IsRequestCheckDue(DateTime nowUtc)
     {
-        if (ReadState().Request is not { Status: "open" } request)
+        var state = ReadState();
+        var isRenewal = IsRenewalAwaited(state, nowUtc);
+        if (state.Request is not { } request || (request.Status != "open" && !isRenewal))
         {
             return false;
         }
@@ -187,11 +189,26 @@ public static partial class DeveloperHub
         }
 
         var age = nowUtc - (request.CheckBaseUtc ?? request.SentUtc);
-        var every = age < TimeSpan.FromHours(6) ? TimeSpan.FromHours(1) : age < TimeSpan.FromDays(7) ? TimeSpan.FromHours(6) : TimeSpan.FromDays(1);
+        var every = isRenewal ? TimeSpan.FromHours(6) : age < TimeSpan.FromHours(6) ? TimeSpan.FromHours(1) : age < TimeSpan.FromDays(7) ? TimeSpan.FromHours(6) : TimeSpan.FromDays(1);
 
         // A little early is fine: the hourly round must not slip a whole period.
         return request.LastCheckUtc is not { } last || nowUtc - last >= every - TimeSpan.FromMinutes(5);
     }
+
+    /// <summary>
+    /// Whether the answered request is asked about again because the licence in use is about to end or ended lately: the hub puts
+    /// the paid renewal there, which is the only way for a server without a linked account.
+    /// </summary>
+    /// <param name="state">The hub state.</param>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>Whether a renewal may be waiting; from 3 days before the end until 30 days after it.</returns>
+    internal static bool IsRenewalAwaited(DeveloperHubState state, DateTime nowUtc) =>
+        state.Request is { Status: "issued" }
+        && state.Purchase is null
+        && LicenceValueOf(LicenceFile, "expires") is { ValueKind: JsonValueKind.String } value
+        && DateTime.TryParseExact(value.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var end)
+        && nowUtc >= end.AddDays(-3)
+        && nowUtc < end.AddDays(30);
 
     /// <summary>The longer of a wait and the hub's retryAfterSeconds (at most a day).</summary>
     private static TimeSpan AtLeast(TimeSpan wait, int? retryAfterSeconds) =>
