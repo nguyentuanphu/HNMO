@@ -8,6 +8,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.Persistence;
 
 /// <summary>
@@ -23,7 +24,7 @@ public static class ResetApplier
     /// <param name="cost">The cost.</param>
     /// <returns><c>true</c>, if it does.</returns>
     public static bool Matches(Item item, ResetItemCost cost) =>
-        item.ItemSlot > InventoryConstants.LastEquippableItemSlotIndex
+        ItemCosts.IsInBag(item)
         && item.Definition is { } definition && definition.Group == cost.Group && definition.Number == cost.Number && item.Level >= cost.MinimumLevel;
 
     /// <summary>
@@ -31,23 +32,25 @@ public static class ResetApplier
     /// </summary>
     /// <param name="items">The items of the bag.</param>
     /// <param name="cost">The cost.</param>
+    /// <param name="isLocked">Determines whether an item is locked, so that it doesn't count.</param>
     /// <returns>The pieces.</returns>
-    public static int Count(IEnumerable<Item> items, ResetItemCost cost) => items.Count(i => Matches(i, cost));
+    public static int Count(IEnumerable<Item> items, ResetItemCost cost, Func<Item, bool>? isLocked = null) => ItemCosts.Count(items, i => Matches(i, cost), isLocked);
 
     /// <summary>
     /// Picks the items a plan takes, or <c>null</c> when some are missing.
     /// </summary>
     /// <param name="items">The items of the bag.</param>
     /// <param name="plan">The plan.</param>
-    /// <returns>The items.</returns>
-    public static List<Item>? PickItems(IEnumerable<Item> items, ResetPlan plan)
+    /// <param name="isLocked">Determines whether an item is locked, so that it isn't taken.</param>
+    /// <returns>The items with the pieces to take.</returns>
+    public static List<ItemCostPieces>? PickItems(IEnumerable<Item> items, ResetPlan plan, Func<Item, bool>? isLocked = null)
     {
         var bag = items.ToList();
-        var picked = new List<Item>();
+        var picked = new List<ItemCostPieces>();
         foreach (var cost in plan.Items)
         {
-            var found = bag.Where(i => Matches(i, cost) && !picked.Contains(i)).Take(cost.Count).ToList();
-            if (found.Count < cost.Count)
+            var found = ItemCosts.Pick(bag, i => Matches(i, cost), cost.Count, isLocked, picked);
+            if (found is null)
             {
                 return null;
             }
