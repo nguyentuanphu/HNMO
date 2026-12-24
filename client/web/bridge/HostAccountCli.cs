@@ -192,7 +192,7 @@ internal static class HostAccountCli
             {
                 "created" => " The website connection was made too: players can register and sign in at once. / Đã tự tạo kết nối cho trang web: người chơi đăng ký và đăng nhập được ngay.",
                 "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
-                _ => " The website still needs a key: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.",
+                _ => " The website still needs a key: finish first-run setup or open the admin panel and use API keys to create an Operator key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị và dùng mục API keys để tạo khóa Operator.",
             },
         "DisclaimerRequired" => "You must accept the host agreement before the account is made. / Bạn phải đồng ý bản cam kết của chủ máy chủ trước khi tạo tài khoản.",
         "DisclaimerOutdated" => "The running HNMO has another text of the host agreement than this command. Restart HNMO, then run the command again. / HNMO đang chạy có nội dung bản cam kết khác với lệnh này. Hãy khởi động lại HNMO rồi chạy lại lệnh.",

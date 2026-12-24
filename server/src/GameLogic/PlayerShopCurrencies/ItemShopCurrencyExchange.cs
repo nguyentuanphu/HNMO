@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerShopCurrencies;
 
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>
@@ -214,7 +215,8 @@ public sealed class ItemShopCurrencyExchange : IShopCurrencyExchange
 
             if (ShopPrice.IsSameItem(definition, priceItem) && item.Level == 0)
             {
-                rows.Add((item, 1));
+                // A stack can't be split for a payment, so it counts with all of its pieces.
+                rows.Add((item, ItemCosts.PiecesOf(item)));
             }
             else if (item.Level <= MaximumBundleLevel && bundleDefinitions.Any(bundle => ShopPrice.IsSameItem(bundle, definition)))
             {

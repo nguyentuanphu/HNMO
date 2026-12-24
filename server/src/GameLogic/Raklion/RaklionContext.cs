@@ -43,6 +43,11 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
     private Monster? _selupan;
     private string? _selupanKillerName;
     private DateTime _stateStart = DateTime.UtcNow;
+
+    /// <summary>
+    /// The end of the waiting time after a battle. It stays the same when the host changes the length of the waiting time.
+    /// </summary>
+    private DateTime _waitEndsAt = DateTime.MinValue;
     private bool _areFewEggsNotified;
     private bool _arePlayersRemoved;
     private bool _isMissingConfigurationLogged;
@@ -90,11 +95,16 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
     {
         get
         {
+            if (this.State == RaklionState.Notify4)
+            {
+                var untilOpening = this._waitEndsAt - DateTime.UtcNow;
+                return untilOpening > TimeSpan.Zero ? untilOpening : TimeSpan.Zero;
+            }
+
             var duration = this.State switch
             {
                 RaklionState.Standby => this._definition.SelupanAppearanceDelay,
                 RaklionState.StartBattle => this._definition.HatcheryCloseDelay,
-                RaklionState.Notify4 => this._definition.HatcheryOpenDelay,
                 _ => TimeSpan.Zero,
             };
             var remaining = duration - (DateTime.UtcNow - this._stateStart);
@@ -128,6 +138,14 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
         {
             hatcheryMap.ObjectAdded += this.OnObjectAddedToHatcheryAsync;
             hatcheryMap.ObjectRemoved += this.OnObjectRemovedFromHatcheryAsync;
+            if (RaklionWaitingTime.Parse(this._definition.HatcheryClosedUntilUtc) is { } waitEndsAt && waitEndsAt > DateTime.UtcNow)
+            {
+                // The server was restarted during the waiting time, which goes on.
+                this._waitEndsAt = waitEndsAt;
+                this._arePlayersRemoved = true;
+                this.State = RaklionState.Notify4;
+                this._logger.LogInformation("The hatchery of raklion stays closed until {waitEndsAt} (UTC).", waitEndsAt);
+            }
         }
         else
         {
@@ -159,6 +177,14 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
 
         await this.RemoveUnauthorizedPlayersAsync().ConfigureAwait(false);
 
+        if (this.State == RaklionState.Notify4
+            && this._waitEndsAt > DateTime.UtcNow
+            && !(RaklionWaitingTime.Parse(this._definition.HatcheryClosedUntilUtc) > DateTime.UtcNow))
+        {
+            // The settings were saved by a page which was opened before the battle ended, so the stored end got lost.
+            await RaklionWaitingTime.StoreAsync(this._gameContext, this._definition, this._waitEndsAt, this._logger).ConfigureAwait(false);
+        }
+
         var elapsed = DateTime.UtcNow - this._stateStart;
         switch (this.State)
         {
@@ -188,8 +214,9 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
                 this._arePlayersRemoved = true;
                 this._battlePlayers.Clear();
                 break;
-            case RaklionState.Notify4 when elapsed >= this._definition.HatcheryOpenDelay:
+            case RaklionState.Notify4 when DateTime.UtcNow >= this._waitEndsAt:
                 await this.ChangeStateAsync(RaklionState.End).ConfigureAwait(false);
+                await RaklionWaitingTime.StoreAsync(this._gameContext, this._definition, null, this._logger).ConfigureAwait(false);
                 break;
             default:
                 // nothing to do
@@ -213,6 +240,7 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
     public void SkipWaitingTime()
     {
         this._stateStart = DateTime.MinValue;
+        this._waitEndsAt = DateTime.MinValue;
     }
 
     /// <inheritdoc />
@@ -410,7 +438,9 @@ public sealed class RaklionContext : IEventStateProvider, IDisposable
 
         this._logger.LogInformation("Raklion battle ended, success: {success}.", success);
         await this.ForEachPlayerAsync(player => player.InvokeViewPlugInAsync<IRaklionEventViewPlugIn>(p => p.ShowBattleResultAsync(success)).AsTask()).ConfigureAwait(false);
+        this._waitEndsAt = DateTime.UtcNow + this._definition.HatcheryOpenDelay;
         await this.ChangeStateAsync(RaklionState.Notify4).ConfigureAwait(false);
+        await RaklionWaitingTime.StoreAsync(this._gameContext, this._definition, this._waitEndsAt, this._logger).ConfigureAwait(false);
 
         // One message for the result and the opening time, so that they don't replace each other on the screen.
         // It's also shown in the chat, so that it can be read again.

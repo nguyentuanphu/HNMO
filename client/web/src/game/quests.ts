@@ -489,12 +489,13 @@ export class QuestLog {
     return true;
   }
 
-  /** FindQuestItemsInInven: how many are still missing (0: enough). */
+  /** FindQuestItemsInInven: how many pieces are still missing (0: enough). The durability of the items of group 14 is the size of the stack. */
   findQuestItems(type: number, count: number, level = -1): number {
     let found = 0;
     for (const item of this.hero.bagItems()) {
       if (item.group * MAX_ITEM_INDEX + item.number !== type || (level !== -1 && level !== item.level)) continue;
-      if (count <= ++found) return 0;
+      found += item.group === 14 ? Math.max(1, item.durability) : 1;
+      if (count <= found) return 0;
     }
     return count - found;
   }

@@ -353,6 +353,12 @@ public static class AttackableExtensions
 
         dmg = PlugIns.GameplayRules.RateTuningPlugIn.ApplyClassDamageMultiplier(attacker, isPvp, dmg);
         dmg = PlugIns.GameplayRules.CombatLimitsPlugIn.ApplyDamageLimits(attacker, defender, isPvp, dmg);
+        if (defender is Monster && defender.Attributes[Stats.DamageReceiveDecrement] <= 0)
+        {
+            // An invincible monster (Selupan) takes no damage, also not by the bonuses which are added after the decrement.
+            dmg = 0;
+        }
+
         return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)manaToll, skill, (uint)petDamage);
     }
 
