@@ -46,6 +46,9 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <summary>Gets or sets who is told about the deaths of monsters, if the map belongs to an event.</summary>
     internal IDeathObserver? DeathObserver { get; set; }
 
+    /// <summary>Gets or sets the running game to which it belongs.</summary>
+    internal IGameContext? GameContext { get; set; }
+
     /// <summary>Gets an object by its number.</summary>
     /// <param name="id">The number.</param>
     /// <returns>The object; <c>null</c> if there is none.</returns>

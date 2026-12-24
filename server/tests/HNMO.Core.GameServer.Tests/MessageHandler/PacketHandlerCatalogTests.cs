@@ -133,6 +133,10 @@ internal class PacketHandlerCatalogTests
         QuestCancelRequestHandlerPlugIn 996E33ED-14B7-4165-9E6C-AE583974D0B7 F6:0F - - C1
         QuestClientActionHandlerPlugIn 02F632AB-17E4-4B73-90DA-92FD5310B3CF F6:10 - - C1
         QuestCompletionRequestHandlerPlugIn CB8A33FA-0060-43E2-92F7-BE4BC23FE0B8 F6:0D - - C1
+        CrywolfGroupHandlerPlugIn 5D2C8E14-6A9B-4F37-8C1E-9B4A7D2F6E03 BD - - C1
+        CrywolfInfoRequestHandlerPlugIn A8C3F517-2B6D-4E90-9F4A-1D7E3C5B8A26 BD:00 - - C1
+        CrywolfContractRequestHandlerPlugIn 6F1B9A28-4D7C-4E53-B8A2-3C9E5F1D7B48 BD:03 - - C1
+        CrywolfChaosRateBenefitRequestHandlerPlugIn B4E7D2C9-8A15-4F6B-9D3E-7C2A1F5B9E61 BD:09 - - C1
         RaklionStateInfoRequestHandlerPlugIn 8F4D2A63-7C19-4B5E-A0D8-3E6C1B9F7A24 D1:10 - - C1
         QuestGroupHandlerPlugIn 2641F83A-42D3-42B0-BD2F-63AD0E3A380F F6 - - C1
         QuestProceedRequestHandlerPlugIn D3773016-F156-4481-B080-A8C087444B78 F6:0B - - C1

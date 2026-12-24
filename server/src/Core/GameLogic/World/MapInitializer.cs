@@ -42,6 +42,7 @@ public sealed class MapInitializer : IMapInitializer
     {
         var logger = this._gameContext.LoggerFactory.CreateLogger<GameMap>();
         var map = definition.BattleZone is { Type: BattleType.Soccer } zone ? new SoccerGameMap(definition, zone, logger: logger) : new GameMap(definition, logger: logger);
+        map.GameContext = this._gameContext;
         map.ObjectAdded += e => this._gameContext.PlugInManager.GetPlugInPoint<IObjectAddedToMapPlugIn>()?.ObjectAddedToMapAsync(map, e.Item) ?? default;
         map.ObjectRemoved += e => this._gameContext.PlugInManager.GetPlugInPoint<IObjectRemovedFromMapPlugIn>()?.ObjectRemovedFromMapAsync(map, e.Item) ?? default;
         return map;

@@ -1,0 +1,90 @@
+// <copyright file="CrywolfRulesTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Crywolf;
+
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Crywolf;
+using HNMO.GameLogic.PlugIns;
+
+/// <summary>Tests for the numbers and the times of the fight for Crywolf.</summary>
+[TestFixture]
+internal class CrywolfRulesTests
+{
+    private static readonly DateTime Now = new(2026, 12, 23, 20, 30, 0, DateTimeKind.Utc);
+    private readonly CrywolfEventDefinition _settings = CrywolfEventDefinition.CreateDefault();
+
+    /// <summary>RSS-27: the ranks and their experience.</summary>
+    /// <param name="score">The points.</param>
+    /// <param name="rank">The expected rank.</param>
+    /// <param name="defended">The expected experience after a victory.</param>
+    /// <param name="occupied">The expected experience after a defeat.</param>
+    [TestCase(0, 0, 0, 0)]
+    [TestCase(1000, 0, 0, 0)]
+    [TestCase(1001, 1, 200_000, 20_000)]
+    [TestCase(3000, 1, 200_000, 20_000)]
+    [TestCase(3001, 2, 800_000, 80_000)]
+    [TestCase(5000, 2, 800_000, 80_000)]
+    [TestCase(5001, 3, 1_200_000, 120_000)]
+    [TestCase(10_000, 3, 1_200_000, 120_000)]
+    [TestCase(10_001, 4, 1_800_000, 180_000)]
+    public void Ranks(int score, int rank, int defended, int occupied)
+    {
+        Assert.That(this._settings.GetRank(score), Is.EqualTo(rank));
+        Assert.That(this._settings.GetExperience(rank, true), Is.EqualTo(defended));
+        Assert.That(this._settings.GetExperience(rank, false), Is.EqualTo(occupied));
+    }
+
+    /// <summary>RSS-28: the barrier has the health of everybody who protects an altar, together.</summary>
+    [Test]
+    public void Shield()
+    {
+        Assert.That(CrywolfEventDefinition.GetShieldPercentage([(800, 1000), (400, 1000)]), Is.EqualTo(60));
+        Assert.That(CrywolfEventDefinition.GetShieldPercentage([(999, 1000)]), Is.EqualTo(99));
+        Assert.That(CrywolfEventDefinition.GetShieldPercentage([(1200, 1000)]), Is.EqualTo(100));
+        Assert.That(CrywolfEventDefinition.GetShieldPercentage([]), Is.Zero);
+    }
+
+    /// <summary>SMS-24: a fight which another server didn't end counts only for some time.</summary>
+    /// <param name="elapsed">The seconds since its beginning.</param>
+    /// <param name="isOccupied">Whether the fortress was lost before.</param>
+    /// <param name="expected">The expected state.</param>
+    [TestCase(0, true, CrywolfOccupationState.War)]
+    [TestCase(1965, true, CrywolfOccupationState.War)]
+    [TestCase(1966, true, CrywolfOccupationState.Occupied)]
+    [TestCase(1966, false, CrywolfOccupationState.Peace)]
+    public void OverdueWar(int elapsed, bool isOccupied, CrywolfOccupationState expected)
+    {
+        Assert.That(this._settings.LongestWar.TotalSeconds, Is.EqualTo(1965));
+        var data = new CrywolfData { IsWarRunning = true, WarStart = Now.AddSeconds(-elapsed), IsOccupied = isOccupied };
+        Assert.That(CrywolfContext.GetOccupation(data, Now, this._settings.LongestWar), Is.EqualTo(expected));
+    }
+
+    /// <summary>Without a fight only the last result counts.</summary>
+    [Test]
+    public void Occupation()
+    {
+        Assert.That(CrywolfContext.GetOccupation(null, Now, this._settings.LongestWar), Is.EqualTo(CrywolfOccupationState.Peace));
+        Assert.That(CrywolfContext.GetOccupation(new() { WarStart = Now }, Now, this._settings.LongestWar), Is.EqualTo(CrywolfOccupationState.Peace));
+        Assert.That(CrywolfContext.GetOccupation(new() { WarStart = Now, IsOccupied = true }, Now, this._settings.LongestWar), Is.EqualTo(CrywolfOccupationState.Occupied));
+    }
+
+    /// <summary>It begins on Wednesdays and Saturdays at half past eight, in the time zone of the server.</summary>
+    [Test]
+    public void Timetable()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(2), "test", "test");
+        var wednesday = Now.AddHours(-2);
+        Assert.That(this._settings.IsItTimeToStart(wednesday, zone), Is.True);
+        Assert.That(this._settings.IsItTimeToStart(wednesday.AddSeconds(5), zone), Is.True);
+        Assert.That(this._settings.IsItTimeToStart(wednesday.AddSeconds(6), zone), Is.False);
+        Assert.That(this._settings.IsItTimeToStart(wednesday.AddSeconds(-1), zone), Is.False);
+        Assert.That(this._settings.IsItTimeToStart(wednesday.AddDays(1), zone), Is.False);
+        Assert.That(this._settings.IsItTimeToStart(wednesday.AddDays(3), zone), Is.True);
+        Assert.That(this._settings.GetNextStartUtc(wednesday, zone), Is.EqualTo(wednesday));
+        Assert.That(this._settings.GetNextStartUtc(wednesday.AddSeconds(1), zone), Is.EqualTo(wednesday.AddDays(3)));
+        Assert.That(new CrywolfPlugIn().GetNextStartUtc(wednesday.AddDays(4), zone), Is.EqualTo(wednesday.AddDays(7)));
+        Assert.That(new CrywolfEventDefinition().GetNextStartUtc(wednesday, zone), Is.Null);
+    }
+}

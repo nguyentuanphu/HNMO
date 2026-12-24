@@ -1,0 +1,576 @@
+// <copyright file="CrywolfContext.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Crywolf;
+
+using System.Globalization;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.World;
+using Microsoft.Extensions.Logging;
+
+/// <summary>The fight for Crywolf. It takes place on one server; the others only follow how it ends.</summary>
+/// <remarks>
+/// Unconfirmed: the clients are told about the altars, the leaders and the time as soon as something changes, at most once a second;
+/// a fight which was going on when the server ended is over. Missing: another terrain of an occupied fortress on the server, and the
+/// effects of the statue and the altars, whose numbers aren't known.
+/// </remarks>
+public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
+{
+    private const int MountGroup = 13;
+    private const int DropDistance = 2;
+    private const string RankNames = "DCBAS";
+    private static readonly short[] MountNumbers = [2, 3, 37];
+    private readonly SemaphoreSlim _turn = new(1);
+    private readonly GameContext _gameContext;
+    private readonly CrywolfEventDefinition _settings;
+    private readonly CrywolfStorage _storage;
+    private readonly CrywolfPopulation _population;
+    private readonly ILogger _logger;
+    private readonly Dictionary<Player, int> _scores = [];
+    private readonly List<Player> _heroes = [];
+    private volatile IReadOnlyList<CrywolfAltar> _altars = [];
+    private volatile CrywolfData? _data;
+    private volatile CrywolfState _state;
+    private volatile Monster? _balgass;
+    private volatile bool _isBalgassDead;
+    private GameMap? _map;
+    private DateTime _stateStart;
+    private DateTime _nextState;
+    private DateTime _nextNotification;
+    private DateTime _nextPoll;
+    private DateTime? _lastStart;
+    private bool _hasBarrier;
+    private string? _shownAltars;
+    private (int Health, int Count)? _shownLeaders;
+    private int _shownMinutes;
+
+    /// <summary>Initializes a new instance of the <see cref="CrywolfContext"/> class.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <param name="settings">The settings.</param>
+    public CrywolfContext(GameContext gameContext, CrywolfEventDefinition settings)
+    {
+        (this._gameContext, this._settings) = (gameContext, settings);
+        this._storage = new(gameContext);
+        this._population = new(gameContext, settings, () => this.Occupation);
+        this._logger = gameContext.LoggerFactory.CreateLogger<CrywolfContext>();
+    }
+
+    /// <summary>Gets how far the event is.</summary>
+    public CrywolfState State => this._state;
+
+    /// <summary>Gets a value indicating whether the fight takes place on this server.</summary>
+    public bool IsEventServer => this._gameContext is not IGameServerContext server || server.Id == this._settings.GameServerId;
+
+    /// <summary>Gets who has the fortress.</summary>
+    public CrywolfOccupationState Occupation => GetOccupation(this._data, this._gameContext.Clock.UtcNow, this._settings.LongestWar);
+
+    /// <summary>Gets a value indicating whether there was a fight already. Before the first one nothing has changed anywhere.</summary>
+    public bool HasBattleResult => this._data?.LastBattleEnd is not null;
+
+    /// <summary>Gets a value indicating whether the advantages of a victory count.</summary>
+    public bool IsBenefitActive => this._settings.IsBenefitActive && this.HasBattleResult && this.Occupation == CrywolfOccupationState.Peace;
+
+    /// <summary>Gets a value indicating whether the disadvantages of a defeat count.</summary>
+    public bool IsPenaltyActive => this._settings.IsPenaltyActive && this.HasBattleResult && this.Occupation == CrywolfOccupationState.Occupied;
+
+    /// <summary>Gets the time until the next state.</summary>
+    public TimeSpan RemainingTime => this._state != CrywolfState.None && this._nextState - this._gameContext.Clock.UtcNow is { Ticks: > 0 } time ? time : TimeSpan.Zero;
+
+    /// <summary>Gets the number of altars with a valid contract.</summary>
+    public int ContractedAltarCount => this._altars.Count(x => x.State == CrywolfAltarState.Contracted);
+
+    /// <summary>Gets the strength of the barrier around the statue in percent.</summary>
+    public int ShieldPercentage => CrywolfEventDefinition.GetShieldPercentage([.. this._altars.Where(x => x.State == CrywolfAltarState.Contracted).Select(x => x.GetHealth())]);
+
+    /// <inheritdoc />
+    public bool IsEventRunning => this._state is CrywolfState.Ready or CrywolfState.Start;
+
+    /// <summary>Finds who has the fortress.</summary>
+    /// <param name="data">What is stored.</param>
+    /// <param name="now">The present time.</param>
+    /// <param name="longestWar">The time after which a fight must be over.</param>
+    /// <returns>Who has it. If a fight took too long, the result before it counts.</returns>
+    public static CrywolfOccupationState GetOccupation(CrywolfData? data, DateTime now, TimeSpan longestWar)
+        => data is { IsWarRunning: true } && !(now - data.WarStart > longestWar) ? CrywolfOccupationState.War
+            : data is { IsOccupied: true } ? CrywolfOccupationState.Occupied
+            : CrywolfOccupationState.Peace;
+
+    /// <inheritdoc />
+    public bool IsSpawnWaveActive(byte waveNumber)
+        => this.IsEventRunning && (this._settings.ArmyWaveNumbers.Contains(waveNumber) || (waveNumber == this._settings.BalgassWaveNumber && this._balgass is not null));
+
+    /// <summary>Looks what has changed. It's called again and again.</summary>
+    /// <param name="isForced">Whether the event has to go to its next state now.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask UpdateAsync(bool isForced = false)
+    {
+        await this._turn.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var now = this._gameContext.Clock.UtcNow;
+            if (!this.IsEventServer)
+            {
+                await this.PollAsync(now).ConfigureAwait(false);
+                return;
+            }
+
+            if (this._data is null)
+            {
+                this._data = await this._storage.ChangeAsync(x => x.IsWarRunning = false).ConfigureAwait(false);
+                await this.RefreshPopulationAsync().ConfigureAwait(false);
+            }
+
+            await this.UpdateStateAsync(now, isForced).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._turn.Release();
+        }
+    }
+
+    /// <summary>Hides something which has just come to the fortress, if it has to be away.</summary>
+    /// <param name="map">The map.</param>
+    /// <param name="npc">The monster or the character.</param>
+    /// <returns>The task.</returns>
+    public ValueTask HideAsync(GameMap map, NonPlayerCharacter npc) => this._population.HideAsync(map, npc);
+
+    /// <summary>Shows a player how it stands.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    public ValueTask ShowCurrentStateAsync(Player player)
+    {
+        var (occupation, state) = (this.Occupation, this._state);
+        player.Show<ICrywolfEventViewPlugIn>(x => x.ShowStateAsync(occupation, state));
+        if (this.IsEventRunning)
+        {
+            var (shield, altars, time) = (this.ShieldPercentage, this.GetAltarStates(), this.RemainingTime);
+            player.Show<ICrywolfEventViewPlugIn>(x => x.ShowStatueAndAltarsAsync(shield, altars));
+            player.Show<ICrywolfEventViewPlugIn>(x => x.ShowRemainingTimeAsync(time));
+        }
+
+        return default;
+    }
+
+    /// <summary>Lets a player begin the contract with an altar.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="altarId">The number of the object on the map.</param>
+    /// <returns>What came of it.</returns>
+    /// <remarks>Unconfirmed: the order of the checks, and that a mounted player can't do it.</remarks>
+    public async ValueTask<CrywolfContractResult> ContractAltarAsync(Player player, ushort altarId)
+    {
+        await this._turn.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var npc = player.CurrentMap?.GetObject(altarId) as NonPlayerCharacter;
+            var altar = npc is null ? null : this._altars.ElementAtOrDefault(this._settings.AltarNumbers.IndexOf(npc.Definition.Number));
+            var result = !this.IsEventServer ? CrywolfContractResult.OtherServer
+                : !this.IsEventRunning ? CrywolfContractResult.NotActive
+                : altar is null || player.CurrentMap != this._map ? CrywolfContractResult.UnknownAltar
+                : this.CheckPlayer(player) ?? altar.TryContract(player, npc!, this._gameContext.Clock.UtcNow);
+            this.TellResult(player, result, altar?.Number ?? 0);
+            if (altar is not null)
+            {
+                player.Show<ICrywolfEventViewPlugIn>(x => x.ShowContractResultAsync(result == CrywolfContractResult.Success, altar.Index, altar.ClientState));
+            }
+
+            if (result == CrywolfContractResult.Success)
+            {
+                this.TellMap(PlayerMessage.CrywolfContractAttempt, player, player.Name, altar!.Number);
+                this.ShowAltars();
+            }
+
+            return result;
+        }
+        finally
+        {
+            this._turn.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    async ValueTask IDeathObserver.OnDeathAsync(IAttackable killed, DeathInformation death)
+    {
+        if (!this.IsEventRunning || killed is not AttackableNpcBase npc)
+        {
+            return;
+        }
+
+        var killer = death.Killer as Player ?? death.Killer.Owner as Player;
+        await this._turn.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (killer is not null && this._settings.MonsterScores.FirstOrDefault(x => x.MonsterNumber == npc.Definition.Number) is { } worth)
+            {
+                killer.ShowMessage(Format(PlayerMessage.CrywolfCurrentScore, this.AddScore(killer, worth.Score)));
+            }
+
+            if (npc.Definition.Number == this._settings.DarkElfNumber)
+            {
+                this.TellMap(PlayerMessage.CrywolfDarkElfKilled, null, npc.SpawnArea.WaveNumber, killer?.Name ?? string.Empty);
+            }
+
+            if (npc == this._balgass)
+            {
+                this._isBalgassDead = true;
+                this.TellMap(PlayerMessage.CrywolfBalgassKilled, null, killer?.Name ?? string.Empty);
+                await this.UpdateStateAsync(this._gameContext.Clock.UtcNow, false).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            this._turn.Release();
+        }
+    }
+
+    private static string Format(string text, params object[] values) => string.Format(CultureInfo.InvariantCulture, text, values);
+
+    private static string GetCountdown(TimeSpan time, string minutes, string seconds)
+        => time >= TimeSpan.FromMinutes(1) ? Format(minutes, (int)Math.Ceiling(time.TotalMinutes)) : Format(seconds, (int)Math.Ceiling(time.TotalSeconds));
+
+    private async ValueTask PollAsync(DateTime now)
+    {
+        if (this._data is null || now >= this._nextPoll)
+        {
+            this._nextPoll = now + this._settings.PollInterval;
+            this._data = await this._storage.LoadAsync().ConfigureAwait(false);
+        }
+
+        await this.RefreshPopulationAsync().ConfigureAwait(false);
+    }
+
+    private async ValueTask UpdateStateAsync(DateTime now, bool isForced)
+    {
+        var isTimeUp = isForced || now >= this._nextState;
+        switch (this._state)
+        {
+            case CrywolfState.None when isForced || this.IsItTimeToStart(now):
+                await this.BeginAsync(now).ConfigureAwait(false);
+                break;
+            case CrywolfState.Notify1 when isTimeUp:
+                await this.ClearFortressAsync(now).ConfigureAwait(false);
+                break;
+            case CrywolfState.Notify1 when now >= this._nextNotification:
+                this._nextNotification = now + this._settings.NotificationInterval;
+                await this.TellEverybodyAsync(PlayerMessage.CrywolfNotify1).ConfigureAwait(false);
+                break;
+            case CrywolfState.Notify2 when isTimeUp:
+                await this.PrepareAsync(now).ConfigureAwait(false);
+                break;
+            case CrywolfState.Notify2 when now >= this._nextNotification:
+                this._nextNotification = now + this._settings.NotificationInterval;
+                await this.TellEverybodyAsync(GetCountdown(this.RemainingTime, PlayerMessage.CrywolfContractsStartInMinutes, PlayerMessage.CrywolfContractsStartInSeconds)).ConfigureAwait(false);
+                break;
+            case CrywolfState.Ready:
+                this.UpdateAltars(now);
+                if (isTimeUp)
+                {
+                    this.SetState(CrywolfState.Start, now, this._settings.BattleDuration);
+                    this.TellMap(PlayerMessage.CrywolfStart);
+                    await this.UpdateBattleAsync(now, false).ConfigureAwait(false);
+                }
+
+                break;
+            case CrywolfState.Start:
+                this.UpdateAltars(now);
+                await this.UpdateBattleAsync(now, isTimeUp).ConfigureAwait(false);
+                break;
+            case CrywolfState.End when isTimeUp:
+                await this.CleanUpAsync(now).ConfigureAwait(false);
+                break;
+            case CrywolfState.EndCycle when isTimeUp:
+                this.SetState(CrywolfState.None, now, TimeSpan.Zero);
+                break;
+            default:
+                // It goes on as before.
+                break;
+        }
+
+        if (this.IsEventRunning)
+        {
+            this.ShowProgress();
+        }
+    }
+
+    private bool IsItTimeToStart(DateTime now)
+        => !(now - this._lastStart <= PeriodicTaskConfiguration.StartWindow) && this._settings.IsItTimeToStart(now, this._gameContext.ServerTimeZone);
+
+    private async ValueTask BeginAsync(DateTime now)
+    {
+        this._lastStart = now;
+        if (this._map is null
+            && this._gameContext.Configuration.Maps.FirstOrDefault(x => x.Number == this._settings.MapNumber) is { } definition
+            && await this._gameContext.GetMapAsync(definition).ConfigureAwait(false) is { } map)
+        {
+            (this._map, map.DeathObserver) = (map, this);
+        }
+
+        if (this._map is null)
+        {
+            this._logger.LogWarning("The fight for Crywolf can't begin without the map {Map}.", this._settings.MapNumber);
+            return;
+        }
+
+        this._nextNotification = now + this._settings.NotificationInterval;
+        this.SetState(CrywolfState.Notify1, now, this._settings.Notify1Duration);
+        await this.TellEverybodyAsync(PlayerMessage.CrywolfNotify1).ConfigureAwait(false);
+    }
+
+    private async ValueTask ClearFortressAsync(DateTime now)
+    {
+        this._data = await this._storage.ChangeAsync(x => (x.IsWarRunning, x.WarStart) = (true, now)).ConfigureAwait(false);
+        this._scores.Clear();
+        this._heroes.Clear();
+        this._altars = [.. this._settings.AltarNumbers.Select((_, i) => new CrywolfAltar(i, this._settings))];
+        (this._balgass, this._isBalgassDead, this._hasBarrier, this._shownAltars, this._shownLeaders, this._shownMinutes) = (null, false, false, null, null, -1);
+        this._nextNotification = now + this._settings.NotificationInterval;
+        this.SetState(CrywolfState.Notify2, now, this._settings.Notify2Duration);
+        await this.RefreshPopulationAsync().ConfigureAwait(false);
+        await this.TellEverybodyAsync(PlayerMessage.CrywolfNotify2).ConfigureAwait(false);
+    }
+
+    private async ValueTask PrepareAsync(DateTime now)
+    {
+        this.SetState(CrywolfState.Ready, now, this._settings.ReadyDuration);
+        await this.TellEverybodyAsync(PlayerMessage.CrywolfReady).ConfigureAwait(false);
+        this.TellMap(GetCountdown(this._settings.ReadyDuration, PlayerMessage.CrywolfAttackStartsInMinutes, PlayerMessage.CrywolfAttackStartsInSeconds));
+        foreach (var wave in this._settings.ArmyWaveNumbers)
+        {
+            await this._gameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this._map!, this, wave).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Checks how the fight goes. The death of Balgass counts first, so the last contract can end at the same time.</summary>
+    private async ValueTask UpdateBattleAsync(DateTime now, bool isTimeUp)
+    {
+        if (this._isBalgassDead)
+        {
+            this.TellMap(PlayerMessage.CrywolfBalgassDefeated);
+            await this.EndBattleAsync(now, true).ConfigureAwait(false);
+        }
+        else if (this.ContractedAltarCount == 0)
+        {
+            this.TellMap(PlayerMessage.CrywolfNoAltarContracted);
+            await this.EndBattleAsync(now, false).ConfigureAwait(false);
+        }
+        else if (isTimeUp)
+        {
+            var isBalgassAlive = this._balgass is { IsAlive: true };
+            if (isBalgassAlive)
+            {
+                this.TellMap(PlayerMessage.CrywolfBalgassAlive);
+            }
+
+            await this.EndBattleAsync(now, !isBalgassAlive).ConfigureAwait(false);
+        }
+        else if (this._balgass is null && now >= this._stateStart + this._settings.BalgassAppearanceDelay)
+        {
+            foreach (var area in this._map!.Definition.MonsterSpawns.Where(x => x.WaveNumber == this._settings.BalgassWaveNumber && x.SpawnTrigger is SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave).ToList())
+            {
+                await this._gameContext.MapInitializer.InitializeMonsterAsync(this._map, area, this, null, x => this._balgass = x).ConfigureAwait(false);
+            }
+
+            this.TellMap(PlayerMessage.CrywolfBalgassAppeared);
+        }
+        else
+        {
+            // The fight goes on.
+        }
+    }
+
+    private async ValueTask EndBattleAsync(DateTime now, bool isDefended)
+    {
+        this.SetState(CrywolfState.End, now, this._settings.EndDuration);
+        this._data = await this._storage.ChangeAsync(x => (x.IsWarRunning, x.IsOccupied, x.LastBattleEnd) = (false, !isDefended, now)).ConfigureAwait(false);
+        this.ShowState();
+        await this.TellEverybodyAsync(isDefended ? PlayerMessage.CrywolfDefenseSucceeded : PlayerMessage.CrywolfDefenseFailed).ConfigureAwait(false);
+        if (isDefended)
+        {
+            foreach (var player in this._altars.Where(x => x.State == CrywolfAltarState.Contracted).Select(x => x.Contractor!))
+            {
+                this.AddScore(player, this._settings.ContractScore);
+                await player.RunLoggedAsync(() => this.DropRewardAsync(player)).ConfigureAwait(false);
+            }
+        }
+
+        var players = this.GetPlayers();
+        foreach (var player in players)
+        {
+            var rank = this._settings.GetRank(this._scores.GetValueOrDefault(player));
+            var experience = this._settings.GetExperience(rank, isDefended);
+            player.Show<ICrywolfEventViewPlugIn>(x => x.ShowPersonalRankAsync(rank, experience));
+            player.ShowMessage(Format(PlayerMessage.CrywolfRankResult, RankNames[Math.Min(rank, RankNames.Length - 1)], experience));
+            if (experience > 0)
+            {
+                await player.RunLoggedAsync(() => player.AddExperienceAsync(experience)).ConfigureAwait(false);
+            }
+        }
+
+        this._heroes.AddRange(players.Where(x => this._scores.GetValueOrDefault(x) > 0).OrderByDescending(x => this._scores[x]).Take(this._settings.HeroCount));
+        List<CrywolfHero> heroes = [.. this._heroes.Select(x => new CrywolfHero(x.Name, this._scores[x], x.SelectedCharacter?.CharacterClass?.Number ?? 0))];
+        this.ShowToMap<ICrywolfEventViewPlugIn>(x => x.ShowHeroListAsync(heroes));
+    }
+
+    private async ValueTask CleanUpAsync(DateTime now)
+    {
+        this.SetState(CrywolfState.EndCycle, now, this._settings.EndCycleDuration);
+        foreach (var monster in this._map!.GetObjects().OfType<AttackableNpcBase>().Where(x => x.Event == this).ToList())
+        {
+            monster.Dispose();
+            await this._map.RemoveAsync(monster).ConfigureAwait(false);
+        }
+
+        await this.RefreshPopulationAsync().ConfigureAwait(false);
+        if (this.Occupation == CrywolfOccupationState.Peace)
+        {
+            // Wherever they are now. Whoever also has protected an altar gets a second item.
+            foreach (var hero in this._heroes)
+            {
+                await hero.RunLoggedAsync(() => this.DropRewardAsync(hero)).ConfigureAwait(false);
+            }
+        }
+
+        this._altars = [];
+    }
+
+    private async ValueTask DropRewardAsync(Player player)
+    {
+        if (player.CurrentMap is { } map
+            && this._gameContext.Configuration.Items.FirstOrDefault(x => x.Group == this._settings.RewardItem.Group && x.Number == this._settings.RewardItem.Number) is { } kind)
+        {
+            var item = new TemporaryItem { Definition = kind, Durability = 1 };
+            var place = map.Terrain.GetRandomCoordinate(player.Position, DropDistance);
+            await map.TryAddDropAsync(new DroppedItem(item, place, map, this._gameContext.Configuration.ItemDropDuration, [player], this._gameContext.Clock)).ConfigureAwait(false);
+        }
+    }
+
+    private void UpdateAltars(DateTime now)
+    {
+        var count = this.ContractedAltarCount;
+        foreach (var altar in this._altars)
+        {
+            var player = altar.Contractor;
+            switch (altar.Update(now))
+            {
+                case CrywolfContractChange.Validated:
+                    player!.ShowMessage(Format(PlayerMessage.CrywolfContractValid, altar.Number));
+                    this.TellMap(PlayerMessage.CrywolfContractValidToOthers, player, player.Name, altar.Number);
+                    break;
+                case CrywolfContractChange.AttemptFailed or CrywolfContractChange.Lost:
+                    this.TellMap(PlayerMessage.CrywolfContractCancelled, null, altar.Number);
+                    break;
+                default:
+                    // Nothing has happened.
+                    break;
+            }
+        }
+
+        var newCount = this.ContractedAltarCount;
+        if (newCount > 0 != this._hasBarrier)
+        {
+            this._hasBarrier = newCount > 0;
+            this.TellMap(this._hasBarrier ? PlayerMessage.CrywolfBarrierCreated : PlayerMessage.CrywolfBarrierDisappeared);
+        }
+
+        if (newCount != count)
+        {
+            this.TellMap(PlayerMessage.CrywolfBarrierStatus, null, newCount, this.ShieldPercentage);
+        }
+    }
+
+    private CrywolfContractResult? CheckPlayer(Player player)
+        => player is not { IsAlive: true, SelectedCharacter.CharacterClass: { } kind, Attributes: { } values } || !this._settings.ContractCharacterClassNumbers.Contains(kind.Number) ? CrywolfContractResult.WrongClass
+            : values[Stats.Level] < this._settings.MinimumContractLevel ? CrywolfContractResult.LevelTooLow
+            : player.Inventory?.EquippedItems.Any(x => x is { Durability: > 0, Definition: { Group: MountGroup } item } && MountNumbers.Contains(item.Number)) is true ? CrywolfContractResult.Mounted
+            : this._altars.Any(x => x.Contractor == player) ? CrywolfContractResult.NotAvailable
+            : null;
+
+    private void TellResult(Player player, CrywolfContractResult result, int altar) => player.ShowMessage(result switch
+    {
+        CrywolfContractResult.Success => Format(PlayerMessage.CrywolfContractAttemptInfo, (int)this._settings.ContractDelay.TotalSeconds),
+        CrywolfContractResult.OtherServer => PlayerMessage.CrywolfBattleOnOtherServer,
+        CrywolfContractResult.WrongClass or CrywolfContractResult.LevelTooLow => Format(PlayerMessage.CrywolfContractRequirement, this._settings.MinimumContractLevel),
+        CrywolfContractResult.Mounted => PlayerMessage.CrywolfContractMounted,
+        CrywolfContractResult.WrongPosition => Format(PlayerMessage.CrywolfContractWrongPosition, altar),
+        CrywolfContractResult.NotAvailable => Format(PlayerMessage.CrywolfAltarNotAvailable, altar),
+        CrywolfContractResult.Cooldown => Format(PlayerMessage.CrywolfAltarCooldown, altar),
+        _ => PlayerMessage.CrywolfNotActive,
+    });
+
+    private int AddScore(Player player, int score) => this._scores[player] = this._scores.GetValueOrDefault(player) + score;
+
+    private ValueTask RefreshPopulationAsync()
+        => (this._map ?? this._gameContext.Maps.FirstOrDefault(x => x.Definition.Number == this._settings.MapNumber)) is { } map ? this._population.RefreshAsync(map) : default;
+
+    private void SetState(CrywolfState state, DateTime now, TimeSpan duration)
+    {
+        (this._state, this._stateStart, this._nextState) = (state, now, now + duration);
+        this.ShowState();
+    }
+
+    private void ShowState()
+    {
+        var (occupation, state) = (this.Occupation, this._state);
+        this.ShowToMap<ICrywolfEventViewPlugIn>(x => x.ShowStateAsync(occupation, state));
+    }
+
+    private byte[] GetAltarStates() => [.. this._altars.Select(x => x.ClientState)];
+
+    private void ShowAltars()
+    {
+        var (shield, altars) = (this.ShieldPercentage, this.GetAltarStates());
+        var shown = $"{shield} {Convert.ToHexString(altars)}";
+        if (shown != this._shownAltars)
+        {
+            this._shownAltars = shown;
+            this.ShowToMap<ICrywolfEventViewPlugIn>(x => x.ShowStatueAndAltarsAsync(shield, altars));
+        }
+    }
+
+    private void ShowProgress()
+    {
+        this.ShowAltars();
+        var time = this.RemainingTime;
+        if ((int)time.TotalMinutes != this._shownMinutes)
+        {
+            this._shownMinutes = (int)time.TotalMinutes;
+            this.ShowToMap<ICrywolfEventViewPlugIn>(x => x.ShowRemainingTimeAsync(time));
+        }
+
+        var health = this._balgass is { } balgass ? (int)(100.0 * balgass.CurrentHealth / Math.Max(1, balgass.Attributes[Stats.MaximumHealth])) : 0;
+        var leaders = (Health: health, Count: this._map!.GetObjects().OfType<AttackableNpcBase>().Count(x => x.IsAlive && x.Event == this && x.Definition.Number == this._settings.DarkElfNumber));
+        if (leaders != this._shownLeaders)
+        {
+            this._shownLeaders = leaders;
+            this.ShowToMap<ICrywolfEventViewPlugIn>(x => x.ShowBossMonsterInfoAsync(leaders.Health, leaders.Count));
+        }
+    }
+
+    private List<Player> GetPlayers() => this._map is { } map ? [.. map.GetObjects().OfType<Player>()] : [];
+
+    private void ShowToMap<T>(Func<T, ValueTask> action)
+        where T : class, IViewPlugIn
+        => this.GetPlayers().ForEach(x => x.Show(action));
+
+    private void TellMap(string text, Player? except = null, params object[] values)
+    {
+        var message = values.Length == 0 ? text : Format(text, values);
+        this.GetPlayers().Where(x => x != except).ToList().ForEach(x => x.ShowMessage(message));
+    }
+
+    private async ValueTask TellEverybodyAsync(string text)
+    {
+        foreach (var player in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
+        {
+            player.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, Interfaces.MessageType.GoldenCenter));
+        }
+    }
+}

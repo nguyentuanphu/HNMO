@@ -5,8 +5,9 @@
 namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns;
 
-/// <summary>Changes no chances and announces nothing. It stands here until the original part of HNMO takes its place.</summary>
+/// <summary>Changes no chances except for the one of a defended Crywolf, and announces nothing. It stands here until the original part of HNMO takes its place.</summary>
 public sealed class RateTuning : IRateTuning
 {
     /// <summary>Gets the instance.</summary>
@@ -22,7 +23,7 @@ public sealed class RateTuning : IRateTuning
     public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate) => successRate;
 
     /// <inheritdoc />
-    public int GetEventTicketBonus(Player player) => 0;
+    public int GetEventTicketBonus(Player player) => CrywolfPlugIn.GetChaosRateBenefit(player.GameContext);
 
     /// <inheritdoc />
     public ValueTask AnnounceCraftingAsync(Player player, Item item) => default;
