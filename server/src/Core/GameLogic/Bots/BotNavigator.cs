@@ -14,7 +14,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// Unconfirmed: how a map and a spot are selected among good ones; that a spot which was left isn't taken again for 10 minutes, and a map
 /// which couldn't be reached neither; that a member of a party stays within 8 tiles of the leader.
-/// Missing: events, resets, evolution and equipment, errands in towns, and the way back after a death by another player.
+/// Missing: events, resets, evolution and equipment, and errands in towns.
 /// </remarks>
 /// <param name="bot">The bot.</param>
 public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
@@ -22,6 +22,8 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private const int ArrivalDistance = 3;
     private const int MaximumFailedTravels = 3;
     private const int PlaceAttempts = 10;
+    private const int KillsUntilRetreat = 2;
+    private const int RetreatDistance = 30;
 
     private static readonly TimeSpan ShortestFirstDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
@@ -36,7 +38,12 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private static readonly TimeSpan NewWayTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan RevengeTime = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan KillMemory = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan RetreatTime = TimeSpan.FromMinutes(10);
+
     private readonly Dictionary<object, DateTime> _avoided = [];
+    private readonly Queue<DateTime> _kills = new();
     private readonly WarpAction _warp = new();
     private readonly WarpGateAction _gate = new();
     private PeriodicWork? _work;
@@ -49,6 +56,8 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private DateTime _lastContact;
     private DateTime _lastProgress;
     private DateTime _lastNewWay;
+    private volatile Place? _deathSite;
+    private volatile Place? _dangerZone;
     private GameMapDefinition? _targetMap;
     private EnterGate? _targetGate;
     private int _failedTravels;
@@ -79,6 +88,27 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
             },
             this.PollAsync);
         this._work.Start();
+    }
+
+    /// <summary>A player has killed the bot. It goes back there, but not after the second time within half an hour.</summary>
+    /// <param name="map">The map.</param>
+    /// <param name="position">The place.</param>
+    /// <remarks>Unconfirmed: the zone to keep away from is around the last death.</remarks>
+    public void OnKilledByPlayer(GameMapDefinition map, Point position)
+    {
+        var now = this.Now;
+        lock (this._kills)
+        {
+            this._kills.Enqueue(now);
+            while (now - this._kills.Peek() > KillMemory)
+            {
+                this._kills.Dequeue();
+            }
+
+            var isTooDangerous = this._kills.Count >= KillsUntilRetreat;
+            this._dangerZone = isTooDangerous ? new(map, position, now + RetreatTime) : this._dangerZone;
+            this._deathSite = isTooDangerous ? null : new(map, position, now + RevengeTime);
+        }
     }
 
     /// <inheritdoc />
@@ -131,7 +161,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
 
     private async ValueTask DecideAsync(GameMap map)
     {
-        if (await this.FollowLeaderAsync(map).ConfigureAwait(false))
+        if (await this.GoBackToDeathSiteAsync(map).ConfigureAwait(false) || await this.FollowLeaderAsync(map).ConfigureAwait(false))
         {
             return;
         }
@@ -160,6 +190,48 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
             this.ChooseSpot(map);
         }
     }
+
+    /// <summary>Goes to the place where a player has killed the bot.</summary>
+    /// <returns><c>false</c> if there is none any more.</returns>
+    private async ValueTask<bool> GoBackToDeathSiteAsync(GameMap map)
+    {
+        if (this._deathSite is not { } site)
+        {
+            return false;
+        }
+
+        if (this.Now >= site.End
+            || !this.IsMapAllowed(site.Map)
+            || (map.Definition == site.Map && MovementHandler.GetDistance(bot.Position, site.Position) <= ArrivalDistance))
+        {
+            this._deathSite = null;
+            this.LeaveSpot();
+            this._nextMapChoice = this.Now + MapInterval;
+            this._targetMap = map.Definition;
+            return false;
+        }
+
+        this.SetSpot(null);
+        if (map.Definition != site.Map)
+        {
+            await this.TravelAsync(map, site.Map).ConfigureAwait(false);
+        }
+        else if (this._destination != site.Position)
+        {
+            this._targetGate = null;
+            bot.MoveHuntingOrigin(site.Position);
+            this.GoTo(site.Position);
+        }
+        else
+        {
+            // It's on its way.
+        }
+
+        return true;
+    }
+
+    private bool IsDangerous(GameMap map, Point place)
+        => this._dangerZone is { } zone && this.Now < zone.End && zone.Map == map.Definition && MovementHandler.GetDistance(place, zone.Position) <= RetreatDistance;
 
     /// <summary>Stays near the leader of the party.</summary>
     /// <returns><c>false</c> if there is nobody to follow.</returns>
@@ -352,7 +424,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
                 return null;
             }
 
-            if (!map.Terrain.IsSafe(place) && !this.HasToYield(map, place))
+            if (!map.Terrain.IsSafe(place) && !this.IsDangerous(map, place) && !this.HasToYield(map, place))
             {
                 return place;
             }
@@ -377,7 +449,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private bool IsStillGood(GameMap map)
     {
         var now = this.Now;
-        if (this.Spot!.Map != map.Definition)
+        if (this.Spot!.Map != map.Definition || this.IsDangerous(map, bot.HuntingOrigin))
         {
             return false;
         }
@@ -510,6 +582,10 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
             this._targetGate = null;
             this.OnTravelFailed(this._targetMap ?? bot.Party?.PartyMaster?.CurrentMap?.Definition ?? bot.CurrentMap!.Definition);
         }
+        else if (this._deathSite is not null)
+        {
+            this._deathSite = null;
+        }
         else if (this.Spot is { } spot)
         {
             this.Avoid(spot.Area);
@@ -521,4 +597,6 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
             this._nextFollow = this.Now + FollowCooldown;
         }
     }
+
+    private sealed record Place(GameMapDefinition Map, Point Position, DateTime End);
 }

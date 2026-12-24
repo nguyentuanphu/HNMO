@@ -10,6 +10,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
@@ -59,7 +60,8 @@ internal static class SkillUse
             && !player.IsInSafezone
             && !target.IsInSafezone
             && player.GameContext.SkillRules.IsHostile(player, target)
-            && PlayerFights.AreAllowed(player, target);
+            && PlayerFights.AreAllowed(player, target)
+            && IsAllowedForBot(player, target);
 
     /// <summary>Begins to use a skill: checks it, starts the time until the next use and takes the costs.</summary>
     /// <param name="player">The player.</param>
@@ -239,4 +241,8 @@ internal static class SkillUse
             await player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(x => x.ShowComboAnimationAsync(player, target), true).ConfigureAwait(false);
         }
     }
+
+    /// <summary>A bot never becomes an outlaw, so its skills don't hit players who are only nearby.</summary>
+    private static bool IsAllowedForBot(Player player, IAttackable target)
+        => player is not BotPlayer || (target as Player ?? target.Owner as Player) is not { } other || BotPvpRules.IsLegalPvpTarget(player, other);
 }

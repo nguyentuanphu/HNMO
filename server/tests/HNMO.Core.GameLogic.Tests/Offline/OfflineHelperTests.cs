@@ -41,6 +41,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
     [TestCase(90, 100, 5, 95, 100)]
     [TestCase(102, 101, 1, 101, 100)]
     [TestCase(102, 103, 1, 101, 102)]
+    [TestCase(0, 0, 0, 0, 0)]
     public void ApproachPoint(byte x, byte y, int range, byte expectedX, byte expectedY)
         => Assert.That(MovementHandler.GetApproachPoint(new(100, 100), new(x, y), range), Is.EqualTo(new Point(expectedX, expectedY)));
 
@@ -136,6 +137,33 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         Assert.That(place, Is.Not.EqualTo(new Point(106, 100)));
     }
 
+    /// <summary>The only free place around the target is taken, also at the edge of the map.</summary>
+    /// <param name="x">The column of the free place.</param>
+    /// <param name="y">Its row.</param>
+    [TestCase(0, 1)]
+    [TestCase(1, 0)]
+    public async Task EdgeAsync(byte x, byte y)
+    {
+        this.Set((nameof(IMuHelperSettings.HuntingRange), 6));
+        await this.Offline.MoveAsync(new(4, 4)).ConfigureAwait(false);
+        this.Offline.Origin = this.Offline.Position;
+        var target = await this.SpawnAsync(0, 0).ConfigureAwait(false);
+        var handler = new MovementHandler(this.Offline, this.Settings);
+        Assert.That(await handler.MoveCloserToTargetAsync(target, 1).ConfigureAwait(false), Is.False, "Everything is safe.");
+        this.World.FirstMap.Terrain.SafezoneMap[x, y] = false;
+        Assert.That(await handler.MoveCloserToTargetAsync(target, 1).ConfigureAwait(false), Is.True);
+        Assert.That(this.Offline.WalkTarget, Is.EqualTo(new Point(x, y)));
+    }
+
+    /// <summary>Without a range, it only hunts next to the place where it began.</summary>
+    [Test]
+    public async Task NoRangeAsync()
+    {
+        this.Set((nameof(IMuHelperSettings.HuntingRange), 0));
+        var target = await this.SpawnAsync(104, 100).ConfigureAwait(false);
+        Assert.That(await new MovementHandler(this.Offline, this.Settings).MoveCloserToTargetAsync(target, 1).ConfigureAwait(false), Is.False);
+    }
+
     /// <summary>A long way is walked in parts.</summary>
     [Test]
     public async Task LongWayAsync()
@@ -157,6 +185,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
     [TestCase(51, 100, 2, false)]
     [TestCase(25, 51, 2, true)]
     [TestCase(26, 51, 2, false)]
+    [TestCase(50, 100, 0, true)]
     [TestCase(1, 100, 11, true)]
     [TestCase(1, 100, 8, false)]
     [TestCase(1, 100, 12, false)]
@@ -197,7 +226,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         await handler.UpdateAsync().ConfigureAwait(false);
         PetBehaviour[] rest = expected == PetBehaviour.Idle ? [] : [PetBehaviour.Idle];
         Assert.That(manager.Orders, Is.EqualTo(first.Concat(rest)));
-        item.Durability = 10;
+        item.Durability = 1;
         await handler.UpdateAsync().ConfigureAwait(false);
         await handler.StopAsync().ConfigureAwait(false);
         await handler.StopAsync().ConfigureAwait(false);
@@ -237,6 +266,59 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         this.World.Clock.Shift = TimeSpan.FromMilliseconds(1500);
         await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
         Assert.That(best.Durability, Is.EqualTo(isExpected ? 7 : 9));
+    }
+
+    /// <summary>The last potion of a stack is drunk as well.</summary>
+    [Test]
+    public async Task LastPotionAsync()
+    {
+        this.Set((nameof(IMuHelperSettings.UseHealPotion), true), (nameof(IMuHelperSettings.PotionThresholdPercent), 50));
+        this.Offline.Attributes![Stats.CurrentHealth] = 100;
+        var kind = this.Kind();
+        (kind.Group, kind.Number, kind.Durability) = (14, 3, 9);
+        await this.AddAsync(Bag, kind, 1, this.Offline.Inventory).ConfigureAwait(false);
+        await new HealingHandler(this.Offline, this.Settings).PerformHealthRecoveryAsync().ConfigureAwait(false);
+        Assert.That(this.Offline.Inventory!.GetItem(Bag), Is.Null);
+    }
+
+    /// <summary>Others see the healing.</summary>
+    [Test]
+    public async Task HealIsShownAsync()
+    {
+        this.Set((nameof(IMuHelperSettings.AutoHeal), true), (nameof(IMuHelperSettings.HealThresholdPercent), 60));
+        this.LearnHeal(10);
+        this.Offline.Attributes![Stats.CurrentHealth] = 100;
+        this.Views.TakeLog();
+        await new HealingHandler(this.Offline, this.Settings).PerformHealthRecoveryAsync().ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Has.Some.Contains("uses 26"));
+    }
+
+    /// <summary>The first skill of all can be chosen too.</summary>
+    [Test]
+    public void FirstBuff()
+    {
+        this.Set((nameof(IMuHelperSettings.BuffSkill1Id), 1));
+        Assert.That(new BuffHandler(this.Offline, this.Settings).ConfiguredBuffIds, Is.EqualTo(new[] { 1 }));
+    }
+
+    /// <summary>The helper gives the raven its order, and lets it rest at the end.</summary>
+    [Test]
+    public async Task RavenOfHelperAsync()
+    {
+        this.Set((nameof(IMuHelperSettings.UseDarkRaven), true), (nameof(IMuHelperSettings.DarkRavenMode), 1));
+        this.Offline.Account!.IsBot = true;
+        this.Offline.MuHelperSettings = this.Settings;
+        var kind = this.Kind(EquipmentSlots.RightHandSlot);
+        kind.PetExperienceFormula = "level";
+        await this.AddAsync(EquipmentSlots.RightHandSlot, kind, 10, this.Offline.Inventory).ConfigureAwait(false);
+        var raven = new Raven();
+        this.Offline.PetCommandManager = raven;
+        var helper = new OfflinePlayerMuHelper(this.Offline);
+        helper.Start();
+        this.World.Clock.Advance(500);
+        Assert.That(() => raven.Orders, Is.EqualTo(new[] { PetBehaviour.AttackRandom }).After(5000, 5));
+        await helper.DisposeAsync().ConfigureAwait(false);
+        Assert.That(raven.Orders, Is.EqualTo(new[] { PetBehaviour.AttackRandom, PetBehaviour.Idle }));
     }
 
     /// <summary>The healing costs nothing and also works in the safe zone while the character is stunned, once in two seconds.</summary>

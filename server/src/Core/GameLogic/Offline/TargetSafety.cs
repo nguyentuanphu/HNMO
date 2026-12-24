@@ -34,13 +34,21 @@ internal static class TargetSafety
 
         var level = Get(monster, Stats.Level);
         return level > 0
-            && level <= GetEffectiveLevel(player, attributes) + LevelHeadroom
+            && level <= GetEffectiveLevel(player) + LevelHeadroom
             && GetExpectedHit(attributes, monster) <= SafeHitHealthShare * Math.Max(1, attributes[Stats.MaximumHealth])
             && CanKill(player, attributes, monster, level);
     }
 
-    private static double GetEffectiveLevel(Player player, IAttributeSystem attributes)
+    /// <summary>Gets the level of a character with its master levels and with those of its resets.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The level; 0 outside of the world.</returns>
+    public static double GetEffectiveLevel(Player player)
     {
+        if (player.Attributes is not { } attributes)
+        {
+            return 0;
+        }
+
         var level = Math.Truncate(attributes[Stats.Level]) + Math.Truncate(attributes[Stats.MasterLevel]);
         return ResetFeaturePlugIn.Find(player.GameContext)?.Configuration is { } resets
             ? (Math.Truncate(attributes[Stats.Resets]) * Math.Max(0, resets.RequiredLevel)) + level

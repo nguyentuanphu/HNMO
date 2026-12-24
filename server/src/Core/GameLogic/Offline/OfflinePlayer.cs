@@ -42,6 +42,9 @@ public class OfflinePlayer : Player
     /// <summary>Gets a value indicating whether it goes on after a death. Otherwise that's the end.</summary>
     public virtual bool RespawnAndContinue => false;
 
+    /// <summary>Gets the player whom it attacks before any monster, as long as that's allowed.</summary>
+    internal virtual Player? Opponent => null;
+
     /// <summary>Loads the account, brings the character into the world where it was, and lets it play.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="characterName">The name of the character.</param>

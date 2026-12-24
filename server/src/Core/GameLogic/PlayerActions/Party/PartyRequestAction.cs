@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Party;
 
 using System.Globalization;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
@@ -53,7 +54,8 @@ public class PartyRequestAction
             return;
         }
 
-        if (toRequest.Party is not null || toRequest.LastPartyRequester is not null)
+        // A bot can leave its party of bots.
+        if ((toRequest.Party is not null && toRequest is not BotPlayer) || toRequest.LastPartyRequester is not null)
         {
             player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerIsAlreadyInParty, toRequest.Name));
         }

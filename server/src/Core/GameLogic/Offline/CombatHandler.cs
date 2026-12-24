@@ -16,7 +16,7 @@ using HNMO.Pathfinding;
 
 /// <summary>Lets a character without a client fight.</summary>
 /// <remarks>
-/// Missing: striking back at players. Unconfirmed: it hunts around the place where it began, keeps its target as long as possible, and then
+/// Unconfirmed: it hunts around the place where it began, keeps its target as long as possible, and then
 /// takes the nearest one; to a target without a way it only comes back after some seconds; the second skill comes before the third one, and
 /// both before the first; the first use of a skill with a time doesn't wait; without a usable skill, it only hits if
 /// <see cref="IMuHelperSettings.FallbackBasicAttack"/> is set.
@@ -41,7 +41,7 @@ public sealed class CombatHandler
     private readonly TargetedSkillAction _targetedAction = new();
     private readonly AreaSkillAttackAction _areaAction = new();
     private readonly HitAction _hitAction = new();
-    private readonly Dictionary<Monster, DateTime> _avoided = [];
+    private readonly Dictionary<IAttackable, DateTime> _avoided = [];
     private readonly IReadOnlyList<ConditionalSkill> _conditionalSkills;
     private Monster? _target;
     private int _comboStep;
@@ -90,7 +90,18 @@ public sealed class CombatHandler
     /// <returns>The task.</returns>
     public async ValueTask PerformAttackAsync()
     {
-        if (this._config is not { } config || this.SkillCooldownTicks > 0 || !SkillUse.CanAct(this._player) || this.FindTarget(config) is not { } target)
+        if (this._config is not { } config || this.SkillCooldownTicks > 0 || !SkillUse.CanAct(this._player))
+        {
+            return;
+        }
+
+        if (config.UseSelfDefense && this._player.Opponent is { } opponent && !this.IsAvoided(opponent) && SkillUse.CanAttack(this._player, opponent, byte.MaxValue))
+        {
+            await this.StrikeBackAsync(opponent).ConfigureAwait(false);
+            return;
+        }
+
+        if (this.FindTarget(config) is not { } target)
         {
             return;
         }
@@ -167,8 +178,21 @@ public sealed class CombatHandler
     private bool CanBeTarget(Monster monster, IMuHelperSettings config)
         => this.IsMonster(monster)
             && (this.IsInHuntingRange(monster) || this.IsCounterAttack(monster, config))
-            && !(this._avoided.TryGetValue(monster, out var end) && this.Now < end)
+            && !this.IsAvoided(monster)
             && (!config.OnlyHuntSafeMonsters || IsSafeTarget(this._player, monster.Definition));
+
+    private bool IsAvoided(IAttackable target) => this._avoided.TryGetValue(target, out var end) && this.Now < end;
+
+    /// <summary>Attacks a player. Skills which could hit others as well aren't used.</summary>
+    private async ValueTask StrikeBackAsync(Player opponent)
+    {
+        var skill = BestSkill.Select(this._player, 1, true);
+        if (await this.IsReachedAsync(opponent, skill?.Skill!.Range is > 0 and var range ? (byte)range : this.GetWeaponRange()).ConfigureAwait(false))
+        {
+            this._player.Rotation = this._player.Position.GetDirectionTo(opponent.Position);
+            await (skill is null ? this._hitAction.HitAsync(this._player, opponent, HitAnimation, this._player.Rotation) : this.UseAsync(opponent, skill)).ConfigureAwait(false);
+        }
+    }
 
     private bool IsMonster(Monster monster)
         => monster is { Kind: CombatantKind.Monster, Definition.ObjectKind: NpcObjectKind.Monster } && SkillUse.CanAttack(this._player, monster, byte.MaxValue);
@@ -183,14 +207,14 @@ public sealed class CombatHandler
             .Count(x => this.IsMonster(x) && this.IsInHuntingRange(x) && (!onlyAttacking || x.Target == this._player)) ?? 0;
 
     /// <summary>Goes towards the target if it isn't in reach.</summary>
-    private async ValueTask<bool> IsReachedAsync(Monster target, byte range)
+    private async ValueTask<bool> IsReachedAsync(IAttackable target, byte range)
     {
         if (MovementHandler.GetDistance(this._player.Position, target.Position) <= range)
         {
             return true;
         }
 
-        if (!await this._movement.MoveCloserToTargetAsync(target, range, !this.IsInHuntingRange(target)).ConfigureAwait(false))
+        if (!await this._movement.MoveCloserToTargetAsync(target, range, target is not Monster monster || !this.IsInHuntingRange(monster)).ConfigureAwait(false))
         {
             foreach (var old in this._avoided.Where(x => x.Value <= this.Now).Select(x => x.Key).ToList())
             {
@@ -212,7 +236,7 @@ public sealed class CombatHandler
         return range > 0 ? (byte)Math.Min(byte.MaxValue, range) : this.GetWeaponRange();
     }
 
-    private bool IsInRange(Monster target, Skill skill) => MovementHandler.GetDistance(this._player.Position, target.Position) <= Math.Max(DefaultRange, skill.Range);
+    private bool IsInRange(IAttackable target, Skill skill) => MovementHandler.GetDistance(this._player.Position, target.Position) <= Math.Max(DefaultRange, skill.Range);
 
     private byte GetWeaponRange()
         => this._player.Attributes is { } attributes && (attributes[Stats.IsBowEquipped] > 0 || attributes[Stats.IsCrossBowEquipped] > 0) ? BowRange : DefaultRange;
@@ -234,14 +258,14 @@ public sealed class CombatHandler
         this.SkillCooldownTicks = isOver ? ComboFinisherDelayTicks : InterSkillDelayTicks;
     }
 
-    private SkillEntry? FindUsable(Monster target, int id)
+    private SkillEntry? FindUsable(IAttackable target, int id)
         => id > 0
             && this._player.SkillList?.GetSkill((ushort)id) is { Skill: { } skill } entry
             && BestSkill.IsAttack(skill)
             && this.IsInRange(target, skill)
             && SkillUse.CanUse(this._player, skill) ? entry : null;
 
-    private async ValueTask<bool> TryUseAsync(Monster target, int id)
+    private async ValueTask<bool> TryUseAsync(IAttackable target, int id)
     {
         if (this.FindUsable(target, id) is not { } entry)
         {
@@ -252,7 +276,7 @@ public sealed class CombatHandler
         return true;
     }
 
-    private ValueTask UseAsync(Monster target, SkillEntry entry)
+    private ValueTask UseAsync(IAttackable target, SkillEntry entry)
     {
         var skill = entry.Skill!;
         if (!BestSkill.IsArea(skill))

@@ -13,12 +13,12 @@ using Microsoft.Extensions.Logging;
 /// <remarks>
 /// Unconfirmed: bots which are switched on later come with the next maintenance; the generator doesn't know whether other servers still
 /// play the bots which it deletes; a server of its own without a stored definition plays all bots.
-/// Missing: the parties of the bots.
 /// </remarks>
 internal sealed class BotLifeCycle
 {
     private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan MaintenanceInterval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan PartyInterval = TimeSpan.FromMinutes(60);
 
     private readonly GameContext _game;
     private readonly ILogger _logger;
@@ -26,6 +26,7 @@ internal sealed class BotLifeCycle
     private readonly DateTime _startUtc;
     private BotServerPartition? _partition;
     private DateTime _nextMaintenanceUtc;
+    private DateTime _nextPartiesUtc;
     private bool _hasBegun;
     private int _isBusy;
 
@@ -167,6 +168,7 @@ internal sealed class BotLifeCycle
 
         this._partition = partition;
         await this.SpawnMissingAsync(settings, partition, int.MaxValue).ConfigureAwait(false);
+        await this.FormPartiesAsync().ConfigureAwait(false);
     }
 
     private async ValueTask MaintainAsync(BotConfiguration settings, BotServerPartition partition)
@@ -190,6 +192,17 @@ internal sealed class BotLifeCycle
         {
             await this.SpawnMissingAsync(settings, partition, 1).ConfigureAwait(false);
         }
+
+        if (this._game.Clock.UtcNow >= this._nextPartiesUtc)
+        {
+            await this.FormPartiesAsync().ConfigureAwait(false);
+        }
+    }
+
+    private ValueTask FormPartiesAsync()
+    {
+        this._nextPartiesUtc = this._game.Clock.UtcNow + PartyInterval;
+        return this.Manager.FormPartiesAsync(this._game);
     }
 
     /// <summary>Gets all bots which this server plays, whether they are there or not.</summary>

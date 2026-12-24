@@ -88,6 +88,15 @@ public sealed class BotManager
     /// <returns><c>true</c>, if it is.</returns>
     public bool IsActive(string loginName, byte slot) => this._sessions.ContainsKey(GetKey(loginName, slot));
 
+    /// <summary>Makes the parties of the bots anew. Who is with a player stays there.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <returns>The task.</returns>
+    public ValueTask FormPartiesAsync(IGameContext gameContext)
+    {
+        BotPartyHandler.FormParties([.. this.Bots.Where(x => x.GameContext == gameContext)], Rand.GetRandomizer());
+        return default;
+    }
+
     /// <summary>Ends any bot. It doesn't come again by itself.</summary>
     /// <param name="canStop">Decides by the login name which bots are possible; by default all are.</param>
     /// <returns>The login name of its account; <c>null</c> if there is no bot.</returns>

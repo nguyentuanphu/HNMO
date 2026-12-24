@@ -4,11 +4,11 @@
 
 namespace HNMO.GameLogic.MuHelper;
 
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.Party;
 
 /// <summary>Answers somebody who asks a character without a client for its party.</summary>
-/// <remarks>Missing: the answers of bots.</remarks>
 public static class PartyRequestHandler
 {
     /// <summary>Accepts at once if the settings allow it.</summary>
@@ -25,6 +25,6 @@ public static class PartyRequestHandler
         var isAccepted = settings.AutoAcceptAnyone
             || (settings.AutoAcceptGuild && receiver.GuildStatus is { } guild && guild.GuildId == requester.GuildStatus?.GuildId)
             || (settings.AutoAcceptFriend && receiver.GameContext is IGameServerContext server && await server.FriendServer.IsFriendAsync(receiver.Name, requester.Name).ConfigureAwait(false));
-        return isAccepted && receiver.Party is null && PartyResponseAction.Join(requester, receiver) && receiver.Party is not null;
+        return isAccepted && (receiver is BotPlayer bot ? BotPartyHandler.TryGetFree(bot, requester) : receiver.Party is null) && PartyResponseAction.Join(requester, receiver) && receiver.Party is not null;
     }
 }

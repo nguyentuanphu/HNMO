@@ -37,10 +37,11 @@ internal static class BestSkill
     /// <summary>Selects the best skill which the player can use now. Of those which are almost as good, it's the one which reaches farthest.</summary>
     /// <param name="player">The player.</param>
     /// <param name="targets">How many monsters are near the target.</param>
+    /// <param name="onlySingleTarget">Whether skills which hit an area are left out.</param>
     /// <returns>The learned skill, if there is one.</returns>
-    public static SkillEntry? Select(Player player, int targets)
+    public static SkillEntry? Select(Player player, int targets, bool onlySingleTarget = false)
     {
-        var candidates = player.SkillList?.Skills.Where(x => IsCandidate(player, x.Skill!)).Select(x => (Entry: x, Score: GetScore(player, x.Skill!, targets))).ToList() ?? [];
+        var candidates = player.SkillList?.Skills.Where(x => IsCandidate(player, x.Skill!) && !(onlySingleTarget && IsArea(x.Skill!))).Select(x => (Entry: x, Score: GetScore(player, x.Skill!, targets))).ToList() ?? [];
         var limit = candidates.Select(x => x.Score).DefaultIfEmpty().Max() * EquivalentScoreShare;
         return candidates.Where(x => x.Score >= limit)
             .OrderByDescending(x => x.Entry.Skill!.Range)

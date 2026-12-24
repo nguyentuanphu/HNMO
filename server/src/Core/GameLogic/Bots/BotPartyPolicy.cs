@@ -23,4 +23,15 @@ public static class BotPartyPolicy
     /// <param name="botCount">The number of bots.</param>
     /// <returns>The number of parties.</returns>
     public static int EstimatePartyCount(int botCount) => (int)Math.Ceiling(botCount * PartiedShare / AverageSize);
+
+    /// <summary>Gets how many bots should be in a party.</summary>
+    /// <param name="botCount">The number of bots.</param>
+    /// <returns>The number, rounded down.</returns>
+    public static int GetPartiedCount(int botCount) => (int)(botCount * PartiedShare);
+
+    /// <summary>Determines whether two levels are near enough for a party.</summary>
+    /// <param name="first">The level of a character, with those of its resets.</param>
+    /// <param name="second">The one of the other character.</param>
+    /// <returns><c>true</c>, if they are.</returns>
+    public static bool IsLevelGapAllowed(double first, double second) => Math.Abs(first - second) <= MaxLevelGap;
 }

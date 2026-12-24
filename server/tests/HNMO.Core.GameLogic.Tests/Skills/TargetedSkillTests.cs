@@ -312,6 +312,22 @@ internal sealed class TargetedSkillTests : SkillUseTestBase
         Assert.That(this.Player.Attributes[Stats.CurrentHealth], Is.EqualTo(expected).Within(0.01));
     }
 
+    /// <summary>A monster only has health, so nothing else of the effect counts.</summary>
+    /// <param name="isHealth">Whether the effect is about health.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task HealMonsterAsync(bool isHealth)
+    {
+        GiveEffect(this.Learn(26, SkillType.Regeneration), 0, isHealth ? Stats.CurrentHealth : Stats.CurrentMana, 20);
+        this.Learn(1);
+        var monster = await this.SpawnAsync(102, 100).ConfigureAwait(false);
+        await this.UseAsync(monster, 1).ConfigureAwait(false);
+        var health = monster.CurrentHealth;
+        Assert.That(Lost(monster), Is.GreaterThan(20));
+        await this.UseAsync(monster, 26).ConfigureAwait(false);
+        Assert.That(monster.CurrentHealth - health, Is.EqualTo(isHealth ? 20 : 0));
+    }
+
     /// <summary>A monster is summoned, a second one takes its place, and it leaves with its owner.</summary>
     [Test]
     public async Task SummonAsync()

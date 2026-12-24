@@ -10,6 +10,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.NPC;
@@ -40,7 +41,7 @@ internal sealed class BotNavigatorTests
         this._players.Clear();
         this._manager = new();
         this._world = new();
-        foreach (var (stat, value) in new[] { (Stats.MaximumHealth, 1000f), (Stats.MinimumPhysBaseDmg, 100f), (Stats.MaximumPhysBaseDmg, 100f) })
+        foreach (var (stat, value) in new[] { (Stats.MaximumHealth, 1000f), (Stats.MinimumPhysBaseDmg, 100f), (Stats.MaximumPhysBaseDmg, 100f), (Stats.AttackRatePvp, 100000f), (Stats.AttackDamageIncrease, 1f), (Stats.DamageReceiveDecrement, 1f) })
         {
             this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(value, ModelBuilder.Stored(stat)) { Id = Guid.NewGuid() });
         }
@@ -422,6 +423,67 @@ internal sealed class BotNavigatorTests
         Assert.That((bot.CurrentMap, bot.Money), Is.EqualTo((this.First, 500)));
     }
 
+    /// <summary>It strikes back at a player who attacks it, but it never becomes an outlaw.</summary>
+    /// <param name="hasPlugIn">Whether the plug-in is there.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SelfDefenseAsync(bool hasPlugIn)
+    {
+        if (hasPlugIn)
+        {
+            this._world.PlugInManager.RegisterPlugIn<IAttackableGotHitPlugIn, BotSelfDefensePlugIn>();
+        }
+
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        var (player, _) = await this.EnterAsync(this.First, 104, 100).ConfigureAwait(false);
+        var (other, _) = await this.EnterAsync(this.First, 101, 101).ConfigureAwait(false);
+        bot.Attributes![Stats.CurrentHealth] = 1000;
+        await this.PassAsync(3).ConfigureAwait(false);
+        await new HitAction().HitAsync(bot, other, 120, Direction.West).ConfigureAwait(false);
+        Assert.That((player.Attributes![Stats.CurrentHealth], other.Attributes![Stats.CurrentHealth]), Is.EqualTo((50f, 50f)));
+        player.Attributes[Stats.CurrentHealth] = 1000;
+        await player.MoveAsync(new(101, 100)).ConfigureAwait(false);
+        await new HitAction().HitAsync(player, bot, 120, Direction.West).ConfigureAwait(false);
+        Assert.That(bot.Attributes[Stats.CurrentHealth], Is.LessThan(1000));
+        await player.MoveAsync(new(104, 100)).ConfigureAwait(false);
+        await this.PassAsync(8).ConfigureAwait(false);
+        Assert.That(player.Attributes[Stats.CurrentHealth] < 1000, Is.EqualTo(hasPlugIn));
+        Assert.That((other.Attributes[Stats.CurrentHealth], bot.SelectedCharacter!.State), Is.EqualTo((50f, HeroState.New)));
+        this._world.Clock.Shift += TimeSpan.FromMinutes(4);
+        var health = player.Attributes[Stats.CurrentHealth];
+        await this.PassAsync(3).ConfigureAwait(false);
+        Assert.That(player.Attributes[Stats.CurrentHealth], Is.GreaterThanOrEqualTo(health), "It's over.");
+    }
+
+    /// <summary>It goes back to where a player has killed it, but after the second time it keeps away.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RevengeAsync()
+    {
+        this._world.PlugInManager.RegisterPlugIn<IAttackableGotKilledPlugIn, BotRevengePlugIn>();
+        this.AddArea(this.First, 50, 160, 100, 160, 100);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        var (player, _) = await this.EnterAsync(this.First, 120, 121).ConfigureAwait(false);
+        await bot.MoveAsync(new(120, 120)).ConfigureAwait(false);
+        await this.KillAsync(bot, player).ConfigureAwait(false);
+        await player.DisconnectAsync().ConfigureAwait(false);
+        await this.PassUntilAsync(() => bot.IsAlive && MovementHandler.GetDistance(bot.Position, new(100, 100)) <= 1, 15).ConfigureAwait(false);
+        await this.PassUntilAsync(() => bot.HuntingOrigin == new Point(120, 120), 3).ConfigureAwait(false);
+        Assert.That(bot.Navigator.Spot, Is.Null);
+        await this.PassUntilAsync(() => MovementHandler.GetDistance(bot.Position, new(120, 120)) <= 3, 30).ConfigureAwait(false);
+        await this.PassUntilAsync(() => bot.Navigator.Spot is not null, 15).ConfigureAwait(false);
+
+        var (second, _) = await this.EnterAsync(this.First, 131, 100).ConfigureAwait(false);
+        await bot.MoveAsync(new(130, 100)).ConfigureAwait(false);
+        await this.KillAsync(bot, second).ConfigureAwait(false);
+        await second.DisconnectAsync().ConfigureAwait(false);
+        await this.PassAsync(20).ConfigureAwait(false);
+        Assert.That((bot.IsAlive, bot.Navigator.Spot, bot.HuntingOrigin == new Point(130, 100)), Is.EqualTo((true, (HuntingSpot?)null, false)));
+        this._world.Clock.Shift += TimeSpan.FromMinutes(10);
+        await this.PassUntilAsync(() => bot.Navigator.Spot is not null, 15).ConfigureAwait(false);
+    }
+
     private static bool IsIn(Point point, byte x1, byte y1, byte x2, byte y2) => point.X >= x1 && point.X <= x2 && point.Y >= y1 && point.Y <= y2;
 
     private Model.MonsterSpawnArea AddArea(GameMap map, int level, byte x1 = 20, byte y1 = 20, byte x2 = 21, byte y2 = 21)
@@ -439,6 +501,17 @@ internal sealed class BotNavigatorTests
         var monster = new Monster(place, area.MonsterDefinition!, this.First, this._world.Realm, clock: this._world.Clock);
         this._monsters.Add(monster);
         await monster.SpawnAsync().ConfigureAwait(false);
+    }
+
+    private async Task KillAsync(BotPlayer bot, Player killer)
+    {
+        for (var i = 0; i < 500 && bot.IsAlive; i++)
+        {
+            bot.Attributes![Stats.CurrentHealth] = 1;
+            await new HitAction().HitAsync(killer, bot, 120, Direction.West).ConfigureAwait(false);
+        }
+
+        Assert.That(bot.IsAlive, Is.False);
     }
 
     private GameMap AddMap(short number)
