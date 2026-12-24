@@ -440,9 +440,9 @@ bool CHnmoJewelBankWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     if (!readable)
         rows.clear();
     const std::string all = boundInBag > 0
-                                ? Fill(Tx("Deposit all jewels of the bag (%s, %s bound)", "Gửi mọi ngọc trong túi (%s, %s đã khóa)"),
+                                ? Fill(Tx("Deposit all (%s, %s bound)", "Gửi hết (%s, %s đã khóa)"),
                                        {std::to_string(inBag), std::to_string(boundInBag)})
-                                : Fill(Tx("Deposit all jewels of the bag (%s)", "Gửi mọi ngọc trong túi (%s)"), {std::to_string(inBag)});
+                                : Fill(Tx("Deposit all (%s)", "Gửi hết (%s)"), {std::to_string(inBag)});
     SyncField(b, &JewelBankRmlModel::loading, "loading", false);
     SyncField(b, &JewelBankRmlModel::ready, "ready", readable && enabled);
     SyncField(b, &JewelBankRmlModel::isOff, "is_off", readable && !enabled);
@@ -1270,8 +1270,8 @@ void CHnmoEscrowWindow::RefreshLabels()
     SyncField(b, &EscrowRmlModel::title, "title", Tx("Escrow", "Ký quỹ"));
     SyncField(b, &EscrowRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &EscrowRmlModel::offLabel, "off_label", Tx("Escrow is off on this server.", "Ký quỹ đang tắt trên máy chủ này."));
-    SyncField(b, &EscrowRmlModel::openTab, "open_tab", Tx("Open contracts", "Hợp đồng mở"));
-    SyncField(b, &EscrowRmlModel::createTab, "create_tab", Tx("New contract", "Tạo hợp đồng"));
+    SyncField(b, &EscrowRmlModel::openTab, "open_tab", Tx("Open", "Đang mở"));
+    SyncField(b, &EscrowRmlModel::createTab, "create_tab", Tx("New", "Tạo mới"));
     SyncField(b, &EscrowRmlModel::historyTab, "history_tab", Tx("History", "Lịch sử"));
     SyncField(b, &EscrowRmlModel::webNote, "web_note", Tx("Contracts paid in VND and the trade credit wallet are handled in the web game.", "Hợp đồng trả bằng VND và ví tín dụng được xử lý trong game web."));
     SyncField(b, &EscrowRmlModel::searchLabel, "search_label", Tx("Search:", "Tìm:"));

@@ -96,7 +96,7 @@ TEST_CASE("the jewel bank shows the balances and sends the server's commands [ui
     CHECK(model.rows[2].bagSlot == -1);
     CHECK(model.feeText == "Deposit fee: 0 Zen. Withdrawal fee: 1,500 Zen.");
     CHECK(model.masterText.find("Spent: 11. Free: 2. Price: 10,000,000 Zen + 50 ") == 0);
-    CHECK(model.depositAllLabel == "Deposit all jewels of the bag (3, 2 bound)");
+    CHECK(model.depositAllLabel == "Deposit all (3, 2 bound)");
     CHECK(model.statusText == "Deposited.");
 
     window.Refresh();
