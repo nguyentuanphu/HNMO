@@ -84,7 +84,7 @@ internal sealed class LoginTests
     }
 
     /// <summary>The server can ask for something which the account has. Whoever had it once gets another answer, and the account is free again.</summary>
-    /// <param name="grants">What the account has: the value and the seconds which are left.</param>
+    /// <param name="grants">What the account has: the value and the seconds which are left, or only the value if it has it for good.</param>
     /// <param name="state">The state of the account.</param>
     /// <param name="isTemplate">Whether it's a template.</param>
     /// <param name="expected">The answer.</param>
@@ -96,6 +96,12 @@ internal sealed class LoginTests
     [TestCase("2:60", AccountState.Normal, false, LoginResult.Ok)]
     [TestCase("2:60", AccountState.Normal, true, LoginResult.Ok)]
     [TestCase("1:60,3:60", AccountState.Normal, false, LoginResult.Ok)]
+    [TestCase("1:60,1:60", AccountState.Normal, false, LoginResult.Ok)]
+    [TestCase("1:60,1:-1", AccountState.Normal, false, LoginResult.SubscriptionTermOver)]
+    [TestCase("2", AccountState.Normal, false, LoginResult.Ok)]
+    [TestCase("1", AccountState.Normal, false, LoginResult.NoChargeInfo)]
+    [TestCase("1,1:60", AccountState.Normal, false, LoginResult.Ok)]
+    [TestCase("1,1:-1", AccountState.Normal, false, LoginResult.SubscriptionTermOver)]
     [TestCase("2:-1", AccountState.Normal, false, LoginResult.SubscriptionTermOver)]
     [TestCase("2:-1,2:60", AccountState.Normal, false, LoginResult.Ok)]
     public async Task RequirementAsync(string grants, AccountState state, bool isTemplate, LoginResult expected)
@@ -108,6 +114,12 @@ internal sealed class LoginTests
             (account!.State, account.IsTemplate) = (state, isTemplate);
             foreach (var grant in grants.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')))
             {
+                if (grant.Length == 1)
+                {
+                    account.Attributes.Add(context.CreateNew<StatAttribute>(attribute, float.Parse(grant[0], System.Globalization.CultureInfo.InvariantCulture)));
+                    continue;
+                }
+
                 var stored = context.CreateNew<AccountAttributeGrant>();
                 (stored.Attribute, stored.Value, stored.ValidUntil) = (attribute, int.Parse(grant[0], System.Globalization.CultureInfo.InvariantCulture), this._world.Clock.UtcNow.AddSeconds(int.Parse(grant[1], System.Globalization.CultureInfo.InvariantCulture)));
                 account.AttributeGrants.Add(stored);

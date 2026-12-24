@@ -15,8 +15,8 @@ internal static class JoinRequirementCheck
     /// <param name="account">The account.</param>
     /// <returns>The answer to the client; <c>null</c> if nothing is missing. Game masters are never refused.</returns>
     /// <remarks>
-    /// Unconfirmed: of several grants the highest one counts, a grant which is too low counts as if there was none, and the first missing
-    /// requirement decides about the answer.
+    /// What the account has of an attribute is the sum of its stored attributes and of all grants which are valid now.
+    /// The first missing requirement decides about the answer.
     /// </remarks>
     public static LoginResult? Refuse(Player player, Account account)
     {
@@ -29,7 +29,8 @@ internal static class JoinRequirementCheck
         foreach (var requirement in server.JoinRequirements.Where(x => x.Attribute is not null))
         {
             var grants = account.AttributeGrants.Where(x => x.Attribute == requirement.Attribute).ToList();
-            if (!grants.Any(x => x.IsValidAt(now) && x.Value >= requirement.MinimumValue))
+            var value = account.Attributes.Where(x => x.Definition == requirement.Attribute).Sum(x => x.Value) + grants.Where(x => x.IsValidAt(now)).Sum(x => x.Value);
+            if (value < requirement.MinimumValue)
             {
                 return grants.Any(x => !x.IsValidAt(now)) ? LoginResult.SubscriptionTermOver : LoginResult.NoChargeInfo;
             }

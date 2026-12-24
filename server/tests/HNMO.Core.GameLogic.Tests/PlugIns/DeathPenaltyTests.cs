@@ -92,20 +92,29 @@ internal sealed class DeathPenaltyTests : SkillUseTestBase
     /// <summary>The vault can lose something too, and too much is never taken.</summary>
     /// <param name="percentage">The percentage of the vault.</param>
     /// <param name="left">What is left of 999.</param>
+    /// <param name="isOpen">Whether the player has the vault open, and so is told the new money.</param>
     /// <returns>The task.</returns>
-    [TestCase(10, 900)]
-    [TestCase(150, 0)]
-    [TestCase(-10, 999)]
-    public async Task VaultAsync(double percentage, int left)
+    [TestCase(10, 900, false)]
+    [TestCase(10, 900, true)]
+    [TestCase(150, 0, true)]
+    [TestCase(-10, 999, true)]
+    public async Task VaultAsync(double percentage, int left, bool isOpen)
     {
         var plugIn = new PlayerLosesMoneyAfterDeathPlugIn
         {
             Configuration = new() { LossesPerLevel = [new() { MinimumLevel = 1, InventoryMoneyLossPercentage = percentage, VaultMoneyLossPercentage = percentage }] },
         };
         this.Player.Account!.Vault = new Model.ItemStorage { Id = Guid.NewGuid(), Money = 999 };
+        if (isOpen)
+        {
+            this.Player.OpenVault();
+        }
+
         this.Player.TryAddMoney(999);
         await plugIn.AttackableGotKilledAsync(this.Player, await this.SpawnAsync(101, 100).ConfigureAwait(false)).ConfigureAwait(false);
         Assert.That((this.Player.Money, this.Player.Account.Vault.Money), Is.EqualTo((left, left)));
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog().Count(x => x.Contains("vault", StringComparison.OrdinalIgnoreCase)), Is.EqualTo(isOpen && percentage > 0 ? 1 : 0));
     }
 
     private void SetLevel(int level) => this.Player.Attributes!.AddElement(new SimpleElement(level - this.Player.Attributes[Stats.Level], AggregateType.AddRaw), Stats.Level);

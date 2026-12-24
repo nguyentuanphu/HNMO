@@ -19,6 +19,7 @@ using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Trade;
+using HNMO.GameLogic.Views.Vault;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
@@ -700,12 +701,19 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this.TryRemoveMoney(lost);
         }
 
-        if (vaultPercentage > 0 && this.Account?.Vault is { } vault)
+        if (vaultPercentage <= 0 || this.Account?.Vault is not { } vault)
         {
-            lock (vault)
-            {
-                vault.Money -= GetLoss(vault.Money, vaultPercentage);
-            }
+            return;
+        }
+
+        lock (vault)
+        {
+            vault.Money -= GetLoss(vault.Money, vaultPercentage);
+        }
+
+        if (this.Vault is not null)
+        {
+            this.Show<IUpdateVaultMoneyPlugIn>(x => x.UpdateVaultMoneyAsync(true));
         }
 
         static int GetLoss(int money, double percentage) => (int)Math.Clamp(money * percentage / 100, 0, Math.Max(money, 0));

@@ -39,7 +39,7 @@ public class PlayerLosesExperienceAfterDeathPlugIn : IAttackableGotKilledPlugIn,
     /// <param name="killer">Who caused it.</param>
     /// <param name="player">The player.</param>
     /// <returns><c>true</c> if a monster has killed a player without protection outside of a mini game.</returns>
-    /// <remarks>Unconfirmed: a summoned monster is a monster too; a trap isn't one.</remarks>
+    /// <remarks>A summoned monster is a monster too; a trap isn't one.</remarks>
     internal static bool HasPenalty(IAttackable killed, ICombatant killer, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Player? player)
     {
         player = killed as Player;
