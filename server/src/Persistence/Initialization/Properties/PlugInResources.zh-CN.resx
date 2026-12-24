@@ -471,6 +471,8 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve"><value>添加全局受击硬直概率和伤害阈值设置，以及独角兽标记，使骑乘独角兽的玩家免受受击硬直效果。</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve"><value>修正卡鲁坦 1 和 2 的地面</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>将卡鲁坦 1 和卡鲁坦 2 的可行走地面移动一格，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：血色城堡、赤色要塞、罗兰市集和乌鲁克山脉的地面</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>封闭这些第九季地图外围的地面，并修正罗兰市集的可行走格子，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>将坎特鲁废墟 3 的原始传送落点区域缩小至可行走地形。自定义目的地和无关设置保持不变。</value></data>
   <data name="FieldMonsterSpawnsUpdatePlugInSeason6_Name" xml:space="preserve"><value>冰风谷、仙踪林和幻术园的第六季怪物刷新点</value></data>
