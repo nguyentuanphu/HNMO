@@ -105,6 +105,44 @@ internal sealed class BotGeneratorTests
         Assert.That(characters.Count(x => x.CharacterClass!.Number == 8), Is.InRange(14, 15));
     }
 
+    /// <summary>When there are enough helping elves, the names of further ones are free.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EnoughElvesAsync()
+    {
+        this.KeepOnly(this._elf);
+        Assert.That(await this._generator.EnsureBotsAsync(20, 5, Fresh).ConfigureAwait(false), Is.EqualTo(100));
+        var firsts = new List<Character>();
+        for (var i = 11; i <= 20; i++)
+        {
+            firsts.Add((await this.GetAsync(i).ConfigureAwait(false))!.Characters.Single(x => x.CharacterSlot == 0));
+        }
+
+        Assert.That(firsts.Any(x => !BotBuild.Get(x.Name, 8).IsSupportElf), Is.True, "The first ones of the later accounts.");
+        firsts.Clear();
+        for (var i = 21; i <= 30; i++)
+        {
+            Assert.That(await this._generator.EnsureBotsAsync(i, 1, Fresh).ConfigureAwait(false), Is.EqualTo(1));
+            firsts.Add((await this.GetAsync(i).ConfigureAwait(false))!.Characters.Single());
+        }
+
+        Assert.That(firsts.Any(x => !BotBuild.Get(x.Name, 8).IsSupportElf), Is.True, "Those which come one by one.");
+    }
+
+    /// <summary>Also single bots have different classes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SingleBotsAsync()
+    {
+        this._world.Configuration.CharacterClasses.Remove(this._elf);
+        for (var i = 1; i <= 12; i++)
+        {
+            Assert.That(await this._generator.EnsureBotsAsync(i, 1, Fresh).ConfigureAwait(false), Is.EqualTo(1));
+        }
+
+        Assert.That((await this.GetAllAsync(12).ConfigureAwait(false)).Select(x => (int)x.CharacterClass!.Number).Distinct().Order(), Is.EqualTo(new[] { 0, 4 }));
+    }
+
     /// <summary>Only what is missing comes. The account of a player isn't touched.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -264,12 +302,26 @@ internal sealed class BotGeneratorTests
         this.KeepOnly(this._wizard);
         foreach (var stat in this._wizard.StatAttributes.Where(x => x.IncreasableByPlayer))
         {
-            stat.Attribute!.MaximumValue = 50;
+            stat.Attribute!.MaximumValue = stat.Attribute == Stats.BaseStrength ? 20 : 50;
         }
 
         Assert.That(await this._generator.EnsureBotsAsync(1, 1, new(101, 101, 0, 0, false)).ConfigureAwait(false), Is.EqualTo(1));
         var character = (await this.GetAsync(1).ConfigureAwait(false))!.Characters.Single();
-        Assert.That((Get(character, Stats.BaseEnergy), character.LevelUpPoints), Is.EqualTo((50f, 500 - 120)));
+        Assert.That((Get(character, Stats.BaseEnergy), character.LevelUpPoints), Is.EqualTo((50f, 500 - 90)));
+        Assert.That(Get(character, Stats.BaseStrength), Is.EqualTo(20));
+    }
+
+    /// <summary>What a class doesn't have gets no points.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MissingStatAsync()
+    {
+        this.KeepOnly(this._wizard);
+        this._wizard.StatAttributes.Remove(this._wizard.StatAttributes.Single(x => x.Attribute == Stats.BaseStrength));
+        Assert.That(await this._generator.EnsureBotsAsync(1, 1, new(101, 101, 0, 0, false)).ConfigureAwait(false), Is.EqualTo(1));
+        var character = (await this.GetAsync(1).ConfigureAwait(false))!.Characters.Single();
+        Assert.That(Get(character, Stats.BaseEnergy) + Get(character, Stats.BaseVitality) + Get(character, Stats.BaseAgility) - 60 + character.LevelUpPoints, Is.EqualTo(500));
+        Assert.That(Get(character, Stats.BaseStrength), Is.Zero);
     }
 
     /// <summary>A veteran wears a weapon and armor, and has the stats for these.</summary>
@@ -326,6 +378,15 @@ internal sealed class BotGeneratorTests
         bow.IsActive = true;
         this._world.Configuration.Items.Remove(this._world.Configuration.Items.Single(x => x is { Group: 4, Number: 15 }));
         Assert.That(this.Select(8, 0, 30), Is.EqualTo("4.2@1"));
+    }
+
+    /// <summary>A sword fits a knight better than a staff of a higher level.</summary>
+    [Test]
+    public void Sword()
+    {
+        this.AddItem(0, 1, 9, EquipmentSlots.LeftHandSlot);
+        this.AddItem(5, 2, 25, EquipmentSlots.LeftHandSlot);
+        Assert.That(this.Select(4, 0, 30), Is.EqualTo("0.1@0"));
     }
 
     /// <summary>What a bot can't wear, or can't afford with half of its points, is left out.</summary>
@@ -402,11 +463,13 @@ internal sealed class BotGeneratorTests
     [Test]
     public async Task DeleteAsync()
     {
+        await this.StoreAsync("bot0001", true, ("Falcon", 0)).ConfigureAwait(false);
         await this.StoreAsync("bot0002", false, ("Human", 0)).ConfigureAwait(false);
         await this.StoreAsync("bot0003", true, ("Alden", 0)).ConfigureAwait(false);
         await this.StoreAsync("bot0103", true, ("Seraph", 0)).ConfigureAwait(false);
         await this.StoreAsync("bot0204", true, ("DeadFang", 0)).ConfigureAwait(false);
-        Assert.That(await this._generator.DeleteAllBotsAsync().ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await this._generator.DeleteAllBotsAsync().ConfigureAwait(false), Is.EqualTo(3));
+        Assert.That(await this.GetAsync(1).ConfigureAwait(false), Is.Null);
         Assert.That((await this.GetAsync(2).ConfigureAwait(false))?.Characters.Count, Is.EqualTo(1));
         Assert.That((await this.GetAsync(3).ConfigureAwait(false), await this.GetAsync(103).ConfigureAwait(false)), Is.EqualTo(((Account?)null, (Account?)null)));
         Assert.That(await this.GetAsync(204).ConfigureAwait(false), Is.Not.Null, "It comes after 100 numbers without an account.");
