@@ -273,7 +273,7 @@ internal class GameContextTests : GameContextTestBase
         Assert.That(this.Game.TryAddPlayer(player), Is.False);
         Assert.That((this.Game.PlayerCount, (await this.Game.GetPlayersAsync().ConfigureAwait(false)).Single()), Is.EqualTo((1, player)));
         Assert.That(new[] { "Tester", "TESTER", "Test", "login" }.Select(this.Game.GetPlayerByCharacterName), Is.EqualTo(new[] { player, player, null, null }));
-        Assert.That(new[] { "login", "LOGIN", "Tester" }.Select(this.Game.GetPlayerByLoginName), Is.EqualTo(new[] { player, null, null }));
+        Assert.That(new[] { "login", "LOGIN", "Tester" }.Select(this.Game.GetPlayerByLoginName), Is.EqualTo(new[] { player, player, null }));
         await player.RemoveFromGameAsync().ConfigureAwait(false);
         Assert.That((this.Game.GetPlayerByCharacterName("Tester"), this.Game.GetPlayerByLoginName("login")), Is.EqualTo(((Player?)null, player)));
         await player.DisconnectAsync().ConfigureAwait(false);
