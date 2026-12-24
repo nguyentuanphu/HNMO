@@ -14,11 +14,7 @@
 #include "StringToken.h"
 #include "StringMethod.h"
 
-#include <atomic>
-#include <filesystem>
 #include <iterator>
-
-#include "GameShop/FileDownloader/CurlFileDownloader.h"
 
 CBannerInfo::CBannerInfo() // OK
 {
@@ -31,7 +27,7 @@ CBannerInfo::~CBannerInfo() // OK
 {
 }
 
-bool CBannerInfo::SetBanner(std::wstring strdata, std::wstring strDirPath, bool bDonwLoad) // OK
+bool CBannerInfo::SetBanner(std::wstring strdata, std::wstring strDirPath) // OK
 {
     if (strdata.empty())
         return 0;
@@ -55,21 +51,13 @@ bool CBannerInfo::SetBanner(std::wstring strdata, std::wstring strDirPath, bool 
 
     StringCchCopy(this->BannerLinkURL, std::size(this->BannerLinkURL), Token.nextToken().c_str());
 
-    std::wstring url = this->BannerImageURL;
-    std::size_t pos = url.rfind(L"/", std::wstring::npos);
-
-    if (pos != std::wstring::npos)
+    // The image is the file of that name next to the script, whether the script names it alone or with an address.
+    const std::wstring image = this->BannerImageURL;
+    const std::wstring fileName = image.substr(image.rfind(L'/') + 1);
+    if (!fileName.empty())
     {
-        std::wstring sub = url.substr(pos + 1, url.length() - pos - 1);
-
-        StringCchPrintf(this->BannerImagePath, std::size(this->BannerImagePath), L"%ls%ls", strDirPath.c_str(), sub.c_str());
-
-        std::error_code error;
-        if (bDonwLoad || !std::filesystem::exists(std::filesystem::path(this->BannerImagePath), error))
-        {
-            const std::atomic_bool cancel = false;
-            CurlFileDownloader::DownloadFile(this->BannerImageURL, this->BannerImagePath, L"", L"", true, &cancel);
-        }
+        StringCchPrintf(this->BannerImagePath, std::size(this->BannerImagePath), L"%ls%ls", strDirPath.c_str(),
+                        fileName.c_str());
     }
 
     return 1;

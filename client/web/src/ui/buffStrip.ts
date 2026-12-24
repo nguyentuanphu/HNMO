@@ -14,12 +14,11 @@ interface StripModel extends RmlModel {
   buff_leave: () => void;
 }
 
-// BuildIconDecorator: 20x28 tiles of two atlases, ten per row.
-function iconDecorator(shown: number): string {
+// BuildIconDecorator (BuffIconTile.h): three pictures of 80 tiles.
+export function iconDecorator(shown: number): string {
   const buff = buffDefinition(shown)?.iconFrom ?? shown;
-  const first = buff < 81;
-  const tile = Math.min(Math.max(first ? buff - 1 : buff - 81, 0), 89);
-  return `image(${first ? 'atlas1-' : 'atlas2-'}${tile})`;
+  const index = Math.min(Math.max(buff - 1, 0), 239);
+  return `image(atlas${Math.floor(index / 80) + 1}-${index % 80})`;
 }
 
 export class BuffStrip {

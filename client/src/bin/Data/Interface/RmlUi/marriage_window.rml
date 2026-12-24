@@ -1,30 +1,24 @@
 <rml>
 <head>
 	<title>HNMO Marriage</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="marriage_window.rcss"/>
+	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body class="native-text" data-model="marriage_window">
-	<div id="panel" class="hnmo-panel">
-		<div class="hnmo-header">
-			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="mr_close">×</div>
+<body template="hnmo_window" data-model="marriage_window">
+	<div class="hnmo-close" data-event-click="mr_close"></div>
+	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
+		<div class="hnmo-section">{{status_text}}</div>
+		<div class="hnmo-input-row">
+			<input type="text" class="text-field" data-value="partner_input"/>
+			<div class="hnmo-btn" data-event-click="mr_propose">{{propose_label}}</div>
 		</div>
-		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-		<div class="hnmo-scroll" data-if="loading == false">
-			<div class="hnmo-section">{{status_text}}</div>
-			<div class="hnmo-input-row">
-				<input type="text" class="text-field" data-value="partner_input"/>
-				<div class="hnmo-btn" data-event-click="mr_propose">{{propose_label}}</div>
-			</div>
-			<div class="hnmo-footer">
-				<div class="hnmo-btn" data-event-click="mr_accept">{{accept_label}}</div>
-				<div class="hnmo-btn" data-event-click="mr_divorce">{{divorce_label}}</div>
-			</div>
+		<div class="hnmo-actions">
+			<div class="hnmo-btn" data-event-click="mr_accept">{{accept_label}}</div>
+			<div class="hnmo-btn" data-event-click="mr_divorce">{{divorce_label}}</div>
 		</div>
-		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="mr_close">{{close_label}}</div>
-		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="mr_close">{{close_label}}</div>
 	</div>
 </body>
 </rml>

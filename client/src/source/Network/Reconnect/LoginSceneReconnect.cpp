@@ -95,6 +95,11 @@ void LoginSceneReconnect::RequestServerList()
 
 void LoginSceneReconnect::OnConnectionLost()
 {
+    if (m_notice.has_value())
+    {
+        return; // the notice comes first; its Reconnect connects
+    }
+
     switch (m_phase)
     {
     case Phase::Failed:
@@ -153,6 +158,26 @@ void LoginSceneReconnect::OnServerUnreachable(LoginServer server)
     Fail();
 }
 
+void LoginSceneReconnect::ReturnedAfterLoss(LossNotice notice)
+{
+    m_notice = notice;
+}
+
+void LoginSceneReconnect::ShowPendingNotice()
+{
+    if (!m_link.IsScreenReady())
+    {
+        return;
+    }
+
+    const LossNotice notice = *std::exchange(m_notice, std::nullopt);
+    m_server = LoginServer::Connect;
+    m_resume = nullptr;
+    m_quiet = false;
+    EnterPhase(Phase::Failed);
+    m_link.ShowNotice(notice);
+}
+
 void LoginSceneReconnect::ReturnToServerList()
 {
     Core::Platform::ClearOneTimeLoginTicket();
@@ -161,6 +186,12 @@ void LoginSceneReconnect::ReturnToServerList()
 
 void LoginSceneReconnect::Update()
 {
+    if (m_notice.has_value())
+    {
+        ShowPendingNotice();
+        return;
+    }
+
     switch (m_phase)
     {
     case Phase::Idle:

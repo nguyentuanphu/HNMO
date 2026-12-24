@@ -805,10 +805,15 @@ static void CheckServerConnection()
         return;
     }
 
+    const LostIn where = SceneFlag == MAIN_SCENE        ? LostIn::World
+                         : SceneFlag == CHARACTER_SCENE ? LostIn::Characters
+                         : SceneFlag == LOG_IN_SCENE    ? LostIn::LoginScreen
+                                                        : LostIn::Loading;
     // Auto-reconnect only makes sense in-game, where the server restores the
-    // character's saved position. Other scenes keep the original behaviour.
-    if (SceneFlag == MAIN_SCENE && ReconnectManager::Instance().HasSession())
+    // character's saved position.
+    switch (AfterConnectionLoss(where, ReconnectManager::Instance().HasSession()))
     {
+    case AfterLoss::Reconnect:
         g_ErrorReport.Write(L"> Connection lost in game - starting auto-reconnect. ");
         g_ErrorReport.WriteCurrentTime();
         g_ConsoleDebug->Write(MCD_NORMAL, L"Connection lost in game - starting auto-reconnect");
@@ -817,23 +822,17 @@ static void CheckServerConnection()
         UI::Reconnect::CaptureBackground();
         ReconnectManager::Instance().RequestBegin();
         return;
-    }
-
-    // Nothing is lost before the login: the login screen reconnects when it needs the server.
-    if (SceneFlag == LOG_IN_SCENE)
-    {
+    case AfterLoss::LoginScreenHandles:
         LoginSceneReconnect::Instance().OnConnectionLost();
         return;
-    }
-
-    static BOOL s_bClosed = FALSE;
-    if (!s_bClosed)
-    {
-        s_bClosed = TRUE;
-        g_ErrorReport.Write(L"> Connection closed. ");
+    case AfterLoss::ReturnToLogin:
+        g_ErrorReport.Write(L"> Connection closed - back to the login screen. ");
         g_ErrorReport.WriteCurrentTime();
-        g_ConsoleDebug->Write(MCD_NORMAL, L"Connection closed");
-        CSceneUICoordinator::Instance().PopUpMsgWin(MESSAGE_SERVER_LOST);
+        g_ConsoleDebug->Write(MCD_NORMAL, L"Connection closed - back to the login screen");
+        ReconnectManager::Instance().RequestReturnToLogin(where);
+        return;
+    case AfterLoss::Wait:
+        return;
     }
 }
 

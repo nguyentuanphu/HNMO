@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns;
 
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using HNMO.PlugIns;
 
@@ -21,6 +22,14 @@ public class BankTopUpPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<BankT
 {
     /// <inheritdoc />
     public BankTopUpConfiguration? Configuration { get; set; }
+
+    /// <summary>
+    /// Whether players can top up: the one answer for the website's top-up page and the game's coins button.
+    /// </summary>
+    /// <param name="configuration">The settings of the switched on plug-in, or null when it's off.</param>
+    /// <returns><c>true</c> when there is a bank account to pay to.</returns>
+    public static bool IsOffered([NotNullWhen(true)] BankTopUpConfiguration? configuration) =>
+        configuration?.UsableAccounts().Count > 0;
 
     /// <inheritdoc />
     public object CreateDefaultConfig()
