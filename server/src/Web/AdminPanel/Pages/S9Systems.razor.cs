@@ -346,8 +346,6 @@ public partial class S9Systems : ComponentBase
 
     private static int FromPercent(double percent) => (int)Math.Round(percent * 100, MidpointRounding.AwayFromZero);
 
-    private static string Percent(int outOfTenThousand) => (outOfTenThousand / 100.0).ToString("0.##", CultureInfo.CurrentCulture) + "%";
-
     private string EffectSentence(EditableMuunOption option)
         => string.Format(EventText.L("{0} +{1}, evolved +{2}", "{0} +{1}, tiến hóa +{2}"), EffectName(option.OptionType), option.ValueLv1, option.ValueEvolved) + this.ConditionSentence(option);
 

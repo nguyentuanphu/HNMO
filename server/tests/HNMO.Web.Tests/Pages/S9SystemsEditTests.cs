@@ -54,6 +54,15 @@ public sealed class S9SystemsEditTests
         this._plugin.IsActive = true;
         this._plugin.CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration());
         config.PlugInConfigurations.Add(this._plugin);
+        foreach (var (number, name, kind) in new[] { (3, "Spider", NpcObjectKind.Monster), (229, "Marlon", NpcObjectKind.PassiveNpc), (682, "Monica", NpcObjectKind.PassiveNpc) })
+        {
+            var monster = setup.CreateNew<MonsterDefinition>();
+            monster.Number = (short)number;
+            monster.Designation = name;
+            monster.ObjectKind = kind;
+            config.Monsters.Add(monster);
+        }
+
         await setup.SaveChangesAsync().ConfigureAwait(false);
 
         var source = new Mock<IDataSource<GameConfiguration>>();
@@ -98,8 +107,7 @@ public sealed class S9SystemsEditTests
     public void ChancesAreEditedInPercent()
     {
         var cut = this.Render();
-        Assert.That(cut.Find("#muun-drop").GetAttribute("value"), Is.EqualTo("0.5"));
-        cut.Find("#muun-drop").Change("1.25");
+        Assert.That(cut.Find("#pentagram-drop").GetAttribute("value"), Is.EqualTo((new SeasonNineSystemsConfiguration().PentagramDropChance / 100.0).ToString(CultureInfo.InvariantCulture)));
         cut.Find("#pentagram-drop").Change("0.07");
         cut.FindAll("#muun-energy input")[0].Change("15");
         this.Save(cut);
@@ -107,9 +115,71 @@ public sealed class S9SystemsEditTests
         var saved = this.Saved();
         Assert.Multiple(() =>
         {
-            Assert.That(saved.MuunDropRatePermille, Is.EqualTo(125));
             Assert.That(saved.PentagramDropChance, Is.EqualTo(7));
             Assert.That(saved.MuunLevelUpEnergyCosts, Is.EqualTo(new[] { 15, 20, 30, 40 }));
+        });
+    }
+
+    /// <summary>The NPC fields offer the NPCs and no monsters; the default NPC is one of them.</summary>
+    /// <param name="field">The field.</param>
+    [TestCase("muun-npc")]
+    [TestCase("pentagram-npc")]
+    public void NpcFieldsOfferNpcs(string field)
+    {
+        var cut = this.Render();
+        cut.Find($"#{field} button").Click();
+        var choices = cut.FindAll(".lookup-number__choice").Select(choice => choice.TextContent).ToList();
+        Assert.That(choices, Has.Some.Contains("Monica").And.Some.Contains("Marlon").And.None.Contains("Spider"));
+        cut.FindAll(".lookup-number__choice").Single(choice => choice.TextContent.Contains("Marlon", StringComparison.Ordinal)).Click();
+        this.Save(cut);
+        var saved = this.Saved();
+        Assert.That(field == "muun-npc" ? saved.MuunExchangeNpcNumber : saved.PentagramMixNpcNumber, Is.EqualTo(229));
+    }
+
+    /// <summary>A stored number which isn't in the list is shown and stays: a monster with its name, an unknown one as unknown.</summary>
+    [Test]
+    public void OtherNumbersOfNpcsStay()
+    {
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { MuunExchangeNpcNumber = 3, PentagramMixNpcNumber = 9998 });
+        var cut = this.Render();
+        Assert.That(cut.Find("#muun-npc").TextContent, Does.Contain("Spider"));
+        Assert.That(cut.Find("#pentagram-npc").TextContent, Does.Contain("Unknown in this season"));
+        cut.Find("#pentagram-drop").Change("0.07");
+        this.Save(cut);
+        Assert.That((this.Saved().MuunExchangeNpcNumber, this.Saved().PentagramMixNpcNumber), Is.EqualTo((3, 9998)));
+    }
+
+    /// <summary>The inner numbers and the drop chance without an effect aren't on the page, and saving keeps them.</summary>
+    [Test]
+    public void HiddenValuesStay()
+    {
+        var pet = SeasonNineSystemsCatalog.Muuns[0] with { Id = 7001, MuunType = 77, OptionIndex = 8001 };
+        var option = SeasonNineSystemsCatalog.MuunOptions[0] with { Index = 8001 };
+        var errtel = new ErrtelOptionSetting { Index = 9001, ErrtelNumber = 221, Rank = 1, Rate = 100, Name = "Mine %d" };
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { MuunDropRatePermille = 321, MuunPets = [pet], MuunOptions = [option], ErrtelOptions = [errtel] });
+        var cut = this.Render();
+        foreach (var (button, row) in new[] { ("#muun-show", ".muun-pet"), ("#muun-options-show", ".muun-option"), ("#errtel-show", ".errtel-option") })
+        {
+            cut.Find(button).Click();
+            cut.Find(row).TriggerEvent("ontoggle", EventArgs.Empty);
+            Assert.That(cut.FindAll($"{row} .event-fields"), Is.Not.Empty);
+        }
+
+        Assert.That(cut.FindAll("input").Select(input => input.GetAttribute("value")), Has.None.AnyOf("7001", "77", "8001", "9001", "3.21"));
+        Assert.That(cut.Find(".s9-systems").TextContent, Does.Not.Contain("Inner").And.Not.Contain("leave a Muun"));
+        Assert.That(cut.FindAll("#muun-drop"), Is.Empty);
+
+        cut.Find("#muun-7001-name").Change("My Muun");
+        cut.Find("#opt-8001-name").Change("Text %d");
+        cut.Find("#errtel-9001-name").Change("Other %d");
+        this.Save(cut);
+        var saved = this.Saved();
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.MuunDropRatePermille, Is.EqualTo(321));
+            Assert.That(saved.MuunPets, Is.EqualTo(new[] { pet with { Name = "My Muun" } }));
+            Assert.That(saved.MuunOptions, Is.EqualTo(new[] { option with { Name = "Text %d" } }));
+            Assert.That(saved.ErrtelOptions!.Select(entry => (entry.Index, entry.Name)), Is.EqualTo(new[] { (9001, "Other %d") }));
         });
     }
 

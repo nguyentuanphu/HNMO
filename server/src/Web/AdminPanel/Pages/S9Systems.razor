@@ -35,17 +35,16 @@ else
         </ChildContent>
     </EventCard>
 
-    <EventCard Id="muun" Title="@this.T("Muun pets", "Thú cưng Muun")" About="@this.T("Small companions which make a character stronger under certain conditions.", "Thú đồng hành giúp nhân vật mạnh hơn trong một số điều kiện.")" @bind-IsOn="c.MuunEnabled" Summary="@(string.Format(this.T("{0} Muuns. {1} of all monsters killed leave a Muun.", "{0} Muun. {1} số quái bị hạ sẽ rơi Muun."), this._muunPets.Count, Percent(c.MuunDropRatePermille)))">
+    <EventCard Id="muun" Title="@this.T("Muun pets", "Thú cưng Muun")" About="@this.T("Small companions which make a character stronger under certain conditions.", "Thú đồng hành giúp nhân vật mạnh hơn trong một số điều kiện.")" @bind-IsOn="c.MuunEnabled" Summary="@string.Format(this.T("There are {0} Muuns.", "Có {0} Muun."), this._muunPets.Count)">
         <ChildContent>
             <div class="event-fields">
-                <AmountField Id="muun-drop" TValue="double" Label="@this.T("Chance to drop", "Tỉ lệ rơi")" Unit="%" Step="0.01" Min="0d" Max="100d" Value="c.MuunDropRatePermille / 100.0" ValueChanged="value => c.MuunDropRatePermille = FromPercent(value)" />
                 <AmountField TValue="double" Label="@this.T("Evolution points", "Điểm tiến hóa")" Unit="×" Step="0.1" Min="0.1" Max="10d" @bind-Value="c.MuunEvoPointMultiplier" />
                 <label class="event-fields__all form-check form-switch"><input id="muunCond" class="form-check-input" type="checkbox" role="switch" @bind="c.MuunStrictConditions" /><span class="form-check-label">@this.T("A Muun helps only at its times, on its map or for its levels", "Muun chỉ hỗ trợ đúng giờ, đúng bản đồ hoặc đúng cấp của nó")</span></label>
                 <label class="event-fields__all form-check form-switch"><input id="muunDate" class="form-check-input" type="checkbox" role="switch" @bind="c.MuunEnforceDatePeriod" /><span class="form-check-label">@this.T("The extra bonus of a Muun counts only between its two dates", "Phần thưởng thêm của Muun chỉ tính trong khoảng ngày của nó")</span></label>
 
                 <h3 class="event-fields__all h6 mb-0">@this.T("Exchange of Wizardry Stones", "Đổi Đá Pháp Thuật")</h3>
                 <label class="event-fields__all form-check form-switch"><input id="muunExchange" class="form-check-input" type="checkbox" role="switch" @bind="c.MuunExchangeEnabled" /><span class="form-check-label">@this.T("Players can exchange Wizardry Stones for a Muun", "Người chơi có thể đổi Đá Pháp Thuật lấy Muun")</span></label>
-                <div class="event-fields__wide"><LookupNumberField Id="muun-npc" Kind="GamePictureKind.Monster" Label="@this.T("At this NPC", "Tại NPC này")" PictureSize="72" SpecialNumber="0" SpecialText="@this.T("No NPC", "Không có NPC")" Number="c.MuunExchangeNpcNumber" NumberChanged="number => c.MuunExchangeNpcNumber = number" /></div>
+                <div class="event-fields__wide"><LookupNumberField Id="muun-npc" Kind="GamePictureKind.Npc" Label="@this.T("At this NPC", "Tại NPC này")" PictureSize="72" SpecialNumber="0" SpecialText="@this.T("No NPC", "Không có NPC")" Number="c.MuunExchangeNpcNumber" NumberChanged="number => c.MuunExchangeNpcNumber = number" /></div>
                 <AmountField TValue="int" Label="@this.T("Evolution Stones given with it", "Đá Tiến Hóa tặng kèm")" Min="1" Max="255" @bind-Value="c.MuunExchangeEvolutionStones" />
 
                 <div class="event-fields__all" id="muun-energy">
@@ -113,11 +112,7 @@ else
                                     <div><label class="form-label" for="@($"muun-{pet.Id}-from")">@this.T("Bonus from", "Thưởng từ ngày")</label><input type="date" class="form-control form-control-sm" id="@($"muun-{pet.Id}-from")" value="@pet.StartDate" @onchange="args => pet.StartDate = args.Value?.ToString() ?? string.Empty" /></div>
                                     <div><label class="form-label" for="@($"muun-{pet.Id}-to")">@this.T("Bonus until", "Thưởng đến ngày")</label><input type="date" class="form-control form-control-sm" id="@($"muun-{pet.Id}-to")" value="@pet.EndDate" @onchange="args => pet.EndDate = args.Value?.ToString() ?? string.Empty" /></div>
                                     <AmountField TValue="double" Label="@this.T("Attacks every", "Tấn công mỗi")" Unit="@this.T("seconds", "giây")" Hint="@this.T("Only for a Muun which attacks by itself. 0: every 10 seconds.", "Chỉ cho Muun tự tấn công. 0: mỗi 10 giây.")" Step="0.1" Min="0d" Value="pet.SkillDelayMs / 1000.0" ValueChanged="value => pet.SkillDelayMs = (int)Math.Round(value * 1000)" />
-                                    <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
-                                        <div class="d-flex flex-wrap gap-2">
-                                            <label class="small text-muted">@this.T("Inner number (better not to change)", "Số nội bộ (không nên đổi)")<input type="number" class="form-control form-control-sm" @bind="pet.Id" /></label>
-                                            <label class="small text-muted">@this.T("Inner kind (better not to change)", "Loại nội bộ (không nên đổi)")<input type="number" min="0" max="255" class="form-control form-control-sm" @bind="pet.MuunType" /></label>
-                                        </div>
+                                    <div class="event-fields__all text-end">
                                         <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this Muun", "Xóa Muun này")" @onclick="() => this._muunPets.Remove(pet)">@this.T("Remove this Muun", "Xóa Muun này")</button>
                                     </div>
                                 </div>
@@ -188,8 +183,7 @@ else
                                             <div class="event-fields__all"><DaysField Label="@this.T("On these days", "Vào các ngày")" Value="@ConditionDaysText(opt.ConditionValue1)" ValueChanged="value => opt.ConditionValue1 = ReadConditionDays(value)" /></div>
                                             break;
                                     }
-                                    <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
-                                        <label class="small text-muted">@this.T("Inner number (better not to change)", "Số nội bộ (không nên đổi)")<input type="number" class="form-control form-control-sm" @bind="opt.Index" /></label>
+                                    <div class="event-fields__all text-end">
                                         <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this effect", "Xóa tác dụng này")" @onclick="() => this._muunOptions.Remove(opt)">@this.T("Remove this effect", "Xóa tác dụng này")</button>
                                     </div>
                                 </div>
@@ -213,7 +207,7 @@ else
                 <AmountField TValue="int" Label="@this.T("From monsters of level", "Từ quái cấp")" Min="1" Max="1000" @bind-Value="c.PentagramDropMinimumMonsterLevel" />
 
                 <h3 class="event-fields__all h6 mb-0">@this.T("Making and taking out errtels", "Ép và tháo Errtel")</h3>
-                <div class="event-fields__wide"><LookupNumberField Id="pentagram-npc" Kind="GamePictureKind.Monster" Label="@this.T("At this NPC", "Tại NPC này")" PictureSize="72" SpecialNumber="0" SpecialText="@this.T("Anywhere in a safe zone", "Bất kỳ đâu trong vùng an toàn")" Number="c.PentagramMixNpcNumber" NumberChanged="number => c.PentagramMixNpcNumber = number" /></div>
+                <div class="event-fields__wide"><LookupNumberField Id="pentagram-npc" Kind="GamePictureKind.Npc" Label="@this.T("At this NPC", "Tại NPC này")" PictureSize="72" SpecialNumber="0" SpecialText="@this.T("Anywhere in a safe zone", "Bất kỳ đâu trong vùng an toàn")" Number="c.PentagramMixNpcNumber" NumberChanged="number => c.PentagramMixNpcNumber = number" /></div>
                 <AmountField TValue="int" Label="@this.T("Extra chance to make one", "Cộng tỉ lệ ép")" Unit="%" Min="-50" Max="100" @bind-Value="c.PentagramErrtelMixBonusPct" />
                 <AmountField TValue="int" Label="@this.T("Extra chance to take one out", "Cộng tỉ lệ tháo")" Unit="%" Min="-50" Max="100" @bind-Value="c.PentagramErrtelExtractBonusPct" />
                 <AmountField TValue="int" Label="@this.T("Zen to take one out", "Zen để tháo")" Min="0" @bind-Value="c.ErrtelExtractZen" />
@@ -323,8 +317,7 @@ else
                                             <AmountField TValue="double" Label="@string.Format(this.T("Level {0}", "Cấp {0}"), level)" Unit="%" Step="0.01" Min="0d" Max="100d" Value="rates[level] / 100.0" ValueChanged="value => rates[level] = FromPercent(value)" />
                                         }
                                     }
-                                    <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
-                                        <label class="small text-muted" title="@this.T("Items of players keep this number.", "Vật phẩm của người chơi giữ số này.")">@this.T("Inner number (better not to change)", "Số nội bộ (không nên đổi)")<input type="number" class="form-control form-control-sm" @bind="eo.Index" /></label>
+                                    <div class="event-fields__all text-end">
                                         <button type="button" class="btn btn-sm btn-outline-danger" title="@this.T("Remove this bonus", "Xóa chỉ số này")" @onclick="() => this._errtelOptions.Remove(eo)">@this.T("Remove this bonus", "Xóa chỉ số này")</button>
                                     </div>
                                 </div>
