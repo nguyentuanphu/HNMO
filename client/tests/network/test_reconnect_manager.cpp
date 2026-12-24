@@ -167,6 +167,17 @@ public:
         Send(notice, sizeof(notice));
     }
 
+    // Ends the connection behind what was sent, as a server does. Closing the socket instead resets the connection while
+    // a request of the client is still unread, and what was sent last can be lost with it.
+    void HangUp()
+    {
+#ifdef _WIN32
+        REQUIRE(shutdown(m_client, SD_SEND) == 0);
+#else
+        REQUIRE(shutdown(m_client, SHUT_WR) == 0);
+#endif
+    }
+
     void CloseClient()
     {
         if (m_client != NoSocket)
@@ -762,7 +773,7 @@ TEST_SUITE("Reconnect manager [reconnect]")
         }
 
         client.server.Kick();
-        client.server.CloseClient();
+        client.server.HangUp();
         CHECK(client.Settles([&client] { return !client.manager.IsActive() && LostClient::ShowsNotice(); }));
         CHECK(LostClient::ShowsNotice(I18N::Game::DisconnectedByTheHost));
         CHECK(SceneFlag == LOG_IN_SCENE);
@@ -810,7 +821,8 @@ TEST_SUITE("Reconnect manager [reconnect]")
         LostClient client;
         client.manager.RequestBegin(); // its dialog is up, so no message box
         REQUIRE(ConnectMapServerSocket(L"127.0.0.1", 1));
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        // Windows alone tries a port nobody listens on for two seconds.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
         while (!SocketClient->FailedToOpen() && std::chrono::steady_clock::now() < deadline)
         {
             Network::IncomingPacketQueue::Instance().DrainTo(ProcessPacketCallback);
