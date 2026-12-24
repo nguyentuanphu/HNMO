@@ -5105,7 +5105,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Cấu hình nhắc lịch trước giờ sự kiện qua Web Push trình duyệt và kênh Discord, bao gồm số phút báo trước và nhóm sự kiện.</value>
   </data>
   <data name="PageHelpTextFixedOptions" xml:space="preserve">
-    <value>Thiết lập các dòng chỉ số cố định hoặc giới hạn dòng cho trang bị tân thủ, đồ sự kiện hoặc gói khuyến mãi mà không ảnh hưởng bảng định nghĩa gốc.</value>
+    <value>Quy tắc bảo đảm vật phẩm mới từ quái, hộp và sự kiện luôn có dòng nhất định: kỹ năng, may mắn, cấp, tùy chọn cộng thêm hoặc dòng hoàn hảo. Đồ người chơi đang có không thay đổi.</value>
   </data>
   <data name="PageHelpTextGameplayRules" xml:space="preserve">
     <value>Quản lý luật riêng từng bản đồ (PK, rơi đồ, giới hạn cấp), lịch giờ vàng tăng EXP/tỉ lệ rơi theo giờ Sydney và giới hạn chiến đấu/AFK.</value>

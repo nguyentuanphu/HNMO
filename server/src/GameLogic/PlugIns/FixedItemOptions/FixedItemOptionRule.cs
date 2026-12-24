@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.FixedItemOptions;
 
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 
 /// <summary>
@@ -62,4 +63,11 @@ public sealed class FixedItemOptionRule
     /// <summary>Gets or sets an optional bitmask (<c>1..63</c>) of specific Excellent options to force when supported: option number <c>n</c> is bit <c>n - 1</c>.</summary>
     [Display(Name = "Forced Excellent Bitmask")]
     public int ForcedExcellentBits { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number which <see cref="ForcedExcellentBits"/> had before the update converted it, so that the host is
+    /// told about it; <see langword="null"/> when it wasn't converted, or when the host has seen it.
+    /// </summary>
+    [Browsable(false)]
+    public int? ExcellentBitsBeforeUpdate { get; set; }
 }

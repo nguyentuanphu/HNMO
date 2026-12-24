@@ -123,6 +123,13 @@ public static class FixedItemOptionsEngine
             EnsureMinimumNormalOption(item, def, Math.Clamp((int)rule.MinOptionLevel, 1, 7));
         }
 
+        // Socket items can't be excellent, see DefaultDropGenerator.GenerateRandomExcellentItem, and ancient items never drop
+        // as excellent ones.
+        if (def.MaximumSockets > 0 || item.IsAncient())
+        {
+            return;
+        }
+
         if (rule.ForcedExcellentBits > 0)
         {
             EnsureForcedExcellentBits(item, def, rule.ForcedExcellentBits);
