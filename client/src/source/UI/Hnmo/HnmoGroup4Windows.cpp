@@ -10,8 +10,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <iterator>
+#include <random>
 
 namespace mu::ui::hnmo
 {
@@ -889,6 +891,72 @@ bool CHnmoMarketWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     return true;
 }
 
+namespace
+{
+constexpr const char* kEscrowCurrencies[] = {"Zen",        "WCoinC",        "WCoinP",    "GoblinPoints", "JewelBless", "JewelSoul",
+                                             "JewelChaos", "JewelCreation", "JewelLife", "TradeCredit"};
+constexpr const char* kEscrowJewels[] = {"JewelBless", "JewelSoul", "JewelChaos", "JewelCreation", "JewelLife"};
+constexpr const char* kEscrowStatuses[] = {"Open", "Completed", "Cancelled", "Expired", "Frozen", "ReservedForPayment", "BuyerMarkedPaid", "Disputed"};
+
+// The jewel of a currency (JewelBless) or of a Jewel Bank key (bless); another key of the host's bank as it is.
+std::string EscrowJewelName(const std::string& key)
+{
+    const std::string name = Rml::StringUtilities::ToLower(key);
+    const auto is = [&name](const char* jewel) { return name == jewel || name == std::string("jewel") + jewel; };
+    return is("bless")      ? Tx("Jewel of Bless", "Ngọc Ước Nguyện")
+           : is("soul")     ? Tx("Jewel of Soul", "Ngọc Tâm Linh")
+           : is("chaos")    ? Tx("Jewel of Chaos", "Ngọc Hỗn Nguyên")
+           : is("creation") ? Tx("Jewel of Creation", "Ngọc Sáng Tạo")
+           : is("life")     ? Tx("Jewel of Life", "Ngọc Sinh Mệnh")
+                            : key;
+}
+
+std::string EscrowCurrencyName(const std::string& currency)
+{
+    if (currency.empty() || currency == "Zen")
+        return currency;
+    if (currency == "TradeCredit")
+        return Tx("Trade Credit", "Tín dụng giao dịch");
+    return currency.starts_with("Jewel") ? EscrowJewelName(currency) : CoinName(currency);
+}
+
+std::string EscrowAmount(std::int64_t amount, const std::string& currency)
+{
+    return Grouped(amount) + " " + EscrowCurrencyName(currency);
+}
+
+std::string EscrowStatusName(int status)
+{
+    switch (status)
+    {
+    case 0: return Tx("Open", "Đang mở");
+    case 1: return Tx("Completed", "Hoàn tất");
+    case 2: return Tx("Cancelled", "Đã hủy");
+    case 3: return Tx("Expired", "Hết hạn");
+    case 4: return Tx("Frozen by the host", "Bị chủ máy chủ tạm khóa");
+    case 5: return Tx("Waiting for the payment", "Chờ thanh toán");
+    case 6: return Tx("Marked as paid", "Đã báo thanh toán");
+    default: return Tx("Disputed", "Đang tranh chấp");
+    }
+}
+
+std::string JoinGoods(const std::vector<std::string>& goods)
+{
+    std::string text;
+    for (const std::string& part : goods)
+        text += (text.empty() ? "" : ", ") + part;
+    return text;
+}
+
+std::string NewRequestId()
+{
+    static thread_local std::mt19937_64 random(std::random_device{}());
+    char id[17];
+    std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(random()));
+    return id;
+}
+} // namespace
+
 CHnmoEscrowWindow& CHnmoEscrowWindow::Instance()
 {
     static CHnmoEscrowWindow s_instance;
@@ -901,47 +969,417 @@ void CHnmoEscrowWindow::Open()
     m_View.Ensure();
     RefreshLabels();
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoEscrowCommand(0, u"");
+    Refresh();
 }
 
 void CHnmoEscrowWindow::Close()
 {
     m_Open = false;
+    Leave();
+    SyncField(m_View.Binder(), &EscrowRmlModel::pinInput, "pin_input", Rml::String());
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
+}
+
+void CHnmoEscrowWindow::Leave()
+{
+    m_AsksCreate = false;
+    m_AcceptingId.clear();
+}
+
+void CHnmoEscrowWindow::Send(const EscrowCommand& command)
+{
+    if (command.payload.size() > kLongestPayload)
+    {
+        // A longer one would reach the server with a wrong length and close the connection.
+        Leave();
+        SyncField(m_View.Binder(), &EscrowRmlModel::statusText, "status_text",
+                  Tx("This contract is too long to send. Choose fewer items or lock the Zen and the jewels in a second contract.",
+                     "Hợp đồng này quá dài để gửi. Hãy chọn ít vật phẩm hơn, hoặc ký gửi Zen và ngọc trong một hợp đồng khác."));
+        ShowRows();
+        return;
+    }
+    // One command at a time: the contracts and slots on the screen are old until its answer comes.
+    SyncField(m_View.Binder(), &EscrowRmlModel::ready, "ready", false);
+    if (command.action != EscrowAction::Request)
+        m_CreateSent = command.action == EscrowAction::Create;
+    Leave();
+    ShowRows();
+    if (m_CommandSenderForTesting)
+        m_CommandSenderForTesting(command);
+    else if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoEscrowCommand(static_cast<BYTE>(command.action), Utf8ToU16(command.payload).c_str());
+}
+
+void CHnmoEscrowWindow::SendOnce(EscrowAction action, nlohmann::json payload)
+{
+    const std::string command = payload.dump();
+    if (command != m_UnansweredCommand)
+    {
+        m_UnansweredCommand = command;
+        m_UnansweredId = NewRequestId();
+    }
+    payload["clientRequestId"] = m_UnansweredId;
+    if (const auto& model = m_View.GetModel(); model.needsPin && !model.pinInput.empty())
+        payload["pin"] = model.pinInput;
+    Send({action, payload.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace)});
+}
+
+const CHnmoEscrowWindow::Contract* CHnmoEscrowWindow::FindContract(const std::string& id) const
+{
+    const auto contract = std::find_if(m_Contracts.begin(), m_Contracts.end(), [&id](const Contract& entry) { return entry.id == id; });
+    return contract == m_Contracts.end() ? nullptr : &*contract;
+}
+
+void CHnmoEscrowWindow::Refresh()
+{
+    Send({EscrowAction::Request});
+}
+
+void CHnmoEscrowWindow::ShowTab(Tab tab)
+{
+    m_Tab = tab;
+    Leave();
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::Press(const std::string& contractId)
+{
+    const Contract* contract = FindContract(contractId);
+    if (!IsReady() || contract == nullptr || !contract->inGame || !contract->open)
+        return;
+    if (contract->mine)
+    {
+        Send({EscrowAction::Cancel, nlohmann::json{{"contractId", contract->id}}.dump()});
+        return;
+    }
+    m_AcceptingId = contract->id;
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::Create()
+{
+    if (!IsReady() || !m_View.GetModel().canCreate)
+        return;
+    m_AsksCreate = true;
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::Confirm()
+{
+    const auto& model = m_View.GetModel();
+    if (!IsReady())
+        return;
+    // The question named the goods and the full price, so it is the answer to the server's question about high values too.
+    if (const Contract* contract = FindContract(m_AcceptingId); contract != nullptr)
+    {
+        SendOnce(EscrowAction::Accept, {{"contractId", contract->id}, {"confirmHighValue", true}});
+        return;
+    }
+    if (!m_AsksCreate || !model.canCreate)
+        return;
+    // Empty fields are left out: the packet is short.
+    nlohmann::json payload{{"priceCurrency", m_Currency},
+                           {"priceAmount", *TypedNumber(model.priceInput, 1, CHnmoMarketWindow::kHighestPrice)},
+                           {"deadlineHours", *TypedNumber(model.hoursInput, 1, 9999)},
+                           {"confirmHighValue", true}};
+    if (!m_ChosenSlots.empty())
+        payload["slots"] = m_ChosenSlots;
+    if (!model.zenInput.empty())
+        payload["escrowedZen"] = *TypedNumber(model.zenInput, 0, CHnmoMarketWindow::kHighestPrice);
+    if (const auto jewels = TypedNumber(model.jewelInput, 1, m_JewelBalances[m_Jewel]))
+    {
+        payload["escrowedJewelKey"] = kEscrowJewels[m_Jewel];
+        payload["escrowedJewelQty"] = *jewels;
+    }
+    if (const std::string buyer = Rml::StringUtilities::StripWhitespace(model.buyerInput); !buyer.empty())
+        payload["targetBuyer"] = buyer;
+    SendOnce(EscrowAction::Create, std::move(payload));
+}
+
+void CHnmoEscrowWindow::Back()
+{
+    Leave();
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::Claim()
+{
+    if (IsReady() && m_View.GetModel().hasClaim)
+        Send({EscrowAction::Claim, "{}"});
+}
+
+void CHnmoEscrowWindow::ChooseItem(int slot)
+{
+    if (m_AsksCreate)
+        return;
+    if (const auto chosen = std::find(m_ChosenSlots.begin(), m_ChosenSlots.end(), slot); chosen != m_ChosenSlots.end())
+        m_ChosenSlots.erase(chosen);
+    else if (m_ChosenSlots.size() < kMostItems && std::any_of(m_Bag.begin(), m_Bag.end(), [slot](const BagItem& item) { return item.slot == slot; }))
+        m_ChosenSlots.push_back(slot);
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::NextJewel()
+{
+    m_Jewel = (m_Jewel + 1) % std::size(kEscrowJewels);
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::NextCurrency()
+{
+    if (const auto now = std::find(m_Currencies.begin(), m_Currencies.end(), m_Currency); now != m_Currencies.end())
+        m_Currency = std::next(now) == m_Currencies.end() ? m_Currencies.front() : *std::next(now);
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::TextChanged()
+{
+    ShowRows();
+}
+
+void CHnmoEscrowWindow::TypeForTesting(const Typed& typed)
+{
+    auto& model = m_View.Binder().GetModel();
+    model.searchInput = typed.search;
+    model.pinInput = typed.pin;
+    model.zenInput = typed.zen;
+    model.jewelInput = typed.jewels;
+    model.buyerInput = typed.buyer;
+    model.priceInput = typed.price;
+    model.hoursInput = typed.hours;
+    TextChanged();
 }
 
 void CHnmoEscrowWindow::BindModel(Rml::DataModelConstructor& c, EscrowRmlModel& model)
 {
     auto rowStruct = c.RegisterStruct<EscrowRowItem>();
-    rowStruct.RegisterMember("summary", &EscrowRowItem::summary);
-    rowStruct.RegisterMember("state", &EscrowRowItem::state);
+    rowStruct.RegisterMember("id", &EscrowRowItem::id);
+    rowStruct.RegisterMember("goods", &EscrowRowItem::goods);
+    rowStruct.RegisterMember("price", &EscrowRowItem::price);
+    rowStruct.RegisterMember("details", &EscrowRowItem::details);
+    rowStruct.RegisterMember("button", &EscrowRowItem::button);
+    rowStruct.RegisterMember("has_button", &EscrowRowItem::hasButton);
+    rowStruct.RegisterMember("enabled", &EscrowRowItem::enabled);
     c.RegisterArray<std::vector<EscrowRowItem>>();
+    auto bagStruct = c.RegisterStruct<EscrowBagRowItem>();
+    bagStruct.RegisterMember("slot", &EscrowBagRowItem::slot);
+    bagStruct.RegisterMember("name", &EscrowBagRowItem::name);
+    bagStruct.RegisterMember("selected", &EscrowBagRowItem::selected);
+    c.RegisterArray<std::vector<EscrowBagRowItem>>();
 
     c.Bind("loading", &model.loading);
+    c.Bind("ready", &model.ready);
+    c.Bind("is_off", &model.isOff);
+    c.Bind("is_open_tab", &model.isOpenTab);
+    c.Bind("is_create", &model.isCreate);
+    c.Bind("is_history", &model.isHistory);
     c.Bind("is_empty", &model.isEmpty);
+    c.Bind("needs_pin", &model.needsPin);
+    c.Bind("has_claim", &model.hasClaim);
+    c.Bind("has_web_note", &model.hasWebNote);
+    c.Bind("confirming", &model.confirming);
+    c.Bind("can_create", &model.canCreate);
     c.Bind("title", &model.title);
     c.Bind("loading_label", &model.loadingLabel);
+    c.Bind("off_label", &model.offLabel);
+    c.Bind("status_text", &model.statusText);
+    c.Bind("open_tab", &model.openTab);
+    c.Bind("create_tab", &model.createTab);
+    c.Bind("history_tab", &model.historyTab);
     c.Bind("empty_label", &model.emptyLabel);
+    c.Bind("web_note", &model.webNote);
+    c.Bind("search_label", &model.searchLabel);
+    c.Bind("search_input", &model.searchInput);
+    c.Bind("pin_label", &model.pinLabel);
+    c.Bind("pin_input", &model.pinInput);
+    c.Bind("claim_text", &model.claimText);
+    c.Bind("claim_label", &model.claimLabel);
+    c.Bind("confirm_text", &model.confirmText);
+    c.Bind("confirm_label", &model.confirmLabel);
+    c.Bind("back_label", &model.backLabel);
+    c.Bind("zen_label", &model.zenLabel);
+    c.Bind("zen_input", &model.zenInput);
+    c.Bind("jewel_label", &model.jewelLabel);
+    c.Bind("jewel_button", &model.jewelButton);
+    c.Bind("jewel_input", &model.jewelInput);
+    c.Bind("buyer_label", &model.buyerLabel);
+    c.Bind("buyer_input", &model.buyerInput);
+    c.Bind("price_label", &model.priceLabel);
+    c.Bind("price_input", &model.priceInput);
+    c.Bind("currency_button", &model.currencyButton);
+    c.Bind("hours_label", &model.hoursLabel);
+    c.Bind("hours_input", &model.hoursInput);
+    c.Bind("preview_text", &model.previewText);
+    c.Bind("create_label", &model.createLabel);
     c.Bind("refresh_label", &model.refreshLabel);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("rows", &model.rows);
+    c.Bind("bag", &model.bag);
 
-    c.BindEventCallback("es_refresh", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoEscrowCommand(0, u"");
+    c.BindEventCallback("es_press", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            Press(args[0].Get<Rml::String>());
     });
+    c.BindEventCallback("es_choose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        if (!args.empty())
+            ChooseItem(args[0].Get<int>(-1));
+    });
+    c.BindEventCallback("es_open", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Open); });
+    c.BindEventCallback("es_create_tab", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::Create); });
+    c.BindEventCallback("es_history", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { ShowTab(Tab::History); });
+    c.BindEventCallback("es_typed", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { TextChanged(); });
+    c.BindEventCallback("es_confirm", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Confirm(); });
+    c.BindEventCallback("es_back", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Back(); });
+    c.BindEventCallback("es_claim", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Claim(); });
+    c.BindEventCallback("es_jewel", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { NextJewel(); });
+    c.BindEventCallback("es_currency", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { NextCurrency(); });
+    c.BindEventCallback("es_create", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Create(); });
+    c.BindEventCallback("es_refresh", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Refresh(); });
     c.BindEventCallback("es_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
 
 void CHnmoEscrowWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &EscrowRmlModel::title, "title", Tx("Escrow", "Giao dịch trung gian"));
+    SyncField(b, &EscrowRmlModel::title, "title", Tx("Escrow", "Ký quỹ"));
     SyncField(b, &EscrowRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &EscrowRmlModel::emptyLabel, "empty_label", Tx("No escrow offers.", "Chưa có giao dịch."));
+    SyncField(b, &EscrowRmlModel::offLabel, "off_label", Tx("Escrow is off on this server.", "Ký quỹ đang tắt trên máy chủ này."));
+    SyncField(b, &EscrowRmlModel::openTab, "open_tab", Tx("Open contracts", "Hợp đồng mở"));
+    SyncField(b, &EscrowRmlModel::createTab, "create_tab", Tx("New contract", "Tạo hợp đồng"));
+    SyncField(b, &EscrowRmlModel::historyTab, "history_tab", Tx("History", "Lịch sử"));
+    SyncField(b, &EscrowRmlModel::webNote, "web_note", Tx("Contracts paid in VND and the trade credit wallet are handled in the web game.", "Hợp đồng trả bằng VND và ví tín dụng được xử lý trong game web."));
+    SyncField(b, &EscrowRmlModel::searchLabel, "search_label", Tx("Search:", "Tìm:"));
+    SyncField(b, &EscrowRmlModel::pinLabel, "pin_label", Tx("Second password:", "Mật khẩu cấp 2:"));
+    SyncField(b, &EscrowRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &EscrowRmlModel::backLabel, "back_label", Tx("Back", "Quay lại"));
+    SyncField(b, &EscrowRmlModel::zenLabel, "zen_label", Tx("Zen:", "Zen:"));
+    SyncField(b, &EscrowRmlModel::jewelLabel, "jewel_label", Tx("Jewels of the bank:", "Ngọc trong ngân hàng:"));
+    SyncField(b, &EscrowRmlModel::buyerLabel, "buyer_label", Tx("Only for (empty: anyone):", "Chỉ dành cho (để trống: mọi người):"));
+    SyncField(b, &EscrowRmlModel::priceLabel, "price_label", Tx("Price:", "Giá:"));
+    SyncField(b, &EscrowRmlModel::hoursLabel, "hours_label", Tx("Open for (hours):", "Thời hạn (giờ):"));
+    SyncField(b, &EscrowRmlModel::createLabel, "create_label", Tx("Create contract", "Tạo hợp đồng"));
     SyncField(b, &EscrowRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
     SyncField(b, &EscrowRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
+}
+
+// The goods chosen in the create tab; nothing when a field can't be sent.
+std::string CHnmoEscrowWindow::ChosenGoods() const
+{
+    const auto& model = m_View.GetModel();
+    std::vector<std::string> goods;
+    for (const BagItem& item : m_Bag)
+    {
+        if (std::find(m_ChosenSlots.begin(), m_ChosenSlots.end(), item.slot) != m_ChosenSlots.end())
+            goods.push_back(item.name);
+    }
+    if (!model.zenInput.empty())
+    {
+        const auto zen = TypedNumber(model.zenInput, 0, CHnmoMarketWindow::kHighestPrice);
+        if (!zen)
+            return {};
+        if (*zen > 0)
+            goods.push_back(Grouped(*zen) + " Zen");
+    }
+    if (!model.jewelInput.empty())
+    {
+        const auto jewels = TypedNumber(model.jewelInput, 0, m_JewelBalances.empty() ? 0 : m_JewelBalances[m_Jewel]);
+        if (!jewels)
+            return {};
+        if (*jewels > 0)
+            goods.push_back(Grouped(*jewels) + " " + EscrowJewelName(kEscrowJewels[m_Jewel]));
+    }
+    return JoinGoods(goods);
+}
+
+// The rows of the chosen tab from the last answer; without a readable one there are none.
+void CHnmoEscrowWindow::ShowRows()
+{
+    auto& b = m_View.Binder();
+    const auto& model = m_View.GetModel();
+    std::vector<EscrowRowItem> rows;
+    const std::string search = Rml::StringUtilities::ToLower(model.searchInput);
+    const auto found = [&search](const std::string& text) { return Rml::StringUtilities::ToLower(text).find(search) != std::string::npos; };
+    if (m_Tab == Tab::Open)
+    {
+        for (const Contract& contract : m_Contracts)
+        {
+            if (!found(contract.goods) && !found(contract.seller) && !found(contract.id))
+                continue;
+            std::string details = Fill(Tx("%s. Seller: %s. Until %s.", "%s. Người bán: %s. Đến %s."), {contract.status, contract.seller, contract.until});
+            if (!contract.buyer.empty())
+                details += Fill(Tx(" Only for %s.", " Chỉ dành cho %s."), {contract.buyer});
+            rows.push_back({contract.id, contract.goods,
+                            contract.inGame && contract.mine ? Fill(Tx("Price: %s. You get %s.", "Giá: %s. Bạn nhận %s."), {contract.price, contract.gets})
+                            : contract.inGame ? Fill(Tx("Price: %s. The buyer pays %s.", "Giá: %s. Người mua trả %s."), {contract.price, contract.pays})
+                                            : Fill(Tx("Price: %s, only in the web game.", "Giá: %s, chỉ dùng được trong game web."), {contract.price}),
+                            std::move(details), contract.mine ? Tx("Take back", "Hủy hợp đồng") : Tx("Accept", "Chấp nhận"),
+                            contract.inGame, model.ready && contract.inGame && contract.open});
+        }
+    }
+    else if (m_Tab == Tab::History)
+    {
+        for (const Contract& contract : m_History)
+            rows.push_back({contract.id, contract.goods, Fill(Tx("Price: %s.", "Giá: %s."), {contract.price}),
+                            Fill(Tx("%s. Seller: %s. Buyer: %s.", "%s. Người bán: %s. Người mua: %s."),
+                                 {contract.status, contract.seller, contract.buyer.empty() ? std::string("-") : contract.buyer})});
+    }
+    std::vector<EscrowBagRowItem> bag;
+    for (const BagItem& item : m_Bag)
+        bag.push_back({item.slot, item.name, std::find(m_ChosenSlots.begin(), m_ChosenSlots.end(), item.slot) != m_ChosenSlots.end()});
+
+    const std::string goods = ChosenGoods();
+    const auto price = TypedNumber(model.priceInput, 1, CHnmoMarketWindow::kHighestPrice);
+    const bool hours = TypedNumber(model.hoursInput, 1, 9999).has_value();
+    const bool canCreate = model.ready && !m_Currency.empty() && !goods.empty() && price && hours;
+    std::string preview;
+    if (goods.empty())
+        preview = Fill(Tx("Choose up to %s items, or enter Zen or jewels you have.", "Hãy chọn tối đa %s vật phẩm, hoặc nhập số Zen hay ngọc bạn đang có."), {std::to_string(kMostItems)});
+    else if (!price)
+        preview = Fill(Tx("Enter a price from 1 to %s.", "Hãy nhập giá từ 1 đến %s."), {Grouped(CHnmoMarketWindow::kHighestPrice)});
+    else if (!hours)
+        preview = Tx("Enter the hours as a whole number.", "Hãy nhập số giờ là số nguyên.");
+    else
+    {
+        // As the server counts it (EscrowEngine.ComputeFee).
+        std::int64_t fee = 0;
+        if (m_FeePercent > 0)
+        {
+            fee = std::llround(static_cast<double>(*price) * (std::min(m_FeePercent, 25.0) / 100.0));
+            fee = std::max(fee, m_LowestFee);
+            if (m_HighestFee > 0)
+                fee = std::min(fee, m_HighestFee);
+            fee = std::min(fee, *price);
+        }
+        const std::int64_t buyerFee = m_FeePayer == "Buyer" ? fee : m_FeePayer == "Split" ? fee / 2 : 0;
+        preview = Fill(Tx("The buyer pays %s, you get %s.", "Người mua trả %s, bạn nhận %s."),
+                       {EscrowAmount(*price + buyerFee, m_Currency), EscrowAmount(*price - (fee - buyerFee), m_Currency)});
+    }
+
+    const Contract* accepting = FindContract(m_AcceptingId);
+    m_AsksCreate = m_AsksCreate && canCreate;
+    std::string question;
+    if (accepting != nullptr)
+        question = Fill(Tx("Pay %s to %s and get: %s?", "Trả %s cho %s và nhận: %s?"), {accepting->pays, accepting->seller, accepting->goods});
+    else if (m_AsksCreate)
+        question = Fill(Tx("Lock these goods for the price of %s: %s?", "Khóa các món này với giá %s: %s?"), {EscrowAmount(*price, m_Currency), goods}) + " " + preview;
+
+    const auto balance = m_JewelBalances.empty() ? std::int64_t{0} : m_JewelBalances[m_Jewel];
+    SyncField(b, &EscrowRmlModel::isOpenTab, "is_open_tab", m_Tab == Tab::Open);
+    SyncField(b, &EscrowRmlModel::isCreate, "is_create", m_Tab == Tab::Create);
+    SyncField(b, &EscrowRmlModel::isHistory, "is_history", m_Tab == Tab::History);
+    SyncField(b, &EscrowRmlModel::isEmpty, "is_empty", m_Tab == Tab::Create ? bag.empty() : rows.empty());
+    SyncField(b, &EscrowRmlModel::emptyLabel, "empty_label", m_Tab == Tab::Create ? Tx("Your bag is empty.", "Túi đồ đang trống.")
+                             : m_Tab == Tab::History ? Tx("No closed contracts yet.", "Chưa có hợp đồng nào đã đóng.")
+                                                     : Tx("No open contracts.", "Chưa có hợp đồng nào đang mở."));
+    SyncField(b, &EscrowRmlModel::confirming, "confirming", !question.empty());
+    SyncField(b, &EscrowRmlModel::confirmText, "confirm_text", Rml::String(question));
+    SyncField(b, &EscrowRmlModel::confirmLabel, "confirm_label", accepting != nullptr ? Tx("Pay now", "Trả ngay") : Tx("Lock goods", "Khóa đồ"));
+    SyncField(b, &EscrowRmlModel::jewelButton, "jewel_button", Rml::String(EscrowJewelName(kEscrowJewels[m_Jewel]) + " (" + Grouped(balance) + ")"));
+    SyncField(b, &EscrowRmlModel::currencyButton, "currency_button", Rml::String(EscrowCurrencyName(m_Currency)));
+    SyncField(b, &EscrowRmlModel::previewText, "preview_text", Rml::String(preview));
+    SyncField(b, &EscrowRmlModel::canCreate, "can_create", canCreate);
+    SyncField(b, &EscrowRmlModel::rows, "rows", std::move(rows));
+    SyncField(b, &EscrowRmlModel::bag, "bag", std::move(bag));
 }
 
 bool CHnmoEscrowWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -952,15 +1390,184 @@ bool CHnmoEscrowWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    std::vector<EscrowRowItem> rows;
-    if (j.contains("offers") && j["offers"].is_array())
+
+    MoneyAnswer read;
+    const auto jewelLines = [&read](const nlohmann::json& owner, const char* key, std::vector<std::string>& goods) {
+        for (const auto& line : read.List(owner, key))
+        {
+            const auto count = read.Number(line, "quantity", 1);
+            goods.push_back(Grouped(count) + " " + EscrowJewelName(read.Text(line, "jewelKey")));
+        }
+    };
+    // Skill, luck and options are part of what is paid for, so they have to be readable too.
+    const auto itemLines = [&read](const nlohmann::json& owner, std::vector<std::string>& goods) {
+        for (const auto& item : read.List(owner, "items"))
+        {
+            std::string name = read.Both(item, "name");
+            if (const auto level = read.Number(item, "level"); level > 0)
+                name += " +" + std::to_string(level);
+            if (read.Flag(item, "skill"))
+                name += Tx(" +Skill", " +Kỹ năng");
+            if (read.Flag(item, "luck"))
+                name += Tx(" +Luck", " +May mắn");
+            if (const auto option = read.Number(item, "optionLevel"); option > 0)
+                name += " +" + std::to_string(option * 4);
+            if (read.Number(item, "excellentOptions") > 0)
+                name += Tx(" (Excellent)", " (Hoàn hảo)");
+            goods.push_back(std::move(name));
+        }
+    };
+    const auto contracts = [&](const char* key, bool history) {
+        std::vector<Contract> list;
+        for (const auto& entry : read.List(j, key))
+        {
+            Contract contract;
+            contract.id = read.Text(entry, "contractId");
+            contract.seller = read.Text(entry, "sellerCharacter");
+            const std::string mode = read.Text(entry, "mode");
+            const auto status = read.Number(entry, "status");
+            const auto currency = read.Number(entry, "priceCurrency");
+            const auto price = read.Number(entry, "priceAmount", 1);
+            const auto pays = read.Number(entry, "buyerTotalDebit");
+            const auto gets = read.Number(entry, "netSellerProceeds");
+            const bool frozen = read.Flag(entry, "frozenByAdmin");
+            // Another account's name is sent empty, so a name there is the player's own; the field itself has to be there.
+            if (!entry.is_object() || !entry.contains("sellerLogin") || !entry["sellerLogin"].is_string() || !entry.contains("targetBuyer")
+                || !entry["targetBuyer"].is_string() || status >= static_cast<std::int64_t>(std::size(kEscrowStatuses))
+                || currency >= static_cast<std::int64_t>(std::size(kEscrowCurrencies)))
+            {
+                read.Refuse();
+                break;
+            }
+            contract.inGame = mode == "InGame";
+            if (contract.inGame && pays < price)
+                read.Refuse();
+            contract.mine = !JsonStr(entry, "sellerLogin").empty();
+            contract.buyer = history ? JsonStr(entry, "acceptedByCharacter") : JsonStr(entry, "targetBuyer");
+            contract.status = EscrowStatusName(static_cast<int>(status));
+            contract.open = status == 0 && !frozen;
+            const std::string unit = kEscrowCurrencies[currency];
+            contract.price = contract.inGame ? EscrowAmount(price, unit) : Grouped(price) + " VND";
+            contract.pays = EscrowAmount(pays, unit);
+            contract.gets = EscrowAmount(gets, unit);
+            contract.until = read.Text(entry, "expiresAtSydney");
+            std::vector<std::string> goods;
+            itemLines(entry, goods);
+            if (const auto zen = read.Number(entry, "escrowedZen"); zen > 0)
+                goods.push_back(Grouped(zen) + " Zen");
+            jewelLines(entry, "escrowedJewels", goods);
+            if (goods.empty())
+                read.Refuse();
+            contract.goods = JoinGoods(goods);
+            list.push_back(std::move(contract));
+        }
+        return list;
+    };
+
+    const bool enabled = read.Flag(j, "enabled");
+    m_Contracts.clear();
+    m_History.clear();
+    m_Bag.clear();
+    m_Currencies.clear();
+    m_JewelBalances.clear();
+    Leave();
+    bool needsPin = false, webOnly = false;
+    std::vector<std::string> waiting;
+    if (enabled)
     {
-        for (const auto& o : j["offers"])
-            rows.push_back({JsonStr(o, "summary"), JsonStr(o, "state")});
+        needsPin = read.Flag(j, "requiresPin");
+        m_FeePercent = read.Percent(j, "feePercent");
+        m_LowestFee = read.Number(j, "minFee");
+        m_HighestFee = read.Number(j, "maxFee");
+        m_FeePayer = read.Text(j, "feePayer");
+        for (const auto& currency : read.List(j, "allowedCurrencies"))
+        {
+            const std::string name = currency.is_string() ? currency.get<std::string>() : std::string();
+            if (std::find(std::begin(kEscrowCurrencies), std::end(kEscrowCurrencies), name) == std::end(kEscrowCurrencies))
+                read.Refuse();
+            m_Currencies.push_back(name);
+        }
+        const auto& balances = read.Object(j, "jewelBalances");
+        for (const char* jewel : kEscrowJewels)
+            m_JewelBalances.push_back(read.Number(balances, jewel));
+        for (const auto& entry : read.List(j, "bagItems"))
+        {
+            BagItem item{static_cast<int>(read.Number(entry, "slot")), read.Both(entry, "name")};
+            if (const auto level = read.Number(entry, "level"); level > 0)
+                item.name += " +" + std::to_string(level);
+            m_Bag.push_back(std::move(item));
+        }
+        m_Contracts = contracts("openContracts", false);
+        m_History = contracts("historyContracts", true);
+        for (const auto& owed : read.List(j, "owedDeliveries"))
+        {
+            itemLines(owed, waiting);
+            if (const auto zen = read.Number(owed, "zen"); zen > 0)
+                waiting.push_back(Grouped(zen) + " Zen");
+            jewelLines(owed, "jewels", waiting);
+            const auto currency = read.Number(owed, "coinCurrency");
+            if (const auto coins = read.Number(owed, "coins"); coins > 0)
+            {
+                if (currency < static_cast<std::int64_t>(std::size(kEscrowCurrencies)))
+                    waiting.push_back(EscrowAmount(coins, kEscrowCurrencies[currency]));
+                else
+                    read.Refuse();
+            }
+        }
+        const bool direct = read.Flag(j, "directVndEnabled"), host = read.Flag(j, "hostVndEnabled"), credit = read.Flag(j, "tradeCreditEnabled");
+        webOnly = direct || host || credit;
     }
+
+    const bool readable = read.Readable();
+    if (!readable)
+    {
+        m_Contracts.clear();
+        m_History.clear();
+        m_Bag.clear();
+        m_Currencies.clear();
+        m_JewelBalances.clear();
+    }
+    const std::string notice = JsonBoth(j, "notice");
+    if (readable && !notice.empty() && !JsonBool(j, "isError"))
+    {
+        // The last command was done: the next one is a new one, even with the same fields.
+        m_UnansweredCommand.clear();
+        if (m_CreateSent)
+        {
+            m_ChosenSlots.clear();
+            SyncField(b, &EscrowRmlModel::zenInput, "zen_input", Rml::String());
+            SyncField(b, &EscrowRmlModel::jewelInput, "jewel_input", Rml::String());
+            SyncField(b, &EscrowRmlModel::priceInput, "price_input", Rml::String());
+        }
+        m_CreateSent = false;
+    }
+    std::erase_if(m_ChosenSlots, [this](int slot) {
+        return std::none_of(m_Bag.begin(), m_Bag.end(), [slot](const BagItem& item) { return item.slot == slot; });
+    });
+    if (std::find(m_Currencies.begin(), m_Currencies.end(), m_Currency) == m_Currencies.end())
+        m_Currency = m_Currencies.empty() ? std::string() : m_Currencies.front();
+
+    const bool works = readable && enabled;
     SyncField(b, &EscrowRmlModel::loading, "loading", false);
-    SyncField(b, &EscrowRmlModel::isEmpty, "is_empty", rows.empty());
-    SyncField(b, &EscrowRmlModel::rows, "rows", std::move(rows));
+    SyncField(b, &EscrowRmlModel::ready, "ready", works);
+    SyncField(b, &EscrowRmlModel::isOff, "is_off", readable && !enabled);
+    SyncField(b, &EscrowRmlModel::needsPin, "needs_pin", works && needsPin);
+    SyncField(b, &EscrowRmlModel::hasWebNote, "has_web_note", works && webOnly);
+    SyncField(b, &EscrowRmlModel::hasClaim, "has_claim", works && !waiting.empty());
+    SyncField(b, &EscrowRmlModel::claimText, "claim_text", Rml::String(Fill(Tx("Waiting for you: %s.", "Đang chờ bạn nhận: %s."), {JoinGoods(waiting)})));
+    SyncField(b, &EscrowRmlModel::statusText, "status_text", readable ? Rml::String(notice) : UnreadableAnswer());
+    if (works && JsonBool(j, "openWindow"))
+    {
+        // The chat command /contract <name>.
+        m_Tab = Tab::Create;
+        SyncField(b, &EscrowRmlModel::buyerInput, "buyer_input", Rml::String(JsonStr(j, "prefillTarget")));
+        if (!m_Open)
+        {
+            m_Open = true;
+            UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
+        }
+    }
+    ShowRows();
     return true;
 }
 

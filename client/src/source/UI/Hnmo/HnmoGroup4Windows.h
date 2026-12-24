@@ -318,40 +318,192 @@ private:
         {{"Data/Interface/RmlUi/market_window.rml"}}};
 };
 
+// A command to the escrow as the server reads it (EscrowContractsPlugIn): the payload is a JSON object.
+enum class EscrowAction : std::uint8_t
+{
+    Request = 0,
+    Create = 1,
+    Accept = 2,
+    Cancel = 3,
+    Claim = 4,
+};
+
+struct EscrowCommand
+{
+    EscrowAction action = EscrowAction::Request;
+    std::string payload;
+    bool operator==(const EscrowCommand&) const = default;
+};
+
 struct EscrowRowItem
 {
-    Rml::String summary;
-    Rml::String state;
+    Rml::String id;
+    Rml::String goods;
+    Rml::String price;
+    Rml::String details;
+    Rml::String button;
+    bool hasButton = false;
+    bool enabled = false;
     bool operator==(const EscrowRowItem&) const = default;
+};
+
+struct EscrowBagRowItem
+{
+    int slot = -1;
+    Rml::String name;
+    bool selected = false;
+    bool operator==(const EscrowBagRowItem&) const = default;
 };
 
 struct EscrowRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
+    bool isOpenTab = true;
+    bool isCreate = false;
+    bool isHistory = false;
     bool isEmpty = true;
+    bool needsPin = false;
+    bool hasClaim = false;
+    bool hasWebNote = false;
+    bool confirming = false;
+    bool canCreate = false;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
+    Rml::String statusText;
+    Rml::String openTab;
+    Rml::String createTab;
+    Rml::String historyTab;
     Rml::String emptyLabel;
+    Rml::String webNote;
+    Rml::String searchLabel;
+    Rml::String searchInput;
+    Rml::String pinLabel;
+    Rml::String pinInput;
+    Rml::String claimText;
+    Rml::String claimLabel;
+    Rml::String confirmText;
+    Rml::String confirmLabel;
+    Rml::String backLabel;
+    Rml::String zenLabel;
+    Rml::String zenInput;
+    Rml::String jewelLabel;
+    Rml::String jewelButton;
+    Rml::String jewelInput;
+    Rml::String buyerLabel;
+    Rml::String buyerInput;
+    Rml::String priceLabel;
+    Rml::String priceInput;
+    Rml::String currencyButton;
+    Rml::String hoursLabel;
+    Rml::String hoursInput = "24";
+    Rml::String previewText;
+    Rml::String createLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<EscrowRowItem> rows;
+    std::vector<EscrowBagRowItem> bag;
 };
 
+// Contracts paid inside the game. Those paid in VND are shown without a button: they are handled in the web game.
 class CHnmoEscrowWindow
 {
 public:
+    using CommandSender = std::function<void(const EscrowCommand&)>;
+    static constexpr std::size_t kMostItems = 5; // the server takes no more into one contract
+    // The packet's length is one byte: 255 less the header, the action and the text's end.
+    static constexpr std::size_t kLongestPayload = 249;
+    enum class Tab
+    {
+        Open,
+        Create,
+        History,
+    };
+    struct Typed
+    {
+        Rml::String search, pin, zen, jewels, buyer, price, hours = "24";
+    };
+
     static CHnmoEscrowWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void ShowTab(Tab tab);
+    // Takes an own contract back at once; another's is accepted only after Confirm.
+    void Press(const std::string& contractId);
+    // Asks before the goods are locked.
+    void Create();
+    void Confirm();
+    void Back();
+    void Claim();
+    void ChooseItem(int slot);
+    void NextJewel();
+    void NextCurrency();
+    void TextChanged();
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    void TypeForTesting(const Typed& typed);
+    const EscrowRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
+    struct Contract
+    {
+        std::string id;
+        std::string goods;
+        std::string seller;
+        std::string buyer;
+        std::string price;
+        std::string pays; // what the buyer pays, with the fee
+        std::string gets; // what the seller gets
+        std::string until;
+        std::string status;
+        bool mine = false;
+        bool inGame = false;
+        bool open = false;
+    };
+    struct BagItem
+    {
+        int slot = -1;
+        std::string name;
+    };
+
     CHnmoEscrowWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, EscrowRmlModel& model);
     void RefreshLabels();
+    void ShowRows();
+    void Leave(); // the question
+    void Send(const EscrowCommand& command);
+    void SendOnce(EscrowAction action, nlohmann::json payload);
+    std::string ChosenGoods() const;
+    const Contract* FindContract(const std::string& id) const;
+    bool IsReady() const { return m_View.GetModel().ready; }
 
     bool m_Open = false;
+    bool m_AsksCreate = false;
+    Tab m_Tab = Tab::Open;
+    std::size_t m_Jewel = 0;
+    std::string m_Currency;
+    std::string m_FeePayer;
+    double m_FeePercent = 0.0;
+    std::int64_t m_LowestFee = 0;
+    std::int64_t m_HighestFee = 0;
+    std::string m_AcceptingId;
+    // The same command sent again after a lost answer keeps its id, so the server does it only once.
+    std::string m_UnansweredCommand;
+    std::string m_UnansweredId;
+    bool m_CreateSent = false;
+    std::vector<int> m_ChosenSlots;
+    std::vector<std::string> m_Currencies;
+    std::vector<std::int64_t> m_JewelBalances;
+    std::vector<Contract> m_Contracts;
+    std::vector<Contract> m_History;
+    std::vector<BagItem> m_Bag;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<EscrowRmlModel> m_View{
         "escrow_window",
         [this](Rml::DataModelConstructor& c, EscrowRmlModel& m) { BindModel(c, m); },

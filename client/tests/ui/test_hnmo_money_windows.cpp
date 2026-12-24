@@ -440,3 +440,297 @@ TEST_CASE("the mount chain forges, activates and salvages with the server's numb
     WithoutEachField(answer, "/tiers/1"_json_pointer, {"id", "nameEn", "shardsRequired", "previousMountsRequired", "zenCost", "shardsOnSalvage", "bagDuplicates", "unlocked", "canCraft"}, unreadable);
     WithoutEachField(answer, ""_json_pointer, {"enabled", "shards", "tiers"}, unreadable);
 }
+
+TEST_CASE("the escrow locks, accepts, takes back and claims with the server's numbers [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoEscrowWindow;
+    using mu::ui::hnmo::EscrowAction;
+    using mu::ui::hnmo::EscrowCommand;
+    using Tab = CHnmoEscrowWindow::Tab;
+    Language english(L"Eng");
+    auto& window = CHnmoEscrowWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    Sent<CHnmoEscrowWindow, EscrowCommand> sent(window);
+    const auto show = [&window](bool failed = false) {
+        auto json = nlohmann::json::parse(Answer("escrow"));
+        json["jewelBalances"]["JewelSoul"] = 40;
+        json["isError"] = failed;
+        REQUIRE(ShowText(window, 0x4D, json.dump()));
+    };
+    // The id which makes a command unique is new each time, so it is taken out and returned.
+    const auto last = [&sent](std::string& id) {
+        auto json = nlohmann::json::parse(sent.commands.back().payload);
+        id = json.at("clientRequestId").get<std::string>();
+        json.erase("clientRequestId");
+        return json.dump();
+    };
+
+    CHECK(static_cast<int>(EscrowAction::Request) == 0);
+    CHECK(static_cast<int>(EscrowAction::Create) == 1);
+    CHECK(static_cast<int>(EscrowAction::Accept) == 2);
+    CHECK(static_cast<int>(EscrowAction::Cancel) == 3);
+    CHECK(static_cast<int>(EscrowAction::Claim) == 4);
+
+    window.TypeForTesting({});
+    window.ShowTab(Tab::Open);
+    show();
+    CHECK(model.ready);
+    CHECK(model.needsPin);
+    CHECK_FALSE(model.hasWebNote);
+    CHECK(model.statusText == "Contract created.");
+    CHECK(model.claimText == "Waiting for you: 9,750 Zen.");
+    REQUIRE(model.rows.size() == 3);
+    CHECK(model.rows[0].goods == "7,000 Zen");
+    CHECK(model.rows[0].button == "Take back");
+    CHECK(model.rows[0].price == "Price: 1,000 Zen. You get 987 Zen.");
+    CHECK(model.rows[0].details == "Open. Seller: Elf. Until 2026-12-26 12:00 Sydney. Only for Knight.");
+    CHECK(model.rows[1].goods == "Katana +7 +Skill +Luck +12 (Excellent), 5,000 Zen, 2 Jewel of Bless");
+    CHECK(model.rows[1].price == "Price: 1,200 W Coin (C). The buyer pays 1,215 W Coin (C).");
+    CHECK(model.rows[1].enabled);
+    CHECK_FALSE(model.rows[2].hasButton); // paid in VND: only in the web game
+    CHECK(model.rows[2].price == "Price: 50,000 VND, only in the web game.");
+
+    window.Press("C-VND");
+    window.Press("unknown");
+    window.Confirm();
+    CHECK(sent.commands.empty());
+    window.Press("generated-2");
+    window.Press("generated-2"); // waits for the answer
+    show();
+    window.Claim();
+    window.Claim();
+    show();
+    CHECK(sent.commands == std::vector<EscrowCommand>{{EscrowAction::Cancel, R"({"contractId":"generated-2"})"}, {EscrowAction::Claim, "{}"}});
+
+    window.Press("generated-1");
+    CHECK(model.confirming);
+    CHECK(model.confirmText == "Pay 1,215 W Coin (C) to Knight and get: Katana +7 +Skill +Luck +12 (Excellent), 5,000 Zen, 2 Jewel of Bless?");
+    window.Back();
+    window.Confirm();
+    CHECK(sent.commands.size() == 2);
+    CHnmoEscrowWindow::Typed typed;
+    typed.pin = "0000";
+    window.TypeForTesting(typed);
+    window.Press("generated-1");
+    window.Confirm();
+    window.Confirm();
+    REQUIRE(sent.commands.size() == 3);
+    CHECK(sent.commands.back().action == EscrowAction::Accept);
+    std::string first;
+    std::string second;
+    CHECK(last(first) == R"({"confirmHighValue":true,"contractId":"generated-1","pin":"0000"})");
+    CHECK(first.size() == 16);
+    show(true); // refused: the same command again keeps its id
+    window.Press("generated-1");
+    window.Confirm();
+    last(second);
+    CHECK(first == second);
+    show(); // done: a new command gets a new one
+    window.Press("generated-1");
+    window.Confirm();
+    last(second);
+    CHECK(first != second);
+    show();
+
+    window.ShowTab(Tab::Create);
+    window.TypeForTesting({});
+    REQUIRE(model.bag.size() == 2);
+    CHECK(model.bag[0].name == "Bronze Helm +3");
+    const auto before = sent.commands.size();
+    window.Create();
+    CHECK_FALSE(model.confirming);
+    typed = {};
+    typed.price = "1000";
+    typed.zen = "5000";
+    typed.buyer = " Knight ";
+    window.NextCurrency();
+    CHECK(model.currencyButton == "W Coin (C)");
+    for (const char* wrong : {"", "0", "-5", "1x", "2000000001"})
+    {
+        CAPTURE(wrong);
+        auto bad = typed;
+        bad.price = wrong;
+        window.TypeForTesting(bad);
+        CHECK_FALSE(model.canCreate);
+        window.Create();
+        window.Confirm();
+    }
+    for (auto field : {&CHnmoEscrowWindow::Typed::zen, &CHnmoEscrowWindow::Typed::jewels, &CHnmoEscrowWindow::Typed::hours})
+    {
+        auto bad = typed;
+        bad.*field = "1x";
+        window.TypeForTesting(bad);
+        CHECK_FALSE(model.canCreate);
+    }
+    window.NextJewel(); // soul: 40 in the bank
+    CHECK(model.jewelButton == "Jewel of Soul (40)");
+    auto tooMany = typed;
+    tooMany.jewels = "41";
+    window.TypeForTesting(tooMany);
+    CHECK_FALSE(model.canCreate);
+    CHECK(sent.commands.size() == before);
+
+    window.TypeForTesting(typed);
+    CHECK(model.previewText == "The buyer pays 1,012 W Coin (C), you get 987 W Coin (C).");
+    window.Create();
+    CHECK(model.confirmText.find("Lock these goods for the price of 1,000 W Coin (C): 5,000 Zen?") == 0);
+    CHECK(sent.commands.size() == before); // the question comes first
+    window.Confirm();
+    REQUIRE(sent.commands.size() == before + 1);
+    CHECK(sent.commands.back().action == EscrowAction::Create);
+    // EscrowTests.TheDesktopGamesCommandsLockAndReturnTheGoodsOnceAsync gives the server this text.
+    CHECK(last(first) == R"({"confirmHighValue":true,"deadlineHours":24,"escrowedZen":5000,"priceAmount":1000,"priceCurrency":"WCoinC","targetBuyer":"Knight"})");
+    show();
+    CHECK(model.zenInput.empty()); // done: nothing is left to lock twice
+    CHECK(model.priceInput.empty());
+
+    typed = {};
+    typed.price = "7";
+    typed.jewels = "40";
+    window.TypeForTesting(typed);
+    window.ChooseItem(12);
+    window.ChooseItem(30);
+    window.ChooseItem(30);
+    window.ChooseItem(99); // not in the bag
+    window.Create();
+    window.Confirm();
+    CHECK(last(first) == R"({"confirmHighValue":true,"deadlineHours":24,"escrowedJewelKey":"JewelSoul","escrowedJewelQty":40,"priceAmount":7,"priceCurrency":"WCoinC","slots":[12]})");
+    show();
+    window.NextJewel();
+    window.NextJewel();
+    window.NextJewel();
+    window.NextJewel();
+    window.NextCurrency();
+    window.NextCurrency();
+    CHECK(model.currencyButton == "Zen");
+
+    window.ShowTab(Tab::History);
+    REQUIRE(model.rows.size() == 1);
+    CHECK(model.rows[0].price == "Price: 3 Jewel of Soul.");
+    CHECK(model.rows[0].details == "Cancelled. Seller: Elf. Buyer: -.");
+    CHECK_FALSE(model.rows[0].hasButton);
+
+    // /contract Knight: the window opens at a new contract for that player.
+    window.TypeForTesting({});
+    window.ShowTab(Tab::Open);
+    auto json = nlohmann::json::parse(Answer("escrow"));
+    json["openWindow"] = true;
+    json["prefillTarget"] = "Knight";
+    REQUIRE(ShowText(window, 0x4D, json.dump()));
+    CHECK(window.IsOpen());
+    CHECK(model.isCreate);
+    CHECK(model.buyerInput == "Knight");
+    window.Close();
+    window.ShowTab(Tab::Open);
+}
+
+TEST_CASE("the escrow never sends a text longer than its packet [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoEscrowWindow;
+    using mu::ui::hnmo::EscrowCommand;
+    Language english(L"Eng");
+    auto& window = CHnmoEscrowWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    Sent<CHnmoEscrowWindow, EscrowCommand> sent(window);
+    auto json = nlohmann::json::parse(Answer("escrow"));
+    json["allowedCurrencies"] = {"JewelCreation"};
+    json["jewelBalances"]["JewelBless"] = 999999;
+    for (int slot = 60; slot < 65; ++slot)
+        json["bagItems"].push_back({{"slot", slot}, {"nameEn", "Ring"}, {"nameVi", "Ring"}, {"level", 0}});
+    REQUIRE(ShowText(window, 0x4D, json.dump()));
+    window.ShowTab(CHnmoEscrowWindow::Tab::Create);
+    CHnmoEscrowWindow::Typed typed{"", "0000", "2000000000", "999999", "TenLetters", "2000000000", "9999"};
+    window.TypeForTesting(typed);
+    for (int slot = 60; slot < 65; ++slot)
+        window.ChooseItem(slot);
+    window.ChooseItem(12); // a sixth item isn't taken
+    CHECK_FALSE(model.bag[0].selected);
+    window.Create();
+    CHECK(model.confirming);
+    window.Confirm();
+    CHECK(sent.commands.empty());
+    CHECK(model.ready);
+    CHECK(model.statusText.find("too long to send") != std::string::npos);
+
+    typed.jewels.clear(); // without the jewels it fits
+    window.TypeForTesting(typed);
+    window.Create();
+    window.Confirm();
+    REQUIRE(sent.commands.size() == 1);
+    CHECK(sent.commands[0].payload.size() <= CHnmoEscrowWindow::kLongestPayload);
+    window.TypeForTesting({});
+}
+
+TEST_CASE("the escrow sends nothing while a contract isn't completely read [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoEscrowWindow;
+    using mu::ui::hnmo::EscrowCommand;
+    Language english(L"Eng");
+    auto& window = CHnmoEscrowWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    Sent<CHnmoEscrowWindow, EscrowCommand> sent(window);
+    const std::string answer = Answer("escrow");
+    CHnmoEscrowWindow::Typed typed;
+    typed.price = "1000";
+    typed.zen = "5000";
+
+    const auto refused = [&](const std::string& json) {
+        // The question was open when the bad answer came.
+        REQUIRE(ShowText(window, 0x4D, answer));
+        window.ShowTab(CHnmoEscrowWindow::Tab::Open);
+        window.TypeForTesting(typed);
+        window.Press("generated-1");
+        CHECK(model.confirming);
+        REQUIRE(ShowText(window, 0x4D, json));
+        CHECK_FALSE(model.ready);
+        CHECK_FALSE(model.confirming);
+        CHECK(model.rows.empty());
+        CHECK(model.bag.empty());
+        window.Confirm();
+        window.Press("generated-1");
+        window.Press("generated-2");
+        window.Claim();
+        window.ChooseItem(12);
+        window.Create();
+        window.Confirm();
+        CHECK(sent.commands.empty());
+    };
+    const auto unreadable = [&](const std::string& json) {
+        refused(json);
+        CHECK(model.statusText.find("could not be read completely") != std::string::npos);
+    };
+    WithoutEachField(answer, "/openContracts/1"_json_pointer,
+                     {"contractId", "mode", "status", "sellerLogin", "sellerCharacter", "targetBuyer", "items", "escrowedZen", "escrowedJewels",
+                      "priceCurrency", "priceAmount", "buyerTotalDebit", "netSellerProceeds", "frozenByAdmin", "expiresAtSydney"}, unreadable);
+    WithoutEachField(answer, "/openContracts/1/items/0"_json_pointer, {"nameEn", "level", "skill", "luck", "optionLevel", "excellentOptions"}, unreadable);
+    WithoutEachField(answer, "/openContracts/1/escrowedJewels/0"_json_pointer, {"jewelKey", "quantity"}, unreadable);
+    WithoutEachField(answer, "/bagItems/0"_json_pointer, {"slot", "level", "nameEn"}, unreadable);
+    WithoutEachField(answer, "/owedDeliveries/0"_json_pointer, {"items", "zen", "jewels", "coinCurrency", "coins"}, unreadable);
+    WithoutEachField(answer, "/jewelBalances"_json_pointer, {"JewelBless", "JewelLife"}, unreadable);
+    WithoutEachField(answer, ""_json_pointer,
+                     {"enabled", "requiresPin", "feePercent", "minFee", "maxFee", "feePayer", "allowedCurrencies", "jewelBalances", "bagItems",
+                      "openContracts", "historyContracts", "owedDeliveries", "directVndEnabled", "hostVndEnabled", "tradeCreditEnabled"}, unreadable);
+    for (const auto& [path, value] : std::vector<std::pair<const char*, nlohmann::json>>{
+             {"/openContracts/1/priceAmount", 0}, {"/openContracts/1/priceAmount", "1200"}, {"/openContracts/1/buyerTotalDebit", 1},
+             {"/openContracts/1/priceCurrency", 10}, {"/openContracts/1/status", 8}, {"/openContracts/0/escrowedZen", 0},
+             {"/allowedCurrencies/0", "Gold"}})
+    {
+        CAPTURE(path);
+        auto json = nlohmann::json::parse(answer);
+        json[nlohmann::json::json_pointer(path)] = value;
+        unreadable(json.dump());
+    }
+
+    refused(R"({"enabled":false})");
+    CHECK(model.isOff);
+
+    // One which the host froze is shown, but can't be accepted.
+    auto frozen = nlohmann::json::parse(answer);
+    frozen["openContracts"][1]["status"] = 4;
+    frozen["openContracts"][1]["frozenByAdmin"] = true;
+    REQUIRE(ShowText(window, 0x4D, frozen.dump()));
+    CHECK_FALSE(model.rows[1].enabled);
+    window.Press("generated-1");
+    CHECK_FALSE(model.confirming);
+    window.TypeForTesting({});
+}

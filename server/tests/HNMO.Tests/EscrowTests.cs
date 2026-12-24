@@ -378,4 +378,104 @@ public class EscrowTests
             Assert.That(second.RootElement.GetProperty("prefillTarget").GetString(), Is.EqualTo("TargetHero"));
         }
     }
+
+    /// <summary>
+    /// The desktop window's tests read this answer: an own contract, another's with every kind of goods, one paid in VND, a
+    /// closed one, goods waiting to be taken and a bag.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheDesktopGameReadsThisAnswerAsync()
+    {
+        var now = new DateTime(2026, 12, 25, 1, 0, 0, DateTimeKind.Utc);
+        var (escrow, player, answers) = await this.CreateDesktopPlayerAsync(requirePin: true).ConfigureAwait(false);
+        var engine = escrow.GetEngine();
+        var sword = new EscrowItemSnapshot { Group = 0, Number = 3, NameEn = "Katana", NameVi = "Kiếm Katana", Level = 7, Durability = 20, Skill = true, Luck = true, OptionLevel = 3, ExcellentOptions = 4 };
+        var other = engine.CreateContract("seller1", "Knight", string.Empty, [sword], 5000, [new EscrowJewelLine { JewelKey = "bless", Quantity = 2 }], EscrowCurrency.WCoinC, 1200, 24, confirmHighValue: true, now).Contract!;
+        var own = engine.CreateContract("buyer1", "Elf", "Knight", null, 7000, null, EscrowCurrency.Zen, 1000, 24, confirmHighValue: true, now).Contract!;
+        var closed = engine.CreateContract("buyer1", "Elf", string.Empty, null, 9750, null, EscrowCurrency.JewelSoul, 3, 24, confirmHighValue: true, now).Contract!;
+        engine.CancelContract("buyer1", closed.ContractId, isAdmin: false, "return", now);
+        engine.Store.Mutate(data =>
+        {
+            data.Contracts.Add(new EscrowContract
+            {
+                ContractId = "C-VND",
+                Mode = "DirectVnd",
+                SellerLogin = "seller1",
+                SellerCharacter = "Knight",
+                Items = [sword],
+                PriceAmount = 50_000,
+                CreatedAtUtc = now,
+                ExpiresAtUtc = now.AddHours(24),
+                ExpiresAtSydney = "2026-12-26 12:00:00",
+                DirectVnd = new EscrowDirectVndDetails(),
+            });
+            return (true, true);
+        });
+
+        await escrow.SendStateAsync(player, requested: true, "Contract created.", "Đã tạo hợp đồng.").ConfigureAwait(false);
+
+        var owed = engine.PeekOwedDeliveries("buyer1").Single();
+        DesktopAnswerFiles.Check("escrow", answers.Single(), other.ContractId, own.ContractId, closed.ContractId, owed.DeliveryId);
+    }
+
+    /// <summary>
+    /// The commands as the desktop window writes them (test_hnmo_money_windows.cpp holds the same texts): the goods leave
+    /// the bag once, a repeated command makes no second contract, and taking it back returns exactly what was locked.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheDesktopGamesCommandsLockAndReturnTheGoodsOnceAsync()
+    {
+        const string Create = """{"clientRequestId":"0123456789abcdef","confirmHighValue":true,"deadlineHours":24,"escrowedZen":5000,"priceAmount":1000,"priceCurrency":"WCoinC","targetBuyer":"Knight"}""";
+        var (escrow, player, answers) = await this.CreateDesktopPlayerAsync(requirePin: false).ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        player.Money = 20_000;
+
+        await escrow.HandlePacketAsync(player, 1, Create).ConfigureAwait(false);
+        await escrow.HandlePacketAsync(player, 1, Create).ConfigureAwait(false);
+
+        var contract = escrow.GetEngine().Store.Read(d => d.Contracts.Single());
+        Assert.That(contract, Has.Property(nameof(contract.TargetBuyer)).EqualTo("Knight").And.Property(nameof(contract.PriceAmount)).EqualTo(1000), string.Join(" | ", answers));
+        Assert.That(player.Money, Is.EqualTo(15_000));
+
+        var cancel = $$"""{"contractId":"{{contract.ContractId}}"}""";
+        await escrow.HandlePacketAsync(player, 3, cancel).ConfigureAwait(false);
+        await escrow.HandlePacketAsync(player, 3, cancel).ConfigureAwait(false);
+        await escrow.HandlePacketAsync(player, 4, "{}").ConfigureAwait(false);
+        await escrow.HandlePacketAsync(player, 4, "{}").ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(20_000), string.Join(" | ", answers));
+        Assert.That(escrow.GetEngine().PeekOwedDeliveries("buyer1"), Is.Empty);
+    }
+
+    private async Task<(EscrowContractsPlugIn Escrow, Player Player, System.Collections.Generic.List<string> Answers)> CreateDesktopPlayerAsync(bool requirePin)
+    {
+        var answers = new System.Collections.Generic.List<string>();
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "buyer1", VaultPassword = "test", RegistrationDate = DateTime.UtcNow.AddYears(-1) };
+        player.SelectedCharacter!.Name = "Elf";
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoEscrowViewPlugIn>()!)
+            .Setup(v => v.ShowEscrowAsync(It.IsAny<string>(), It.IsAny<bool>()))
+            .Callback<string, bool>((json, _) => answers.Add(json))
+            .Returns(ValueTask.CompletedTask);
+        foreach (var (slot, name, level) in new[] { ((byte)12, "Bronze Helm", (byte)3), ((byte)30, "Short Bow", (byte)0) })
+        {
+            var item = new BasicModel.Item { Id = Guid.NewGuid(), Level = level, Durability = 20, Definition = new BasicModel.ItemDefinition { Name = name, Width = 1, Height = 1, Durability = 20 } };
+            Assert.That(await player.Inventory!.AddItemAsync(slot, item).ConfigureAwait(false), Is.True);
+        }
+
+        var escrow = new EscrowContractsPlugIn
+        {
+            Configuration = new EscrowConfiguration
+            {
+                Enabled = true,
+                FileName = this._tempFile,
+                MinAccountAgeDays = 0,
+                RequireSecondPassword = requirePin,
+                FeePayer = EscrowFeePayer.Split,
+                AllowedCurrencies = [EscrowCurrency.Zen, EscrowCurrency.WCoinC, EscrowCurrency.JewelSoul],
+            },
+        };
+        return (escrow, player, answers);
+    }
 }
