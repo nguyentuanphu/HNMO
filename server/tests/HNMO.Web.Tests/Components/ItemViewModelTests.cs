@@ -15,6 +15,7 @@ using Moq;
 /// Regression tests for F-16: keeps compatible item options when changing definition and removes obsolete options asynchronously without sync-over-async.
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class ItemViewModelTests
 {
     /// <summary>Changing <see cref="ItemViewModel.Definition"/> keeps options valid on the new definition and asynchronously deletes only incompatible or null options.</summary>
@@ -90,6 +91,37 @@ public sealed class ItemViewModelTests
         Assert.That(item.ItemOptions, Contains.Item(keptLuckLink), "Valid luck option should be kept.");
         Assert.That(item.ItemOptions, Does.Not.Contain(removedLink), "Incompatible option should be removed.");
         Assert.That(deleted, Is.EqualTo(new[] { removedLink }));
+    }
+
+    /// <summary>The amount goes up to the size which the stack rules allow, also when the item itself doesn't stack.</summary>
+    [Test]
+    public void TheAmountFollowsTheStackRules()
+    {
+        using var dataContext = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var definition = dataContext.CreateNew<ItemDefinition>();
+        definition.Name = "Jewel";
+        definition.Durability = 1;
+        var item = dataContext.CreateNew<Item>();
+        item.Definition = definition;
+        item.Durability = 1;
+        var vm = new ItemViewModel(item, dataContext);
+        var former = ItemExtensions.StackLimit;
+        try
+        {
+            ItemExtensions.StackLimit = _ => 20;
+            vm.Amount = 15;
+            Assert.That(item.Durability, Is.EqualTo(15));
+            vm.Amount = 30;
+            Assert.That(item.Durability, Is.EqualTo(20));
+
+            ItemExtensions.StackLimit = null;
+            vm.Amount = 10;
+            Assert.That(item.Durability, Is.EqualTo(1));
+        }
+        finally
+        {
+            ItemExtensions.StackLimit = former;
+        }
     }
 
     /// <summary>Option removal paths (<see cref="ItemViewModel.SetHasLuckAsync"/>, <see cref="ItemOptionList.RemoveAsync"/>, and <see cref="SocketViewModel.SetOptionAsync"/>) execute asynchronously without blocking threads.</summary>

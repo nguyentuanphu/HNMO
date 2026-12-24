@@ -12,7 +12,7 @@ using HNMO.GameLogic.Views.NPC;
 using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
-/// The mix of an event ticket takes exactly one piece of its three items, and nothing else may be in the machine.
+/// The mix of an event ticket takes exactly one piece of its three items, also of a stack, and nothing else may be in the machine.
 /// </summary>
 [TestFixture]
 public class EventTicketCraftingItemsTest
@@ -30,19 +30,28 @@ public class EventTicketCraftingItemsTest
         Assert.That(itemLinks, Has.Count.EqualTo(3));
     }
 
-    /// <summary>A stack of more than one piece is refused, because the mix uses up the whole stack.</summary>
+    /// <summary>A stack is accepted, and the mix takes one piece of it, whether it succeeds or not.</summary>
     /// <param name="eyes">The pieces of the first item.</param>
     /// <param name="keys">The pieces of the second item.</param>
     /// <param name="jewels">The pieces of the jewel.</param>
     /// <returns>The task.</returns>
     [TestCase(2, 1, 1)]
     [TestCase(1, 2, 1)]
-    [TestCase(1, 1, 5)]
-    public async Task AStackOfMorePiecesIsRefusedAsync(int eyes, int keys, int jewels)
+    [TestCase(3, 4, 5)]
+    public async Task OnePieceIsTakenOfAStackAsync(int eyes, int keys, int jewels)
     {
         var player = await CreatePlayerWithMixItemsAsync(eyes, keys, jewels).ConfigureAwait(false);
+        player.TryAddMoney(10_000_000);
+        var ingredients = player.TemporaryStorage!.Items.ToList();
 
-        Assert.That(new DevilSquareTicketCrafting().TryGetRequiredItems(player, out _, out _), Is.EqualTo(CraftingResult.TooManyItems));
+        await new DevilSquareTicketCrafting().DoMixAsync(player, 0).ConfigureAwait(false);
+
+        foreach (var (item, pieces) in ingredients.Zip([eyes, keys, jewels]))
+        {
+            var isLeft = player.TemporaryStorage.Items.Contains(item);
+            Assert.That(isLeft, Is.EqualTo(pieces > 1), item.Definition!.Name.ToString());
+            Assert.That(isLeft ? item.Durability : 0, Is.EqualTo(pieces - 1), item.Definition.Name.ToString());
+        }
     }
 
     /// <summary>An additional item, also a second one of the same kind, is refused.</summary>

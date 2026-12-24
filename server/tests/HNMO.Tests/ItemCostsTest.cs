@@ -7,17 +7,21 @@ namespace HNMO.Tests;
 using System.IO;
 using System.Text.Json;
 using Moq;
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
+using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Resets;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -211,6 +215,82 @@ public sealed class ItemCostsTest
         Assert.That(player.SelectedCharacter!.Attributes.First(a => a.Definition?.Id == Stats.RegisteredRenas.Id).Value, Is.EqualTo(1));
     }
 
+    /// <summary>A quest takes its pieces of the stacks. The rest stays and the player's client gets the new count.</summary>
+    /// <param name="first">The pieces of the first stack.</param>
+    /// <param name="second">The pieces of the second stack; 0 for none.</param>
+    /// <param name="isCompleted">Whether the pieces are enough for the quest, which needs 3.</param>
+    /// <param name="firstLeft">The pieces which are left of the first stack.</param>
+    /// <param name="secondLeft">The pieces which are left of the second stack.</param>
+    /// <returns>The task.</returns>
+    [TestCase(5, 0, true, 2, 0, TestName = "Quest: more than needed")]
+    [TestCase(3, 0, true, 0, 0, TestName = "Quest: exactly enough")]
+    [TestCase(2, 4, true, 0, 3, TestName = "Quest: several stacks")]
+    [TestCase(1, 1, false, 1, 1, TestName = "Quest: too few")]
+    public async Task AQuestTakesItsPiecesOfTheStacksAsync(int first, int second, bool isCompleted, int firstLeft, int secondLeft)
+    {
+        var player = await this.CreatePlayerAsync().ConfigureAwait(false);
+        var state = this.StartQuest(player, 3);
+        var stacks = new List<(Item Item, int Before, int Left)> { (await this.AddAsync(player, FirstBagSlot, first).ConfigureAwait(false), first, firstLeft) };
+        if (second > 0)
+        {
+            stacks.Add((await this.AddAsync(player, SecondBagSlot, second).ConfigureAwait(false), second, secondLeft));
+        }
+
+        await new QuestCompletionAction().CompleteQuestAsync(player, 18, 1).ConfigureAwait(false);
+
+        Assert.That(state.ActiveQuest is null, Is.EqualTo(isCompleted));
+        foreach (var (item, before, left) in stacks)
+        {
+            Assert.That(player.Inventory!.Items.Contains(item), Is.EqualTo(left > 0));
+            Assert.That(left > 0 ? item.Durability : 0, Is.EqualTo(left));
+            Mock.Get(player.ViewPlugIns.GetPlugIn<IItemDurabilityChangedPlugIn>()!)
+                .Verify(p => p.ItemDurabilityChangedAsync(item, false), Times.Exactly(left > 0 && left < before ? 1 : 0));
+        }
+    }
+
+    /// <summary>Two requirements of a quest don't share the same pieces.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TwoRequirementsOfAQuestNeedTheirOwnPiecesAsync()
+    {
+        var player = await this.CreatePlayerAsync().ConfigureAwait(false);
+        var state = this.StartQuest(player, 2, 2);
+        var stack = await this.AddAsync(player, FirstBagSlot, 3).ConfigureAwait(false);
+
+        await new QuestCompletionAction().CompleteQuestAsync(player, 18, 1).ConfigureAwait(false);
+        Assert.That(state.ActiveQuest, Is.Not.Null);
+        Assert.That(stack.Durability, Is.EqualTo(3));
+
+        stack.Durability = 5;
+        await new QuestCompletionAction().CompleteQuestAsync(player, 18, 1).ConfigureAwait(false);
+        Assert.That(state.ActiveQuest, Is.Null);
+        Assert.That(stack.Durability, Is.EqualTo(1));
+    }
+
+    /// <summary>A quest doesn't take a locked item, and the player is told why it isn't completed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ALockedItemIsNotHandedInAndThePlayerIsToldAsync()
+    {
+        var player = await this.CreatePlayerAsync().ConfigureAwait(false);
+        var state = this.StartQuest(player, 1);
+        var item = await this.AddAsync(player, FirstBagSlot, 1).ConfigureAwait(false);
+        Lock(player, item);
+        var messages = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+        messages.Invocations.Clear();
+
+        await new QuestCompletionAction().CompleteQuestAsync(player, 18, 1).ConfigureAwait(false);
+
+        Assert.That(state.ActiveQuest, Is.Not.Null);
+        Assert.That(player.Inventory!.Items, Does.Contain(item));
+        messages.Verify(p => p.ShowMessageAsync(It.Is<string>(text => text.Contains("Token")), It.IsAny<MessageType>()), Times.Once);
+
+        AccountSafetyPlugIn.Get(player.GameContext)!.GetEngine().RemoveLock(Login, item.GetId());
+        await new QuestCompletionAction().CompleteQuestAsync(player, 18, 1).ConfigureAwait(false);
+        Assert.That(state.ActiveQuest, Is.Null);
+        Assert.That(player.Inventory.Items, Is.Empty);
+    }
+
     /// <summary>Clearing the inventory keeps locked and bound items; when nothing else is there, it costs nothing.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -243,6 +323,23 @@ public sealed class ItemCostsTest
 
     private static void Bind(Item item) =>
         GiftItemRegistry.Register(new GiftItemTag(item.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
+
+    private BasicModel.CharacterQuestState StartQuest(Player player, params int[] requiredPieces)
+    {
+        var npc = new BasicModel.MonsterDefinition { Number = 257 };
+        var quest = new BasicModel.QuestDefinition { Group = 18, Number = 1, QuestGiver = npc };
+        foreach (var pieces in requiredPieces)
+        {
+            quest.RequiredItems.Add(new BasicModel.QuestItemRequirement { Item = this._definition, MinimumNumber = pieces });
+        }
+
+        quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.LevelUpPoints, Value = 1 });
+        npc.Quests.Add(quest);
+        var state = new BasicModel.CharacterQuestState { Group = 18, ActiveQuest = quest };
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState> { state });
+        player.OpenedNpc = new NonPlayerCharacter(new BasicModel.MonsterSpawnArea(), npc, player.CurrentMap!);
+        return state;
+    }
 
     private void EnableReset(Player player, int requiredItems)
     {

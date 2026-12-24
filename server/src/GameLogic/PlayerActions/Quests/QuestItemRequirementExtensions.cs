@@ -39,16 +39,4 @@ public static class QuestItemRequirementExtensions
                && Equals(item.Definition, requirement.Item)
                && (requirement.GetRequiredItemLevel() is not { } requiredLevel || requiredLevel == item.Level);
     }
-
-    /// <summary>
-    /// Returns all items in <paramref name="inventory"/> that match <paramref name="requirement"/>.
-    /// </summary>
-    /// <param name="inventory">The player's inventory storage.</param>
-    /// <param name="requirement">The quest item requirement.</param>
-    /// <returns>The matching inventory items.</returns>
-    public static IEnumerable<Item> GetMatchingItems(this IStorage? inventory, QuestItemRequirement requirement)
-    {
-        ArgumentNullException.ThrowIfNull(requirement);
-        return inventory?.Items.Where(requirement.MatchesItem) ?? [];
-    }
 }

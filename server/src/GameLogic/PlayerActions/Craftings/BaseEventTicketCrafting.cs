@@ -82,12 +82,6 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
             return this.IncorrectMixItemsResult;
         }
 
-        if (mixItems.Any(item => item.IsStackable() && item.Durability > 1))
-        {
-            // The mix takes exactly one piece of each item, and it uses up the whole stack.
-            return CraftingResult.TooManyItems;
-        }
-
         itemLinks.Add(new CraftingRequiredItemLink(
             item1.GetAsEnumerable(),
             new TransientItemCraftingRequiredItem
