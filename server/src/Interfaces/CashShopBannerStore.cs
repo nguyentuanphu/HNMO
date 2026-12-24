@@ -40,7 +40,10 @@ public static class CashShopBannerStore
     public const string FileName = "cash-shop-banner.json";
 
     private const int MaximumFileBytes = 128 * 1024;
-    private const int Attempts = 5;
+    private const int ReadAttempts = 5;
+
+    // A virus scanner can hold a file just written for more than half a second; the admin rather waits than sees an error.
+    private const int WriteAttempts = 10;
 
     /// <summary>Reads the banner.</summary>
     /// <param name="settingsPathOrBaseDirectory">The host settings file, the <c>save</c> folder or the folder that holds it.</param>
@@ -49,7 +52,8 @@ public static class CashShopBannerStore
     {
         try
         {
-            using var stream = new FileStream(FilePath(settingsPathOrBaseDirectory), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            // While a new banner takes the file's place, Windows can refuse to open it for a moment: that isn't "no banner".
+            using var stream = Retry(() => new FileStream(FilePath(settingsPathOrBaseDirectory), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), ReadAttempts);
             if (stream.Length is 0 or > MaximumFileBytes)
             {
                 return null;
@@ -174,17 +178,24 @@ public static class CashShopBannerStore
     private static string FilePath(string settingsPathOrBaseDirectory) =>
         Path.Combine(HostBrandLogoProcessor.ResolveBrandDirectory(settingsPathOrBaseDirectory), FileName);
 
-    // On Windows a virus scanner or a reader can hold the file for a moment.
-    private static void Retry(Action action)
+    private static void Retry(Action action) => Retry(() =>
+    {
+        action();
+        return true;
+    }, WriteAttempts);
+
+    // On Windows a virus scanner, a reader or a writer can hold the file for a moment. A file that isn't there is an answer.
+    private static T Retry<T>(Func<T> action, int attempts)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                action();
-                return;
+                return action();
             }
-            catch (Exception ex) when (attempt < Attempts && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (attempt < attempts
+                && ex is IOException or UnauthorizedAccessException
+                && ex is not (FileNotFoundException or DirectoryNotFoundException))
             {
                 Thread.Sleep(40 * attempt);
             }

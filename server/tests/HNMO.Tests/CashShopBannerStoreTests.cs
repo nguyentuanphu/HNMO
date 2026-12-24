@@ -204,9 +204,27 @@ public class CashShopBannerStoreTests
             var seen = CashShopBannerStore.Load(this.SettingsPath);
             Assert.That(seen, Is.Not.Null);
             Assert.That(seen!.Version, Is.EqualTo(banners.Single(b => b.LinkPath == seen.LinkPath).Version));
+
+            // As players' clients do; a reader without any pause would keep the writer from the file on Windows.
+            await Task.Delay(1).ConfigureAwait(false);
         }
 
         await writer.ConfigureAwait(false);
+    }
+
+    /// <summary>A file held for a moment, as while a new banner takes its place, is read again and not taken for "no banner".</summary>
+    [Test]
+    public async Task HeldFileIsReadAgainAsync()
+    {
+        CashShopBannerStore.Save(this.SettingsPath, new CashShopBanner(BuildImage(1), "/one"));
+        Task<CashShopBanner?> read;
+        await using (new FileStream(this.BannerPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            read = Task.Run(() => CashShopBannerStore.Load(this.SettingsPath));
+            await Task.Delay(60).ConfigureAwait(false);
+        }
+
+        Assert.That((await read.ConfigureAwait(false))?.LinkPath, Is.EqualTo("/one"));
     }
 
     /// <summary>A file someone changed by hand can't bring another website's link or another kind of file into the game.</summary>
