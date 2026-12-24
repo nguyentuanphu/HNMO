@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Gens;
 using HNMO.Pathfinding;
 
 /// <summary>Keeps the place of a player who has disconnected.</summary>
@@ -20,10 +22,14 @@ public sealed class OfflinePartyMember : IPartyMember
         this.MaximumHealth = player.MaximumHealth;
         this.MaximumMana = player.MaximumMana;
         this.CharacterId = characterId;
+        this.Gens = GensRegister.GetGens(player);
     }
 
     /// <summary>Gets the stored id of the character.</summary>
     public Guid CharacterId { get; }
+
+    /// <summary>Gets the gens to which the character belonged when the connection was lost.</summary>
+    public GensType Gens { get; }
 
     /// <summary>Gets the last number on the map.</summary>
     public ushort Id { get; }

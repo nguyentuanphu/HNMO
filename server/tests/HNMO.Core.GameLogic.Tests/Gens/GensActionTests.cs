@@ -27,7 +27,7 @@ internal class GensActionTests : GensTestBase
         var (_, views) = await this.EnterAsync("B").ConfigureAwait(false);
         await this.TalkToAsync(npc).ConfigureAwait(false);
         await this.Actions.JoinAsync(this.Player, gens).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"join {gens}: Success", $"gens {gens} 10 14 0", $"assign A {gens}" }));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"join {gens}: Success", $"gens {gens} 10 14 0" }));
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { $"assign A {gens}" }));
         var member = this.Stored.Single();
         Assert.That((member.CharacterId, member.Gens, member.Contribution, member.Rank, member.RankingPosition, member.JoinedAt), Is.EqualTo((this.Player.SelectedCharacter!.Id, gens, 10, (byte)14, 0, this.World.Clock.UtcNow)));
@@ -84,7 +84,7 @@ internal class GensActionTests : GensTestBase
         await this.SetMemberAsync(this.Player, GensType.Duprian, 900, 13).ConfigureAwait(false);
         await this.TalkToAsync(543).ConfigureAwait(false);
         await this.Actions.LeaveAsync(this.Player).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "leave: Success", "gens None 0 0 0", "assign A None" }));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "leave: Success", "gens None 0 0 0" }));
         var member = this.Stored.Single();
         Assert.That((member.Gens, member.Contribution, member.Rank, member.LeftAt), Is.EqualTo((GensType.None, 0, (byte)0, this.World.Clock.UtcNow)));
 
@@ -147,8 +147,12 @@ internal class GensActionTests : GensTestBase
     [TestCase(7, 9, null, 543, GensType.Duprian, GensRewardResult.NotEligible)]
     [TestCase(7, 6, null, 543, GensType.Duprian, GensRewardResult.NotEligible)]
     [TestCase(7, 1, null, 543, GensType.Duprian, GensRewardResult.InventoryFull)]
-    [TestCase(7, 8, null, 544, GensType.Duprian, GensRewardResult.DifferentGensNpc)]
-    [TestCase(7, 8, null, 543, GensType.Vanert, GensRewardResult.DifferentGensNpc)]
+    [TestCase(7, 8, null, 544, GensType.Vanert, GensRewardResult.DifferentGensNpc)]
+    [TestCase(8, 8, null, 544, GensType.Vanert, GensRewardResult.DifferentGensNpc)]
+    [TestCase(8, 8, "2026-03-01", 543, GensType.Duprian, GensRewardResult.OutsideRewardPeriod)]
+    [TestCase(7, 9, "2026-03-01", 543, GensType.Duprian, GensRewardResult.AlreadyClaimed)]
+    [TestCase(7, 8, null, 544, GensType.Duprian, null)]
+    [TestCase(7, 8, null, 543, GensType.Vanert, null)]
     [TestCase(7, 0, null, 543, GensType.Duprian, GensRewardResult.NotJoined)]
     [TestCase(7, 8, null, 7, GensType.Duprian, null)]
     public async Task RewardAsync(int day, int rank, string? claimed, short npc, GensType gens, GensRewardResult? expected)
@@ -159,6 +163,7 @@ internal class GensActionTests : GensTestBase
         {
             var kind = this.Kind();
             (kind.Group, kind.Number) = (14, number);
+            kind.Durability = 5;
             this.World.Configuration.Items.Add(kind);
         }
 
@@ -167,7 +172,7 @@ internal class GensActionTests : GensTestBase
         {
             await this.SetMemberAsync(this.Player, GensType.Duprian, 10_000, (byte)rank).ConfigureAwait(false);
             var last = claimed is null ? (DateTime?)null : DateTime.SpecifyKind(DateTime.Parse(claimed, System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Utc);
-            await GensRegister.Get(this.World).ChangeAsync(this.Player, x => x.RewardClaimedAt = last).ConfigureAwait(false);
+            this.Player.GensMember!.RewardClaimedAt = last;
         }
 
         await this.TalkToAsync(npc).ConfigureAwait(false);
@@ -180,21 +185,136 @@ internal class GensActionTests : GensTestBase
             Assert.That(this.Stored.Single().RewardClaimedAt, Is.EqualTo(this.World.Clock.UtcNow));
             await this.Actions.RequestRewardAsync(this.Player, gens).ConfigureAwait(false);
             Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "reward: AlreadyClaimed" }));
+            Assert.That(this.Player.Inventory.Items.Where(x => x.Definition?.Group == 14).All(x => x.Durability == 5), Is.True);
         }
     }
 
-    /// <summary>A quest can also let somebody join, under the same conditions.</summary>
-    [Test]
-    public async Task QuestAsync()
+    /// <summary>The first check which fails gives the answer.</summary>
+    /// <param name="missing">How many of the reasons are gone.</param>
+    /// <param name="expected">The answer.</param>
+    [TestCase(0, GensJoinResult.AlreadyJoined)]
+    [TestCase(1, GensJoinResult.LeftRecently)]
+    [TestCase(2, GensJoinResult.LevelTooLow)]
+    [TestCase(3, GensJoinResult.InParty)]
+    [TestCase(4, GensJoinResult.GuildMaster)]
+    [TestCase(5, GensJoinResult.GuildMember)]
+    [TestCase(6, GensJoinResult.Success)]
+    public async Task JoinOrderAsync(int missing, GensJoinResult expected)
     {
-        SetLevel(this.Player, 49);
-        await QuestRules.Instance.JoinFamilyAsync(this.Player, GensType.Vanert).ConfigureAwait(false);
-        Assert.That((this.Views.TakeLog().Length, this.Player.GensMember), Is.EqualTo((0, (GensMember?)null)));
-        Assert.That(this.World.Logger.Errors, Is.EqualTo(new Exception?[] { null }));
-        this.World.Logger.Errors.Clear();
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        this.Settings.RejoinWaitTime = missing < 2 ? TimeSpan.FromHours(1) : default;
+        var member = this.Player.GensMember!;
+        (member.Gens, member.LeftAt, member.RewardClaimedAt) = (missing < 1 ? GensType.Duprian : GensType.None, this.World.Clock.UtcNow, this.World.Clock.UtcNow);
+        this.Settings.MinimumLevel = missing < 3 ? 51 : 50;
+        var (other, _) = await this.EnterAsync("B").ConfigureAwait(false);
+        if (missing < 4)
+        {
+            Assert.That(this.World.PartyManager.CreateParty(this.Player, other), Is.Not.Null);
+        }
+
+        this.Player.GuildStatus = missing < 6 ? new(4, missing < 5 ? GuildPosition.GuildMaster : GuildPosition.NormalMember) : null;
+        await this.TalkToAsync(544).ConfigureAwait(false);
+        await this.Actions.JoinAsync(this.Player, GensType.Vanert).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog()[0], Is.EqualTo($"join Vanert: {expected}"));
+        Assert.That(member.RewardClaimedAt, Is.Not.Null);
+    }
+
+    /// <summary>Neither a party nor a normal place in a guild prevents leaving.</summary>
+    [Test]
+    public async Task LeaveWithPartyAndGuildAsync()
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var (other, _) = await this.EnterAsync("B").ConfigureAwait(false);
+        this.World.PartyManager.CreateParty(this.Player, other);
+        this.Player.GuildStatus = new(4, GuildPosition.NormalMember);
+        await this.TalkToAsync(543).ConfigureAwait(false);
+        await this.Actions.LeaveAsync(this.Player).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Does.Contain("leave: Success"));
+    }
+
+    /// <summary>The host chooses the days, and an item which isn't active or a count of 0 is no reward.</summary>
+    /// <param name="setting">What is different.</param>
+    /// <param name="expected">The answer.</param>
+    [TestCase("start", GensRewardResult.OutsideRewardPeriod)]
+    [TestCase("end", GensRewardResult.OutsideRewardPeriod)]
+    [TestCase("inactive", GensRewardResult.NotEligible)]
+    [TestCase("count", GensRewardResult.NotEligible)]
+    [TestCase("", GensRewardResult.Success)]
+    public async Task RewardSettingsAsync(string setting, GensRewardResult expected)
+    {
+        this.AddCase(setting != "inactive");
+        var day = this.World.Clock.UtcNow.Day;
+        (this.Settings.RewardStartDay, this.Settings.RewardEndDay) = (setting == "start" ? day + 1 : day, setting == "end" ? day - 1 : day);
+        this.Settings.Rewards.First(x => x.Rank == 8).Count = setting == "count" ? 0 : 1;
+        await this.SetMemberAsync(this.Player, GensType.Duprian, 10_000, 8).ConfigureAwait(false);
+        await this.TalkToAsync(543).ConfigureAwait(false);
+        await this.Actions.RequestRewardAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var log = this.Views.TakeLog();
+        Assert.That((log[^1], log.Length), Is.EqualTo(($"reward: {expected}", expected == GensRewardResult.Success ? 2 : 1)));
+    }
+
+    /// <summary>Each action is one save of the player. The time of the claim and the items are in the same one.</summary>
+    /// <param name="isFailing">Whether the database refuses the save. Then the next one stores everything.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SavesAsync(bool isFailing)
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
         SetLevel(this.Player, 50);
-        await QuestRules.Instance.JoinFamilyAsync(this.Player, GensType.Vanert).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "gens Vanert 10 14 0", "assign A Vanert" }));
+        this.AddCase(true);
+        this.World.Clock.Advance((new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc) - this.World.Clock.UtcNow).TotalMilliseconds);
+        provider.IsFailing = isFailing;
+        List<string> saves = [];
+        provider.Saving = () => saves.Add($"{this.Player.GensMember?.Gens} {this.Player.GensMember?.RewardClaimedAt is not null} {this.Player.Inventory!.Items.Count(x => x.Definition?.Group == 14)}");
+        await this.TalkToAsync(543).ConfigureAwait(false);
+        await this.Actions.JoinAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        this.Player.GensMember!.Rank = 8;
+        await this.Actions.RequestRewardAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        await this.Actions.RequestRewardAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        await GensRegister.AddContributionAsync(this.Player, 5).ConfigureAwait(false);
+        await this.Actions.LeaveAsync(this.Player).ConfigureAwait(false);
+        Assert.That(saves, Is.EqualTo(new[] { "Duprian False 0", "Duprian True 3", "Duprian True 3", "None True 3" }));
+        Assert.That(this.World.Logger.Errors, Has.Count.EqualTo(isFailing ? 4 : 0));
+        this.World.Logger.Errors.Clear();
+        (provider.IsFailing, provider.Saving) = (false, null);
+    }
+
+    /// <summary>Two quick requests give one reward.</summary>
+    [Test]
+    public async Task RewardTwiceAtOnceAsync()
+    {
+        this.AddCase(true);
+        this.Settings.RewardEndDay = 31;
+        await this.SetMemberAsync(this.Player, GensType.Duprian, 10_000, 8).ConfigureAwait(false);
+        await this.TalkToAsync(543).ConfigureAwait(false);
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() => this.Actions.RequestRewardAsync(this.Player, GensType.Duprian).AsTask()))).ConfigureAwait(false);
+        Assert.That(this.Player.Inventory!.Items.Count(x => x.Definition?.Group == 14), Is.EqualTo(3));
+    }
+
+    /// <summary>A quest gives contribution points, but only to members.</summary>
+    /// <param name="points">The points.</param>
+    /// <param name="isMember">Whether the player is one.</param>
+    /// <param name="contribution">The contribution after it.</param>
+    /// <param name="rank">The rank after it.</param>
+    [TestCase(400, true, 500, 13)]
+    [TestCase(0, true, 100, 14)]
+    [TestCase(-5, true, 100, 14)]
+    [TestCase(400, false, 0, 0)]
+    public async Task QuestAsync(int points, bool isMember, int contribution, int rank)
+    {
+        if (isMember)
+        {
+            await this.SetMemberAsync(this.Player, GensType.Vanert).ConfigureAwait(false);
+        }
+
+        var (_, others) = await this.EnterAsync("B").ConfigureAwait(false);
+        this.Views.TakeLog();
+        others.TakeLog();
+        await GensRegister.AddContributionAsync(this.Player, points).ConfigureAwait(false);
+        Assert.That(((int?)this.Player.GensMember?.Contribution ?? 0, (int)(this.Player.GensMember?.Rank ?? 0)), Is.EqualTo((contribution, rank)));
+        var isChanged = isMember && points > 0;
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(isChanged ? ["gens Vanert 500 13 0", "BlueNormal: You gained 400 contribution points."] : Array.Empty<string>()));
+        Assert.That(others.TakeLog(), Is.EqualTo(isChanged ? ["assign A Vanert"] : Array.Empty<string>()));
     }
 
     /// <summary>Only members of the same gens see the message, wherever they are.</summary>
@@ -214,5 +334,13 @@ internal class GensActionTests : GensTestBase
         this.World.PlugInManager.DeactivatePlugIn<GensFeaturePlugIn>();
         await chat.ChatMessageAsync(friend, "B", "$hello", false).ConfigureAwait(false);
         Assert.That((rivalViews.TakeLog().Length, friendViews.TakeLog().Length), Is.EqualTo((0, 0)));
+    }
+
+    /// <summary>Adds the item which rank 8 gets.</summary>
+    private void AddCase(bool isActive)
+    {
+        var kind = this.Kind();
+        (kind.Group, kind.Number, kind.IsActive) = (14, 144, isActive);
+        this.World.Configuration.Items.Add(kind);
     }
 }

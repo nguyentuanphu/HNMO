@@ -360,35 +360,35 @@
     <value>This event doesn't exist yet.</value>
   </data>
   <data name="GensBattleZoneMembersOnly" xml:space="preserve">
-    <value>Only members of a gens can enter this battle zone.</value>
+    <value>Only members of a gens can enter the battle zone.</value>
   </data>
   <data name="GensContributionGainedFormat" xml:space="preserve">
-    <value>You have gained {0} contribution points.</value>
+    <value>You gained {0} contribution points.</value>
     <comment>{0} = points</comment>
   </data>
   <data name="GensContributionLostFormat" xml:space="preserve">
-    <value>You have lost {0} contribution points.</value>
+    <value>You lost {0} contribution points.</value>
     <comment>{0} = points, positive</comment>
   </data>
   <data name="GensKillAbuseLimitFormat" xml:space="preserve">
-    <value>You have beaten {0} too often. You get no more contribution points for it.</value>
+    <value>You killed {0} too often recently, so you get no contribution points for it.</value>
     <comment>{0} = name of the character of the victim</comment>
   </data>
   <data name="GensKillAbuseWarningFormat" xml:space="preserve">
-    <value>You have beaten {0} {1} times. From {2} times on you get no more contribution points for {0}.</value>
+    <value>You killed {0} {1} times recently. From {2} kills, you get no contribution points for {0} anymore.</value>
     <comment>{0} = name of the character of the victim, two times in the text, {1} = kills so far, {2} = kills from which on there are no points</comment>
   </data>
   <data name="GensNoPartyInBattleZone" xml:space="preserve">
-    <value>Parties aren't possible in the battle zone.</value>
+    <value>You cannot form a party within a battle zone.</value>
   </data>
   <data name="GensNoPartyWithOtherGens" xml:space="preserve">
-    <value>You can't be in a party with members of the other gens.</value>
+    <value>You cannot form a party with a member of the opposing gens.</value>
   </data>
   <data name="GensPartyLeftInBattleZone" xml:space="preserve">
-    <value>You have left your party, because parties aren't possible in the battle zone.</value>
+    <value>Parties are not activated within a battle zone, so you left your party.</value>
   </data>
   <data name="GensRequiredToCreateGuild" xml:space="preserve">
-    <value>You must belong to a gens to create a guild.</value>
+    <value>You have to be a member of a gens to create a guild.</value>
   </data>
   <data name="GoblinPointsForPlayTime" xml:space="preserve">
     <value>You get {0} Goblin Points for your play time.</value>

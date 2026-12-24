@@ -87,8 +87,8 @@ internal class GensConfigurationTests
     [TestCase(1_500, 12, 1_500)]
     [TestCase(3_000, 11, 3_000)]
     [TestCase(6_000, 10, 4_000)]
-    [TestCase(9_000, 9, 1_000)]
-    [TestCase(9_000, 2, 1_000)]
+    [TestCase(9_000, 9, 0)]
+    [TestCase(9_000, 2, 0)]
     [TestCase(0, 1, 0)]
     [TestCase(0, 0, 0)]
     [TestCase(0, 16, 0)]
@@ -102,14 +102,33 @@ internal class GensConfigurationTests
             this._settings.Rewards.Select(x => ((int)x.Rank, (int)x.ItemGroup, (int)x.ItemNumber, x.Count)),
             Is.EqualTo(new[] { (1, 14, 141, 30), (2, 14, 141, 20), (3, 14, 142, 20), (4, 14, 142, 10), (5, 14, 143, 10), (6, 14, 143, 5), (7, 14, 144, 5), (8, 14, 144, 3) }));
 
+    /// <summary>The names are stored, so they stay.</summary>
+    [Test]
+    public void Names()
+    {
+        Assert.That(Names(typeof(GensConfiguration)), Is.EqualTo("AbuseLimitKillCount AbuseResetTime AbuseWarningKillCount AllianceRequiresSameGens AllowPartyInBattleZone AllowPartyWithOtherGens BattleZoneMapNumbers DuprianNpcNumber GuildRequiresGens KillContributions LowRankBonusFromRank MinimumLevel MinimumVictimContribution RankBonuses RankingInterval Ranks RejoinWaitTime RewardEndDay RewardStartDay Rewards StartingContribution StartingRank VanertNpcNumber"));
+        Assert.That(Names(typeof(GensKillContribution)), Is.EqualTo("KillerContribution MinimumLevelDifference VictimContributionLoss"));
+        Assert.That(Names(typeof(GensRankBonus)), Is.EqualTo("Bonus LowRankBonus MinimumRankDifference"));
+        Assert.That(Names(typeof(GensRankDefinition)), Is.EqualTo("MaximumRankingPosition MinimumContribution Rank"));
+        Assert.That(Names(typeof(GensRankReward)), Is.EqualTo("Count ItemGroup ItemNumber Rank"));
+
+        static string Names(Type type) => string.Join(' ', type.GetProperties().Select(x => x.Name).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Without an entry for the levels there is no bonus either.</summary>
+    [Test]
+    public void NoKillEntry()
+        => Assert.That(new GensConfiguration { RankBonuses = this._settings.RankBonuses }.GetKillContribution(1, 1, 14, 1), Is.EqualTo((0, 0)));
+
     /// <summary>The other numbers.</summary>
     [Test]
     public void Numbers()
     {
         var x = this._settings;
-        Assert.That((x.MinimumLevel, x.StartingContribution, x.StartingRank, x.RejoinWaitTime, x.LastRewardDay), Is.EqualTo((50, 10, (byte)14, TimeSpan.Zero, 7)));
+        Assert.That((x.MinimumLevel, x.StartingContribution, x.StartingRank, x.RejoinWaitTime, x.RewardStartDay, x.RewardEndDay), Is.EqualTo((50, 10, (byte)14, TimeSpan.Zero, 1, 7)));
         Assert.That((x.AbuseWarningKillCount, x.AbuseLimitKillCount, x.AbuseResetTime, x.RankingInterval), Is.EqualTo((3, 6, TimeSpan.FromHours(1), TimeSpan.FromHours(2))));
         Assert.That((x.IsBattleZone(63), x.IsBattleZone(62), x.AllowPartyInBattleZone, x.AllowPartyWithOtherGens), Is.EqualTo((true, false, false, false)));
+        Assert.That((x.GuildRequiresGens, x.AllianceRequiresSameGens, x.LowRankBonusFromRank, x.MinimumVictimContribution), Is.EqualTo((false, false, (byte)9, 1)));
         Assert.That(new short[] { 543, 544, 545 }.Select(x.GetGensOfNpc), Is.EqualTo(new[] { GensType.Duprian, GensType.Vanert, GensType.None }));
         Assert.That((new GensConfiguration().GetRank(5, 1), new GensConfiguration().GetKillContribution(1, 1, 14, 1)), Is.EqualTo(((byte)14, (0, 0))));
     }

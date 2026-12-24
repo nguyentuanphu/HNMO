@@ -6,7 +6,7 @@ namespace HNMO.GameLogic.Gens;
 
 using HNMO.DataModel.Entities;
 
-/// <summary>The settings of the gens. Unconfirmed: the names which the specification doesn't have, and that the rules for guilds are off at first.</summary>
+/// <summary>The settings of the gens. They are stored under these names.</summary>
 public class GensConfiguration
 {
     /// <summary>Gets or sets the lowest level to join.</summary>
@@ -39,6 +39,9 @@ public class GensConfiguration
     /// <summary>Gets or sets a value indicating whether guilds are only for members of one gens.</summary>
     public bool GuildRequiresGens { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether alliances are only for guilds whose masters belong to the same gens.</summary>
+    public bool AllianceRequiresSameGens { get; set; }
+
     /// <summary>Gets or sets what a kill counts.</summary>
     public IList<GensKillContribution> KillContributions { get; set; } = [];
 
@@ -47,6 +50,9 @@ public class GensConfiguration
 
     /// <summary>Gets or sets the best rank which gets the bonus for low ranks.</summary>
     public byte LowRankBonusFromRank { get; set; } = 9;
+
+    /// <summary>Gets or sets which contribution a victim needs at least, so that the killer gains something.</summary>
+    public int MinimumVictimContribution { get; set; } = 1;
 
     /// <summary>Gets or sets after how much time without a kill the kills of the same victim are counted anew.</summary>
     public TimeSpan AbuseResetTime { get; set; } = TimeSpan.FromMinutes(60);
@@ -63,8 +69,11 @@ public class GensConfiguration
     /// <summary>Gets or sets the ranks.</summary>
     public IList<GensRankDefinition> Ranks { get; set; } = [];
 
+    /// <summary>Gets or sets the first day of a month (UTC) on which there are rewards.</summary>
+    public int RewardStartDay { get; set; } = 1;
+
     /// <summary>Gets or sets the last day of a month (UTC) on which there are rewards.</summary>
-    public int LastRewardDay { get; set; } = 7;
+    public int RewardEndDay { get; set; } = 7;
 
     /// <summary>Gets or sets the rewards.</summary>
     public IList<GensRankReward> Rewards { get; set; } = [];
@@ -75,18 +84,18 @@ public class GensConfiguration
     {
         KillContributions =
         [
-            new() { MinimumLevelDifference = int.MinValue, Gain = 7, Loss = 3 },
-            new() { MinimumLevelDifference = -50, Gain = 6, Loss = 3 },
-            new() { MinimumLevelDifference = -10, Gain = 5, Loss = 3 },
-            new() { MinimumLevelDifference = 11, Gain = 3, Loss = 3 },
-            new() { MinimumLevelDifference = 31, Gain = 2, Loss = 1 },
-            new() { MinimumLevelDifference = 51, Gain = 1, Loss = 1 },
+            new() { MinimumLevelDifference = int.MinValue, KillerContribution = 7, VictimContributionLoss = 3 },
+            new() { MinimumLevelDifference = -50, KillerContribution = 6, VictimContributionLoss = 3 },
+            new() { MinimumLevelDifference = -10, KillerContribution = 5, VictimContributionLoss = 3 },
+            new() { MinimumLevelDifference = 11, KillerContribution = 3, VictimContributionLoss = 3 },
+            new() { MinimumLevelDifference = 31, KillerContribution = 2, VictimContributionLoss = 1 },
+            new() { MinimumLevelDifference = 51, KillerContribution = 1, VictimContributionLoss = 1 },
         ],
         RankBonuses =
         [
-            new() { MinimumRankDifference = 1, HighRankBonus = 3, LowRankBonus = 1 },
-            new() { MinimumRankDifference = 2, HighRankBonus = 4, LowRankBonus = 2 },
-            new() { MinimumRankDifference = 3, HighRankBonus = 5, LowRankBonus = 3 },
+            new() { MinimumRankDifference = 1, Bonus = 3, LowRankBonus = 1 },
+            new() { MinimumRankDifference = 2, Bonus = 4, LowRankBonus = 2 },
+            new() { MinimumRankDifference = 3, Bonus = 5, LowRankBonus = 3 },
         ],
         Ranks =
         [
@@ -137,19 +146,23 @@ public class GensConfiguration
     /// <param name="killerRank">The rank of the killer.</param>
     /// <param name="victimRank">The rank of the victim.</param>
     /// <returns>What the killer gains, and what the victim loses if it has as much.</returns>
-    public (int Gain, int Loss) GetKillContribution(int killerLevel, int victimLevel, byte killerRank, byte victimRank)
+    public (int KillerContribution, int VictimContributionLoss) GetKillContribution(int killerLevel, int victimLevel, byte killerRank, byte victimRank)
     {
         var levels = killerLevel - victimLevel;
         var ranks = killerRank - victimRank;
-        var kill = this.KillContributions.Where(x => x.MinimumLevelDifference <= levels).MaxBy(x => x.MinimumLevelDifference);
+        if (this.KillContributions.Where(x => x.MinimumLevelDifference <= levels).MaxBy(x => x.MinimumLevelDifference) is not { } kill)
+        {
+            return (0, 0);
+        }
+
         var bonus = this.RankBonuses.Where(x => x.MinimumRankDifference <= ranks).MaxBy(x => x.MinimumRankDifference);
-        return ((kill?.Gain ?? 0) + ((killerRank >= this.LowRankBonusFromRank ? bonus?.LowRankBonus : bonus?.HighRankBonus) ?? 0), kill?.Loss ?? 0);
+        return (kill.KillerContribution + ((killerRank >= this.LowRankBonusFromRank ? bonus?.LowRankBonus : bonus?.Bonus) ?? 0), kill.VictimContributionLoss);
     }
 
     /// <summary>Gets the best rank which a member has earned.</summary>
     /// <param name="contribution">The contribution.</param>
     /// <param name="rankingPosition">The place in the ranking; 0 if there is none yet.</param>
-    /// <returns>The rank. Unconfirmed: it's the one of new members if none fits.</returns>
+    /// <returns>The rank. It's the one of new members if none fits.</returns>
     public byte GetRank(int contribution, int rankingPosition)
         => this.Ranks
             .Where(x => contribution >= x.MinimumContribution && (x.MaximumRankingPosition == 0 || (rankingPosition > 0 && rankingPosition <= x.MaximumRankingPosition)))
@@ -158,7 +171,7 @@ public class GensConfiguration
     /// <summary>Gets the contribution which is missing for the next better rank.</summary>
     /// <param name="contribution">The contribution so far.</param>
     /// <param name="rank">The rank.</param>
-    /// <returns>The missing contribution. It's 0 if there is no better rank, or if only the place in the ranking is missing.</returns>
+    /// <returns>The missing contribution. It's 0 if there is no better rank, or if the next one also needs a place in the ranking.</returns>
     public int GetMissingContributionForNextRank(int contribution, byte rank)
-        => this.Ranks.FirstOrDefault(x => x.Rank == rank - 1) is { } next ? Math.Max(0, next.MinimumContribution - contribution) : 0;
+        => this.Ranks.Where(x => x.Rank < rank).MaxBy(x => x.Rank) is { MaximumRankingPosition: 0 } next ? Math.Max(0, next.MinimumContribution - contribution) : 0;
 }

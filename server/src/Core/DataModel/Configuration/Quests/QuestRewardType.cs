@@ -21,7 +21,7 @@ public enum QuestRewardType
     /// <summary>An item.</summary>
     Item = 3,
 
-    /// <summary>An attribution of the gens.</summary>
+    /// <summary>Contribution points of the gens. The value is their number.</summary>
     GensAttribution = 4,
 
     /// <summary>Level-up points.</summary>

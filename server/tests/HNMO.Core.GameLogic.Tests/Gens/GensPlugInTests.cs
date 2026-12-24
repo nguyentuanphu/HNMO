@@ -8,6 +8,8 @@ using System.ComponentModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Duel;
+using HNMO.GameLogic.PlayerActions.Party;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Players;
@@ -41,7 +43,7 @@ internal class GensPlugInTests : GensTestBase
         // Without a contribution there is nothing to win, but the kill is counted.
         await this.KillAsync(victim).ConfigureAwait(false);
         await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseWarningFormat, "B", 5, 6)], 30, 0, 0).ConfigureAwait(false);
-        await GensRegister.Get(this.World).ChangeAsync(victim, x => x.Contribution = 50).ConfigureAwait(false);
+        victim.GensMember!.Contribution = 50;
         await this.KillAsync(victim).ConfigureAwait(false);
         await this.ExpectAsync(views, [Format(PlayerMessage.GensKillAbuseLimitFormat, "B")], 30, 50, 0).ConfigureAwait(false);
 
@@ -64,7 +66,7 @@ internal class GensPlugInTests : GensTestBase
         var (victim, _) = await this.EnterMemberAsync(GensType.Vanert, 100, 6).ConfigureAwait(false);
         SetLevel(victim, 101);
         await this.KillAsync(victim).ConfigureAwait(false);
-        Assert.That((this.Player.GensMember!.Contribution, victim.GensMember!.Contribution, this.Player.GensMember.Rank), Is.EqualTo((21, 97, (byte)8)));
+        Assert.That((this.Player.GensMember!.Contribution, victim.GensMember!.Contribution, this.Player.GensMember.Rank), Is.EqualTo((21, 97, (byte)14)));
     }
 
     /// <summary>Which kills don't count at all.</summary>
@@ -171,7 +173,7 @@ internal class GensPlugInTests : GensTestBase
     [TestCase(GensType.Duprian, GensType.Vanert, "off", null)]
     public async Task PartyAsync(GensType first, GensType second, string setting, string? message)
     {
-        var (other, _) = await this.EnterAsync("B").ConfigureAwait(false);
+        var (other, views) = await this.EnterAsync("B").ConfigureAwait(false);
         (this.Player.GensMember, other.GensMember) = (new() { Gens = first }, new() { Gens = second });
         this.Settings.AllowPartyWithOtherGens = setting == "mixed";
         this.Settings.AllowPartyInBattleZone = setting == "zone allowed";
@@ -182,14 +184,152 @@ internal class GensPlugInTests : GensTestBase
         }
 
         this.Views.TakeLog();
+        views.TakeLog();
         var args = new PartyRequestingArgs(this.Player, other);
         await this._rules.PartyRequestingAsync(args).ConfigureAwait(false);
         Assert.That(args.Cancel, Is.EqualTo(message is not null));
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(message is null ? Array.Empty<string>() : [$"BlueNormal: {Text(message)}"]));
+        string[] expected = message is null ? [] : [$"BlueNormal: {Text(message)}"];
+        Assert.That((this.Views.TakeLog(), views.TakeLog()), Is.EqualTo((expected, expected)));
 
         var cancelled = new PartyRequestingArgs(this.Player, other) { Cancel = true };
         await this._rules.PartyRequestingAsync(cancelled).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.Empty);
+    }
+
+    /// <summary>The gens of each member of the party count, also of one who has lost the connection. It's checked again at the answer.</summary>
+    /// <param name="isLeaving">Whether the member loses the connection.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task PartyMembersAsync(bool isLeaving)
+    {
+        this.World.PlugInManager.RegisterPlugIn<IPartyRequestingPlugIn, GensRelationshipRulesPlugIn>();
+        this.Settings.BattleZoneMapNumbers = [9];
+        var (member, _) = await this.EnterMemberAsync(GensType.Duprian).ConfigureAwait(false);
+        var (rival, views) = await this.EnterMemberAsync(GensType.Vanert).ConfigureAwait(false);
+        var gens = rival.GensMember;
+        var party = this.World.PartyManager.CreateParty(this.Player, member)!;
+        if (isLeaving)
+        {
+            await member.DisposeAsync().ConfigureAwait(false);
+            Assert.That(party.PartyList[1], Is.InstanceOf<OfflinePartyMember>());
+        }
+
+        views.TakeLog();
+        await new PartyRequestAction().HandlePartyRequestAsync(this.Player, rival).ConfigureAwait(false);
+        Assert.That((rival.LastPartyRequester, views.TakeLog().Single()), Is.EqualTo(((Player?)null, $"BlueNormal: {PlayerMessage.GensNoPartyWithOtherGens}")));
+
+        rival.GensMember = null;
+        await new PartyRequestAction().HandlePartyRequestAsync(this.Player, rival).ConfigureAwait(false);
+        Assert.That(rival.LastPartyRequester, Is.EqualTo(this.Player));
+        rival.GensMember = gens;
+        await new PartyResponseAction().HandleResponseAsync(rival, true).ConfigureAwait(false);
+        Assert.That((rival.Party, party.PartyList.Count), Is.EqualTo(((Party?)null, 2)));
+
+        rival.GensMember = null;
+        await new PartyRequestAction().HandlePartyRequestAsync(this.Player, rival).ConfigureAwait(false);
+        await new PartyResponseAction().HandleResponseAsync(rival, true).ConfigureAwait(false);
+        Assert.That(rival.Party, Is.EqualTo(party));
+        rival.GensMember = gens;
+    }
+
+    /// <summary>The rank follows each change of the contribution, with the last place. Both players and those who see them are told.</summary>
+    [Test]
+    public async Task RankAfterKillAsync()
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian, 9_996, 10).ConfigureAwait(false);
+        this.Player.GensMember!.RankingPosition = 4;
+        var (victim, views) = await this.EnterMemberAsync(GensType.Vanert, 501, 13).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EquivalentTo(new[] { "gens Duprian 10001 2 4", "assign B Vanert", Format(PlayerMessage.GensContributionGainedFormat, 5) }));
+        Assert.That(views.TakeLog(), Is.EquivalentTo(new[] { "gens Vanert 498 14 0", "assign A Duprian", Format(PlayerMessage.GensContributionLostFormat, 3) }));
+    }
+
+    /// <summary>A victim with less than the host wants gives nothing, but still loses.</summary>
+    [Test]
+    public async Task MinimumVictimContributionAsync()
+    {
+        this.Settings.MinimumVictimContribution = 50;
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var (victim, views) = await this.EnterMemberAsync(GensType.Vanert, 49).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        await this.ExpectAsync(views, [], 100, 46, 3).ConfigureAwait(false);
+    }
+
+    /// <summary>The kill of a pet or a summoned monster counts for its owner. In a duel, or from another map, nothing is counted.</summary>
+    /// <param name="kind">What is special.</param>
+    [TestCase("pet")]
+    [TestCase("duel")]
+    [TestCase("map")]
+    public async Task KillerAsync(string kind)
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var (victim, _) = await this.EnterMemberAsync(GensType.Vanert).ConfigureAwait(false);
+        if (kind == "duel")
+        {
+            var (other, _) = await this.EnterAsync("C").ConfigureAwait(false);
+            await this.StartDuelAsync(other).ConfigureAwait(false);
+        }
+        else if (kind == "map")
+        {
+            Assert.That(await this.Player.WarpToAsync(PlayerWorld.Gate(this.World.SecondMap, 5, 5, 5, 5)).ConfigureAwait(false), Is.True);
+        }
+        else
+        {
+            // It's enough that the killer has an owner.
+        }
+
+        await this._battleZone.AttackableGotKilledAsync(victim, kind == "pet" ? TestCombatant.Pet(this.Player) : this.Player).ConfigureAwait(false);
+        Assert.That((this.Read<GensAbuse>().Count, this.Player.GensMember!.Contribution), Is.EqualTo(kind == "pet" ? (1, 105) : (0, 100)));
+    }
+
+    /// <summary>The save of a kill has everything. A refused kill waits for the next save.</summary>
+    [Test]
+    public async Task KillSavesAsync()
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        SetLevel(this.Player, 50);
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var (victim, _) = await this.EnterMemberAsync(GensType.Vanert).ConfigureAwait(false);
+        this.Settings.AbuseLimitKillCount = 3;
+        List<string> saves = [];
+        provider.Saving = () => saves.Add($"{this.Read<GensAbuse>().Single().KillCount} {this.Player.GensMember!.Contribution} {victim.GensMember!.Contribution}");
+        for (var i = 0; i < 4; i++)
+        {
+            await this.KillAsync(victim).ConfigureAwait(false);
+        }
+
+        Assert.That(saves.Distinct(), Is.EqualTo(new[] { "1 100 100", "1 100 97", "1 105 97", "2 105 94", "2 110 94" }));
+        Assert.That(this.Read<GensAbuse>().Single().KillCount, Is.EqualTo(4));
+        provider.Saving = null;
+    }
+
+    /// <summary>An entry which the ranking has deleted isn't used again.</summary>
+    [Test]
+    public async Task DeletedKillsAsync()
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var (victim, _) = await this.EnterMemberAsync(GensType.Vanert).ConfigureAwait(false);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        var first = this.Read<GensAbuse>().Single();
+        this.World.Clock.Advance(TimeSpan.FromHours(3).TotalMilliseconds);
+        await GensRanking.Get(this.World).RunIfDueAsync(this.World, this.Settings).ConfigureAwait(false);
+        Assert.That(this.Read<GensAbuse>(), Is.Empty);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        var second = this.Read<GensAbuse>().Single();
+        Assert.That((second.Id == first.Id, second.KillCount), Is.EqualTo((false, 1)));
+    }
+
+    /// <summary>Two members who kill each other at the same moment don't wait for each other.</summary>
+    [Test]
+    public async Task KillEachOtherAsync()
+    {
+        await this.SetMemberAsync(this.Player, GensType.Duprian, 1_000).ConfigureAwait(false);
+        var (rival, _) = await this.EnterMemberAsync(GensType.Vanert, 1_000).ConfigureAwait(false);
+        this.Settings.AbuseLimitKillCount = 1_000;
+        var all = Enumerable.Range(0, 20).Select(i => Task.Run(() => (i % 2 == 0 ? GensRegister.CountKillAsync(this.Player, rival) : GensRegister.CountKillAsync(rival, this.Player)).AsTask()));
+        await Task.WhenAll(all).WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        Assert.That(this.Read<GensAbuse>().Select(x => x.KillCount), Is.EqualTo(new[] { 10, 10 }));
+        Assert.That(this.Player.GensMember!.Contribution + rival.GensMember!.Contribution, Is.GreaterThan(2_000));
     }
 
     /// <summary>The rules for guilds, only if the host wants them.</summary>
@@ -210,7 +350,7 @@ internal class GensPlugInTests : GensTestBase
         this.Views.TakeLog();
         foreach (var isLimited in new[] { false, true })
         {
-            this.Settings.GuildRequiresGens = isLimited;
+            (this.Settings.GuildRequiresGens, this.Settings.AllianceRequiresSameGens) = (isLimited, isLimited);
             var creating = new GuildCreatingArgs(this.Player, "Lions");
             await this._rules.GuildCreatingAsync(creating).ConfigureAwait(false);
             Assert.That(creating.Cancel, Is.EqualTo(isLimited && !create));
@@ -243,11 +383,19 @@ internal class GensPlugInTests : GensTestBase
         this.Views.TakeLog();
         var (player, views) = await this.World.LogInAsync().ConfigureAwait(false);
         await player.EnterWorldAsync(character).ConfigureAwait(false);
-        Assert.That(() => views.TakeLog(), Has.Member("gens Vanert 700 13 0").After(2000, 10));
+        Assert.That(() => player.GensMember, Is.Not.Null.After(2000, 10));
+        views.TakeLog();
+        await new GensMembershipPlugIn().ObjectAddedToMapAsync(this.World.FirstMap, player).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "gens Vanert 700 13 0" }));
         Assert.That((player.GensMember!.Gens, player.GensMember.Contribution), Is.EqualTo((GensType.Vanert, 700)));
         this.Views.TakeLog();
-        await GensRegister.Get(this.World).LoadAsync(player).ConfigureAwait(false);
+        await GensRegister.LoadAsync(player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "assign B Vanert" }));
+        await new GensMembershipPlugIn().PlayerStateChangedAsync(player, PlayerState.EnteredWorld, PlayerState.CharacterSelection).ConfigureAwait(false);
+        Assert.That(player.GensMember, Is.Null);
+
+        // Without the entry in the player, the stored one is still found.
+        Assert.That(await GensRegister.JoinAsync(player, GensType.Duprian).ConfigureAwait(false), Is.EqualTo(HNMO.GameLogic.Views.Gens.GensJoinResult.AlreadyJoined));
         await player.DisposeAsync().ConfigureAwait(false);
 
         var (stranger, strangerViews) = await this.EnterAsync("C").ConfigureAwait(false);
@@ -264,18 +412,18 @@ internal class GensPlugInTests : GensTestBase
         var (low, _) = await this.EnterMemberAsync(GensType.Duprian, 600).ConfigureAwait(false);
         var (rival, _) = await this.EnterMemberAsync(GensType.Vanert, 10_000).ConfigureAwait(false);
         var (former, _) = await this.EnterMemberAsync(GensType.Vanert, 20_000).ConfigureAwait(false);
-        await GensRegister.Get(this.World).ChangeAsync(former, x => x.Gens = GensType.None).ConfigureAwait(false);
+        former.GensMember!.Gens = GensType.None;
         await this.KillAsync(rival).ConfigureAwait(false);
-        await GensRegister.Get(this.World).ChangeAsync(rival, x => x.Contribution = 10_000).ConfigureAwait(false);
+        rival.GensMember!.Contribution = 10_000;
         this.World.Clock.Advance(3_599_000);
         this.Views.TakeLog();
-        await GensRegister.Get(this.World).MakeRankingAsync().ConfigureAwait(false);
+        await this.MakeRankingAsync().ConfigureAwait(false);
         Assert.That(new[] { this.Player, later, low, rival, former }.Select(x => (x.GensMember!.RankingPosition, (int)x.GensMember.Rank)), Is.EqualTo(new[] { (1, 1), (2, 2), (3, 13), (1, 1), (0, 14) }));
         Assert.That(this.Stored.Select(x => (x.RankingPosition, (int)x.Rank)), Is.EquivalentTo(new[] { (1, 1), (2, 2), (3, 13), (1, 1), (0, 14) }));
         Assert.That(this.Views.TakeLog()[0], Is.EqualTo("gens Duprian 12005 1 1"));
         Assert.That(this.Read<GensAbuse>(), Has.Count.EqualTo(1));
         this.World.Clock.Advance(1_000);
-        await GensRegister.Get(this.World).MakeRankingAsync().ConfigureAwait(false);
+        await this.MakeRankingAsync().ConfigureAwait(false);
         Assert.That(this.Read<GensAbuse>(), Is.Empty);
     }
 
@@ -290,8 +438,8 @@ internal class GensPlugInTests : GensTestBase
 
     private Task ExpectAsync(PlayerViews victimViews, string[] messages, int contribution, int victimContribution, int loss)
     {
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(messages));
-        Assert.That(victimViews.TakeLog(), Is.EqualTo(loss > 0 ? [Format(PlayerMessage.GensContributionLostFormat, loss)] : Array.Empty<string>()));
+        Assert.That(this.Views.TakeLog().Where(x => x.StartsWith("Blue")), Is.EqualTo(messages));
+        Assert.That(victimViews.TakeLog().Where(x => x.StartsWith("Blue")), Is.EqualTo(loss > 0 ? [Format(PlayerMessage.GensContributionLostFormat, loss)] : Array.Empty<string>()));
         Assert.That(this.Stored.OrderBy(x => x.Gens).Select(x => x.Contribution), Is.EqualTo(new[] { contribution, victimContribution }));
         Assert.That(this.Player.GensMember!.Contribution, Is.EqualTo(contribution));
         return Task.CompletedTask;
@@ -302,5 +450,27 @@ internal class GensPlugInTests : GensTestBase
         var log = this.Views.TakeLog();
         Assert.That((args.Cancel, log.Length), Is.EqualTo((result is not null, result is null ? 0 : 1)));
         Assert.That(result is null || log[0].Contains(result), Is.True);
+    }
+
+    /// <summary>Starts a duel on the map where everybody is.</summary>
+    private async Task StartDuelAsync(Player other)
+    {
+        var gate = PlayerWorld.Gate(this.World.FirstMap, 100, 100, 100, 100);
+        this.World.Configuration.DuelConfiguration = new Model.DuelConfiguration { Id = Guid.NewGuid(), MaximumScore = 3, MinimumCharacterLevel = 1, Exit = gate };
+        this.World.Configuration.DuelConfiguration.DuelAreas.Add(new Model.DuelArea { Id = Guid.NewGuid(), FirstPlayerGate = gate, SecondPlayerGate = gate, SpectatorsGate = gate });
+        SetLevel(other, 50);
+        var actions = new DuelActions();
+        await actions.HandleDuelRequestAsync(this.Player, other).ConfigureAwait(false);
+        await actions.HandleDuelResponseAsync(other, this.Player, true).ConfigureAwait(false);
+        await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((this.Player.DuelRoom?.State, this.Player.CurrentMap), Is.EqualTo((DuelState.DuelAccepted, this.World.FirstMap)));
+    }
+
+    private async Task MakeRankingAsync()
+    {
+        var ranking = GensRanking.Get(this.World);
+        ranking.MakeDue();
+        await ranking.RunIfDueAsync(this.World, this.Settings).ConfigureAwait(false);
+        await GensRegister.ApplyRankingAsync(this.World, this.Settings, ranking.Places!).ConfigureAwait(false);
     }
 }

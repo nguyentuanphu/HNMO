@@ -5,36 +5,18 @@
 namespace HNMO.GameLogic.Gens;
 
 using System.Globalization;
-using System.Runtime.CompilerServices;
-using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Gens;
-using HNMO.Persistence;
 
-/// <summary>Knows the members of the gens in one running game, and stores what changes for them.</summary>
-/// <remarks>
-/// Every change is stored at once in a context of its own, so that the ranking and other servers know it. Unconfirmed: that they
-/// aren't stored together with the character. Members can only be found by reading all of them.
-/// </remarks>
-public sealed class GensRegister
+/// <summary>
+/// Changes what the players are in their gens. Membership and the counted kills belong to the stored data of the player, so they are
+/// saved together with the character. Only the ranking has a context of its own, see <see cref="GensRanking"/>.
+/// </summary>
+public static class GensRegister
 {
-    private static readonly ConditionalWeakTable<IGameContext, GensRegister> Registers = [];
-    private readonly SemaphoreSlim _turn = new(1);
-    private readonly IGameContext _context;
-
-    private GensRegister(IGameContext context)
-    {
-        this._context = context;
-    }
-
-    /// <summary>Gets the register of a running game.</summary>
-    /// <param name="context">The running game.</param>
-    /// <returns>The register.</returns>
-    public static GensRegister Get(IGameContext context) => Registers.GetValue(context, x => new(x));
-
     /// <summary>Gets the settings.</summary>
     /// <param name="context">The running game.</param>
     /// <returns>The settings; <c>null</c> if there are no gens. The classic realm never has them.</returns>
@@ -50,93 +32,100 @@ public sealed class GensRegister
     /// <summary>Finds what the character of a player is in its gens, and shows it.</summary>
     /// <param name="player">The player, who has just come into the world.</param>
     /// <returns>The task.</returns>
-    public ValueTask LoadAsync(Player player) => this.TakeTurnAsync(async () =>
+    public static ValueTask LoadAsync(Player player) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        if (player.SelectedCharacter is not { } character)
-        {
-            return;
-        }
+        await FindAsync(player).ConfigureAwait(false);
 
-        using var storage = this.Open<GensMember>();
-        player.GensMember = (await storage.GetAsync<GensMember>().ConfigureAwait(false)).FirstOrDefault(x => x.CharacterId == character.Id);
-        if (GetGens(player) != GensType.None)
+        // Otherwise it's shown when the player comes to the map.
+        if (player.CurrentMap is not null && GetGens(player) != GensType.None)
         {
             await ShowAsync(player).ConfigureAwait(false);
         }
     });
 
-    /// <summary>Makes a player a member.</summary>
+    /// <summary>Makes a player a member, and saves it.</summary>
     /// <param name="player">The player.</param>
     /// <param name="gens">The gens.</param>
-    /// <returns>What came of it.</returns>
-    /// <remarks>Unconfirmed: the order of the checks.</remarks>
-    public async ValueTask<GensJoinResult?> JoinAsync(Player player, GensType gens)
+    /// <returns>What came of it; <c>null</c> if there are no gens.</returns>
+    public static ValueTask<GensJoinResult?> JoinAsync(Player player, GensType gens) => player.RunPersistenceExclusiveAsync<GensJoinResult?>(async () =>
     {
-        if (GetSettings(this._context) is not { } settings || gens is not (GensType.Duprian or GensType.Vanert) || player.SelectedCharacter is not { } character)
+        if (GetSettings(player.GameContext) is not { } settings || gens is not (GensType.Duprian or GensType.Vanert) || player.SelectedCharacter is not { } character)
         {
             return null;
         }
 
-        GensJoinResult? result = null;
-        await this.TakeTurnAsync(async () =>
+        await FindAsync(player).ConfigureAwait(false);
+        var now = player.GameContext.Clock.UtcNow;
+        var result = GetGens(player) != GensType.None ? GensJoinResult.AlreadyJoined
+            : now - player.GensMember?.LeftAt < settings.RejoinWaitTime ? GensJoinResult.LeftRecently
+            : player.Attributes![Stats.Level] < settings.MinimumLevel ? GensJoinResult.LevelTooLow
+            : player.Party is not null ? GensJoinResult.InParty
+            : player.IsGuildMaster ? GensJoinResult.GuildMaster
+            : player.GuildStatus is not null ? GensJoinResult.GuildMember
+            : GensJoinResult.Success;
+        if (result != GensJoinResult.Success)
         {
-            var now = this._context.Clock.UtcNow;
-            result = GetGens(player) != GensType.None ? GensJoinResult.AlreadyJoined
-                : now - player.GensMember?.LeftAt < settings.RejoinWaitTime ? GensJoinResult.LeftRecently
-                : player.Attributes![Stats.Level] < settings.MinimumLevel ? GensJoinResult.LevelTooLow
-                : player.IsGuildMaster ? GensJoinResult.GuildMaster
-                : player.GuildStatus is not null ? GensJoinResult.GuildMember
-                : player.Party is not null ? GensJoinResult.InParty
-                : GensJoinResult.Success;
-            if (result != GensJoinResult.Success)
-            {
-                return;
-            }
+            return result;
+        }
 
-            using var storage = this.Open<GensMember>();
-            var member = player.GensMember is { } known ? await storage.GetByIdAsync<GensMember>(known.Id).ConfigureAwait(false) : null;
-            if (member is null)
-            {
-                member = storage.CreateNew<GensMember>();
-                member.CharacterId = character.Id;
-            }
-
-            (member.Gens, member.Contribution, member.Rank, member.RankingPosition, member.JoinedAt) = (gens, settings.StartingContribution, settings.StartingRank, 0, now);
-            await StoreAsync(storage).ConfigureAwait(false);
+        if (player.GensMember is not { } member)
+        {
+            member = player.PersistenceContext.CreateNew<GensMember>();
+            member.CharacterId = character.Id;
             player.GensMember = member;
-        }).ConfigureAwait(false);
-        return result;
-    }
+        }
 
-    /// <summary>Changes the stored member of a player.</summary>
+        // The time of the last reward stays, so that nobody gets it twice in a month.
+        (member.Gens, member.Contribution, member.Rank, member.RankingPosition, member.JoinedAt) = (gens, settings.StartingContribution, settings.StartingRank, 0, now);
+        await player.SaveProgressAsync().ConfigureAwait(false);
+        return result;
+    });
+
+    /// <summary>Takes a member out of its gens, and saves it. The entry stays.</summary>
     /// <param name="player">The player.</param>
-    /// <param name="change">The change. It's made for the stored member, and for the one of the player.</param>
     /// <returns>The task.</returns>
-    public ValueTask ChangeAsync(Player player, Action<GensMember> change) => this.TakeTurnAsync(async () =>
+    public static ValueTask LeaveAsync(Player player) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        using var storage = this.Open<GensMember>();
-        await ChangeAsync(storage, player, change).ConfigureAwait(false);
-        await StoreAsync(storage).ConfigureAwait(false);
+        if (player.GensMember is { } member)
+        {
+            (member.Gens, member.Contribution, member.Rank, member.RankingPosition, member.LeftAt) = (GensType.None, 0, 0, 0, player.GameContext.Clock.UtcNow);
+            await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+    });
+
+    /// <summary>Gives a member contribution points, for example as the reward of a quest.</summary>
+    /// <param name="player">The player. Nothing happens if it belongs to no gens.</param>
+    /// <param name="points">The points. Nothing happens if there are none.</param>
+    /// <returns>The task.</returns>
+    public static ValueTask AddContributionAsync(Player player, int points) => player.RunPersistenceExclusiveAsync(async () =>
+    {
+        if (points > 0 && GetSettings(player.GameContext) is { } settings)
+        {
+            await ChangeContributionAsync(player, points, settings).ConfigureAwait(false);
+        }
     });
 
     /// <summary>Counts a kill in the battle zone.</summary>
     /// <param name="killer">The killer.</param>
     /// <param name="victim">The victim.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the ranks stay until the next ranking, and nobody is told about a change of 0.</remarks>
-    public ValueTask CountKillAsync(Player killer, Player victim) => this.TakeTurnAsync(async () =>
+    /// <remarks>Each player is changed in an own turn, one after the other, so that two players who kill each other don't wait for each other.</remarks>
+    public static async ValueTask CountKillAsync(Player killer, Player victim)
     {
-        if (GetSettings(this._context) is not { } settings
+        if (GetSettings(killer.GameContext) is not { } settings
+            || killer.IsInDuel
             || victim.CurrentMap is not { } map
+            || killer.CurrentMap != map
             || !settings.IsBattleZone(map.Definition.Number)
             || !AreRivals(killer, victim)
-            || killer is not { GensMember: { } winner, Attributes: { } winnerValues }
-            || victim is not { GensMember: { } loser, Attributes: { } loserValues })
+            || victim is not { GensMember.CharacterId: var victimId, Attributes: { } victimValues }
+            || killer.Attributes is not { } killerValues)
         {
             return;
         }
 
-        var kills = await this.CountAsync(winner.CharacterId, loser.CharacterId, settings).ConfigureAwait(false);
+        var levels = (Killer: (int)killerValues[Stats.Level], Victim: (int)victimValues[Stats.Level]);
+        var kills = await killer.RunPersistenceExclusiveAsync(() => CountAsync(killer, victimId, settings)).ConfigureAwait(false);
         if (kills >= settings.AbuseLimitKillCount)
         {
             Tell(killer, PlayerMessage.GensKillAbuseLimitFormat, victim.Name);
@@ -148,153 +137,192 @@ public sealed class GensRegister
             Tell(killer, PlayerMessage.GensKillAbuseWarningFormat, victim.Name, kills, settings.AbuseLimitKillCount);
         }
 
-        if (loser.Contribution < 1)
+        var (contribution, rank) = await victim.RunPersistenceExclusiveAsync(async () =>
         {
-            return;
-        }
-
-        var (gain, loss) = settings.GetKillContribution((int)winnerValues[Stats.Level], (int)loserValues[Stats.Level], winner.Rank, loser.Rank);
-        loss = Math.Min(loss, loser.Contribution);
-        using var storage = this.Open<GensMember>();
-        await ChangeAsync(storage, killer, x => x.Contribution += gain).ConfigureAwait(false);
-        await ChangeAsync(storage, victim, x => x.Contribution = Math.Max(0, x.Contribution - loss)).ConfigureAwait(false);
-        await StoreAsync(storage).ConfigureAwait(false);
-        Tell(killer, PlayerMessage.GensContributionGainedFormat, gain);
-        Tell(victim, PlayerMessage.GensContributionLostFormat, loss);
-    });
-
-    /// <summary>Gives all members their place in the ranking of their gens and their rank, and forgets old kills.</summary>
-    /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: that players in the game see their new rank at once.</remarks>
-    public ValueTask MakeRankingAsync() => this.TakeTurnAsync(async () =>
-    {
-        if (GetSettings(this._context) is not { } settings)
-        {
-            return;
-        }
-
-        using (var storage = this.Open<GensMember>())
-        {
-            var members = (await storage.GetAsync<GensMember>().ConfigureAwait(false)).Where(x => x.Gens != GensType.None).ToList();
-            foreach (var gens in members.GroupBy(x => x.Gens))
+            if (victim.GensMember is not { Gens: not GensType.None } loser)
             {
-                var position = 0;
-                foreach (var member in gens.OrderByDescending(x => x.Contribution).ThenBy(x => x.JoinedAt).ThenBy(x => x.Id))
-                {
-                    member.RankingPosition = ++position;
-                    member.Rank = settings.GetRank(member.Contribution, position);
-                }
+                return (0, (byte)0);
             }
 
-            await StoreAsync(storage).ConfigureAwait(false);
-            await this.RefreshPlayersAsync(members.ToDictionary(x => x.Id)).ConfigureAwait(false);
-        }
+            var before = (loser.Contribution, loser.Rank);
+            var (_, loss) = settings.GetKillContribution(levels.Killer, levels.Victim, 0, 0);
+            await ChangeContributionAsync(victim, -loss, settings).ConfigureAwait(false);
+            return before;
+        }).ConfigureAwait(false);
 
-        await this.ForgetKillsAsync(this._context.Clock.UtcNow - settings.AbuseResetTime).ConfigureAwait(false);
-    });
+        // It's saved even if there is no gain, because of the counted kill.
+        await killer.RunPersistenceExclusiveAsync(async () =>
+        {
+            var gain = contribution < settings.MinimumVictimContribution || killer.GensMember is not { } winner
+                ? 0
+                : settings.GetKillContribution(levels.Killer, levels.Victim, winner.Rank, rank).KillerContribution;
+            if (!await ChangeContributionAsync(killer, gain, settings).ConfigureAwait(false))
+            {
+                await killer.SaveProgressAsync().ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Shows a player what it is in its gens.</summary>
+    /// <param name="player">The player.</param>
+    public static void ShowInfo(Player player)
+    {
+        player.ShownGensRank = player.GensMember is { } member ? (member.Rank, member.RankingPosition) : null;
+        player.Show<IGensViewPlugIn>(x => x.ShowGensInfoAsync());
+    }
+
+    /// <summary>Gives the members in this game their new place in the ranking, and the rank which follows from it.</summary>
+    /// <param name="context">The running game.</param>
+    /// <param name="settings">The settings.</param>
+    /// <param name="ranking">The last ranking.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask ApplyRankingAsync(IGameContext context, GensConfiguration settings, IReadOnlyDictionary<Guid, (GensType Gens, int Position)> ranking)
+    {
+        foreach (var player in await context.GetPlayersAsync().ConfigureAwait(false))
+        {
+            var hasChanged = false;
+            await player.RunLoggedAsync(() => player.ChangeStoredDataAsync(
+                () =>
+                {
+                    if (player.GensMember is not { } member || !ranking.TryGetValue(member.CharacterId, out var place) || place.Gens != member.Gens)
+                    {
+                        return;
+                    }
+
+                    member.RankingPosition = place.Position;
+                    member.Rank = settings.GetRank(member.Contribution, place.Position);
+                    hasChanged = player.ShownGensRank != (member.Rank, member.RankingPosition);
+                },
+                () => hasChanged ? ShowAsync(player) : default)).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>Gets the gens of a player.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The gens.</returns>
     internal static GensType GetGens(Player player) => player.GensMember?.Gens ?? GensType.None;
 
+    /// <summary>Gets the gens of a member of a party.</summary>
+    /// <param name="member">The member, who can have lost the connection.</param>
+    /// <returns>The gens.</returns>
+    internal static GensType GetGens(IPartyMember? member) => member switch
+    {
+        Player player => GetGens(player),
+        OfflinePartyMember place => place.Gens,
+        _ => GensType.None,
+    };
+
     /// <summary>Determines whether two players belong to different gens.</summary>
     /// <param name="first">The first player.</param>
     /// <param name="second">The second player.</param>
     /// <returns><c>false</c> if one of them belongs to none.</returns>
-    internal static bool AreRivals(Player first, Player second)
+    internal static bool AreRivals(IPartyMember first, IPartyMember second)
         => GetGens(first) is not GensType.None and var gens && GetGens(second) is not GensType.None and var other && gens != other;
 
-    /// <summary>Shows a player and everybody who sees it what it is in its gens.</summary>
+    /// <summary>Shows a player what it is in its gens, and everybody else who sees it to which one it belongs.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: that the player itself is told both.</remarks>
     internal static async ValueTask ShowAsync(Player player)
     {
         Player[] players = [player];
-        player.Show<IGensViewPlugIn>(x => x.ShowGensInfoAsync());
-        player.Show<IAssignPlayersToGensPlugIn>(x => x.AssignPlayersToGensAsync(players));
+        ShowInfo(player);
         if (player.CurrentMap is { } map)
         {
             await map.NotifyAsync(player, x => x.ShowAsync<IAssignPlayersToGensPlugIn>(view => view.AssignPlayersToGensAsync(players))).ConfigureAwait(false);
         }
     }
 
-    private static async ValueTask ChangeAsync(IContext storage, Player player, Action<GensMember> change)
+    /// <summary>Looks for the entry of the character, if the player doesn't have it yet.</summary>
+    private static async ValueTask FindAsync(Player player)
     {
-        if (player.GensMember is not { } known || await storage.GetByIdAsync<GensMember>(known.Id).ConfigureAwait(false) is not { } stored)
+        if (player.GensMember is not null || player.SelectedCharacter is not { } character)
         {
             return;
         }
 
-        change(stored);
-        player.GensMember = stored;
+        // The own context only finds it. The object itself has to belong to the data of the player.
+        using var storage = GensRanking.Open<GensMember>(player.GameContext);
+        if ((await storage.GetAsync<GensMember>().ConfigureAwait(false)).FirstOrDefault(x => x.CharacterId == character.Id) is { } found
+            && await player.PersistenceContext.GetByIdAsync<GensMember>(found.Id).ConfigureAwait(false) is { } member
+            && player.SelectedCharacter == character)
+        {
+            player.GensMember = member;
+        }
     }
 
-    private static async ValueTask StoreAsync(IContext storage)
+    /// <summary>Changes the contribution and the rank, saves the player, shows both and tells the real change. The caller has the turn of the player.</summary>
+    /// <returns><c>false</c> if nothing has changed.</returns>
+    private static async ValueTask<bool> ChangeContributionAsync(Player player, int points, GensConfiguration settings)
     {
-        if (!await storage.SaveChangesAsync().ConfigureAwait(false))
+        if (player.GensMember is not { Gens: not GensType.None } member)
         {
-            throw new InvalidOperationException("The gens couldn't be stored.");
+            return false;
         }
+
+        var before = member.Contribution;
+        member.Contribution = (int)Math.Clamp((long)before + points, 0, int.MaxValue);
+        var change = member.Contribution - before;
+        if (change == 0)
+        {
+            return false;
+        }
+
+        member.Rank = settings.GetRank(member.Contribution, member.RankingPosition);
+        await player.SaveProgressAsync().ConfigureAwait(false);
+        await ShowAsync(player).ConfigureAwait(false);
+        Tell(player, change > 0 ? PlayerMessage.GensContributionGainedFormat : PlayerMessage.GensContributionLostFormat, Math.Abs(change));
+        return true;
     }
 
     private static void Tell(Player player, string format, params object[] parameters)
         => player.ShowMessage(string.Format(CultureInfo.InvariantCulture, format, parameters));
 
-    /// <summary>Counts a kill of the same victim. That's done even if the kill counts nothing else.</summary>
-    private async ValueTask<int> CountAsync(Guid killerId, Guid victimId, GensConfiguration settings)
+    /// <summary>Counts a kill of the same victim. That's done even if the kill counts nothing else. It's stored with the next save of the killer.</summary>
+    private static async ValueTask<int> CountAsync(Player killer, Guid victimId, GensConfiguration settings)
     {
-        var now = this._context.Clock.UtcNow;
-        using var storage = this.Open<GensAbuse>();
-        var entry = (await storage.GetAsync<GensAbuse>().ConfigureAwait(false)).FirstOrDefault(x => x.KillerId == killerId && x.VictimId == victimId);
-        if (entry is null)
+        if (killer.GensMember is not { CharacterId: var killerId })
         {
-            entry = storage.CreateNew<GensAbuse>();
-            (entry.KillerId, entry.VictimId, entry.LastKillAt) = (killerId, victimId, DateTime.MinValue);
+            return int.MaxValue;
         }
 
-        entry.KillCount = now - entry.LastKillAt >= settings.AbuseResetTime ? 1 : entry.KillCount + 1;
-        entry.LastKillAt = now;
-        await StoreAsync(storage).ConfigureAwait(false);
-        return entry.KillCount;
-    }
-
-    private async ValueTask ForgetKillsAsync(DateTime until)
-    {
-        using var storage = this.Open<GensAbuse>();
-        foreach (var entry in (await storage.GetAsync<GensAbuse>().ConfigureAwait(false)).Where(x => x.LastKillAt <= until).ToList())
+        var now = killer.GameContext.Clock.UtcNow;
+        var known = killer.GensKills.GetValueOrDefault(victimId);
+        if (known is not null && !IsOver(known))
         {
-            await storage.DeleteAsync(entry).ConfigureAwait(false);
+            return Count(known);
         }
 
-        await StoreAsync(storage).ConfigureAwait(false);
-    }
-
-    private async ValueTask RefreshPlayersAsync(IReadOnlyDictionary<Guid, GensMember> members)
-    {
-        foreach (var player in await this._context.GetPlayersAsync().ConfigureAwait(false))
+        // The ranking can have deleted an old entry, and must not do so before it's saved again.
+        return await GensRanking.Get(killer.GameContext).RunAloneAsync(async () =>
         {
-            if (player.GensMember is { } known && members.TryGetValue(known.Id, out var member))
+            using var storage = GensRanking.Open<GensAbuse>(killer.GameContext);
+            var stored = (await storage.GetAsync<GensAbuse>().ConfigureAwait(false)).FirstOrDefault(x => x.KillerId == killerId && x.VictimId == victimId);
+            var entry = stored is null ? null : await killer.PersistenceContext.GetByIdAsync<GensAbuse>(stored.Id).ConfigureAwait(false);
+            if (entry is null)
             {
-                player.GensMember = member;
-                await player.RunLoggedAsync(() => ShowAsync(player)).ConfigureAwait(false);
+                if (known is not null)
+                {
+                    killer.PersistenceContext.Detach(known);
+                }
+
+                entry = killer.PersistenceContext.CreateNew<GensAbuse>();
+                (entry.KillerId, entry.VictimId, entry.LastKillAt) = (killerId, victimId, DateTime.MinValue);
             }
-        }
-    }
 
-    private IContext Open<T>() => this._context.PersistenceContextProvider.CreateNewTypedContext(typeof(T), false, this._context.Configuration);
+            killer.GensKills[victimId] = entry;
+            var result = Count(entry);
+            await killer.SaveProgressAsync().ConfigureAwait(false);
+            return result;
+        }).ConfigureAwait(false);
 
-    private async ValueTask TakeTurnAsync(Func<ValueTask> work)
-    {
-        await this._turn.WaitAsync().ConfigureAwait(false);
-        try
+        // Unconfirmed: exactly after the time it's already over. The test vector GGW-10 says so.
+        bool IsOver(GensAbuse entry) => now - entry.LastKillAt >= settings.AbuseResetTime;
+
+        int Count(GensAbuse entry)
         {
-            await work().ConfigureAwait(false);
-        }
-        finally
-        {
-            this._turn.Release();
+            entry.KillCount = IsOver(entry) ? 1 : entry.KillCount + 1;
+            entry.LastKillAt = now;
+            return entry.KillCount;
         }
     }
 }
