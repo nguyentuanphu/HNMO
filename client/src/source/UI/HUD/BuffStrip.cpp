@@ -57,11 +57,10 @@ void BuffSort(std::list<eBuffState>& buffstate)
     }
 }
 
-// One @spritesheet rect per 20x28 tile (generated in buff_strip.rcss).
+// One @spritesheet rect per 20x28 tile (buff_strip.rcss, skill_icons.rcss, master_skill_icons.rcss).
 Rml::String BuildIconDecorator(eBuffState buff)
 {
-    const auto icon = UI::HUD::IconTileOf(static_cast<int>(buff));
-    return "image(atlas" + std::to_string(icon.sheet) + "-" + std::to_string(icon.tile) + ")";
+    return "image(" + UI::HUD::IconSpriteOf(static_cast<int>(buff), g_BuffDatabase.Find(buff)) + ")";
 }
 
 // The skill whose buff a right-click offers to cancel (Data/Buffs/Buffs.json); 0 if it can't be cancelled.

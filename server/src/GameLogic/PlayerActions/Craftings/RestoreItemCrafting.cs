@@ -27,10 +27,14 @@ public class RestoreItemCrafting : SimpleItemCraftingHandler
     /// <inheritdoc />
     protected override int GetPrice(byte successRate, IList<CraftingRequiredItemLink> requiredItems)
     {
-        return PricePerOptLvl[requiredItems.FirstOrDefault()?
+        var optionLevel = requiredItems.FirstOrDefault()?
             .Items.FirstOrDefault()?
             .ItemOptions.FirstOrDefault(io => io.ItemOption?.OptionType == ItemOptionTypes.HarmonyOption)?
-            .Level ?? 0];
+            .Level ?? 0;
+
+        // Option levels above the price list cost as much as its last level.
+        var prices = PricePerOptLvl;
+        return prices[Math.Clamp(optionLevel, 0, prices.Length - 1)];
     }
 
     /// <inheritdoc />

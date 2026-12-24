@@ -23,6 +23,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>Registers and maps the opt-in MCP endpoint in either admin host.</summary>
 public static class AdminMcpExtensions
@@ -106,7 +107,7 @@ public static class AdminMcpExtensions
                 var perms = AdminPermissionRegistry.GetPermissions(context.User);
                 return new ListToolsResult
                 {
-                    Tools = result.Tools.Where(t => AdminToolGroups.Allows(groups, t.Name) && IsToolPermittedByRbac(perms, t.Name, t.Annotations?.ReadOnlyHint == true)).ToArray(),
+                    Tools = result.Tools.Where(t => AdminToolGroups.Allows(groups, t.Name) && AdminOperationPermissions.AllowsTool(perms, t.Name, t.Annotations?.ReadOnlyHint == true)).ToArray(),
                     NextCursor = result.NextCursor,
                 };
             });
@@ -116,6 +117,14 @@ public static class AdminMcpExtensions
                 if (context.Params?.Name is not { } name || !AdminToolGroups.Allows(groups, name))
                 {
                     throw new McpException("This tool is excluded by the API key's allowlist.");
+                }
+
+                // The list hides a tool without the right to it; a call by its name needs the same right.
+                if (context.MatchedPrimitive is McpServerTool tool
+                    && !AdminOperationPermissions.AllowsTool(AdminPermissionRegistry.GetPermissions(context.User), name, tool.ProtocolTool.Annotations?.ReadOnlyHint == true))
+                {
+                    // The same kind of refusal as for a missing role, so that clients see no difference.
+                    throw new McpProtocolException("The operation is not allowed for this caller.", McpErrorCode.InvalidRequest);
                 }
 
                 try
@@ -234,27 +243,6 @@ public static class AdminMcpExtensions
         }
 
         return $"anon:{ClientIpNormalization.NormalizeClientIp(context.Connection.RemoteIpAddress)}";
-    }
-
-    private static bool IsToolPermittedByRbac(IReadOnlyDictionary<string, AdminPermissionLevel> permissions, string toolName, bool isReadOnly)
-    {
-        if (permissions.Count == 0)
-        {
-            return false;
-        }
-
-        var requiredLevel = isReadOnly ? AdminPermissionLevel.View : AdminPermissionLevel.Change;
-        var category = toolName switch
-        {
-            _ when toolName.Contains("cash_shop", StringComparison.Ordinal) || toolName.Contains("cashshop", StringComparison.Ordinal) => AdminPermissionRegistry.CashShop,
-            _ when toolName.Contains("bank_topup", StringComparison.Ordinal) || toolName.Contains("market", StringComparison.Ordinal) || toolName.Contains("escrow", StringComparison.Ordinal) || toolName.Contains("vip", StringComparison.Ordinal) => AdminPermissionRegistry.Economy,
-            _ when toolName.Contains("account", StringComparison.Ordinal) || toolName.Contains("character", StringComparison.Ordinal) || toolName.Contains("ban", StringComparison.Ordinal) || toolName.Contains("guild", StringComparison.Ordinal) => AdminPermissionRegistry.Players,
-            _ when toolName.Contains("log", StringComparison.Ordinal) || toolName.Contains("audit", StringComparison.Ordinal) => AdminPermissionRegistry.Logs,
-            _ when toolName.Contains("control", StringComparison.Ordinal) || toolName.Contains("backup", StringComparison.Ordinal) => AdminPermissionRegistry.Control,
-            _ when toolName.Contains("team", StringComparison.Ordinal) || toolName.Contains("api_key", StringComparison.Ordinal) => AdminPermissionRegistry.Team,
-            _ => AdminPermissionRegistry.Server,
-        };
-        return AdminPermissionRegistry.HasPermission(permissions, category, requiredLevel);
     }
 
     private static bool TryGetPresentedApiKey(HttpRequest request, out string presentedKey)

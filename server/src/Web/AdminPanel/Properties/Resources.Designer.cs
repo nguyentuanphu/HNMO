@@ -706,6 +706,51 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The entry {0} of the backup is broken: {1} The import stopped there, so the database is incomplete until you import a working backup..
+        /// </summary>
+        public static string BackupEntryBroken {
+            get {
+                return ResourceManager.GetString("BackupEntryBroken", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The entry {0} of the backup is too big. At most {1:N0} MB per entry are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupEntryTooLarge {
+            get {
+                return ResourceManager.GetString("BackupEntryTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The file is too big. At most {0:N0} MB are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupFileTooLarge {
+            get {
+                return ResourceManager.GetString("BackupFileTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The backup has too many entries. At most {0:N0} are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupTooManyEntries {
+            get {
+                return ResourceManager.GetString("BackupTooManyEntries", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The unpacked backup is too big. At most {0:N0} MB are allowed. The database was left untouched..
+        /// </summary>
+        public static string BackupUnpackedTooLarge {
+            get {
+                return ResourceManager.GetString("BackupUnpackedTooLarge", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Backup import succeeded. Please restart the server process to apply the changes..
         /// </summary>
         public static string BackupImportSucceeded {
@@ -8859,6 +8904,69 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string ChatLogCharacterNotFound {
             get {
                 return ResourceManager.GetString("ChatLogCharacterNotFound", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reason for banning {0} (kept in the audit log).
+        /// </summary>
+        public static string MapPageBanReason {
+            get {
+                return ResourceManager.GetString("MapPageBanReason", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Ban temporarily.
+        /// </summary>
+        public static string MapPageBan {
+            get {
+                return ResourceManager.GetString("MapPageBan", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was disconnected..
+        /// </summary>
+        public static string MapPageDisconnected {
+            get {
+                return ResourceManager.GetString("MapPageDisconnected", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was banned and disconnected..
+        /// </summary>
+        public static string MapPageBanned {
+            get {
+                return ResourceManager.GetString("MapPageBanned", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} is no longer online. Nothing was changed..
+        /// </summary>
+        public static string MapPageNotOnline {
+            get {
+                return ResourceManager.GetString("MapPageNotOnline", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Your role is not allowed to do this..
+        /// </summary>
+        public static string MapPageNotAllowed {
+            get {
+                return ResourceManager.GetString("MapPageNotAllowed", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to This didn't work for {0}. The server log says why..
+        /// </summary>
+        public static string MapPageActionFailed {
+            get {
+                return ResourceManager.GetString("MapPageActionFailed", resourceCulture);
             }
         }
 

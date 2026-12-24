@@ -9,6 +9,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.GmManager;
 using HNMO.GameLogic.Seasons;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 
 /// <summary>
 /// Internal hook allowing <see cref="PlayerActions.Chat.ChatMessageCommandProcessor"/> to inject an isolated <see cref="GmPermissionStore"/> for tests.
@@ -48,6 +49,11 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
             {
                 await this.DoHandleCommandAsync(player, arguments).ConfigureAwait(false);
             }
+        }
+        catch (PersistenceConflictException ex)
+        {
+            player.Logger.LogWarning(ex, "The change of the chat command '{command}' was not saved.", this.Key);
+            await ShowNotSavedAsync(player).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -327,19 +333,30 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
 
             if (!updated)
             {
+                await ShowNotSavedAsync(gameMaster).ConfigureAwait(false);
                 return false;
             }
         }
         else if (HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
+            await ShowNotSavedAsync(gameMaster).ConfigureAwait(false);
             return false;
         }
 
         account.State = accountState;
-        await context.SaveChangesAsync().ConfigureAwait(false);
+        if (!await context.SaveChangesAsync().ConfigureAwait(false))
+        {
+            await ShowNotSavedAsync(gameMaster).ConfigureAwait(false);
+            return false;
+        }
 
         return true;
     }
+
+    private static ValueTask ShowNotSavedAsync(Player gameMaster) =>
+        gameMaster.ShowBlueMessageAsync(string.Equals(gameMaster.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? "Chưa lưu được thay đổi. Hãy thử lại."
+            : "The change could not be saved. Please try again.");
 
     private static bool IsSoftDeleted(string loginName)
     {
