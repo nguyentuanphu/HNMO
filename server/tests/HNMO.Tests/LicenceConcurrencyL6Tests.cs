@@ -598,6 +598,10 @@ public partial class LicenceConcurrencyL6Tests
             Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("/tmp/hnmo-state"), Is.False);
             Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("/var/tmp"), Is.False);
             Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("/var/tmp/hnmo-state"), Is.False);
+
+            // A fresh computer has no ~/.local/state yet: it's safe, and the program creates it.
+            var absent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "hnmo-absent-" + Guid.NewGuid().ToString("N"), "state");
+            Assert.That(UnixStatePathGuard.IsSafeXdgStateHome(absent), Is.True);
         });
 
         const string envName = "HNMO_TEST_SECRET_L1";

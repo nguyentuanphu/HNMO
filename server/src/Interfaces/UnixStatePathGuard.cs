@@ -56,17 +56,23 @@ internal static class UnixStatePathGuard
             return false;
         }
 
-        if (IsUnderForbiddenTempRoot(full))
+        if (IsUnderForbiddenTempRoot(candidate.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) || IsUnderForbiddenTempRoot(full))
         {
             return false;
         }
 
         try
         {
-            var resolved = Directory.ResolveLinkTarget(full, returnFinalTarget: true)?.FullName;
-            if (resolved is not null && IsUnderForbiddenTempRoot(resolved.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
+            // On a fresh computer ~/.local/state isn't there yet, and asking for the link target of a missing directory is an error.
+            // So every directory of the path is looked at, and only the links among them are followed.
+            for (var part = full; !string.IsNullOrEmpty(part); part = Path.GetDirectoryName(part))
             {
-                return false;
+                if (new FileInfo(part).LinkTarget is not null
+                    && Directory.ResolveLinkTarget(part, returnFinalTarget: true)?.FullName is { } resolved
+                    && IsUnderForbiddenTempRoot(resolved.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
+                {
+                    return false;
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)

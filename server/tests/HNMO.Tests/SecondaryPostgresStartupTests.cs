@@ -345,7 +345,7 @@ internal sealed class SecondaryPostgresStartupTests
         var connectPortWeb = FindFreeTcpPort();
         var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
-        string? seededSealPath = null;
+        var sealSeeded = false;
         if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
             // Under i312 H2, settings JSON shape alone never grants grandfathering. Seed the OS-protected
@@ -353,17 +353,12 @@ internal sealed class SecondaryPostgresStartupTests
             // and remove it in finally so tests never permanently leak seal files into ProgramData/var.
             // (An in-process StoreDirectoryOverrideForTests cannot be used here because dotnet HNMO.Startup.dll
             // runs as a separate child process that reads the OS default grandfather-seal directory.)
-            var candidateSealPath = ResolveDefaultGrandfatherSealPath(tempDir.FullName);
-            var sealExisted = File.Exists(candidateSealPath);
+            sealSeeded = true;
             var granted = GrandfatherSealStore.EvaluateOrRecordFirstStart(
                 tempDir.FullName,
                 static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
             Assert.That(granted, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }), DescribeSealDirectories);
             Assert.That(GrandfatherSealStore.IsChecked(tempDir.FullName), Is.True, DescribeSealDirectories);
-            if (!sealExisted && File.Exists(candidateSealPath))
-            {
-                seededSealPath = candidateSealPath;
-            }
         }
 
         HostSettingsStore.Save(settingsPath, new HostSettings
@@ -535,18 +530,9 @@ internal sealed class SecondaryPostgresStartupTests
                 }
             }
 
-            if (seededSealPath is not null)
+            if (sealSeeded)
             {
-                try
-                {
-                    if (File.Exists(seededSealPath))
-                    {
-                        File.Delete(seededSealPath);
-                    }
-                }
-                catch
-                {
-                }
+                DeleteSeals(tempDir.FullName);
             }
 
             try
@@ -577,35 +563,25 @@ internal sealed class SecondaryPostgresStartupTests
                 }
             }));
 
-    private static string ResolveDefaultGrandfatherSealPath(string saveDirectory)
+    /// <summary>Deletes the seal files of this test's own, unique save folder, whichever version and directory they are in.</summary>
+    /// <param name="saveDirectory">The save folder of the test.</param>
+    private static void DeleteSeals(string saveDirectory)
     {
-        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string storeDir;
-        if (OperatingSystem.IsWindows())
+        var folder = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? folder.ToLowerInvariant() : folder)))[..24];
+        foreach (var directory in UnixStatePathGuard.CandidateDirectories("/var/lib/hnmo/grandfather-seal", "grandfather-seal").Where(Directory.Exists))
         {
-            storeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "grandfather-seal");
-        }
-        else
-        {
-            const string systemDir = "/var/lib/hnmo/grandfather-seal";
-            if (Directory.Exists(systemDir))
+            try
             {
-                storeDir = systemDir;
+                foreach (var file in Directory.GetFiles(directory, hash + ".*"))
+                {
+                    File.Delete(file);
+                }
             }
-            else
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-                var baseDir = !string.IsNullOrWhiteSpace(xdg)
-                    ? xdg
-                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-                storeDir = Path.Combine(baseDir, "hnmo", "grandfather-seal");
             }
         }
-
-        var pathBytes = Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(pathBytes))[..24];
-        var ext = OperatingSystem.IsWindows() ? ".bin" : ".json";
-        return Path.Combine(storeDir, $"{hash}{ext}");
     }
 
     private string BuildDatabaseConnectionString(string databaseName)
