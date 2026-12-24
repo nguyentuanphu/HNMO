@@ -840,6 +840,12 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve">
     <value>Dời vùng đi được của Karutan 1 và Karutan 2 một ô, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
   </data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve">
+    <value>Season 9: nền đất của Lâu đài máu, Lâu đài hỗn loạn, Loren Market và Núi Uruk</value>
+  </data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve">
+    <value>Đóng phần đất bên ngoài các bản đồ Season 9 này và sửa các ô đi được của Loren Market, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
+  </data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">
     <value>Sửa vùng đáp xuống Kanturu Ruins 3</value>
   </data>
