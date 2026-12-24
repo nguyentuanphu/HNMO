@@ -36,6 +36,12 @@ public class CastleSiegeRegisterMarkAction
             return (CastleSiegeMarkRegistrationResult.Failed, string.Empty, 0);
         }
 
+        // While a trade or a crafting dialog is open, the bag has a backup which can still come back, with the sign in it.
+        if (player.BackupInventory is not null)
+        {
+            return (CastleSiegeMarkRegistrationResult.Failed, string.Empty, 0);
+        }
+
         await context.ExecutionLock.WaitAsync().ConfigureAwait(false);
         try
         {
