@@ -71,6 +71,20 @@ internal static class QuestRewards
         }
     }
 
+    /// <summary>Gives the character the next class. Values which only this class has are added.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="character">Its character.</param>
+    /// <remarks>Unconfirmed: what the new class calculates in another way counts when the character comes into the world again.</remarks>
+    internal static void Evolve(Player player, Character character)
+    {
+        var next = character.CharacterClass!.NextGenerationClass!;
+        character.CharacterClass = next;
+        foreach (var stat in next.StatAttributes.Where(x => x.Attribute is not null && character.Attributes.All(known => known.Definition != x.Attribute)).ToList())
+        {
+            character.Attributes.Add(player.PersistenceContext.CreateNew<StatAttribute>(stat.Attribute!, stat.BaseValue));
+        }
+    }
+
     private static async ValueTask GiveAsync(Player player, QuestDefinition quest, QuestReward reward)
     {
         var character = player.SelectedCharacter!;
@@ -124,18 +138,6 @@ internal static class QuestRewards
             }
 
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
-        }
-    }
-
-    /// <summary>Gives the character the next class. Values which only this class has are added.</summary>
-    /// <remarks>Unconfirmed: what the new class calculates in another way counts when the character comes into the world again.</remarks>
-    private static void Evolve(Player player, Character character)
-    {
-        var next = character.CharacterClass!.NextGenerationClass!;
-        character.CharacterClass = next;
-        foreach (var stat in next.StatAttributes.Where(x => x.Attribute is not null && character.Attributes.All(known => known.Definition != x.Attribute)).ToList())
-        {
-            character.Attributes.Add(player.PersistenceContext.CreateNew<StatAttribute>(stat.Attribute!, stat.BaseValue));
         }
     }
 }

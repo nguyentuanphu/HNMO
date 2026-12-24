@@ -14,7 +14,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// Unconfirmed: how a map and a spot are selected among good ones; that a spot which was left isn't taken again for 10 minutes, and a map
 /// which couldn't be reached neither; that a member of a party stays within 8 tiles of the leader.
-/// Missing: events, resets, evolution and equipment, and errands in towns.
+/// Missing: events, equipment, and errands in towns. Unconfirmed: it looks for new points, classes and skills every 30 seconds.
 /// </remarks>
 /// <param name="bot">The bot.</param>
 public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
@@ -24,6 +24,8 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private const int PlaceAttempts = 10;
     private const int KillsUntilRetreat = 2;
     private const int RetreatDistance = 30;
+    private const int ShortestResetDelay = 60;
+    private const int LongestResetDelay = 600;
 
     private static readonly TimeSpan ShortestFirstDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
@@ -38,6 +40,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private static readonly TimeSpan NewWayTimeout = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(30);
 
+    private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RevengeTime = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan KillMemory = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan RetreatTime = TimeSpan.FromMinutes(10);
@@ -53,9 +56,12 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private DateTime _nextYield;
     private DateTime _nextFollow;
     private DateTime _nextTravel;
+    private DateTime _nextProgress;
+    private DateTime? _resetTime;
     private DateTime _lastContact;
     private DateTime _lastProgress;
     private DateTime _lastNewWay;
+    private volatile bool _beginsAnew;
     private volatile Place? _deathSite;
     private volatile Place? _dangerZone;
     private GameMapDefinition? _targetMap;
@@ -111,6 +117,9 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
         }
     }
 
+    /// <summary>The bot isn't as strong as before, so it chooses its map again.</summary>
+    public void BeginAnew() => this._beginsAnew = true;
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
@@ -161,6 +170,16 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
 
     private async ValueTask DecideAsync(GameMap map)
     {
+        if (this._beginsAnew)
+        {
+            this._beginsAnew = false;
+            this._deathSite = null;
+            this._targetMap = null;
+            this.LeaveSpot();
+            this._nextMapChoice = this.Now;
+        }
+
+        this.CheckProgress();
         if (await this.GoBackToDeathSiteAsync(map).ConfigureAwait(false) || await this.FollowLeaderAsync(map).ConfigureAwait(false))
         {
             return;
@@ -188,6 +207,34 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
         {
             this._nextSpotChoice = this.Now + SpotCooldown;
             this.ChooseSpot(map);
+        }
+    }
+
+    /// <summary>Resets some minutes after that's possible, and looks for other progress.</summary>
+    private void CheckProgress()
+    {
+        if (this.Now >= this._nextProgress)
+        {
+            this._nextProgress = this.Now + ProgressInterval;
+            BotSkillProgressionPlugIn.CatchUpPendingProgress(bot);
+        }
+
+        if (!BotResetHandler.IsResetDue(bot))
+        {
+            this._resetTime = null;
+        }
+        else if (this._resetTime is not { } time)
+        {
+            this._resetTime = this.Now + TimeSpan.FromSeconds(bot.Random.NextInt(ShortestResetDelay, LongestResetDelay + 1));
+        }
+        else if (this.Now >= time)
+        {
+            this._resetTime = null;
+            bot.AddPendingAction(async () => await BotResetHandler.TryResetAsync(bot).ConfigureAwait(false));
+        }
+        else
+        {
+            // It waits.
         }
     }
 

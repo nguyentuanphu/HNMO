@@ -26,7 +26,6 @@ using Character = HNMO.DataModel.Entities.Character;
 /// </remarks>
 public sealed class BotGenerator(IGameContext gameContext, IRandomizer? random = null)
 {
-    private const int ClassEvolutionLevel = 200;
     private const int PasswordWorkFactor = 4;
     private const int NameTries = 200;
     private const int LongestGap = 100;
@@ -220,7 +219,7 @@ public sealed class BotGenerator(IGameContext gameContext, IRandomizer? random =
         }
 
         var level = profile.GetLevel(this._random);
-        if (level >= ClassEvolutionLevel
+        if (level >= BotMasterHandler.SecondClassLevel
             && characterClass.NextGenerationClass is { IsActive: true, IsMasterClass: false } next
             && gameContext.CharacterRules.IsClassAllowed(gameContext.Realm, next))
         {
@@ -257,7 +256,7 @@ public sealed class BotGenerator(IGameContext gameContext, IRandomizer? random =
         }
 
         var stats = characterClass.StatAttributes.Where(x => x is { IncreasableByPlayer: true, Attribute: not null }).ToDictionary(x => x.Attribute!);
-        var capacities = build.Weights.Select(x => x.Stat).Union(gear.Minimums.Keys).ToDictionary(x => x, x => stats.TryGetValue(x, out var stat) ? this.GetCapacity(character.Name, stat) : 0);
+        var capacities = build.Weights.Select(x => x.Stat).Union(gear.Minimums.Keys).ToDictionary(x => x, x => stats.TryGetValue(x, out var stat) ? BotProgression.GetCapacity(character.Name, stat, this.GetResetConfiguration() is not null) : 0);
         foreach (var (stat, amount) in BotProgression.SplitPoints(points, build.Weights, new Dictionary<AttributeDefinition, int>(), capacities, gear.Minimums))
         {
             this.SetValue(context, character, stat, stats[stat].BaseValue + amount);
@@ -277,17 +276,6 @@ public sealed class BotGenerator(IGameContext gameContext, IRandomizer? random =
         {
             character.Attributes.Add(context.CreateNew<StatAttribute>(gameContext.Configuration.Attributes.FirstOrDefault(x => x == definition) ?? definition, value));
         }
-    }
-
-    private int GetCapacity(string name, StatAttributeDefinition stat)
-    {
-        var maximum = stat.Attribute!.MaximumValue is { } value and < int.MaxValue ? (int)value : int.MaxValue;
-        if (stat.Attribute == Stats.BaseVitality && this.GetResetConfiguration() is not null)
-        {
-            maximum = Math.Min(maximum, BotBuild.GetVitalityTarget(name));
-        }
-
-        return Math.Max(0, maximum - (int)stat.BaseValue);
     }
 
     /// <summary>Gets all points which a character would have got on its way.</summary>

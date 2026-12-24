@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots;
 
 using System.Collections.Concurrent;
+using System.Threading;
 using HNMO.GameLogic.Offline;
 using HNMO.Pathfinding;
 
@@ -17,6 +18,7 @@ public sealed class BotPlayer : OfflinePlayer
 
     private readonly ConcurrentQueue<Func<ValueTask>> _pendingActions = new();
     private Aggression? _aggression;
+    private int _isProgressPending;
 
     /// <summary>Initializes a new instance of the <see cref="BotPlayer"/> class.</summary>
     /// <param name="gameContext">The running game.</param>
@@ -59,6 +61,13 @@ public sealed class BotPlayer : OfflinePlayer
         await this.Navigator.DisposeAsync().ConfigureAwait(false);
         await base.StopAsync().ConfigureAwait(false);
     }
+
+    /// <summary>Notes that the bot is going to catch up with its progress.</summary>
+    /// <returns><c>false</c>, if it's going to do so already.</returns>
+    internal bool TryReserveProgress() => Interlocked.Exchange(ref this._isProgressPending, 1) == 0;
+
+    /// <summary>What comes from now on needs another turn.</summary>
+    internal void EndProgress() => Interlocked.Exchange(ref this._isProgressPending, 0);
 
     /// <summary>Remembers who has attacked it. It only strikes back while that has no penalty.</summary>
     /// <param name="player">The player.</param>

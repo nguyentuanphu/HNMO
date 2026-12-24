@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Resets;
 
 using System.Globalization;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 
@@ -19,7 +20,14 @@ public class ResetCharacterAction
     /// Unconfirmed: the order of the checks, and that health and the like are full afterwards. What the character wears stays, even if
     /// it's too weak for it now. Everything is one change of the stored data, so no save has only a part of it.
     /// </remarks>
-    public async ValueTask ResetCharacterAsync(Player player)
+    public ValueTask ResetCharacterAsync(Player player) => ResetCharacterAsync(player, false);
+
+    /// <summary>Resets a character.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="isFree">Whether it costs nothing by the usual rules.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Who has no client never goes back to its characters.</remarks>
+    internal static async ValueTask ResetCharacterAsync(Player player, bool isFree)
     {
         if (await player.GameContext.ResetRules.TryResetAsync(player).ConfigureAwait(false))
         {
@@ -34,13 +42,13 @@ public class ResetCharacterAction
         {
             player.ShowMessage(() => PlayerMessage.ResetNotConfigured);
         }
-        else if (await player.RunPersistenceExclusiveAsync(() => TryResetAsync(player, configuration)).ConfigureAwait(false))
+        else if (await player.RunPersistenceExclusiveAsync(() => TryResetAsync(player, configuration, isFree)).ConfigureAwait(false))
         {
-            await ResetSteps.FinishAsync(player, configuration.MoveHome, configuration.LogOut).ConfigureAwait(false);
+            await ResetSteps.FinishAsync(player, configuration.MoveHome, configuration.LogOut && player is not OfflinePlayer).ConfigureAwait(false);
         }
     }
 
-    private static async ValueTask<bool> TryResetAsync(Player player, ResetConfiguration configuration)
+    private static async ValueTask<bool> TryResetAsync(Player player, ResetConfiguration configuration, bool isFree)
     {
         if (!ResetSteps.IsFree(player) || player is not { SelectedCharacter: { } character, Attributes: { } attributes })
         {
@@ -61,13 +69,13 @@ public class ResetCharacterAction
             return false;
         }
 
-        var price = ResetProgressionCalculator.GetRequiredMoney(configuration, count, player.GameContext.Configuration.MaximumInventoryMoney);
+        var price = isFree ? 0 : ResetProgressionCalculator.GetRequiredMoney(configuration, count, player.GameContext.Configuration.MaximumInventoryMoney);
         if (player.Money < price)
         {
             return RefusePrice();
         }
 
-        var amount = ResetProgressionCalculator.GetRequiredItems(configuration, count);
+        var amount = isFree ? 0 : ResetProgressionCalculator.GetRequiredItems(configuration, count);
         if (ResetSteps.SelectItems(player, configuration.RequiredResetItem, amount) is not { } items)
         {
             player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.NotEnoughItemsForReset, amount, configuration.RequiredResetItem!.Name));

@@ -5,10 +5,28 @@
 namespace HNMO.GameLogic.Bots;
 
 using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
 
 /// <summary>How bots use their points.</summary>
 public static class BotProgression
 {
+    /// <summary>Gets how many points a stat can take at all.</summary>
+    /// <param name="name">The name of the character.</param>
+    /// <param name="stat">The stat.</param>
+    /// <param name="hasResets">Whether the server has resets. Then the vitality has a limit of its own.</param>
+    /// <returns>The number of points.</returns>
+    public static int GetCapacity(string name, StatAttributeDefinition stat, bool hasResets)
+    {
+        var maximum = stat.Attribute!.MaximumValue is { } value and < int.MaxValue ? (int)value : int.MaxValue;
+        if (stat.Attribute == Stats.BaseVitality && hasResets)
+        {
+            maximum = Math.Min(maximum, BotBuild.GetVitalityTarget(name));
+        }
+
+        return Math.Max(0, maximum - (int)stat.BaseValue);
+    }
+
     /// <summary>Splits points among the stats.</summary>
     /// <param name="points">The points.</param>
     /// <param name="weights">The parts of the stats, with the most important one first.</param>
