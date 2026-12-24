@@ -109,6 +109,38 @@ public sealed class LicencePickupServiceTests
         Assert.That(logger.Entries, Is.Empty);
     }
 
+    /// <summary>A licence that comes by itself replaces a running one with another id only when nothing is lost.</summary>
+    /// <param name="players">Its players.</param>
+    /// <param name="days">Its days from today; 0 has no end.</param>
+    /// <param name="folders">Its folders.</param>
+    /// <param name="season">Its only season, or null for all.</param>
+    /// <param name="feature">Its feature.</param>
+    /// <param name="less">Whether something is lost.</param>
+    [TestCase(50, 0, 2, null, "payments-vip", false)]
+    [TestCase(200, 0, 3, null, "payments-vip", false)]
+    [TestCase(49, 0, 2, null, "payments-vip", true)]
+    [TestCase(200, 14, 2, null, "payments-vip", true)]
+    [TestCase(200, 0, 1, null, "payments-vip", true)]
+    [TestCase(200, 0, 2, "s6", "payments-vip", true)]
+    [TestCase(200, 0, 2, null, "other", true)]
+    public void GivenLicenceNeverTakesSomethingAway(int players, int days, int folders, string? season, string feature, bool less)
+    {
+        var current = new LicenseStatusInfo(50, "ok", "machine", "license.hnmo", true, true, "Test", Folders: 2, Features: ["payments-vip"]);
+        var next = new LicenseStatusInfo(
+            players,
+            "ok",
+            "machine",
+            "license.hnmo",
+            true,
+            true,
+            "Test",
+            days == 0 ? null : DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days),
+            season is null ? null : [season],
+            folders,
+            [feature]);
+        Assert.That(HubLicenceInstaller.GivesLess(current, next), Is.EqualTo(less));
+    }
+
     /// <summary>
     /// Should-Fix #3: When Season 6.3 is disabled, Season 9 becomes the active primary realm and polls the hub
     /// for pending licence purchases; when Season 6.3 is enabled, Season 9 stays silent so only S6 polls.
