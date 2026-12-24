@@ -1,0 +1,86 @@
+#pragma once
+
+#include "UI/Hnmo/HnmoWindowCommon.h"
+
+#include <charconv>
+#include <optional>
+
+namespace mu::ui::hnmo
+{
+// Reads an answer whose rows have buttons that move money or items. Every field has to be there and of the right kind:
+// one missing name, price, seller or count makes the whole answer unreadable, so no button works on half a row.
+class MoneyAnswer
+{
+public:
+    bool Readable() const { return m_Readable; }
+
+    std::string Text(const nlohmann::json& obj, const char* key)
+    {
+        std::string text = JsonStr(obj, key);
+        m_Readable = m_Readable && !text.empty();
+        return text;
+    }
+
+    // The text of the game's language; the English one always has to be there.
+    std::string Both(const nlohmann::json& obj, const std::string& key)
+    {
+        m_Readable = m_Readable && !JsonStr(obj, (key + "En").c_str()).empty();
+        return JsonBoth(obj, key);
+    }
+
+    std::int64_t Number(const nlohmann::json& obj, const char* key, std::int64_t lowest = 0)
+    {
+        const bool there = obj.is_object() && obj.contains(key) && obj[key].is_number_integer();
+        const std::int64_t value = there ? obj[key].get<std::int64_t>() : lowest;
+        m_Readable = m_Readable && there && value >= lowest;
+        return value;
+    }
+
+    bool Flag(const nlohmann::json& obj, const char* key)
+    {
+        const bool there = obj.is_object() && obj.contains(key) && obj[key].is_boolean();
+        m_Readable = m_Readable && there;
+        return there && obj[key].get<bool>();
+    }
+
+    const nlohmann::json& List(const nlohmann::json& obj, const char* key)
+    {
+        m_Readable = m_Readable && obj.is_object() && obj.contains(key) && obj[key].is_array();
+        return JsonList(obj, key);
+    }
+
+    const nlohmann::json& Object(const nlohmann::json& obj, const char* key)
+    {
+        static const nlohmann::json none = nlohmann::json::object();
+        const bool there = obj.is_object() && obj.contains(key) && obj[key].is_object();
+        m_Readable = m_Readable && there;
+        return there ? obj[key] : none;
+    }
+
+private:
+    bool m_Readable = true;
+};
+
+// A typed whole number between the two; nothing for an empty field, another character or a number outside.
+inline std::optional<std::int64_t> TypedNumber(const std::string& text, std::int64_t lowest, std::int64_t highest)
+{
+    std::int64_t value = 0;
+    const char* end = text.data() + text.size();
+    const auto [stop, error] = std::from_chars(text.data(), end, value);
+    if (error != std::errc{} || stop != end || value < lowest || value > highest)
+        return std::nullopt;
+    return value;
+}
+
+inline Rml::String UnreadableAnswer()
+{
+    return Tx("The server's answer could not be read completely, so nothing can be sent from here. Try Refresh.",
+              "Không đọc được đầy đủ dữ liệu từ máy chủ, nên không gửi lệnh nào từ đây. Hãy bấm Làm mới.");
+}
+
+// What the server says about the last command.
+inline Rml::String EventText(const nlohmann::json& answer)
+{
+    return answer.contains("event") ? JsonBoth(answer["event"], "text") : std::string();
+}
+} // namespace mu::ui::hnmo

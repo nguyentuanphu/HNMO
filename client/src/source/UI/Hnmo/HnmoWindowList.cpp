@@ -34,7 +34,7 @@ const HnmoWindow kWindows[] = {
     Entry<CHnmoMarriageWindow>("marriage", "marriage_window", "Marriage", "Kết hôn", false, false),
     Entry<CHnmoMarketWindow>("market", "market_window", "Market", "Chợ", false, false, kItems),
     Entry<CHnmoEscrowWindow>("escrow", "escrow_window", "Escrow", "Ký quỹ", false, false, kItems),
-    Entry<CHnmoJewelBankWindow>("jewelBank", "jewel_bank_window", "Jewel bank", "Ngân hàng ngọc", false, false, kItems),
+    Entry<CHnmoJewelBankWindow>("jewelBank", "jewel_bank_window", "Jewel bank", "Ngân hàng ngọc", false, false),
     Entry<CHnmoLeftoversWindow>("leftovers", "leftovers_window", "Leftovers", "Đồ thừa", false, false, kItems),
     Entry<CHnmoGiftCodesWindow>("giftCodes", "hnmo_gift_codes", "Gift code", "Mã quà", true, false),
     Entry<CHnmoVipWindow>("vip", "vip_window", "VIP (Alt+U)", "VIP (Alt+U)", false, false),

@@ -5,6 +5,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -57,23 +60,59 @@ private:
         {{"Data/Interface/RmlUi/hnmo_gift_codes.rml"}}};
 };
 
+// A command to the jewel bank as the server reads it (HnmoJewelBankCommandHandlerPlugIn).
+struct JewelBankCommand
+{
+    enum Action : std::uint8_t
+    {
+        Request = 1,
+        DepositSlot = 2,
+        DepositAll = 3,
+        Withdraw = 4,
+        ClearMaster = 5,
+    };
+    std::uint8_t action = Request;
+    std::uint8_t slot = 0;
+    std::uint32_t amount = 0;
+    std::string key;
+    bool operator==(const JewelBankCommand&) const = default;
+};
+
 struct JewelBankRowItem
 {
-    Rml::String id;
+    Rml::String key;
+    Rml::String boundKey;
     Rml::String name;
-    int count = 0;
+    Rml::String balance;
+    Rml::String boundBalance;
+    Rml::String depositLabel;
+    int bagSlot = -1; // the jewel in the bag which the next deposit takes; -1: none
+    bool canWithdraw = false;
+    bool canWithdrawBound = false;
     bool operator==(const JewelBankRowItem&) const = default;
 };
 
 struct JewelBankRmlModel
 {
     bool loading = true;
-    bool isEmpty = true;
+    bool ready = false; // the answer was read completely and no command waits for one
+    bool isOff = false;
+    bool hasRows = false;
+    bool canDepositAll = false;
+    bool offersMaster = false;
+    bool canClearMaster = false;
     Rml::String title;
     Rml::String loadingLabel;
-    Rml::String emptyLabel;
-    Rml::String depositLabel;
+    Rml::String offLabel;
+    Rml::String feeText;
+    Rml::String amountLabel;
+    Rml::String amountInput = "1";
+    Rml::String depositAllLabel;
     Rml::String withdrawLabel;
+    Rml::String withdrawBoundLabel;
+    Rml::String masterHead;
+    Rml::String masterText;
+    Rml::String clearMasterLabel;
     Rml::String refreshLabel;
     Rml::String closeLabel;
     Rml::String statusText;
@@ -83,18 +122,34 @@ struct JewelBankRmlModel
 class CHnmoJewelBankWindow
 {
 public:
+    using CommandSender = std::function<void(const JewelBankCommand&)>;
+    static constexpr int kMostAtOnce = 50;
+
     static CHnmoJewelBankWindow& Instance();
     void Open();
     void Close();
     bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
+    void Refresh();
+    void Deposit(const std::string& key);
+    void DepositAll();
+    void Withdraw(const std::string& key, bool bound);
+    void ClearMaster();
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    void TypeAmountForTesting(const Rml::String& text) { m_View.Binder().GetModel().amountInput = text; }
+    const JewelBankRmlModel& ModelForTesting() const { return m_View.GetModel(); }
+
 private:
     CHnmoJewelBankWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, JewelBankRmlModel& model);
     void RefreshLabels();
+    void Send(const JewelBankCommand& command);
+    const JewelBankRowItem* FindRow(const std::string& key) const;
 
     bool m_Open = false;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<JewelBankRmlModel> m_View{
         "jewel_bank_window",
         [this](Rml::DataModelConstructor& c, JewelBankRmlModel& m) { BindModel(c, m); },
