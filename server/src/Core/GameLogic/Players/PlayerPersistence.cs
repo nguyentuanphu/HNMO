@@ -92,8 +92,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     public void Dispose() => this._turn.Dispose();
 
     /// <summary>Saves the changes, and tells more about the result.</summary>
+    /// <param name="operation">An operation whose receipt is saved with them, if there is one.</param>
     /// <returns><c>false</c> if they weren't saved; <c>null</c> after an error of the database, which can have kept them nevertheless.</returns>
-    internal ValueTask<bool?> TrySaveAsync()
+    internal ValueTask<bool?> TrySaveAsync(AssetOperationRequest? operation = null)
     {
         return this.RunExclusiveAsync<bool?>(async () =>
         {
@@ -108,7 +109,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 this.MakeChanges();
                 this.Saving?.Invoke();
                 hasBegun = true;
-                if (this.IsTemporary || await context.SaveChangesAsync().ConfigureAwait(false))
+                if (this.IsTemporary || await this.WriteAsync(operation).ConfigureAwait(false))
                 {
                     return true;
                 }
@@ -165,6 +166,11 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
         return made.Task;
     }
+
+    private async ValueTask<bool> WriteAsync(AssetOperationRequest? operation)
+        => operation is null
+            ? await context.SaveChangesAsync().ConfigureAwait(false)
+            : await context.SaveChangesWithAssetOperationAsync(operation).ConfigureAwait(false) == AssetCommitStatus.Committed;
 
     private void EndTurn()
     {

@@ -39,4 +39,7 @@ public enum RestrictedAction
 
     /// <summary>A command in the chat.</summary>
     Command,
+
+    /// <summary>The cash shop.</summary>
+    CashShop,
 }

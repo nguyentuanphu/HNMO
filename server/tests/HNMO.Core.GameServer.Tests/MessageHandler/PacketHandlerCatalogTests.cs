@@ -133,6 +133,13 @@ internal class PacketHandlerCatalogTests
         QuestCancelRequestHandlerPlugIn 996E33ED-14B7-4165-9E6C-AE583974D0B7 F6:0F - - C1
         QuestClientActionHandlerPlugIn 02F632AB-17E4-4B73-90DA-92FD5310B3CF F6:10 - - C1
         QuestCompletionRequestHandlerPlugIn CB8A33FA-0060-43E2-92F7-BE4BC23FE0B8 F6:0D - - C1
+        CashShopGroupHandlerPlugIn 9FDA2830-43CA-46F6-A6E8-BA6FEDF6AF74 D2 - - C1
+        CashShopPointInfoRequestHandlerPlugIn B287730A-7743-43EE-82CD-9EC468BF65F2 D2:01 - - C1
+        CashShopOpenStateHandlerPlugIn A2F0468D-EE44-4EE4-AD47-19A4792F65DB D2:02 - - C1
+        CashShopItemBuyRequestHandlerPlugIn 89EB6F90-0CB9-4F27-957A-B6D158D01660 D2:03 - - C1
+        CashShopItemGiftRequestHandlerPlugIn 7C363101-6708-4787-9762-9FECF78D7710 D2:04 - - C1
+        CashShopStorageListRequestHandlerPlugIn F4068073-8FA2-4F02-B80C-2FFF76B384FA D2:05 - - C1
+        CashShopStorageItemConsumeRequestHandlerPlugIn 2D189ACC-EA7D-4816-83CD-9B5C04E45D67 D2:0B - - C1
         CrywolfGroupHandlerPlugIn 5D2C8E14-6A9B-4F37-8C1E-9B4A7D2F6E03 BD - - C1
         CrywolfInfoRequestHandlerPlugIn A8C3F517-2B6D-4E90-9F4A-1D7E3C5B8A26 BD:00 - - C1
         CrywolfContractRequestHandlerPlugIn 6F1B9A28-4D7C-4E53-B8A2-3C9E5F1D7B48 BD:03 - - C1

@@ -39,6 +39,18 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         this.Game = new(this.World.Configuration, this.World.PersistenceContextProvider, this.World.PlugInManager, this.World, RealmKind.SeasonSix, this.World.Clock) { MiniGameRandomizer = this._random };
     }
 
+    /// <summary>The cash shop can't be opened in the castle.</summary>
+    [Test]
+    public async Task CashShopAsync()
+    {
+        this.World.PlugInManager.RegisterPlugIn<GameLogic.PlugIns.IFeaturePlugIn, GameLogic.CashShop.CashShopFeaturePlugIn>();
+        this.SpawnMany(98);
+        var (player, views, _) = await this.JoinAsync(this.DefineCastle(hasStages: true), "P1").ConfigureAwait(false);
+        views.TakeLog();
+        await new PlayerActions.CashShop.CashShopActions().OpenAsync(player).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Has.Member("shop open False"));
+    }
+
     /// <summary>The floor gets smaller after 60, 70 and 80 of a hundred. This is the vector with five players and 98 places.</summary>
     [Test]
     public async Task ProgressAsync()
