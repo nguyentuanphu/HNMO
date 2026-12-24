@@ -1,4 +1,5 @@
 using HNMO.Interfaces;
+using HNMO.Web;
 
 internal sealed class ControlMaintenanceService(
     GameLauncher? launcher,
@@ -77,6 +78,7 @@ internal sealed class ControlMaintenanceService(
         if (forceBackup || (cfg.AutoBackupEnabled && todaySydney > this._lastBackupSydneyDay && currentHourSydney >= cfg.AutoBackupHourSydney))
         {
             var dumpPath = Path.Combine(saveDir, "auto-backup-db.sql.tmp");
+            using var files = new BackupFilesCopy(saveDir, logger);
             try
             {
                 var dumped = false;
@@ -85,7 +87,7 @@ internal sealed class ControlMaintenanceService(
                 {
                     dumped = await ControlEndpoints.DumpDatabaseAsync(
                         dumpPath,
-                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken).ConfigureAwait(false); },
+                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -93,7 +95,7 @@ internal sealed class ControlMaintenanceService(
                     ControlEndpoints.TryDeleteFile(dumpPath);
                 }
 
-                createdBackup = ControlOperations.CreateBackupZip(saveDir, dumped && File.Exists(dumpPath) ? dumpPath : null, now);
+                createdBackup = ControlOperations.CreateBackupZip(saveDir, dumped && File.Exists(dumpPath) ? dumpPath : null, now, filesDirectory: files.GetDirectory());
                 if (dumped && !coinsAgree)
                 {
                     ControlEndpoints.ReportCoinsMayDiffer(createdBackup.FileName, options.SettingsFilePath, logger);

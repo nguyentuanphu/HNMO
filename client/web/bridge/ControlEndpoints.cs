@@ -1501,6 +1501,7 @@ internal static class ControlEndpoints
             var isManual = await ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
             Directory.CreateDirectory(saveDir);
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
+            using var files = new HNMO.Web.BackupFilesCopy(saveDir, logger);
             try
             {
                 var dumped = false;
@@ -1509,7 +1510,7 @@ internal static class ControlEndpoints
                 {
                     dumped = await DumpDatabaseAsync(
                         dumpPath,
-                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted).ConfigureAwait(false); },
+                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted, stateFixed: files.Take).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -1519,7 +1520,7 @@ internal static class ControlEndpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual, filesDirectory: files.GetDirectory());
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
                 if (databaseDump)
                 {
@@ -2703,19 +2704,22 @@ internal static class ControlEndpoints
     /// <param name="outFile">The file to write.</param>
     /// <param name="cancellationToken">Ends the dump.</param>
     /// <param name="limits">The time limits for holding the coins; <c>null</c> for the normal ones.</param>
+    /// <param name="stateFixed">Runs once, as soon as the moment of the databases is fixed and before they are written.</param>
     /// <returns><c>true</c> when coins and items agree in the dump; <c>false</c> when the coins couldn't be held, so a purchase made meanwhile may be in it by half.</returns>
-    internal static async Task<bool> RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken, HNMO.Web.BackupBarrierLimits? limits = null)
+    internal static async Task<bool> RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken, HNMO.Web.BackupBarrierLimits? limits = null, Action? stateFixed = null)
     {
         var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
         var databases = await GameLauncher.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
         if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
         {
             // One database: pg_dump alone reads it as of one moment.
+            stateFixed?.Invoke();
             await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken).ConfigureAwait(false);
             return true;
         }
 
         await using var snapshots = await HNMO.Web.BackupSnapshots.TakeAsync(port, password, databases, limits, cancellationToken).ConfigureAwait(false);
+        stateFixed?.Invoke();
         var coinsAgree = snapshots.CoinsAgree;
         var tempFiles = new List<string>(databases.Count);
         var tempOut = outFile + ".multi.tmp";
