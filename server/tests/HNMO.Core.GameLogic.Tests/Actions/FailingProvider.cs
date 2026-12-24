@@ -18,6 +18,9 @@ internal class FailingProvider : DispatchProxy
 
     public bool IsRefusingLetters { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the contexts for only one type count, too.</summary>
+    public bool HasTypedContexts { get; set; }
+
     public Action? Saving { get; set; }
 
     public List<string> Log { get; } = [];
@@ -40,13 +43,18 @@ internal class FailingProvider : DispatchProxy
         }
 
         var result = targetMethod.Invoke(this.Inner, args);
-        if (result is not IPlayerContext)
+        object? context = result switch
+        {
+            IPlayerContext => DispatchProxy.Create<IPlayerContext, FailingProvider>(),
+            IContext when this.Root.HasTypedContexts => DispatchProxy.Create<IContext, FailingProvider>(),
+            _ => null,
+        };
+        if (context is null)
         {
             return result;
         }
 
-        var context = DispatchProxy.Create<IPlayerContext, FailingProvider>();
-        var proxy = (FailingProvider)(object)context;
+        var proxy = (FailingProvider)context;
         (proxy.Root, proxy.Inner) = (this.Root, result);
         return context;
     }

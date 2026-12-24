@@ -249,14 +249,17 @@ internal class GensPlugInTests : GensTestBase
     }
 
     /// <summary>A victim with less than the host wants gives nothing, but still loses.</summary>
-    [Test]
-    public async Task MinimumVictimContributionAsync()
+    /// <param name="contribution">The contribution of the victim.</param>
+    /// <param name="gain">What the killer gets.</param>
+    [TestCase(49, 0)]
+    [TestCase(50, 5)]
+    public async Task MinimumVictimContributionAsync(int contribution, int gain)
     {
         this.Settings.MinimumVictimContribution = 50;
         await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
-        var (victim, views) = await this.EnterMemberAsync(GensType.Vanert, 49).ConfigureAwait(false);
+        var (victim, views) = await this.EnterMemberAsync(GensType.Vanert, contribution).ConfigureAwait(false);
         await this.KillAsync(victim).ConfigureAwait(false);
-        await this.ExpectAsync(views, [], 100, 46, 3).ConfigureAwait(false);
+        await this.ExpectAsync(views, gain == 0 ? [] : [Format(PlayerMessage.GensContributionGainedFormat, gain)], 100 + gain, contribution - 3, 3).ConfigureAwait(false);
     }
 
     /// <summary>The kill of a pet or a summoned monster counts for its owner. In a duel, or from another map, nothing is counted.</summary>
@@ -305,6 +308,45 @@ internal class GensPlugInTests : GensTestBase
         Assert.That(saves.Distinct(), Is.EqualTo(new[] { "1 100 100", "1 100 97", "1 105 97", "2 105 94", "2 110 94" }));
         Assert.That(this.Read<GensAbuse>().Single().KillCount, Is.EqualTo(4));
         provider.Saving = null;
+    }
+
+    /// <summary>The kill, the victim and the killer are each saved once, even if the killer gets nothing.</summary>
+    /// <param name="minimum">What the host wants the victim to have.</param>
+    /// <param name="contribution">The contribution of the killer after it.</param>
+    [TestCase(0, 105)]
+    [TestCase(1_000, 100)]
+    public async Task KillIsSavedOnceAsync(int minimum, int contribution)
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        SetLevel(this.Player, 50);
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var (victim, _) = await this.EnterMemberAsync(GensType.Vanert).ConfigureAwait(false);
+        this.Settings.MinimumVictimContribution = minimum;
+        List<int> saves = [];
+        provider.Saving = () => saves.Add(victim.GensMember!.Contribution);
+        await this.KillAsync(victim).ConfigureAwait(false);
+        provider.Saving = null;
+        Assert.That(saves, Is.EqualTo(new[] { 100, 97, 97 }));
+        Assert.That(this.Player.GensMember!.Contribution, Is.EqualTo(contribution));
+    }
+
+    /// <summary>The ranking and the forgotten kills are both saved. It isn't valid if they can't be.</summary>
+    /// <param name="isFailing">Whether nothing can be saved.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task RankingIsSavedAsync(bool isFailing)
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        SetLevel(this.Player, 50);
+        await this.SetMemberAsync(this.Player, GensType.Duprian).ConfigureAwait(false);
+        var ranking = GensRanking.Get(this.World);
+        ranking.MakeDue();
+        var saves = 0;
+        (provider.HasTypedContexts, provider.Saving, provider.IsFailing) = (true, () => saves++, isFailing);
+        await ranking.RunIfDueAsync(this.World, this.Settings).ConfigureAwait(false);
+        (provider.Saving, provider.IsFailing) = (null, false);
+        Assert.That((saves, ranking.Places is null, this.World.Logger.Errors.Count), Is.EqualTo(isFailing ? (1, true, 1) : (2, false, 0)));
+        this.World.Logger.Errors.Clear();
     }
 
     /// <summary>An entry which the ranking has deleted isn't used again.</summary>

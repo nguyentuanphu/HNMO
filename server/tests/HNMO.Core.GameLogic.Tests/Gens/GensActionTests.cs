@@ -297,6 +297,7 @@ internal class GensActionTests : GensTestBase
     /// <param name="contribution">The contribution after it.</param>
     /// <param name="rank">The rank after it.</param>
     [TestCase(400, true, 500, 13)]
+    [TestCase(1, true, 101, 14)]
     [TestCase(0, true, 100, 14)]
     [TestCase(-5, true, 100, 14)]
     [TestCase(400, false, 0, 0)]
@@ -313,7 +314,7 @@ internal class GensActionTests : GensTestBase
         await GensRegister.AddContributionAsync(this.Player, points).ConfigureAwait(false);
         Assert.That(((int?)this.Player.GensMember?.Contribution ?? 0, (int)(this.Player.GensMember?.Rank ?? 0)), Is.EqualTo((contribution, rank)));
         var isChanged = isMember && points > 0;
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(isChanged ? ["gens Vanert 500 13 0", "BlueNormal: You gained 400 contribution points."] : Array.Empty<string>()));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(isChanged ? [$"gens Vanert {contribution} {rank} 0", $"BlueNormal: You gained {points} contribution points."] : Array.Empty<string>()));
         Assert.That(others.TakeLog(), Is.EqualTo(isChanged ? ["assign A Vanert"] : Array.Empty<string>()));
     }
 
