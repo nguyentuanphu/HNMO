@@ -34,6 +34,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     private readonly List<MiniGameTerrainChange> _shownChanges = [];
     private TaskCompletionSource? _skip;
     private MiniGameProgress? _progress;
+    private DateTime _startedAt;
     private MiniGameSpawnWaveRunner? _waves;
     private int _isDisposed;
 
@@ -64,6 +65,16 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     /// <summary>Gets the number of kills which the next change needs as a whole.</summary>
     public int NecessaryKills => this._progress?.NecessaryKills ?? 0;
+
+    /// <summary>Gets the time which is left.</summary>
+    public TimeSpan RemainingTime
+    {
+        get
+        {
+            var left = this.Definition.GameDuration - (this._gameContext.Clock.UtcNow - this._startedAt);
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+    }
 
     /// <summary>Gets the shortest time during which players can enter.</summary>
     protected virtual TimeSpan MinimumEnterDuration => ShortestTime;
@@ -397,6 +408,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         var players = this.Players;
         this.StartPlayerCount = players.Count;
         this._progress = new(this.Definition.ChangeEvents, players.Count);
+        this._startedAt = this._gameContext.Clock.UtcNow;
         this.State = MiniGameState.Playing;
         if (players.Count == 0 || this.PlayerCount == 0)
         {

@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
 
 /// <content>What the client is told about mini games.</content>
-internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, IChaosCastleStateViewPlugin, IChaosCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin
+internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, IChaosCastleStateViewPlugin, IChaosCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin, IIllusionTempleStateViewPlugin, IIllusionTempleScoreTableViewPlugIn, IIllusionTempleEventStateViewPlugIn, IIllusionTempleHolyItemRelicsViewPlugIn, IIllusionTempleSkillPointUpdateViewPlugin, IIllusionTempleSkillUsageResultViewPlugin, IIllusionTempleSkillEndedViewPlugin
 {
     /// <inheritdoc />
     public ValueTask ShowResultAsync(MiniGameType miniGameType, EnterResult enterResult) => this.Write($"{miniGameType} {enterResult}");
@@ -46,6 +46,29 @@ internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, ISho
     /// <inheritdoc />
     ValueTask IChaosCastleScoreTableViewPlugin.ShowScoreTableAsync(bool success, string playerName, int monsterKillCount, int playerKillCount, int bonusExp)
         => this.Write($"chaos result {success} {playerName} {monsterKillCount} {playerKillCount} {bonusExp}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateStateAsync(TimeSpan remainingTime, byte alliedForcesPoints, byte illusionForcesPoints, IllusionTempleTeam ownTeam, IReadOnlyCollection<(ushort PlayerId, byte MapNumber, byte PositionX, byte PositionY)> teamMates, (ushort PlayerId, byte PositionX, byte PositionY)? relicCarrier)
+        => this.Write($"temple {remainingTime.TotalSeconds} {alliedForcesPoints}:{illusionForcesPoints} {ownTeam} [{string.Join(' ', teamMates.Select(x => $"{x.PlayerId}@{x.MapNumber}/{x.PositionX}/{x.PositionY}"))}] {relicCarrier}");
+
+    /// <inheritdoc />
+    public ValueTask ShowScoreTableAsync(byte alliedForcesPoints, byte illusionForcesPoints, IReadOnlyCollection<(string Name, byte MapNumber, IllusionTempleTeam Team, byte CharacterClass, int AddedExperience)> players)
+        => this.Write($"temple result {alliedForcesPoints}:{illusionForcesPoints} {string.Join(", ", players.Select(x => $"{x.Name} {x.MapNumber} {x.Team} {x.CharacterClass} {x.AddedExperience}"))}");
+
+    /// <inheritdoc />
+    public ValueTask ChangeEventStateAsync(byte templeNumber, IllusionTempleEventStatus state) => this.Write($"temple event {templeNumber} {state}");
+
+    /// <inheritdoc />
+    public ValueTask ShowHolyItemRelicsAsync(ushort playerId, string playerName) => this.Write($"temple relic {playerId} {playerName}");
+
+    /// <inheritdoc />
+    public ValueTask UpdateSkillPointsAsync(byte skillPoints) => this.Write($"temple points {skillPoints}");
+
+    /// <inheritdoc />
+    public ValueTask ShowSkillUsageResultAsync(bool success, ushort skillNumber, ushort sourceId, ushort targetId) => this.Write($"temple skill {success} {skillNumber} {sourceId}>{targetId}");
+
+    /// <inheritdoc />
+    public ValueTask ShowSkillEndedAsync(ushort skillNumber, ushort objectId) => this.Write($"temple skill end {skillNumber} {objectId}");
 
     /// <inheritdoc />
     public ValueTask ShowDialogAsync(byte categoryNumber, byte dialogNumber) => this.Write($"dialog {categoryNumber} {dialogNumber}");

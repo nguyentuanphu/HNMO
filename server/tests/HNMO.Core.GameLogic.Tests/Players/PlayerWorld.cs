@@ -64,6 +64,12 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public ILoggerFactory LoggerFactory => this;
 
+    /// <summary>Gets or sets a value indicating whether the characters have stored values which say that they can't move. Then no effect can change these.</summary>
+    public bool HasStoredStates { get; set; } = true;
+
+    /// <summary>Gets further values which the characters have stored.</summary>
+    public List<(AttributeDefinition Attribute, float Value)> StoredValues { get; } = [];
+
     /// <summary>Gets the clock.</summary>
     public ManualClock Clock { get; } = new();
 
@@ -257,6 +263,14 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
             Inventory = new Model.ItemStorage { Id = Guid.NewGuid() },
         };
         foreach (var (attribute, value) in new[] { (Stats.CurrentHealth, 50f), (Stats.MovementSpeed, 12f), (Stats.MovementSpeedFactor, 1f), (Stats.IsFrozen, 0f), (Stats.IsStunned, 0f), (Stats.IsAsleep, 0f) })
+        {
+            if (value > 0 || this.HasStoredStates)
+            {
+                result.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(attribute), value) { Id = Guid.NewGuid() });
+            }
+        }
+
+        foreach (var (attribute, value) in this.StoredValues)
         {
             result.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(attribute), value) { Id = Guid.NewGuid() });
         }

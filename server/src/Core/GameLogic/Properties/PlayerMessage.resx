@@ -441,8 +441,8 @@
     <comment>{0} = character</comment>
   </data>
   <data name="IllusionTempleScoreFormat" xml:space="preserve">
-    <value>{0} has brought the relic back. Score: {1} : {2}</value>
-    <comment>{0} = character, {1} = points of the first team, {2} = points of the second team</comment>
+    <value>Score: {0} : {1}</value>
+    <comment>{0} = points of the allied forces, {1} = points of the forces of the illusion</comment>
   </data>
   <data name="IllusionTempleStatueSpawnedMessage" xml:space="preserve">
     <value>The statue with the relic has appeared!</value>

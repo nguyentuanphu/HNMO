@@ -18,7 +18,8 @@ using Microsoft.Extensions.Logging;
 /// <param name="remainingTime">The time which was left at the end.</param>
 /// <param name="kills">The kinds of monsters which were killed.</param>
 /// <param name="random">The random source; by default the static one.</param>
-public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameContext, Player? winner, TimeSpan remainingTime, IReadOnlySet<MonsterDefinition> kills, IRandomizer? random = null)
+/// <param name="winningTeam">Everybody who has won together, if that isn't the party of the winner.</param>
+public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameContext, Player? winner, TimeSpan remainingTime, IReadOnlySet<MonsterDefinition> kills, IRandomizer? random = null, IReadOnlyCollection<Player>? winningTeam = null)
 {
     /// <summary>The number of days for which the case for rewards keeps an item.</summary>
     public const int DaysInCase = 7;
@@ -34,8 +35,8 @@ public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameConte
     /// <returns>All flags which are true.</returns>
     public MiniGameSuccessFlags GetSuccess(Player player)
     {
-        var isWinner = winner is not null && winner == player;
-        var isInParty = winner?.Party is { } party && party == player.Party;
+        var isWinner = winningTeam?.Contains(player) ?? (winner is not null && winner == player);
+        var isInParty = winningTeam is null ? winner?.Party is { } party && party == player.Party : isWinner;
         return (isWinner ? MiniGameSuccessFlags.Winner : MiniGameSuccessFlags.None)
             | (isInParty ? MiniGameSuccessFlags.WinningParty : MiniGameSuccessFlags.None)
             | (isWinner || isInParty ? MiniGameSuccessFlags.WinnerOrInWinningParty : MiniGameSuccessFlags.Loser)
@@ -47,16 +48,17 @@ public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameConte
     /// <param name="player">The player.</param>
     /// <param name="rank">The rank, beginning with 1.</param>
     /// <param name="score">The score before the rewards.</param>
+    /// <param name="isWanted">Says which types it gives now; by default all.</param>
     /// <returns>The result.</returns>
     /// <remarks>
     /// The experience of the result is the one of the first row for this rank, also if the player doesn't get it.
     /// Unconfirmed: a necessary monster counts for everybody, whoever has killed it.
     /// </remarks>
-    public async ValueTask<MiniGameScore> GiveAsync(Player player, int rank, int score)
+    public async ValueTask<MiniGameScore> GiveAsync(Player player, int rank, int score, Func<MiniGameRewardType, bool>? isWanted = null)
     {
         var money = 0;
         var success = this.GetSuccess(player);
-        var rewards = game.Definition.Rewards.Where(x => x.Rank is null || x.Rank == rank).ToList();
+        var rewards = game.Definition.Rewards.Where(x => (x.Rank is null || x.Rank == rank) && isWanted?.Invoke(x.RewardType) is not false).ToList();
         foreach (var reward in rewards.Where(x => success.HasFlag(x.RequiredSuccess) && (x.RequiredKill is not { } monster || kills.Contains(monster))))
         {
             try

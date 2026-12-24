@@ -1,0 +1,573 @@
+// <copyright file="IllusionTempleGame.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.MiniGames;
+
+using System.Threading;
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.MiniGames;
+using HNMO.Pathfinding;
+
+/// <summary>An Illusion Temple: two teams bring the relic to their storages.</summary>
+/// <param name="definition">What it is.</param>
+/// <param name="gameContext">The running game.</param>
+/// <param name="random">The random source; by default the static one.</param>
+/// <remarks>
+/// As before, a player belongs to its team only as long as the connection stands: whoever comes back has no team any more.
+/// Unconfirmed: the preparation is a part of the duration of the game, and until the battle begins nobody can hurt the others.
+/// Missing: the number of players in all temples isn't shown.
+/// </remarks>
+public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameContext, IRandomizer? random = null) : HostedMiniGame(definition, gameContext)
+{
+    /// <summary>The number of the statue which has the relic.</summary>
+    public const short StatueNumber = 380;
+
+    /// <summary>The number of the storage of the allied forces.</summary>
+    public const short AlliedStorageNumber = 383;
+
+    /// <summary>The number of the storage of the forces of the illusion.</summary>
+    public const short IllusionStorageNumber = 384;
+
+    /// <summary>The most points for skills which a player can have.</summary>
+    public const int MaximumSkillPoints = 90;
+
+    /// <summary>How far away a target can be.</summary>
+    public const double SkillRange = 6;
+
+    private const short Protection = 210;
+    private const short Restraint = 211;
+    private const short Tracking = 212;
+    private const short Weaken = 213;
+    private const int StartSkillPoints = 10;
+    private const int SkillPointsForPlayer = 1;
+    private const int SkillPointsForMonster = 2;
+    private const short FirstArenaMonster = 386;
+    private const short LastArenaMonster = 399;
+    private const int PointsToWin = 2;
+    private const int PointsToEnd = 7;
+    private const int HalfOfTheShield = 50;
+    private const byte RelicGroup = 14;
+    private const short RelicNumber = 64;
+    private const short RewardMapNumber = 2;
+
+    private static readonly TimeSpan PreparationDuration = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan StatueDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SkillDuration = TimeSpan.FromSeconds(15);
+    private static readonly Point[] StatuePlaces = [new(207, 47), new(134, 121)];
+
+    private readonly IRandomizer _random = random ?? Rand.GetRandomizer();
+    private readonly Lock _lock = new();
+    private readonly Dictionary<Player, IllusionTempleTeam> _teams = [];
+    private readonly Dictionary<Player, int> _skillPoints = [];
+    private readonly Dictionary<(Player Player, short Skill), MagicEffect> _effects = [];
+    private readonly HashSet<Player> _claimed = [];
+    private readonly int[] _points = new int[2];
+    private volatile bool _hasBattleBegun;
+    private int _hasStatueRelic;
+    private IReadOnlyList<Player>? _winners;
+
+    /// <inheritdoc />
+    public override bool AllowPlayerKilling => true;
+
+    /// <inheritdoc />
+    /// <remarks>Unconfirmed: a team has won, but only one player can be named, so it's the first one of it.</remarks>
+    public override Player? Winner => Volatile.Read(ref this._winners)?.FirstOrDefault();
+
+    /// <summary>Gets a value indicating whether the teams fight.</summary>
+    public bool IsBattleRunning => this._hasBattleBegun && this.IsEventRunning;
+
+    private byte TempleNumber => this.Definition.GameLevel;
+
+    /// <summary>Finds out which team is about to win.</summary>
+    /// <param name="alliedPoints">The points of the allied forces.</param>
+    /// <param name="illusionPoints">The points of the forces of the illusion.</param>
+    /// <returns>The team; <c>null</c> without a lead, or if it has less than two points.</returns>
+    public static IllusionTempleTeam? GetLeadingTeam(int alliedPoints, int illusionPoints)
+        => Math.Max(alliedPoints, illusionPoints) < PointsToWin || alliedPoints == illusionPoints
+            ? null
+            : alliedPoints > illusionPoints ? IllusionTempleTeam.AlliedForces : IllusionTempleTeam.IllusionForces;
+
+    /// <summary>Gets the points of a team.</summary>
+    /// <param name="team">The team.</param>
+    /// <returns>The points.</returns>
+    public int GetPoints(IllusionTempleTeam team)
+    {
+        lock (this._lock)
+        {
+            return this._points[(int)team];
+        }
+    }
+
+    /// <summary>Gets the team of a player.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The team; <c>null</c> before the beginning, and for somebody who has come back.</returns>
+    public IllusionTempleTeam? GetTeam(Player player)
+    {
+        lock (this._lock)
+        {
+            return this._teams.TryGetValue(player, out var team) ? team : null;
+        }
+    }
+
+    /// <summary>Gets the points which a player has for skills.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The points.</returns>
+    public int GetSkillPoints(Player player)
+    {
+        lock (this._lock)
+        {
+            return this._skillPoints.GetValueOrDefault(player);
+        }
+    }
+
+    /// <summary>Takes the relic from the statue. The statue disappears then.</summary>
+    /// <param name="player">The player. It's called in its turn of the persistence.</param>
+    /// <param name="statue">The statue.</param>
+    /// <returns><c>false</c> if the player gets nothing.</returns>
+    /// <remarks>Unconfirmed: a player whose bag is full gets nothing, and the statue stays.</remarks>
+    public async ValueTask<bool> TryTakeRelicAsync(Player player, NonPlayerCharacter statue)
+    {
+        if (!this.IsBattleRunning
+            || player.CurrentMiniGame != this
+            || this.GetTeam(player) is null
+            || this.GameContext.Configuration.Items.FirstOrDefault(x => x is { Group: RelicGroup, Number: RelicNumber }) is not { } kind
+            || Interlocked.Exchange(ref this._hasStatueRelic, 0) == 0)
+        {
+            return false;
+        }
+
+        var item = player.CreateStoredItem(new TemporaryItem { Definition = kind, Durability = 1 });
+        if (player.Inventory is not { } inventory || inventory.CheckInvSpace(item) is null || !await inventory.AddItemAsync(item).ConfigureAwait(false))
+        {
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            Interlocked.Exchange(ref this._hasStatueRelic, 1);
+            return false;
+        }
+
+        player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+        await this.Map.RemoveAsync(statue).ConfigureAwait(false);
+        this.OnItemTaken(player, item);
+        return true;
+    }
+
+    /// <summary>Brings the relic to a storage.</summary>
+    /// <param name="player">The player. It's called in its turn of the persistence.</param>
+    /// <param name="team">The team to which the storage belongs.</param>
+    /// <returns><c>false</c> if the player has no relic, or if it's the storage of the others.</returns>
+    public async ValueTask<bool> TryStoreRelicAsync(Player player, IllusionTempleTeam team)
+    {
+        if (!this.IsBattleRunning
+            || player.CurrentMiniGame != this
+            || this.GetTeam(player) != team
+            || this.FindQuestItem(player) is not { } relic
+            || !await player.TryUseUpAsync(relic).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        int points;
+        lock (this._lock)
+        {
+            points = ++this._points[(int)team];
+        }
+
+        if (points >= PointsToEnd)
+        {
+            this.FinishEvent();
+        }
+        else
+        {
+            this.RunLater(StatueDelay, this.SpawnStatueAsync);
+        }
+
+        return true;
+    }
+
+    /// <summary>Uses one of the skills of the temple.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="skillNumber">The number of the skill.</param>
+    /// <param name="targetId">The number of the target, for the skills which have one.</param>
+    /// <returns><c>false</c> if it's not possible. Then it costs nothing.</returns>
+    /// <remarks>Unconfirmed: everybody in the temple sees a skill, but only the player itself sees that it wasn't possible.</remarks>
+    public async ValueTask<bool> UseSkillAsync(Player player, short skillNumber, ushort targetId)
+    {
+        var target = this.FindTarget(player, skillNumber, targetId);
+        if (target is null || !this.TryPay(player, skillNumber == Tracking ? 10 : 5))
+        {
+            player.Show<IIllusionTempleSkillUsageResultViewPlugin>(x => x.ShowSkillUsageResultAsync(false, (ushort)skillNumber, player.Id, targetId));
+            return false;
+        }
+
+        this.ShowToAll<IIllusionTempleSkillUsageResultViewPlugin>(x => x.ShowSkillUsageResultAsync(true, (ushort)skillNumber, player.Id, target.Id));
+        switch (skillNumber)
+        {
+            case Protection:
+                await this.AddEffectAsync(target, Protection, new(Stats.DamageReceiveDecrement, new ConstantElement(0.5f, AggregateType.Multiplicate))).ConfigureAwait(false);
+                break;
+            case Restraint:
+                await this.AddEffectAsync(target, Restraint, new(Stats.IsFrozen, new ConstantElement(1))).ConfigureAwait(false);
+                break;
+            case Tracking:
+                await player.TeleportAsync(target.Position).ConfigureAwait(false);
+                break;
+            default:
+                target.BurnShield(HalfOfTheShield);
+                break;
+        }
+
+        return true;
+    }
+
+    /// <summary>Gives a winner its reward after the end, and brings the player away.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: also those who haven't won go away.</remarks>
+    public async ValueTask ClaimRewardAsync(Player player)
+    {
+        if (player.CurrentMiniGame != this || Volatile.Read(ref this._winners) is not { } winners)
+        {
+            return;
+        }
+
+        bool isFirst;
+        lock (this._lock)
+        {
+            isFirst = this._claimed.Add(player);
+        }
+
+        if (isFirst && winners.Contains(player))
+        {
+            await this.CreateRewards(winners).GiveAsync(player, 1, 0, x => !IsExperience(x)).ConfigureAwait(false);
+        }
+
+        await this.TakeQuestItemsAsync(player, player.Position).ConfigureAwait(false);
+        var gates = this.GameContext.Configuration.Maps.FirstOrDefault(x => x is { Number: RewardMapNumber, Discriminator: 0 })?.ExitGates.Where(x => x.IsSpawnGate).ToList();
+        if (gates?.SelectRandom(this._random) is { } gate)
+        {
+            await player.WarpToAsync(gate).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    internal override bool IsQuestItem(Item item) => item.Definition is { Group: RelicGroup, Number: RelicNumber };
+
+    /// <inheritdoc />
+    internal override bool AreOpponents(Player attacker, Player target)
+        => this.IsBattleRunning && this.GetTeam(attacker) is { } own && this.GetTeam(target) is { } other && own != other;
+
+    /// <inheritdoc />
+    internal override ExitGate? GetReturnGate(Player player)
+        => this.IsEventRunning && this.GetTeam(player) is { } team ? this.GetPlaces(team) : null;
+
+    /// <inheritdoc />
+    internal override void OnItemTaken(Player player, Item item)
+    {
+        if (this.IsEventRunning && this.IsQuestItem(item))
+        {
+            this.ShowGoldenMessage(string.Format(PlayerMessage.Culture, PlayerMessage.IllusionTempleRelicPickedUpFormat, player.Name));
+            this.ShowToAll<IIllusionTempleHolyItemRelicsViewPlugIn>(x => x.ShowHolyItemRelicsAsync(player.Id, player.Name));
+        }
+    }
+
+    /// <inheritdoc />
+    internal override ValueTask OnLeftAsync(Player player, Point position) => this.LoseRelicAsync(player, position);
+
+    /// <inheritdoc />
+    protected override async ValueTask OnGameStartAsync(IReadOnlyCollection<Player> players)
+    {
+        await base.OnGameStartAsync(players).ConfigureAwait(false);
+        var mixed = this.Mix(players);
+        lock (this._lock)
+        {
+            for (var i = 0; i < mixed.Length; i++)
+            {
+                this._teams[mixed[i]] = (IllusionTempleTeam)(i % 2);
+                this._skillPoints[mixed[i]] = StartSkillPoints;
+            }
+        }
+
+        this.MakeParties(mixed);
+        for (var i = 0; i < mixed.Length; i++)
+        {
+            var (player, places) = (mixed[i], this.GetPlaces((IllusionTempleTeam)(i % 2)));
+            await this.RunLoggedAsync(() => player.MoveAsync(new((byte)(places.X1 + (i / 2)), places.Y1))).ConfigureAwait(false);
+            ShowSkillPoints(player, StartSkillPoints);
+        }
+
+        this.ShowEventState(IllusionTempleEventStatus.Preparation);
+        this.RunLater(PreparationDuration, this.BeginBattleAsync);
+    }
+
+    /// <inheritdoc />
+    protected override async ValueTask OnKilledAsync(IAttackable killed, DeathInformation death)
+    {
+        await base.OnKilledAsync(killed, death).ConfigureAwait(false);
+        var killer = death.Killer as Player ?? death.Killer.Owner as Player;
+        if (killed is Player player)
+        {
+            await this.LoseRelicAsync(player, death.Position).ConfigureAwait(false);
+            if (killer is not null && this.AreOpponents(killer, player))
+            {
+                this.AddSkillPoints(killer, SkillPointsForPlayer);
+            }
+        }
+        else if (killer is not null && killed is AttackableNpcBase { Kind: not CombatantKind.SummonedMonster, Definition.Number: >= FirstArenaMonster and <= LastArenaMonster })
+        {
+            this.AddSkillPoints(killer, SkillPointsForMonster);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnPlayerRemoved(Player player)
+    {
+        base.OnPlayerRemoved(player);
+        bool hadTeam;
+        lock (this._lock)
+        {
+            hadTeam = this._teams.Remove(player);
+            this._skillPoints.Remove(player);
+        }
+
+        if (hadTeam)
+        {
+            player.Party?.Remove(player);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async ValueTask GameEndedAsync(IReadOnlyCollection<Player> finishers)
+    {
+        var (allied, illusion) = (this.GetPoints(IllusionTempleTeam.AlliedForces), this.GetPoints(IllusionTempleTeam.IllusionForces));
+        var leader = GetLeadingTeam(allied, illusion);
+        var members = finishers.Select(x => (Player: x, Team: this.GetTeam(x))).Where(x => x.Team is not null).ToList();
+        List<Player> winners = [.. members.Where(x => leader is not null && x.Team == leader).Select(x => x.Player)];
+        var rewards = this.CreateRewards(winners);
+        var rows = new List<(string Name, byte MapNumber, IllusionTempleTeam Team, byte CharacterClass, int AddedExperience)>();
+        foreach (var (player, team) in members)
+        {
+            var experience = winners.Contains(player) ? await GiveExperienceAsync(rewards, player).ConfigureAwait(false) : 0;
+            rows.Add((player.Name, (byte)this.Map.Definition.Number, team!.Value, player.SelectedCharacter?.CharacterClass?.Number ?? 0, experience));
+        }
+
+        Volatile.Write(ref this._winners, winners);
+        this.ShowToAll<IIllusionTempleScoreTableViewPlugIn>(x => x.ShowScoreTableAsync((byte)allied, (byte)illusion, rows));
+        this.ShowEventState(IllusionTempleEventStatus.Ended);
+    }
+
+    private static bool IsExperience(MiniGameRewardType type) => type is MiniGameRewardType.Experience or MiniGameRewardType.ExperiencePerRemainingSeconds;
+
+    /// <summary>Gives the experience, and finds out how much it really was.</summary>
+    private static ValueTask<int> GiveExperienceAsync(MiniGameRewards rewards, Player player) => player.RunPersistenceExclusiveAsync(async () =>
+    {
+        var before = GetExperience(player);
+        await rewards.GiveAsync(player, 1, 0, IsExperience).ConfigureAwait(false);
+        return (int)Math.Clamp(GetExperience(player) - before, 0, int.MaxValue);
+    });
+
+    private static long GetExperience(Player player) => player.SelectedCharacter is { } character ? character.Experience + character.MasterExperience : 0;
+
+    private static void ShowSkillPoints(Player player, int points)
+        => player.Show<IIllusionTempleSkillPointUpdateViewPlugin>(x => x.UpdateSkillPointsAsync((byte)points));
+
+    private MiniGameRewards CreateRewards(IReadOnlyList<Player> winners)
+        => new(this, this.GameContext, winners.FirstOrDefault(), this.RemainingTime, new HashSet<MonsterDefinition>(), random, winners);
+
+    /// <summary>Gets the places of a team, one next to the other.</summary>
+    /// <remarks>Unconfirmed: whoever has died comes back at any of them.</remarks>
+    private ExitGate GetPlaces(IllusionTempleTeam team)
+    {
+        var last = (Math.Max(2, this.Definition.MaximumPlayerCount) - 1) / 2;
+        return team == IllusionTempleTeam.AlliedForces
+            ? new() { Map = this.Map.Definition, X1 = 141, X2 = (byte)(141 + last), Y1 = 41, Y2 = 41 }
+            : new() { Map = this.Map.Definition, X1 = 194, X2 = (byte)(194 + last), Y1 = 124, Y2 = 124 };
+    }
+
+    private Player[] Mix(IReadOnlyCollection<Player> players)
+    {
+        Player[] result = [.. players];
+        for (var i = result.Length - 1; i > 0; i--)
+        {
+            var other = this._random.NextInt(0, i + 1);
+            (result[i], result[other]) = (result[other], result[i]);
+        }
+
+        return result;
+    }
+
+    /// <summary>Each team is a party. Somebody alone has none.</summary>
+    private void MakeParties(Player[] players)
+    {
+        foreach (var team in players.Select((x, i) => (Player: x, Team: i % 2)).GroupBy(x => x.Team, x => x.Player))
+        {
+            Player[] members = [.. team];
+            foreach (var member in members)
+            {
+                member.Party?.Remove(member);
+            }
+
+            if (members.Length > 1 && this.GameContext.PartyManager.CreateParty(members[0], members[1]) is { } party)
+            {
+                foreach (var member in members[2..])
+                {
+                    party.Add(member);
+                }
+            }
+        }
+    }
+
+    /// <summary>Does something later, unless the game has ended until then.</summary>
+    private void RunLater(TimeSpan delay, Func<ValueTask> action) => _ = BackgroundWork.StartAsync(async () =>
+    {
+        try
+        {
+            await this.GameContext.Clock.Delay(delay, this.GameEndedToken).ConfigureAwait(false);
+            await this.RunLoggedAsync(action).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // The game has ended.
+        }
+    });
+
+    private async ValueTask BeginBattleAsync()
+    {
+        this._hasBattleBegun = true;
+        this.ShowEventState(IllusionTempleEventStatus.BattleStarted);
+        this.ShowGoldenMessage(PlayerMessage.IllusionTempleBattleStartedMessage);
+        await this.SpawnStatueAsync().ConfigureAwait(false);
+        this.StartTicking(() =>
+        {
+            this.ShowStates();
+            if (this.PlayerCount < this.MinimumPlayerCount)
+            {
+                this.FinishEvent();
+            }
+
+            return default;
+        });
+    }
+
+    private async ValueTask SpawnStatueAsync()
+    {
+        var kind = this.GameContext.Configuration.Monsters.FirstOrDefault(x => x.Number == StatueNumber) ?? throw new InvalidOperationException("The statue with the relic isn't configured.");
+        var place = StatuePlaces[this._random.NextInt(0, StatuePlaces.Length)];
+        var area = new MonsterSpawnArea { MonsterDefinition = kind, GameMap = this.Map.Definition, X1 = place.X, X2 = place.X, Y1 = place.Y, Y2 = place.Y, Quantity = 1, SpawnTrigger = SpawnTrigger.ManuallyForEvent };
+        Interlocked.Exchange(ref this._hasStatueRelic, 1);
+        await this.GameContext.MapInitializer.InitializeSpawnAsync(this.Map, area, this).ConfigureAwait(false);
+        this.ShowGoldenMessage(PlayerMessage.IllusionTempleStatueSpawnedMessage);
+    }
+
+    private void ShowEventState(IllusionTempleEventStatus state)
+        => this.ShowToAll<IIllusionTempleEventStateViewPlugIn>(x => x.ChangeEventStateAsync(this.TempleNumber, state));
+
+    private void ShowStates()
+    {
+        var (time, allied, illusion) = (this.RemainingTime, (byte)this.GetPoints(IllusionTempleTeam.AlliedForces), (byte)this.GetPoints(IllusionTempleTeam.IllusionForces));
+        (ushort, byte, byte)? carrier = this.FindCarrier() is { } known ? (known.Id, known.Position.X, known.Position.Y) : null;
+        var members = this.Players.Select(x => (Player: x, Team: this.GetTeam(x))).Where(x => x.Team is not null).ToList();
+        foreach (var (player, team) in members)
+        {
+            var mates = members.Where(x => x.Team == team && x.Player != player)
+                .Select(x => (x.Player.Id, (byte)this.Map.Definition.Number, x.Player.Position.X, x.Player.Position.Y))
+                .ToList();
+            player.Show<IIllusionTempleStateViewPlugin>(x => x.UpdateStateAsync(time, allied, illusion, team!.Value, mates, carrier));
+        }
+    }
+
+    private Player? FindCarrier() => this.Players.FirstOrDefault(x => this.FindQuestItem(x) is not null);
+
+    private async ValueTask LoseRelicAsync(Player player, Point position)
+    {
+        var isLost = this.IsEventRunning && this.FindQuestItem(player) is not null;
+        await this.TakeQuestItemsAsync(player, position).ConfigureAwait(false);
+        if (isLost)
+        {
+            this.ShowGoldenMessage(string.Format(PlayerMessage.Culture, PlayerMessage.IllusionTempleRelicDroppedFormat, player.Name));
+        }
+    }
+
+    private void AddSkillPoints(Player player, int points)
+    {
+        int result;
+        lock (this._lock)
+        {
+            if (!this._skillPoints.TryGetValue(player, out var old))
+            {
+                return;
+            }
+
+            this._skillPoints[player] = result = Math.Min(MaximumSkillPoints, old + points);
+        }
+
+        ShowSkillPoints(player, result);
+    }
+
+    private bool TryPay(Player player, int points)
+    {
+        int result;
+        lock (this._lock)
+        {
+            if (!this._skillPoints.TryGetValue(player, out var old) || old < points)
+            {
+                return false;
+            }
+
+            this._skillPoints[player] = result = old - points;
+        }
+
+        ShowSkillPoints(player, result);
+        return true;
+    }
+
+    /// <summary>Finds the player on whom a skill works, if it's possible at all.</summary>
+    private Player? FindTarget(Player player, short skillNumber, ushort targetId)
+    {
+        if (!this.IsBattleRunning || !player.IsAlive || player.CurrentMap != this.Map || this.GetTeam(player) is null)
+        {
+            return null;
+        }
+
+        return skillNumber switch
+        {
+            Protection => player,
+            Restraint or Weaken => this.Map.GetObject(targetId) is Player { IsAlive: true } target && this.AreOpponents(player, target) && player.Position.EuclideanDistanceTo(target.Position) <= SkillRange ? target : null,
+            Tracking => player.Attributes is { } attributes && attributes[Stats.IsStunned] <= 0 && attributes[Stats.IsFrozen] <= 0 && this.FindCarrier() is { } carrier && carrier != player ? carrier : null,
+            _ => null,
+        };
+    }
+
+    /// <summary>Lets an effect work for a while. Everybody is told when it ends.</summary>
+    private async ValueTask AddEffectAsync(Player target, short skillNumber, EffectPowerUp powerUp)
+    {
+        var effect = new MagicEffect(new() { Number = skillNumber, StopByDeath = true }, SkillDuration, [powerUp]);
+        lock (this._lock)
+        {
+            this._effects[(target, skillNumber)] = effect;
+        }
+
+        await target.MagicEffectList!.AddEffectAsync(effect).ConfigureAwait(false);
+        this.RunLater(SkillDuration, () =>
+        {
+            lock (this._lock)
+            {
+                // The same skill can have been used again.
+                if (this._effects.GetValueOrDefault((target, skillNumber)) != effect)
+                {
+                    return default;
+                }
+
+                this._effects.Remove((target, skillNumber));
+            }
+
+            this.ShowToAll<IIllusionTempleSkillEndedViewPlugin>(x => x.ShowSkillEndedAsync((ushort)skillNumber, target.Id));
+            return default;
+        });
+    }
+}

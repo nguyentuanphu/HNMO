@@ -23,20 +23,9 @@ public abstract class ScoredMiniGame(MiniGameDefinition definition, GameContext 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, int> _points = [];
     private readonly HashSet<MonsterDefinition> _kills = [];
-    private DateTime _startedAt;
 
     /// <summary>Gets the identifier of this game in the stored rankings.</summary>
     public Guid InstanceId { get; } = GuidV7.NewGuid();
-
-    /// <summary>Gets the time which is left.</summary>
-    public TimeSpan RemainingTime
-    {
-        get
-        {
-            var left = this.Definition.GameDuration - (this.GameContext.Clock.UtcNow - this._startedAt);
-            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
-        }
-    }
 
     /// <summary>Gets the points of a player.</summary>
     /// <param name="player">The player.</param>
@@ -69,13 +58,6 @@ public abstract class ScoredMiniGame(MiniGameDefinition definition, GameContext 
     /// <param name="monster">The monster.</param>
     protected virtual void OnMonsterKilled(Player player, AttackableNpcBase monster)
     {
-    }
-
-    /// <inheritdoc />
-    protected override ValueTask OnGameStartAsync(IReadOnlyCollection<Player> players)
-    {
-        this._startedAt = this.GameContext.Clock.UtcNow;
-        return base.OnGameStartAsync(players);
     }
 
     /// <inheritdoc />

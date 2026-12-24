@@ -385,7 +385,7 @@
     <value>{0} đang giữ thánh vật.</value>
   </data>
   <data name="IllusionTempleScoreFormat" xml:space="preserve">
-    <value>{0} đã mang thánh vật về. Tỉ số: {1} : {2}</value>
+    <value>Tỉ số: {0} : {1}</value>
   </data>
   <data name="IllusionTempleStatueSpawnedMessage" xml:space="preserve">
     <value>Bức tượng chứa thánh vật đã xuất hiện!</value>

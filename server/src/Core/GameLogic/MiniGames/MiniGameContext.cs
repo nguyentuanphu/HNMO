@@ -210,6 +210,11 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
     /// <returns>The answer.</returns>
     internal virtual bool AreOpponents(Player attacker, Player target) => this.AllowPlayerKilling;
 
+    /// <summary>Gets the place at which a dead player comes back into the game.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The place; <c>null</c> if the player goes where the map sends it.</returns>
+    internal virtual ExitGate? GetReturnGate(Player player) => null;
+
     /// <summary>Finds out whether an item belongs to the quest of this game. Then everybody in the game may take it.</summary>
     /// <param name="item">The item.</param>
     /// <returns>The answer.</returns>

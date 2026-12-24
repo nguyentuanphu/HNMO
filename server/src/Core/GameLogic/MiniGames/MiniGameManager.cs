@@ -151,6 +151,7 @@ public class MiniGameManager(GameContext gameContext, IRandomizer? random = null
         MiniGameType.BloodCastle => new BloodCastleGame(definition, gameContext),
         MiniGameType.ChaosCastle => new ChaosCastleGame(definition, gameContext, random),
         MiniGameType.DevilSquare => new DevilSquareGame(definition, gameContext),
+        MiniGameType.IllusionTemple => new IllusionTempleGame(definition, gameContext, random),
         _ => new HostedMiniGame(definition, gameContext),
     };
 }
