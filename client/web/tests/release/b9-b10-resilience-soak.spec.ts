@@ -41,17 +41,17 @@ test('i313 B9/B10: -demo survives TCP churn, slowloris & HTTP edge floods withou
   }
   const expectedRealms = parseExpectedRealms(process.env.HNMO_REALMS);
 
-  const bridgeOffsetRaw = process.env.HNMO_BRIDGE_PORT_OFFSET ?? '10000';
+  const bridgeOffsetRaw = process.env.HNMO_BRIDGE_PORT_OFFSET ?? '-14000';
   const connectPortRaw = process.env.HNMO_CONNECT_PORT ?? '44405';
   const bridgeOffset = Number(bridgeOffsetRaw);
   const connectPort = Number(connectPortRaw);
-  if (!Number.isFinite(bridgeOffset) || !Number.isInteger(bridgeOffset) || bridgeOffset < 0 || bridgeOffset > 65535) {
+  if (!Number.isFinite(bridgeOffset) || !Number.isInteger(bridgeOffset) || Math.abs(bridgeOffset) > 65534) {
     throw new Error(`Invalid HNMO_BRIDGE_PORT_OFFSET: ${bridgeOffsetRaw}`);
   }
   if (!Number.isFinite(connectPort) || !Number.isInteger(connectPort) || connectPort <= 0 || connectPort > 65535) {
     throw new Error(`Invalid HNMO_CONNECT_PORT: ${connectPortRaw}`);
   }
-  const connectTarget = bridgeOffset > 0 ? connectPort + bridgeOffset : connectPort;
+  const connectTarget = bridgeOffset !== 0 ? connectPort + bridgeOffset : connectPort;
   if (connectTarget <= 0 || connectTarget > 65535) {
     throw new Error(`Invalid ConnectServer target port (${connectPort} + ${bridgeOffset} = ${connectTarget}): must be in 1..65535.`);
   }
@@ -86,8 +86,8 @@ test('i313 B9/B10: -demo survives TCP churn, slowloris & HTTP edge floods withou
     churnCount: 250,
     slowlorisCount: 24,
     slowlorisHoldMs: 5500,
-    churnProxyIp: bridgeOffset > 0 ? '203.0.113.77' : null,
-    slowlorisProxyIp: bridgeOffset > 0 ? '203.0.113.78' : null,
+    churnProxyIp: bridgeOffset !== 0 ? '203.0.113.77' : null,
+    slowlorisProxyIp: bridgeOffset !== 0 ? '203.0.113.78' : null,
     targetGamePort: connectPort,
   });
   expect(csFlood.churnAccepted).toBeGreaterThan(0);
@@ -96,7 +96,7 @@ test('i313 B9/B10: -demo survives TCP churn, slowloris & HTTP edge floods withou
   // Clean unaffected client IP must still receive the 4-byte ConnectServer hello after the flood.
   const hello = await probeConnectServerHello({
     port: connectTarget,
-    bridgeProxyIp: bridgeOffset > 0 ? '198.51.100.30' : null,
+    bridgeProxyIp: bridgeOffset !== 0 ? '198.51.100.30' : null,
     targetGamePort: connectPort,
   });
   expect([...hello]).toEqual([0xC1, 0x04, 0x00, 0x01]);

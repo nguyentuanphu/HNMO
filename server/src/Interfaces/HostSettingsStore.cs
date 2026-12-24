@@ -144,7 +144,7 @@ public static class HostSettingsStore
     {
         if (!File.Exists(settingsPath))
         {
-            return DefaultsWhenMissing?.Invoke();
+            return LastReadOfMissingFile(settingsPath, skipGrandfatherCheck) ?? DefaultsWhenMissing?.Invoke();
         }
 
         if (TryLoadFile(settingsPath, out _, skipGrandfatherCheck) is { } settings)
@@ -173,7 +173,7 @@ public static class HostSettingsStore
         return Read(settingsPath, BusyWait, out var raw, out var cause) switch
         {
             ReadResult.Read => Parse(raw, settingsPath, out _, skipGrandfatherCheck: false),
-            ReadResult.Missing => DefaultsWhenMissing?.Invoke() ?? new HostSettings(),
+            ReadResult.Missing => LastReadOfMissingFile(settingsPath, skipGrandfatherCheck: false) ?? DefaultsWhenMissing?.Invoke() ?? new HostSettings(),
             _ => throw new HostSettingsUnreadableException(cause),
         };
     }
@@ -191,6 +191,23 @@ public static class HostSettingsStore
     /// <param name="settingsPath">The settings file path.</param>
     /// <returns>The content, or <c>null</c> if this process never read the file.</returns>
     internal static string? GetLastRead(string settingsPath) => LastRead.GetValueOrDefault(Path.GetFullPath(settingsPath));
+
+    /// <summary>
+    /// Returns whether a content can be read as host settings: valid JSON with the right type for every setting.
+    /// </summary>
+    /// <param name="raw">The content.</param>
+    /// <returns>Whether it can be read.</returns>
+    internal static bool IsReadable(string raw)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<HostSettings>(raw.TrimStart('\uFEFF'), JsonOptions) is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// Returns whether the settings file is there but can't be read, for the notices.
@@ -225,7 +242,7 @@ public static class HostSettingsStore
     public static void ThrowIfNotSavable(string settingsPath, HostSettings settings)
     {
         ThrowIfUnreadable(settingsPath, SaveBusyWait);
-        if (settings.IsOldCopy)
+        if (settings.IsOldCopy || (settings.IsFromMissingFile && File.Exists(settingsPath)))
         {
             throw HostSettingsUnreadableException.ForOldCopy();
         }
@@ -279,6 +296,22 @@ public static class HostSettingsStore
 
             System.Threading.Thread.Sleep(Math.Min(attempt * 10, 250));
         }
+    }
+
+    /// <summary>
+    /// The settings this process last read, for a file which was taken away while HNMO runs. They may be saved as long as
+    /// the file is missing; one which the host puts back counts more.
+    /// </summary>
+    private static HostSettings? LastReadOfMissingFile(string settingsPath, bool skipGrandfatherCheck)
+    {
+        if (!LastRead.TryGetValue(Path.GetFullPath(settingsPath), out var lastRead))
+        {
+            return null;
+        }
+
+        var settings = Parse(lastRead, settingsPath, out _, skipGrandfatherCheck);
+        settings.IsFromMissingFile = true;
+        return settings;
     }
 
     private static HostSettings? TryLoadFile(string settingsPath, out bool migrated, bool skipGrandfatherCheck = false)
@@ -377,6 +410,13 @@ public static class HostSettingsStore
                 throw new HostSettingsUnreadableException(cause);
         }
 
+        // Taken away while HNMO runs, for example a damaged file which the host renamed: HNMO goes on with what it last
+        // read. Nothing is written, so a host who wants a new file gets one at the next start.
+        if (LastReadOfMissingFile(settingsPath, skipGrandfatherCheck: false) is { } lastRead)
+        {
+            return lastRead;
+        }
+
         // The first file starts from the demo's defaults when there are any, so writing it doesn't drop them.
         var settings = DefaultsWhenMissing?.Invoke() ?? new HostSettings();
         if (!string.IsNullOrWhiteSpace(webAppSettingsPath) && File.Exists(webAppSettingsPath))
@@ -400,6 +440,41 @@ public static class HostSettingsStore
             return LoadOrMigrate(settingsPath, webAppSettingsPath, connectionSettingsXmlPath, busyWait);
         }
     }
+
+    /// <summary>
+    /// Writes what this process last read back when the file was taken away. The launcher calls it before it starts a game
+    /// server: a new program would take the missing file for a first start and write default settings for all of HNMO.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns><c>true</c> if the file was written.</returns>
+    public static bool PutBackIfMissing(string settingsPath)
+    {
+        var fullPath = Path.GetFullPath(settingsPath);
+        if (File.Exists(fullPath) || !LastRead.TryGetValue(fullPath, out var lastRead))
+        {
+            return false;
+        }
+
+        try
+        {
+            WriteText(fullPath, lastRead, replace: false);
+            return true;
+        }
+        catch (IOException) when (File.Exists(fullPath))
+        {
+            // The host put it back at the same moment.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Loads the settings to change something in them and save them at once. It waits as long as a save for a file which
+    /// another program holds, so that a short lock doesn't make the save impossible.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns>The settings.</returns>
+    /// <exception cref="HostSettingsUnreadableException">The file can't be read.</exception>
+    public static HostSettings LoadToSave(string settingsPath) => LoadOrMigrate(settingsPath, busyWait: SaveBusyWait);
 
     /// <summary>
     /// Saves <paramref name="settings"/> atomically to <paramref name="settingsPath"/>. A file which is there but can't be
@@ -463,7 +538,22 @@ public static class HostSettingsStore
             ThrowIfNotSavable(fullPath, settings);
             var dir = Path.GetDirectoryName(fullPath);
             PrepareGrandfatherFieldsForSave(dir, settings);
-            WriteText(fullPath, JsonSerializer.Serialize(settings, JsonOptions), replace);
+            var json = JsonSerializer.Serialize(settings, JsonOptions);
+            if (!settings.IsFromMissingFile)
+            {
+                WriteText(fullPath, json, replace);
+                return;
+            }
+
+            try
+            {
+                WriteText(fullPath, json, replace: false);
+                settings.IsFromMissingFile = false;
+            }
+            catch (IOException) when (File.Exists(fullPath))
+            {
+                throw HostSettingsUnreadableException.ForOldCopy();
+            }
         }
     }
 

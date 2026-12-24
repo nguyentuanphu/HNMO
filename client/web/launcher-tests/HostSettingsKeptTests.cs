@@ -103,6 +103,72 @@ public class HostSettingsKeptTests
         Assert.That(await File.ReadAllTextAsync(this._path).ConfigureAwait(false), Is.EqualTo("{"));
     }
 
+    /// <summary>The settings file is in use for a moment when a refused season goes back: the way back waits for it.</summary>
+    [Test]
+    public async Task SeasonGoesBackWhenTheFileIsHeldForAMomentAsync()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true });
+        var free = Task.CompletedTask;
+
+        var decision = await this.TurnClassicOffAsync(() =>
+        {
+            var hold = new FileStream(this._path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            free = Task.Run(async () =>
+            {
+                await Task.Delay(400).ConfigureAwait(false);
+                await hold.DisposeAsync().ConfigureAwait(false);
+            });
+        }).ConfigureAwait(false);
+
+        await free.ConfigureAwait(false);
+        Assert.That((decision.Allowed, decision.ReasonEn, decision.ReasonVi), Is.EqualTo((false, "Refused", "Từ chối")));
+        Assert.That(HostSettingsStore.TryLoad(this._path)!.ClassicEnabled, Is.True);
+    }
+
+    /// <summary>When a refused season can't go back, the host reads the reason of the refusal and that the switch is still changed.</summary>
+    [Test]
+    public async Task SeasonWhichCantGoBackIsSaidAsync()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true });
+
+        var decision = await this.TurnClassicOffAsync(() => File.WriteAllText(this._path, "{")).ConfigureAwait(false);
+
+        Assert.That(decision.Allowed, Is.False);
+        Assert.That(decision.ReasonEn, Does.StartWith("Refused").And.Contain(HostSettingsStore.FileName));
+        Assert.That(decision.ReasonVi, Does.StartWith("Từ chối").And.Contain(HostSettingsStore.FileName));
+        Assert.That(await File.ReadAllTextAsync(this._path).ConfigureAwait(false), Is.EqualTo("{"));
+    }
+
+    /// <summary>The launcher puts the file back before it starts a game server, which would write default settings.</summary>
+    [Test]
+    public void GameServerStartsWithTheHostsFile()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine" });
+        var content = File.ReadAllText(this._path);
+        File.Delete(this._path);
+        var environment = new Dictionary<string, string?>();
+
+        GameLauncher.HandOverSettingsFile(environment, this._path, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+
+        Assert.That(environment[HostSettingsStore.EnvironmentVariableName], Is.EqualTo(this._path));
+        Assert.That(File.ReadAllText(this._path), Is.EqualTo(content));
+    }
+
+    private Task<HostWindowRealmSwitchDecision> TurnClassicOffAsync(Action whenSynced) =>
+        HostWindowSupport.ApplyAsync(
+            this._path,
+            "classic",
+            enabled: false,
+            new HNMO.Integrity.SeasonAdmissionService(this._folder),
+            () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            seasonNineDataAvailable: true,
+            _ =>
+            {
+                whenSynced();
+                return Task.FromResult(new RealmActionOutcome(false, 409, "refused", "Refused", "Từ chối"));
+            },
+            CancellationToken.None);
+
     /// <summary>
     /// An update isn't installed while the settings file can't be read, and doesn't go back because of it: the version it
     /// would go back to may write default settings over the file, or can't read it either.

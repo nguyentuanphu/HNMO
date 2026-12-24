@@ -24,6 +24,9 @@ public sealed class AdminPanelRateLimitOptions
     /// <summary>Gets or sets the maximum number of requests allowed per window to general routes not covered by tighter limiters.</summary>
     public int GeneralPermitsPerWindow { get; set; } = 240;
 
+    /// <summary>Gets or sets the maximum number of files per window which the 3D world editor may load. One visit loads about 200.</summary>
+    public int WorldEditorFilePermitsPerWindow { get; set; } = 2000;
+
     /// <summary>Gets or sets the rate-limit window duration.</summary>
     public TimeSpan Window { get; set; } = TimeSpan.FromMinutes(1);
 }

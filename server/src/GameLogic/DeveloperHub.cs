@@ -58,6 +58,7 @@ public static partial class DeveloperHub
     private static int _peakPlayers;
     private static int _errors;
     private static DeveloperHubState? _memoryState;
+    private static (string File, string Text)? _lastGoodState;
     private static byte[]? _testFeaturePolicyPublicKeyPem;
     private static long _policyCacheEpoch;
     private static CachedFeaturePolicyEvaluation? _cachedFeaturePolicy;
@@ -139,10 +140,14 @@ public static partial class DeveloperHub
 
     /// <summary>Reads the saved state.</summary>
     /// <returns>The state.</returns>
-    public static DeveloperHubState ReadState() => TryReadState(out var state, out _) ? state : new DeveloperHubState();
+    public static DeveloperHubState ReadState()
+    {
+        TryReadState(out var state, out _);
+        return state;
+    }
 
     /// <summary>Reads the saved state; says when the file exists but couldn't be read right now.</summary>
-    /// <param name="state">The state (empty when it couldn't be read).</param>
+    /// <param name="state">The state; when it couldn't be read or is damaged, the last one this program read or wrote (else empty).</param>
     /// <param name="isCorrupt"><c>true</c> when the file exists on disk and contains malformed JSON.</param>
     /// <returns><c>false</c>, if the file couldn't be read (locked, no permission): its content is not known.</returns>
     private static bool TryReadState(out DeveloperHubState state, out bool isCorrupt)
@@ -162,28 +167,36 @@ public static partial class DeveloperHub
                 if (!File.Exists(StateFile))
                 {
                     LastVerifiedKillsByStore.Remove(StateKeyOf(StateFile));
+                    _lastGoodState = null;
                     state = new DeveloperHubState();
                     return true;
                 }
 
-                state = JsonSerializer.Deserialize<DeveloperHubState>(File.ReadAllText(StateFile)) ?? new DeveloperHubState();
+                var text = File.ReadAllText(StateFile);
+                state = JsonSerializer.Deserialize<DeveloperHubState>(text) ?? new DeveloperHubState();
+                _lastGoodState = (StateFile, text);
                 return true;
             }
             catch (JsonException)
             {
                 isCorrupt = true;
-                state = new DeveloperHubState();
+                state = LastGoodState(StateFile);
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // Briefly locked by another program of the folder, or not readable: never a crash, and never a reason
                 // to write an empty state over what is really there (see ChangeState).
-                state = new DeveloperHubState();
+                state = LastGoodState(StateFile);
                 return false;
             }
         }
     }
+
+    private static DeveloperHubState LastGoodState(string file)
+        => _lastGoodState is { } last && last.File == file
+            ? JsonSerializer.Deserialize<DeveloperHubState>(last.Text) ?? new DeveloperHubState()
+            : new DeveloperHubState();
 
     /// <summary>
     /// Changes the saved state. The file is read and written under its lock (<see cref="HNMO.Interfaces.SharedStateFile"/>),
@@ -200,7 +213,7 @@ public static partial class DeveloperHub
         {
             var file = StateFile;
             using var fileLock = file is null ? null : HNMO.Interfaces.SharedStateFile.Lock(file);
-            var readable = TryReadState(out state, out _);
+            var readable = TryReadState(out state, out var isCorrupt);
             var prevRev = state.FeaturePolicyRevision;
             var prevIssued = state.FeaturePolicyIssuedAtUtc;
             var prevPolicyJson = state.FeaturePolicy?.ToJsonString();
@@ -210,7 +223,14 @@ public static partial class DeveloperHub
                 || !string.Equals(state.FeaturePolicy?.ToJsonString(), prevPolicyJson, StringComparison.Ordinal);
             if (file is not null && readable)
             {
-                HNMO.Interfaces.SharedStateFile.Replace(file, JsonSerializer.Serialize(state, JsonOptions));
+                if (isCorrupt)
+                {
+                    HNMO.Interfaces.SharedStateFile.KeepDamagedCopy(file);
+                }
+
+                var text = JsonSerializer.Serialize(state, JsonOptions);
+                HNMO.Interfaces.SharedStateFile.Replace(file, text);
+                _lastGoodState = (file, text);
             }
 
             if (policyUpdated)
@@ -258,19 +278,8 @@ public static partial class DeveloperHub
     /// <returns><c>true</c> if unreachability has persisted past <see cref="HubOfflineGraceDays"/>.</returns>
     public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
     {
-        var state = ReadState();
-        if (Url.Length == 0)
-        {
-            // Treat "Hub off" identically to unreachable for Hub-dependent rules (does not affect free update checks).
-            if (state.FirstHubUnreachableUtc is null)
-            {
-                ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
-                return false;
-            }
-
-            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(HubOfflineGraceDays);
-        }
-
+        // "Hub off" is treated like unreachable for Hub-dependent rules (does not affect free update checks).
+        var state = NoteHubSwitchedOff(ReadState(), nowUtc);
         return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(HubOfflineGraceDays);
     }
 
@@ -643,7 +652,31 @@ public static partial class DeveloperHub
     /// <summary>Gets a value indicating whether a licence file's licence was withdrawn by the developer.</summary>
     /// <param name="licenceFile">The licence file's text.</param>
     /// <returns><c>true</c>, if withdrawn.</returns>
-    public static bool IsWithdrawn(string? licenceFile) => LicenceIdOf(licenceFile) is { } id && ReadState().WithdrawnLicences.Contains(id);
+    public static bool IsWithdrawn(string? licenceFile)
+    {
+        if (LicenceIdOf(licenceFile) is not { } id)
+        {
+            return false;
+        }
+
+        if (WithdrawalListAgainst(id) is not null)
+        {
+            return true;
+        }
+
+        var state = ReadState();
+        var isWithdrawnInState = state.WithdrawnLicences.Contains(id);
+        if (HNMO.Interfaces.LicenceHighWaterStore.ReadCached(id, CurrentMachine).Record is not { } record)
+        {
+            return isWithdrawnInState;
+        }
+
+        // The save folder or the computer can come from an older backup: the higher revision the hub signed is the current one.
+        var stateRevision = string.Equals(state.HeartbeatLicenceId, id, StringComparison.Ordinal) ? state.HeartbeatRevision : 0;
+        return record.LastRevision == stateRevision
+            ? isWithdrawnInState || record.WithdrawnExtras
+            : record.LastRevision > stateRevision ? record.WithdrawnExtras : isWithdrawnInState;
+    }
 
     /// <summary>One update file returned by <c>POST /api/update-check</c>.</summary>
     /// <param name="Path">Relative target path inside the HNMO folder.</param>
@@ -915,9 +948,9 @@ public static partial class DeveloperHub
     /// <returns>The answer.</returns>
     internal static async Task<HubLicenceAnswer> FetchAnswerAsync(HttpClient? client = null)
     {
-        // An open request, or any request while a purchase or trial waits for its licence.
+        // An open request, any request while a purchase or trial waits for its licence, or an answered one when a renewal is due.
         var state = ReadState();
-        if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null))
+        if (state.Request is not { } request || (request.Status != "open" && state.Purchase is null && !IsRenewalAwaited(state, DateTime.UtcNow)))
         {
             return new HubLicenceAnswer(null, null, null);
         }
@@ -1016,7 +1049,6 @@ public static partial class DeveloperHub
             (ok, statusCode, answer, en, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/weekly", weekly, client).ConfigureAwait(false);
         }
 
-        var withdrawn = ok && answer?["revoked"]?.GetValue<bool>() == true;
         var nextUtc = statusCode == 429 ? ParseNextRetryUtc(answer) : null;
         var now = DateTime.UtcNow;
         ChangeState(s =>
@@ -1034,15 +1066,11 @@ public static partial class DeveloperHub
                 }
 
                 ApplyFeaturePolicy(s, answer, now, serverDateUtc);
+                ApplyWithdrawalList(s, answer);
             }
             else if (nextUtc is not null)
             {
                 s.WeeklyNextUtc = nextUtc;
-            }
-
-            if (withdrawn && LicenceIdOf(LicenceFile) is { } id && !s.WithdrawnLicences.Contains(id))
-            {
-                s.WithdrawnLicences.Add(id);
             }
         });
         if (ok && acceptAuto is not null && answer?["autoAccepted"] is JsonArray approvals)
@@ -1059,7 +1087,7 @@ public static partial class DeveloperHub
             acceptAuto(accepted);
         }
 
-        return (ok, withdrawn, ok ? string.Empty : en);
+        return (ok, IsWithdrawn(LicenceFile), ok ? string.Empty : en);
     }
 
     /// <summary>Sends a batch of forwarded bug reports to <c>POST /api/bugs</c>.</summary>
@@ -1157,6 +1185,9 @@ public static partial class DeveloperHub
         lock (StateLock)
         {
             _memoryState = null;
+            _lastGoodState = null;
+            ResetHubContact();
+            ResetNewComputerUse();
             LastVerifiedKillsByStore.Clear();
             LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
@@ -1167,6 +1198,7 @@ public static partial class DeveloperHub
         }
 
         ResetPackagesCache();
+        ResetHeartbeatTestState();
     }
 
     /// <summary>For tests: sets an override SPKI Ed25519 public key PEM for Hub feature policy verification.</summary>
@@ -1460,7 +1492,7 @@ public static partial class DeveloperHub
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             var now = DateTime.UtcNow;
-            ChangeState(s => s.FirstHubUnreachableUtc ??= now);
+            ChangeState(s => NoteHubUnreachable(s, now));
             return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}", null);
         }
     }
