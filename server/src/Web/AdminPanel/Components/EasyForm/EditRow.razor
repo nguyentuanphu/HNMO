@@ -9,7 +9,8 @@
         </span>
         @if (this.Buttons is not null)
         {
-            <span class="edit-row__buttons" @onclick:stopPropagation="true" @onclick:preventDefault="true">@this.Buttons</span>
+            @* No preventDefault: it would undo the click on a switch. A click on a control never opens the line by itself. *@
+            <span class="edit-row__buttons" @onclick:stopPropagation="true">@this.Buttons</span>
         }
     </summary>
     <div class="edit-row__body">@if (!this.IsLazy || this._wasOpened || this.IsOpen) { @this.ChildContent }</div>
