@@ -155,6 +155,19 @@ public partial class GiftBox
             this._isBound);
     }
 
+    private GiftBoxSendDraft? DraftForPreview()
+    {
+        try
+        {
+            return this.BuildDraft();
+        }
+        catch (ArgumentException)
+        {
+            // The hour which is skipped when the clocks change.
+            return null;
+        }
+    }
+
     private async Task PreviewAsync()
     {
         if (this._busy)

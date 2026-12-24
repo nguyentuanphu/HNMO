@@ -9,7 +9,8 @@
         "de": "Bronzehandschuhe",
         "es": "Guantes de Bronce",
         "pl": "Brązowe rękawice",
-        "pt": "Luvas de bronze"
+        "pt": "Luvas de bronze",
+        "vi": "Găng Tay Đồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -38,7 +39,8 @@
         "de": "Drachenhandschuhe",
         "es": "Guantes Dragón",
         "pl": "Smocze rękawice",
-        "pt": "Luvas do dragão"
+        "pt": "Luvas do dragão",
+        "vi": "Găng Tay Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -66,7 +68,8 @@
         "de": "Polsterhandschuhe",
         "es": "Guantes Rellenos",
         "pl": "Pikowane rękawice",
-        "pt": "Luvas acolchoadas"
+        "pt": "Luvas acolchoadas",
+        "vi": "Găng Tay Vải Đệm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -92,7 +95,8 @@
         "de": "Legendäre Handschuhe",
         "es": "Guantes Legendarios",
         "pl": "Legendarne rękawice",
-        "pt": "Luvas lendárias"
+        "pt": "Luvas lendárias",
+        "vi": "Găng Tay Huyền Thoại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -118,7 +122,8 @@
         "de": "Knochenhandschuhe",
         "es": "Guantes de Hueso",
         "pl": "Kościane rękawice",
-        "pt": "Luvas de osso"
+        "pt": "Luvas de osso",
+        "vi": "Găng Tay Xương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -144,7 +149,8 @@
         "de": "Lederhandschuhe",
         "es": "Guantes de Cuero",
         "pl": "Skórzane rękawice",
-        "pt": "Luvas de couro"
+        "pt": "Luvas de couro",
+        "vi": "Găng Tay Da"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -172,7 +178,8 @@
         "de": "Schuppenhandschuhe",
         "es": "Guantes de Escamas",
         "pl": "Łuskowe rękawice",
-        "pt": "Luvas de escamas"
+        "pt": "Luvas de escamas",
+        "vi": "Găng Tay Vảy"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -200,7 +207,8 @@
         "de": "Sphinxhandschuhe",
         "es": "Guantes Esfinge",
         "pl": "Rękawice Sfinksa",
-        "pt": "Luvas da esfinge"
+        "pt": "Luvas da esfinge",
+        "vi": "Găng Tay Nhân Sư"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -226,7 +234,8 @@
         "de": "Messinghandschuhe",
         "es": "Guantes de Metal",
         "pl": "Mosiężne rękawice",
-        "pt": "Luvas de latão"
+        "pt": "Luvas de latão",
+        "vi": "Găng Tay Đồng Thau"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -254,7 +263,8 @@
         "de": "Plattenhandschuhe",
         "es": "Guantes de Plata",
         "pl": "Płytowe rękawice",
-        "pt": "Luvas de placa"
+        "pt": "Luvas de placa",
+        "vi": "Găng Tay Thép Tấm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -281,7 +291,8 @@
         "de": "Rankenhandschuhe",
         "es": "Guantes Vid",
         "pl": "Rękawice z pnączy",
-        "pt": "Luvas da vinha"
+        "pt": "Luvas da vinha",
+        "vi": "Găng Tay Dây Leo"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -308,7 +319,8 @@
         "de": "Seidenhandschuhe",
         "es": "Guantes de Seda",
         "pl": "Jedwabne rękawice",
-        "pt": "Luvas de seda"
+        "pt": "Luvas de seda",
+        "vi": "Găng Tay Lụa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -335,7 +347,8 @@
         "de": "Windhandschuhe",
         "es": "Guantes Viento",
         "pl": "Rękawice Wiatru",
-        "pt": "Luvas do vento"
+        "pt": "Luvas do vento",
+        "vi": "Găng Tay Gió"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -362,7 +375,8 @@
         "de": "Geisterhandschuhe",
         "es": "Guantes Espíritu",
         "pl": "Rękawice Ducha",
-        "pt": "Luvas do espírito"
+        "pt": "Luvas do espírito",
+        "vi": "Găng Tay Tinh Linh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -389,7 +403,8 @@
         "de": "Wächterhandschuhe",
         "es": "Guantes Guardián",
         "pl": "Rękawice Strażnika",
-        "pt": "Luvas do guardião"
+        "pt": "Luvas do guardião",
+        "vi": "Găng Tay Hộ Vệ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -416,7 +431,8 @@
         "de": "Sturmkrähenhandschuhe",
         "es": "Guantes Cuervo de Tormenta",
         "pl": "Rękawice Burzowej Wrony",
-        "pt": "Luvas do corvo da tempestade"
+        "pt": "Luvas do corvo da tempestade",
+        "vi": "Găng Tay Quạ Bão"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -443,7 +459,8 @@
         "de": "Schwarzdrachenhandschuhe",
         "es": "Guantes Dragón Negro",
         "pl": "Rękawice Czarnego Smoka",
-        "pt": "Luvas do dragão negro"
+        "pt": "Luvas do dragão negro",
+        "vi": "Găng Tay Rồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -470,7 +487,8 @@
         "de": "Dunkelphönixhandschuhe",
         "es": "Guantes Fénix Oscuro",
         "pl": "Rękawice Mrocznego Feniksa",
-        "pt": "Luvas da fênix negra"
+        "pt": "Luvas da fênix negra",
+        "vi": "Găng Tay Phượng Hoàng Bóng Tối"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -497,7 +515,8 @@
         "de": "Großseelenhandschuhe",
         "es": "Guantes Gran Alma",
         "pl": "Rękawice Wielkiej Duszy",
-        "pt": "Luvas da grande alma"
+        "pt": "Luvas da grande alma",
+        "vi": "Găng Tay Đại Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -524,7 +543,8 @@
         "de": "Göttliche Handschuhe",
         "es": "Guantes Divinos",
         "pl": "Boskie rękawice",
-        "pt": "Luvas divinas"
+        "pt": "Luvas divinas",
+        "vi": "Găng Tay Thần Thánh"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -551,7 +571,8 @@
         "de": "Donnerfalkenhandschuhe",
         "es": "Guantes Halcón de Trueno",
         "pl": "Rękawice Gromowego Jastrzębia",
-        "pt": "Luvas de Thunder Hawk"
+        "pt": "Luvas de Thunder Hawk",
+        "vi": "Găng Tay Diều Hâu Sấm Sét"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -578,7 +599,8 @@
         "de": "Großartige Drachenhandschuhe",
         "es": "Guantes Gran Dragón",
         "pl": "Rękawice Wielkiego Smoka",
-        "pt": "Luvas do grande dragão"
+        "pt": "Luvas do grande dragão",
+        "vi": "Găng Tay Đại Long"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -605,7 +627,8 @@
         "de": "Dunkelseelenhandschuhe",
         "es": "Guantes Alma Oscura",
         "pl": "Rękawice Mrocznej Duszy",
-        "pt": "Luvas da alma negra"
+        "pt": "Luvas da alma negra",
+        "vi": "Găng Tay Hắc Hồn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -632,7 +655,8 @@
         "de": "Orkanhandschuhe",
         "es": "Guantes Huracán",
         "pl": "Rękawice Huraganu",
-        "pt": "Luvas do furacão"
+        "pt": "Luvas do furacão",
+        "vi": "Găng Tay Cuồng Phong"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -659,7 +683,8 @@
         "de": "Rotgeisterhandschuhe",
         "es": "Guantes Espíritu Rojo",
         "pl": "Rękawice Czerwonego Ducha",
-        "pt": "Luvas do espírito vermelho"
+        "pt": "Luvas do espírito vermelho",
+        "vi": "Găng Tay Tinh Linh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -686,7 +711,8 @@
         "de": "Leichtplattenhandschuhe",
         "es": "Guantes Plata de Luz",
         "pl": "Lekkie rękawice płytowe",
-        "pt": "Luvas de placa leve"
+        "pt": "Luvas de placa leve",
+        "vi": "Găng Tay Thép Nhẹ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -713,7 +739,8 @@
         "de": "Adamanthandschuhe",
         "es": "Guantes Adamantinos",
         "pl": "Adamantytowe rękawice",
-        "pt": "Luvas de adamantina"
+        "pt": "Luvas de adamantina",
+        "vi": "Găng Tay Kim Cương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -740,7 +767,8 @@
         "de": "Dunkelstahlhandschuhe",
         "es": "Guantes Acero Oscuro",
         "pl": "Rękawice z mrocznej stali",
-        "pt": "Luvas de aço negro"
+        "pt": "Luvas de aço negro",
+        "vi": "Găng Tay Thép Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -767,7 +795,8 @@
         "de": "Dunkelmeisterhandschuhe",
         "es": "Guantes Amo Oscuro",
         "pl": "Rękawice Mrocznego Mistrza",
-        "pt": "Luvas do Mestre negro"
+        "pt": "Luvas do Mestre negro",
+        "vi": "Găng Tay Hắc Chủ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -794,7 +823,8 @@
         "de": "Drachenritterhandschuhe",
         "es": "Guantes Caballero Dragón",
         "pl": "Rękawice Smoczego Rycerza",
-        "pt": "Luvas do cavaleiro dragão"
+        "pt": "Luvas do cavaleiro dragão",
+        "vi": "Găng Tay Hiệp Sĩ Rồng"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -822,7 +852,8 @@
         "de": "Giftnebelhandschuhe",
         "es": "Guantes Bruma de Veneno",
         "pl": "Rękawice Jadowitej Mgły",
-        "pt": "Luvas da névoa de veneno"
+        "pt": "Luvas da névoa de veneno",
+        "vi": "Găng Tay Sương Độc"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -850,7 +881,8 @@
         "de": "Sylphenstrahlhandschuhe",
         "es": "Guantes Rayo de Sílfide",
         "pl": "Rękawice Sylphid Ray",
-        "pt": "Luvas do raio silfídico"
+        "pt": "Luvas do raio silfídico",
+        "vi": "Găng Tay Tia Sylphid"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -878,7 +910,8 @@
         "de": "Vulkanhandschuhe",
         "es": "Guantes Volcán",
         "pl": "Rękawice Wulkanu",
-        "pt": "Luvas do vulcão"
+        "pt": "Luvas do vulcão",
+        "vi": "Găng Tay Núi Lửa"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -906,7 +939,8 @@
         "de": "Sonnenlichthandschuhe",
         "es": "Guantes Luz Solar",
         "pl": "Rękawice Słońca",
-        "pt": "Luvas da luz do sol"
+        "pt": "Luvas da luz do sol",
+        "vi": "Găng Tay Ánh Dương"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -934,7 +968,8 @@
         "de": "Aschkrähenhandschuhe",
         "es": "Guantes Cuervo Ceniza",
         "pl": "Rękawice Ashcrow",
-        "pt": "Luvas de Ashcrow"
+        "pt": "Luvas de Ashcrow",
+        "vi": "Găng Tay Ashcrow"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -960,7 +995,8 @@
         "de": "Finsternishandschuhe",
         "es": "Guantes Eclipse",
         "pl": "Rękawice Zaćmienia",
-        "pt": "Luvas do eclipse"
+        "pt": "Luvas do eclipse",
+        "vi": "Găng Tay Nhật Thực"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -986,7 +1022,8 @@
         "de": "Iris-Handschuhe",
         "es": "Guantes Iris",
         "pl": "Rękawice Iris",
-        "pt": "Luvas de Iris"
+        "pt": "Luvas de Iris",
+        "vi": "Găng Tay Iris"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1012,7 +1049,8 @@
         "de": "Kühne Handschuhe",
         "es": "Guantes Valientes",
         "pl": "Waleczne rękawice",
-        "pt": "Luvas do valor"
+        "pt": "Luvas do valor",
+        "vi": "Găng Tay Quả Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1038,7 +1076,8 @@
         "de": "Glorreiche Handschuhe",
         "es": "Guantes Gloriosos",
         "pl": "Chwalebne rękawice",
-        "pt": "Luvas gloriosas"
+        "pt": "Luvas gloriosas",
+        "vi": "Găng Tay Vinh Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1064,7 +1103,8 @@
         "de": "Sturmwindhandschuhe",
         "es": "Guantes Viento Violento",
         "pl": "Rękawice Gwałtownego Wiatru",
-        "pt": "Luvas do vento violento"
+        "pt": "Luvas do vento violento",
+        "vi": "Găng Tay Bí Ẩn"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1090,7 +1130,8 @@
         "de": "Rotschwingenhandschuhe",
         "es": "Guantes Ala Roja",
         "pl": "Rękawice Czerwonego Skrzydła",
-        "pt": "Luvas da asa vermelha"
+        "pt": "Luvas da asa vermelha",
+        "vi": "Găng Tay Cánh Đỏ"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1117,7 +1158,8 @@
         "de": "Uralte Handschuhe",
         "es": "Guantes Antiguos",
         "pl": "Pradawne rękawice",
-        "pt": "Luvas antigas"
+        "pt": "Luvas antigas",
+        "vi": "Găng Tay Cổ Đại"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1144,7 +1186,8 @@
         "de": "Dämonische Handschuhe",
         "es": "Guantes Demoníacos",
         "pl": "Demoniczne rękawice",
-        "pt": "Luvas demoníacas"
+        "pt": "Luvas demoníacas",
+        "vi": "Găng Tay Hoa Hồng Đen"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1170,7 +1213,8 @@
         "de": "Sturmblitzhandschuhe",
         "es": "Guantes Ráfaga Tormentosa",
         "pl": "Rękawice Burzowego Błysku",
-        "pt": "Luvas Relâmpago de Tempest."
+        "pt": "Luvas Relâmpago de Tempest.",
+        "vi": "Găng Tay Hào Quang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1198,7 +1242,8 @@
         "de": "Ewigschwingenhandschuhe",
         "es": "Guantes Ala Eterna",
         "pl": "Rękawice Wiecznego Skrzydła",
-        "pt": "Luvas da asa eterna"
+        "pt": "Luvas da asa eterna",
+        "vi": "Găng Tay Cánh Vĩnh Cửu"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1225,7 +1270,8 @@
         "de": "Titanenhandschuhe",
         "es": "Guantes Titán",
         "pl": "Rękawice Tytana",
-        "pt": "Luvas do titã"
+        "pt": "Luvas do titã",
+        "vi": "Găng Tay Titan"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1252,7 +1298,8 @@
         "de": "Tapfere Handschuhe",
         "es": "Guantes Valerosos",
         "pl": "Rękawice Śmiałka",
-        "pt": "Luvas da coragem"
+        "pt": "Luvas da coragem",
+        "vi": "Găng Tay Dũng Cảm"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1279,7 +1326,8 @@
         "de": "Phantom-Handschuhe",
         "es": "Guantes Fantasma",
         "pl": "Rękawice Widma",
-        "pt": "Luvas do fantasma"
+        "pt": "Luvas do fantasma",
+        "vi": "Găng Tay Bóng Ma"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1306,7 +1354,8 @@
         "de": "Zerstörerhandschuhe",
         "es": "Guantes Destructores",
         "pl": "Rękawice Zniszczenia",
-        "pt": "Luvas da destruição"
+        "pt": "Luvas da destruição",
+        "vi": "Găng Tay Hủy Diệt"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1334,7 +1383,8 @@
         "de": "Seraphim-Handschuhe",
         "es": "Guantes Serafín",
         "pl": "Rękawice Serafina",
-        "pt": "Luvas do serafim"
+        "pt": "Luvas do serafim",
+        "vi": "Găng Tay Seraphim"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1361,7 +1411,8 @@
         "de": "Glaubenshandschuhe",
         "es": "Guantes de Fe",
         "pl": "Rękawice Wiary",
-        "pt": "Luvas da fé"
+        "pt": "Luvas da fé",
+        "vi": "Găng Tay Đức Tin"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1389,7 +1440,8 @@
         "de": "Königliche Handschuhe",
         "es": "Guantes Reales",
         "pl": "Królewskie rękawice",
-        "pt": "Luvas reais"
+        "pt": "Luvas reais",
+        "vi": "Găng Tay Paewang"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1416,7 +1468,8 @@
         "de": "Hades-Handschuhe",
         "es": "Guantes Hades",
         "pl": "Rękawice Hadesa",
-        "pt": "Luvas de Hades"
+        "pt": "Luvas de Hades",
+        "vi": "Găng Tay Hades"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
       "width": 2,
@@ -1445,7 +1498,7 @@
       "name": {
         "en": "Lazy Wind Gloves",
         "de": "Träger Wind-Handschuhe",
-        "vi": "Găng tay Gió Lười",
+        "vi": "Găng Tay Gió Lười",
         "zh-CN": "慵懒之风护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1471,7 +1524,7 @@
       "name": {
         "en": "Dark Devil Gloves",
         "de": "Dunkelteufel-Handschuhe",
-        "vi": "Găng tay Ác Quỷ Bóng Tối",
+        "vi": "Găng Tay Ác Quỷ Bóng Tối",
         "zh-CN": "暗黑恶魔护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1498,7 +1551,7 @@
       "name": {
         "en": "Sticky Gloves",
         "de": "Klebrige-Handschuhe",
-        "vi": "Găng tay Bám Dính",
+        "vi": "Găng Tay Bám Dính",
         "zh-CN": "粘性护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1524,7 +1577,7 @@
       "name": {
         "en": "Hell Night Gloves",
         "de": "Höllennacht-Handschuhe",
-        "vi": "Găng tay Đêm Địa Ngục",
+        "vi": "Găng Tay Đêm Địa Ngục",
         "zh-CN": "地狱之夜护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1550,7 +1603,7 @@
       "name": {
         "en": "Ambition Gloves",
         "de": "Ehrgeiz-Handschuhe",
-        "vi": "Găng tay Tham Vọng",
+        "vi": "Găng Tay Tham Vọng",
         "zh-CN": "野心护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1578,7 +1631,8 @@
         "de": "Schuppenhandschuhe",
         "es": "Guantes de Escamas",
         "pl": "Łuskowe rękawice",
-        "pt": "Luvas de escamas"
+        "pt": "Luvas de escamas",
+        "vi": "Găng Tay Vảy"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1614,7 +1668,8 @@
         "de": "Seidenhandschuhe",
         "es": "Guantes de Seda",
         "pl": "Jedwabne rękawice",
-        "pt": "Luvas de seda"
+        "pt": "Luvas de seda",
+        "vi": "Găng Tay Lụa"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1647,7 +1702,8 @@
         "de": "Sphinxhandschuhe",
         "es": "Guantes Esfinge",
         "pl": "Rękawice Sfinksa",
-        "pt": "Luvas de Esfinge"
+        "pt": "Luvas de Esfinge",
+        "vi": "Găng Tay Nhân Sư"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1680,7 +1736,8 @@
         "de": "Sturmwindhandschuhe",
         "es": "Guantes Viento Violento",
         "pl": "Rękawice Gwałtownego Wiatru",
-        "pt": "Luvas do vento violento"
+        "pt": "Luvas do vento violento",
+        "vi": "Găng Tay Gió Dữ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1713,7 +1770,8 @@
         "de": "Adamanthandschuhe",
         "es": "Guantes Adamantinos",
         "pl": "Adamantytowe rękawice",
-        "pt": "Luvas de adamantina"
+        "pt": "Luvas de adamantina",
+        "vi": "Găng Tay Kim Cương"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1746,7 +1804,8 @@
         "de": "Drachenhandschuhe",
         "es": "Guantes Dragón",
         "pl": "Smocze rękawice",
-        "pt": "Luvas de Dragão"
+        "pt": "Luvas de Dragão",
+        "vi": "Găng Tay Rồng"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1780,7 +1839,8 @@
         "de": "Wächterhandschuhe",
         "es": "Guantes Guardián",
         "pl": "Rękawice Strażnika",
-        "pt": "Luvas de Guardião"
+        "pt": "Luvas de Guardião",
+        "vi": "Găng Tay Hộ Vệ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1813,7 +1873,8 @@
         "de": "Legendäre Handschuhe",
         "es": "Guantes Legendarios",
         "pl": "Legendarne rękawice",
-        "pt": "Luvas Lendárias"
+        "pt": "Luvas Lendárias",
+        "vi": "Găng Tay Huyền Thoại"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1846,7 +1907,8 @@
         "de": "Rotschwingenhandschuhe",
         "es": "Guantes Ala Roja",
         "pl": "Rękawice Czerwonego Skrzydła",
-        "pt": "Luvas da asa vermelha"
+        "pt": "Luvas da asa vermelha",
+        "vi": "Găng Tay Cánh Đỏ"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1879,7 +1941,8 @@
         "de": "Atlans-Handschuhe",
         "es": "Guantes Cuervo de Tormenta",
         "pl": "Rękawice Atlans",
-        "pt": "Luvas do corvo da tempestade"
+        "pt": "Luvas do corvo da tempestade",
+        "vi": "Găng Tay Atlans"
       },
       "tags": ["luckyItem"],
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1910,7 +1973,7 @@
       "name": {
         "en": "Stormwing Gloves",
         "de": "Sturmflügel-Handschuhe",
-        "vi": "Găng tay Cánh Bão",
+        "vi": "Găng Tay Cánh Bão",
         "zh-CN": "风暴之翼护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1936,7 +1999,7 @@
       "name": {
         "en": "Light Lord Gloves",
         "de": "Lichtlord-Handschuhe",
-        "vi": "Găng tay Chúa Tể Ánh Sáng",
+        "vi": "Găng Tay Chúa Tể Ánh Sáng",
         "zh-CN": "光之领主护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],
@@ -1963,7 +2026,7 @@
       "name": {
         "en": "Magic Knight Gloves",
         "de": "Magieritter-Handschuhe",
-        "vi": "Găng tay Hiệp Sĩ Phép Thuật",
+        "vi": "Găng Tay Hiệp Sĩ Phép Thuật",
         "zh-CN": "魔剑士护手"
       },
       "options": ["luck", "defenseOption", "excellentDefense"],

@@ -33,6 +33,23 @@ public class CrywolfPlugInTest
     }
 
     /// <summary>
+    /// Tests that the drop test follows the same rule with its own random source.
+    /// </summary>
+    /// <param name="randomNumber">The random number between 0 and 99.</param>
+    /// <param name="isCancelled">Whether the jewel doesn't drop with a chance of 60 %.</param>
+    [TestCase(59, false)]
+    [TestCase(60, true)]
+    public async Task TriedDropsFollowTheSameRuleAsync(int randomNumber, bool isCancelled)
+    {
+        var (plugIn, gameContext) = await CreatePlugInAsync(isOccupied: true, d => d.JewelDropPenaltyPercentage = 60).ConfigureAwait(false);
+        var randomizer = new Moq.Mock<IRandomizer>();
+        randomizer.Setup(r => r.NextInt(0, 100)).Returns(randomNumber);
+        var item = new TemporaryItem { Definition = new ItemDefinition { Group = 14, Number = 13 } };
+
+        Assert.That(plugIn.IsDropCancelled(gameContext, item, randomizer.Object), Is.EqualTo(isCancelled));
+    }
+
+    /// <summary>
     /// Tests that jewels drop normally while the fortress is in peace.
     /// </summary>
     [Test]

@@ -1,0 +1,4 @@
+.reward-fields__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .75rem; align-items: start; }
+.reward-fields__row--item { display: flex; flex-wrap: wrap; align-items: end; margin-top: .75rem; }
+.reward-fields__row--item > ::deep .lookup-number { flex: 1 1 15rem; }
+.reward-fields__row--item > ::deep .amount-field { flex: 0 1 8rem; }

@@ -1,0 +1,46 @@
+@* Several items, each with picture, name, amount and level: what a player gets or has to pay. *@
+@using HNMO.GameLogic.PlugIns.Missions
+<div class="reward-editor__items">
+    @for (var i = 0; i < this.Items.Count; i++)
+    {
+        var item = this.Items[i];
+        <div class="reward-editor__item" @key="i">
+            <LookupNumberField Kind="GamePictureKind.Item" PictureSize="48" Group="item.Group" Number="item.Number" Chosen="choice => this.ChangeAsync(() => (item.Group, item.Number) = ((short)choice.Group, (short)choice.Number))" />
+            <AmountField TValue="int" Label="@EventText.L("How many", "Số lượng")" Min="1" Max="this.MostOfOne" Value="item.Count" ValueChanged="count => this.ChangeAsync(() => item.Count = count)" />
+            <AmountField TValue="byte" Label="@(this.LevelLabel ?? EventText.L("Level", "Cấp"))" Unit="+" Min="(byte)0" Max="(byte)15" Value="item.Level" ValueChanged="level => this.ChangeAsync(() => item.Level = level)" />
+            <button type="button" class="btn btn-sm btn-outline-danger" title="@EventText.L("Take this item off the list", "Bỏ vật phẩm này khỏi danh sách")" @onclick="() => this.Changed.InvokeAsync(this.Items.Where(other => other != item).ToList())">@EventText.L("Remove", "Bỏ")</button>
+        </div>
+    }
+    <LookupNumberField Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + EventText.L("Add an item", "Thêm vật phẩm"))" Hint="@(this.AddHint ?? EventText.L("Give an item too", "Tặng thêm vật phẩm"))" Chosen="this.AddAsync" />
+</div>
+
+@code {
+    /// <summary>Gets or sets the items.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<MissionItemReward> Items { get; set; } = [];
+
+    /// <summary>Gets or sets the callback with the list after a change.</summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<MissionItemReward>> Changed { get; set; }
+
+    /// <summary>Gets or sets the most pieces of one item.</summary>
+    [Parameter]
+    public int MostOfOne { get; set; } = 50;
+
+    /// <summary>Gets or sets another label for the level.</summary>
+    [Parameter]
+    public string? LevelLabel { get; set; }
+
+    /// <summary>Gets or sets the explanation of the button which adds an item.</summary>
+    [Parameter]
+    public string? AddHint { get; set; }
+
+    private Task ChangeAsync(Action change)
+    {
+        change();
+        return this.Changed.InvokeAsync(this.Items);
+    }
+
+    private Task AddAsync(GameObjectChoice choice) =>
+        this.Changed.InvokeAsync([.. this.Items, new MissionItemReward { Group = (short)choice.Group, Number = (short)choice.Number }]);
+}

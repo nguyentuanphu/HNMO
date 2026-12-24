@@ -157,6 +157,14 @@ public class NewsManagerPageTests
             cut.WaitForState(() => cut.FindAll("#news-editor-card").Count > 0, TimeSpan.FromSeconds(5));
             Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Australia/Sydney"));
 
+            // The preview follows every keystroke, and nothing is saved by it.
+            Assert.That(cut.Find("#news-preview-hidden").TextContent, Does.Contain("no title"));
+            cut.Find("#news-title-en").Input("Typed now");
+            Assert.That(cut.Find("#news-preview-website").TextContent, Does.Contain("Typed now"));
+            cut.Find("#news-login-panel").Change(false);
+            Assert.That(cut.FindAll("#news-preview-login-off"), Has.Count.EqualTo(1));
+            Assert.That(NewsStore.Open(statePath).ListAll(), Is.Empty);
+
             cut.Find("#news-title-en").Change("Season Opening");
             cut.Find("#news-title-vi").Change("Khai Mo May Chu");
             cut.Find("#news-body-en").Change("Rates 5x");

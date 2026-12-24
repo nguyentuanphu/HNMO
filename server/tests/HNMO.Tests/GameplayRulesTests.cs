@@ -111,6 +111,9 @@ public sealed class GameplayRulesTests
         Assert.That(BonusEventsPlugIn.IsWindowActive(ev, utcStart.UtcDateTime.AddHours(1), 0), Is.True, "Cross-midnight wrap in Sydney");
         Assert.That(BonusEventsPlugIn.IsWindowActive(ev, utcStart.UtcDateTime.AddHours(2), 0), Is.False);
         Assert.That(BonusEventsPlugIn.IsWindowActive(ev, utcStart.UtcDateTime, 2), Is.False);
+        var morning = new BonusEventEntry { StartTimeSydney = "8:00", DurationMinutes = 60, Enabled = true };
+        Assert.That(BonusEventsPlugIn.IsWindowActive(morning, new DateTime(2026, 11, 16, 21, 30, 0, DateTimeKind.Utc)), Is.True, "8:00 is as good as 08:00");
+        Assert.That(BonusEventsPlugIn.NextStartUtc(morning, utcStart.UtcDateTime), Is.EqualTo(new DateTime(2026, 11, 16, 21, 0, 0, DateTimeKind.Utc)));
 
         var pluginCfg = new PlugInConfiguration
         {

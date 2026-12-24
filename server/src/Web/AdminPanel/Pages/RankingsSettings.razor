@@ -94,15 +94,7 @@ else
                 </div>
             </div>
 
-            <div class="d-flex gap-2">
-                <button type="button"
-                        class="btn btn-primary"
-                        id="rk-save"
-                        disabled="@this._isSaving"
-                        title="@this.L("Save Player Rankings & Add Stats settings", "Lưu cài đặt Bảng xếp hạng & Cộng điểm")"
-                        @onclick="this.SaveAsync">
-                    @this.L("Save changes", "Lưu thay đổi")
-                </button>
+            <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.PlayerRanking.PlayerRankingPlugIn)]" Id="rk-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 <button type="button"
                         class="btn btn-outline-secondary"
                         disabled="@this._isSaving"
@@ -110,7 +102,7 @@ else
                         @onclick="this.LoadAsync">
                     @this.L("Reload", "Tải lại")
                 </button>
-            </div>
+            </SaveBar>
         </div>
     </div>
 }
