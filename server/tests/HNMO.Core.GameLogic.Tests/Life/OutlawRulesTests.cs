@@ -41,6 +41,13 @@ internal class OutlawRulesTests
         Assert.That(last.RemainingSeconds - rules.Elapse(last, 1).RemainingSeconds, Is.EqualTo(decay));
     }
 
+    /// <summary>A command which makes somebody an ordinary player or a hero gives no points.</summary>
+    /// <param name="realm">The realm.</param>
+    [TestCase(RealmKind.SeasonSix)]
+    [TestCase(RealmKind.SeasonNine)]
+    public void NoPointsOfCommand(RealmKind realm)
+        => Assert.That(new[] { HeroState.Hero, HeroState.Normal }.Select(OutlawRules.For(realm).GetPointsOfCommand), Has.All.Zero);
+
     [TestCase(RealmKind.SeasonSix, 10_800, 10_801, 21_600, 21_601)]
     [TestCase(RealmKind.Arena, 10_800, 10_801, 21_600, 21_601)]
     [TestCase(RealmKind.Classic, 10_800, 10_801, 21_600, 21_601)]

@@ -29,6 +29,14 @@ public sealed class KillRewards
     /// <summary>Gets the multiplier for a number of members, and for whether all are of different classes. By default it's <see cref="PartyExperience.DefaultBonus"/>.</summary>
     public Func<int, bool, double>? PartyBonus { get; init; }
 
+    /// <summary>Tells the plug-ins about a kill.</summary>
+    /// <param name="monster">The killed monster.</param>
+    /// <param name="death">What is known about its death.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: it's before the experience.</remarks>
+    public ValueTask TellAsync(AttackableNpcBase monster, DeathInformation death)
+        => this._gameContext.PlugInManager.GetPlugInPoint<IAttackableGotKilledPlugIn>()?.AttackableGotKilledAsync(monster, death.Killer) ?? default;
+
     /// <summary>Gives the rewards for a kill.</summary>
     /// <param name="monster">The killed monster.</param>
     /// <param name="death">What is known about its death.</param>

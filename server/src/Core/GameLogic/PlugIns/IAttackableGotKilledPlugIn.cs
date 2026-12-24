@@ -9,7 +9,7 @@ using HNMO.Core.PlugIns;
 
 /// <summary>Is called when somebody was killed.</summary>
 [Guid("89CC1180-8FB4-4194-B895-D1F8D88124F9")]
-[PlugInPoint("Attackable got killed", "Is called when a player was killed.")]
+[PlugInPoint("Attackable got killed", "Is called when a player or a monster was killed.")]
 public interface IAttackableGotKilledPlugIn
 {
     /// <summary>Is called once for each death, before the return.</summary>

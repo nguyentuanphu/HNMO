@@ -1,0 +1,66 @@
+// <copyright file="InvasionConfigurationDefaults.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlugIns.InvasionEvents;
+
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Properties;
+using HNMO.Interfaces;
+
+/// <summary>The usual settings of the invasions.</summary>
+public static class InvasionConfigurationDefaults
+{
+    private const ushort Lorencia = 0;
+    private const ushort Devias = 2;
+    private const ushort Noria = 3;
+    private const ushort Atlans = 7;
+    private const ushort Tarkan = 8;
+
+    /// <summary>Gets the invasion of the golden monsters.</summary>
+    public static PeriodicInvasionConfiguration Golden => Create(
+        new(0, 30),
+        Mob(43, 20, Lorencia),
+        Mob(78, 20, Noria),
+        Mob(54, 20, Devias),
+        Mob(53, 10, Devias),
+        Mob(81, 20, Atlans),
+        Mob(80, 10, Atlans),
+        Mob(83, 20, Tarkan),
+        Mob(82, 10, Tarkan),
+        Mob(79, 10, Lorencia, Noria, Devias));
+
+    /// <summary>Gets the invasion of the red dragons.</summary>
+    public static PeriodicInvasionConfiguration RedDragon => Create(new(1, 30), Mob(44, 5, Lorencia, Noria, Devias));
+
+    /// <summary>Gets the invasion of the white wizard with his army.</summary>
+    /// <remarks>Unconfirmed: the army has the same maps, which only matters if somebody switches the common map off.</remarks>
+    public static PeriodicInvasionConfiguration WhiteWizard
+    {
+        get
+        {
+            var result = Create(
+                new(2, 30),
+                Mob(135, 1, Lorencia, Noria, Devias),
+                Mob(136, 15, Lorencia, Noria, Devias),
+                Mob(137, 10, Lorencia, Noria, Devias));
+            result.ForceSingleMap = true;
+            result.Mobs[0].AnnounceDeath = true;
+            return result;
+        }
+    }
+
+    /// <summary>Gets the maps which can show that dragons fly over them.</summary>
+    internal static IReadOnlyList<ushort> DragonMapIds { get; } = [Lorencia, Noria, Devias];
+
+    private static PeriodicInvasionConfiguration Create(TimeOnly first, params InvasionSpawnConfiguration[] mobs) => new()
+    {
+        Timetable = PeriodicTaskConfiguration.Every(TimeSpan.FromHours(4), first),
+        PreStartMessageDelay = TimeSpan.FromSeconds(3),
+        TaskDuration = TimeSpan.FromMinutes(30),
+        StartMessage = LocalizedString.FromResource(() => PlugInResources.BaseInvasionPlugIn_DefaultStartMessage),
+        Mobs = [.. mobs],
+    };
+
+    private static InvasionSpawnConfiguration Mob(ushort number, ushort count, params ushort[] maps) => new() { MonsterId = number, Count = count, MapIds = [.. maps] };
+}

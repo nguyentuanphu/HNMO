@@ -60,6 +60,10 @@
   <data name="BanCharChatCommandPlugIn_Name" xml:space="preserve">
     <value>Ban Character command</value>
   </data>
+  <data name="BaseInvasionPlugIn_DefaultStartMessage" xml:space="preserve">
+    <value>An invasion begins in {0}!</value>
+    <comment>{0} = names of the maps</comment>
+  </data>
   <data name="ChangeLanguageChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/language &lt;isoCode&gt;'. Changes the language of the account.</value>
   </data>
@@ -108,6 +112,12 @@
   <data name="DisconnectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Disconnect chat command</value>
   </data>
+  <data name="DurabilityDecayPlugIn_Description" xml:space="preserve">
+    <value>Rings, pendants and wings lose durability while a player wears them.</value>
+  </data>
+  <data name="DurabilityDecayPlugIn_Name" xml:space="preserve">
+    <value>Wear of jewelry and wings</value>
+  </data>
   <data name="GetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Gets level of a player. Usage: /getlevel (optional:character)</value>
   </data>
@@ -150,6 +160,12 @@
   <data name="GoToPlayerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Go To Player Command</value>
   </data>
+  <data name="GoldenInvasionPlugIn_Description" xml:space="preserve">
+    <value>Golden monsters come to several maps by a timetable.</value>
+  </data>
+  <data name="GoldenInvasionPlugIn_Name" xml:space="preserve">
+    <value>Golden invasion</value>
+  </data>
   <data name="GuildBattleSoccerChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/battlesoccer &lt;guildname&gt;'. Sends a request to the guild master of the requested guild.</value>
   </data>
@@ -173,6 +189,12 @@
   </data>
   <data name="GuildWarChatCommandPlugIn_Name" xml:space="preserve">
     <value>Guild war chat command</value>
+  </data>
+  <data name="HappyHourPlugIn_Description" xml:space="preserve">
+    <value>Players get more experience and items at the times of a timetable.</value>
+  </data>
+  <data name="HappyHourPlugIn_Name" xml:space="preserve">
+    <value>Happy hour</value>
   </data>
   <data name="HelpCommand_Description" xml:space="preserve">
     <value>Handles the /help &lt;command&gt; chat command. Shows information about the requested command.</value>
@@ -275,6 +297,12 @@
   </data>
   <data name="PostChatCommandPlugIn_Name" xml:space="preserve">
     <value>Post chat command</value>
+  </data>
+  <data name="RedDragonInvasionPlugIn_Description" xml:space="preserve">
+    <value>Red dragons come to one map by a timetable.</value>
+  </data>
+  <data name="RedDragonInvasionPlugIn_Name" xml:space="preserve">
+    <value>Red dragon invasion</value>
   </data>
   <data name="RemoveNpcChatCommand_Description" xml:space="preserve">
     <value>Handles the chat command '/removenpc &lt;id&gt;'.</value>
@@ -443,6 +471,12 @@
   </data>
   <data name="WalkMonsterChatCommand_Name" xml:space="preserve">
     <value>Walk remote monster chat command</value>
+  </data>
+  <data name="WhiteWizardInvasionPlugIn_Description" xml:space="preserve">
+    <value>A white wizard comes to one map with an army by a timetable.</value>
+  </data>
+  <data name="WhiteWizardInvasionPlugIn_Name" xml:space="preserve">
+    <value>White wizard invasion</value>
   </data>
   <data name="WorldChatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Sends a message to the world chat, which all players of all game servers can read, e.g. '/world Hello!'. It can be bridged to Discord.</value>

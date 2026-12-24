@@ -63,6 +63,25 @@ internal class KillDropsTests
         Assert.That(this._world.Logger.Errors, Is.Empty);
     }
 
+    /// <summary>The plug-ins hear once of each killed monster, whoever has killed it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TellsPlugInsAsync()
+    {
+        var recorder = new KillRecorder();
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IAttackableGotKilledPlugIn>(recorder);
+        ICombatant[] killers = [await this.EnterAsync().ConfigureAwait(false), TestCombatant.Monster()];
+        foreach (var killer in killers)
+        {
+            var monster = await this.SpawnAsync().ConfigureAwait(false);
+            await monster.TakeHitAsync(Hit(1), killer).ConfigureAwait(false);
+            Assert.That(recorder.Kills, Is.Empty);
+            await monster.TakeHitAsync(Hit(500), killer).ConfigureAwait(false);
+            Assert.That(recorder.Kills, Is.EqualTo(new[] { ((IAttackable)monster, killer) }));
+            recorder.Kills.Clear();
+        }
+    }
+
     /// <summary>A second after the death, the item lies where the monster died, for the player who killed it.</summary>
     [Test]
     public async Task DropsAnItemAsync()
@@ -356,5 +375,17 @@ internal class KillDropsTests
         }
 
         private int CountDrops() => Enumerable.Range(0, 512).Count(x => this.Map.GetObject((ushort)x) is MapDrop);
+    }
+
+    [Guid("0B0E2A52-5F9A-4E0B-9C07-8F52A2C1D979")]
+    private sealed class KillRecorder : IAttackableGotKilledPlugIn
+    {
+        public List<(IAttackable Killed, ICombatant Killer)> Kills { get; } = [];
+
+        public ValueTask AttackableGotKilledAsync(IAttackable killed, ICombatant killer)
+        {
+            this.Kills.Add((killed, killer));
+            return default;
+        }
     }
 }

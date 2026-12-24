@@ -73,6 +73,9 @@ public class PlugInResources
     /// <summary>Gets the text <c>BanCharChatCommandPlugIn_Name</c>.</summary>
     public static string BanCharChatCommandPlugIn_Name => GetText(nameof(BanCharChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>BaseInvasionPlugIn_DefaultStartMessage</c>.</summary>
+    public static string BaseInvasionPlugIn_DefaultStartMessage => GetText(nameof(BaseInvasionPlugIn_DefaultStartMessage));
+
     /// <summary>Gets the text <c>ChangeLanguageChatCommandPlugIn_Description</c>.</summary>
     public static string ChangeLanguageChatCommandPlugIn_Description => GetText(nameof(ChangeLanguageChatCommandPlugIn_Description));
 
@@ -121,6 +124,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>DisconnectChatCommandPlugIn_Name</c>.</summary>
     public static string DisconnectChatCommandPlugIn_Name => GetText(nameof(DisconnectChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>DurabilityDecayPlugIn_Description</c>.</summary>
+    public static string DurabilityDecayPlugIn_Description => GetText(nameof(DurabilityDecayPlugIn_Description));
+
+    /// <summary>Gets the text <c>DurabilityDecayPlugIn_Name</c>.</summary>
+    public static string DurabilityDecayPlugIn_Name => GetText(nameof(DurabilityDecayPlugIn_Name));
+
     /// <summary>Gets the text <c>GetLevelChatCommandPlugIn_Description</c>.</summary>
     public static string GetLevelChatCommandPlugIn_Description => GetText(nameof(GetLevelChatCommandPlugIn_Description));
 
@@ -163,6 +172,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>GoToPlayerChatCommandPlugIn_Name</c>.</summary>
     public static string GoToPlayerChatCommandPlugIn_Name => GetText(nameof(GoToPlayerChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>GoldenInvasionPlugIn_Description</c>.</summary>
+    public static string GoldenInvasionPlugIn_Description => GetText(nameof(GoldenInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>GoldenInvasionPlugIn_Name</c>.</summary>
+    public static string GoldenInvasionPlugIn_Name => GetText(nameof(GoldenInvasionPlugIn_Name));
+
     /// <summary>Gets the text <c>GuildBattleSoccerChatCommandPlugIn_Description</c>.</summary>
     public static string GuildBattleSoccerChatCommandPlugIn_Description => GetText(nameof(GuildBattleSoccerChatCommandPlugIn_Description));
 
@@ -186,6 +201,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>GuildWarChatCommandPlugIn_Name</c>.</summary>
     public static string GuildWarChatCommandPlugIn_Name => GetText(nameof(GuildWarChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>HappyHourPlugIn_Description</c>.</summary>
+    public static string HappyHourPlugIn_Description => GetText(nameof(HappyHourPlugIn_Description));
+
+    /// <summary>Gets the text <c>HappyHourPlugIn_Name</c>.</summary>
+    public static string HappyHourPlugIn_Name => GetText(nameof(HappyHourPlugIn_Name));
 
     /// <summary>Gets the text <c>HelpCommand_Description</c>.</summary>
     public static string HelpCommand_Description => GetText(nameof(HelpCommand_Description));
@@ -288,6 +309,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>PostChatCommandPlugIn_Name</c>.</summary>
     public static string PostChatCommandPlugIn_Name => GetText(nameof(PostChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>RedDragonInvasionPlugIn_Description</c>.</summary>
+    public static string RedDragonInvasionPlugIn_Description => GetText(nameof(RedDragonInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>RedDragonInvasionPlugIn_Name</c>.</summary>
+    public static string RedDragonInvasionPlugIn_Name => GetText(nameof(RedDragonInvasionPlugIn_Name));
 
     /// <summary>Gets the text <c>RemoveNpcChatCommand_Description</c>.</summary>
     public static string RemoveNpcChatCommand_Description => GetText(nameof(RemoveNpcChatCommand_Description));
@@ -456,6 +483,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>WalkMonsterChatCommand_Name</c>.</summary>
     public static string WalkMonsterChatCommand_Name => GetText(nameof(WalkMonsterChatCommand_Name));
+
+    /// <summary>Gets the text <c>WhiteWizardInvasionPlugIn_Description</c>.</summary>
+    public static string WhiteWizardInvasionPlugIn_Description => GetText(nameof(WhiteWizardInvasionPlugIn_Description));
+
+    /// <summary>Gets the text <c>WhiteWizardInvasionPlugIn_Name</c>.</summary>
+    public static string WhiteWizardInvasionPlugIn_Name => GetText(nameof(WhiteWizardInvasionPlugIn_Name));
 
     /// <summary>Gets the text <c>WorldChatChatCommandPlugIn_Description</c>.</summary>
     public static string WorldChatChatCommandPlugIn_Description => GetText(nameof(WorldChatChatCommandPlugIn_Description));

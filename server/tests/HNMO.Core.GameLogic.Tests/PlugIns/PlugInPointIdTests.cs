@@ -24,6 +24,8 @@ internal class PlugInPointIdTests
         [typeof(IWalkRequestValidationPlugIn)] = "90D91C0D-5E7D-4908-A9C6-D18A4C4EEA04",
         [typeof(IMiniGameEntranceOpenedPlugIn)] = "52AC710D-905B-497C-B820-1C9D022AAE3D",
         [typeof(IMiniGameStartedPlugIn)] = "38D44383-179F-4271-932B-3B83CA3ABCB8",
+        [typeof(IInvasionStartedPlugIn)] = "027BE944-C349-4538-9FE7-7097337CE878",
+        [typeof(IInvasionEndedPlugIn)] = "34D3F779-A173-4DCE-A3EA-58AC72274C7E",
         [typeof(IMiniGameEndedPlugIn)] = "FFB2B5E3-DF02-43FB-A713-7FAB7EDFEE0A",
         [typeof(IAttackableGotHitPlugIn)] = "4FD59298-0424-4F93-83E5-290C8E7EB5E5",
         [typeof(IAttackableGotKilledPlugIn)] = "89CC1180-8FB4-4194-B895-D1F8D88124F9",

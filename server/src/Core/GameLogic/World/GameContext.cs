@@ -45,6 +45,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private IMiniGameManager? _miniGames;
     private ExperienceAward? _leveling;
     private DropCatalog? _dropCatalog;
+    private RunningHappyHour? _happyHour;
     private volatile bool _isDisposed;
 
     /// <summary>Initializes a new instance of the <see cref="GameContext"/> class.</summary>
@@ -77,6 +78,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.PartyManager = new PartyManager(configuration);
         this.DuelRoomManager = new(configuration);
         this.FeaturePlugIns = new(plugInManager);
+        this.DropRates = new HappyHourDropRates(this);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
@@ -109,11 +111,15 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public RealmKind Realm { get; }
 
+    /// <summary>Gets what everybody gets more at this moment.</summary>
+    /// <remarks>It ends by itself, also if its plug-in is switched off in between.</remarks>
+    public HappyHourRates HappyHour => Volatile.Read(ref this._happyHour) is { } running && this.Clock.UtcNow < running.EndUtc ? running.Rates : HappyHourRates.None;
+
     /// <summary>Gets the rate of normal experience.</summary>
-    public virtual float ExperienceRate => this.Configuration.ExperienceRate;
+    public virtual float ExperienceRate => this.Configuration.ExperienceRate * this.HappyHour.Experience;
 
     /// <summary>Gets the rate of master experience.</summary>
-    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate;
+    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * this.HappyHour.Experience;
 
     /// <inheritdoc />
     public ServerExperienceRates ExperienceRates => new(this.ExperienceRate, this.MasterExperienceRate);
@@ -162,7 +168,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     }
 
     /// <inheritdoc />
-    public IDropRateSource DropRates { get; init; } = new FixedDropRates();
+    public IDropRateSource DropRates { get; init; }
 
     /// <inheritdoc />
     public IKillMoney KillMoney { get; init; } = GameLogic.KillMoney.Instance;
@@ -492,6 +498,11 @@ public class GameContext : IGameContext, IAsyncDisposable
         GC.SuppressFinalize(this);
     }
 
+    /// <summary>Changes what everybody gets more.</summary>
+    /// <param name="rates">The rates.</param>
+    /// <param name="endUtc">When they end.</param>
+    internal void StartHappyHour(HappyHourRates rates, DateTime endUtc) => Volatile.Write(ref this._happyHour, new(rates, endUtc));
+
     /// <summary>Is called after a player came into the world with a character.</summary>
     /// <param name="player">The player.</param>
     /// <param name="character">The character.</param>
@@ -628,9 +639,13 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     private sealed record MapInMaking(GameMap Map, TaskCompletionSource<GameMap?> Source, MapInMaking? Outer);
 
-    private sealed class FixedDropRates : IDropRateSource
+    private sealed record RunningHappyHour(HappyHourRates Rates, DateTime EndUtc);
+
+    private sealed class HappyHourDropRates(GameContext context) : IDropRateSource
     {
-        public DropRates GetRates(GameMap map) => GameLogic.DropRates.Default;
+        public DropRates GetRates(GameMap map) => context.HappyHour is var rates && rates == HappyHourRates.None
+            ? GameLogic.DropRates.Default
+            : new() { HappyHourItems = rates.Items, ExcellentBonus = rates.ExcellentBonus };
 
         public ZenTableEntry? GetZenTable(GameMap map) => null;
     }
