@@ -649,9 +649,10 @@ public sealed class S6EventsPlugIn :
         {
             case "combine":
             {
-                var pieces = S6EventsEngine.CountStackedItems(player.Inventory, 14, 215);
+                var pieces = S6EventsEngine.CountUsableStackedItems(player, 14, 215);
                 if (pieces < cfg.MuRummyRequiredPieces)
                 {
+                    await PlayerActions.Items.ItemCosts.TellLockedAsync(player, i => i.Definition is { Group: 14, Number: 215 }).ConfigureAwait(false);
                     return (
                         false,
                         false,
@@ -1101,10 +1102,11 @@ public sealed class S6EventsPlugIn :
         var number = isCherryBlossom ? cfg.CherryBlossomItemNumber : cfg.LuckyCoinItemNumber;
         var tiers = isCherryBlossom ? cfg.CherryBlossomTiers : cfg.LuckyCoinTiers;
 
-        var available = S6EventsEngine.CountStackedItems(player.Inventory, group, number);
+        var available = S6EventsEngine.CountUsableStackedItems(player, group, number);
         var tier = S6EventsEngine.SelectAffordableTier(tiers, available, requestedCount);
         if (tier is null)
         {
+            await PlayerActions.Items.ItemCosts.TellLockedAsync(player, i => i.Definition is { } definition && definition.Group == group && definition.Number == number).ConfigureAwait(false);
             var requiredHints = tiers.Count == 0
                 ? "-"
                 : string.Join("/", tiers.Select(t => t.RequiredCount).OrderBy(x => x));
@@ -1462,7 +1464,7 @@ public sealed class S6EventsPlugIn :
             }
 
             var amount = MiningSystemEngine.GetRepairAmount(candidate.Definition.Group, candidate.Definition.Number, candidate.Level);
-            if (amount <= 0)
+            if (amount <= 0 || PlayerActions.Items.ItemCosts.IsLocked(player, candidate))
             {
                 continue;
             }
@@ -1484,6 +1486,7 @@ public sealed class S6EventsPlugIn :
             return true;
         }
 
+        await PlayerActions.Items.ItemCosts.TellLockedAsync(player, i => i.Definition is { } definition && MiningSystemEngine.GetRepairAmount(definition.Group, definition.Number, i.Level) > 0).ConfigureAwait(false);
         await this.SendLocalizedBlueAsync(player, "Need Jewel of Bless or Bless Bundle in inventory to repair.", "Cần Ngọc Ước Nguyện hoặc Cụm Ngọc trong túi để sửa Cuốc Pandora.").ConfigureAwait(false);
         return false;
     }

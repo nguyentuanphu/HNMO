@@ -109,4 +109,117 @@ internal class Version097dDataInitializationTests
             Assert.That(config.Monsters.Any(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown && m.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d monsters must stay active.");
         });
     }
+
+    /// <summary>
+    /// The ticket ingredients of closed events don't drop, the strongest monsters drop the ones of the highest open event,
+    /// and Devil Square 3 and 4 have no empty places.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ClosedEventsDropNoTicketsAndDevilSquaresAreFullAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var initializer = new Version097d.DataInitialization(contextProvider, new NullLoggerFactory());
+        await initializer.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+
+        AssertEventData(config);
+    }
+
+    /// <summary>
+    /// An existing Classic database gets the same data by the update, a second run changes nothing, and a monster which the
+    /// host has chosen stays.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ExistingClassicDatabasesGetTheEventDataAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        var initializer = new Version097d.DataInitialization(contextProvider, new NullLoggerFactory());
+        await initializer.CreateInitialDataAsync(1, true).ConfigureAwait(false);
+
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var update = new HNMO.Persistence.Initialization.Updates.ClassicEventDropsAndMonstersUpdatePlugIn();
+        Assert.That(
+            (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Any(entry => entry.Key == update.Key),
+            Is.True,
+            "a new database needs no update");
+
+        // The state of a database before the update:
+        var formerDrops = new (byte Group, short Number, byte HighestLevel, byte[] Levels)[]
+        {
+            (14, 17, 4, [70, 80, 90]), (14, 18, 4, [70, 80, 90]), (13, 16, 6, [84, 95]), (13, 17, 6, [84, 95]),
+        };
+        foreach (var (group, number, highestLevel, levels) in formerDrops)
+        {
+            var item = config.Items.Single(i => i.Group == group && i.Number == number);
+            var previous = config.DropItemGroups.Single(g => g.PossibleItems.Contains(item) && g.ItemLevel == highestLevel);
+            foreach (var level in levels)
+            {
+                previous.MaximumMonsterLevel = (byte)(level - 1);
+                var added = context.CreateNew<DropItemGroup>();
+                added.ItemLevel = (byte)(previous.ItemLevel!.Value + 1);
+                added.MinimumMonsterLevel = level;
+                added.PossibleItems.Add(item);
+                config.DropItemGroups.Add(added);
+                foreach (var map in config.Maps)
+                {
+                    map.DropItemGroups.Add(added);
+                }
+
+                previous = added;
+            }
+        }
+
+        SpawnOf(config, 3, 34).MonsterDefinition = config.Monsters.Single(m => m.Number == 180);
+        var chosenByHost = config.Monsters.Single(m => m.Number == 70);
+        var hostSpawn = SpawnOf(config, 4, 69);
+        hostSpawn.MonsterDefinition = chosenByHost;
+
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        Assert.That(hostSpawn.MonsterDefinition, Is.SameAs(chosenByHost));
+        hostSpawn.MonsterDefinition = config.Monsters.Single(m => m.Number == 69);
+        AssertEventData(config);
+    }
+
+    private static MonsterSpawnArea SpawnOf(GameConfiguration config, int devilSquare, short monster) =>
+        config.Maps.Single(m => m.Number == 9 && m.Discriminator == devilSquare).MonsterSpawns.Single(s => s.MonsterDefinition!.Number == monster);
+
+    private static void AssertEventData(GameConfiguration config)
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var (group, number, highestLevel) in new[] { (14, 17, 4), (14, 18, 4), (13, 16, 6), (13, 17, 6) })
+            {
+                var drops = config.DropItemGroups
+                    .Where(g => g.PossibleItems.Any(i => i.Group == group && i.Number == number))
+                    .OrderBy(g => g.ItemLevel)
+                    .ToList();
+                Assert.That(drops.Select(g => (int)g.ItemLevel!.Value), Is.EqualTo(Enumerable.Range(1, highestLevel)), $"{group}-{number}");
+                Assert.That(drops[^1].MaximumMonsterLevel, Is.Null, $"{group}-{number}: the strongest monsters");
+                Assert.That(drops.SkipLast(1).All(g => g.MaximumMonsterLevel is not null), Is.True, $"{group}-{number}: the other monsters");
+            }
+
+            Assert.That(
+                config.Maps.SelectMany(m => m.DropItemGroups).All(g => config.DropItemGroups.Contains(g)),
+                Is.True,
+                "no map keeps a removed drop");
+
+            foreach (var map in config.Maps.Where(m => m.Number == 9 && m.Discriminator is >= 1 and <= 4))
+            {
+                Assert.That(
+                    map.MonsterSpawns.Where(s => s.MonsterDefinition is not { IsActive: true }).Select(s => s.MonsterDefinition?.Number),
+                    Is.Empty,
+                    $"Devil Square {map.Discriminator}");
+            }
+
+            Assert.That(SpawnOf(config, 3, 34).Quantity, Is.EqualTo(35), "Cursed Wizard in Devil Square 3");
+            Assert.That(SpawnOf(config, 4, 69).Quantity, Is.EqualTo(35), "Alquamos in Devil Square 4");
+        });
+    }
 }

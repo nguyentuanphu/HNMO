@@ -8,6 +8,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
@@ -47,17 +48,19 @@ public class QuestCompletionAction
             return;
         }
 
+        // Stacks count by their pieces. Worn and locked items aren't handed in.
+        var requiredPieces = new List<ItemCostPieces>();
         foreach (var requiredItem in activeQuest.RequiredItems)
         {
-            var itemCount = player.Inventory.GetMatchingItems(requiredItem).Count();
-
-            if (requiredItem.MinimumNumber <= itemCount)
+            if (ItemCosts.Pick(player.Inventory?.Items ?? [], requiredItem.MatchesItem, requiredItem.MinimumNumber, item => ItemCosts.IsLocked(player, item), requiredPieces) is { } pieces)
             {
+                requiredPieces.AddRange(pieces);
                 continue;
             }
 
             var requiredLevel = requiredItem.GetRequiredItemLevel() ?? 0;
             player.Logger.LogDebug("Failed, required item not found: {0}", requiredItem.Item!.GetNameForLevel(requiredLevel));
+            await ItemCosts.TellLockedAsync(player, requiredItem.MatchesItem).ConfigureAwait(false);
             return;
         }
 
@@ -92,22 +95,10 @@ public class QuestCompletionAction
         }
 
         questState!.LastFinishedQuest = activeQuest;
-        var handedIn = new List<Item>();
-        foreach (var requiredItem in activeQuest.RequiredItems)
-        {
-            var items = player.Inventory.GetMatchingItems(requiredItem)
-                .Take(requiredItem.MinimumNumber)
-                .ToList();
-
-            foreach (var item in items)
-            {
-                handedIn.Add(item);
-                await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-            }
-        }
+        await ItemCosts.TakeAsync(player, requiredPieces).ConfigureAwait(false);
 
         // K3: a bound item handed in makes the item rewards bound (the tag outlives the destroyed item).
-        var boundSource = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(handedIn);
+        var boundSource = BoundItemInheritance.FindBound(requiredPieces.Select(p => p.Item));
         foreach (var reward in activeQuest.Rewards)
         {
             await AddRewardAsync(player, reward, activeQuest, boundSource).ConfigureAwait(false);

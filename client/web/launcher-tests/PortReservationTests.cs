@@ -68,24 +68,25 @@ public class PortReservationTests
     [Test]
     public void ChangedPortsAreHeldAtTheNextStart()
     {
+        // Below the ports which Linux gives to outgoing connections (from 32768): one of another program could have them.
         var file = Path.Combine(TestContext.CurrentContext.WorkDirectory, Path.GetRandomFileName());
         try
         {
-            using (var first = PortReservation.Start([], (33000, 33999), file))
+            using (var first = PortReservation.Start([], (23000, 23999), file))
             {
-                first.SetSeason("arena", [33201, 33202, 80]);
+                first.SetSeason("arena", [23201, 23202, 80]);
                 first.SetSeason("arena", []);
-                Assert.That(first.Held, Is.EquivalentTo(new[] { 33201, 33202 }));
+                Assert.That(first.Held, Is.EquivalentTo(new[] { 23201, 23202 }));
             }
 
-            using (var second = PortReservation.Start([33203], (33000, 33999), file))
+            using (var second = PortReservation.Start([23203], (23000, 23999), file))
             {
-                Assert.That(second.Held, Is.EquivalentTo(new[] { 33201, 33202, 33203 }));
+                Assert.That(second.Held, Is.EquivalentTo(new[] { 23201, 23202, 23203 }));
             }
 
             File.WriteAllText(file, "{ broken");
-            using var third = PortReservation.Start([33203], (33000, 33999), file);
-            Assert.That(third.Held, Is.EqualTo(new[] { 33203 }));
+            using var third = PortReservation.Start([23203], (23000, 23999), file);
+            Assert.That(third.Held, Is.EqualTo(new[] { 23203 }));
         }
         finally
         {

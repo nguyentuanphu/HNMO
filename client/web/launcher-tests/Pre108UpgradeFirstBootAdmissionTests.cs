@@ -471,9 +471,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             var fakeBuildDir = LocateFakeRealmHostBuildDir();
             CopyFakeRuntime(fakeBuildDir, serverDir, "FakeRealmHost");
 
-            var baseConnectPort = ReserveFreePortBlock([0, 100, 200, 300]);
-            var baseAdminPort = ReserveFreePortBlock([0, 1, 2, 3]);
-            var dbPort = ReserveFreePortBlock([0]);
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -780,38 +778,6 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
             var srcExe = Path.Combine(buildDir, "FakeRealmHost" + exeExt);
             File.Copy(srcExe, Path.Combine(destDir, targetExeBaseName + exeExt), overwrite: true);
-        }
-
-        private static int ReserveFreePortBlock(int[] offsets)
-        {
-            for (var attempt = 0; attempt < 200; attempt++)
-            {
-                var candidate = 21000 + Random.Shared.Next(0, 9000);
-                var bound = new List<TcpListener>();
-                try
-                {
-                    foreach (var offset in offsets)
-                    {
-                        var listener = new TcpListener(IPAddress.Loopback, candidate + offset);
-                        listener.Start();
-                        bound.Add(listener);
-                    }
-
-                    return candidate;
-                }
-                catch (SocketException)
-                {
-                }
-                finally
-                {
-                    foreach (var listener in bound)
-                    {
-                        listener.Stop();
-                    }
-                }
-            }
-
-            throw new InvalidOperationException("Could not reserve a free port block for upgrade first-boot test.");
         }
     }
 }

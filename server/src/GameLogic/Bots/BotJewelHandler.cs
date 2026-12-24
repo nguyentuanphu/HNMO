@@ -200,7 +200,7 @@ internal static class BotJewelHandler
         // 2. Soul - risky: only with a spare in stock, and only where the possible loss is bearable -
         // items without luck stop at +6 -> +7 (see SoulMaxTargetLevelPlain), lucky ones may go for +9.
         if (soulLeft > 0
-            && soulStock.Count >= MinSoulStock
+            && soulStock.Sum(ItemCosts.PiecesOf) >= MinSoulStock
             && equipped.Where(i => i.CanLevelBeUpgraded()
                                    && i.Level >= SoulMinTargetLevel
                                    && i.Level <= (HasLuck(i) ? SoulMaxTargetLevelLucky : SoulMaxTargetLevelPlain)
@@ -217,7 +217,7 @@ internal static class BotJewelHandler
         // the item can actually carry the option is the consume handler's call; a rejected consume
         // keeps the jewel.
         if (lifeLeft > 0
-            && lifeStock.Count >= MinLifeStock
+            && lifeStock.Sum(ItemCosts.PiecesOf) >= MinLifeStock
             && equipped.Where(i => i.IsWearable()
                                    && i.Level >= LifeMinTargetLevel
                                    && BotFairnessRules.IsGearAllowed(player, i))
@@ -264,13 +264,14 @@ internal static class BotJewelHandler
                 continue;
             }
 
-            var count = counts.GetValueOrDefault(identifier) + 1;
-            if (count > GetStockLimit(player, identifier))
+            // A stack which reaches over the limit is kept as a whole, like the merchant trade does it.
+            var count = counts.GetValueOrDefault(identifier);
+            if (count >= GetStockLimit(player, identifier))
             {
                 return true;
             }
 
-            counts[identifier] = count;
+            counts[identifier] = count + ItemCosts.PiecesOf(item);
         }
 
         return false;
@@ -335,7 +336,7 @@ internal static class BotJewelHandler
     /// <param name="identifier">The jewel kind.</param>
     /// <returns>The number of jewels of that kind in the inventory.</returns>
     internal static int CountInStock(Player player, ItemIdentifier identifier)
-        => player.Inventory?.Items.Count(i => IsJewel(i, identifier)) ?? 0;
+        => player.Inventory?.Items.Where(i => IsJewel(i, identifier)).Sum(ItemCosts.PiecesOf) ?? 0;
 
     /// <summary>
     /// Whether the item carries the luck option.
