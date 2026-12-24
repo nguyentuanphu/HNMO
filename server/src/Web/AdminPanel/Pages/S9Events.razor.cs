@@ -63,9 +63,6 @@ public partial class S9Events : ComponentBase
     [Inject]
     private ILogger<S9Events> Logger { get; set; } = null!;
 
-    private static bool IsVi =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-
     /// <inheritdoc />
     protected override async Task OnInitializedAsync() => await this.LoadAsync().ConfigureAwait(true);
 

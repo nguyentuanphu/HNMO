@@ -109,7 +109,7 @@ else
                 <Picture><GamePicture Kind="GamePictureKind.Npc" Number="SnowmanNumber" Size="56" /></Picture>
                 <ChildContent>
                     <div class="event-fields">
-                        <AmountField Label="@L("The blessing lasts", "Chúc phúc kéo dài")" Unit="@L("seconds", "giây")" Hint="@L("1800 seconds are 30 minutes.", "1800 giây là 30 phút.")" Min="60" Max="86400" @bind-Value="this._configuration.XMasBuffDurationSeconds" />
+                        <AmountField Id="s6-xmas-blessing" TValue="double" Label="@L("The blessing lasts", "Chúc phúc kéo dài")" Unit="@L("minutes", "phút")" Step="any" Min="1d" Max="1440d" Value="@Math.Round(this._configuration.XMasBuffDurationSeconds / 60d, 2)" ValueChanged="minutes => this._configuration.XMasBuffDurationSeconds = (int)Math.Round(minutes * 60)" />
                         <AmountField Label="@L("Next gift after", "Quà tiếp theo sau")" Unit="@L("minutes", "phút")" Min="0" Max="10080" @bind-Value="this._configuration.XMasGiftCooldownMinutes" />
                         <AmountField Label="@L("Resets needed", "Số lần reset cần có")" Hint="@L("0 lets everybody take gifts.", "0 cho phép mọi người nhận quà.")" Min="0" Max="10000" @bind-Value="this._configuration.XMasMinReset" />
                     </div>

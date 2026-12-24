@@ -35,8 +35,7 @@ else
                 <small class="d-block text-muted">@L("These events need maps and monsters of Season 9. Leave this on unless you added them to another season.", "Các sự kiện này cần bản đồ và quái của Season 9. Hãy để bật, trừ khi bạn đã thêm chúng vào mùa khác.")</small>
             </div>
             <div class="event-fields__wide">
-                <label class="form-label" for="s9Zone" title="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")">@L("Time zone of all times", "Múi giờ của mọi khung giờ")</label>
-                <input id="s9Zone" type="text" class="form-control form-control-sm" @bind="this._configuration.TimeZone" />
+                <ZoneField Id="s9Zone" Hint="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")" @bind-Value="this._configuration.TimeZone" />
             </div>
         </div>
     </div>
@@ -112,7 +111,7 @@ else
         @foreach (var row in this._invasions)
         {
             var entry = row.Entry;
-            <EventCard @key="entry" Id="@("s9-invasion-" + entry.Id)" Title="@(IsVi ? entry.NameVi : entry.NameEn)" About="@L("Monsters appear on several maps at the same time.", "Quái xuất hiện cùng lúc trên nhiều bản đồ.")" @bind-IsOn="row.Switch.IsOn"
+            <EventCard @key="entry" Id="@("s9-invasion-" + entry.Id)" Title="@L(entry.NameEn, string.IsNullOrWhiteSpace(entry.NameVi) ? entry.NameEn : entry.NameVi)" About="@L("Monsters appear on several maps at the same time.", "Quái xuất hiện cùng lúc trên nhiều bản đồ.")" @bind-IsOn="row.Switch.IsOn"
                        OnStart='() => this.TriggerEventNowAsync($"invasion:{entry.Id}")' StartHint="@L("Start this invasion now, without waiting for its time.", "Bắt đầu cuộc xâm lăng này ngay, không chờ đến giờ.")" Summary="@this.InvasionSummary(entry)">
                 <Picture><GamePicture Kind="GamePictureKind.Monster" Number="entry.MonsterNumber" Size="56" /></Picture>
                 <ChildContent>
