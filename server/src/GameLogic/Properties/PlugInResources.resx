@@ -129,6 +129,12 @@
   <data name="CastleSiegeMachineTalkPlugIn_Description" xml:space="preserve">
     <value>Opens a Castle Siege warfare machine for an authorized player.</value>
   </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Name" xml:space="preserve">
+    <value>Game server of the siege</value>
+  </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Description" xml:space="preserve">
+    <value>The number of the game server on which the Castle Siege battle takes place. Registration, taxes and the treasury are shared by all game servers of the season. A change applies after a running battle.</value>
+  </data>
   <data name="CastleSiegePlugIn_Name" xml:space="preserve">
     <value>Castle Siege</value>
   </data>

@@ -590,6 +590,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The Castle Siege battle takes place on game server {0}..
+        /// </summary>
+        public static string CastleSiegeRunsOnOtherServer {
+            get {
+                return ResourceManager.GetString("CastleSiegeRunsOnOtherServer", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The crywolf event runs on the game server {0}..
         /// </summary>
         public static string CrywolfRunsOnOtherServer {
