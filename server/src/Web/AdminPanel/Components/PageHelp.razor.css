@@ -45,9 +45,6 @@ details[open] > .page-help__summary::after {
 
 .page-help__line {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--bs-secondary-color, #6c757d);
 }
 

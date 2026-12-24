@@ -1,3 +1,4 @@
+import { coinName } from './coinNames.js';
 import { parseServerGuide, type ServerGuideFacts, type ServerGuideView, type GuideRealmRules, type GuideVip, type ServerGuideExtras } from './websiteServerGuideModels.js';
 import { serverGuideCopy, type ServerGuideText } from './websiteServerGuideCopy.js';
 import { getHostTimeZone } from './hostTimeZone.js';
@@ -91,7 +92,7 @@ function catalog(facts: ServerGuideFacts): HTMLElement {
   const result = card('catalog');
   const products = facts.catalog.products;
   if (!products?.length) { line(result, 'catalogOff'); return result; }
-  result.append(table(['item', 'quantity', 'price', 'duration'], products.map(item => [`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${item.coinType}${item.bundle ? ` (${t('bundle')})` : ''}`, catalogDuration(item.durationSeconds)])));
+  result.append(table(['item', 'quantity', 'price', 'duration'], products.map(item => [`${name(item)} +${item.itemLevel}`, item.quantity, `${item.price} ${coinName(item.coinType)}${item.bundle ? ` (${t('bundle')})` : ''}`, catalogDuration(item.durationSeconds)])));
   line(result, 'bundleNote'); if (facts.catalog.truncated) line(result, 'catalogBound'); return result;
 }
 function catalogDuration(seconds: number): string {

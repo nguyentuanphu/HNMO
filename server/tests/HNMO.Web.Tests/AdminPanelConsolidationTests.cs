@@ -115,7 +115,7 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.Find("#autoplay-link-goblin-points").GetAttribute("href"), Is.EqualTo("coins-currencies#coins-goblin-points"));
 
         page.Find("#uap-preset-off").Click();
-        Assert.That(page.Find("#uap-enabled").HasAttribute("checked"), Is.False);
+        Assert.That(page.Find("#uap-on").HasAttribute("checked"), Is.False);
         page.Find("#uap-admin-save").Click();
 
         page.Find("#autoplay-offlevel-active").Change(true);
@@ -156,9 +156,16 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.FindAll("#bots-monitor"), Has.Count.EqualTo(1));
         Assert.That(page.Find("#bots-map-0").GetAttribute("type"), Is.EqualTo("checkbox"));
 
-        page.Find("#bots-plugin-active").Change(true);
-        page.Find("#bots-enabled").Change(true);
-        page.Find("#bots-accounts").Change("25");
+        // The sentence tells the result before anything is saved.
+        await page.Find("#bots-plugin-active").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
+        await page.Find("#bots-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = false }).ConfigureAwait(false);
+        Assert.That(page.Find("#bots-summary").TextContent, Is.EqualTo("No bots come online."));
+        await page.Find("#bots-enabled").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
+        await page.Find("#bots-accounts").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "25" }).ConfigureAwait(false);
+        await page.Find("#bots-chars-per-account").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "4" }).ConfigureAwait(false);
+        Assert.That(page.Find("#bots-summary").TextContent, Is.EqualTo("Up to 100 bots in the evening and about 60 at the quietest hour, but never more than 60% of a server's places."));
+        await page.Find("#bots-min-share").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "100" }).ConfigureAwait(false);
+        Assert.That(page.Find("#bots-summary").TextContent, Is.EqualTo("Up to 100 bots, day and night, but never more than 60% of a server's places."));
         page.Find("#bots-map-0").Change(true);
         page.Find("#bots-poc-accounts").Change("Ann, Bob");
         page.Find("#bots-save").Click();

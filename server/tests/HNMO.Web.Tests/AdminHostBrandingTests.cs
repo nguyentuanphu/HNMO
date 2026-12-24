@@ -276,10 +276,11 @@ public sealed class AdminHostBrandingTests
         var preview = await writes.ReplaceFromPanelAsync(id, updated, json, false, null, default).ConfigureAwait(false);
         var token = preview["confirmationToken"]!.GetValue<string>();
         await writes.ReplaceFromPanelAsync(id, updated, json, true, token, default).ConfigureAwait(false);
+        var readsAfterSave = counting.PlugInReadCount;
 
         Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Citadel MU"));
         var readsAfterInvalidate = counting.PlugInReadCount;
-        Assert.That(readsAfterInvalidate, Is.EqualTo(readsAfterFirst * 2), "Cache should refresh once after GameNamePlugIn save.");
+        Assert.That(readsAfterInvalidate, Is.EqualTo(readsAfterSave + readsAfterFirst), "Cache should refresh once after GameNamePlugIn save.");
         Assert.That(await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false), Is.EqualTo("Citadel MU"));
         Assert.That(counting.PlugInReadCount, Is.EqualTo(readsAfterInvalidate), "Subsequent reads should hit refreshed cache.");
     }

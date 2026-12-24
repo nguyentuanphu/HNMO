@@ -95,6 +95,7 @@ public sealed class GameplayRulesPageTests
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
         this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(writes);
+        this._context.Services.AddSingleton(source.Object);
         this._context.Services.AddSingleton(Mock.Of<IToastService>());
         this._context.Services.AddSingleton(Mock.Of<ILogger<GameplayRules>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
@@ -115,7 +116,7 @@ public sealed class GameplayRulesPageTests
         var cut = this._context.Render<GameplayRules>();
         cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-map-card"), Is.Not.Null), LoadTimeout);
 
-        Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("Sydney local time"));
+        Assert.That(cut.Find("details.page-help").TextContent, Contains.Substring("time zone chosen there"));
 
         cut.Find("#gr-map-enabled").Change(true);
         cut.Find("#gr-map-add").Click();
@@ -160,6 +161,39 @@ public sealed class GameplayRulesPageTests
             Assert.That(saved?.MaximumMembers, Is.EqualTo(60));
             Assert.That(saved?.MinimumAllianceGuildMembers, Is.EqualTo(15));
         }, LoadTimeout);
+    }
+
+    /// <summary>Saving one part keeps what was changed in the others and isn't saved yet.</summary>
+    [Test]
+    public void SavingOnePartKeepsTheOthers()
+    {
+        var cut = this._context.Render<GameplayRules>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-map-card"), Is.Not.Null), LoadTimeout);
+        cut.Find("#gr-map-add").Click();
+        cut.Find("#gr-bonus-add").Click();
+        cut.Find("#gr-guild-max-members").Change("60");
+        cut.Find("#gr-max-dmg").Change("15000");
+        cut.Find("#gr-combat-save").Click();
+        cut.WaitForAssertion(() => Assert.That(this._combatPlugin.CustomConfiguration, Does.Contain("15000")), LoadTimeout);
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-combat-save").HasAttribute("disabled"), Is.False), LoadTimeout);
+
+        Assert.That(cut.FindAll("#gr-map-table tbody tr"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#gr-bonus-table tbody tr"), Has.Count.EqualTo(1));
+        Assert.That(cut.Find("#gr-guild-max-members").GetAttribute("value"), Is.EqualTo("60"));
+        Assert.That(this._mapPlugin.CustomConfiguration, Is.Null.Or.Empty, "the map rules weren't saved yet");
+    }
+
+    /// <summary>A start time is chosen, and one which was stored as 8:00 is shown as well.</summary>
+    [Test]
+    public void ShowsAndSavesTheStartTime()
+    {
+        this._bonusPlugin.CustomConfiguration = JsonSerializer.Serialize(new BonusEventsConfiguration { Enabled = true, Events = [new BonusEventEntry { StartTimeSydney = "8:00" }] });
+        var cut = this._context.Render<GameplayRules>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find(".gr-bonus-start").GetAttribute("value"), Is.EqualTo("08:00")), LoadTimeout);
+        Assert.That(cut.Find("#gr-bonus-table").TextContent, Does.Contain("All maps"));
+        cut.Find(".gr-bonus-start").Change("21:30");
+        cut.Find("#gr-bonus-save").Click();
+        cut.WaitForAssertion(() => Assert.That(JsonSerializer.Deserialize<BonusEventsConfiguration>(this._bonusPlugin.CustomConfiguration!)!.Events.Single().StartTimeSydney, Is.EqualTo("21:30")), LoadTimeout);
     }
 
     /// <summary>Verifies Vietnamese localization renders properly.</summary>

@@ -1,0 +1,300 @@
+@using HNMO.Interfaces
+@using HNMO.PlugIns
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
+@using HNMO.Web.Shared
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
+@implements IDisposable
+
+@* Undo the last save of a page, go back to the settings of a new installation, and take over the settings of another
+   season. All three show first what will change, and write through the same checks and the same log as a normal save. *@
+@if (this._history is not null && (this._last is not null || this._offered is not null || this.DefaultsOf.Count > 0))
+{
+    <div class="settings-tools mb-3" id="settings-tools">
+        @if (this._last is { } last)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-undo" disabled="@this._isBusy" title="@EventText.L("Shows first what goes back", "Cho xem trước những gì sẽ quay lại")" @onclick="this.AskUndo">
+                @string.Format(EventText.L("Undo the last save ({0})", "Hoàn tác lần lưu cuối ({0})"), HostSettings.ConvertFromUtc(last.AtUtc).ToString("HH:mm"))
+            </button>
+        }
+        @if (this.DefaultsOf.Count > 0)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-defaults" disabled="@this._isBusy" title="@EventText.L("Shows first what will change", "Cho xem trước những gì sẽ thay đổi")" @onclick="this.AskDefaultsAsync">@EventText.L("Back to default", "Về mặc định")</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-copy" disabled="@this._isBusy" title="@EventText.L("Changes nothing in this season", "Không thay đổi gì ở season này")" @onclick="this.CopyAsync">@EventText.L("Copy to another season", "Chép sang season khác")</button>
+        }
+        @if (this._offered is { } offered)
+        {
+            <button type="button" class="btn btn-sm btn-outline-primary" id="settings-take" disabled="@this._isBusy" title="@EventText.L("Shows first what will change", "Cho xem trước những gì sẽ thay đổi")" @onclick="this.AskTakeAsync">
+                @string.Format(EventText.L("Take over the settings of {0} ({1})", "Lấy cài đặt của {0} ({1})"), SeasonName(offered.Season), HostSettings.ConvertFromUtc(offered.AtUtc).ToString("HH:mm"))
+            </button>
+        }
+
+        @if (this._targets is { } targets)
+        {
+            <div class="alert alert-info mt-2 mb-0" role="status" id="settings-copy-targets">
+                <p class="mb-2">@EventText.L("The saved settings of this page are ready for one hour. Open the season which should get them: it shows first what will change.", "Cài đặt đã lưu của trang này sẵn sàng trong một giờ. Hãy mở season cần nhận: ở đó sẽ cho xem trước những gì thay đổi.")</p>
+                @if (targets.Count == 0)
+                {
+                    <p class="mb-0">@EventText.L("No other season is switched on.", "Chưa có season nào khác được bật.")</p>
+                }
+                @foreach (var target in targets)
+                {
+                    <a class="btn btn-sm btn-primary me-1" id="settings-copy-@target.Season" href="@(target.Url + PageOf(this.Navigation))" target="_top" title="@EventText.L("Opens this page of the other season", "Mở trang này của season kia")">@SeasonName(target.Season)</a>
+                }
+            </div>
+        }
+
+        @if (this._message is { } message)
+        {
+            <div class="alert @(this._isError ? "alert-danger" : "alert-info") mt-2 mb-0" role="@(this._isError ? "alert" : "status")" id="settings-tools-message">@message</div>
+        }
+
+        @if (this._asked is { } asked)
+        {
+            <div class="alert alert-warning mt-2 mb-0" role="group" aria-labelledby="settings-tools-question" id="settings-tools-preview">
+                <strong id="settings-tools-question">@this.Question</strong>
+                @foreach (var change in asked)
+                {
+                    var type = this.TypeOf(change.PluginId);
+                    var lines = SettingsChangeText.Lines(type?.GetCustomConfigurationType(), change);
+                    <p class="mb-0 mt-2">@(type is null ? change.PluginId.ToString() : CaptionHelper.GetTypeCaption(type))</p>
+                    <ul class="mb-0">
+                        @foreach (var line in lines.Take(MostLines))
+                        {
+                            <li>@line</li>
+                        }
+                        @if (lines.Count > MostLines)
+                        {
+                            <li>@string.Format(EventText.L("and {0} more", "và {0} mục nữa"), lines.Count - MostLines)</li>
+                        }
+                        else if (lines.Count == 0)
+                        {
+                            <li>@EventText.L("only the way it is stored", "chỉ cách lưu trữ")</li>
+                        }
+                    </ul>
+                }
+                @if (this._step == Step.Take && this._missing.Count > 0)
+                {
+                    <p class="mb-0 mt-2" id="settings-missing">@string.Format(EventText.L("Left out, because this season doesn’t have it: {0}.", "Bỏ qua vì season này không có: {0}."), string.Join(", ", this._missing.Select(thing => EventText.L(thing.NameEn, thing.NameVi)).Distinct()))</p>
+                }
+                <p class="mt-2 mb-2">@EventText.L("Everything else stays. What you have changed on this page but not saved is lost. Items, coins and rewards which players already have don’t change.", "Mọi thứ khác giữ nguyên. Những gì bạn sửa trên trang này mà chưa lưu sẽ mất. Vật phẩm, coin và phần thưởng người chơi đã có không thay đổi.")</p>
+                <button type="button" class="btn btn-sm btn-warning" id="settings-tools-yes" disabled="@this._isBusy" title="@EventText.L("Writes the change now", "Ghi thay đổi ngay")" @onclick="this.ApplyAsync">@this.YesText</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="settings-tools-no" disabled="@this._isBusy" title="@EventText.L("Changes nothing", "Không thay đổi gì")" @onclick="this.Close">@EventText.L("No, leave it", "Không, giữ nguyên")</button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const int MostLines = 15;
+    private PanelSaveHistory? _history;
+    private PanelSave? _last;
+    private IReadOnlyList<PanelPlugInChange>? _asked;
+    private Step _step;
+    private SettingsCopyFile? _copies;
+    private SettingsCopy? _offered;
+    private IReadOnlyList<SettingsCopyThing> _missing = [];
+    private IReadOnlyList<SeasonPanel>? _targets;
+    private bool _isBusy;
+    private bool _isError;
+    private string? _message;
+
+    private enum Step
+    {
+        Undo,
+        Defaults,
+        Take,
+    }
+
+    /// <summary>Gets or sets the plug-ins whose settings are on the page and can go back to default.</summary>
+    [Parameter]
+    public IReadOnlyList<Type> DefaultsOf { get; set; } = [];
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
+    private ILogger<SettingsTools> Logger { get; set; } = null!;
+
+    private string Question => this._step switch
+    {
+        Step.Undo => EventText.L("This goes back to how it was before the last save:", "Những mục này quay lại như trước lần lưu cuối:"),
+        Step.Defaults => EventText.L("This gets the settings of a new installation:", "Những mục này trở về cài đặt như mới cài:"),
+        _ => string.Format(EventText.L("This is taken over from {0}:", "Những mục này lấy theo {0}:"), SeasonName(this._offered?.Season)),
+    };
+
+    private string YesText => this._step switch
+    {
+        Step.Undo => EventText.L("Yes, undo", "Có, hoàn tác"),
+        Step.Defaults => EventText.L("Yes, back to default", "Có, về mặc định"),
+        _ => EventText.L("Yes, take them over", "Có, lấy về"),
+    };
+
+    /// <summary>Gets the route of a page without its query.</summary>
+    /// <param name="navigation">Knows the address.</param>
+    /// <returns>The route.</returns>
+    internal static string PageOf(NavigationManager navigation) => navigation.ToBaseRelativePath(navigation.Uri).Split('?', '#')[0].Trim('/');
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (this._history is { } history)
+        {
+            history.Changed -= this.OnHistoryChanged;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        if ((this._history = this.Services.GetService<PanelSaveHistory>()) is { } history)
+        {
+            history.Changed += this.OnHistoryChanged;
+            this._last = history.LastOf(PageOf(this.Navigation));
+        }
+
+        if (this.DefaultsOf.Count > 0 && (this._copies = this.Services.GetService<SettingsCopyFile>()) is { } copies)
+        {
+            this._offered = copies.Read(PageOf(this.Navigation), AdminPanelSeason.Of(this.Services));
+        }
+    }
+
+    private static string SeasonName(string? season) =>
+        HnmoSeasonInstance.Describe(season) is var found ? EventText.L(found.DisplayName, found.DisplayNameVi) : string.Empty;
+
+    private Type? TypeOf(Guid id) => this.Services.GetService<PlugInManager>()?.KnownPlugInTypes.FirstOrDefault(type => type.GUID == id)
+        ?? this.DefaultsOf.FirstOrDefault(type => type.GUID == id);
+
+    private void OnHistoryChanged() => _ = this.InvokeAsync(() =>
+    {
+        this._last = this._history?.LastOf(PageOf(this.Navigation));
+        if (this._step == Step.Undo && !this._isBusy)
+        {
+            this._asked = null;
+        }
+
+        this.StateHasChanged();
+    });
+
+    private void AskUndo()
+    {
+        (this._message, this._targets, this._step) = (null, null, Step.Undo);
+        this._asked = this._last?.Changes.Select(change => new PanelPlugInChange(change.PluginId, change.After, change.Before)).Reverse().ToList();
+    }
+
+    private Task AskDefaultsAsync() => this.TryAsync(async operations =>
+    {
+        (this._step, this._asked, this._targets) = (Step.Defaults, null, null);
+        var changes = await operations.CompareWithDefaultsAsync(this.DefaultsOf.Select(type => type.GUID).ToList(), default).ConfigureAwait(true);
+        if (changes.Count == 0)
+        {
+            (this._message, this._isError) = (EventText.L("These settings are the default already.", "Các cài đặt này đang là mặc định rồi."), false);
+            return;
+        }
+
+        this._asked = changes;
+    });
+
+    private Task CopyAsync() => this.TryAsync(async operations =>
+    {
+        (this._asked, this._targets) = (null, null);
+        if (this._copies is not { } copies)
+        {
+            return;
+        }
+
+        var season = AdminPanelSeason.Of(this.Services);
+        copies.Write(await operations.CopySettingsAsync(PageOf(this.Navigation), season, this.DefaultsOf.Select(type => type.GUID).ToList(), default).ConfigureAwait(true));
+        var settings = this.Services.GetService<IHostSettingsService>()?.Load() ?? new HostSettings();
+        this._targets = SeasonPanels.ForRequest(season, settings, this.Navigation.BaseUri, this.Navigation.Uri).Where(panel => !panel.IsCurrent && panel.Url is not null).ToList();
+    });
+
+    private Task AskTakeAsync() => this.TryAsync(async operations =>
+    {
+        (this._step, this._asked, this._targets) = (Step.Take, null, null);
+        if (this._offered is not { } offered)
+        {
+            return;
+        }
+
+        var preview = await operations.CompareWithCopyAsync(offered, this.DefaultsOf.Select(type => type.GUID).ToList(), default).ConfigureAwait(true);
+        this._missing = preview.Missing;
+        if (preview.Changes.Count == 0)
+        {
+            (this._message, this._isError) = (EventText.L("This season has the same settings already.", "Season này đã có cùng cài đặt."), false);
+            return;
+        }
+
+        this._asked = preview.Changes;
+    });
+
+    private Task ApplyAsync() => this.TryAsync(async operations =>
+    {
+        if (this._asked is not { } changes || this._history is not { } history)
+        {
+            return;
+        }
+
+        if (this._step == Step.Undo)
+        {
+            var undone = this._last;
+            await operations.ApplyPanelChangesAsync(changes, default).ConfigureAwait(true);
+            if (undone is not null)
+            {
+                history.Forget(undone);
+            }
+        }
+        else
+        {
+            // Counts as a save of this page, so it can be undone too.
+            using (history.Begin(PageOf(this.Navigation)))
+            {
+                await operations.ApplyPanelChangesAsync(changes, default).ConfigureAwait(true);
+            }
+        }
+
+        // The page reads everything anew.
+        this._asked = null;
+        this.Navigation.Refresh(forceReload: true);
+    });
+
+    private async Task TryAsync(Func<PluginWriteOperations, Task> action)
+    {
+        if (this._isBusy || this.Services.GetService<PluginWriteOperations>() is not { } operations)
+        {
+            return;
+        }
+
+        (this._isBusy, this._message) = (true, null);
+        try
+        {
+            await action(operations).ConfigureAwait(true);
+        }
+        catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Conflict)
+        {
+            this._asked = null;
+            (this._message, this._isError) = (EventText.L("The settings were changed after that, so not everything could be written. Reload the page and look at them first.", "Cài đặt đã được sửa sau đó, nên chưa ghi được tất cả. Hãy tải lại trang và xem lại trước."), true);
+        }
+        catch (AdminOperationException ex)
+        {
+            this._asked = null;
+            (this._message, this._isError) = (ex.Message, true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this.Logger.LogError(ex, "Could not change the settings back.");
+            this._asked = null;
+            (this._message, this._isError) = (EventText.L("That didn’t work. Nothing more was written; the log has the details.", "Chưa làm được. Không ghi thêm gì; chi tiết có trong nhật ký."), true);
+        }
+        finally
+        {
+            this._isBusy = false;
+        }
+    }
+
+    private void Close() => (this._asked, this._message) = (null, null);
+}

@@ -7,14 +7,13 @@
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.AdminPanel.Components.Missions
-@using HNMO.Web.Shared.Components.ItemPicker
+@using System.Globalization
+@using HNMO.DataModel.Configuration.Items
 
 <AdminPageTitle>@Resources.OnboardingAndStarterKit</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.OnboardingAndStarterKit" />
 <h1>@Resources.OnboardingAndStarterKit</h1>
 <PageHelp Text="@HelpResources.PageHelpTextOnboardingStarterKit" />
-
-<p class="text-muted">@Resources.OnboardingPageDescription</p>
 
 @if (this._isLoading)
 {
@@ -38,171 +37,196 @@ else
         </div>
     }
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.OnboardingGeneral</h2>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="onboarding-active" @bind="this._isActive" />
-                <label class="form-check-label" for="onboarding-active">@Resources.OnboardingActive</label>
-            </div>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="onboarding-guide" @bind="c.GuideEnabled" />
-                <label class="form-check-label" for="onboarding-guide">@Resources.OnboardingGuideEnabled</label>
-            </div>
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="onboarding-gifts-account" @bind="c.GiftsPerAccount" />
-                <label class="form-check-label" for="onboarding-gifts-account">@Resources.OnboardingGiftsPerAccount</label>
-            </div>
-            <div class="row g-2">
-                <div class="col-sm-3">
-                    <label class="form-label" for="onboarding-level">@Resources.OnboardingNewMaxLevel</label>
-                    <input class="form-control" type="number" min="0" id="onboarding-level" @bind="c.NewCharacterMaxLevel" />
-                </div>
-                <div class="col-sm-5">
-                    <label class="form-label" for="onboarding-file">@Resources.OnboardingFile</label>
-                    <input class="form-control" id="onboarding-file" @bind="c.FileName" />
-                </div>
-            </div>
-            <p class="form-text mb-0">@Resources.OnboardingNewMaxLevelHint</p>
-        </div>
-    </section>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.OnboardingSteps</h2>
-            <p class="form-text">@Resources.OnboardingStepsHint</p>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle" id="onboarding-steps">
-                    <thead>
-                    <tr>
-                        <th>@Resources.MissionsOn</th>
-                        <th>@Resources.MissionsId</th>
-                        <th>@Resources.OnboardingKind</th>
-                        <th>@Resources.OnboardingTarget</th>
-                        <th>@Resources.OnboardingOptional</th>
-                        <th>@Resources.OnboardingNpc / @Resources.OnboardingMonster / @Resources.OnboardingSkill</th>
-                        <th>@Resources.OnboardingMap / @Resources.OnboardingSpot</th>
-                        <th>@Resources.OnboardingItem</th>
-                        <th>@Resources.MissionsTitleEn / @Resources.MissionsTitleVi</th>
-                        <th>@Resources.OnboardingHints</th>
-                        <th>@Resources.MissionsReward</th>
-                        <th></th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var row in this._rows)
-                    {
-                        var s = row.Step;
-                        <tr data-step="@s.Id">
-                            <td><input class="form-check-input" type="checkbox" @bind="s.Enabled" aria-label="@Resources.MissionsOn" /></td>
-                            <td><input class="form-control form-control-sm step-id" style="min-width: 7rem" @bind="s.Id" aria-label="@Resources.MissionsId" /></td>
-                            <td>
-                                <select class="form-select form-select-sm step-kind" @bind="s.Kind" aria-label="@Resources.OnboardingKind">
-                                    @foreach (var kind in Enum.GetValues<OnboardingStepKind>())
-                                    {
-                                        <option value="@kind">@KindCaption(kind)</option>
-                                    }
-                                </select>
-                            </td>
-                            <td><input class="form-control form-control-sm step-target" style="width: 6rem" type="number" min="1" @bind="s.Target" disabled="@(!HasCount(s.Kind))" aria-label="@Resources.OnboardingTarget" /></td>
-                            <td><input class="form-check-input step-optional" type="checkbox" @bind="s.Optional" aria-label="@Resources.OnboardingOptional" /></td>
-                            <td>
+    <EventCard Id="onboarding-guide" Title="@L("Guide for new players", "Hướng dẫn người chơi mới")" About="@L("Shows new characters step by step what to do, with a reward for each step.", "Chỉ cho nhân vật mới từng bước cần làm, mỗi bước có phần thưởng.")" @bind-IsOn="this._guide.IsOn" Summary="@this.GuideSummary">
+        <ChildContent>
+            <div class="event-fields mb-3">
+                <AmountField Id="onboarding-level" Label="@L("Also for older characters up to level", "Cả nhân vật cũ đến cấp")" Hint="@Resources.OnboardingNewMaxLevelHint" Min="0" Max="1000" @bind-Value="c.NewCharacterMaxLevel" />
+                <label class="event-fields__all form-check form-switch" title="@L("Otherwise a player could collect them again by creating and deleting characters.", "Nếu tắt, người chơi có thể nhận lại bằng cách tạo rồi xóa nhân vật.")"><input class="form-check-input" type="checkbox" role="switch" id="onboarding-gifts-account" @bind="c.GiftsPerAccount" /><span class="form-check-label">@Resources.OnboardingGiftsPerAccount</span></label>
+                <div class="event-fields__wide">
+                    <label class="form-label" for="onboarding-file" title="@L("The server keeps here how far each player is. Leave it as it is, otherwise everybody starts again.", "Máy chủ lưu tại đây tiến độ của mỗi người chơi. Hãy giữ nguyên, nếu không mọi người sẽ bắt đầu lại.")">@Resources.OnboardingFile</label>
+                    <input class="form-control form-control-sm" id="onboarding-file" @bind="c.FileName" />
+                </div>
+            </div>
+
+            <h2 class="h6">@Resources.OnboardingSteps</h2>
+            <p class="text-muted small">@L("Players do them in this order. Click a step to change it.", "Người chơi làm theo thứ tự này. Bấm vào một bước để sửa.")</p>
+            <div class="edit-rows" id="onboarding-steps">
+                @for (var i = 0; i < this._rows.Count; i++)
+                {
+                    var index = i;
+                    var row = this._rows[i];
+                    var s = row.Step;
+                    <EditRow Number="@(i + 1)" CssClass="guide-step" data-step="@s.Id" @key="row" IsOpen="@row.IsNew" IsOn="s.Enabled" Title="@this.StepSentence(s)" Detail="@((s.Optional ? L("May be skipped. ", "Có thể bỏ qua. ") : null) + this._words.RewardSentence(s.Reward, row.Reward.ItemsText))">
+                        <Picture>@this.StepPicture(s)</Picture>
+                        <Buttons>
+                            <button title="@HelpResources.PageHelpHintMoveUp" type="button" class="btn btn-sm btn-outline-secondary step-up" disabled="@(row == this._rows[0])" @onclick="() => this.MoveStep(row, -1)" aria-label="@Resources.OnboardingMoveUp">↑</button>
+                            <button title="@HelpResources.PageHelpHintMoveDown" type="button" class="btn btn-sm btn-outline-secondary step-down" disabled="@(row == this._rows[^1])" @onclick="() => this.MoveStep(row, 1)" aria-label="@Resources.OnboardingMoveDown">↓</button>
+                        </Buttons>
+                        <ChildContent>
+                            <div class="event-fields">
+                                <div class="event-fields__wide">
+                                    <label class="form-label" for="@($"step-kind-{index}")">@L("What the player does", "Người chơi làm gì")</label>
+                                    <select id="@($"step-kind-{index}")" class="form-select form-select-sm step-kind" @bind="s.Kind">
+                                        @foreach (var kind in Enum.GetValues<OnboardingStepKind>())
+                                        {
+                                            <option value="@kind">@KindCaption(kind)</option>
+                                        }
+                                    </select>
+                                </div>
+                                @if (HasCount(s.Kind))
+                                {
+                                    <AmountField TValue="int" Label="@TargetCaption(s.Kind)" Min="1" Max="2_000_000_000" @bind-Value="s.Target" />
+                                }
                                 @if (s.Kind == OnboardingStepKind.TalkToNpc)
                                 {
-                                    <input class="form-control form-control-sm" style="width: 5rem" type="number" min="0" @bind="s.NpcNumber" title="@Resources.OnboardingNpc" aria-label="@Resources.OnboardingNpc" />
+                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@Resources.OnboardingNpc" PictureSize="64" SpecialNumber="0" SpecialText="@AnyNpc" Number="s.NpcNumber" NumberChanged="number => s.NpcNumber = (short)number" /></div>
                                 }
                                 else if (s.Kind == OnboardingStepKind.KillMonsters)
                                 {
-                                    <input class="form-control form-control-sm" style="width: 5rem" type="number" min="0" @bind="s.MonsterNumber" title="@Resources.OnboardingMonster" aria-label="@Resources.OnboardingMonster" />
+                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Monster" Label="@Resources.OnboardingMonster" PictureSize="64" SpecialNumber="0" SpecialText="@AnyMonster" Number="s.MonsterNumber" NumberChanged="number => s.MonsterNumber = (short)number" /></div>
                                 }
                                 else if (s.Kind == OnboardingStepKind.UseSkill)
                                 {
-                                    <input class="form-control form-control-sm" style="width: 5rem" type="number" min="0" @bind="s.SkillNumber" title="@Resources.OnboardingSkill" aria-label="@Resources.OnboardingSkill" />
+                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Skill" Label="@Resources.OnboardingSkill" PictureSize="64" SpecialNumber="0" SpecialText="@AnySkill" Number="s.SkillNumber" NumberChanged="number => s.SkillNumber = (short)number" /></div>
                                 }
-                            </td>
-                            <td>
+                                else if (s.Kind == OnboardingStepKind.UseItem)
+                                {
+                                    <div class="event-fields__wide">
+                                        <label class="form-label" for="@($"step-item-{index}")">@L("What counts", "Loại nào được tính")</label>
+                                        <select id="@($"step-item-{index}")" class="form-select form-select-sm step-item" value="@(s.ItemGroup >= 0 && s.ItemNumber >= 0 ? "one" : s.ItemGroup.ToString(CultureInfo.InvariantCulture))" @onchange="args => ChooseItemKind(s, args)">
+                                            <option value="-1">@AnyItem</option>
+                                            @for (short group = 0; group < 16; group++)
+                                            {
+                                                <option value="@group">@string.Format(L("Everything from: {0}", "Mọi thứ thuộc: {0}"), LookupNumberField.CategoryName(group))</option>
+                                            }
+                                            <option value="one">@L("One certain item", "Một vật phẩm nhất định")</option>
+                                        </select>
+                                    </div>
+                                    @if (s.ItemGroup >= 0 && s.ItemNumber >= 0)
+                                    {
+                                        <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@Resources.OnboardingItem" PictureSize="64" Group="s.ItemGroup" Number="s.ItemNumber" Chosen="choice => (s.ItemGroup, s.ItemNumber) = ((short)choice.Group, (short)choice.Number)" /></div>
+                                    }
+                                }
                                 @if (HasMap(s.Kind))
                                 {
-                                    <div class="d-flex gap-1">
-                                        <input class="form-control form-control-sm" style="width: 4.5rem" type="number" min="-1" @bind="s.MapNumber" title="@Resources.OnboardingMap" aria-label="@Resources.OnboardingMap" />
-                                        @if (s.Kind == OnboardingStepKind.WalkTo)
-                                        {
-                                            <input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="255" @bind="s.X" title="x" aria-label="x" />
-                                            <input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="255" @bind="s.Y" title="y" aria-label="y" />
-                                            <input class="form-control form-control-sm" style="width: 3.5rem" type="number" min="0" max="50" @bind="s.Radius" title="@Resources.OnboardingSpot" aria-label="@Resources.OnboardingSpot" />
-                                        }
-                                    </div>
+                                    <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Map" Label="@Resources.OnboardingMap" PictureSize="64" SpecialNumber="@(s.Kind == OnboardingStepKind.WalkTo && s.MapNumber >= 0 ? null : -1)" SpecialText="@AnyMap" Number="s.MapNumber" NumberChanged="number => s.MapNumber = (short)number" /></div>
+                                    @if (s.Kind == OnboardingStepKind.WalkTo)
+                                    {
+                                        <div class="event-fields__wide"><MapPlaceField Id="@($"step-place-{index}")" Label="@L("Where the player has to go", "Nơi người chơi cần đến")" MapNumber="s.MapNumber" X="s.X" Y="s.Y" Chosen="place => (s.X, s.Y) = (place.X, place.Y)" /></div>
+                                        <AmountField TValue="byte" Label="@L("Near enough", "Đến gần trong")" Unit="@L("fields", "ô")" Min="(byte)0" Max="(byte)50" @bind-Value="s.Radius" />
+                                    }
                                 }
-                            </td>
-                            <td>
-                                @if (s.Kind == OnboardingStepKind.UseItem)
-                                {
-                                    <div class="d-flex gap-1">
-                                        <input class="form-control form-control-sm" style="width: 4rem" type="number" min="-1" max="15" @bind="s.ItemGroup" title="@Resources.OnboardingKitGroup" aria-label="@Resources.OnboardingKitGroup" />
-                                        <input class="form-control form-control-sm" style="width: 4.5rem" type="number" min="-1" max="511" @bind="s.ItemNumber" title="@Resources.OnboardingKitNumber" aria-label="@Resources.OnboardingKitNumber" />
-                                    </div>
-                                }
-                            </td>
-                            <td style="min-width: 13rem">
-                                <input class="form-control form-control-sm mb-1 step-title-en" @bind="s.TitleEn" placeholder="English" aria-label="@Resources.MissionsTitleEn" />
-                                <input class="form-control form-control-sm step-title-vi" @bind="s.TitleVi" placeholder="Tiếng Việt" aria-label="@Resources.MissionsTitleVi" />
-                            </td>
-                            <td style="min-width: 16rem">
-                                <textarea class="form-control form-control-sm mb-1" rows="2" @bind="s.HintEn" placeholder="English" aria-label="@Resources.OnboardingHints"></textarea>
-                                <textarea class="form-control form-control-sm" rows="2" @bind="s.HintVi" placeholder="Tiếng Việt" aria-label="@Resources.OnboardingHints"></textarea>
-                            </td>
-                            <td style="min-width: 16rem">
-                                <RewardEditor Reward="@s.Reward" Row="@row.Reward" />
-                            </td>
-                            <td class="text-nowrap">
-                                <button title="@HelpResources.PageHelpHintMoveUp" type="button" class="btn btn-sm btn-outline-secondary step-up" @onclick="() => this.MoveStep(row, -1)" aria-label="@Resources.OnboardingMoveUp">↑</button>
-                                <button title="@HelpResources.PageHelpHintMoveDown" type="button" class="btn btn-sm btn-outline-secondary step-down" @onclick="() => this.MoveStep(row, 1)" aria-label="@Resources.OnboardingMoveDown">↓</button>
-                                <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveStep(row)">@Resources.Remove</button>
-                            </td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
+                                <div class="event-fields__all d-flex flex-wrap gap-4">
+                                    <label class="form-check form-switch"><input class="form-check-input step-on" type="checkbox" role="switch" @bind="s.Enabled" /><span class="form-check-label">@L("This step is on", "Bật bước này")</span></label>
+                                    <label class="form-check form-switch"><input class="form-check-input step-optional" type="checkbox" role="switch" @bind="s.Optional" /><span class="form-check-label">@L("Players may skip it (no reward then)", "Người chơi được bỏ qua (khi đó không có thưởng)")</span></label>
+                                </div>
+                                <div class="event-fields__all"><strong>@L("Reward for this step", "Phần thưởng của bước này")</strong><RewardEditor Reward="@s.Reward" Row="@row.Reward" Changed="this.StateHasChanged" /></div>
+                                <div class="event-fields__all edit-row__texts">
+                                    <strong class="edit-row__caption">@L("What the player reads", "Người chơi đọc thấy")</strong>
+                                    <label>@L("Title in English", "Tiêu đề tiếng Anh")<input class="form-control form-control-sm step-title-en" maxlength="120" @bind="s.TitleEn" @bind:event="oninput" @onchange="args => s.TitleEn = args.Value?.ToString() ?? string.Empty" /></label>
+                                    <label>@L("Title in Vietnamese", "Tiêu đề tiếng Việt")<input class="form-control form-control-sm step-title-vi" maxlength="120" @bind="s.TitleVi" @bind:event="oninput" @onchange="args => s.TitleVi = args.Value?.ToString() ?? string.Empty" /></label>
+                                    <label>@L("Tip in English", "Gợi ý tiếng Anh")<textarea class="form-control form-control-sm" rows="3" maxlength="300" @bind="s.HintEn" @bind:event="oninput" @onchange="args => s.HintEn = args.Value?.ToString() ?? string.Empty"></textarea></label>
+                                    <label>@L("Tip in Vietnamese", "Gợi ý tiếng Việt")<textarea class="form-control form-control-sm" rows="3" maxlength="300" @bind="s.HintVi" @bind:event="oninput" @onchange="args => s.HintVi = args.Value?.ToString() ?? string.Empty"></textarea></label>
+                                </div>
+                                <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                                    <label class="small text-muted" title="@L("The progress of the players is kept under this name. Leave it as it is while players are on this step.", "Tiến độ người chơi được lưu theo tên này. Đừng đổi khi có người đang làm bước này.")">@L("Inner name (better not to change)", "Tên nội bộ (không nên đổi)")<input class="form-control form-control-sm step-id" @bind="s.Id" /></label>
+                                    <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveStep(row)">@L("Remove this step", "Xóa bước này")</button>
+                                </div>
+                            </div>
+                        </ChildContent>
+                    </EditRow>
+                }
             </div>
-            <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm" id="onboarding-add" @onclick="this.AddStep">@Resources.OnboardingAddStep</button>
-        </div>
-    </section>
+            <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-outline-primary btn-sm mt-2" id="onboarding-add" @onclick="this.AddStep">+ @Resources.OnboardingAddStep</button>
 
-    <section class="card mb-3">
-        <div class="card-body">
-            <h2 class="h5">@Resources.OnboardingFinalReward</h2>
-            <p class="form-text">@Resources.OnboardingFinalRewardHint</p>
-            <div id="onboarding-final"><RewardEditor Reward="@c.FinalReward" Row="@this._finalReward" /></div>
-        </div>
-    </section>
+            <div class="guide-final" id="onboarding-final">
+                <h2 class="h6 mb-0">@Resources.OnboardingFinalReward</h2>
+                <p class="text-muted small mb-0">@Resources.OnboardingFinalRewardHint</p>
+                <RewardEditor Reward="@c.FinalReward" Row="@this._finalReward" Changed="this.StateHasChanged" />
+            </div>
+        </ChildContent>
+    </EventCard>
 
     var kit = c.StarterKit;
-    <section class="card mb-3">
+    <section class="card event-card mt-3 mb-3">
+        <div class="card-header d-flex align-items-center gap-3">
+            <div class="flex-grow-1">
+                <h2 class="h6 mb-0">@Resources.OnboardingKit</h2>
+                <small class="text-muted">@Resources.OnboardingKitHint</small>
+            </div>
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="kit-enabled" @bind="this._kit.IsOn" />
+                <label class="form-check-label fw-semibold" for="kit-enabled">@(this._kit.IsOn ? L("On", "Đang bật") : L("Off", "Đang tắt"))</label>
+            </div>
+        </div>
         <div class="card-body">
-            <h2 class="h5">@Resources.OnboardingKit</h2>
-            <p class="form-text">@Resources.OnboardingKitHint</p>
-            <div class="d-flex flex-wrap gap-4 mb-2">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" id="kit-enabled" @bind="kit.Enabled" />
-                    <label class="form-check-label" for="kit-enabled">@Resources.OnboardingKitEnabled</label>
-                </div>
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="kit-account" @bind="kit.PerAccount" />
-                    <label class="form-check-label" for="kit-account">@Resources.OnboardingKitPerAccount</label>
-                </div>
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="kit-money-account" @bind="kit.MoneyPerAccount" disabled="@kit.PerAccount" />
-                    <label class="form-check-label" for="kit-money-account">@Resources.OnboardingKitMoneyPerAccount</label>
-                </div>
+            <div class="kit-who mb-3">
+                <label class="form-label" for="kit-who">@L("Who gets it", "Ai được nhận")</label>
+                <select id="kit-who" class="form-select form-select-sm" value="@(kit.PerAccount ? "account" : kit.MoneyPerAccount ? "money" : "every")" @onchange="args => ChooseReceiver(kit, args)">
+                    <option value="every">@L("Every new character gets everything", "Mọi nhân vật mới nhận tất cả")</option>
+                    <option value="money">@L("Every new character gets the items; Zen and coins only the first one of an account", "Mọi nhân vật mới nhận vật phẩm; Zen và coin chỉ cho nhân vật đầu tiên của tài khoản")</option>
+                    <option value="account">@L("Only the first new character of an account", "Chỉ nhân vật mới đầu tiên của tài khoản")</option>
+                </select>
             </div>
 
-            <h3 class="h6 mt-3">@Resources.OnboardingKitItems</h3>
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <div class="form-check form-switch mb-0">
-                    <input class="form-check-input" type="checkbox" id="kit-items-on" @bind="kit.ItemsEnabled" />
-                    <label class="form-check-label" for="kit-items-on">@Resources.MissionsOn</label>
+            @{
+                var preview = PreviewOf(kit, this._kitItems, this._previewClassNumber, this._kit.IsOn);
+            }
+            <div class="kit-preview mb-3" id="kit-preview">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <strong>@L("What a new character gets:", "Nhân vật mới nhận được:")</strong>
+                    <select id="kit-preview-class" class="form-select form-select-sm w-auto" @bind="this._previewClassNumber" aria-label="@L("For class", "Cho lớp nhân vật")">
+                        @foreach (var (number, name) in this._classes)
+                        {
+                            <option value="@number">@name</option>
+                        }
+                    </select>
                 </div>
-                <button type="button" class="btn btn-outline-primary btn-sm" id="kit-add-class-weapons" @onclick="this.AddStarterWeaponsForAllClasses">
+                @if (!this._kit.IsOn)
+                {
+                    <div class="text-warning-emphasis small mb-1">@L("Starter kit is currently OFF.", "Bộ quà khởi đầu đang TẮT.")</div>
+                }
+                @if (preview.IsEmpty)
+                {
+                    <div class="small text-muted" id="kit-preview-nothing">@L("A new character gets nothing.", "Nhân vật mới không nhận được gì.")</div>
+                }
+                else
+                {
+                    var onlyFirst = kit.PerAccount || kit.MoneyPerAccount ? L(" (first character of an account)", " (nhân vật đầu tiên của tài khoản)") : string.Empty;
+                    <div class="kit-preview__items" id="kit-preview-items">
+                        @foreach (var item in preview.Items)
+                        {
+                            <span class="kit-preview__item"><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="56" KeepSpace="true" /><span>@this.FormatKitItemSummary(item)</span></span>
+                        }
+                        @if (preview.Zen > 0)
+                        {
+                            <span class="kit-preview__item" id="kit-preview-zen"><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="56" /><span>@preview.Zen.ToString("N0", CultureInfo.CurrentUICulture) Zen<small>@onlyFirst</small></span></span>
+                        }
+                        @if (preview.Coins > 0)
+                        {
+                            <span class="kit-preview__item" id="kit-preview-coins"><span>@preview.Coins.ToString("N0", CultureInfo.CurrentUICulture) @EventText.CoinName(kit.CoinType)<small>@onlyFirst</small></span></span>
+                        }
+                        @if (preview.Points > 0)
+                        {
+                            <span class="kit-preview__item" id="kit-preview-points"><span>@string.Format(L("{0} extra stat points", "Thêm {0} điểm chỉ số"), preview.Points)</span></span>
+                        }
+                        @if (preview.BuffMinutes > 0)
+                        {
+                            <span class="kit-preview__item" id="kit-preview-buff"><GamePicture Kind="GamePictureKind.Item" Group="kit.ExperienceBuff.ItemGroup" Number="kit.ExperienceBuff.ItemNumber" Size="56" /><span>@string.Format(L("Effect for {0} minutes", "Hiệu ứng trong {0} phút"), preview.BuffMinutes)</span></span>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+                <h3 class="h6 mb-0">@Resources.OnboardingKitItems</h3>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="kit-items-on" @bind="kit.ItemsEnabled" />
+                    <label class="form-check-label" for="kit-items-on">@(kit.ItemsEnabled ? L("On", "Đang bật") : L("Off", "Đang tắt"))</label>
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm ms-auto" id="kit-add-class-weapons" title="@L("Adds a weapon to each class which has none yet", "Thêm vũ khí cho mỗi lớp chưa có")" @onclick="this.AddStarterWeaponsForAllClasses">
                     @L("Add a starter weapon for every class", "Thêm vũ khí khởi đầu cho mọi lớp nhân vật")
                 </button>
             </div>
@@ -217,199 +241,129 @@ else
                     </ul>
                 </div>
             }
-            <div class="row g-3">
-                <div class="col-lg-7">
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle" id="kit-items">
-                            <thead>
-                            <tr>
-                                <th>@L("Item", "Vật phẩm")</th>
-                                <th>+Lv</th>
-                                <th>@Resources.OnboardingKitCount</th>
-                                <th title="@Resources.OnboardingKitDurabilityHint">@Resources.OnboardingKitDurability</th>
-                                <th>@Resources.OnboardingKitSkill</th>
-                                <th>@Resources.OnboardingKitLuck</th>
-                                <th>@Resources.OnboardingKitOption</th>
-                                <th>@Resources.OnboardingKitExcellent</th>
-                                <th>@L("For class", "Cho lớp nhân vật")</th>
-                                <th></th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            @foreach (var item in this._kitItems)
+            <div id="kit-items" class="kit-classes">
+                @foreach (var (number, name) in this._classes.Prepend((Number: -1, Name: Resources.OnboardingKitAllClasses)))
+                {
+                    var items = this._kitItems.Where(item => item.ClassNumber == number).ToList();
+                    <details class="kit-class-group" data-class="@number" @key="number">
+                        <summary title="@L("Open to change these items", "Mở để sửa các vật phẩm này")">
+                            <strong>@name</strong>
+                            <span class="kit-class-group__pictures">
+                                @foreach (var item in items)
+                                {
+                                    <span class="kit-class-group__item"><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="48" KeepSpace="true" /><small>@this.FormatKitItemSummary(item)</small></span>
+                                }
+                                @if (items.Count == 0) { <small class="text-muted">@L("No items", "Chưa có vật phẩm")</small> }
+                            </span>
+                        </summary>
+                        <div class="kit-class-group__body">
+                            @foreach (var item in items)
                             {
-                                <tr>
-                                    <td style="min-width: 11rem">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <img loading="lazy" src="@($"_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png")" alt="" style="width: 28px; height: 28px; object-fit: contain;" />
+                                var definition = this._itemByKey.GetValueOrDefault((item.Group, item.Number));
+                                <div class="kit-item" @key="item">
+                                    <LookupNumberField Kind="GamePictureKind.Item" PictureSize="72" Group="item.Group" Number="item.Number" Filter="choice => this.CanWear(choice, number)" Chosen="choice => (item.Group, item.Number) = ((short)choice.Group, (short)choice.Number)" />
+                                    <div class="event-fields">
+                                        <AmountField TValue="int" Label="@L("How many", "Số lượng")" Min="1" Max="50" @bind-Value="item.Count" />
+                                        @if (item.Level > 0 || definition is not { MaximumItemLevel: 0 })
+                                        {
+                                            <AmountField TValue="byte" Label="@L("Level", "Cấp")" Unit="+" Min="(byte)0" Max="(byte)15" @bind-Value="item.Level" />
+                                        }
+                                        <AmountField TValue="byte" Label="@(IsWorn(definition) ? L("Durability", "Độ bền") : L("Pieces in a stack", "Số trong một chồng"))" Hint="@Resources.OnboardingKitDurabilityHint" Unit="@(item.Durability == 0 ? L("full", "đầy") : null)" Min="(byte)0" Max="(byte)255" @bind-Value="item.Durability" />
+                                        <div>
+                                            <label class="form-label" for="@this.KitId(item, "class")">@L("For", "Dành cho")</label>
+                                            <select id="@this.KitId(item, "class")" class="form-select form-select-sm kit-class" @bind="item.ClassNumber">
+                                                <option value="-1">@Resources.OnboardingKitAllClasses</option>
+                                                @foreach (var (classNumber, className) in this._classes)
+                                                {
+                                                    <option value="@classNumber">@className</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        @if (item.OptionLevel > 0 || HasOption(definition, ItemOptionTypes.Option))
+                                        {
                                             <div>
-                                                <div class="fw-semibold small kit-item-name">@this.GetItemDisplayName(item)</div>
-                                                <div class="text-muted" style="font-size: 0.72rem;">@(item.Group):@(item.Number)</div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td><input class="form-control form-control-sm" style="width: 3.75rem" type="number" min="0" max="15" @bind="item.Level" aria-label="@Resources.OnboardingKitLevel" /></td>
-                                    <td><input class="form-control form-control-sm kit-count" style="width: 3.75rem" type="number" min="1" max="50" @bind="item.Count" aria-label="@Resources.OnboardingKitCount" /></td>
-                                    <td><input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="255" @bind="item.Durability" title="@Resources.OnboardingKitDurabilityHint" aria-label="@Resources.OnboardingKitDurability" /></td>
-                                    <td><input class="form-check-input" type="checkbox" @bind="item.Skill" aria-label="@Resources.OnboardingKitSkill" /></td>
-                                    <td><input class="form-check-input" type="checkbox" @bind="item.Luck" aria-label="@Resources.OnboardingKitLuck" /></td>
-                                    <td><input class="form-control form-control-sm" style="width: 3.75rem" type="number" min="0" max="7" @bind="item.OptionLevel" aria-label="@Resources.OnboardingKitOption" /></td>
-                                    <td><input class="form-control form-control-sm" style="width: 4rem" type="number" min="0" max="63" @bind="item.ExcellentOptions" aria-label="@Resources.OnboardingKitExcellent" /></td>
-                                    <td>
-                                        <select class="form-select form-select-sm kit-class" style="min-width: 8.5rem" @bind="item.ClassNumber" aria-label="@L("For class", "Cho lớp nhân vật")">
-                                            <option value="-1">@Resources.OnboardingKitAllClasses</option>
-                                            @foreach (var (number, name) in this._classes)
-                                            {
-                                                <option value="@number">@name</option>
-                                            }
-                                        </select>
-                                    </td>
-                                    <td><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveKitItem(item)">@Resources.Remove</button></td>
-                                </tr>
-                            }
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div class="card bg-light-subtle border mt-3 mb-3" id="kit-preview">
-                        <div class="card-body py-2 px-3">
-                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                                <strong class="small">@L("Preview: what a new character gets", "Xem trước: nhân vật mới nhận được gì")</strong>
-                                <div class="d-flex align-items-center gap-2">
-                                    <label class="form-label form-label-sm mb-0" for="kit-preview-class">@L("For class", "Cho lớp nhân vật"):</label>
-                                    <select id="kit-preview-class" class="form-select form-select-sm" style="width: auto;" @bind="this._previewClassNumber">
-                                        @foreach (var (number, name) in this._classes)
-                                        {
-                                            <option value="@number">@name</option>
-                                        }
-                                    </select>
-                                </div>
-                            </div>
-                            @{
-                                var preview = PreviewOf(kit, this._kitItems, this._previewClassNumber);
-                            }
-                            @if (!kit.Enabled)
-                            {
-                                <div class="text-warning small mb-1">@L("Starter kit is currently OFF.", "Bộ quà khởi đầu đang TẮT.")</div>
-                            }
-                            @if (preview.IsEmpty)
-                            {
-                                <div class="small text-muted" id="kit-preview-nothing">@L("A new character gets nothing.", "Nhân vật mới không nhận được gì.")</div>
-                            }
-                            else
-                            {
-                                <div class="small">
-                                    @if (kit.ItemsEnabled)
-                                    {
-                                        <div class="mb-1">
-                                            <span class="fw-semibold">@L("Items:", "Vật phẩm:")</span>
-                                            @if (preview.Items.Count == 0)
-                                            {
-                                                <span class="text-muted">@L("None", "Không có")</span>
-                                            }
-                                            else
-                                            {
-                                                <ul class="mb-1 ps-3" id="kit-preview-items">
-                                                    @foreach (var pItem in preview.Items)
+                                                <label class="form-label" for="@this.KitId(item, "option")">@L("Additional option", "Tùy chọn cộng thêm")</label>
+                                                <select id="@this.KitId(item, "option")" class="form-select form-select-sm" @bind="item.OptionLevel">
+                                                    @for (byte level = 0; level <= 7; level++)
                                                     {
-                                                        <li>@this.FormatKitItemSummary(pItem)</li>
+                                                        <option value="@level">@(level == 0 ? L("None", "Không") : string.Format(L("Step {0}", "Bậc {0}"), level))</option>
                                                     }
-                                                </ul>
+                                                </select>
+                                            </div>
+                                        }
+                                        <div class="event-fields__all d-flex flex-wrap gap-3">
+                                            @if (item.Skill || definition?.Skill is not null)
+                                            {
+                                                <label class="form-check"><input class="form-check-input" type="checkbox" @bind="item.Skill" /><span class="form-check-label">@L("With its skill", "Có kỹ năng")@(definition?.Skill is { } skill ? $": {skill.Name}" : null)</span></label>
+                                            }
+                                            @if (item.Luck || HasOption(definition, ItemOptionTypes.Luck))
+                                            {
+                                                <label class="form-check"><input class="form-check-input" type="checkbox" @bind="item.Luck" /><span class="form-check-label">@L("Luck", "May mắn")</span></label>
+                                            }
+                                            @foreach (var (bit, excellent) in ExcellentField.Of(definition is null ? [] : [definition], item.ExcellentOptions))
+                                            {
+                                                <label class="form-check"><input class="form-check-input" type="checkbox" checked="@((item.ExcellentOptions & bit) != 0)" @onchange="args => item.ExcellentOptions = (byte)(args.Value is true ? item.ExcellentOptions | bit : item.ExcellentOptions & ~bit)" /><span class="form-check-label">@L("Excellent: ", "Hoàn hảo: ")@excellent</span></label>
                                             }
                                         </div>
-                                    }
-                                    <div class="d-flex flex-wrap gap-3 text-muted">
-                                        @if (preview.Zen > 0)
-                                        {
-                                            <span id="kit-preview-zen">Zen: <strong>@preview.Zen.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
-                                        }
-                                        @if (preview.Coins > 0)
-                                        {
-                                            <span id="kit-preview-coins">@kit.CoinType: <strong>@preview.Coins.ToString("N0")</strong> @(kit.PerAccount || kit.MoneyPerAccount ? L("(first character per account only)", "(chỉ nhân vật đầu tiên mỗi tài khoản)") : string.Empty)</span>
-                                        }
-                                        @if (preview.Points > 0)
-                                        {
-                                            <span id="kit-preview-points">@Resources.OnboardingKitPoints: <strong>@preview.Points</strong></span>
-                                        }
-                                        @if (preview.BuffMinutes > 0)
-                                        {
-                                            <span id="kit-preview-buff">@Resources.OnboardingKitBuff: <strong>@preview.BuffMinutes @L("min", "phút")</strong></span>
-                                        }
+                                        <div class="event-fields__all"><button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this.RemoveKitItem(item)">@Resources.Remove</button></div>
                                     </div>
                                 </div>
                             }
+                            <LookupNumberField Id="@($"kit-add-{number}")" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add an item", "Thêm vật phẩm"))" Filter="choice => this.CanWear(choice, number)" Chosen="choice => this.AddKitItem(choice, number)" />
                         </div>
-                    </div>
-                </div>
-                <div class="col-lg-5">
-                    <div class="card">
-                        <div class="card-header py-2 d-flex align-items-center justify-content-between gap-2">
-                            <strong class="small">@L("Pick Starter Kit Item", "Chọn vật phẩm khởi đầu")</strong>
-                            <select id="kit-picker-class" class="form-select form-select-sm" style="width: auto;" @bind="this._pickerClassNumber" aria-label="@L("For class", "Cho lớp nhân vật")">
-                                <option value="-1">@Resources.OnboardingKitAllClasses</option>
-                                @foreach (var (number, name) in this._classes)
-                                {
-                                    <option value="@number">@name</option>
-                                }
-                            </select>
-                        </div>
-                        <div class="card-body">
-                            <ItemPicker ShopMode="false" Definitions="this._itemDefinitions" Classes="this._pickerClasses" Add="this.AddKitItemFromPicker" />
-                        </div>
-                    </div>
-                </div>
+                    </details>
+                }
             </div>
 
-            <div class="row g-3">
-                <div class="col-md-4">
-                    <h3 class="h6">@Resources.OnboardingKitZen</h3>
-                    <div class="form-check form-switch mb-1">
-                        <input class="form-check-input" type="checkbox" id="kit-zen-on" @bind="kit.ZenEnabled" />
-                        <label class="form-check-label" for="kit-zen-on">@Resources.MissionsOn</label>
-                    </div>
-                    <input class="form-control" type="number" min="0" id="kit-zen" @bind="kit.Zen" aria-label="@Resources.OnboardingKitZen" />
-                </div>
-                <div class="col-md-4">
-                    <h3 class="h6">@Resources.OnboardingKitCoins</h3>
-                    <SourceHeader @bind-Enabled="kit.CoinsEnabled" @bind-CoinType="kit.CoinType" Id="kit-coins" />
-                    <input class="form-control" type="number" min="0" id="kit-coins" @bind="kit.Coins" aria-label="@Resources.OnboardingKitCoins" />
-                </div>
-                <div class="col-md-4">
-                    <h3 class="h6">@Resources.OnboardingKitPoints</h3>
-                    <div class="form-check form-switch mb-1">
-                        <input class="form-check-input" type="checkbox" id="kit-points-on" @bind="kit.PointsEnabled" />
-                        <label class="form-check-label" for="kit-points-on">@Resources.MissionsOn</label>
-                    </div>
-                    <input class="form-control" type="number" min="0" id="kit-points" @bind="kit.LevelUpPoints" aria-label="@Resources.OnboardingKitPoints" />
-                    <p class="form-text mb-0">@Resources.OnboardingKitPointsHint</p>
-                </div>
-                <div class="col-md-8">
-                    <h3 class="h6">@Resources.OnboardingKitBuff</h3>
-                    <div class="form-check form-switch mb-1">
-                        <input class="form-check-input" type="checkbox" id="kit-buff-on" @bind="kit.ExperienceBuff.Enabled" />
-                        <label class="form-check-label" for="kit-buff-on">@Resources.MissionsOn</label>
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-sm-6">
-                            <label class="form-label" for="kit-buff-group">@Resources.OnboardingKitBuffItem</label>
-                            <div class="d-flex gap-1">
-                                <input class="form-control" type="number" min="0" max="15" id="kit-buff-group" @bind="kit.ExperienceBuff.ItemGroup" />
-                                <input class="form-control" type="number" min="0" max="511" id="kit-buff-number" @bind="kit.ExperienceBuff.ItemNumber" aria-label="@Resources.OnboardingKitNumber" />
+            <div class="event-grid mt-3">
+                <EventCard Id="kit-zen-card" Title="@Resources.OnboardingKitZen" @bind-IsOn="kit.ZenEnabled">
+                    <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="15" Size="48" /></Picture>
+                    <ChildContent><AmountField Id="kit-zen" TValue="int" Label="@L("Zen for the character", "Zen cho nhân vật")" Min="0" Max="2_000_000_000" @bind-Value="kit.Zen" /></ChildContent>
+                </EventCard>
+                <EventCard Id="kit-coins-card" Title="@Resources.OnboardingKitCoins" @bind-IsOn="kit.CoinsEnabled">
+                    <ChildContent>
+                        <div class="event-fields">
+                            <AmountField Id="kit-coins" TValue="int" Label="@L("Coins", "Coin")" Min="0" Max="100_000_000" @bind-Value="kit.Coins" />
+                            <div>
+                                <label class="form-label" for="kit-coins-coin">@L("Kind of coin", "Loại coin")</label>
+                                <select id="kit-coins-coin" class="form-select form-select-sm" @bind="kit.CoinType">
+                                    @foreach (var type in Enum.GetValues<CashShopCoinType>())
+                                    {
+                                        <option value="@type">@EventText.CoinName(type)</option>
+                                    }
+                                </select>
                             </div>
                         </div>
-                        <div class="col-sm-3">
-                            <label class="form-label" for="kit-buff-minutes">@Resources.OnboardingKitBuffMinutes</label>
-                            <input class="form-control" type="number" min="1" id="kit-buff-minutes" @bind="kit.ExperienceBuff.Minutes" />
+                    </ChildContent>
+                </EventCard>
+                <EventCard Id="kit-points-card" Title="@Resources.OnboardingKitPoints" About="@Resources.OnboardingKitPointsHint" @bind-IsOn="kit.PointsEnabled">
+                    <ChildContent><AmountField Id="kit-points" TValue="int" Label="@L("Points to spend freely", "Điểm được cộng tự do")" Min="0" Max="10_000" @bind-Value="kit.LevelUpPoints" /></ChildContent>
+                </EventCard>
+                <EventCard Id="kit-buff-card" Title="@Resources.OnboardingKitBuff" About="@L("The effect of this item for a while. It ends when the character logs out.", "Hiệu ứng của vật phẩm này trong một thời gian. Hết khi nhân vật thoát game.")" @bind-IsOn="kit.ExperienceBuff.Enabled">
+                    <ChildContent>
+                        <div class="event-fields">
+                            <div class="event-fields__all"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Effect of", "Hiệu ứng của")" PictureSize="64" Group="kit.ExperienceBuff.ItemGroup" Number="kit.ExperienceBuff.ItemNumber" Chosen="choice => (kit.ExperienceBuff.ItemGroup, kit.ExperienceBuff.ItemNumber) = ((short)choice.Group, (short)choice.Number)" /></div>
+                            <AmountField Id="kit-buff-minutes" TValue="int" Label="@L("For", "Trong")" Unit="@L("minutes", "phút")" Min="1" Max="10080" @bind-Value="kit.ExperienceBuff.Minutes" />
                         </div>
-                    </div>
-                    <p class="form-text mb-0">@Resources.OnboardingKitBuffHint</p>
-                </div>
+                    </ChildContent>
+                </EventCard>
             </div>
         </div>
     </section>
 
-    <div class="d-flex gap-2 mb-5">
-        <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="onboarding-save" disabled="@this._isSaving" @onclick="this.SaveAsync">@Resources.Save</button>
+    <NewcomerPreview Configuration="this.ConfigurationForPreview(c)" GameConfiguration="this._gameConfiguration" ClassNumber="this._previewClassNumber" />
+
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Onboarding.OnboardingPlugIn)]" Id="onboarding-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
         <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.OnboardingReload</button>
-    </div>
+    </SaveBar>
+}
+
+@code {
+    private RenderFragment StepPicture(OnboardingStep step) =>
+        @<text>@{
+            var (kind, group, number) = PictureOf(step);
+        }@if (number >= 0)
+        {
+            <GamePicture Kind="kind" Group="group" Number="number" Size="56" />
+        }</text>;
 }

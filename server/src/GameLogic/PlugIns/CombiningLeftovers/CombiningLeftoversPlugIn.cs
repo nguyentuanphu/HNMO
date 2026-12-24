@@ -11,6 +11,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -110,10 +111,19 @@ public sealed class CombiningLeftoversPlugIn :
     /// <param name="player">Player.</param>
     /// <param name="recipeId">Recipe ID.</param>
     /// <returns>A task representing the combine.</returns>
-    public async ValueTask CombineAsync(Player player, string recipeId)
+    public ValueTask CombineAsync(Player player, string recipeId)
+        => player.RunPersistenceExclusiveAsync(() => this.CombineLockedAsync(player, recipeId));
+
+    private async ValueTask CombineLockedAsync(Player player, string recipeId)
     {
         if (player.SelectedCharacter is null || player.Account is null || player.Inventory is null)
         {
+            return;
+        }
+
+        if (!MarketPlugIn.IsReadyForAccountFeatureAction(player))
+        {
+            await this.RefuseBusyAsync(player).ConfigureAwait(false);
             return;
         }
 
@@ -216,10 +226,19 @@ public sealed class CombiningLeftoversPlugIn :
     /// <param name="player">Player.</param>
     /// <param name="offerId">Offer ID.</param>
     /// <returns>A task representing the exchange.</returns>
-    public async ValueTask ExchangeAsync(Player player, string offerId)
+    public ValueTask ExchangeAsync(Player player, string offerId)
+        => player.RunPersistenceExclusiveAsync(() => this.ExchangeLockedAsync(player, offerId));
+
+    private async ValueTask ExchangeLockedAsync(Player player, string offerId)
     {
         if (player.SelectedCharacter is null || player.Account is null || player.Inventory is null)
         {
+            return;
+        }
+
+        if (!MarketPlugIn.IsReadyForAccountFeatureAction(player))
+        {
+            await this.RefuseBusyAsync(player).ConfigureAwait(false);
             return;
         }
 
@@ -320,6 +339,14 @@ public sealed class CombiningLeftoversPlugIn :
 
         await player.ShowBlueMessageAsync(IsVietnamese(player) ? msgVi : msgEn).ConfigureAwait(false);
         await this.SendStateAsync(player, requested: true, ("ok", msgEn, msgVi)).ConfigureAwait(false);
+    }
+
+    private async ValueTask RefuseBusyAsync(Player player)
+    {
+        const string En = "Finish trading, NPC dialog, or duel before combining or exchanging.";
+        const string Vi = "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi ghép hoặc đổi đồ.";
+        await player.ShowBlueMessageAsync(IsVietnamese(player) ? Vi : En).ConfigureAwait(false);
+        await this.SendStateAsync(player, requested: true, ("error", En, Vi)).ConfigureAwait(false);
     }
 
     private static async ValueTask<bool> SaveAsync(Player player)
@@ -432,7 +459,8 @@ public sealed class CombiningLeftoversPlugIn :
 
     private async ValueTask TryDeliverOwedAsync(Player player)
     {
-        if (player.SelectedCharacter is null || player.Account is null)
+        // While the bag has a backup (a trade which is just being closed), a delivery would be replaced by that backup.
+        if (player.SelectedCharacter is null || player.Account is null || !MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: false))
         {
             return;
         }

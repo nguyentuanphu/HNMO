@@ -452,6 +452,13 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
             return MissionClaimResult.BagFull;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return MissionClaimResult.BagFull;
+        }
+
         var added = new List<Item>();
         foreach (var entry in reward.Items.Where(i => i.Count > 0))
         {

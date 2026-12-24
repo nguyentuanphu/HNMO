@@ -7,6 +7,6 @@ import { shopTexts, table, target } from '../tools/generate-desktop-shop-texts.m
 test('the desktop says the cash shop\'s texts as the web does', async () => {
   const texts = await shopTexts();
   assert.ok(texts.size > 500, 'the scripts were read');
-  assert.equal(texts.get('Panda Ring'), 'Nhẫn gấu trúc');
+  assert.equal(texts.get('Panda Ring'), 'Nhẫn Biến Hình Gấu Trúc');
   assert.equal(fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n'), table(texts), 'run node tools/generate-desktop-shop-texts.mjs');
 });

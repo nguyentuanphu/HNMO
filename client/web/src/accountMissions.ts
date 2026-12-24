@@ -1,3 +1,4 @@
+import { coinName } from './coinNames.js';
 import type { AccountSectionContext } from './accountSections.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import type { MissionBoard } from './ui/missionsWindow.js';
@@ -169,7 +170,7 @@ export class AccountMissions {
       calendar.append(this.node('h4', this.t('calendar')), this.node('p', this.t('calendarProgress', board.calendar.month, board.calendar.claimedDays)));
       const days = this.node('ol'); days.className = 'account-calendar';
       for (let day = 1; day <= board.calendar.daysInMonth; day++) {
-        const entry = this.node('li', `${this.t('day', day)}: ${board.calendar.rewards[day - 1] ?? 0} ${board.calendar.coinType}`);
+        const entry = this.node('li', `${this.t('day', day)}: ${board.calendar.rewards[day - 1] ?? 0} ${coinName(board.calendar.coinType)}`);
         if (day <= board.calendar.claimedDays) { entry.append(this.node('span', ` · ${this.t('claimed')}`)); entry.dataset.claimed = 'true'; }
         days.append(entry);
       }
@@ -206,7 +207,7 @@ export class AccountMissions {
   private reward(reward: Reward): string {
     const parts: string[] = [];
     if (reward.zen) parts.push(`${reward.zen} Zen`);
-    if (reward.coins) parts.push(`${reward.coins} ${reward.coinType}`);
+    if (reward.coins) parts.push(`${reward.coins} ${coinName(reward.coinType)}`);
     for (const item of reward.items as (Reward['items'][number] & { nameEn?: string; nameVi?: string })[]) {
       const name = (this.options.language() === 'vi' ? item.nameVi || item.nameEn : item.nameEn) || `${item.group}:${item.number}`;
       parts.push(`${name}${item.level ? ` +${item.level}` : ''} ×${item.count}`);
