@@ -419,20 +419,6 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         }
     }
 
-    /// <summary>Does something later, unless the game has ended until then.</summary>
-    private void RunLater(TimeSpan delay, Func<ValueTask> action) => _ = BackgroundWork.StartAsync(async () =>
-    {
-        try
-        {
-            await this.GameContext.Clock.Delay(delay, this.GameEndedToken).ConfigureAwait(false);
-            await this.RunLoggedAsync(action).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // The game has ended.
-        }
-    });
-
     private async ValueTask BeginBattleAsync()
     {
         this._hasBattleBegun = true;

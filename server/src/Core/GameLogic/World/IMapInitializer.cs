@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.NPC;
 
 /// <summary>Makes maps and brings the monsters and other characters to them.</summary>
 public interface IMapInitializer
@@ -39,4 +40,13 @@ public interface IMapInitializer
     /// <param name="eventState">The event.</param>
     /// <returns>The task. It doesn't fail if somebody can't come.</returns>
     ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState);
+
+    /// <summary>Brings a monster of an event to the map, whose behaviour the event decides.</summary>
+    /// <param name="map">The map.</param>
+    /// <param name="spawnArea">The area.</param>
+    /// <param name="eventState">The event.</param>
+    /// <param name="intelligence">Makes what decides for it; <c>null</c> for the usual behaviour.</param>
+    /// <param name="prepare">Changes the monster before anybody can see it.</param>
+    /// <returns>The task. It doesn't fail if the monster can't come. An inactive one is left out.</returns>
+    ValueTask InitializeMonsterAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider eventState, Func<Monster, INpcIntelligence>? intelligence, Action<Monster> prepare);
 }

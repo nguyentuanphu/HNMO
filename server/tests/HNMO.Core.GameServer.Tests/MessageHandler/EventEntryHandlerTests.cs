@@ -66,6 +66,43 @@ internal class EventEntryHandlerTests : HandlerTestBase
         Assert.That(this.Player.CurrentMiniGame is not null, Is.EqualTo(slot > 0));
     }
 
+    /// <summary>The Doppelganger event is only entered at its NPC.</summary>
+    /// <param name="packet">The packet.</param>
+    /// <param name="window">The window of the NPC.</param>
+    /// <param name="isIn">Whether the player enters.</param>
+    [TestCase("C1 BF 0E 14", NpcWindow.LugardDoppelgangerEntry, true)]
+    [TestCase("C1 BF 0E", NpcWindow.LugardDoppelgangerEntry, false)]
+    [TestCase("C1 BF 0E 14", NpcWindow.NpcDialog, false)]
+    [TestCase("C1 BF 0E 14", null, false)]
+    public async Task EnterDoppelgangerAsync(string packet, NpcWindow? window, bool isIn)
+    {
+        this.World.PlugInManager.RegisterPlugIn<IFeaturePlugIn, DoppelgangerFeaturePlugIn>();
+        this.World.MiniGames = this._games;
+        var ticket = this.Jewel(20, this.Bag);
+        var map = new GameLogic.GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = 65, TerrainData = this.World.FirstMap.Definition.TerrainData });
+        this.World.Configuration.MiniGameDefinitions.Add(new Model.MiniGameDefinition
+        {
+            Id = Guid.NewGuid(),
+            Type = MiniGameType.Doppelganger,
+            GameLevel = 1,
+            MapCreationPolicy = MiniGameMapCreationPolicy.OnePerParty,
+            MaximumCharacterLevel = 400,
+            MaximumSpecialCharacterLevel = 400,
+            MaximumPlayerCount = 5,
+            TicketItem = ticket.Definition,
+            Entrance = PlayerWorld.Gate(map, 60, 60, 60, 60),
+        });
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        if (window is { } opened)
+        {
+            await this.TalkAsync(opened, 540).ConfigureAwait(false);
+        }
+
+        var packets = await this.SendAsync(packet).ConfigureAwait(false);
+        Assert.That((this.Player.CurrentMiniGame is not null, this.Bag.Items.Contains(ticket), this.Player.OpenedNpc is not null), Is.EqualTo((isIn, !isIn, !isIn && window is not null)));
+        Assert.That(packets, isIn ? Is.Not.Empty : Is.Empty);
+    }
+
     /// <summary>When a mini game opens. The clients have their own numbers for the games.</summary>
     /// <param name="number">The number of the client.</param>
     /// <param name="type">The mini game.</param>

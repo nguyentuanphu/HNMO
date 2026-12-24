@@ -84,6 +84,26 @@ public sealed class MapInitializer : IMapInitializer
         }
     }
 
+    /// <inheritdoc />
+    public async ValueTask InitializeMonsterAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider eventState, Func<Monster, INpcIntelligence>? intelligence, Action<Monster> prepare)
+    {
+        if (spawnArea.MonsterDefinition is not { IsActive: true } definition || this._gameContext.IsEnded)
+        {
+            return;
+        }
+
+        try
+        {
+            var monster = this.CreateMonster(map, spawnArea, definition, eventState, intelligence ?? this.GetIntelligence(definition));
+            prepare(monster);
+            await monster.SpawnAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            this._logger.LogError(exception, "Monster {Monster} can't come to map {Map}.", definition.Number, map.Definition.Number);
+        }
+    }
+
     private static string? GetIntelligenceName(MonsterDefinition definition) => definition.IntelligenceTypeName?.Split(',')[0].Split('.')[^1].Trim();
 
     private void LogUnknown(string name, MonsterDefinition definition)
@@ -114,7 +134,7 @@ public sealed class MapInitializer : IMapInitializer
                 await new Trap(area, definition, map, realm, clock: clock, randomizer: this._random).SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.Monster or NpcObjectKind.Guard:
-                await new Monster(area, definition, map, realm, this.GetIntelligence(definition), clock, this._random) { Rewards = this._rewards, Drops = this._drops, Event = eventState }.SpawnAsync().ConfigureAwait(false);
+                await this.CreateMonster(map, area, definition, eventState, this.GetIntelligence(definition)).SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.SoccerBall:
                 // It only comes for a match.
@@ -124,6 +144,9 @@ public sealed class MapInitializer : IMapInitializer
                 break;
         }
     }
+
+    private Monster CreateMonster(GameMap map, MonsterSpawnArea area, MonsterDefinition definition, IEventStateProvider? eventState, Func<Monster, INpcIntelligence>? intelligence)
+        => new(area, definition, map, this._gameContext.Realm, intelligence, this._gameContext.Clock, this._random) { Rewards = this._rewards, Drops = this._drops, Event = eventState };
 
     /// <summary>Selects how a monster behaves.</summary>
     /// <remarks>Unconfirmed: the stored name can be the name of the type with or without its namespace. An unknown name is logged.</remarks>

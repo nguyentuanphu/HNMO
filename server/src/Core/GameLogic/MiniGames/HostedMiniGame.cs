@@ -76,6 +76,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
     }
 
+    /// <summary>Gets the time since the beginning.</summary>
+    protected TimeSpan ElapsedTime => this._gameContext.Clock.UtcNow - this._startedAt;
+
     /// <summary>Gets the shortest time during which players can enter.</summary>
     protected virtual TimeSpan MinimumEnterDuration => ShortestTime;
 
@@ -167,15 +170,52 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <returns>The task.</returns>
     protected virtual ValueTask SpawnAtStartAsync() => this._gameContext.MapInitializer.InitializeNpcsOnEventStartAsync(this.Map, this);
 
-    /// <summary>Does something every second until the game ends. The first time is after a second. An error is logged, and it goes on.</summary>
+    /// <summary>Does something later, unless the game has ended until then. An error is logged.</summary>
+    /// <param name="delay">The time until then.</param>
     /// <param name="action">What it does.</param>
-    protected void StartTicking(Func<ValueTask> action) => _ = BackgroundWork.StartAsync(async () =>
+    protected void RunLater(TimeSpan delay, Func<ValueTask> action) => this.RunLater(delay, action, this.GameEndedToken);
+
+    /// <summary>Does something later. An error is logged.</summary>
+    /// <param name="delay">The time until then.</param>
+    /// <param name="action">What it does.</param>
+    /// <param name="cancellation">Says that it isn't needed any more.</param>
+    protected void RunLater(TimeSpan delay, Func<ValueTask> action, CancellationToken cancellation)
+    {
+        // The time counts from now.
+        var time = this._gameContext.Clock.Delay(delay, cancellation);
+        _ = BackgroundWork.StartAsync(async () =>
+        {
+            try
+            {
+#pragma warning disable VSTHRD003 // It only waits for the clock.
+                await time.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+                await this.RunLoggedAsync(action).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The game has ended.
+            }
+        });
+    }
+
+    /// <summary>Does something again and again until the game ends. An error is logged, and it goes on.</summary>
+    /// <param name="action">What it does.</param>
+    /// <param name="interval">The time between; by default a second.</param>
+    /// <param name="isFirstAtOnce">Whether the first time is now, and not after the interval.</param>
+    protected void StartTicking(Func<ValueTask> action, TimeSpan? interval = null, bool isFirstAtOnce = false) => _ = BackgroundWork.StartAsync(async () =>
     {
         try
         {
-            while (true)
+            var isDue = isFirstAtOnce;
+            while (!this.GameEndedToken.IsCancellationRequested)
             {
-                await this._gameContext.Clock.Delay(TickInterval, this.GameEndedToken).ConfigureAwait(false);
+                if (!isDue)
+                {
+                    await this._gameContext.Clock.Delay(interval ?? TickInterval, this.GameEndedToken).ConfigureAwait(false);
+                }
+
+                isDue = false;
                 await this.RunLoggedAsync(action).ConfigureAwait(false);
             }
         }
@@ -189,6 +229,12 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <param name="target">Who it is.</param>
     /// <returns>The task.</returns>
     protected ValueTask CountAsync(IAttackable target) => this.ApplyAsync(this._progress?.Count(target) ?? []);
+
+    /// <summary>Is called when a player has come to the map. It mustn't wait for anything.</summary>
+    /// <param name="player">The player.</param>
+    protected virtual void OnPlayerArrived(Player player)
+    {
+    }
 
     /// <summary>Is called for each death while the game runs.</summary>
     /// <param name="killed">Who was killed.</param>
@@ -512,6 +558,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
             // One by one, because a later change can take an earlier one back.
             changes.ForEach(x => ShowChanges(player, [x]));
+            this.OnPlayerArrived(player);
         }
 
         return default;

@@ -57,6 +57,9 @@ internal sealed partial class PlayerViews : ICustomPlugInContainer<IViewPlugIn>,
     /// <summary>Gets or sets what the client waits for before it takes the health of the party.</summary>
     public Task PartyHealthAnswer { get; set; } = Task.CompletedTask;
 
+    /// <summary>Gets what was written, without taking it.</summary>
+    public IReadOnlyCollection<string> Lines => [.. this._log];
+
     /// <summary>Returns the entries since the last call.</summary>
     /// <returns>The entries.</returns>
     public string[] TakeLog()

@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
 
 /// <content>What the client is told about mini games.</content>
-internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, IChaosCastleStateViewPlugin, IChaosCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin, IIllusionTempleStateViewPlugin, IIllusionTempleScoreTableViewPlugIn, IIllusionTempleEventStateViewPlugIn, IIllusionTempleHolyItemRelicsViewPlugIn, IIllusionTempleSkillPointUpdateViewPlugin, IIllusionTempleSkillUsageResultViewPlugin, IIllusionTempleSkillEndedViewPlugin
+internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, IChaosCastleStateViewPlugin, IChaosCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin, IIllusionTempleStateViewPlugin, IIllusionTempleScoreTableViewPlugIn, IIllusionTempleEventStateViewPlugIn, IIllusionTempleHolyItemRelicsViewPlugIn, IIllusionTempleSkillPointUpdateViewPlugin, IIllusionTempleSkillUsageResultViewPlugin, IIllusionTempleSkillEndedViewPlugin, IDoppelgangerEventViewPlugIn
 {
     /// <inheritdoc />
     public ValueTask ShowResultAsync(MiniGameType miniGameType, EnterResult enterResult) => this.Write($"{miniGameType} {enterResult}");
@@ -72,4 +72,29 @@ internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, ISho
 
     /// <inheritdoc />
     public ValueTask ShowDialogAsync(byte categoryNumber, byte dialogNumber) => this.Write($"dialog {categoryNumber} {dialogNumber}");
+
+    /// <inheritdoc />
+    public ValueTask ShowStateAsync(DoppelgangerState state) => this.Write($"doppel {state}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMonsterPositionAsync(int position) => this.Write($"doppel first {position}");
+
+    /// <inheritdoc />
+    public ValueTask ShowIceWalkerAsync(int position) => this.Write($"doppel ice {position}");
+
+    /// <inheritdoc />
+    public ValueTask HideIceWalkerAsync() => this.Write("doppel no ice");
+
+    /// <inheritdoc />
+    public ValueTask ShowIceWalkerCountdownAsync() => this.Write("doppel countdown");
+
+    /// <inheritdoc />
+    public ValueTask ShowPlayInfoAsync(TimeSpan remainingTime, IReadOnlyCollection<(Player Player, int Position)> players)
+        => this.Write($"doppel info {remainingTime.TotalSeconds} {string.Join(' ', players.Select(x => $"{x.Player.Name}@{x.Position}").Order())}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMonsterGoalAsync(int goalCount, int maximumGoalCount) => this.Write($"doppel goal {goalCount}/{maximumGoalCount}");
+
+    /// <inheritdoc />
+    public ValueTask ShowResultAsync(DoppelgangerResult result) => this.Write($"doppel {result}");
 }

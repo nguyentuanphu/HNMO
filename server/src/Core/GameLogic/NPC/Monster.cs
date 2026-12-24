@@ -86,6 +86,9 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <inheritdoc />
     bool IWalkerSubject.IsActive => this.IsAlive;
 
+    /// <summary>Gets or sets what is done after each step which was shown.</summary>
+    internal Func<ValueTask>? Stepped { get; set; }
+
     /// <summary>Gets the random source for the decisions.</summary>
     internal IRandomizer Random => this.Randomizer;
 
@@ -168,6 +171,8 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
         {
             await change.ShowAsync().ConfigureAwait(false);
         }
+
+        await (this.Stepped?.Invoke() ?? default).ConfigureAwait(false);
     }
 
     /// <inheritdoc />

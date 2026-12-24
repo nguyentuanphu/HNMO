@@ -77,6 +77,11 @@ public sealed class KillDrops
         }
     }
 
+    /// <summary>Gets who may take what a player gets.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The player and its party.</returns>
+    internal static IReadOnlyCollection<Player> GetOwners(Player player) => player.Party is { } party ? [.. party.PartyList.OfType<Player>()] : [player];
+
     /// <summary>Gets the groups of the items which the active quests need.</summary>
     /// <remarks>Unconfirmed: also if the player already has enough of them.</remarks>
     private static IEnumerable<HNMO.DataModel.Configuration.DropItemGroup> GetQuestGroups(Character? character)
@@ -84,8 +89,6 @@ public sealed class KillDrops
             .SelectMany(x => x.ActiveQuest?.RequiredItems ?? [])
             .Select(x => x.DropItemGroup)
             .OfType<HNMO.DataModel.Configuration.DropItemGroup>();
-
-    private static IReadOnlyCollection<Player> GetOwners(Player player) => player.Party is { } party ? [.. party.PartyList.OfType<Player>()] : [player];
 
     private async ValueTask DropMoneyAsync(AttackableNpcBase monster, DeathInformation death, Player player, uint amount, IReadOnlyList<GainedExperience> shares)
     {
