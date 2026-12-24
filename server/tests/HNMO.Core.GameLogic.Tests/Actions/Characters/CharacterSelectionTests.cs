@@ -8,6 +8,7 @@ using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
@@ -302,8 +303,39 @@ internal sealed class CharacterSelectionTests
 
         await new SelectCharacterAction().SelectCharacterAsync(this._player, reason == "other name" ? "hero" : "Hero").ConfigureAwait(false);
         Assert.That((this._player.PlayerState.CurrentState, this._player.SelectedCharacter), Is.EqualTo((PlayerState.Finished, (Character?)null)));
-        Assert.That(this._views.TakeLog(), reason == "banned" ? Has.One.StartsWith("BlueNormal: ") : Is.Empty);
+        Assert.That(this._views.TakeLog(), reason == "banned" ? Is.EqualTo(new[] { """notice {"kind":"Character","reasonEn":"This character is banned.","reasonVi":"Nhân vật này đã bị khóa.","end":null}""", "BlueNormal: This character is banned." }) : Is.Empty);
         Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(reason == "no map" ? 1 : 0));
+    }
+
+    /// <summary>A block of the character refuses it until it ends. One which ran out also ends the stored ban.</summary>
+    /// <param name="minutes">The minutes until the end; 0 if there is none.</param>
+    /// <param name="passed">The minutes which have passed.</param>
+    /// <param name="isSelected">Whether the character is played.</param>
+    /// <returns>The task.</returns>
+    [TestCase(5, 4, false)]
+    [TestCase(5, 5, true)]
+    [TestCase(0, 9_999, false)]
+    public async Task BlockedAsync(int minutes, int passed, bool isSelected)
+    {
+        this.Own("Hero", 0).CharacterStatus = CharacterStatus.Banned;
+        var now = this._world.Clock.UtcNow;
+        var block = new AccountBlock("Reason", "Lý do", "Host", minutes == 0 ? null : now.AddMinutes(minutes)) { Kind = BlockKind.Character };
+        await this._world.AccountBlocks.AddAsync("HERO", block, now).ConfigureAwait(false);
+        this._world.Clock.Advance(passed * 60_000);
+        await new SelectCharacterAction().SelectCharacterAsync(this._player, "Hero").ConfigureAwait(false);
+        Assert.That(this._player.PlayerState.CurrentState, Is.EqualTo(isSelected ? PlayerState.EnteredWorld : PlayerState.Finished));
+        Assert.That(this._views.TakeLog(), isSelected ? Has.None.Contains("Reason") : Is.EqualTo(new[] { "notice " + this._world.AccountBlocks.CreateNotice(block).Json, "BlueNormal: Reason" }));
+    }
+
+    /// <summary>Nobody gets in if the list of the blocks can't be read.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoBlockListAsync()
+    {
+        this.Own("Hero", 0);
+        this._world.AccountBlocks = null!;
+        await new SelectCharacterAction().SelectCharacterAsync(this._player, "Hero").ConfigureAwait(false);
+        Assert.That((this._player.PlayerState.CurrentState, this._world.Logger.Errors.Count), Is.EqualTo((PlayerState.Finished, 1)));
     }
 
     /// <summary>The rules can choose which character is played.</summary>
@@ -384,8 +416,6 @@ internal sealed class CharacterSelectionTests
         public bool IsMapAllowed(RealmKind realm, GameMapDefinition map) => true;
 
         public ValueTask<bool> IsNameAllowedAsync(string name) => new(!this.IsNameBanned);
-
-        public ValueTask<bool> RefuseBannedAsync(Player player, Character character) => new(false);
 
         public ValueTask RefundMasterSkillsAsync(Player player, Character character) => default;
 

@@ -56,6 +56,20 @@ internal class RootAndLoginViewTests : ViewTestBase
         Assert.That(string.Concat(packets.Select(x => Encoding.UTF8.GetString(x.AsSpan(13, x.Length - 14)))), Is.EqualTo(text));
     }
 
+    /// <summary>The notice of a block is sent to every client, as UTF-8.</summary>
+    /// <param name="season">The season of the client.</param>
+    /// <returns>The task.</returns>
+    [TestCase(0)]
+    [TestCase(6)]
+    [TestCase(106)]
+    public async Task BanNoticeAsync(int season)
+    {
+        this.Player.ClientVersion = new((byte)season, 3, ClientLanguage.English);
+        var content = await this.ShowOneAsync<IHnmoBanNoticeViewPlugIn>(x => x.SendBanNoticeAsync("""{"reasonVi":"Lý do"}""")).ConfigureAwait(false);
+        Assert.That(Convert.ToHexString(content[..5]), Is.EqualTo($"C200{content.Length:X2}F529"));
+        Assert.That(Encoding.UTF8.GetString(content[5..]).TrimEnd('\0'), Is.EqualTo("""{"reasonVi":"Lý do"}"""));
+    }
+
     /// <summary>The client knows two kinds of chat. The text tells the others apart.</summary>
     /// <param name="type">The kind of the message.</param>
     /// <param name="text">The text.</param>

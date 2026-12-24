@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Character;
 
 using HNMO.GameLogic.PlayerActions.CashShop;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Brings a player with one of its characters into the world.</summary>
 public class SelectCharacterAction
@@ -22,7 +23,7 @@ public class SelectCharacterAction
         var rules = player.GameContext.CharacterRules;
         if (player.PlayerState.CurrentState != PlayerState.CharacterSelection
             || player.Account?.Characters.FirstOrDefault(x => x.Name == characterName) is not { } character
-            || await rules.RefuseBannedAsync(player, character).ConfigureAwait(false))
+            || await RefuseAsync(player, character).ConfigureAwait(false))
         {
             await player.DisconnectAsync().ConfigureAwait(false);
             return;
@@ -34,6 +35,22 @@ public class SelectCharacterAction
         if (!await player.EnterWorldAsync(played).ConfigureAwait(false) && player.PlayerState.CurrentState == PlayerState.CharacterSelection)
         {
             await player.DisconnectAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <remarks>Without the list of the blocks nobody gets in.</remarks>
+    private static async ValueTask<bool> RefuseAsync(Player player, DataModel.Entities.Character character)
+    {
+        try
+        {
+            return await BlockChecks.RefuseCharacterAsync(player, character).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The client waits for an answer.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogError(ex, "The blocks of the character {Character} can't be read.", character.Name);
+            return true;
         }
     }
 }

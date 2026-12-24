@@ -27,12 +27,6 @@ public interface ICharacterRules
     /// <returns><c>false</c> if it contains a banned word.</returns>
     ValueTask<bool> IsNameAllowedAsync(string name);
 
-    /// <summary>Checks whether a character is banned. Then the player is told.</summary>
-    /// <param name="player">The player.</param>
-    /// <param name="character">The character.</param>
-    /// <returns><c>true</c> if nobody can play it now.</returns>
-    ValueTask<bool> RefuseBannedAsync(Player player, Character character);
-
     /// <summary>Takes back master skills which the class can't learn any more, and gives their points back.</summary>
     /// <param name="player">The player.</param>
     /// <param name="character">The character, which isn't in the world yet.</param>

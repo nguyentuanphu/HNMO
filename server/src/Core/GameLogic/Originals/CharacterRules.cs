@@ -26,18 +26,6 @@ public sealed class CharacterRules : ICharacterRules
     public ValueTask<bool> IsNameAllowedAsync(string name) => new(true);
 
     /// <inheritdoc />
-    public ValueTask<bool> RefuseBannedAsync(Player player, Character character)
-    {
-        var isBanned = character.CharacterStatus == CharacterStatus.Banned;
-        if (isBanned)
-        {
-            player.ShowMessage(() => player.GetText("This character is banned.", "Nhân vật này đã bị khóa."));
-        }
-
-        return new(isBanned);
-    }
-
-    /// <inheritdoc />
     /// <remarks>Unconfirmed: the points of all levels come back.</remarks>
     public async ValueTask RefundMasterSkillsAsync(Player player, Character character)
     {

@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Social;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
@@ -166,6 +167,27 @@ internal class ChatTests
         await this.WriteAsync("/hello").ConfigureAwait(false);
         this.AssertLogs(("A", ["BlueNormal: /hello"]));
         account.ChatBanUntil = this._world.Clock.UtcNow;
+        await this.WhisperAsync("E", "hi").ConfigureAwait(false);
+        this.AssertLogs(("E", ["Whisper A: hi"]));
+    }
+
+    /// <summary>A muted account or character can't chat until the end, and gets the notice.</summary>
+    /// <param name="kind">What is muted.</param>
+    /// <returns>The task.</returns>
+    [TestCase(BlockKind.AccountMute)]
+    [TestCase(BlockKind.CharacterMute)]
+    public async Task MuteAsync(BlockKind kind)
+    {
+        var now = this._world.Clock.UtcNow;
+        var block = new AccountBlock("Quiet", "Im lặng", "Host", now.AddSeconds(5)) { Kind = kind };
+        await this._world.AccountBlocks.AddAsync(kind == BlockKind.AccountMute ? this.Sender.Account!.LoginName : "a", block, now).ConfigureAwait(false);
+        await this.WriteAsync("hi").ConfigureAwait(false);
+        await this.WhisperAsync("E", "hi").ConfigureAwait(false);
+        var notice = "notice " + this._world.AccountBlocks.CreateNotice(block).Json;
+        this.AssertLogs(("A", [notice, "BlueNormal: Quiet", notice, "BlueNormal: Quiet"]));
+        await this.WriteAsync("/hello").ConfigureAwait(false);
+        this.AssertLogs(("A", ["BlueNormal: /hello"]));
+        this._world.Clock.Advance(5_000);
         await this.WhisperAsync("E", "hi").ConfigureAwait(false);
         this.AssertLogs(("E", ["Whisper A: hi"]));
     }

@@ -96,9 +96,9 @@ internal class GameServerMessageTests : GameServerTestBase
         await ExpectAsync(secondViews, "BlueNormal: An administrator has disconnected you.").ConfigureAwait(false);
         await ExpectAsync(thirdViews, "BlueNormal: An administrator has disconnected you.").ConfigureAwait(false);
         var (now, blocks) = (this.World.Clock.UtcNow, this.Server.Context.AccountBlocks);
-        Assert.That(await blocks.GetAsync("second", now).ConfigureAwait(false), Is.Null);
+        Assert.That(await blocks.GetLoginBlockAsync("second", null, null, now).ConfigureAwait(false), Is.Null);
         Assert.That(
-            await blocks.GetAsync("third", now).ConfigureAwait(false),
+            await blocks.GetLoginBlockAsync("third", null, null, now).ConfigureAwait(false),
             Is.EqualTo(new GameLogic.Limits.AccountBlock("You were disconnected by the host: Reason", "Bạn đã bị chủ máy chủ ngắt kết nối: Reason", "Host", now.AddMinutes(5))));
     }
 

@@ -165,21 +165,90 @@ internal sealed class LoginTests
         var now = this._world.Clock.UtcNow;
         await this._world.AccountBlocks.AddAsync("HERO01", new("Reason", "Lý do", "Host", now.AddMinutes(5)), now).ConfigureAwait(false);
         await this._world.AccountBlocks.AddAsync(Name, new("Other", "Khác", "Host", null), now).ConfigureAwait(false);
-        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login TemporaryBlocked"));
+        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("notice|login TemporaryBlocked"));
         this._world.Clock.Advance(299_999);
-        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login TemporaryBlocked"));
+        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("notice|login TemporaryBlocked"));
         this._world.Clock.Advance(1);
         Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login Ok"));
         await this._world.AccountBlocks.AddAsync(Name, new("Other", "Khác", "Host", null), this._world.Clock.UtcNow).ConfigureAwait(false);
-        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login AccountBlocked"));
+        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("notice|login AccountBlocked"));
 
         async Task<string> LogInAsync()
         {
             var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
             await using var gone = player.ConfigureAwait(false);
             await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
-            return views.TakeLog().Single();
+            return string.Join('|', views.TakeLog().Select(x => x.StartsWith("notice", StringComparison.Ordinal) ? "notice" : x));
         }
+    }
+
+    /// <summary>The account comes before the address, and that before the device. The notice belongs to the first one.</summary>
+    /// <param name="kinds">What is blocked.</param>
+    /// <param name="expected">The kind in the notice.</param>
+    /// <param name="result">The result.</param>
+    /// <returns>The task.</returns>
+    [TestCase(new[] { BlockKind.Device, BlockKind.Address, BlockKind.Account }, "Account", LoginResult.TemporaryBlocked)]
+    [TestCase(new[] { BlockKind.Device, BlockKind.Address }, "Address", LoginResult.AccountBlocked)]
+    [TestCase(new[] { BlockKind.Device }, "Device", LoginResult.TemporaryBlocked)]
+    [TestCase(new[] { BlockKind.AccountMute, BlockKind.Character, BlockKind.CharacterMute }, null, LoginResult.Ok)]
+    public async Task BlockOrderAsync(BlockKind[] kinds, string? expected, LoginResult result)
+    {
+        var now = this._world.Clock.UtcNow;
+        foreach (var kind in kinds)
+        {
+            var name = kind switch { BlockKind.Address => "1.2.3.4", BlockKind.Device => "PC", _ => Name };
+            await this._world.AccountBlocks.AddAsync(name, new("Reason", "Lý do", "Host", kind == BlockKind.Address ? null : now.AddMinutes(5)) { Kind = kind }, now).ConfigureAwait(false);
+        }
+
+        var views = new PlayerViews();
+        var player = new ComputerPlayer(this._world, views);
+        await using var gone = player.ConfigureAwait(false);
+        views.Player = player;
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+        var log = views.TakeLog();
+        Assert.That(log[^1], Is.EqualTo($"login {result}"));
+        Assert.That(log[..^1], expected is null ? Is.Empty : Has.One.StartsWith($$"""notice {"kind":"{{expected}}","reasonEn":"Reason","reasonVi":"Lý do","end":"""));
+    }
+
+    /// <summary>A stored ban for some time ends with the last block. One for ever doesn't.</summary>
+    /// <param name="state">The stored state.</param>
+    /// <param name="minutes">The minutes until the end of the block; 0 if there is none, and -1 if there is no block.</param>
+    /// <param name="expected">What the client gets.</param>
+    /// <returns>The task.</returns>
+    [TestCase(AccountState.TemporarilyBanned, -1, "login TemporaryBlocked")]
+    [TestCase(AccountState.TemporarilyBanned, 5, "login Ok")]
+    [TestCase(AccountState.TemporarilyBanned, 6, "notice|login TemporaryBlocked")]
+    [TestCase(AccountState.TemporarilyBanned, 0, "notice|login AccountBlocked")]
+    [TestCase(AccountState.Banned, 5, "login AccountBlocked")]
+    [TestCase(AccountState.Banned, 6, "notice|login AccountBlocked")]
+    public async Task StoredStateAsync(AccountState state, int minutes, string expected)
+    {
+        await this.StoreAsync(x => x.State = state).ConfigureAwait(false);
+        var now = this._world.Clock.UtcNow;
+        if (minutes >= 0)
+        {
+            await this._world.AccountBlocks.AddAsync(Name, new("Reason", "Lý do", "Host", minutes == 0 ? null : now.AddMinutes(minutes)), now).ConfigureAwait(false);
+        }
+
+        this._world.Clock.Advance(5 * 60_000);
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+        Assert.That(string.Join('|', views.TakeLog().Select(x => x.StartsWith("notice", StringComparison.Ordinal) ? "notice" : x)), Is.EqualTo(expected));
+    }
+
+    /// <summary>Nobody gets in if the list of the blocks can't be read.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoBlockListAsync()
+    {
+        this._world.AccountBlocks = null!;
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "login ConnectionError" }));
+        this._world.Logger.Errors.Clear();
     }
 
     /// <summary>The account is taken at the login server until the player is saved.</summary>
@@ -443,5 +512,12 @@ internal sealed class LoginTests
             this.Report = (tickCount, attackSpeed);
             return default;
         }
+    }
+
+    private sealed class ComputerPlayer(IGameContext gameContext, PlayerViews views) : Player(gameContext, views), IHasIpAddress, IHasClientMachineId
+    {
+        public string? IpAddress => "1.2.3.4";
+
+        public string? ClientMachineId => "PC";
     }
 }

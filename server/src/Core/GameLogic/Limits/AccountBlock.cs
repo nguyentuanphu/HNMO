@@ -4,9 +4,13 @@
 
 namespace HNMO.GameLogic.Limits;
 
-/// <summary>Why and how long an account can't log in.</summary>
+/// <summary>Why and how long somebody can't log in, be played or chat.</summary>
 /// <param name="Reason">The reason in English.</param>
 /// <param name="VietnameseReason">The reason in Vietnamese.</param>
 /// <param name="Issuer">Who blocked it.</param>
-/// <param name="End">The end; <c>null</c> if it never ends.</param>
-public sealed record AccountBlock(string Reason, string VietnameseReason, string Issuer, DateTime? End);
+/// <param name="End">The end in UTC; <c>null</c> if it never ends.</param>
+public sealed record AccountBlock(string Reason, string VietnameseReason, string Issuer, DateTime? End)
+{
+    /// <summary>Gets what is blocked.</summary>
+    public BlockKind Kind { get; init; }
+}

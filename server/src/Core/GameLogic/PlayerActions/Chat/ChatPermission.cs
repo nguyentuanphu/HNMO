@@ -13,7 +13,7 @@ internal static class ChatPermission
     /// <param name="sender">The player.</param>
     /// <param name="message">What the player wants to say.</param>
     /// <returns><c>true</c> if it's allowed.</returns>
-    /// <remarks>Unconfirmed: the ban is checked first, and the time which is left is rounded up.</remarks>
+    /// <remarks>Unconfirmed: the end date of the account is checked first, then the list of the blocks. And the time which is left is rounded up.</remarks>
     public static async ValueTask<bool> MayChatAsync(Player sender, string message)
     {
         if (sender.Account?.ChatBanUntil - sender.GameContext.Clock.UtcNow is { Ticks: > 0 } ban)
@@ -24,6 +24,7 @@ internal static class ChatPermission
             return false;
         }
 
-        return await sender.GameContext.ChatRules.IsAllowedAsync(sender, message).ConfigureAwait(false);
+        return !await BlockChecks.RefuseMessageAsync(sender).ConfigureAwait(false)
+            && await sender.GameContext.ChatRules.IsAllowedAsync(sender, message).ConfigureAwait(false);
     }
 }

@@ -78,23 +78,16 @@ public class LoginAction
 
         var account = await findAccount().ConfigureAwait(false);
         rules.RecordAttempt(player, loginName, account is not null);
-        switch (account?.State)
+        if (account is null)
         {
-            case null:
-                return LoginResult.InvalidPassword;
-            case AccountState.Banned:
-                return LoginResult.AccountBlocked;
-            case AccountState.TemporarilyBanned:
-                return LoginResult.TemporaryBlocked;
+            return LoginResult.InvalidPassword;
         }
 
-        if (await player.GameContext.AccountBlocks.GetAsync(account!.LoginName, player.GameContext.Clock.UtcNow).ConfigureAwait(false) is { } block)
+        if (await BlockChecks.RefuseLoginAsync(player, account).ConfigureAwait(false) is { } blocked)
         {
-            // Missing: the notice with the reason, because its content isn't specified yet.
-            return block.End is null ? LoginResult.AccountBlocked : LoginResult.TemporaryBlocked;
+            return blocked;
         }
 
-        // Unconfirmed: a template needs the attributes and a place, too, and a game master needs a place.
         if (player.GameContext is not IGameServerContext context)
         {
             return await EstablishAsync(player, account).ConfigureAwait(false);
