@@ -85,6 +85,11 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
             return true;
         }
 
+        if (player is BotPlayer { CurrentMiniGame: { } game } && drop is DroppedItem { Item: var weapon } && game.IsQuestItem(weapon))
+        {
+            return true;
+        }
+
         if (settings.PickUpgradeItems
             && player is BotPlayer bot
             && drop is DroppedItem { Item: var upgrade }

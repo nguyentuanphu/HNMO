@@ -18,6 +18,7 @@ public sealed class BotPlayer : OfflinePlayer
 
     private readonly ConcurrentQueue<Func<ValueTask>> _pendingActions = new();
     private Aggression? _aggression;
+    private volatile IAttackable? _objective;
     private int _isProgressPending;
 
     /// <summary>Initializes a new instance of the <see cref="BotPlayer"/> class.</summary>
@@ -51,6 +52,9 @@ public sealed class BotPlayer : OfflinePlayer
             && MovementHandler.GetDistance(this.Position, player.Position) <= LongestPursuit
             && BotPvpRules.IsLegalPvpTarget(this, player) ? player : null;
 
+    /// <inheritdoc />
+    internal override IAttackable? Objective => this._objective;
+
     /// <summary>Lets the bot do something at the beginning of its next step, so that it can't collide with a fight or with its items.</summary>
     /// <param name="action">What to do. If it fails, that's only logged.</param>
     public void AddPendingAction(Func<ValueTask> action) => this._pendingActions.Enqueue(action);
@@ -72,6 +76,10 @@ public sealed class BotPlayer : OfflinePlayer
     /// <summary>Remembers who has attacked it. It only strikes back while that has no penalty.</summary>
     /// <param name="player">The player.</param>
     internal void SetOpponent(Player player) => this._aggression = new(player, this.GameContext.Clock.UtcNow + OpponentTime);
+
+    /// <summary>Says what it attacks before all monsters.</summary>
+    /// <param name="target">The target, if there is one.</param>
+    internal void SetObjective(IAttackable? target) => this._objective = target;
 
     /// <summary>Lets it hunt around another place.</summary>
     /// <param name="place">The place.</param>

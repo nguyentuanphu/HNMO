@@ -95,7 +95,7 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
     /// <returns>The answer.</returns>
     public ValueTask<EnterResult> TryEnterAsync(Player player)
     {
-        if (player.Account is not { IsBot: false } || player.Inventory?.EquippedItems.All(this.IsItemAllowedToEquip) is not true)
+        if (player.Account is not { } account || (account.IsBot && !player.GameContext.MiniGameRules.AreBotsAllowed) || player.Inventory?.EquippedItems.All(this.IsItemAllowedToEquip) is not true)
         {
             return new(EnterResult.Failed);
         }

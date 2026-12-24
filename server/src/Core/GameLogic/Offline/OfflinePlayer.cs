@@ -45,6 +45,9 @@ public class OfflinePlayer : Player
     /// <summary>Gets the player whom it attacks before any monster, as long as that's allowed.</summary>
     internal virtual Player? Opponent => null;
 
+    /// <summary>Gets what it attacks before all monsters, if there is something.</summary>
+    internal virtual IAttackable? Objective => null;
+
     /// <summary>Loads the account, brings the character into the world where it was, and lets it play.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="characterName">The name of the character.</param>

@@ -11,6 +11,10 @@ using HNMO.Interfaces;
 /// <summary>The rules of HNMO for mini games.</summary>
 public interface IMiniGameRules
 {
+    /// <summary>Gets a value indicating whether bots can enter mini games.</summary>
+    /// <remarks>Unconfirmed: they can't. The specifications contradict each other. What bots do in a mini game is ready for the case that they can.</remarks>
+    bool AreBotsAllowed => false;
+
     /// <summary>Checks whether a realm has a mini game.</summary>
     /// <param name="realm">The realm.</param>
     /// <param name="definition">The mini game.</param>

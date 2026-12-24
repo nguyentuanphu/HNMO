@@ -54,6 +54,48 @@ public class EnterMiniGameAction
             : await TryEnterAsync(player, miniGameType, gameLevel, gameTicketInventoryIndex).ConfigureAwait(false);
     }
 
+    /// <summary>Determines whether a mini game can be entered now.</summary>
+    /// <param name="context">The running game.</param>
+    /// <param name="definition">The mini game.</param>
+    /// <param name="running">The running one, if there is one.</param>
+    /// <returns><c>true</c>, if it's open.</returns>
+    internal static async ValueTask<bool> IsOpenAsync(IGameContext context, MiniGameDefinition definition, MiniGameContext? running)
+        => definition.MapCreationPolicy != MiniGameMapCreationPolicy.Shared
+            || running is { IsJoinable: true }
+            || (context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(definition.Type) is { } start
+                && await start.GetDurationUntilNextStartAsync(context, definition).ConfigureAwait(false) == TimeSpan.Zero);
+
+    /// <summary>Finds the ticket which a player would give away. A free one is only taken if there is no other.</summary>
+    /// <remarks>
+    /// For the Doppelganger event the named ticket is taken, also if it's a free one, and the level doesn't matter.
+    /// Unconfirmed: without a ticket in the named slot, the one in the lowest slot is taken.
+    /// </remarks>
+    /// <param name="player">The player.</param>
+    /// <param name="definition">The mini game.</param>
+    /// <param name="slot">The place of the ticket which the player has chosen.</param>
+    /// <returns>The ticket, if there is one.</returns>
+    internal static Item? FindTicket(Player player, MiniGameDefinition definition, byte slot)
+    {
+        if (definition.TicketItem is not { } kind)
+        {
+            return null;
+        }
+
+        var isDoppelganger = definition.Type == MiniGameType.Doppelganger;
+        var ticket = player.Inventory?.Items
+            .Where(x => x.Definition == kind && x.Durability > 0 && (isDoppelganger || x.Level == definition.TicketItemLevel))
+            .OrderBy(x => x.ItemSlot != slot)
+            .ThenBy(x => x.ItemSlot)
+            .FirstOrDefault();
+        if (ticket is not null && (!isDoppelganger || ticket.ItemSlot == slot))
+        {
+            return ticket;
+        }
+
+        var free = player.GameContext.MiniGameRules.FindFreeTicket(player, definition, slot);
+        return ticket is null || free?.ItemSlot == slot ? free : ticket;
+    }
+
     private static async ValueTask<(EnterResult Result, bool IsFromGame)> TryEnterAsync(Player player, MiniGameType type, int gameLevel, byte ticketSlot)
     {
         var context = player.GameContext;
@@ -122,39 +164,6 @@ public class EnterMiniGameAction
         MiniGameType.ImperialGuardian => window == NpcWindow.JerintGaionEvententry,
         _ => false,
     };
-
-    private static async ValueTask<bool> IsOpenAsync(IGameContext context, MiniGameDefinition definition, MiniGameContext? running)
-        => definition.MapCreationPolicy != MiniGameMapCreationPolicy.Shared
-            || running is { IsJoinable: true }
-            || (context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(definition.Type) is { } start
-                && await start.GetDurationUntilNextStartAsync(context, definition).ConfigureAwait(false) == TimeSpan.Zero);
-
-    /// <summary>Finds a ticket. A free one is only taken if there is no other.</summary>
-    /// <remarks>
-    /// For the Doppelganger event the named ticket is taken, also if it's a free one, and the level doesn't matter.
-    /// Unconfirmed: without a ticket in the named slot, the one in the lowest slot is taken.
-    /// </remarks>
-    private static Item? FindTicket(Player player, MiniGameDefinition definition, byte slot)
-    {
-        if (definition.TicketItem is not { } kind)
-        {
-            return null;
-        }
-
-        var isDoppelganger = definition.Type == MiniGameType.Doppelganger;
-        var ticket = player.Inventory?.Items
-            .Where(x => x.Definition == kind && x.Durability > 0 && (isDoppelganger || x.Level == definition.TicketItemLevel))
-            .OrderBy(x => x.ItemSlot != slot)
-            .ThenBy(x => x.ItemSlot)
-            .FirstOrDefault();
-        if (ticket is not null && (!isDoppelganger || ticket.ItemSlot == slot))
-        {
-            return ticket;
-        }
-
-        var free = player.GameContext.MiniGameRules.FindFreeTicket(player, definition, slot);
-        return ticket is null || free?.ItemSlot == slot ? free : ticket;
-    }
 
     private static async ValueTask<EnterResult> PayAndGoAsync(Player player, MiniGameContext game, ExitGate entrance, Item? ticket, int fee)
     {

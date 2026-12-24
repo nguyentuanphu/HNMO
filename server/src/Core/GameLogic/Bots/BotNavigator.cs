@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Bots;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
@@ -14,7 +15,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// Unconfirmed: how a map and a spot are selected among good ones; that a spot which was left isn't taken again for 10 minutes, and a map
 /// which couldn't be reached neither; that a member of a party stays within 8 tiles of the leader.
-/// Missing: events. Unconfirmed: it looks for new points, classes, skills and items every 30 seconds.
+/// Unconfirmed: it looks for new points, classes, skills and items every 30 seconds.
 /// </remarks>
 /// <param name="bot">The bot.</param>
 public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
@@ -42,6 +43,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan UnreachableTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan LongestErrand = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RevengeTime = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan KillMemory = TimeSpan.FromMinutes(30);
@@ -52,6 +54,8 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private readonly WarpAction _warp = new();
     private readonly WarpGateAction _gate = new();
     private readonly BotErrands _errands = new(bot);
+    private readonly TalkNpcAction _talk = new();
+    private readonly Dictionary<ILocateable, DateTime> _unreachable = [];
     private PeriodicWork? _work;
     private DateTime _nextDecision;
     private DateTime _nextMapChoice;
@@ -67,7 +71,10 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private volatile bool _beginsAnew;
     private volatile Place? _deathSite;
     private volatile Place? _dangerZone;
+    private volatile bool _isTalking;
     private Errand? _errand;
+    private MiniGameContext? _miniGame;
+    private ILocateable? _miniGameTarget;
     private GameMapDefinition? _targetMap;
     private EnterGate? _targetGate;
     private int _failedTravels;
@@ -190,6 +197,19 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
             this._nextMapChoice = this.Now;
         }
 
+        if (bot.CurrentMiniGame is { } game)
+        {
+            this.Play(game, map);
+            return;
+        }
+
+        if (this._miniGame is not null)
+        {
+            this._miniGame = null;
+            bot.SetObjective(null);
+            this.EndErrand();
+        }
+
         this.CheckProgress();
         if (await this.RunErrandAsync(map).ConfigureAwait(false) || await this.GoBackToDeathSiteAsync(map).ConfigureAwait(false) || await this.FollowLeaderAsync(map).ConfigureAwait(false))
         {
@@ -249,10 +269,65 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
         }
     }
 
+    /// <summary>Takes part in a mini game.</summary>
+    private void Play(MiniGameContext game, GameMap map)
+    {
+        if (this._miniGame != game)
+        {
+            this._miniGame = game;
+            this._errand = null;
+            this._deathSite = null;
+            this._targetMap = null;
+            this._targetGate = null;
+            this._unreachable.Clear();
+            this.LeaveSpot();
+            bot.MoveHuntingOrigin(bot.Position);
+        }
+
+        var plan = BotMiniGameTactics.Decide(bot, game, this.Range, x => this._unreachable.TryGetValue(x, out var end) && this.Now < end);
+        bot.SetObjective(plan.Place is null ? plan.Target : null);
+        if (plan.Partner is { } partner && MovementHandler.GetDistance(bot.Position, partner.Position) <= TalkDistance)
+        {
+            this.StopWay();
+            this.TalkTo(partner);
+            return;
+        }
+
+        if (plan.Place is { } center
+            && (this._destination is not { } destination || MovementHandler.GetDistance(destination, center) > ArrivalDistance)
+            && this.FindPlaceNear(map, center) is { } place)
+        {
+            this._miniGameTarget = plan.Goal;
+            bot.MoveHuntingOrigin(place);
+            this.GoTo(place);
+        }
+    }
+
+    private void TalkTo(NonPlayerCharacter partner)
+    {
+        if (this._isTalking)
+        {
+            return;
+        }
+
+        this._isTalking = true;
+        bot.AddPendingAction(async () =>
+        {
+            try
+            {
+                await this._talk.TalkToNpcAsync(bot, partner).ConfigureAwait(false);
+            }
+            finally
+            {
+                this._isTalking = false;
+            }
+        });
+    }
+
     /// <summary>Goes to an NPC if there is something to do.</summary>
     private async ValueTask<bool> RunErrandAsync(GameMap map)
     {
-        if (this._errand is null && this._errands.Choose(this.IsMapAllowed) is var (kind, town, helper))
+        if (this._errand is null && await this._errands.ChooseAsync(this.IsMapAllowed).ConfigureAwait(false) is var (kind, town, helper))
         {
             this.LeaveSpot();
             this._targetGate = null;
@@ -718,6 +793,13 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
         {
             this._targetGate = null;
             this.OnTravelFailed(this._errand?.Map ?? this._targetMap ?? bot.Party?.PartyMaster?.CurrentMap?.Definition ?? bot.CurrentMap!.Definition);
+        }
+        else if (this._miniGame is not null)
+        {
+            if (this._miniGameTarget is { } target)
+            {
+                this._unreachable[target] = this.Now + UnreachableTime;
+            }
         }
         else if (this._errand is not null)
         {

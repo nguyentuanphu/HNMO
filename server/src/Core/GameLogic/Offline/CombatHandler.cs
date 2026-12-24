@@ -101,6 +101,12 @@ public sealed class CombatHandler
             return;
         }
 
+        if (this._player.Objective is { } objective && !this.IsAvoided(objective) && SkillUse.CanAttack(this._player, objective, byte.MaxValue))
+        {
+            await this.StrikeBackAsync(objective).ConfigureAwait(false);
+            return;
+        }
+
         if (this.FindTarget(config) is not { } target)
         {
             return;
@@ -179,12 +185,12 @@ public sealed class CombatHandler
         => this.IsMonster(monster)
             && (this.IsInHuntingRange(monster) || this.IsCounterAttack(monster, config))
             && !this.IsAvoided(monster)
-            && (!config.OnlyHuntSafeMonsters || IsSafeTarget(this._player, monster.Definition));
+            && (!config.OnlyHuntSafeMonsters || this._player.CurrentMiniGame is not null || IsSafeTarget(this._player, monster.Definition));
 
     private bool IsAvoided(IAttackable target) => this._avoided.TryGetValue(target, out var end) && this.Now < end;
 
-    /// <summary>Attacks a player. Skills which could hit others as well aren't used.</summary>
-    private async ValueTask StrikeBackAsync(Player opponent)
+    /// <summary>Attacks a player, or what has to be destroyed. Skills which could hit others as well aren't used.</summary>
+    private async ValueTask StrikeBackAsync(IAttackable opponent)
     {
         var skill = BestSkill.Select(this._player, 1, true);
         if (await this.IsReachedAsync(opponent, skill?.Skill!.Range is > 0 and var range ? (byte)range : this.GetWeaponRange()).ConfigureAwait(false))
