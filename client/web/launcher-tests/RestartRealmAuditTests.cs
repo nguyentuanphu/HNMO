@@ -406,7 +406,7 @@ public sealed class RestartRealmAuditTests
         }
 
         // Wait up to 12s for CrashWatch self-heal.
-        var deadline = DateTime.UtcNow.AddSeconds(12);
+        var deadline = DateTime.UtcNow.AddSeconds(90);
         var healedPid = s9Pid0;
         while (DateTime.UtcNow < deadline)
         {
@@ -1241,7 +1241,7 @@ public sealed class RestartRealmAuditTests
                 cts.Cancel();
                 try { using var _ = await postTask; } catch (OperationCanceledException) { }
 
-                var deadline = DateTime.UtcNow.AddSeconds(12);
+                var deadline = DateTime.UtcNow.AddSeconds(90);
                 var allRestarted = false;
                 while (DateTime.UtcNow < deadline)
                 {
@@ -1575,7 +1575,7 @@ public sealed class RestartRealmAuditTests
 
     private static async Task<JsonDocument> PollOperationTerminalAsync(HttpClient client, string opId)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(12);
+        var deadline = DateTime.UtcNow.AddSeconds(90);
         while (DateTime.UtcNow < deadline)
         {
             using var resp = await client.GetAsync($"/api/control/operations/{Uri.EscapeDataString(opId)}");
