@@ -135,8 +135,8 @@ internal class DuelAndMessengerViewTests : ViewTestBase
         var letter = new Model.LetterBody { Id = Guid.NewGuid(), Header = this.Character.Letters.Last(), Message = "Hé", Rotation = 5, Animation = 6 };
         Assert.That(await this.ShowOneAsync<IShowLetterPlugIn>(x => x.ShowLetterAsync(letter)).ConfigureAwait(false), Is.EqualTo(Hex($"C4 00 20 C7 01 00 03 00 {Text(string.Empty, 18)} 05 06 48 C3 A9 00")));
         letter.SenderAppearance = new Model.AppearanceData { Id = Guid.NewGuid(), CharacterClass = this.World.Class };
-        var appearance = new byte[this.Player.ViewPlugIns.GetPlugIn<GameServer.RemoteView.IAppearanceSerializer>()!.NeededSpace];
-        this.Player.ViewPlugIns.GetPlugIn<GameServer.RemoteView.IAppearanceSerializer>()!.WriteAppearanceData(appearance, letter.SenderAppearance, false);
+        var appearance = new byte[this.Player.ViewPlugIns.GetPlugIn<HNMO.GameServer.RemoteView.IAppearanceSerializer>()!.NeededSpace];
+        this.Player.ViewPlugIns.GetPlugIn<HNMO.GameServer.RemoteView.IAppearanceSerializer>()!.WriteAppearanceData(appearance, letter.SenderAppearance, false);
         Assert.That(appearance.Any(x => x != 0), Is.True);
         Assert.That((await this.ShowOneAsync<IShowLetterPlugIn>(x => x.ShowLetterAsync(letter)).ConfigureAwait(false))[8..26], Is.EqualTo(appearance));
 

@@ -38,6 +38,17 @@ public sealed class ResolvedItemStatProfile(GameConfiguration configuration) : I
         BookRise = BuiltInRise,
     };
 
+    /// <summary>Determines whether the configuration has the profile which counts for items without an own one.</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <returns><c>true</c> if so.</returns>
+    public static bool HasDefaultProfile(GameConfiguration configuration) => configuration.ItemStatProfiles.Any(x => x.Name == ItemStatProfile.DefaultName);
+
+    /// <summary>Gets the items which can be worn, but have no own profile.</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <returns>The items.</returns>
+    public static IReadOnlyList<ItemDefinition> GetWearableItemsWithoutProfile(GameConfiguration configuration)
+        => [.. configuration.Items.Where(x => x.ItemSlot is not null && x.StatProfile is null)];
+
     /// <inheritdoc />
     public ItemStatSettings Get(ItemDefinition definition)
     {

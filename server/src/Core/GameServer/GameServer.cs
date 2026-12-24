@@ -1,0 +1,307 @@
+// <copyright file="GameServer.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameServer;
+
+using System.ComponentModel;
+using System.Threading;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Views.Login;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
+
+/// <summary>A server: its game, and the listeners through which players come in.</summary>
+/// <remarks>
+/// Missing: the live administration, the accounts of the website, the observation of the network and its archive, and what takes over
+/// changes of the configuration; they come with their own parts, and with them their parameters of the constructor.
+/// </remarks>
+public sealed partial class GameServer : IGameServer, IGameServerContextProvider, IDisposable, IAsyncDisposable
+{
+    private const int MaximumItemsInWarning = 10;
+
+    private readonly GameServerDefinition _definition;
+    private readonly GameServerContext _context;
+    private readonly ILogger<GameServer> _logger;
+    private readonly List<IGameServerListener> _listeners = [];
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private volatile ServerState _state;
+    private int _isDisposed;
+
+    /// <summary>Initializes a new instance of the <see cref="GameServer"/> class.</summary>
+    /// <param name="definition">The stored settings of the server.</param>
+    /// <param name="guildServer">Knows the guilds.</param>
+    /// <param name="eventPublisher">Tells the other servers about events.</param>
+    /// <param name="loginServer">Knows who is connected.</param>
+    /// <param name="persistenceContextProvider">The access to the stored data.</param>
+    /// <param name="friendServer">Knows the friends.</param>
+    /// <param name="loggerFactory">The factory of the loggers.</param>
+    /// <param name="plugInManager">The plug-ins.</param>
+    /// <param name="mapHostLocator">Finds maps on other servers.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="clock">The clock; by default the one of the system.</param>
+    public GameServer(
+        GameServerDefinition definition,
+        IGuildServer guildServer,
+        IEventPublisher eventPublisher,
+        ILoginServer loginServer,
+        IPersistenceContextProvider persistenceContextProvider,
+        IFriendServer friendServer,
+        ILoggerFactory loggerFactory,
+        PlugInManager plugInManager,
+        IMapHostLocator? mapHostLocator = null,
+        RealmKind realm = RealmKind.SeasonSix,
+        IClock? clock = null)
+    {
+        this._definition = definition;
+        this._logger = loggerFactory.CreateLogger<GameServer>();
+        this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, loggerFactory, plugInManager, mapHostLocator, realm, clock);
+        this._context.LoggedInPlayerCountChanged += (_, _) => this.PropertyChanged?.Invoke(this, new(nameof(this.CurrentConnections)));
+    }
+
+    /// <inheritdoc />
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Gets the number of the server.</summary>
+    public byte Id => this._definition.ServerID;
+
+    /// <inheritdoc />
+    int IManageableServer.Id => this.Id;
+
+    /// <inheritdoc />
+    public Guid ConfigurationId => this._definition.GetId();
+
+    /// <inheritdoc />
+    public string Description => this._definition.Description;
+
+    /// <inheritdoc />
+    public ServerType Type => ServerType.GameServer;
+
+    /// <inheritdoc />
+    public IGameServerContext Context => this._context;
+
+    /// <inheritdoc />
+    public int MaximumConnections => this._context.ServerConfiguration.MaximumPlayers;
+
+    /// <inheritdoc />
+    public int CurrentConnections => this._context.LoadIndicatorPlayerCount;
+
+    /// <inheritdoc />
+    public ServerState ServerState
+    {
+        get => this._state;
+        private set
+        {
+            if (this._state != value)
+            {
+                this._state = value;
+                this._logger.LogInformation("Server {Id} is now {State}.", this.Id, value);
+                this.PropertyChanged?.Invoke(this, new(nameof(this.ServerState)));
+            }
+        }
+    }
+
+    /// <summary>Adds a listener. It's started and stopped together with the server.</summary>
+    /// <param name="listener">The listener.</param>
+    public void AddListener(IGameServerListener listener)
+    {
+        listener.PlayerConnected += this.OnPlayerConnectedAsync;
+        this._listeners.Add(listener);
+    }
+
+    /// <summary>Gets what the server list shows of this server.</summary>
+    /// <returns>The number, the name and the players.</returns>
+    public ServerInfo CreateServerInfo() => new(this.Id, this.Description, this.CurrentConnections, this.MaximumConnections);
+
+    /// <inheritdoc />
+    Task Microsoft.Extensions.Hosting.IHostedService.StartAsync(CancellationToken cancellationToken) => this.StartAsync().AsTask();
+
+    /// <inheritdoc />
+    Task Microsoft.Extensions.Hosting.IHostedService.StopAsync(CancellationToken cancellationToken) => this.ShutdownAsync().AsTask();
+
+    /// <inheritdoc />
+    /// <remarks>Without prices or without the default profile of the items, wrong values would be stored. So the server doesn't start then.</remarks>
+    public async ValueTask StartAsync()
+    {
+        await this._turn.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (this.ServerState != ServerState.Stopped || !this.IsConfigurationUsable())
+            {
+                return;
+            }
+
+            this.ServerState = ServerState.Starting;
+            try
+            {
+                foreach (var listener in this._listeners)
+                {
+                    await listener.StartAsync().ConfigureAwait(false);
+                }
+
+                this._context.ResumePeriodicTasks();
+                this.ServerState = ServerState.Started;
+            }
+#pragma warning disable CA1031 // Another server of the process must be able to start.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                this._logger.LogError(exception, "Server {Id} couldn't start.", this.Id);
+                this.StopListeners();
+                this.ServerState = ServerState.Stopped;
+            }
+        }
+        finally
+        {
+            this._turn.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Nothing may happen in the game any more while the players are saved, so the order matters: nobody new, no periodic tasks, the own
+    /// players, and then the players of other servers who are on a map of this one.
+    /// </remarks>
+    public async ValueTask ShutdownAsync()
+    {
+        await this._turn.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (this.ServerState == ServerState.Stopped)
+            {
+                return;
+            }
+
+            this.ServerState = ServerState.Stopping;
+            this.StopListeners();
+            this._context.StopPeriodicTasks();
+            var players = await this._context.GetPlayersAsync().ConfigureAwait(false);
+            await Task.WhenAll(players.Select(x => this.RunLoggedAsync(x.DisconnectAsync))).ConfigureAwait(false);
+            await this.MoveGuestsAwayAsync().ConfigureAwait(false);
+            this.ServerState = ServerState.Stopped;
+        }
+        finally
+        {
+            this._turn.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>The game itself ends in the background.</remarks>
+    public void Dispose() => _ = this.RunLoggedAsync(this.DisposeAsync);
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref this._isDisposed, 1) != 0)
+        {
+            return;
+        }
+
+        await this.ShutdownAsync().ConfigureAwait(false);
+        foreach (var listener in this._listeners)
+        {
+            listener.PlayerConnected -= this.OnPlayerConnectedAsync;
+            (listener as IDisposable)?.Dispose();
+        }
+
+        await this._context.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private bool IsConfigurationUsable()
+    {
+        var configuration = this._context.Configuration;
+        if (configuration.ItemPriceDefinitions.Count == 0)
+        {
+            this._logger.LogError("Server {Id} doesn't start: the configuration has no prices of items.", this.Id);
+            return false;
+        }
+
+        if (!ResolvedItemStatProfile.HasDefaultProfile(configuration))
+        {
+            this._logger.LogError("Server {Id} doesn't start: the configuration has no default profile for the values of items.", this.Id);
+            return false;
+        }
+
+        var items = ResolvedItemStatProfile.GetWearableItemsWithoutProfile(configuration);
+        if (items.Count > 0)
+        {
+            this._logger.LogWarning(
+                "{Count} items which can be worn have no own profile, for example: {Items}",
+                items.Count,
+                string.Join(", ", items.Take(MaximumItemsInWarning).Select(x => $"{x.Name} ({x.Group}/{x.Number})")));
+        }
+
+        return true;
+    }
+
+    private void StopListeners()
+    {
+        foreach (var listener in this._listeners)
+        {
+            try
+            {
+                listener.Stop();
+            }
+#pragma warning disable CA1031 // The others must stop anyway.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                this._logger.LogError(exception, "A listener of server {Id} couldn't stop.", this.Id);
+            }
+        }
+    }
+
+    private Task MoveGuestsAwayAsync()
+        => Task.WhenAll(this._context.Maps
+            .SelectMany(x => x.GetObjects())
+            .OfType<Player>()
+            .Where(x => x.GameContext != this._context)
+            .Select(x => this.RunLoggedAsync(async () =>
+            {
+                if (!await x.WarpToSafezoneAsync().ConfigureAwait(false))
+                {
+                    this._logger.LogWarning("Player {Player} of another server stays on a map of server {Id}, which stops.", x.Name, this.Id);
+                }
+            })));
+
+    private async ValueTask OnPlayerConnectedAsync(PlayerConnectedEventArgs args)
+    {
+        var player = args.ConntectedPlayer;
+        player.PlayerDisconnected += this.OnPlayerDisconnectedAsync;
+        if (this.ServerState is not (ServerState.Started or ServerState.Starting) || !this._context.TryAddPlayer(player))
+        {
+            await player.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
+        await player.InvokeViewPlugInAsync<IShowLoginWindowPlugIn>(x => x.ShowLoginWindowAsync()).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+    }
+
+    private ValueTask OnPlayerDisconnectedAsync(Player player)
+    {
+        player.PlayerDisconnected -= this.OnPlayerDisconnectedAsync;
+
+        // The player waits for this call, so its end can't be awaited here.
+        _ = Task.Run(() => this.RunLoggedAsync(player.DisposeAsync));
+        return default;
+    }
+
+    private async Task RunLoggedAsync(Func<ValueTask> action)
+    {
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // It must not stop what happens to the others.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this._logger.LogError(exception, "Something failed on server {Id}.", this.Id);
+        }
+    }
+}

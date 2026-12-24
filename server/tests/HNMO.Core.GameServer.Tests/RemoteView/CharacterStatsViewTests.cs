@@ -250,7 +250,7 @@ internal class CharacterStatsViewTests : ViewTestBase
     [TestCase(4, 0)]
     public async Task StatIncreaseAsync(int number, int expected)
     {
-        var stat = GameServer.RemoteView.CharacterStatTypeExtensions.GetAttributeDefinition((Network.Packets.CharacterStatAttribute)number);
+        var stat = HNMO.GameServer.RemoteView.CharacterStatTypeExtensions.GetAttributeDefinition((Network.Packets.CharacterStatAttribute)number);
         await this.EnterAsync(SeasonSix).ConfigureAwait(false);
         CharacterStatIncreaseResponseRef x = await this.ShowOneAsync<IStatIncreaseResultPlugIn>(v => v.StatIncreaseResultAsync(stat, 1)).ConfigureAwait(false);
         Assert.That((x.Success, (int)x.Attribute, (int)x.UpdatedDependentMaximumStat, (int)x.UpdatedMaximumShield, (int)x.UpdatedMaximumAbility), Is.EqualTo((true, number, expected, 206, 208)));

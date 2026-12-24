@@ -19,6 +19,15 @@ public partial class Player
     /// <summary>Gets the random source.</summary>
     internal IRandomizer Random => this._random;
 
+    /// <summary>Goes to the safe zone which belongs to the current map.</summary>
+    /// <returns><c>false</c> if that's not possible now, or if there is none.</returns>
+    public async ValueTask<bool> WarpToSafezoneAsync()
+    {
+        var map = this.CurrentMap?.Definition;
+        return (map?.SafezoneMap ?? map)?.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random) is { } gate
+            && await this.WarpToAsync(gate).ConfigureAwait(false);
+    }
+
     /// <summary>Begins the time in which the player can't use another potion.</summary>
     /// <param name="time">The time.</param>
     /// <returns><c>false</c> if the time after the last potion isn't over.</returns>
@@ -68,13 +77,4 @@ public partial class Player
     /// <param name="definition">The kind of effect.</param>
     /// <returns>The effect; <c>null</c> if it wouldn't last.</returns>
     internal MagicEffect? CreateOwnEffect(MagicEffectDefinition definition) => this._loaded?.Attack.CreateOwnEffect(definition);
-
-    /// <summary>Goes to the safe zone which belongs to the current map.</summary>
-    /// <returns><c>false</c> if that's not possible now, or if there is none.</returns>
-    internal async ValueTask<bool> WarpToSafezoneAsync()
-    {
-        var map = this.CurrentMap?.Definition;
-        return (map?.SafezoneMap ?? map)?.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random) is { } gate
-            && await this.WarpToAsync(gate).ConfigureAwait(false);
-    }
 }

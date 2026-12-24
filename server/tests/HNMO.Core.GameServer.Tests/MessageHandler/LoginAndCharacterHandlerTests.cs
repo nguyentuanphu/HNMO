@@ -301,22 +301,31 @@ internal class LoginAndCharacterHandlerTests : HandlerTestBase
     }
 
     /// <summary>Keys which only this test has.</summary>
-    private sealed class Keys : IProtocolKeyProvider
+    /// <summary>Invented keys, which no game uses.</summary>
+    internal sealed class Keys : IProtocolKeyProvider
     {
+        /// <inheritdoc />
         public byte[] Xor3Keys => [0x11, 0x22, 0x33];
 
-        public byte[] Xor32Key => throw new NotSupportedException();
+        /// <inheritdoc />
+        public byte[] Xor32Key => [.. Enumerable.Range(0, 32).Select(x => (byte)(3 + (7 * x)))];
 
-        public byte[] PreSeason6Xor32Key => throw new NotSupportedException();
+        /// <inheritdoc />
+        public byte[] PreSeason6Xor32Key => [.. Enumerable.Range(0, 32).Select(x => (byte)(85 + (7 * x)))];
 
-        public uint[] SimpleModulusServerDecryptKey => throw new NotSupportedException();
+        /// <inheritdoc />
+        public uint[] SimpleModulusServerDecryptKey => [65537, 65539, 65543, 65551, 30841, 24146, 28497, 47468, 4660, 9029, 13398, 17767];
 
-        public uint[] SimpleModulusClientDecryptKey => throw new NotSupportedException();
+        /// <inheritdoc />
+        public uint[] SimpleModulusClientDecryptKey => [65537, 65539, 65543, 65551, 30841, 24146, 28497, 47468, 4660, 9029, 13398, 17767];
 
-        public uint[] SimpleModulusServerEncryptKey => throw new NotSupportedException();
+        /// <inheritdoc />
+        public uint[] SimpleModulusServerEncryptKey => [65537, 65539, 65543, 65551, 17, 19, 23, 29, 4660, 9029, 13398, 17767];
 
-        public uint[] SimpleModulusClientEncryptKey => throw new NotSupportedException();
+        /// <inheritdoc />
+        public uint[] SimpleModulusClientEncryptKey => [65537, 65539, 65543, 65551, 17, 19, 23, 29, 4660, 9029, 13398, 17767];
 
-        public uint[] FileKeyMask => throw new NotSupportedException();
+        /// <inheritdoc />
+        public uint[] FileKeyMask => [.. Enumerable.Range(1, 16).Select(x => (uint)x)];
     }
 }
