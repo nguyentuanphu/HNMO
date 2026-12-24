@@ -7,7 +7,7 @@ namespace HNMO.AttributeSystem;
 /// <summary>
 /// An element which combines two elements into one.
 /// </summary>
-public class CombinedElement : IElement
+public class CombinedElement : OnDemandElement
 {
     private readonly IElement _element1;
     private readonly IElement _element2;
@@ -27,22 +27,25 @@ public class CombinedElement : IElement
 
         this._element1 = element1;
         this._element2 = element2;
-        this._element1.ValueChanged += (_, _) => this.ValueChanged?.Invoke(this, EventArgs.Empty);
-        this._element2.ValueChanged += (_, _) => this.ValueChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <inheritdoc />
-    public event EventHandler? ValueChanged;
+    public override AggregateType AggregateType => this._element1.AggregateType;
 
     /// <inheritdoc />
-    public float Value => this._element1.Value + this._element2.Value;
+    protected override float CalculateValue() => this._element1.Value + this._element2.Value;
 
     /// <inheritdoc />
-    public AggregateType AggregateType => this._element1.AggregateType;
-
-    /// <inheritdoc/>
-    public override string ToString()
+    protected override void StartListening()
     {
-        return $"{this.Value} ({this.AggregateType})";
+        this._element1.ValueChanged += this.OnSourceChanged;
+        this._element2.ValueChanged += this.OnSourceChanged;
+    }
+
+    /// <inheritdoc />
+    protected override void StopListening()
+    {
+        this._element1.ValueChanged -= this.OnSourceChanged;
+        this._element2.ValueChanged -= this.OnSourceChanged;
     }
 }
