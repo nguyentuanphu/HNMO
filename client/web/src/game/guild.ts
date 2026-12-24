@@ -139,6 +139,8 @@ export class Guild {
   readonly marks = new Map<number, GuildMark>();
   /** Guild data of the players in view, by object id (the hero's own too). */
   readonly players = new Map<number, PlayerGuild>();
+  /** The guild war or battle soccer the hero's guild fights now (EnableGuildWar, GuildWarName, EnableSoccer). */
+  war: { enemy: string; soccer: boolean } | null = null;
   private readonly requested = new Set<number>();
   private readonly listeners = new Set<(what: GuildEvent) => void>();
 
@@ -166,6 +168,11 @@ export class Guild {
     const player = this.players.get(id & ID_MASK);
     const mark = player ? this.marks.get(player.guildId) : undefined;
     return player && mark ? { player, mark } : null;
+  }
+
+  /** GuildTeam 2: whether a player belongs to the guild the hero's guild is at war with. */
+  isWarEnemy(id: number): boolean {
+    return this.war !== null && this.guildOf(id)?.mark.name === this.war.enemy;
   }
 
   handle(bytes: Uint8Array): void {
@@ -208,6 +215,10 @@ export class Guild {
         this.changed('left');
         return;
       }
+      case 0x62: // ReceiveGuildBeginWar
+        if (bytes.length >= 13) this.war = { enemy: text(bytes, 3, 8), soccer: bytes[11] !== 0 };
+        return;
+      case 0x63: this.war = null; return; // ReceiveGuildEndWar
       case 0x66: this.information(bytes); return;
       case 0xe1: { // ReceiveGuildAssign
         const message = bytes[4] === 1 ? ASSIGN_DONE[bytes[3]] ?? 'Invalid GuildAssign' : ASSIGN_FAILED[bytes[4]] ?? 'Invalid GuildAssign';
