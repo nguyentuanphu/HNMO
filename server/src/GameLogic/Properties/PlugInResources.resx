@@ -129,6 +129,12 @@
   <data name="CastleSiegeMachineTalkPlugIn_Description" xml:space="preserve">
     <value>Opens a Castle Siege warfare machine for an authorized player.</value>
   </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Name" xml:space="preserve">
+    <value>Game server of the siege</value>
+  </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Description" xml:space="preserve">
+    <value>The number of the game server on which the Castle Siege battle takes place. Registration, taxes and the treasury are shared by all game servers of the season. A change applies after a running battle.</value>
+  </data>
   <data name="CastleSiegePlugIn_Name" xml:space="preserve">
     <value>Castle Siege</value>
   </data>
@@ -2263,6 +2269,12 @@
   </data>
   <data name="VipPlugIn_Name" xml:space="preserve"><value>VIP memberships</value></data>
   <data name="VipPlugIn_Description" xml:space="preserve"><value>Optional paid VIP time, experience and zen bonuses, and daily coins. Disabled until the host enables it.</value></data>
+  <data name="GiftBoxNoticePlugIn_Name" xml:space="preserve">
+    <value>Gift box notices</value>
+  </data>
+  <data name="GiftBoxNoticePlugIn_Description" xml:space="preserve">
+    <value>Tells players in the chat about waiting gifts when they enter the game, and about each new gift while they play.</value>
+  </data>
   <data name="GiftBoxActivityPlugIn_Name" xml:space="preserve"><value>Gift box activity tracking</value></data>
   <data name="GiftBoxActivityPlugIn_Description" xml:space="preserve"><value>Records observed player world entry and departure timestamps for gift box recent-player audiences.</value></data>
   <data name="DuplicateItemsPlugIn_Name" xml:space="preserve"><value>Duplicate item check</value></data>

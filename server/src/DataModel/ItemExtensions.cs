@@ -143,6 +143,44 @@ public static class ItemExtensions
     }
 
     /// <summary>
+    /// Splits a number of pieces, e.g. of a gift, into the stacks which are created for them. The number always means pieces:
+    /// 1 potion is one potion, and 50 potions fill as few places as possible.
+    /// </summary>
+    /// <param name="item">The kind of item, with its definition and level.</param>
+    /// <param name="count">The number of pieces.</param>
+    /// <param name="stackSize">
+    /// The size of a stack when it's given explicitly, e.g. by a stored stack or an older setting; then
+    /// <paramref name="count"/> is the number of such stacks. 0, if it isn't given.
+    /// </param>
+    /// <returns>The pieces of each stack; for an item which doesn't stack, 1 for each item.</returns>
+    public static IReadOnlyList<int> SplitIntoStacks(this Item item, int count, int stackSize = 0)
+    {
+        if (count <= 0)
+        {
+            return [];
+        }
+
+        if (!item.IsStackable())
+        {
+            return Enumerable.Repeat(1, count).ToList();
+        }
+
+        var maximum = item.MaximumStackSize();
+        if (stackSize > 0)
+        {
+            return Enumerable.Repeat(Math.Min(stackSize, maximum), count).ToList();
+        }
+
+        var result = Enumerable.Repeat(maximum, count / maximum).ToList();
+        if (count % maximum is > 0 and var rest)
+        {
+            result.Add(rest);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Determines whether this item can be completely stacked on the specified other item.
     /// After stacking, this item is destroyed.
     /// </summary>

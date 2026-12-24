@@ -387,4 +387,7 @@
   <data name="JewelByMonsterLevelJewelOfChaosFrom150" xml:space="preserve">
     <value>玛雅宝石（怪物等级 150 及以上）</value>
   </data>
+  <data name="SocketItemsFromMonsters" xml:space="preserve">
+    <value>镶嵌物品（怪物等级 92 及以上）</value>
+  </data>
 </root>
