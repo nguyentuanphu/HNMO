@@ -39,6 +39,7 @@ public class AdminRedesignTests
     {
         "login",
         "create-host-account",
+        "host-agreement",
         "error",
         "access-denied",
         "not-found",

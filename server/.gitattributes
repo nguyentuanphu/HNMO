@@ -11,3 +11,6 @@
 
 # Generated docs use LF (see GenerateMarkdownDocs.xslt)
 docs/Packets/*.md text eol=lf
+
+# The host agreement's hash is part of the evidence: byte for byte the same everywhere.
+src/Interfaces/HostAgreement/*.txt -text

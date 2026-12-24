@@ -70,6 +70,10 @@ public class EveryAdminPageHelpTests
         "licensed payment intermediaries",
         "formally licensed",
         "không có giấy phép hợp pháp",
+
+        // The host agreement speaks of the legal licences a host needs, in the owner's approved words.
+        .. HNMO.Interfaces.HostAgreement.Text("en").Points,
+        .. HNMO.Interfaces.HostAgreement.Text("vi").Points,
     ];
 
     private static IEnumerable<Type> DiscoverPageTypes()
