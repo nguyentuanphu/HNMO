@@ -1594,7 +1594,15 @@ const FENRIR_RUN_DELAY = 20;
 const REFERENCE_FPS = 25;
 const ATLANS = 7, DOPPELGANGER_3 = 67;
 const inHellas = (map: number) => (map >= 24 && map <= 29) || map === 36;
-const inChaosCastle = (map: number) => (map >= 18 && map <= 23) || map === 53;
+/** CMapManager::InChaosCastle. */
+export const inChaosCastle = (map: number): boolean => (map >= 18 && map <= 23) || map === 53;
+
+/** The weapons a class carries in Chaos Castle in place of its own gear (ChangeChaosCastleUnit). */
+export function chaosCastleWeapons(classIndex: number): { rightHand: HandItem; leftHand?: HandItem } {
+  if (classIndex === CharacterClass.ELF) return { rightHand: { group: 4, number: 19 } }; // Great Reign Crossbow
+  if (classIndex === CharacterClass.DARK_WIZARD || classIndex === CharacterClass.SUMMONER) return { rightHand: { group: 5, number: 5 } }; // Legendary Staff
+  return { rightHand: { group: 0, number: 16 }, leftHand: { group: 0, number: 16 } }; // Swords of Destruction
+}
 
 /** Whether the character builds up to running (the classes that run, +5 boots, or +5 gloves under water, Fenrir). */
 export function buildsUpRun(input: MoveSpeedInput): boolean {

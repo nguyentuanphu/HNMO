@@ -21,6 +21,12 @@ public static class ClassicRules
     /// <summary>Classic 0.97d maximum master level (none).</summary>
     public const short MaximumMasterLevel = 0;
 
+    /// <summary>The highest Blood Castle of Classic 0.97d.</summary>
+    public const byte HighestBloodCastle = 6;
+
+    /// <summary>The highest Devil Square of Classic 0.97d.</summary>
+    public const byte HighestDevilSquare = 4;
+
     /// <summary>Classic 0.97d allowed character class numbers: DW (0/2), DK (4/6), Elf (8/10), MG (12).</summary>
     public static IReadOnlySet<byte> AllowedCharacterClassNumbers { get; } = new HashSet<byte>
     {
@@ -79,8 +85,8 @@ public static class ClassicRules
     /// <returns><c>true</c> if allowed.</returns>
     public static bool IsMiniGameAllowed(MiniGameType type, byte gameLevel) => !Active || type switch
     {
-        MiniGameType.BloodCastle => gameLevel is >= 1 and <= 6,
-        MiniGameType.DevilSquare => gameLevel is >= 1 and <= 4,
+        MiniGameType.BloodCastle => gameLevel is >= 1 and <= HighestBloodCastle,
+        MiniGameType.DevilSquare => gameLevel is >= 1 and <= HighestDevilSquare,
         _ => false,
     };
 }

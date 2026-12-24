@@ -31,4 +31,35 @@ public class CraftingRequiredItemLink
     /// Gets or sets the item requirement.
     /// </summary>
     public ItemCraftingRequiredItem ItemRequirement { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many pieces the mix takes from the <see cref="Items"/>; <c>null</c>, if it takes as few as
+    /// possible: one of each item, and at least the minimum amount of the requirement.
+    /// </summary>
+    public int? Pieces { get; set; }
+
+    /// <summary>
+    /// Gets the pieces which the mix takes from each of the <see cref="Items"/>. An item which doesn't stack is taken as
+    /// a whole. Each item gives one piece first, then the first stacks are used up.
+    /// </summary>
+    /// <returns>The items with their taken pieces, which can be 0.</returns>
+    public IReadOnlyList<ItemCostPieces> GetTakenPieces()
+    {
+        var items = this.Items.ToList();
+        var taken = new int[items.Count];
+        var rest = this.Pieces ?? Math.Max(items.Count, this.ItemRequirement.MinimumAmount);
+        for (var i = 0; i < items.Count && rest > 0; i++, rest--)
+        {
+            taken[i] = 1;
+        }
+
+        for (var i = 0; i < items.Count && rest > 0; i++)
+        {
+            var more = Math.Min(rest, ItemCosts.PiecesOf(items[i]) - taken[i]);
+            taken[i] += more;
+            rest -= more;
+        }
+
+        return items.Select((item, i) => new ItemCostPieces(item, taken[i])).ToList();
+    }
 }

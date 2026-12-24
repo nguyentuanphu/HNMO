@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.CastleSiege.Actions;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege.NPC;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.CastleSiege;
 
 /// <summary>
@@ -90,19 +91,14 @@ public static class CastleSiegeNpcUpgradeAction
                 return CastleSiegeNpcOperationResult.InvalidUpgradeValue;
             }
 
-            var jewels = player.Inventory?.Items
-                .Where(item => item.Definition is { } definition
-                               && new ItemIdentifier(definition.Number, definition.Group) == ItemConstants.JewelOfGuardian)
-                .Take(upgrade.RequiredJewelOfGuardianCount)
-                .ToList()
-                ?? [];
             if (player.Money < upgrade.RequiredZen)
             {
                 return CastleSiegeNpcOperationResult.InsufficientMoney;
             }
 
-            if (jewels.Count < upgrade.RequiredJewelOfGuardianCount)
+            if (ItemCosts.PickFromBag(player, IsJewelOfGuardian, upgrade.RequiredJewelOfGuardianCount) is not { } jewels)
             {
+                await ItemCosts.TellLockedAsync(player, IsJewelOfGuardian).ConfigureAwait(false);
                 return CastleSiegeNpcOperationResult.RequirementNotMet;
             }
 
@@ -111,10 +107,7 @@ public static class CastleSiegeNpcUpgradeAction
                 return CastleSiegeNpcOperationResult.InsufficientMoney;
             }
 
-            foreach (var jewel in jewels)
-            {
-                await player.DestroyInventoryItemAsync(jewel).ConfigureAwait(false);
-            }
+            await ItemCosts.TakeAsync(player, jewels).ConfigureAwait(false);
 
             var oldMaximumHealth = context.NpcController.GetMaximumHealth(runtime);
             SetLevel(state, upgradeType, requestedLevel);
@@ -142,6 +135,9 @@ public static class CastleSiegeNpcUpgradeAction
             context.ExecutionLock.Release();
         }
     }
+
+    private static bool IsJewelOfGuardian(Item item) =>
+        item.Definition is { } definition && new ItemIdentifier(definition.Number, definition.Group) == ItemConstants.JewelOfGuardian;
 
     private static byte GetLevel(CastleSiegeNpcState state, CastleSiegeUpgradeType type)
     {

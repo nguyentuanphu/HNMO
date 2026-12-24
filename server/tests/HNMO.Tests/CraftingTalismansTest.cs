@@ -63,16 +63,19 @@ public class CraftingTalismansTest
     }
 
     /// <summary>
-    /// Tests that talismans of luck with a total durability above 10 are refused.
+    /// Tests that of more than 10 talismans of luck only 10 are taken; the rest stays.
     /// </summary>
     [Test]
-    public async ValueTask TooManyTalismansOfLuckAreRefusedAsync()
+    public async ValueTask OnlyTenTalismansOfLuckAreTakenAsync()
     {
         var player = await this.CreatePlayerWithUpgradeItemsAsync([10, 1]).ConfigureAwait(false);
 
-        var result = this.GetUpgradeHandler().TryGetRequiredItems(player, out _, out _);
+        var result = this.GetUpgradeHandler().TryGetRequiredItems(player, out var links, out var successRate);
 
-        Assert.That(result, Is.EqualTo(CraftingResult.TooManyItems));
+        Assert.That(result, Is.Null);
+        Assert.That(successRate, Is.EqualTo(70));
+        var taken = links.SelectMany(link => link.GetTakenPieces()).Where(t => t.Item.Definition == this.TalismanOfLuck).Sum(t => t.Pieces);
+        Assert.That(taken, Is.EqualTo(10));
     }
 
     /// <summary>

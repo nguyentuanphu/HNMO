@@ -135,6 +135,26 @@ public static class CastleSiegeGuildSelector
         await context.SaveFinalGuildListAsync().ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Selects the guilds again when the owner was changed after the selection. Otherwise the former owner would stay the
+    /// defence and get the castle back at the end of the battle.
+    /// </summary>
+    /// <param name="context">The Castle Siege context.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    internal static async ValueTask UpdateAfterOwnerChangeAsync(CastleSiegeContext context)
+    {
+        if (context.CurrentState is not (CastleSiegeState.Notify or CastleSiegeState.Ready))
+        {
+            return;
+        }
+
+        await SelectGuildsAsync(context).ConfigureAwait(false);
+        if (context.CurrentState == CastleSiegeState.Ready)
+        {
+            await context.SetPlayerJoinSideAsync().ConfigureAwait(false);
+        }
+    }
+
     private static CastleSiegeGuildParticipant CreateParticipant(
         uint runtimeGuildId,
         Guid persistentGuildId,
