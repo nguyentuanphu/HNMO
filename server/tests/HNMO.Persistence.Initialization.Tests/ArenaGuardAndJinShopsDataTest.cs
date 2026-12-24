@@ -86,6 +86,13 @@ internal class ArenaGuardAndJinShopsDataTest
             Assert.That(acheronWar.MonsterSpawns.Any(s => s.MonsterDefinition?.Number == 604 && s.X1 == 56 && s.Y1 == 202), Is.True);
         });
 
+        // Running again adds no second shop and no second place.
+        var shop583 = jin583.MerchantStore;
+        await jinUpdate.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(jin583.MerchantStore, Is.SameAs(shop583));
+        Assert.That(CountPlaces(config, 583), Is.EqualTo(1));
+        Assert.That(CountPlaces(config, 604), Is.EqualTo(1));
+
         // Localization check in all 4 supported cultures.
         foreach (var culture in new[] { "en", "vi", "de", "zh-CN" })
         {
@@ -100,6 +107,133 @@ internal class ArenaGuardAndJinShopsDataTest
             {
                 CultureInfo.CurrentUICulture = prev;
             }
+        }
+    }
+
+    /// <summary>On a new Season 9 database, the merchants stand on their maps, whatever the order of the update dates is.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task JinMerchantsHaveTheirPlacesOnANewDatabaseAsync()
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        using var _ = context;
+        await ForgetSeasonNineUpdatesAsync(context).ConfigureAwait(false);
+
+        await NewDatabaseUpdates.InstallAsync(context, config, CreateSeasonNineUpdates()).ConfigureAwait(false);
+
+        AssertBothMerchantsAreComplete(config);
+    }
+
+    /// <summary>
+    /// An existing Season 9 database counts version 1 as installed and has the shops, but no places: it gets the places once.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task JinMerchantsGetTheirMissingPlacesOnAnExistingDatabaseAsync()
+    {
+        var (context, config) = await CreateDatabaseWithoutPlacesAsync().ConfigureAwait(false);
+        using var _ = context;
+        var changedShop = config.Monsters.Single(m => m.Number == 583).MerchantStore!;
+        changedShop.Items.Remove(changedShop.Items.First());
+
+        await ApplyPendingAsync(context, config).ConfigureAwait(false);
+
+        Assert.That(CountPlaces(config, 583), Is.EqualTo(1));
+        Assert.That(CountPlaces(config, 604), Is.EqualTo(1));
+        Assert.That(config.Monsters.Single(m => m.Number == 583).MerchantStore, Is.SameAs(changedShop));
+        Assert.That(changedShop.Items, Has.Count.EqualTo(31), "The shop the host changed stays as it is.");
+        var jinKey = typeof(SeasonNineJinShopsUpdatePlugIn).GUID;
+        var entry = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(update => update.Key == jinKey);
+        Assert.That(entry.Version, Is.EqualTo(2));
+        Assert.That(await ApplyPendingAsync(context, config).ConfigureAwait(false), Is.Zero, "The repair runs once.");
+    }
+
+    /// <summary>A merchant which the host placed elsewhere, even on another map, stays there and isn't doubled.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task JinMerchantPlacedByTheHostStaysAsync()
+    {
+        var (context, config) = await CreateDatabaseWithoutPlacesAsync().ConfigureAwait(false);
+        using var _ = context;
+        var lorencia = config.Maps.First(m => m.Number == 0);
+        var place = context.CreateNew<MonsterSpawnArea>();
+        place.GameMap = lorencia;
+        place.MonsterDefinition = config.Monsters.Single(m => m.Number == 583);
+        place.Quantity = 1;
+        place.X1 = place.X2 = 130;
+        place.Y1 = place.Y2 = 120;
+        lorencia.MonsterSpawns.Add(place);
+
+        await ApplyPendingAsync(context, config).ConfigureAwait(false);
+
+        Assert.That(CountPlaces(config, 583), Is.EqualTo(1));
+        Assert.That(lorencia.MonsterSpawns, Does.Contain(place));
+        Assert.That(CountPlaces(config, 604), Is.EqualTo(1));
+    }
+
+    private static IConfigurationUpdatePlugIn[] CreateSeasonNineUpdates() =>
+    [
+        new SeasonNineJinShopsUpdatePlugIn(() => true),
+        new SeasonNineMapsAndGatesUpdatePlugIn(() => true),
+        new SeasonNineMonstersUpdatePlugIn(() => true),
+    ];
+
+    /// <summary>The Season 6 test data marks the Season 9 updates as installed; a new Season 9 database has no such entries.</summary>
+    private static async Task ForgetSeasonNineUpdatesAsync(IContext context)
+    {
+        var keys = CreateSeasonNineUpdates().Select(update => update.Key).ToHashSet();
+        foreach (var entry in (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Where(update => keys.Contains(update.Key)).ToList())
+        {
+            await context.DeleteAsync(entry).ConfigureAwait(false);
+        }
+
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Creates what version 1 left behind: monsters, maps and shops, but no place of the merchants.</summary>
+    private static async Task<(IContext Context, GameConfiguration Configuration)> CreateDatabaseWithoutPlacesAsync()
+    {
+        var (context, config) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        await ForgetSeasonNineUpdatesAsync(context).ConfigureAwait(false);
+        await new SeasonNineMonstersUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await new SeasonNineJinShopsUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await new SeasonNineMapsAndGatesUpdatePlugIn(() => true).ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+
+        var jinKey = typeof(SeasonNineJinShopsUpdatePlugIn).GUID;
+        (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(update => update.Key == jinKey).Version = 1;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(CountPlaces(config, 583) + CountPlaces(config, 604), Is.Zero, "Precondition: the places are missing.");
+        return (context, config);
+    }
+
+    private static async Task<int> ApplyPendingAsync(IContext context, GameConfiguration config)
+    {
+        var installed = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false))
+            .Where(update => update.InstalledAt is not null)
+            .ToDictionary(update => update.Key, update => update.Version);
+        var pending = CreateSeasonNineUpdates()
+            .Where(update => !installed.TryGetValue(update.Key, out var version) || version < update.Version)
+            .ToList();
+        foreach (var update in DataUpdateService.OrderByDependencies(pending, installed))
+        {
+            await update.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        }
+
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        return pending.Count;
+    }
+
+    private static int CountPlaces(GameConfiguration config, short npcNumber) =>
+        config.Maps.Sum(map => map.MonsterSpawns.Count(spawn => spawn.MonsterDefinition?.Number == npcNumber));
+
+    private static void AssertBothMerchantsAreComplete(GameConfiguration config)
+    {
+        foreach (var (npcNumber, mapNumber) in new[] { ((short)583, 91), ((short)604, 92) })
+        {
+            Assert.That(config.Monsters.Single(m => m.Number == npcNumber).MerchantStore!.Items, Has.Count.EqualTo(32), $"Shop of {npcNumber}");
+            Assert.That(config.Maps.Single(m => m.Number == mapNumber).MonsterSpawns.Count(s => s.MonsterDefinition?.Number == npcNumber), Is.EqualTo(1), $"Place of {npcNumber}");
+            Assert.That(CountPlaces(config, npcNumber), Is.EqualTo(1));
         }
     }
 }

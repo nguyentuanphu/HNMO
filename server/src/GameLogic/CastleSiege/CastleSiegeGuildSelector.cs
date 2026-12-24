@@ -255,7 +255,8 @@ public static class CastleSiegeGuildSelector
             return 0;
         }
 
-        if (context.GameContext.GetPlayerByCharacterName(guildMasterName) is { } onlineGuildMaster)
+        if ((await context.GetPlayersOfAllServersAsync().ConfigureAwait(false))
+                .FirstOrDefault(player => string.Equals(player.SelectedCharacter?.Name, guildMasterName, StringComparison.OrdinalIgnoreCase)) is { } onlineGuildMaster)
         {
             return onlineGuildMaster.Level
                    + (int)(onlineGuildMaster.Attributes?[Stats.MasterLevel] ?? 0);

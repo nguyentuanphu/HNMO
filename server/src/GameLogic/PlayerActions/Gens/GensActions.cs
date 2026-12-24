@@ -240,18 +240,19 @@ public class GensActions
     /// <returns>The added items; <c>null</c>, if not all of them fit into the inventory.</returns>
     private static async ValueTask<IReadOnlyList<Item>?> TryAddRewardItemsAsync(Player player, ItemDefinition itemDefinition, int count)
     {
+        var stacks = new TemporaryItem { Definition = itemDefinition }.SplitIntoStacks(count);
         if (player.Inventory is not { } inventory
-            || inventory.FreeSlots.Count() < count * itemDefinition.Width * itemDefinition.Height)
+            || inventory.FreeSlots.Count() < stacks.Count * itemDefinition.Width * itemDefinition.Height)
         {
             return null;
         }
 
-        var addedItems = new List<Item>(count);
-        for (var i = 0; i < count; i++)
+        var addedItems = new List<Item>(stacks.Count);
+        foreach (var pieces in stacks)
         {
             var item = player.PersistenceContext.CreateNew<Item>();
             item.Definition = itemDefinition;
-            item.Durability = itemDefinition.Durability;
+            item.Durability = item.IsStackable() ? pieces : itemDefinition.Durability;
             if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
             {
                 await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);

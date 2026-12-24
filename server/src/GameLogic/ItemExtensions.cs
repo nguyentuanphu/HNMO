@@ -83,6 +83,37 @@ public static class ItemExtensions
     }
 
     /// <summary>
+    /// Gives a newly created item its full durability. Call it last, after the level and all options are set, because
+    /// they raise the durability. An item which can't be worn keeps its number of pieces, but has at least one.
+    /// </summary>
+    /// <param name="item">The new item.</param>
+    public static void SetFullDurability(this Item item)
+    {
+        if (item.IsWearable())
+        {
+            item.Durability = item.GetMaximumDurabilityOfOnePiece();
+        }
+        else if (item.Durability < 1)
+        {
+            item.Durability = 1;
+        }
+    }
+
+    /// <summary>
+    /// Gives an item without any piece its one piece back. Quest rewards were once handed out with zero pieces: such a
+    /// jewel, ticket or scroll couldn't be used, and vanished when it was put on a stack. A piece which is really used up
+    /// is removed from the storage, so a stored item always stands for at least one.
+    /// </summary>
+    /// <param name="item">The stored item.</param>
+    public static void RestoreMissingPiece(this Item item)
+    {
+        if (item.Durability < 1 && item.Definition is { ItemSlot: null, Durability: > 0 })
+        {
+            item.Durability = 1;
+        }
+    }
+
+    /// <summary>
     /// Determines whether this instance is ancient.
     /// </summary>
     /// <param name="item">The item.</param>

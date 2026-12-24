@@ -20,7 +20,7 @@ public class GiftBoxPackingTests
         var (configuration, definition) = Configuration();
         var real = Enumerable.Range(12, 63).Select(slot => new TemporaryItem { Definition = definition, ItemSlot = (byte)slot }).ToArray();
         var before = real.Select(item => item.ItemSlot).ToArray();
-        var reward = new GiftCodeReward { Items = [new() { Count = 2 }] };
+        var reward = new GiftCodeReward { Items = [new() { Count = 2, Durability = 100 }] };
         var account = Guid.NewGuid();
         var box = new GiftBoxDispatch(new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend());
         box.Send(Guid.NewGuid(), "host", "event compensation", [account], "Gift", "Quà", "For joining", "Cảm ơn bạn tham gia", reward, new(2026, 11, 18, 6, 0, 0, DateTimeKind.Utc));
@@ -32,6 +32,22 @@ public class GiftBoxPackingTests
             Assert.That(real.Select(item => item.ItemSlot), Is.EqualTo(before));
             Assert.That(box.Read(account).Single().Reward.Items.Single().Count, Is.EqualTo(2));
         });
+    }
+
+    /// <summary>The count of a gift means single pieces, which fill as few places as possible. A stored stack keeps its size.</summary>
+    /// <param name="count">The count of the gift.</param>
+    /// <param name="stackSize">The stored size of a stack; 0 for none.</param>
+    /// <param name="expected">The pieces in each place.</param>
+    [TestCase(1, 0, new[] { 1 })]
+    [TestCase(50, 0, new[] { 50 })]
+    [TestCase(1, 37, new[] { 37 })]
+    [TestCase(2, 5, new[] { 5, 5 })]
+    public async Task CountMeansPiecesAsync(int count, int stackSize, int[] expected)
+    {
+        var (configuration, _) = Configuration();
+        var result = await GiftBoxPacking.PlanAsync(configuration, [], 0, new() { Items = [new() { Count = count, Durability = (byte)stackSize }] }).ConfigureAwait(false);
+        Assert.That(result.Status, Is.EqualTo(GiftBoxPackingStatus.Ready));
+        Assert.That(result.Items.Select(item => (int)item.Durability), Is.EqualTo(expected));
     }
 
     /// <summary>A full main bag uses an unlocked extension, without putting items in equipment slots.</summary>

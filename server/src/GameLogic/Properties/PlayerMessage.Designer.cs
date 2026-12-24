@@ -590,6 +590,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The Castle Siege battle takes place on game server {0}..
+        /// </summary>
+        public static string CastleSiegeRunsOnOtherServer {
+            get {
+                return ResourceManager.GetString("CastleSiegeRunsOnOtherServer", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The crywolf event runs on the game server {0}..
         /// </summary>
         public static string CrywolfRunsOnOtherServer {
@@ -1765,6 +1774,15 @@ namespace HNMO.GameLogic.Properties {
         public static string PlayerShopNotEnoughCurrency {
             get {
                 return ResourceManager.GetString("PlayerShopNotEnoughCurrency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Usage: {0} [your message].
+        /// </summary>
+        public static string MessageCommandUsage {
+            get {
+                return ResourceManager.GetString("MessageCommandUsage", resourceCulture);
             }
         }
         
@@ -3304,6 +3322,24 @@ namespace HNMO.GameLogic.Properties {
         public static string SkillLearned {
             get {
                 return ResourceManager.GetString("SkillLearned", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gifts waiting for you: {0}. Open the Gift Box (Alt+G) to collect them..
+        /// </summary>
+        public static string GiftBoxGiftsWaiting {
+            get {
+                return ResourceManager.GetString("GiftBoxGiftsWaiting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to You have a new gift: {0}. Open the Gift Box (Alt+G) to collect it..
+        /// </summary>
+        public static string GiftBoxNewGift {
+            get {
+                return ResourceManager.GetString("GiftBoxNewGift", resourceCulture);
             }
         }
 
