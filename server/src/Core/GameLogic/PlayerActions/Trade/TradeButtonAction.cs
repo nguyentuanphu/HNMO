@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Trade;
 using Microsoft.Extensions.Logging;
@@ -61,13 +62,22 @@ public class TradeButtonAction : BaseTradeAction
         // Somebody can agree again while the last try ends, so it's asked again after each one.
         while (HasAgreed(player) && HasAgreed(partner) && session.TryBeginFinish())
         {
-            var outcome = await FinishAsync(player, partner, session).ConfigureAwait(false);
+            var given = new List<(Player From, Player To, Item Item)>();
+            var outcome = await FinishAsync(player, partner, session, given).ConfigureAwait(false);
             if (!session.EndFinish(outcome != Outcome.NotAgreed))
             {
                 continue;
             }
 
             await CloseAsync(player, partner, session, outcome).ConfigureAwait(false);
+            if (outcome == Outcome.Success && player.GameContext.PlugInManager.GetPlugInPoint<IItemTradedToOtherPlayerPlugIn>() is { } traded)
+            {
+                foreach (var (from, to, item) in given)
+                {
+                    await player.RunLoggedAsync(() => traded.ItemTradedAsync(from, to, item)).ConfigureAwait(false);
+                }
+            }
+
             return;
         }
     }
@@ -90,13 +100,13 @@ public class TradeButtonAction : BaseTradeAction
         await EndAsync(player, session, result).ConfigureAwait(false);
     }
 
-    private static async ValueTask<Outcome> FinishAsync(Player player, Player partner, TradeSession session)
+    private static async ValueTask<Outcome> FinishAsync(Player player, Player partner, TradeSession session, List<(Player From, Player To, Item Item)> given)
     {
         var (first, second) = PersistenceTurns.Sort(player, partner);
         try
         {
             return await first.RunPersistenceExclusiveAsync(
-                () => second.RunPersistenceExclusiveAsync(() => ExchangeAsync(first, second, session))).ConfigureAwait(false);
+                () => second.RunPersistenceExclusiveAsync(() => ExchangeAsync(first, second, session, given))).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Both get back what they have offered.
         catch (Exception ex)
@@ -110,7 +120,7 @@ public class TradeButtonAction : BaseTradeAction
     }
 
     /// <summary>Exchanges the offers and saves. It runs in the turn of both players.</summary>
-    private static async ValueTask<Outcome> ExchangeAsync(Player first, Player second, TradeSession session)
+    private static async ValueTask<Outcome> ExchangeAsync(Player first, Player second, TradeSession session, List<(Player From, Player To, Item Item)> given)
     {
         if (first.TradeSession != session || second.TradeSession != session || !HasAgreed(first) || !HasAgreed(second)
             || first is not { Inventory: { } firstBag, TemporaryStorage: { } firstOffer }
@@ -164,6 +174,7 @@ public class TradeButtonAction : BaseTradeAction
             {
                 first.ForgetOffer();
                 second.ForgetOffer();
+                given.AddRange(toSecond.Select(x => (first, second, x)).Concat(toFirst.Select(x => (second, first, x))));
                 return Outcome.Success;
             }
 

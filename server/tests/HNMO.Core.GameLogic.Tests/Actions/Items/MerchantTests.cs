@@ -15,6 +15,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
@@ -45,6 +46,26 @@ internal class MerchantTests : ActionTestBase
         Assert.That((this.Player.Money, received, bought.ItemSlot, bought.Definition, bought.Durability), Is.EqualTo((money, tribute, Bag, offer.Definition, 50.0)));
         Assert.That(bought, Is.Not.SameAs(offer));
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"money {money}", $"bought {Bag} x50" }));
+    }
+
+    /// <summary>A plug-in is asked before somebody buys, and told afterwards.</summary>
+    /// <param name="isPrevented">Whether it says no.</param>
+    [Test]
+    public async Task PlugInsAsync([Values] bool isPrevented)
+    {
+        var events = ItemEventRecorder.Register(this.World.PlugInManager);
+        events.IsPreventing = isPrevented;
+        this.Money = 10_000;
+        await this.OpenStoreAsync().ConfigureAwait(false);
+        var npc = this.Player.OpenedNpc!.Definition.Number;
+        await this.BuyAsync(6).ConfigureAwait(false);
+        this.Views.TakeLog();
+        await this.BuyAsync(5).ConfigureAwait(false);
+        var name = this.Player.Name;
+        string[] expected = [$"{name} buys 5 from {npc} with 10000", $"{name} bought {Bag} from {npc} with 6900 left"];
+        Assert.That(events.Log, Is.EqualTo(isPrevented ? expected[..1] : expected));
+        Assert.That((this.Player.Money, this.Player.Inventory!.Items.Count), Is.EqualTo(isPrevented ? (10_000, 0) : (6900, 1)));
+        Assert.That(this.Views.TakeLog(), Has.Length.EqualTo(isPrevented ? 1 : 2));
     }
 
     /// <summary>The tax on the work on items is another one.</summary>

@@ -85,6 +85,7 @@ internal sealed class DurabilityDecayTests : GameContextTestBase
         transformation.Definition!.BasePowerUpAttributes.Add(ModelBuilder.BaseValue(Stats.TransformationSkin, 0));
         Assert.That(await player.Inventory!.AddItemAsync(11, transformation).ConfigureAwait(false), Is.True);
         (ring.Durability, transformation.Durability) = (0.0001, 1.03);
+        var events = ItemEventRecorder.Register(this.World.PlugInManager);
         await this._plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That((ring.Durability, transformation.Durability), Is.EqualTo((0d, 1.01)).Within(1e-9));
 
@@ -104,6 +105,7 @@ internal sealed class DurabilityDecayTests : GameContextTestBase
         Assert.That(player.Inventory.EquippedItems, Is.EqualTo(new[] { ring }));
         Assert.That(((PlayerViews)player.ViewPlugIns).TakeLog(), Does.Contain("removed 11"));
         Assert.That(provider.Log, Does.Contain(nameof(IContext.DeleteAsync)));
+        Assert.That(events.Log, Is.EqualTo(new[] { $"{player.Name} lost 10, worn False" }));
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 

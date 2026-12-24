@@ -10,6 +10,7 @@ using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.PlugIns;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -290,6 +291,23 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
         var log = this.Views.TakeLog();
         Assert.That(log.Contains($"teleported {x}/100"), Is.EqualTo(isDone));
         Assert.That(log.Contains("me Instant 100/100"), Is.EqualTo(!isDone));
+    }
+
+    /// <summary>A plug-in can prevent that somebody is teleported. The skill costs nothing then.</summary>
+    [Test]
+    public async Task PreventedTeleportAsync()
+    {
+        var events = ItemEventRecorder.Register(this.World.PlugInManager);
+        events.IsPreventing = true;
+        this.Learn(6, SkillType.Other, 6);
+        this.Learn(15, SkillType.Other, 6);
+        var (other, _) = await this.EnterAsync("B", 98, 100).ConfigureAwait(false);
+        await using var gone = other.ConfigureAwait(false);
+        this.World.PartyManager.CreateParty(this.Player, other);
+        await new WizardTeleportAction().TryTeleportWithSkillAsync(this.Player, new(103, 100)).ConfigureAwait(false);
+        await new WizardTeleportAction().TryTeleportTargetWithSkillAsync(this.Player, other.Id, new(104, 100)).ConfigureAwait(false);
+        Assert.That(events.Log, Is.EqualTo(new[] { $"{this.Player.Name} to 103/100", "B to 104/100" }));
+        Assert.That((this.Player.Position.X, other.Position.X, this.Mana()), Is.EqualTo(((byte)100, (byte)98, 100f)));
     }
 
     /// <summary>A party member can be teleported by another one.</summary>

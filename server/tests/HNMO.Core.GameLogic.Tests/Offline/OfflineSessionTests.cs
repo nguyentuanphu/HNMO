@@ -18,12 +18,14 @@ using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.NPC;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for characters which go on without their players.</summary>
@@ -152,12 +154,14 @@ internal sealed class OfflineSessionTests
         Assert.That((player.PlayerState.CurrentState.IsDisconnectedOrFinished(), this.Manager.IsActive(Name)), Is.EqualTo((false, false)));
     }
 
-    /// <summary>The settings can be exactly at the level of the character.</summary>
+    /// <summary>The settings can be exactly at the level of the character. A VIP has a limit of its own.</summary>
+    /// <param name="isVip">Whether it's a VIP.</param>
     /// <returns>The task.</returns>
     [Test]
-    public async Task LevelLimitsAsync()
+    public async Task LevelLimitsAsync([Values] bool isVip)
     {
-        (this._settings.MinLevel, this._settings.MaxLevel) = (100, 100);
+        this._world.StoredValues.Add((Stats.IsVip, isVip ? 1 : 0));
+        (this._settings.MinLevel, this._settings.VipMinLevel, this._settings.MaxLevel) = isVip ? (101, 100, 100) : (100, 1, 100);
         await this.StartAsync().ConfigureAwait(false);
     }
 
@@ -168,6 +172,10 @@ internal sealed class OfflineSessionTests
     [TestCase(false)]
     public async Task FailedStartAsync(bool isTaken)
     {
+        var proxy = DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this._world.PersistenceContextProvider);
+        this._world.PersistenceContextProvider = proxy;
         var places = new Places(this._world);
         this._world.LicensedPlaces = places;
         var (player, _) = await this.EnterAsync().ConfigureAwait(false);
@@ -189,6 +197,10 @@ internal sealed class OfflineSessionTests
         Assert.That((this.Manager.IsActive(Name), this._accounts.Count, this.Manager.OfflinePlayers.Count), Is.EqualTo((false, 0, 0)));
         string[] expected = isTaken ? [$"LogOffAsync {Name} 3", $"TryLoginAsync {Name} 3"] : [$"LogOffAsync {Name} 3", $"TryLoginAsync {Name} 3", "transfer Tester", "release Tester", $"LogOffAsync {Name} 3"];
         Assert.That(this._world.Servers.TakeLog().Where(x => x.Contains(Name, StringComparison.Ordinal) || x.Contains("Tester", StringComparison.Ordinal)), Is.EqualTo(expected));
+        await player.DisposeAsync().ConfigureAwait(false);
+        Assert.That(
+            () => provider.Log.Count(x => x == nameof(IDisposable.Dispose)),
+            Is.EqualTo(provider.Log.Count(x => x == nameof(IPersistenceContextProvider.CreateNewPlayerContext))).After(5000, 5));
         this._world.Logger.Errors.Clear();
     }
 

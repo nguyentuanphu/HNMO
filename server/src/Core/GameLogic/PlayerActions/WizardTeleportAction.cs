@@ -4,8 +4,10 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
+using System.ComponentModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
 
@@ -66,5 +68,13 @@ public class WizardTeleportAction
             && PlugIns.CastleSiegePlugIn.GetContext(player.GameContext)?.Battle.IsTeleportBlocked(map, moved.Position, target) is not true
             && map.Terrain.WalkMap[target.X, target.Y]
             && !map.Terrain.SafezoneMap[target.X, target.Y]
-            && SkillUse.IsNear(player.Position, target, skill.Skill!.Range);
+            && SkillUse.IsNear(player.Position, target, skill.Skill!.Range)
+            && !IsPrevented(moved, target);
+
+    private static bool IsPrevented(Player player, Point target)
+    {
+        var args = new CancelEventArgs();
+        player.GameContext.PlugInManager.GetPlugInPoint<IPlayerTeleportRestrictionPlugIn>()?.PlayerTeleporting(player, target, args);
+        return args.Cancel;
+    }
 }

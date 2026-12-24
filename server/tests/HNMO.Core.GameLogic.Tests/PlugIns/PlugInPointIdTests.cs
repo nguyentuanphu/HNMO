@@ -74,6 +74,13 @@ internal class PlugInPointIdTests
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
         [typeof(IAttackSpeedCheckPlugIn)] = "6E2D7A1B-5C3F-4F0E-9B7A-1D2C3E4F5A6B",
         [typeof(IPlayerStateChangedPlugIn)] = "7AB20179-753F-423C-94F7-16DB03D4D046",
+        [typeof(IItemConsumingPlugIn)] = "73BB132C-F5E1-4A38-9FD8-370ABD4CD856",
+        [typeof(IItemConsumedPlugIn)] = "C6407782-58C7-460D-B01D-CA6D15C742E1",
+        [typeof(IItemDestroyedPlugIn)] = "C001640F-4630-45E2-9EA3-C574B62E7738",
+        [typeof(IItemBoughtFromMerchantPlugIn)] = "57AB1E67-5330-441C-8B9F-F9F3AF65E5BA",
+        [typeof(INpcItemPurchasePlugIn)] = "8C3F5A27-6E1D-4B90-A4C2-7D9E0B1F3A65",
+        [typeof(IItemTradedToOtherPlayerPlugIn)] = "30DC381B-3A32-4824-8A47-A24B985C3C62",
+        [typeof(IPlayerTeleportRestrictionPlugIn)] = "54B6C467-417E-48A4-A3F2-C2345E8BCA29",
         [typeof(ICastleSiegeStateChangedPlugIn)] = "FD8B1313-F26E-4D12-9A7D-71DAFBB30880",
     };
 

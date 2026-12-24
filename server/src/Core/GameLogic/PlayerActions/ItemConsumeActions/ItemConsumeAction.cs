@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
@@ -31,17 +32,35 @@ public class ItemConsumeAction
     public ValueTask HandleConsumeRequestAsync(Player player, byte inventorySlot, byte inventoryTargetSlot, FruitUsage fruitUsage)
         => player.RunPersistenceExclusiveAsync(async () =>
         {
+            Item? target = null;
             if (player.Inventory is not { } inventory
                 || inventory.GetItem(inventorySlot) is not { } item
                 || GetHandler(player, item) is not { } handler
-                || !await handler.ConsumeItemAsync(player, item, inventory.GetItem(inventoryTargetSlot), fruitUsage).ConfigureAwait(false))
+                || await IsPreventedAsync(player, item, inventory.GetItem(inventoryTargetSlot)).ConfigureAwait(false)
+                || !await handler.ConsumeItemAsync(player, item, target = inventory.GetItem(inventoryTargetSlot), fruitUsage).ConfigureAwait(false))
             {
                 player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
                 return;
             }
 
             await TakeOneAsync(player, inventory, item).ConfigureAwait(false);
+            if (player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumedPlugIn>() is { } consumed)
+            {
+                await player.RunLoggedAsync(() => consumed.ItemConsumedAsync(player, item, target)).ConfigureAwait(false);
+            }
         });
+
+    private static async ValueTask<bool> IsPreventedAsync(Player player, Item item, Item? target)
+    {
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumingPlugIn>() is not { } consuming)
+        {
+            return false;
+        }
+
+        var args = new CancelEventArgs();
+        await consuming.ItemConsumingAsync(player, item, target, args).ConfigureAwait(false);
+        return args.Cancel;
+    }
 
     private static IItemConsumeHandlerPlugIn? GetHandler(Player player, Item item)
     {

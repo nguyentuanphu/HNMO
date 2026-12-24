@@ -11,6 +11,7 @@ using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.PlugIns;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests potions, antidotes and scrolls.</summary>
@@ -31,6 +32,24 @@ internal class PotionUseTests : ConsumptionTestBase
         await this.AssertHealthAsync(187.5, 610).ConfigureAwait(false);
         await this.AssertHealthAsync(10_000, 610).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "Current Health 282", "Current Health 528", "Current Health 610" }));
+    }
+
+    /// <summary>A plug-in is asked before a use and told after it. What doesn't work isn't told.</summary>
+    /// <param name="isPrevented">Whether it says no.</param>
+    [Test]
+    public async Task PlugInsAsync([Values] bool isPrevented)
+    {
+        var events = ItemEventRecorder.Register(this.World.PlugInManager);
+        events.IsPreventing = isPrevented;
+        await this.PrepareAsync(3, level: 1, amount: 2).ConfigureAwait(false);
+        await this.AddAsync(Target).ConfigureAwait(false);
+        await this.UseAsync(Bag + 1).ConfigureAwait(false);
+        Assert.That(await this.UseAsync().ConfigureAwait(false), Is.EqualTo(new[] { isPrevented ? "not used" : "durability 1 by use" }));
+        await this.UseAsync(target: Bag + 1).ConfigureAwait(false);
+        var name = this.Player.Name;
+        Assert.That(events.Log, Is.EqualTo(isPrevented
+            ? new[] { $"{name} uses 12 x2 on 20", $"{name} uses 12 x2 on " }
+            : [$"{name} uses 12 x2 on 20", $"{name} used 12 x1 on 20", $"{name} uses 12 x1 on "]));
     }
 
     /// <summary>The next potion has to wait for half a second. The one which is used too early is kept.</summary>

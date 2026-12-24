@@ -75,6 +75,10 @@ public class DurabilityDecayPlugIn : PlayerTaskPlugInBase
         {
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+            if (player.GameContext.PlugInManager.GetPlugInPoint<IItemDestroyedPlugIn>() is { } destroyed)
+            {
+                await player.RunLoggedAsync(() => destroyed.ItemDestroyedAsync(player, item)).ConfigureAwait(false);
+            }
         }
     });
 }

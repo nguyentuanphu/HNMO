@@ -9,6 +9,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.PlugIns;
 using HNMO.GameLogic.Views.Trade;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -80,6 +81,7 @@ internal class TradeTests
     [Test]
     public async Task TradeAsync()
     {
+        var events = ItemEventRecorder.Register(this._world.PlugInManager);
         var (axe, bow) = (this.AddItem(0), this.AddItem(1));
         await this.OpenAsync().ConfigureAwait(false);
         this.AssertViews(["trade accepted True"], ["trade with A?", "trade accepted True"]);
@@ -99,6 +101,7 @@ internal class TradeTests
         Assert.That((this[0].SelectedCharacter!.Inventory!.Items.Single(), this[1].SelectedCharacter!.Inventory!.Items.Single()), Is.EqualTo((bow, axe)));
         this.AssertViews(["trade button Checked", "trade Success"], ["trade button Checked", "trade Success"]);
         Assert.That(this[0].TemporaryStorage!.Items.Concat(this[1].TemporaryStorage!.Items), Is.Empty);
+        Assert.That(events.Log, Is.EquivalentTo(new[] { $"A gave B {axe.ItemSlot}, has it True, trades False", $"B gave A {bow.ItemSlot}, has it True, trades False" }));
     }
 
     /// <summary>A cancelled trade gives everything back, also what was gained meanwhile.</summary>

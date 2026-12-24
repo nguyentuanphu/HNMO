@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlayerActions.Items;
 
+using System.ComponentModel;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 
@@ -27,7 +29,8 @@ public class BuyNpcItemAction
         }
 
         if (player.IsOutlaw
-            || player.Merchant?.Definition.MerchantStore?.Items.FirstOrDefault(x => x.ItemSlot == slot) is not { Definition: not null } offer
+            || player.Merchant is not { } merchant
+            || merchant.Definition.MerchantStore?.Items.FirstOrDefault(x => x.ItemSlot == slot) is not { Definition: not null } offer
             || player.Inventory is not { } inventory
             || player.GameContext.ItemPrices.GetBuyingPrice(offer) is not { } price)
         {
@@ -39,6 +42,18 @@ public class BuyNpcItemAction
         {
             ShowFailure(() => PlayerMessage.InventoryFull);
             return;
+        }
+
+        var plugIns = player.GameContext.PlugInManager;
+        if (plugIns.GetPlugInPoint<INpcItemPurchasePlugIn>() is { } purchase)
+        {
+            var args = new CancelEventArgs();
+            await purchase.ItemPurchasingAsync(player, offer, merchant, args).ConfigureAwait(false);
+            if (args.Cancel)
+            {
+                ShowFailure();
+                return;
+            }
         }
 
         if (!await player.GameContext.CastleSiegeTaxes.TryPayStoreCostAsync(player, price).ConfigureAwait(false))
@@ -55,5 +70,9 @@ public class BuyNpcItemAction
         }
 
         player.Show<INpcItemBoughtPlugIn>(x => x.NpcItemBoughtAsync(item));
+        if (plugIns.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>() is { } bought)
+        {
+            await player.RunLoggedAsync(() => bought.ItemBoughtAsync(player, item, merchant)).ConfigureAwait(false);
+        }
     });
 }
