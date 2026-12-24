@@ -423,13 +423,14 @@ void CHnmoMissionsWindow::RefreshLabels()
     SyncField(b, &MissionsRmlModel::title, "title", Tx("Missions", "Nhiệm vụ ngày"));
     SyncField(b, &MissionsRmlModel::dailyLabel, "daily_label", Tx("Daily", "Hằng ngày"));
     SyncField(b, &MissionsRmlModel::weeklyLabel, "weekly_label", Tx("Weekly", "Hằng tuần"));
-    SyncField(b, &MissionsRmlModel::coinsLabel, "coins_label", Tx("Coins", "Xu"));
+    SyncField(b, &MissionsRmlModel::coinsLabel, "coins_label", ShowsCoins() ? Tx("Coins", "Xu") : Tx("Streak", "Chuỗi ngày"));
     SyncField(b, &MissionsRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &MissionsRmlModel::emptyLabel, "empty_label", Tx("No missions right now.", "Hiện chưa có nhiệm vụ nào."));
     SyncField(b, &MissionsRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
     SyncField(b, &MissionsRmlModel::streakHead, "streak_head", Tx("Daily streak", "Chuỗi ngày liên tục"));
     SyncField(b, &MissionsRmlModel::calendarHead, "calendar_head", Tx("Login calendar", "Lịch đăng nhập"));
-    SyncField(b, &MissionsRmlModel::earnedHead, "earned_head", Tx("Earned coins today", "Xu kiếm được hôm nay"));
+    SyncField(b, &MissionsRmlModel::earnedHead, "earned_head",
+              ShowsCoins() ? Tx("Earned coins today", "Xu kiếm được hôm nay") : Rml::String());
     SyncField(b, &MissionsRmlModel::inviteHead, "invite_head", Tx("Invite a friend", "Mời bạn bè"));
     SyncField(b, &MissionsRmlModel::inviteButton, "invite_button", Tx("Send code", "Gửi mã"));
     SyncField(b, &MissionsRmlModel::invitePlaceholder, "invite_placeholder",

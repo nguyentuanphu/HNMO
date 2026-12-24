@@ -736,12 +736,18 @@ bool CHnmoLuckyNumberWindow::HandlePacket(const std::uint8_t* data, std::size_t 
             text = Grouped(coins) + " " + CoinName(JsonStr(prize, "coinType"));
         if (const int jewels = JsonInt(prize, "jewelCount"); jewels > 0)
             text += (text.empty() ? "" : " + ") + JsonStr(prize, "jewelName") + " x" + std::to_string(jewels);
-        return text.empty() ? std::string("-") : text;
+        return text;
     };
     const auto& prizes = field(j, "prizes");
-    std::vector<HnmoLineItem> prizeLines{{Tx("The whole number: ", "Trúng cả số: ") + prizeText(field(prizes, "exact"))}};
+    // A prize of coins only is none in a season without a cash shop.
+    std::vector<HnmoLineItem> prizeLines;
+    if (const std::string prize = prizeText(field(prizes, "exact")); !prize.empty())
+        prizeLines.push_back({Tx("The whole number: ", "Trúng cả số: ") + prize});
     if (const auto& lastDigit = field(prizes, "lastDigit"); JsonBool(lastDigit, "enabled"))
-        prizeLines.push_back({Tx("The last digit: ", "Trúng số cuối: ") + prizeText(lastDigit)});
+    {
+        if (const std::string prize = prizeText(lastDigit); !prize.empty())
+            prizeLines.push_back({Tx("The last digit: ", "Trúng số cuối: ") + prize});
+    }
 
     const auto& picks = JsonList(j, "myPicks");
     const int mostPicks = JsonInt(j, "maxPicksPerDay");

@@ -517,8 +517,11 @@ bool CHnmoGuildLevelsWindow::HandlePacket(const std::uint8_t* data, std::size_t 
     {
         const int from = JsonInt(r, "from");
         const int to = JsonInt(r, "to");
+        const std::string reward = RewardText(r, coinsShown);
+        if (reward.empty())
+            continue;
         rewards += (rewards.empty() ? "#" : "; #") + std::to_string(from) + (to > from ? "-" + std::to_string(to) : "") +
-                   " " + RewardText(r, coinsShown);
+                   " " + reward;
     }
     if (!rewards.empty())
         rewards = Tx("Monday rewards for every member: ", "Thưởng thứ Hai cho mỗi thành viên: ") + rewards;

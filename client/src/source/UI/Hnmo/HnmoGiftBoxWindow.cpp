@@ -316,7 +316,7 @@ bool CHnmoGiftBoxWindow::HandlePacket(const std::uint8_t* data, std::size_t size
     }
 
     std::vector<GiftBoxRewardItem> rewards;
-    if (const auto coins = JsonLong(detail, "coins"); coins > 0)
+    if (const auto coins = JsonLong(detail, "coins"); coins > 0 && ShowsCoins())
         rewards.push_back({Grouped(coins) + " " + CoinName(JsonStr(detail, "coinType"))});
     if (const auto zen = JsonLong(detail, "zen"); zen > 0)
         rewards.push_back({Grouped(zen) + " Zen"});

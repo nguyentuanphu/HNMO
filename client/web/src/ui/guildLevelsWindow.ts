@@ -263,13 +263,12 @@ export class GuildLevelsWindow {
     m.next_text = state.nextBuff ? tr('Level %d: %s', state.nextBuff.level, bonusText(state.nextBuff)) : '';
     m.ladder = state.ladder.map((l) => ({ line: `${l.rank}. ${l.name} · ${tr('level %d', l.level)} · ${number(l.xp)}`, mine: state.inGuild && l.name === state.guildName }));
     m.has_ladder = m.ladder.length > 0;
-    m.rewards_text = state.ladderOn && state.rewards.length > 0
-      ? `${tr('Monday rewards for every member')}: ${state.rewards.map((r) => {
-        const ranks = r.from === r.to ? `#${r.from}` : `#${r.from}-${r.to}`;
-        const parts = [r.coins > 0 && coinRewardsShown() ? `${number(r.coins)} ${coinName(r.coinType)}` : '', r.zen > 0 ? tr('%s zen', number(r.zen)) : '', ...r.items.map((i) => `${i.name ?? this.options.itemName(i.group, i.number)} x${i.count}`)].filter((p) => p);
-        return `${ranks} ${parts.join(' + ')}`;
-      }).join(' · ')}`
-      : '';
+    const rewards = state.rewards.map((r) => {
+      const ranks = r.from === r.to ? `#${r.from}` : `#${r.from}-${r.to}`;
+      const parts = [r.coins > 0 && coinRewardsShown() ? `${number(r.coins)} ${coinName(r.coinType)}` : '', r.zen > 0 ? tr('%s zen', number(r.zen)) : '', ...r.items.map((i) => `${i.name ?? this.options.itemName(i.group, i.number)} x${i.count}`)].filter((p) => p);
+      return parts.length > 0 ? `${ranks} ${parts.join(' + ')}` : '';
+    }).filter((line) => line);
+    m.rewards_text = state.ladderOn && rewards.length > 0 ? `${tr('Monday rewards for every member')}: ${rewards.join(' · ')}` : '';
     m.owed = state.owed.map((o) => ({ line: `${tr('Rank %d', o.rank)} · ${rewardText({ zen: o.reward.zen, coins: 0, coinType: 'GoblinPoints', items: o.reward.items }, this.options.itemName)}` }));
     m.has_owed = m.owed.length > 0;
     m.hint_text = tr('Guild XP comes from monsters, events, world bosses, missions, time in the game and the castle siege.');

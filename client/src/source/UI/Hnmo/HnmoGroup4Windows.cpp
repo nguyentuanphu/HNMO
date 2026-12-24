@@ -149,8 +149,11 @@ void CHnmoGiftCodesWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
     SyncField(b, &GiftCodesRmlModel::title, "title", Tx("Gift code", "Mã quà"));
-    SyncField(b, &GiftCodesRmlModel::introText, "intro_text", Tx("Enter a gift code: the coins go to your account, zen and items to this character.",
-                 "Nhập gift code: coin vào tài khoản, zen và vật phẩm vào nhân vật này."));
+    SyncField(b, &GiftCodesRmlModel::introText, "intro_text",
+              ShowsCoins() ? Tx("Enter a gift code: the coins go to your account, zen and items to this character.",
+                                "Nhập gift code: coin vào tài khoản, zen và vật phẩm vào nhân vật này.")
+                           : Tx("Enter a gift code: zen and items go to this character.",
+                                "Nhập gift code: zen và vật phẩm vào nhân vật này."));
     SyncField(b, &GiftCodesRmlModel::codePlaceholder, "code_placeholder", Tx("Gift code", "Mã quà"));
     SyncField(b, &GiftCodesRmlModel::enterLabel, "enter_label", Tx("Use code", "Nhập mã"));
     SyncField(b, &GiftCodesRmlModel::owedHead, "owed_head", Tx("Rewards waiting for room in your bag", "Phần thưởng đang chờ chỗ trống trong túi"));
