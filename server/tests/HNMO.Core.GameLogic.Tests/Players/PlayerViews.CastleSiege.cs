@@ -7,11 +7,14 @@ namespace HNMO.GameLogic.Tests.Players;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.Pathfinding;
 
 /// <summary>What the client is told about the castle siege.</summary>
 internal sealed partial class PlayerViews : ICastleSiegeRegistrationResultPlugIn, ICastleSiegeRegistrationStatePlugIn, ICastleSiegeMarkRegistrationResultPlugIn,
     ICastleSiegeNpcListPlugIn, ICastleSiegeNpcOperationResultPlugIn, ICastleSiegeTaxInfoPlugIn, ICastleSiegeTaxChangeResultPlugIn, ICastleSiegeTributeWithdrawResultPlugIn,
-    ICastleSiegeHuntZoneResultPlugIn, ICastleSiegeHuntZoneGuardInfoPlugIn, ICastleSiegeCommandPlugIn, ICastleSiegeOwnerLogoPlugIn
+    ICastleSiegeHuntZoneResultPlugIn, ICastleSiegeHuntZoneGuardInfoPlugIn, ICastleSiegeCommandPlugIn, ICastleSiegeOwnerLogoPlugIn,
+    ICastleSiegeJoinSidePlugIn, ICastleSiegeSwitchInfoPlugIn, ICastleSiegeCrownStatePlugIn, ICastleSiegeCrownAccessStatePlugIn, ICastleSiegeOwnershipChangePlugIn,
+    ICastleSiegeLifeStoneStatePlugIn, ICastleSiegeMachineInterfacePlugIn, ICastleSiegeMachineUseResultPlugIn, ICastleSiegeMachineRegionNotifyPlugIn, ICastleSiegeMiniMapPlugIn
 {
     /// <inheritdoc />
     public ValueTask ShowRegistrationResultAsync(CastleSiegeRegistrationResult result, string guildName) => this.Write($"siege register {result} {guildName}");
@@ -77,4 +80,38 @@ internal sealed partial class PlayerViews : ICastleSiegeRegistrationResultPlugIn
 
     /// <inheritdoc />
     public ValueTask ShowOwnerLogoAsync(ReadOnlyMemory<byte> logo) => this.Write($"siege logo {Convert.ToHexString(logo.Span)}".Trim());
+
+    /// <inheritdoc />
+    public ValueTask ShowJoinSideAsync(CastleSiegeJoinSide side) => this.Write($"side {side}");
+
+    /// <inheritdoc />
+    public ValueTask ShowSwitchInfoAsync(CastleSiegeSwitchInfo switchInfo)
+        => this.Write($"switch {switchInfo.ObjectId} {switchInfo.IsOccupied} {switchInfo.Side} {switchInfo.GuildName} {switchInfo.CharacterName}".TrimEnd());
+
+    /// <inheritdoc />
+    public ValueTask ShowCrownStateAsync(bool isAvailable) => this.Write($"crown {isAvailable}");
+
+    /// <inheritdoc />
+    public ValueTask ShowCrownAccessStateAsync(CastleSiegeCrownAccessState state, TimeSpan accumulatedTime) => this.Write($"crown {state} {accumulatedTime.TotalSeconds}");
+
+    /// <inheritdoc />
+    public ValueTask ShowOwnershipChangeAsync(string guildName) => this.Write($"castle {guildName}");
+
+    /// <inheritdoc />
+    public ValueTask ShowLifeStoneBuildTimeAsync(ushort npcId, byte buildTime) => this.Write($"life stone {npcId} {buildTime}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMachineInterfaceAsync(bool success, CastleSiegeMachineType machineType, ushort machineId) => this.Write($"machine {success} {machineType} {machineId}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMachineUseResultAsync(bool success, ushort machineId, CastleSiegeMachineType machineType, Point target) => this.Write($"machine used {success} {machineId} {machineType} {target.X},{target.Y}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMachineRegionAsync(CastleSiegeMachineType machineType, Point target) => this.Write($"shot {machineType} {target.X},{target.Y}");
+
+    /// <inheritdoc />
+    public ValueTask ShowPlayerPositionsAsync(IReadOnlyList<CastleSiegeMiniMapPlayerInfo> players) => this.Write($"map players {string.Join(' ', players.Select(x => $"{x.X},{x.Y}"))}".Trim());
+
+    /// <inheritdoc />
+    public ValueTask ShowNpcPositionsAsync(IReadOnlyList<CastleSiegeMiniMapNpcInfo> npcs) => this.Write($"map npcs {string.Join(' ', npcs.Select(x => $"{(x.IsGate ? "gate" : "statue")} {x.X},{x.Y}"))}".Trim());
 }

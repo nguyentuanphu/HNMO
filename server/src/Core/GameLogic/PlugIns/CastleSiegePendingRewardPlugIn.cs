@@ -23,7 +23,10 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
             ? player.RunPersistenceExclusiveAsync(() => GiveAsync(player))
             : default;
 
-    private static async ValueTask GiveAsync(Player player)
+    /// <summary>Gives a player the stored rewards for which there is room.</summary>
+    /// <param name="player">The player. Its data must be used exclusively.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask GiveAsync(Player player)
     {
         if (player.SelectedCharacter is not { } character)
         {

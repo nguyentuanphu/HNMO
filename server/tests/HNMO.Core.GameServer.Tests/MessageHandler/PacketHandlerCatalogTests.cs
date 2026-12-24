@@ -145,6 +145,7 @@ internal class PacketHandlerCatalogTests
         CastleSiegeTaxInfoHandlerPlugIn 190A4CCF-F15E-483D-886A-7E960E7750D6 B2:08 - - C1
         CastleSiegeTaxChangeHandlerPlugIn 52F0F2F3-643A-433A-9A1A-7F70B827E18D B2:09 - - C1
         CastleSiegeTributeWithdrawHandlerPlugIn 79B23122-5450-4CEB-AA6F-9FD879BCCB0C B2:10 - - C1
+        CastleSiegeGateOperateHandlerPlugIn 8B4ADE95-4BA9-4425-99AA-B2DBA03ACD88 B2:12 - - C1
         CastleSiegeCommandHandlerPlugIn DF41BA2B-8C50-4783-8332-8AC58ABF1FFD B2:1D - - C1
         CastleSiegeHuntZoneToggleHandlerPlugIn A97C3953-BE03-4C03-AB5A-C4FED16A629E B2:1F - - C1
         CastleSiegeNpcGroupHandlerPlugIn F40FD671-43DE-46B4-9527-F17B9A8A5A0D B3 - - C1
@@ -153,6 +154,7 @@ internal class PacketHandlerCatalogTests
         CastleSiegeRegisteredGuildListHandlerPlugIn 1AA08B91-FD60-41EE-A927-C3A82793221D B4 - - C1
         CastleSiegeGuildListHandlerPlugIn 34BBD48A-1992-4F24-8A9E-6742D18E8C24 B5 - - C1
         CastleSiegeMachineGroupHandlerPlugIn C517DA3B-C4EB-4807-9D7C-AED3CB396A38 B7 - - C1
+        CastleSiegeMachineUseHandlerPlugIn A65E70D4-4BF9-4A03-A640-7B329FC1582D B7:01 - - C1
         CastleSiegeWeaponExplosionHandlerPlugIn 22FD0175-4E27-4286-9BED-2C08CE99FD2A B7:04 - - C1
         CastleSiegeHuntZoneGroupHandlerPlugIn 87916020-23B1-494A-AC41-58AF2BB19DE1 B9 - - C1
         CastleSiegeOwnerLogoHandlerPlugIn 1B6F3EBB-D858-4785-8AE0-921659B9E748 B9:02 - - C1

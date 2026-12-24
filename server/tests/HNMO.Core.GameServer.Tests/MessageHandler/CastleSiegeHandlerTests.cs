@@ -25,6 +25,8 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
     private static readonly Guid Owner = Guid.NewGuid();
     private ServerGame? _game;
 
+    private CastleSiegeBattle Battle => CastleSiegePlugIn.GetContext(this._game!)!.Battle;
+
     /// <summary>Ends the server.</summary>
     /// <returns>The task.</returns>
     [TearDown]
@@ -150,12 +152,70 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
         Assert.That(await this.AskAsync("C1 B2 02", 0xB2).ConfigureAwait(false), Is.Empty);
     }
 
+    /// <summary>The bytes of a gate which is opened at its lever.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GateAsync()
+    {
+        await this.BeginAsync(CastleSiegeState.Start, 277, 219).ConfigureAwait(false);
+        var gate = this.Battle.Npcs.OfType<CastleSiegeGate>().Single();
+        var id = $"{gate.Id >> 8:X2} {gate.Id & 0xFF:X2}";
+        await this.Player.MoveAsync(new(100, 100)).ConfigureAwait(false);
+        Assert.That(await this.AskAsync($"C1 B2 12 01 {id[..2]}", 0xB2).ConfigureAwait(false), Is.Empty);
+        Assert.That(gate.IsOpen, Is.False);
+        var answers = await this.AskAsync($"C1 B2 12 01 {id}", 0xB2).ConfigureAwait(false);
+        Assert.That(gate.IsOpen, Is.True);
+        Assert.That(GetContent(answers[^1]), Is.EqualTo(Hex($"B2 12 01 01 {id}")));
+        answers = await this.AskAsync($"C1 B2 12 00 {id}", 0xB2).ConfigureAwait(false);
+        Assert.That(gate.IsOpen, Is.False);
+        Assert.That(GetContent(answers[^1]), Is.EqualTo(Hex($"B2 12 01 00 {id}")));
+    }
+
+    /// <summary>The bytes of a shot.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MachineAsync()
+    {
+        await this.BeginAsync(CastleSiegeState.Start, 222).ConfigureAwait(false);
+        var machine = this.Battle.Npcs.Single();
+        var id = $"{machine.Id >> 8:X2} {machine.Id & 0xFF:X2}";
+        await this.Player.MoveAsync(new(100, 100)).ConfigureAwait(false);
+        Assert.That(await this.AskAsync($"C1 B7 01 {id}", 0xB7).ConfigureAwait(false), Is.Empty);
+        var answers = await this.AskAsync($"C1 B7 01 {id} 01", 0xB7).ConfigureAwait(false);
+        Assert.That(GetContent(answers[0]), Is.EqualTo(Hex($"B7 01 01 {id} 02 3C 3D")));
+        answers = await this.AskAsync($"C1 B7 01 {id} 02", 0xB7).ConfigureAwait(false);
+        Assert.That(GetContent(answers.Single()), Is.EqualTo(Hex($"B7 01 00 {id} 02 00 00")));
+    }
+
+    /// <summary>A life stone shows how far it is, and whose side it's on.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LifeStoneAsync()
+    {
+        this.World.Configuration.Monsters.Add(new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = 278, Designation = "Stone" });
+        await this.BeginAsync(CastleSiegeState.Start).ConfigureAwait(false);
+        this.Connection.TakePackets();
+        await this.Player.MoveAsync(new(100, 100)).ConfigureAwait(false);
+        Assert.That(await this.Battle.SetUpLifeStoneAsync(this.Player).ConfigureAwait(false), Is.True);
+        var stone = this.Battle.Npcs.OfType<CastleSiegeLifeStone>().Single();
+        var packet = this.Connection.TakePackets().Single(x => x[0] == 0xC2 && x[3] == 0x13);
+        Assert.That(packet[5..9], Is.EqualTo(new[] { (byte)((stone.Id >> 8) | 0x80), (byte)stone.Id, (byte)0x81, (byte)0x16 }));
+    }
+
     private static byte[] GetContent(byte[] packet) => packet[0] is 0xC2 or 0xC4 ? packet[3..] : packet[2..];
 
-    private async Task BeginAsync(CastleSiegeState state = CastleSiegeState.Idle1)
+    private async Task BeginAsync(CastleSiegeState state = CastleSiegeState.Idle1, params short[] npcs)
     {
         var settings = new Model.CastleSiegeConfiguration { Id = Guid.NewGuid(), Enabled = true, CastleSiegeMapDefinition = (Model.GameMapDefinition)this.World.FirstMap.Definition };
         settings.StateSchedule.Add(new Model.CastleSiegeStateScheduleEntry { Id = Guid.NewGuid(), State = state, DayOfWeek = DayOfWeek.Sunday });
+        foreach (var number in npcs)
+        {
+            var definition = new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = number, Designation = "Npc" };
+            settings.NpcDefinitions.Add(new Model.CastleSiegeNpcDefinition { Id = Guid.NewGuid(), MonsterDefinition = definition, InstanceId = 1, SpawnX = 100, SpawnY = 102 });
+        }
+
+        settings.GateLifeUpgrades.Add(new Model.CastleSiegeUpgradeDefinition { Id = Guid.NewGuid(), Level = 0, Value = 1000 });
+        settings.DefenseMachineZones.Add(new Model.CastleSiegeZoneDefinition { Id = Guid.NewGuid(), X1 = 60, X2 = 60, Y1 = 61, Y2 = 61 });
         this.World.Configuration.CastleSiegeConfiguration = settings;
         using (var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this.World.Configuration))
         {

@@ -16,8 +16,7 @@ using HNMO.Persistence;
 
 /// <summary>The castle siege of a running game: its week, the guilds which take part, and the castle with its owner.</summary>
 /// <remarks>
-/// Missing: the battle with its gates, statues, switches, the crown, machines and life stones. It begins at <see cref="CastleSiegeState.Ready"/>
-/// and uses <see cref="ChangeOwnerAsync"/>. Unconfirmed: which server stores what belongs to a new state, here the one with the number 0;
+/// Unconfirmed: which server stores what belongs to a new state, here the one with the number 0;
 /// all servers know the data, and read them again every ten seconds.
 /// Whoever has the turn of a player can take the one of the siege, but not the other way around.
 /// </remarks>
@@ -42,8 +41,12 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     {
         this._gameContext = gameContext;
         this._storage = new(gameContext);
+        this.Battle = new(this, gameContext);
         this._shared = SharedStates.GetValue(gameContext.PersistenceContextProvider, _ => new());
     }
+
+    /// <summary>Gets the battle.</summary>
+    public CastleSiegeBattle Battle { get; }
 
     /// <summary>Gets the settings.</summary>
     public CastleSiegeConfiguration? Configuration => this._gameContext.Configuration.CastleSiegeConfiguration;
@@ -65,6 +68,9 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
 
     /// <inheritdoc />
     public bool IsEventRunning => this.State == CastleSiegeState.Start;
+
+    /// <summary>Gets a value indicating whether this server stores the siege.</summary>
+    internal bool IsStoring => this._gameContext is not IGameServerContext { Id: not StoringServer };
 
     private DateTime LocalNow => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(this._gameContext.Clock.UtcNow, DateTimeKind.Utc), this.TimeZone);
 
@@ -200,9 +206,12 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         }
     }
 
-    private static bool IsOn(Player player, GameMapDefinition? map) => map is not null && player.CurrentMap?.Definition.Number == map.Number;
+    /// <summary>Gets the side of a member of a guild.</summary>
+    /// <param name="member">The member.</param>
+    /// <returns>The side.</returns>
+    internal CastleSiegeJoinSide GetSide(CastleSiegeMember member) => this._data?.Guilds.FirstOrDefault(x => x.GuildId == member.GuildId)?.Side ?? CastleSiegeJoinSide.None;
 
-    private CastleSiegeJoinSide GetSide(CastleSiegeMember member) => this._data?.Guilds.FirstOrDefault(x => x.GuildId == member.GuildId)?.Side ?? CastleSiegeJoinSide.None;
+    private static bool IsOn(Player player, GameMapDefinition? map) => map is not null && player.CurrentMap?.Definition.Number == map.Number;
 
     /// <summary>Does what belongs to a new state.</summary>
     /// <remarks>
@@ -211,7 +220,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     /// </remarks>
     private async ValueTask EnterStateAsync(CastleSiegePeriod period)
     {
-        if (this._gameContext is not IGameServerContext { Id: not StoringServer })
+        if (this.IsStoring)
         {
             switch (period.State)
             {

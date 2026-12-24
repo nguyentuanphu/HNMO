@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Globalization;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.Properties;
@@ -12,7 +13,7 @@ using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 
 /// <summary>What follows when players fight each other: the right of self-defense and the penalty for a kill.</summary>
-/// <remarks>Not here yet: guilds, gens, mini games, the castle siege and maps without a penalty.</remarks>
+/// <remarks>Not here yet: maps without a penalty.</remarks>
 internal static class PlayerKilling
 {
     /// <summary>Notes a hit. The victim may defend then: the player who was hit, or the owner of a summoned monster which was hit.</summary>
@@ -95,6 +96,7 @@ internal static class PlayerKilling
 
         // Also while the result of the duel is shown.
         Duel = player.DuelRoom is { State: DuelState.DuelStarted or DuelState.DuelFinished } room && room.GetOpponent(player) is not null ? room : null,
+        SiegeSide = PlugIns.CastleSiegePlugIn.GetContext(player.GameContext)?.Battle is { IsRunning: true } battle && battle.GetSide(player) is not CastleSiegeJoinSide.None and var side ? (int)side : null,
         Gens = GensRegister.GetGens(player) is not GensType.None and var gens ? (int)gens : null,
     };
 

@@ -10,13 +10,14 @@ using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 /// <summary>Lets the castle siege go through its week. The arena and the classic realm don't have it.</summary>
 /// <remarks>Missing: the identifier of the original plug-in, so this one is new. The specifications don't name it.</remarks>
 [Guid("0B7F6C52-8D13-4E4A-9C1B-6A52E0D9F374")]
 [PlugIn]
-public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn
+public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IPlayerSpawnGateSelectionPlugIn, IPlayerTalkToNpcPlugIn
 {
     // Another instance of the same plug-in goes on with the same siege.
     private static readonly ConditionalWeakTable<IGameContext, Siege> Sieges = [];
@@ -41,6 +42,11 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn
     {
         if (gameContext.Realm is RealmKind.Arena or RealmKind.Classic || gameContext.Configuration.CastleSiegeConfiguration is not { Enabled: true })
         {
+            if (Sieges.TryGetValue(gameContext, out var old))
+            {
+                await old.Context.Battle.StopAsync().ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -51,6 +57,40 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn
         {
             var next = siege.Context.State == CastleSiegeState.EndCycle ? CastleSiegeState.Idle1 : siege.Context.State + 1;
             await siege.Context.ChangeStateAsync(next).ConfigureAwait(false);
+        }
+
+        if (siege.Context.IsReady)
+        {
+            await siege.Context.Battle.UpdateAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask ObjectAddedToMapAsync(GameMap map, ILocateable addedObject)
+        => addedObject is Player player && GetContext(player.GameContext) is { } siege ? siege.Battle.ShowStateAsync(player) : default;
+
+    /// <inheritdoc />
+    public ValueTask SelectSpawnGateAsync(Player player, SpawnGateSelectionArgs args)
+    {
+        if (GetContext(player.GameContext)?.Battle.GetSpawnGate(player) is { } gate)
+        {
+            args.Gate = gate;
+        }
+
+        return default;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Only the crown and its switches; the lever and the machines have their own plug-ins.</remarks>
+    public async ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
+    {
+        if (!eventArgs.HasBeenHandled && npc.Definition.Number is CastleSiegeBattle.CrownNumber or CastleSiegeBattle.FirstSwitchNumber or CastleSiegeBattle.SecondSwitchNumber)
+        {
+            eventArgs.HasBeenHandled = true;
+            if (GetContext(player.GameContext) is { } siege)
+            {
+                await siege.Battle.TouchAsync(player, npc).ConfigureAwait(false);
+            }
         }
     }
 

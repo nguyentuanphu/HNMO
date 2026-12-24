@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.CastleSiege;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.Pathfinding;
 
 /// <summary>The formulas and limits of the castle siege.</summary>
 public static class CastleSiegeRules
@@ -115,4 +116,51 @@ public static class CastleSiegeRules
         (data.TaxChaos, data.TaxStore, data.TaxHunt, data.TributeMoney, data.IsHuntZoneEnabled) = (0, 0, 0, 0, false);
         return true;
     }
+
+    /// <summary>Gets the tiles which a gate blocks.</summary>
+    /// <param name="place">The place of the gate.</param>
+    /// <returns>The first and the last tile.</returns>
+    public static (byte StartX, byte StartY, byte EndX, byte EndY) GetGateArea(Point place)
+    {
+        var (x, y) = (Math.Clamp(place.X - 3, 0, 250), Math.Clamp((int)place.Y, 0, 254));
+        return ((byte)x, (byte)y, (byte)(x + 5), (byte)(y + 1));
+    }
+
+    /// <summary>Determines whether a teleport leads through a gate.</summary>
+    /// <param name="area">The tiles of the closed gate.</param>
+    /// <param name="from">The start.</param>
+    /// <param name="to">The target.</param>
+    /// <returns><c>true</c> if the gate is between both.</returns>
+    /// <remarks>Unconfirmed: a teleport beside the gate is possible.</remarks>
+    public static bool IsBetween((byte StartX, byte StartY, byte EndX, byte EndY) area, Point from, Point to)
+        => Math.Min(from.Y, to.Y) <= area.EndY && Math.Max(from.Y, to.Y) >= area.StartY
+            && Math.Min(from.X, to.X) <= area.EndX && Math.Max(from.X, to.X) >= area.StartX;
+
+    /// <summary>Gets the health which a statue recovers each second.</summary>
+    /// <param name="maximumHealth">The highest health.</param>
+    /// <param name="percent">The percentage of its upgrade.</param>
+    /// <returns>The health.</returns>
+    /// <remarks>Unconfirmed: nothing without an upgrade, although the formula gives at least one.</remarks>
+    public static int GetRegeneration(int maximumHealth, int percent) => percent <= 0 ? 0 : (int)Math.Max(1, (long)maximumHealth * percent / 100);
+
+    /// <summary>Creates the place of something which the siege sets up. It doesn't come back by itself.</summary>
+    /// <param name="definition">What it is.</param>
+    /// <param name="map">The map.</param>
+    /// <param name="place">The place.</param>
+    /// <param name="direction">Where it looks.</param>
+    /// <param name="maximumHealth">The highest health.</param>
+    /// <returns>The place.</returns>
+    internal static MonsterSpawnArea CreateSpawnArea(MonsterDefinition definition, GameMapDefinition map, Point place, Direction direction, int? maximumHealth = null) => new()
+    {
+        MonsterDefinition = definition,
+        GameMap = map,
+        X1 = place.X,
+        X2 = place.X,
+        Y1 = place.Y,
+        Y2 = place.Y,
+        Direction = direction,
+        Quantity = 1,
+        SpawnTrigger = SpawnTrigger.ManuallyForEvent,
+        MaximumHealthOverride = maximumHealth,
+    };
 }

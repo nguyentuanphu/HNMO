@@ -170,7 +170,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         finally
         {
             // Even if a plug-in fails, it's on the map.
-            var maximum = this.MaximumHealth;
+            var maximum = this.GetStartHealth(this.MaximumHealth);
             lock (this._lock)
             {
                 if (this._health == health && !this._disposed.IsCancellationRequested)
@@ -281,6 +281,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         }
     }
 
+    /// <summary>Gets the health with which it comes to the map.</summary>
+    /// <param name="maximum">The highest health.</param>
+    /// <returns>The health.</returns>
+    protected virtual int GetStartHealth(int maximum) => maximum;
+
     /// <summary>Is called when a life begins, already at its new place, but before it is shown. It must not use the map. An error is logged.</summary>
     protected virtual void OnRevived()
     {
@@ -337,7 +342,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             this.CurrentMap.Logger.LogError(exception, "The beginning of the life of monster {Number} failed.", this.Definition.Number);
         }
 
-        var maximum = this.MaximumHealth;
+        var maximum = this.GetStartHealth(this.MaximumHealth);
         lock (this._lock)
         {
             this._damages.Clear();

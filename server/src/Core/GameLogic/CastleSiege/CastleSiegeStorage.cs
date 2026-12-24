@@ -51,6 +51,22 @@ internal sealed class CastleSiegeStorage(IGameContext gameContext)
         return result;
     }
 
+    /// <summary>Adds a reward for each of some characters.</summary>
+    /// <param name="characters">The characters.</param>
+    /// <param name="itemDefinitionId">What they get.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask AddRewardsAsync(IEnumerable<Guid> characters, Guid itemDefinitionId)
+    {
+        using var context = this.Open<CastleSiegePendingReward>();
+        foreach (var character in characters)
+        {
+            var reward = context.CreateNew<CastleSiegePendingReward>();
+            (reward.CharacterId, reward.ItemDefinitionId) = (character, itemDefinitionId);
+        }
+
+        await SaveAsync(context).ConfigureAwait(false);
+    }
+
     private static async ValueTask<IReadOnlyList<CastleSiegeGuildRegistration>> GetRegistrationsAsync(IContext context)
         => [.. (await context.GetAsync<CastleSiegeGuildRegistration>().ConfigureAwait(false)).OrderBy(x => x.RegistrationOrder)];
 
