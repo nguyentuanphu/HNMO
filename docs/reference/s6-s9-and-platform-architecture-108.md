@@ -62,7 +62,7 @@ Core server hosts (`server/src/Startup/Program.cs`, `server/src/Interfaces/HnmoS
 ### 3.3 Native Security, Obfuscar & Ed25519 Manifest Signing
 - **`NativeSecurityBridge` & `StartupIntegrityGate` (`server/src/Security/HNMO.Security.Core/NativeSecurityBridge.cs`, `HNMO.Security.Native.csproj`, `server/src/Startup/StartupIntegrityGate.cs`):**
   - Bridges managed startup checks to NativeAOT `HNMO.Security.Native` (`hnmo_security_abi_version`, `hnmo_verify_ed25519_pem`, `hnmo_verify_manifest_v1`, `hnmo_validate_build_stamp`) with a managed `Ed25519Verifier` fallback.
-  - `StartupIntegrityGate` fails closed on signature/manifest/stamp tampering and caps `FileMismatch` online startup under `Integrity:OnMismatch=warn` to `10` players; the `1.0.8` native-security-prep track adds `ParseRequireNative` / `HNMO_REQUIRE_NATIVE` to disallow managed fallback when native enforcement is required.
+  - `StartupIntegrityGate` caps a build with changed files, a wrong signature, manifest or stamp to `10` players and refuses only changed credit files (since `1.0.9`); the `1.0.8` native-security-prep track adds `ParseRequireNative` / `HNMO_REQUIRE_NATIVE` to disallow managed fallback when native enforcement is required.
 - **Key Isolation (`server/src/Integrity/IntegrityVerifier.cs`):** Enforces domain-separated Ed25519 public keys across subsystems (`integrity-pub.pem`, `licence-pub.pem`, `hub-link-pub.pem`, `admin-auth-pub.pem`, `release-pub.pem`, `hvr-pub.pem`, `legacy-build-pub.pem`).
 - **Obfuscar & Manifest Signing (`HnmoObfuscar.targets`, `run-obfuscar.mjs`, `client/web/tools/hnmo/PROTECTION.md`, `client/web/tools/hnmo/obfuscar.xml.in`):** Release builds apply `4` `.xml.in` Obfuscar configurations (`HideStrings`, `SuppressIldasm`, `KeepPublicApi`, `HidePrivateApi`, keeping `skipFields="true"` on `HNMO.GameLogic.dll`), then sign `HNMO.integrity.json` / `.sig` (alongside Ed25519-signed `manifest.json` / `.sig` in `Updater` and `ClientUpdateService`).
 
@@ -71,7 +71,7 @@ Core server hosts (`server/src/Startup/Program.cs`, `server/src/Interfaces/HnmoS
 ## 4. Platform, Commercial Model, Setup & Client Parity
 
 ### 4.1 Free Player Cap & Capacity / Commercial Add-ons
-- **Online Cap & Grace (`server/src/GameLogic/LicensedPlayerLimit.cs`, `DeveloperHub.cs`):** Unlicensed / free deployments enforce `DefaultMaximum = 10` online players across all running realms synchronized via `ArenaShared.Current` (`PublishLicensed` 30s heartbeat), with `DeveloperHub.GraceDays = 7` offline license tolerance and folder concurrency accounting (`FolderSeat`, `DefaultFolders = 1`, `MaximumFolders = 50`, `FolderSeat.IsBlocked`).
+- **Online Cap & Grace (`server/src/GameLogic/LicensedPlayerLimit.cs`, `DeveloperHub.cs`):** Unlicensed / free deployments enforce `DefaultMaximum = 10` online players across all running realms synchronized via `ArenaShared.Current` (`PublishLicensed` 30s heartbeat), with `DeveloperHub.HubOfflineGraceDays = 14` days of hub-offline tolerance for paid plans and folder concurrency accounting (`FolderSeat`, `DefaultFolders = 1`, `MaximumFolders = 50`, `FolderSeat.IsBlocked`).
 - **Commercial Packages (`server/src/GameLogic/HubLicencePackage.cs`):** Represents `Kind` (`plan` | `trial` | `addon`), commercial add-on scopes (`players`, `upgrade`, `move`, `second-machine`, `folders`), feature toggle flags (`Features`, `HasDisabledFeature`, `HasKilledFeature`), and billing adapters (`Stripe`, `PayOs`, VietQR `Bank`).
 
 ### 4.2 `47`-ID `FeaturePolicyMap` & Dual-Layer Gating (`1.0.8` Feature-Gate Tracks)

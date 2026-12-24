@@ -16,6 +16,7 @@ public class UpdateLeftoversTests
     [SetUp]
     public void SetUp()
     {
+        UpdateLeftovers.ResetForTest(); // another test class may have "started" an installer
         this._root = Path.Combine(Path.GetTempPath(), "hnmo-leftovers-" + Guid.NewGuid().ToString("N"));
         this._updates = Path.Combine(this._root, "save", "updates");
         Directory.CreateDirectory(this._updates);

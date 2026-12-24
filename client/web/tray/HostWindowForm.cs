@@ -14,10 +14,10 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null, string? ClosedPortsEn = null, string? ClosedPortsVi = null, bool NotOpen = false, bool OnlineKnown = true);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
-internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi);
+internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi, IReadOnlyList<string> Restarts);
 
 /// <summary>
 /// Host window, mock-up v3 (owner 21 Dec 2026): a top bar (status, server name, Admin panel, Web game, Start / Restart /
@@ -926,7 +926,7 @@ internal sealed class HostWindowForm : Form
             }
 
             this._currentStatus = status;
-            this.PushRecent(TrayState.StatusText(status, this._tray.Settings.Language));
+            this.PushRecent(TrayState.StatusText(status, this.SeasonsNotOpen.Count, this._tray.Settings.Language));
         }
 
         if (status != TrayStatus.Stopping)
@@ -1100,7 +1100,10 @@ internal sealed class HostWindowForm : Form
                     ? ocEl.GetInt32()
                     : snapshotOnlineByRealm.TryGetValue(season, out var snapCnt) ? snapCnt : 0;
                 var downReason = r.TryGetProperty("downReason", out var downReasonEl) && downReasonEl.ValueKind == JsonValueKind.String ? downReasonEl.GetString() : null;
-                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason));
+                var closedEn = r.TryGetProperty("closedPortsEn", out var closedEnEl) && closedEnEl.ValueKind == JsonValueKind.String ? closedEnEl.GetString() : null;
+                var closedVi = r.TryGetProperty("closedPortsVi", out var closedViEl) && closedViEl.ValueKind == JsonValueKind.String ? closedViEl.GetString() : null;
+                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason, closedEn, closedVi, r.TryGetProperty("notOpen", out var notOpenEl) && notOpenEl.ValueKind == JsonValueKind.True,
+                    !(r.TryGetProperty("onlineKnown", out var onlineKnownEl) && onlineKnownEl.ValueKind == JsonValueKind.False)));
             }
         }
 
@@ -1120,7 +1123,10 @@ internal sealed class HostWindowForm : Form
                     sw.TryGetProperty("enabled", out var en) && en.ValueKind == JsonValueKind.True,
                     sw.TryGetProperty("canToggle", out var ct) && ct.ValueKind == JsonValueKind.True,
                     sw.TryGetProperty("reasonEn", out var re) && re.ValueKind == JsonValueKind.String ? re.GetString() : null,
-                    sw.TryGetProperty("reasonVi", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString() : null));
+                    sw.TryGetProperty("reasonVi", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString() : null,
+                    sw.TryGetProperty("restarts", out var rs) && rs.ValueKind == JsonValueKind.Array
+                        ? rs.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.String).Select(r => r.GetString()!).ToArray()
+                        : []));
             }
         }
 
@@ -1303,6 +1309,9 @@ internal sealed class HostWindowForm : Form
     /// <summary>Gets a value indicating whether a restore stopped halfway and its rescue copy is there (i369).</summary>
     internal bool HasInterruptedRestore => !string.IsNullOrEmpty(this._interruptedRestoreId);
 
+    /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
+    internal IReadOnlyList<string> SeasonsNotOpen => this._realms.Where(r => r.NotOpen).Select(r => r.Name).ToList();
+
     internal bool IsStartupInProgress =>
         this._startupStage == "starting"
         || (this._startupStage is null && this._currentStatus == TrayStatus.Starting && this._summaryError is null);
@@ -1473,7 +1482,7 @@ internal sealed class HostWindowForm : Form
     }
 
     private string FormatMetaText() =>
-        $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} ({TrayState.FormatOrDash(this._lastTimeZone)})  ·  ◷ {DateTime.Now:HH:mm:ss}";
+        $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} {TrayState.TimeZoneText(this._lastTimeZone)}  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
     private void UpdateStatusLine()
     {
@@ -1655,7 +1664,7 @@ internal sealed class HostWindowForm : Form
 
     private void RenderRealmRows()
     {
-        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}").Concat(this._switches.Select(s => s.ToString()));
+        var rows = this._realms.Select(r => $"{r.Season}|{r.Name}|{r.DownReason}|{r.ClosedPortsEn}").Concat(this._switches.Select(s => s.ToString()));
         if (this.RowsChanged("realms", $"{this.CurrentLanguage}|{this._summaryError}|{this._lastSummary is null}\n{string.Join('\n', rows)}"))
         {
             using var pause = new PaintPause(this._sections[this._selectedSection]);
@@ -1743,30 +1752,6 @@ internal sealed class HostWindowForm : Form
         _ => season,
     };
 
-    private string? FormatRealmDownReason(string? downReason)
-    {
-        if (string.IsNullOrWhiteSpace(downReason))
-        {
-            return null;
-        }
-
-        if (string.Equals(downReason, "grandfather-probe-failed", StringComparison.OrdinalIgnoreCase))
-        {
-            return this.T(
-                "The database for this realm could not be checked. Restart HNMO to check again.",
-                "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.");
-        }
-
-        if (string.Equals(downReason, "hub-link-required", StringComparison.OrdinalIgnoreCase))
-        {
-            return this.T(
-                "Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.",
-                "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.");
-        }
-
-        return downReason;
-    }
-
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
         var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
@@ -1828,10 +1813,15 @@ internal sealed class HostWindowForm : Form
 
         row.AddRow(buttons);
 
-        var formattedDownReason = this.FormatRealmDownReason(realm?.DownReason);
-        if (!string.IsNullOrWhiteSpace(formattedDownReason))
+        var formattedDownReason = TrayState.DownReasonText(realm?.DownReason, this._tray.Settings.Language);
+        if (!string.IsNullOrWhiteSpace(formattedDownReason) && realm?.ClosedPortsEn is null) // the ports are named below
         {
             row.AddRow(NewText(formattedDownReason, 8.75f, AmberAccent));
+        }
+
+        if (realm is { ClosedPortsEn: { } closedEn } && this.HnmoUp)
+        {
+            row.AddRow(NewText(this.T(closedEn, realm.ClosedPortsVi ?? closedEn), 8.75f, AmberAccent));
         }
 
         if (includeSwitch && sw is { CanToggle: false })
@@ -2427,11 +2417,7 @@ internal sealed class HostWindowForm : Form
         }
 
         var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
-        var online = this._realms.FirstOrDefault(r => string.Equals(r.Season, sw.Season, StringComparison.OrdinalIgnoreCase))?.OnlineCount ?? 0;
-        var question = wanted
-            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
-            : TurnOffRealmQuestion(name, online, this.CurrentLanguage);
-        if (!this.ConfirmAction(question, name))
+        if (!this.ConfirmAction(this.RealmSwitchQuestion(sw), name))
         {
             return;
         }
@@ -2442,6 +2428,21 @@ internal sealed class HostWindowForm : Form
             () => this.PostAsync("/api/control/host-window/realm-enabled", new { season = sw.Season, enabled = wanted }),
             wanted ? this.T($"{name} now starts with HNMO.", $"{name} giờ chạy cùng HNMO.") : this.T($"{name} no longer starts with HNMO.", $"{name} không còn chạy cùng HNMO.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>The question before a realm's "Starts with HNMO" switch flips, with the other realms which restart for it.</summary>
+    /// <param name="sw">The switch as it is now.</param>
+    /// <returns>The question.</returns>
+    internal string RealmSwitchQuestion(HostRealmSwitchRow sw)
+    {
+        HostRealmRow? Row(string season) => this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase));
+        var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
+        var question = sw.Enabled
+            ? TurnOffRealmQuestion(name, Row(sw.Season)?.OnlineCount ?? 0, this.CurrentLanguage)
+            : this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.");
+        var restarting = sw.Restarts.Select(Row).ToArray();
+        int? players = restarting.All(r => r is { OnlineKnown: true }) ? restarting.Sum(r => r!.OnlineCount) : null;
+        return question + TrayState.SwitchRestartsText(sw.Restarts.Select(s => RealmDisplayNameStatic(s, this.CurrentLanguage)).ToArray(), players, this.CurrentLanguage);
     }
 
     /// <summary>The question before turning a realm's "Starts with HNMO" switch off (reads naturally with 0 players).</summary>
@@ -2545,9 +2546,7 @@ internal sealed class HostWindowForm : Form
                 if (result.Body is { } doc && doc.TryGetProperty("backup", out var bEl) && bEl.TryGetProperty("fileName", out var fn))
                 {
                     var hasDb = doc.TryGetProperty("databaseDump", out var dd) && dd.ValueKind == JsonValueKind.True;
-                    return (true, hasDb
-                        ? this.T($"Backup created ({fn.GetString()}) with the PostgreSQL dump.", $"Đã tạo bản sao lưu ({fn.GetString()}) kèm CSDL PostgreSQL.")
-                        : this.T($"Backup created ({fn.GetString()}) — configuration only (database offline).", $"Đã tạo bản sao lưu ({fn.GetString()}) — chỉ cấu hình (CSDL ngoại tuyến)."));
+                    return TrayState.BackupResult(fn.GetString(), hasDb, this._tray.Settings.Language);
                 }
 
                 return (true, null);
@@ -3690,14 +3689,13 @@ internal sealed class HostWindowForm : Form
     }
 
     /// <summary>Builds a dialog whose CLIENT area is <paramref name="width"/> × <paramref name="height"/> (H4: the title bar no
-    /// longer eats the content), laid out by a table so nothing needs a horizontal scroll.</summary>
+    /// longer eats the content), laid out by a table so nothing needs a horizontal scroll. The size is meant
+    /// for 96 dpi: layout stays suspended until the dialog loads, so it is scaled once, together with its content.</summary>
     private static Form CreateModalDialog(string title, int width, int height)
     {
         var dlg = new Form
         {
             Text = title,
-            AutoScaleDimensions = new SizeF(96F, 96F),
-            AutoScaleMode = AutoScaleMode.Dpi,
             ClientSize = new Size(width, height),
             MinimumSize = new Size(Math.Min(width, 360), Math.Min(height, 160)),
             StartPosition = FormStartPosition.CenterParent,
@@ -3709,13 +3707,18 @@ internal sealed class HostWindowForm : Form
             ForeColor = TextLight,
             Font = UiFont(9.5f),
         };
+
+        // Without the suspension the form scales itself as soon as AutoScaleMode is set, before it has a size or content.
+        dlg.SuspendLayout();
+        dlg.AutoScaleDimensions = new SizeF(96F, 96F);
+        dlg.AutoScaleMode = AutoScaleMode.Dpi;
         dlg.Load += (_, _) =>
         {
-            var wa = Screen.FromControl(dlg).WorkingArea;
-            if (wa.Width > 0 && wa.Height > 0 && (dlg.Width > wa.Width || dlg.Height > wa.Height))
-            {
-                dlg.Size = new Size(Math.Min(dlg.Width, wa.Width), Math.Min(dlg.Height, wa.Height));
-            }
+            var before = dlg.Bounds;
+            dlg.PerformAutoScale();
+            ResizePills(dlg);
+            dlg.ResumeLayout(true);
+            FitDialog(dlg, before, Screen.FromControl(dlg).WorkingArea);
         };
         var heading = new Label
         {
@@ -3729,6 +3732,41 @@ internal sealed class HostWindowForm : Form
         };
         dlg.Controls.Add(heading);
         return dlg;
+    }
+
+    /// <summary>
+    /// Grows a dialog to the height its content needs, at most to the working area (then the content scrolls), and keeps
+    /// it centred where it was. A dialog with a filling row (log, backup list) keeps its size: that row scrolls itself.
+    /// </summary>
+    /// <param name="dlg">The scaled dialog.</param>
+    /// <param name="before">Its bounds before scaling.</param>
+    /// <param name="workingArea">The screen's working area.</param>
+    private static void FitDialog(Form dlg, Rectangle before, Rectangle workingArea)
+    {
+        if (workingArea.Width <= 0 || workingArea.Height <= 0)
+        {
+            return;
+        }
+
+        var width = Math.Min(dlg.Width, workingArea.Width);
+        var height = dlg.Height;
+        if (dlg.Controls.OfType<TableLayoutPanel>().FirstOrDefault() is { } layout
+            && !layout.RowStyles.Cast<RowStyle>().Any(r => r.SizeType == SizeType.Percent))
+        {
+            var clientWidth = width - (dlg.Width - dlg.ClientSize.Width);
+            var needed = dlg.Controls.OfType<Label>().Sum(l => l.GetPreferredSize(new Size(clientWidth, 0)).Height)
+                + layout.GetPreferredSize(new Size(clientWidth, 0)).Height;
+            height = Math.Max(height, needed + dlg.Height - dlg.ClientSize.Height);
+            layout.AutoScroll = height > workingArea.Height;
+        }
+
+        height = Math.Min(height, workingArea.Height);
+        dlg.MinimumSize = new Size(Math.Min(dlg.MinimumSize.Width, width), Math.Min(dlg.MinimumSize.Height, height));
+        dlg.SetBounds(
+            Math.Clamp(before.X + ((before.Width - width) / 2), workingArea.Left, workingArea.Right - width),
+            Math.Clamp(before.Y + ((before.Height - height) / 2), workingArea.Top, workingArea.Bottom - height),
+            width,
+            height);
     }
 
     private static Button CreateButton(string text, Color back, Color fore, Color border)
@@ -3874,6 +3912,20 @@ internal sealed class HostWindowForm : Form
         "stopped" => (RedBadgeBg, RedAccent),
         _ => (NeutralBadgeBg, TextMuted),
     };
+
+    /// <summary>Pills (the labels with a rounded region) are measured in real pixels, so scaling must not enlarge them again.</summary>
+    private static void ResizePills(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is Label { Region: not null } pill)
+            {
+                SizePill(pill);
+            }
+
+            ResizePills(child);
+        }
+    }
 
     private static void ApplyRoundedRegion(Control control, int radius)
     {

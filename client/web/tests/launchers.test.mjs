@@ -216,6 +216,8 @@ function runStopHnmoScenario({
   deadPids = [],
   psExitCode = 0,
   omitFastTestWaitAttempts = false,
+  exitAfterSleeps = null,
+  unreadableUntilSleeps = 0,
 }) {
   const bash = resolveBashExecutable();
   if (process.platform === 'win32' && !fs.existsSync(bash)) {
@@ -251,6 +253,8 @@ function runStopHnmoScenario({
     const logFile = path.join(root, 'calls.log');
     const pollFile = path.join(root, 'poll.count');
     const killedFile = path.join(root, 'killed.pids');
+    const sleepFile = path.join(root, 'sleeps.log');
+    const sleepFilePosix = sleepFile.replace(/\\/g, '/');
 
     const curlScript = `#!/usr/bin/env bash
 out=""
@@ -338,6 +342,9 @@ exit ${pgCtlExitCode}
 if [ ${psExitCode} -ne 0 ]; then
   exit ${psExitCode}
 fi
+sleeps=0
+if [ -f "${sleepFilePosix}" ]; then sleeps="$(grep -c . "${sleepFilePosix}")"; fi
+if [ "$sleeps" -lt ${unreadableUntilSleeps} ]; then exit 0; fi
 pid=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -357,6 +364,7 @@ exit 0
     fs.chmodSync(psPath, 0o755);
 
     const sleepScript = `#!/usr/bin/env bash
+printf 'sleep\\n' >> "${sleepFilePosix}"
 exit 0
 `;
     const sleepPath = path.join(fakeBin, 'sleep');
@@ -395,6 +403,9 @@ kill() {
       fi
       return 0
     fi
+    if [ ${exitAfterSleeps === null ? 0 : 1} -eq 1 ] && [ -f "${sleepFilePosix}" ] && [ "$(grep -c . "${sleepFilePosix}")" -ge ${exitAfterSleeps ?? 0} ]; then
+      return 1
+    fi
     if [ "${keepProcessAliveAfterKill ? 1 : 0}" -eq 1 ]; then
       return 0
     fi
@@ -429,7 +440,7 @@ kill() {
       cwd: root,
       encoding: 'utf8',
       env: childEnv,
-      timeout: 30000,
+      timeout: 120000,
     });
 
     const pidState = {};
@@ -443,6 +454,7 @@ kill() {
       stderr: res.stderr ?? '',
       output: `${res.stdout ?? ''}\n${res.stderr ?? ''}`,
       calls: fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '',
+      sleeps: fs.existsSync(sleepFile) ? fs.readFileSync(sleepFile, 'utf8').trim().split('\n').length : 0,
       hnmoPidExists: fs.existsSync(path.join(saveDir, 'hnmo.pid')),
       serverPidExists: fs.existsSync(path.join(saveDir, 'server.pid')),
       postmasterPidExists: fs.existsSync(path.join(dbDir, 'postmaster.pid')),
@@ -657,6 +669,96 @@ test('stop-hnmo.sh preserves unverified live PID files and exits non-zero in bot
     assert.doesNotMatch(zombieAfterShutdown.output, /could not be verified/i);
     assert.equal(zombieAfterShutdown.hnmoPidExists, false, 'Exited zombie save/hnmo.pid must be cleaned up');
   }
+});
+
+test('stop-hnmo.sh waits for an accepted stop whose PID is unverified while exiting, then clears its PID file', () => {
+  for (const extraArgs of [[], ['--force']]) {
+    const label = extraArgs[0] ?? 'default';
+    const res = runStopHnmoScenario({
+      curlMode: 'ok',
+      extraArgs,
+      realmPidFiles: [],
+      unreadableUntilSleeps: 99,
+      exitAfterSleeps: 3,
+    });
+    if (!res) return;
+    assert.equal(res.status, 0, `[${label}] ${res.output}`);
+    assert.match(res.output, /HNMO has stopped/i);
+    assert.doesNotMatch(res.output, /could not be verified|failed to stop/i);
+    assert.doesNotMatch(res.calls, /kill -(TERM|KILL)|pg_ctl/);
+    assert.equal(res.hnmoPidExists, false, `[${label}] save/hnmo.pid must be cleared`);
+    assert.equal(res.sleeps, 3, `[${label}] must stop waiting as soon as the PID is gone`);
+  }
+});
+
+test('stop-hnmo.sh waits for a database PID that is unverified while exiting', () => {
+  for (const extraArgs of [[], ['--force']]) {
+    const label = extraArgs[0] ?? 'default';
+    const res = runStopHnmoScenario({
+      curlMode: 'ok',
+      extraArgs,
+      realmPidFiles: [],
+      deadPids: ['41001'],
+      createDatabasePid: true,
+      unreadableUntilSleeps: 99,
+      exitAfterSleeps: 3,
+    });
+    if (!res) return;
+    assert.equal(res.status, 0, `[${label}] ${res.output}`);
+    assert.doesNotMatch(res.output, /verified|failed to stop/i);
+    assert.doesNotMatch(res.calls, /kill -(TERM|KILL)|pg_ctl/);
+    // Without --force the script never deletes postmaster.pid itself; PostgreSQL does that.
+    assert.equal(res.postmasterPidExists, extraArgs.length === 0, `[${label}] postmaster.pid`);
+    assert.equal(res.sleeps, 3);
+  }
+});
+
+test('stop-hnmo.sh keeps a PID that stays unverified running, preserves its file and exits 1 after a limited wait', () => {
+  for (const extraArgs of [[], ['--force']]) {
+    for (const database of [false, true]) {
+      const label = `${extraArgs[0] ?? 'default'}, ${database ? 'database' : 'launcher'}`;
+      const res = runStopHnmoScenario({
+        curlMode: 'ok',
+        extraArgs,
+        realmPidFiles: [],
+        deadPids: database ? ['41001'] : [],
+        createDatabasePid: database,
+        unreadableUntilSleeps: 99,
+      });
+      if (!res) return;
+      assert.equal(res.status, 1, `[${label}] ${res.output}`);
+      assert.match(res.output, /could not be verified|not verified/i);
+      assert.doesNotMatch(res.output, /HNMO has stopped/i);
+      assert.doesNotMatch(res.calls, /kill -(TERM|KILL)|pg_ctl/, `[${label}] must never stop an unverified PID`);
+      assert.equal(database ? res.postmasterPidExists : res.hnmoPidExists, true, `[${label}] PID file must be preserved`);
+      assert.equal(res.sleeps, 10, `[${label}] the wait must be limited`);
+    }
+  }
+});
+
+test('stop-hnmo.sh handles a PID that becomes verifiable during the wait as owned or foreign', () => {
+  const base = { curlMode: 'ok', realmPidFiles: [], unreadableUntilSleeps: 2 };
+  const owned = runStopHnmoScenario(base);
+  if (!owned) return;
+  assert.equal(owned.status, 1, owned.output);
+  assert.match(owned.output, /still running and --force was not passed/);
+  assert.doesNotMatch(owned.calls, /kill -(TERM|KILL)/);
+  assert.equal(owned.hnmoPidExists, true);
+
+  const forced = runStopHnmoScenario({ ...base, extraArgs: ['--force'] });
+  assert.equal(forced.status, 0, forced.output);
+  assert.match(forced.calls, /kill -TERM 41001/);
+  assert.equal(forced.hnmoPidExists, false);
+
+  const forcedDatabase = runStopHnmoScenario({ ...base, extraArgs: ['--force'], deadPids: ['41001'], createDatabasePid: true });
+  assert.equal(forcedDatabase.status, 0, forcedDatabase.output);
+  assert.match(forcedDatabase.calls, /pg_ctl stop -D save\/database/);
+  assert.equal(forcedDatabase.postmasterPidExists, false);
+
+  const foreign = runStopHnmoScenario({ ...base, extraArgs: ['--force'], pidCommands: { 41001: '/usr/sbin/nginx -g daemon off;' } });
+  assert.equal(foreign.status, 0, foreign.output);
+  assert.doesNotMatch(foreign.calls, /kill -(TERM|KILL)/);
+  assert.equal(foreign.hnmoPidExists, false);
 });
 
 test('stop-hnmo.sh enforces path-prefix boundary so <root>-old never matches <root>, and ignores stale postmaster.pid', () => {

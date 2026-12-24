@@ -481,6 +481,7 @@ public sealed class SeasonAdmissionUniformityTests
         Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
         var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
         SetIntField(env.Launcher, "_primaryLaunchedProgramCount", 1);
+        ForgetDatabaseLimit(env.Launcher);
 
         var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
         var updated = HostSettingsStore.TryLoad(settingsPath)!;
@@ -489,7 +490,7 @@ public sealed class SeasonAdmissionUniformityTests
         HostSettingsStore.Save(settingsPath, updated);
 
         var (restartPrimary, _) = await env.Launcher.RestartMismatchedPoolProfileRealmsLockedAsync(
-            targetProgramCount: DatabaseConnectionLimits.ProgramsPerServer,
+            [HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic],
             CancellationToken.None).ConfigureAwait(false);
 
         Assert.That(restartPrimary, Is.False);
@@ -951,8 +952,8 @@ public sealed class SeasonAdmissionUniformityTests
     public async Task StartArena_AfterPoolResizeSiblingDisabled_RechecksDependenciesAndReturns409Async()
     {
         await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
-            s6Enabled: false,
-            s9Enabled: false,
+            s6Enabled: true,
+            s9Enabled: true,
             arenaEnabled: false,
             hubLinked: true,
             classicEnabled: true).ConfigureAwait(false);
@@ -963,12 +964,11 @@ public sealed class SeasonAdmissionUniformityTests
         enabledArena.ArenaEnabled = true;
         HostSettingsStore.Save(settingsPath, enabledArena);
 
-        // Force Classic LaunchedProgramCount into compact profile (>=4) so starting Arena triggers a pool-resize stop of Classic,
-        // and mark Classic disabled right as its sibling restart would run? We simulate by setting ClassicLaunchedProgramCount=4 and
-        // disabling Classic via fail-save-exit? Simpler: set fail-early-exit on Classic so Classic stops for resize, fails to restart,
-        // and StartRealmCoreAsync("arena") must re-check AreArenaDependenciesRunningUnlocked() and refuse Arena with 409!
-        var classicSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Classic);
-        classicSec.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(classicSec, DatabaseConnectionLimits.ProgramsPerServer);
+        // Arena is the fourth program. While the database's limit isn't known, all three others restart with smaller pools;
+        // none of them comes back, so Arena must be refused.
+        ForgetDatabaseLimit(env.Launcher);
+        env.SetDirective("s6", "fail-early-exit", string.Empty);
+        env.SetDirective("s9", "fail-early-exit", string.Empty);
         env.SetDirective("classic", "fail-early-exit", string.Empty);
 
         var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
@@ -986,7 +986,7 @@ public sealed class SeasonAdmissionUniformityTests
     {
         await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
             s6Enabled: true,
-            s9Enabled: false,
+            s9Enabled: true,
             arenaEnabled: true,
             hubLinked: true,
             classicEnabled: true).ConfigureAwait(false);
@@ -994,16 +994,20 @@ public sealed class SeasonAdmissionUniformityTests
         Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
         Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.True);
 
-        // Force Arena and Classic into compact pool profile (>=4) so starting S6 triggers a sibling resize restart of both.
-        // Classic fails early on restart; because S6.3 is running, Arena still satisfies its dependency and may restart.
-        var classicSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Classic);
-        var arenaSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Arena);
-        classicSec.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(classicSec, DatabaseConnectionLimits.ProgramsPerServer);
-        arenaSec.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(arenaSec, DatabaseConnectionLimits.ProgramsPerServer);
+        // The three others as if started with standard pools: Season 6.3 as the fourth restarts Arena and Classic, Season 9 runs on.
+        // Classic fails early on restart; because other seasons run, Arena still satisfies its dependency and may restart.
+        foreach (var season in new[] { HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic })
+        {
+            var sibling = GetSecondaryField(env.Launcher, season);
+            sibling.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(sibling, 3);
+        }
+
+        var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
         env.SetDirective("classic", "fail-early-exit", string.Empty);
 
         var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
         Assert.That(outcome.Ok, Is.True, outcome.Error);
+        Assert.That(await env.QueryLiveAdminPidAsync("s9").ConfigureAwait(false), Is.EqualTo(s9Pid), "Season 9 fits with its standard pools");
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("classic"), CancellationToken.None).ConfigureAwait(false), Is.False);
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True, "Arena may restart while S6.3 is running even when Classic fails");
 
@@ -1153,6 +1157,7 @@ public sealed class SeasonAdmissionUniformityTests
         GetLauncherOptions(env.Launcher).ArenaEnabled = true;
 
         env.SetDirective("classic", "fail-save-exit", string.Empty);
+        ForgetDatabaseLimit(env.Launcher);
 
         var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
         Assert.Multiple(() =>
@@ -1631,11 +1636,18 @@ public sealed class SeasonAdmissionUniformityTests
         }
     }
 
-    [TestCase("start", "s6")]
-    [TestCase("start", "s9")]
-    [TestCase("sync", "s6")]
-    [TestCase("sync", "s9")]
-    public async Task AddArena_PoolResizeSaveFailsOnRunningRealm_RestartsAllRunningRealmsAsync(string trigger, string failingRealm)
+    /// <summary>Arena is the fourth program and a realm which has to make room for it can't save: all three run afterwards.</summary>
+    /// <param name="trigger">How Arena is started.</param>
+    /// <param name="failingRealm">The realm which can't save.</param>
+    /// <param name="limitKnown">Whether the database's limit is known; then Season 6.3 is never stopped.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("start", "s6", false)]
+    [TestCase("start", "s9", false)]
+    [TestCase("sync", "s6", false)]
+    [TestCase("sync", "s9", false)]
+    [TestCase("start", "classic", true)]
+    [TestCase("sync", "classic", true)]
+    public async Task AddArena_PoolResizeSaveFailsOnRunningRealm_RestartsAllRunningRealmsAsync(string trigger, string failingRealm, bool limitKnown)
     {
         await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
             s6Enabled: true,
@@ -1652,6 +1664,11 @@ public sealed class SeasonAdmissionUniformityTests
         HostSettingsStore.Save(settingsPath, updated);
 
         env.SetDirective(failingRealm, "fail-save-exit", string.Empty);
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        if (!limitKnown)
+        {
+            ForgetDatabaseLimit(env.Launcher);
+        }
 
         if (trigger == "start")
         {
@@ -1661,8 +1678,8 @@ public sealed class SeasonAdmissionUniformityTests
             {
                 Assert.That(outcome.Ok, Is.False);
                 Assert.That(outcome.MessageKey, Is.EqualTo("gracefulStopFailed"));
-                Assert.That(outcome.MessageEn, Does.Contain("Season 6.3"));
-                if (failingRealm == "s9")
+                Assert.That(outcome.MessageEn, limitKnown ? Does.Not.Contain("Season 6.3") : Does.Contain("Season 6.3"));
+                if (failingRealm != "s6")
                 {
                     Assert.That(outcome.MessageEn, Does.Contain("Season 9"));
                 }
@@ -1676,8 +1693,8 @@ public sealed class SeasonAdmissionUniformityTests
             Assert.Multiple(() =>
             {
                 Assert.That(body.GetProperty("messageKey").GetString(), Is.EqualTo("gracefulStopFailed"));
-                Assert.That(body.GetProperty("messageEn").GetString(), Does.Contain("Season 6.3"));
-                if (failingRealm == "s9")
+                Assert.That(body.GetProperty("messageEn").GetString(), limitKnown ? Does.Not.Contain("Season 6.3") : Does.Contain("Season 6.3"));
+                if (failingRealm != "s6")
                 {
                     Assert.That(body.GetProperty("messageEn").GetString(), Does.Contain("Season 9"));
                 }
@@ -1691,6 +1708,10 @@ public sealed class SeasonAdmissionUniformityTests
             Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.True, "Classic must be running");
             Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.False, "Arena must not be running");
         });
+        if (limitKnown)
+        {
+            Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid), "S6.3 fits with its pools");
+        }
     }
 
     [Test]
@@ -1761,6 +1782,10 @@ public sealed class SeasonAdmissionUniformityTests
 
     private static bool GetBoolField(GameLauncher launcher, string name) =>
         (bool)typeof(GameLauncher).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(launcher)!;
+
+    /// <summary>As if the launcher couldn't read the database's limit: then every realm with standard pools makes room for a fourth.</summary>
+    private static void ForgetDatabaseLimit(GameLauncher launcher) =>
+        typeof(GameLauncher).GetField("_databaseMaxConnections", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(launcher, null);
 
     private static void SetIntField(GameLauncher launcher, string name, int value) =>
         typeof(GameLauncher).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(launcher, value);

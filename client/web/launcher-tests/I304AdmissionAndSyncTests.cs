@@ -4,6 +4,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text.Json;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -543,6 +544,9 @@ public class I304AdmissionAndSyncTests
             var initial = await launcher.StartGameOutcomeAsync();
             Assert.That(initial.State, Is.EqualTo(RealmOperationState.Done), $"Initial 3-realm start failed: {launcher.LastError}");
             Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+
+            // Season 6.3 only restarts for a fourth realm while the database's limit isn't known.
+            typeof(GameLauncher).GetField("_databaseMaxConnections", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(launcher, null);
 
             var serverDir = options.ServerPath;
             var delayDirective = Path.Combine(serverDir, "s6.start-delay-ms");

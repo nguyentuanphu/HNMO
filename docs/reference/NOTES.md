@@ -662,6 +662,12 @@ Fixes on `feat/bound-lifecycle-hardening` after the round-3 re-review; each has 
   `Program.UseSharedAccounts`) 10. Season 6.3: 75. Season 9 and the Arena keep the admin panel's users in the Season 6.3
   database (`ConfigFileDatabaseConnectionStringProvider.ApplySeason` skips `AdminPanelContext`), a pool of its own,
   capped at 5: 80 each. All three: 235, which leaves 62 of the 297 PostgreSQL gives non-superusers (300 minus 3 reserved).
+- Four programs (with Classic): a program started as the fourth has smaller pools (Season 6.3: 51,
+  the others: 55; all four 216). 1.0.9 (i420): switching a season off restarts none. Switching one on restarts only as
+  many as it takes until all fit into the limit minus 3 reserved minus 50 free (`ProgramsBudgetFor`: 247 at 300, 164 at
+  200, 123 at 150, 81 at 100). At 300 one program may keep its large pools (75 + 3 x 55 = 240), so two of three restart,
+  Season 6.3 last. With a limit of 350 none would (291 of 297). `SeasonSwitchRestarts.Get` decides it for the launcher and
+  for the questions in the host windows and on the Seasons page. Pool sizes a host sets are not counted.
 - A full pool waits for a free connection up to 60 s (Npgsql `Timeout`, set by `Effective` and for the shared database
   by `ConnectionConfigurator.SharedDatabaseConnectionString`; Npgsql's default is 15 s).
   Checked: 300 saves at once (each a 1.2 s transaction) through the account pool of 20 all complete (about 18 s); with
