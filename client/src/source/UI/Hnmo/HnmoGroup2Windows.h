@@ -187,6 +187,8 @@ struct GuideRmlModel
     Rml::String missionsLabel;
     Rml::String closeLabel;
     std::vector<GuideSectionItem> sections;
+    bool hasOnboarding = false;
+    bool hasMissions = false;
 };
 
 class CHnmoGuideWindow

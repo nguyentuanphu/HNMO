@@ -41,7 +41,7 @@
       "hasPassword": false,
       "memberCount": 3,
       "maxSize": 5,
-      "canJoin": false
+      "canJoin": true
     }
   ]
 }

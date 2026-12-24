@@ -4,6 +4,7 @@
 #include "Network/Server/WSclient.h"
 #include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
+#include "UI/Hnmo/HnmoWindowList.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
 #include "World/MapInfra/MapManager.h"
@@ -419,7 +420,7 @@ void CHnmoMissionsWindow::BindModel(Rml::DataModelConstructor& c, MissionsRmlMod
 void CHnmoMissionsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &MissionsRmlModel::title, "title", Tx("Missions", "Nhiệm vụ"));
+    SyncField(b, &MissionsRmlModel::title, "title", Tx("Missions", "Nhiệm vụ ngày"));
     SyncField(b, &MissionsRmlModel::dailyLabel, "daily_label", Tx("Daily", "Hằng ngày"));
     SyncField(b, &MissionsRmlModel::weeklyLabel, "weekly_label", Tx("Weekly", "Hằng tuần"));
     SyncField(b, &MissionsRmlModel::coinsLabel, "coins_label", Tx("Coins", "Xu"));
@@ -613,6 +614,8 @@ void CHnmoGuideWindow::BindModel(Rml::DataModelConstructor& c, GuideRmlModel& mo
     c.Bind("missions_label", &model.missionsLabel);
     c.Bind("close_label", &model.closeLabel);
     c.Bind("sections", &model.sections);
+    c.Bind("has_onboarding", &model.hasOnboarding);
+    c.Bind("has_missions", &model.hasMissions);
 
     c.BindEventCallback("guide_onboarding", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         Close();
@@ -628,15 +631,24 @@ void CHnmoGuideWindow::BindModel(Rml::DataModelConstructor& c, GuideRmlModel& mo
 void CHnmoGuideWindow::SyncContent()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &GuideRmlModel::title, "title", Tx("Player Guide", "Hướng dẫn người chơi"));
+    for (const HnmoWindow& window : HnmoWindows())
+    {
+        if (std::string_view(window.name) == "onboarding")
+            SyncField(b, &GuideRmlModel::hasOnboarding, "has_onboarding", OffersNow(window));
+        if (std::string_view(window.name) == "missions")
+            SyncField(b, &GuideRmlModel::hasMissions, "has_missions", OffersNow(window));
+    }
+    SyncField(b, &GuideRmlModel::title, "title", Tx("Guide", "Cẩm nang"));
     SyncField(b, &GuideRmlModel::onboardingLabel, "onboarding_label", Tx("New-player guide", "Hướng dẫn tân thủ"));
-    SyncField(b, &GuideRmlModel::missionsLabel, "missions_label", Tx("Missions", "Nhiệm vụ"));
+    SyncField(b, &GuideRmlModel::missionsLabel, "missions_label", Tx("Missions", "Nhiệm vụ ngày"));
     SyncField(b, &GuideRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 
     std::vector<GuideSectionItem> sections{
         {Tx("Controls", "Điều khiển"),
-         Tx("M: World Map | I/V: Inventory | C: Character | Z: Auto Play | Alt+U: VIP | F1: Guide",
-            "M: Bản đồ | I/V: Túi đồ | C: Nhân vật | Z: Tự động đánh | Alt+U: VIP | F1: Hướng dẫn")},
+         Tx("M: Warp | I/V: Inventory | C: Character | Z: Auto play | F1: Help. "
+            "U opens the window menu, with all HNMO windows; Alt+G opens the mailbox with your gifts.",
+            "M: Dịch chuyển | I/V: Túi đồ | C: Nhân vật | Z: Treo máy | F1: Trợ giúp. "
+            "Phím U mở menu cửa sổ, có đủ các cửa sổ HNMO; Alt+G mở hộp thư nhận quà.")},
         {Tx("Getting Started", "Bắt đầu chơi"),
          Tx("Equip your starter weapon, talk to Elf Soldier for quests, and follow the New-player guide.",
             "Trang bị vũ khí khởi đầu, nói chuyện với Elf Soldier để nhận nhiệm vụ và theo hướng dẫn tân thủ.")},

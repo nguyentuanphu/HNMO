@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 
+#include "Engine/Object/ZzzCharacter.h"
 #include "Network/Server/WSclient.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoRewards.h"
@@ -905,6 +906,234 @@ bool CHnmoPartyOptionsWindow::HandlePacket(const std::uint8_t* data, std::size_t
     return true;
 }
 
+namespace
+{
+std::string Clock(int seconds)
+{
+    char text[16];
+    std::snprintf(text, sizeof(text), "%d:%02d", seconds / 60, seconds % 60);
+    return text;
+}
+
+std::string Count(const nlohmann::json& obj, const char* key)
+{
+    return std::to_string(JsonInt(obj, key));
+}
+
+std::string GuildWarStatus(const nlohmann::json& war)
+{
+    const std::string a = JsonStr(war, "guildA", "?");
+    const std::string b = JsonStr(war, "guildB", "?");
+    const auto guild = [&a, &b](int side) { return side == 1 ? a : b; };
+    if (JsonBool(war, "running"))
+    {
+        const std::string score = a + " " + Count(war, "scoreA") + " : " + Count(war, "scoreB") + " " + b;
+        const int side = JsonInt(war, "side");
+        if (JsonBool(war, "ended"))
+        {
+            const int winner = JsonInt(war, "winner");
+            const std::string result = winner == 0 ? std::string(Tx("Draw", "Hoà"))
+                : side == 0 ? Fill(Tx("%s won", "%s thắng"), {winner > 0 ? a : b})
+                : (winner > 0) == (side == 1) ? std::string(Tx("Victory", "Thắng")) : std::string(Tx("Defeat", "Thua"));
+            return result + " - " + score;
+        }
+        std::string flags;
+        for (const auto& flag : JsonList(war, "flags"))
+        {
+            const int owner = JsonInt(flag, "owner");
+            const int taking = JsonInt(flag, "taking");
+            flags += " (" + Count(flag, "x") + "," + Count(flag, "y") + ") " + (owner ? guild(owner) : "-");
+            if (taking)
+                flags += ">" + guild(taking) + " " + Count(flag, "seconds") + "s";
+        }
+        return score + " - " + Tx("flags", "cờ") + flags + " - " + Clock(JsonInt(war, "secondsLeft"))
+               + (side ? Tx(" - you: ", " - bạn: ") + guild(side) : "");
+    }
+    if (JsonInt(war, "waiting") > 0)
+        return Fill(Tx("%s more matches to come.", "Còn %s trận nữa."), {Count(war, "waiting")});
+    const std::string next = JsonStr(war, "nextSydney");
+    if (next.empty())
+        return Tx("No guild war planned.", "Chưa có lịch bang chiến.");
+    std::string signedUp;
+    for (const auto& entry : JsonList(war, "guilds"))
+        signedUp += (signedUp.empty() ? "" : ", ") + JsonStr(entry, "name") + " (" + Count(entry, "count") + ")";
+    return Fill(Tx("Next: %s Sydney (in %s). Signed up: %s.", "Lần tới: %s giờ Sydney (còn %s). Đã đăng ký: %s."),
+                {next, Clock(JsonInt(war, "secondsToStart")), signedUp.empty() ? std::string(Tx("none yet", "chưa có")) : signedUp});
+}
+
+ArenaSectionItem GuildWarSection(const nlohmann::json& war)
+{
+    ArenaSectionItem section;
+    section.head = Tx("Guild war", "Bang chiến");
+    section.rules = Fill(
+        Tx("Valley of Loren, %s at %s (Sydney). Members of a guild sign up; a guild needs %s in the Arena at the start. A kill is "
+           "a point; hold a flag alone for %s s to take it, and every held flag keeps giving points. Winners +15 Arena points, "
+           "others +4.",
+           "Thung lũng Loren, %s lúc %s (giờ Sydney). Thành viên bang đăng ký; bang cần %s người có mặt trong Đấu trường lúc bắt "
+           "đầu. Hạ một người được một điểm; đứng một mình ở cờ %s giây để chiếm, cờ đang giữ liên tục cho điểm. Bang thắng +15 "
+           "điểm Đấu trường, bang thua +4."),
+        {JsonStr(war, "days"), JsonStr(war, "times"), Count(war, "minMembers"), Count(war, "captureSeconds")});
+    section.status = GuildWarStatus(war);
+    if (const std::string champion = JsonStr(war, "champion"); !champion.empty())
+        section.lines.push_back({Fill(Tx("Guild war champion of the week: %s", "Vô địch bang chiến tuần này: %s"), {champion})});
+    if (JsonBool(war, "running"))
+        return section;
+    const bool signedUp = JsonBool(war, "signedUp");
+    const bool open = JsonBool(war, "signupOpen");
+    section.button = signedUp ? Rml::String(Fill(Tx("Cancel (for %s)", "Huỷ (cho %s)"), {JsonStr(war, "myGuild")}))
+        : open ? Tx("Fight for my guild", "Chiến đấu cho bang của tôi") : Tx("The sign-up is closed", "Đăng ký đã đóng");
+    section.action = signedUp ? 10 : 9;
+    section.enabled = signedUp || open;
+    return section;
+}
+
+std::string RoyaleStatus(const nlohmann::json& royale)
+{
+    if (!JsonBool(royale, "running"))
+    {
+        const std::string next = JsonStr(royale, "nextSydney");
+        return next.empty() ? std::string(Tx("No match planned.", "Chưa có lịch đấu."))
+            : Fill(Tx("Next match: %s Sydney (in %s). Signed up: %s (at least %s).",
+                      "Trận tiếp theo: %s giờ Sydney (còn %s). Đã đăng ký: %s (tối thiểu %s)."),
+                   {next, Clock(JsonInt(royale, "secondsToStart")), Count(royale, "signups"), Count(royale, "minPlayers")});
+    }
+    if (JsonBool(royale, "ended"))
+    {
+        const int place = JsonInt(royale, "place");
+        const std::string result = place == 1 ? std::string(Tx("You won! ", "Bạn thắng! "))
+            : place > 1 ? Fill(Tx("Place %s of %s. ", "Hạng %s/%s. "), {std::to_string(place), Count(royale, "total")}) : std::string();
+        return result + Tx("Winner: ", "Người thắng: ") + JsonStr(royale, "winner", "-");
+    }
+    std::string me;
+    if (JsonBool(royale, "fighter"))
+    {
+        const double dx = Hero != nullptr ? Hero->PositionX - JsonInt(royale, "zoneX") : 0;
+        const double dy = Hero != nullptr ? Hero->PositionY - JsonInt(royale, "zoneY") : 0;
+        const double radius = JsonInt(royale, "zoneRadius");
+        me = !JsonBool(royale, "alive") ? Tx(" - you are out", " - bạn đã bị loại")
+            : dx * dx + dy * dy <= radius * radius ? Tx(" - you are in the zone", " - bạn trong vùng an toàn")
+                                                   : Tx(" - OUTSIDE THE ZONE", " - NGOÀI VÙNG AN TOÀN");
+    }
+    return Fill(Tx("%s left - zone (%s, %s) radius %s, last (%s, %s) - %s", "Còn %s - vùng (%s, %s) bán kính %s, cuối cùng (%s, %s) - %s"),
+                {Count(royale, "left"), Count(royale, "zoneX"), Count(royale, "zoneY"), Count(royale, "zoneRadius"),
+                 Count(royale, "finalX"), Count(royale, "finalY"), Clock(JsonInt(royale, "secondsLeft"))})
+           + me;
+}
+
+ArenaSectionItem RoyaleSection(const nlohmann::json& royale)
+{
+    ArenaSectionItem section;
+    section.head = Tx("Battle royale", "Đấu sinh tồn");
+    section.rules = Fill(
+        Tx("Lorencia, every day at %s (Sydney). One life, everyone against everyone; the safe zone shrinks and outside it (and in "
+           "town) you lose health. The last one standing wins 20 Arena points, everyone else 2.",
+           "Lorencia, mỗi ngày lúc %s (giờ Sydney). Một mạng, ai cũng là đối thủ; vùng an toàn thu nhỏ dần, ra ngoài vùng (và "
+           "trong thị trấn) sẽ mất máu. Người cuối cùng còn đứng được 20 điểm Đấu trường, những người khác 2."),
+        {JsonStr(royale, "times")});
+    section.status = RoyaleStatus(royale);
+    if (JsonBool(royale, "running"))
+        return section;
+    const bool signedUp = JsonBool(royale, "signedUp");
+    const bool open = JsonBool(royale, "signupOpen");
+    section.button = signedUp ? Tx("Cancel my sign-up", "Huỷ đăng ký")
+        : open ? Tx("Sign up", "Đăng ký") : Tx("Opens shortly before the start", "Mở ngay trước giờ đấu");
+    section.action = signedUp ? 8 : 7;
+    section.enabled = signedUp || open;
+    return section;
+}
+
+ArenaSectionItem TeamSection(const nlohmann::json& team)
+{
+    const bool running = JsonBool(team, "running");
+    const int side = JsonInt(team, "side");
+    const auto fighting = JsonList(team, "teamA").size();
+    const std::string size = running && fighting > 0 ? std::to_string(fighting) : Count(team, "size");
+    const std::string least = Count(team, "minSize");
+    const std::string score = Fill(Tx("Red %s : %s Blue", "Đỏ %s : %s Xanh"), {Count(team, "scoreA"), Count(team, "scoreB")});
+    ArenaSectionItem section;
+    section.head = Fill(Tx("Team battle %sv%s", "Đấu đội %sv%s"), {size, size});
+    section.rules = Fill(
+        Tx("Valley of Loren: the most kills in %s minutes, or %s kills first, wins. Queue alone or as a party (the leader queues "
+           "it). After a minute of waiting a %sv%s may start.",
+           "Thung lũng Loren: đội hạ nhiều hơn trong %s phút, hoặc đủ %s mạng trước, sẽ thắng. Xếp hàng một mình hoặc cả nhóm "
+           "(trưởng nhóm xếp). Chờ quá một phút có thể đấu %sv%s."),
+        {Count(team, "minutes"), Count(team, "killsToWin"), least, least});
+    if (side != 0)
+    {
+        const int winner = JsonInt(team, "winner");
+        section.status = JsonBool(team, "ended")
+            ? (winner == 0 ? Tx("Draw", "Hoà") : (winner == 1) == (side == 1) ? Tx("Victory", "Thắng") : Tx("Defeat", "Thua")) + " - " + score
+            : score + " - " + Clock(JsonInt(team, "secondsLeft")) + " - "
+                  + (side == 1 ? Tx("you: Red", "bạn: Đỏ") : Tx("you: Blue", "bạn: Xanh"));
+        for (const char* key : {"teamA", "teamB"})
+        {
+            std::string names;
+            for (const auto& fighter : JsonList(team, key))
+                names += (names.empty() ? "" : ", ") + JsonStr(fighter, "name") + " (" + Count(fighter, "kills") + ")";
+            section.lines.push_back({(key[4] == 'A' ? Tx("Red: ", "Đỏ: ") : Tx("Blue: ", "Xanh: ")) + names});
+        }
+        return section;
+    }
+    if (running)
+        section.status = Tx("A battle is being fought: ", "Đang có trận đấu: ") + score;
+    const bool queued = JsonBool(team, "queued");
+    section.button = queued ? Rml::String(Fill(Tx("Leave the team queue (%s waiting)", "Rời hàng chờ đấu đội (%s người chờ)"), {Count(team, "waiting")}))
+        : running ? Tx("Queue for the next team battle", "Xếp hàng trận đấu đội tiếp theo")
+                  : Tx("Find a team battle", "Tìm trận đấu đội");
+    section.action = queued ? 6 : 5;
+    section.enabled = true;
+    return section;
+}
+
+ArenaSectionItem RankedSection(const nlohmann::json& ranked)
+{
+    ArenaSectionItem section;
+    section.head = Tx("Ranked 1v1 (best of 3)", "Đấu xếp hạng 1v1 (thắng 2 trong 3)");
+    section.rules = Fill(Tx("Rating %s - %s wins, %s losses - this week %s / %s", "Điểm %s - thắng %s, thua %s - tuần này %s / %s"),
+                         {Count(ranked, "rating"), Count(ranked, "wins"), Count(ranked, "losses"), Count(ranked, "weekWins"),
+                          Count(ranked, "weekLosses")});
+    const auto list = [&section, &ranked](const char* key, const std::string& head, const char* wins, const char* losses) {
+        const auto& rows = JsonList(ranked, key);
+        if (rows.empty())
+            return;
+        section.lines.push_back({head});
+        int place = 0;
+        for (const auto& row : rows)
+            section.lines.push_back({std::to_string(++place) + ". " + JsonStr(row, "name") + " (" + JsonStr(row, "className") + ") - "
+                                     + Count(row, "rating") + " - " + Count(row, wins) + "/" + Count(row, losses)});
+    };
+    list("week", Tx("This week (Sydney, from Monday)", "Tuần này (giờ Sydney, từ thứ Hai)"), "weekWins", "weekLosses");
+    list("top", Tx("All time", "Mọi thời điểm"), "wins", "losses");
+    const bool inDuel = JsonBool(ranked, "inDuel");
+    const bool queued = JsonBool(ranked, "queued");
+    section.button = inDuel ? Tx("In a duel...", "Đang đấu...")
+        : queued ? Rml::String(Fill(Tx("Leave the queue (%s waiting)", "Rời hàng chờ (%s người chờ)"), {Count(ranked, "waiting")}))
+                 : Tx("Find a 1v1 opponent", "Tìm đối thủ 1v1");
+    section.action = queued ? 3 : 2;
+    section.enabled = !inDuel;
+    return section;
+}
+
+// The shop of the home server: the points and the prices. Buying isn't offered here yet.
+ArenaSectionItem ShopSection(const nlohmann::json& shop)
+{
+    ArenaSectionItem section;
+    section.head = Tx("Arena points shop", "Cửa hàng điểm Đấu trường");
+    section.rules = Fill(Tx("You have %s Arena points (ranked 1v1: win 5, loss 2; team battle: win 8, loss 3; battle royale: winner "
+                            "20, others 2; up to 100 a day).",
+                            "Bạn có %s điểm Đấu trường (xếp hạng 1v1: thắng 5, thua 2; đấu đội: thắng 8, thua 3; sinh tồn: người "
+                            "thắng 20, còn lại 2; tối đa 100 mỗi ngày)."),
+                         {Count(shop, "points")});
+    for (const auto& item : JsonList(shop, "items"))
+    {
+        const std::string vietnamese = JsonStr(item, "NameVi");
+        section.lines.push_back({(IsVietnamese() && !vietnamese.empty() ? vietnamese : JsonStr(item, "NameEn")) + " - "
+                                 + Fill(Tx("%s points", "%s điểm"), {Count(item, "Price")})});
+    }
+    return section;
+}
+} // namespace
+
 CHnmoArenaWindow& CHnmoArenaWindow::Instance()
 {
     static CHnmoArenaWindow s_instance;
@@ -916,7 +1145,9 @@ void CHnmoArenaWindow::Open()
     m_Open = true;
     m_View.Ensure();
     RefreshLabels();
+    SyncField(m_View.Binder(), &ArenaRmlModel::answerText, "answer_text", Rml::String());
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
+    m_AskedAt = std::chrono::steady_clock::now();
     if (SocketClient != nullptr)
         SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(0, 0);
 }
@@ -927,28 +1158,42 @@ void CHnmoArenaWindow::Close()
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
+void CHnmoArenaWindow::Tick(std::chrono::steady_clock::time_point now)
+{
+    if (!m_Open || !m_InArena || now - m_AskedAt < std::chrono::seconds(2))
+        return;
+    m_AskedAt = now;
+    if (SocketClient != nullptr)
+        SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(0, 0);
+}
+
 void CHnmoArenaWindow::BindModel(Rml::DataModelConstructor& c, ArenaRmlModel& model)
 {
-    auto qStruct = c.RegisterStruct<ArenaQueueItem>();
-    qStruct.RegisterMember("mode", &ArenaQueueItem::mode);
-    qStruct.RegisterMember("name", &ArenaQueueItem::name);
-    qStruct.RegisterMember("waiting", &ArenaQueueItem::waiting);
-    c.RegisterArray<std::vector<ArenaQueueItem>>();
+    RegisterCommunityLine(c);
+    auto sectionStruct = c.RegisterStruct<ArenaSectionItem>();
+    sectionStruct.RegisterMember("head", &ArenaSectionItem::head);
+    sectionStruct.RegisterMember("rules", &ArenaSectionItem::rules);
+    sectionStruct.RegisterMember("status", &ArenaSectionItem::status);
+    sectionStruct.RegisterMember("button", &ArenaSectionItem::button);
+    sectionStruct.RegisterMember("action", &ArenaSectionItem::action);
+    sectionStruct.RegisterMember("enabled", &ArenaSectionItem::enabled);
+    sectionStruct.RegisterMember("lines", &ArenaSectionItem::lines);
+    c.RegisterArray<std::vector<ArenaSectionItem>>();
 
     c.Bind("loading", &model.loading);
     c.Bind("title", &model.title);
+    c.Bind("intro_text", &model.introText);
     c.Bind("loading_label", &model.loadingLabel);
-    c.Bind("status_text", &model.statusText);
-    c.Bind("join_label", &model.joinLabel);
+    c.Bind("answer_text", &model.answerText);
+    c.Bind("travel_text", &model.travelText);
     c.Bind("close_label", &model.closeLabel);
-    c.Bind("queues", &model.queues);
+    c.Bind("sections", &model.sections);
 
-    c.BindEventCallback("ar_join", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (SocketClient != nullptr && !args.empty())
-        {
-            const std::uint8_t mode = static_cast<std::uint8_t>(std::strtoul(args[0].Get<Rml::String>().c_str(), nullptr, 10));
-            SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(1, mode);
-        }
+    c.BindEventCallback("ar_act", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+        const int action = args.empty() ? 0 : args[0].Get<int>();
+        // Only joining and leaving: travelling (1) and buying (4) aren't this window's.
+        if (SocketClient != nullptr && (action == 2 || action == 3 || (action >= 5 && action <= 10)))
+            SocketClient->ToGameServer()->SendHnmoArenaTravelRequest(static_cast<std::uint8_t>(action), 0);
     });
     c.BindEventCallback("ar_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
 }
@@ -957,8 +1202,12 @@ void CHnmoArenaWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
     SyncField(b, &ArenaRmlModel::title, "title", Tx("Arena", "Đấu trường"));
+    SyncField(b, &ArenaRmlModel::introText, "intro_text",
+              Tx("Battles across servers and seasons. Everyone plays an arena character of their class with the same level, stats "
+                 "and gear; your own character and items stay at home.",
+                 "Đấu giữa các server và season. Mọi người dùng nhân vật đấu trường cùng class với cùng cấp, chỉ số và trang bị; "
+                 "nhân vật và đồ của bạn ở lại máy chủ nhà."));
     SyncField(b, &ArenaRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &ArenaRmlModel::joinLabel, "join_label", Tx("Join", "Tham gia"));
     SyncField(b, &ArenaRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
@@ -967,17 +1216,38 @@ bool CHnmoArenaWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     nlohmann::json j;
     if (!ParseF5JsonPacket(data, size, j))
         return false;
+    if (JsonBool(j, "open"))
+    {
+        // The Arena's herald was spoken to.
+        if (!m_Open)
+            Open();
+        return true;
+    }
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    std::vector<ArenaQueueItem> queues;
-    if (j.contains("queues") && j["queues"].is_array())
-    {
-        for (const auto& q : j["queues"])
-            queues.push_back({std::to_string(JsonInt(q, "mode")), JsonStr(q, "name"), std::to_string(JsonInt(q, "waiting"))});
-    }
+    m_InArena = JsonBool(j, "inArena");
+    const auto part = [&j](const char* key) { return j.contains(key) && j[key].is_object(); };
+    std::vector<ArenaSectionItem> sections;
+    if (part("guildWar"))
+        sections.push_back(GuildWarSection(j["guildWar"]));
+    if (part("royale"))
+        sections.push_back(RoyaleSection(j["royale"]));
+    if (part("team"))
+        sections.push_back(TeamSection(j["team"]));
+    if (part("ranked"))
+        sections.push_back(RankedSection(j["ranked"]));
+    if (part("shop"))
+        sections.push_back(ShopSection(j["shop"]));
     SyncField(b, &ArenaRmlModel::loading, "loading", false);
-    SyncField(b, &ArenaRmlModel::queues, "queues", std::move(queues));
+    SyncField(b, &ArenaRmlModel::travelText, "travel_text",
+              m_InArena ? Tx("To go home, leave the game and choose your own server in the server list.",
+                             "Để về nhà, hãy thoát ra và chọn máy chủ của bạn trong danh sách máy chủ.")
+                        : Tx("To fight, leave the game and choose the Arena in the server list, when it is open.",
+                             "Để thi đấu, hãy thoát ra và chọn Đấu trường trong danh sách máy chủ khi Đấu trường mở."));
+    if (const std::string message = JsonStr(j, "message"); !message.empty())
+        SyncField(b, &ArenaRmlModel::answerText, "answer_text", Rml::String(message));
+    SyncField(b, &ArenaRmlModel::sections, "sections", std::move(sections));
     return true;
 }
 } // namespace mu::ui::hnmo

@@ -8,6 +8,7 @@
 #include "UI/Hnmo/HnmoGiftBoxWindow.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoShortcuts.h"
+#include "UI/Hnmo/HnmoWindowList.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
 #include "UI/Dialogs/CommonMessageBox.h"
@@ -182,15 +183,8 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 {
     if (mu::ui::window::IsPress(VK_ESCAPE) == true)
     {
-        if (mu::ui::hnmo::CHnmoVipWindow::Instance().IsOpen())
+        if (mu::ui::hnmo::CloseHnmoWindows())
         {
-            mu::ui::hnmo::CHnmoVipWindow::Instance().Close();
-            PlayBuffer(SOUND_CLICK01);
-            return false;
-        }
-        if (mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().IsOpen())
-        {
-            mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().Close();
             PlayBuffer(SOUND_CLICK01);
             return false;
         }

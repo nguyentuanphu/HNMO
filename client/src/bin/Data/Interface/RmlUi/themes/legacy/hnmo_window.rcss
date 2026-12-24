@@ -218,6 +218,9 @@ div { display: block; }
 	decorator: tiled-horizontal(hnmo-field-l, hnmo-field-m, hnmo-field-r);
 }
 
+/* A text of several lines, on the same dark well as the letter window's. */
+.hnmo-input-area { display: block; box-sizing: border-box; width: 100%; height: 90dp; margin: 4dp 0; padding: 4dp; border-width: 0; background-color: rgba(0, 0, 0, 179); pointer-events: auto; }
+
 /* The VIP window: the pending order and the daily gift beside their buttons, and the offers, one of them chosen
    with the game's check box. */
 .hnmo-inline-row, .hnmo-pending { display: flex; align-items: center; }

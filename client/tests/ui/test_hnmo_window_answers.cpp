@@ -9,7 +9,9 @@
 #include "ServerAnswer.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
+#include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 
 namespace
@@ -310,4 +312,125 @@ TEST_CASE("the quick party window lists the parties and offers Join only where i
     REQUIRE(model.ads.size() == 2);
     for (const auto& ad : model.ads)
         CHECK(ad.canJoin == (ad.leader == "ElfOpen"));
+}
+
+TEST_CASE("the gift code window shows the accepted code, a wrong one and the last codes [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoGiftCodesWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x1B, "gift-codes"));
+    CHECK(model.resultOk);
+    CHECK(model.resultText.find("Gift code PUBLIC accepted: ") == 0);
+    CHECK_FALSE(model.hasOwed);
+    REQUIRE(model.hasRecent);
+    CHECK(model.recent[0].line.find("PUBLIC - ") == 0);
+    CHECK(model.recent[0].line.find("AnnKnight") != std::string::npos);
+
+    REQUIRE(Show(window, 0x1B, "gift-codes-wrong"));
+    CHECK_FALSE(model.resultOk);
+    CHECK(model.resultText.find("That gift code doesn't exist (") == 0);
+}
+
+TEST_CASE("the season plan shows each stage, what it needs and whether it is open [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoSeasonPlanWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x3F, "season-plan"));
+    CHECK_FALSE(model.loading);
+    REQUIRE(model.rows.size() == 4);
+    CHECK(model.rows[0].title == "Launch");
+    CHECK(model.rows[0].open);
+    CHECK(model.rows[0].state == "Open");
+    CHECK(model.rows[1].needs == "players of level 400: 2/2");
+    CHECK(model.rows[2].needs == "Boss red-dragon: 1/1");
+    CHECK_FALSE(model.rows[3].open);
+    CHECK(model.rows[3].state == "Locked");
+    CHECK(model.rows[3].needs.find("from ") == 0);
+}
+
+TEST_CASE("the news window shows the newest post and tells it once in the chat [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoNewsWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x2A, "news"));
+    REQUIRE(model.rows.size() == 1);
+    CHECK(model.rows[0].title == "Weekend Double EXP");
+    CHECK(model.rows[0].body.find("Starts 20:00 Sydney.") == 0);
+    CHECK(window.TakeNotice() == "[News] Weekend Double EXP - Starts 20:00 Sydney. Have fun!");
+    CHECK(window.TakeNotice().empty());
+}
+
+TEST_CASE("the bug report window shows the kinds, the reports left and the player's own [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoBugReportWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x55, "bug-report"));
+    CHECK(model.on);
+    CHECK(model.canSend);
+    CHECK(model.categories.size() == 7);
+    CHECK_FALSE(model.statusText.empty());
+    CHECK(model.leftText.find("You can send 4 more today") == 0);
+    REQUIRE(model.mine.size() == 1);
+    CHECK(model.mine[0].title == "B1 - 24/12/2026 20:15 - Skill - waiting");
+    CHECK(model.mine[0].text == "Twisting Slash has no effect");
+
+    const std::string off = R"({"off":true,"message":"Bug reports are off on this server."})";
+    const auto packet = AnswerPacket(0x55, off);
+    REQUIRE(window.HandlePacket(packet.data(), packet.size()));
+    CHECK_FALSE(model.on);
+    CHECK(model.statusText == "Bug reports are off on this server.");
+}
+
+TEST_CASE("a bug report is sent as the fields the server reads [ui][hnmo]")
+{
+    const auto sent = nlohmann::json::parse(mu::ui::hnmo::BugReportPayload("skill", "L\xE1\xBB\x97i \"x\"", "desktop game"));
+    CHECK(sent["category"] == "skill");
+    CHECK(sent["text"] == "L\xE1\xBB\x97i \"x\"");
+    CHECK(sent["info"] == "desktop game");
+    CHECK(nlohmann::json::parse(mu::ui::hnmo::BugReportPayload("cheating", "x", "desktop game"))["info"] == "");
+}
+
+TEST_CASE("the Arena window offers what can be joined or left [ui][hnmo]")
+{
+    Language english(L"Eng");
+    auto& window = mu::ui::hnmo::CHnmoArenaWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    REQUIRE(Show(window, 0x53, "arena-waiting"));
+    CHECK_FALSE(model.loading);
+    CHECK_FALSE(model.answerText.empty());
+    CHECK(model.travelText.find("To go home") == 0);
+    REQUIRE(model.sections.size() == 4);
+    const auto& war = model.sections[0];
+    CHECK(war.head == "Guild war");
+    CHECK(war.status.find("Next: Sat 20:00 Sydney (in 2:05).") == 0);
+    CHECK(war.action == 9);
+    const auto& royale = model.sections[1];
+    CHECK(royale.status.find("Next match: 22:00 Sydney (in 1:05). Signed up: 1 ") == 0);
+    CHECK(royale.action == 8);
+    CHECK(royale.enabled);
+    CHECK(model.sections[2].action == 6);
+    CHECK(model.sections[2].button == "Leave the team queue (1 waiting)");
+    CHECK(model.sections[3].action == 3);
+    CHECK(model.sections[3].rules.find("Rating 1000 - 0 wins") == 0);
+
+    REQUIRE(Show(window, 0x53, "arena-fighting"));
+    REQUIRE(model.sections.size() == 3);
+    CHECK(model.sections[0].status.find("6 left - zone (130, 120) radius 60") == 0);
+    CHECK(model.sections[0].button.empty());
+    CHECK(model.sections[1].head == "Team battle 3v3");
+    CHECK(model.sections[1].status == "Red 0 : 0 Blue - 2:05 - you: Red");
+    CHECK(model.sections[1].button.empty());
+    REQUIRE(model.sections[1].lines.size() == 2);
+    CHECK(model.sections[1].lines[0].line == "Red: Fighter0 (0), Fighter1 (0), Fighter2 (0)");
+
+    REQUIRE(Show(window, 0x53, "arena-home"));
+    CHECK(model.travelText.find("To fight") == 0);
+    REQUIRE(model.sections.size() == 1);
+    CHECK(model.sections[0].rules.find("You have 30 Arena points") == 0);
+    CHECK(model.sections[0].button.empty());
+    CHECK_FALSE(model.sections[0].lines.empty());
 }

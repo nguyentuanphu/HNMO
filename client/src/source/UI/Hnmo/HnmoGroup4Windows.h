@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/RmlBridge/RmlThemedView.h"
+#include "json.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,8 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    bool IsOpen() const { return m_Open; }
+    const GiftCodesRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoGiftCodesWindow() = default;
@@ -83,6 +86,7 @@ public:
     static CHnmoJewelBankWindow& Instance();
     void Open();
     void Close();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
 private:
@@ -126,6 +130,7 @@ public:
     static CHnmoMarketWindow& Instance();
     void Open();
     void Close();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
 private:
@@ -165,6 +170,7 @@ public:
     static CHnmoEscrowWindow& Instance();
     void Open();
     void Close();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
 private:
@@ -206,6 +212,7 @@ public:
     static CHnmoLeftoversWindow& Instance();
     void Open();
     void Close();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
 
 private:

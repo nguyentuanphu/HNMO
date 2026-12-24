@@ -88,6 +88,7 @@ public class PartyOptionsEngineTest
     {
         var player = await PlayerTestHelper.CreatePlayerAsync(GameContextTestHelper.CreateGameContext()).ConfigureAwait(false);
         player.SelectedCharacter!.Name = "Seeker";
+        player.Attributes![HNMO.GameLogic.Attributes.Stats.Level] = 50;
         var engine = new PartyOptionsEngine(new PartyOptionsConfiguration(), PartyOptionsStore.Open(Path.Combine(this._tempDir, "player.json")), enabled: true);
         engine.SetAdvertisement(new PartyAdvertisement { LeaderName = "ElfOpen", MapName = "Devias", SpotName = "Devias 3", Password = string.Empty, MinLevel = 1, MaxLevel = 0, MemberCount = 3, MaxSize = 5, UpdatedAtUtc = DateTime.UtcNow });
         engine.SetAdvertisement(new PartyAdvertisement { LeaderName = "Knight1", MapName = "LostTower", SpotName = "LostTower 7", Password = "secret77", MinLevel = 1, MaxLevel = 0, MemberCount = 2, MaxSize = 5, UpdatedAtUtc = DateTime.UtcNow });

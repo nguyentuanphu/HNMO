@@ -4,6 +4,7 @@
 
 #include "json.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -277,23 +278,29 @@ private:
         {{"Data/Interface/RmlUi/party_options_window.rml"}}};
 };
 
-struct ArenaQueueItem
+// One kind of battle: its rules, how it stands, and the button which joins or leaves it.
+struct ArenaSectionItem
 {
-    Rml::String mode;
-    Rml::String name;
-    Rml::String waiting;
-    bool operator==(const ArenaQueueItem&) const = default;
+    Rml::String head;
+    Rml::String rules;
+    Rml::String status;
+    Rml::String button;
+    int action = 0;
+    bool enabled = false;
+    std::vector<CommunityLineItem> lines;
+    bool operator==(const ArenaSectionItem&) const = default;
 };
 
 struct ArenaRmlModel
 {
     bool loading = true;
     Rml::String title;
+    Rml::String introText;
     Rml::String loadingLabel;
-    Rml::String statusText;
-    Rml::String joinLabel;
+    Rml::String answerText;
+    Rml::String travelText;
     Rml::String closeLabel;
-    std::vector<ArenaQueueItem> queues;
+    std::vector<ArenaSectionItem> sections;
 };
 
 class CHnmoArenaWindow
@@ -303,6 +310,10 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    /// Asks for the state again every two seconds while the window is open in the Arena: the battles change by themselves.
+    void Tick(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+    bool IsOpen() const { return m_Open; }
+    const ArenaRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoArenaWindow() = default;
@@ -310,6 +321,8 @@ private:
     void RefreshLabels();
 
     bool m_Open = false;
+    bool m_InArena = false;
+    std::chrono::steady_clock::time_point m_AskedAt{};
     UI::RmlBridge::ThemedView<ArenaRmlModel> m_View{
         "arena_window",
         [this](Rml::DataModelConstructor& c, ArenaRmlModel& m) { BindModel(c, m); },

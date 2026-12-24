@@ -245,7 +245,7 @@ void CHnmoGiftBoxWindow::BindModel(Rml::DataModelConstructor& c, GiftBoxRmlModel
 void CHnmoGiftBoxWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &GiftBoxRmlModel::title, "title", Tx("Gift Box (Alt+G)", "Hộp thư quà tặng (Alt+G)"));
+    SyncField(b, &GiftBoxRmlModel::title, "title", Tx("Mailbox / Gift Box (Alt+G)", "Hộp thư quà tặng (Alt+G)"));
     SyncField(b, &GiftBoxRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
     SyncField(b, &GiftBoxRmlModel::emptyLabel, "empty_label", Tx("No gift letters yet.", "Chưa có thư quà nào."));
     SyncField(b, &GiftBoxRmlModel::claimLabel, "claim_label", Tx("Collect", "Nhận quà"));
