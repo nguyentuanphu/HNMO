@@ -293,7 +293,7 @@
     <value>Crywolf needs defenders. Elves, go to the altars!</value>
   </data>
   <data name="CrywolfProceeds" xml:space="preserve">
-    <value>The battle for Crywolf goes on. Time left: {0} minutes</value>
+    <value>The event of Crywolf goes on. Its state was {0}.</value>
     <comment>{0} = name of the state of the event, not translated</comment>
   </data>
   <data name="CrywolfRankResult" xml:space="preserve">

@@ -4,8 +4,6 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 
-using System.ComponentModel.DataAnnotations;
-
 /// <summary>A character who can't chat for a while.</summary>
 public class ChatBanCharChatCommandArgs : ArgumentsBase
 {
@@ -15,6 +13,5 @@ public class ChatBanCharChatCommandArgs : ArgumentsBase
 
     /// <summary>Gets or sets the time in minutes.</summary>
     [Argument("minutes")]
-    [Range(1, int.MaxValue)]
     public int DurationMinutes { get; set; }
 }

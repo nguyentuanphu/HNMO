@@ -94,7 +94,7 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
         using var far = await this.SpawnAsync(200).ConfigureAwait(false);
         Assert.That(await this.WriteAsync(this.Admin, "/showids").ConfigureAwait(false), Is.EqualTo($"BlueNormal: {near.Id}: Spider (7)"));
         var id = near.Id;
-        Assert.That(await this.WriteAsync(this.Admin, $"/removenpc {id}").ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.WriteAsync(this.Admin, $"/removenpc {id}").ConfigureAwait(false), Is.EqualTo($"BlueNormal: The NPC with the number {id} has been removed."));
         Assert.That(this.World.FirstMap.GetObjects().OfType<NonPlayerCharacter>(), Is.EqualTo(new[] { far }));
         foreach (var other in new[] { id, this.Bob.Id })
         {

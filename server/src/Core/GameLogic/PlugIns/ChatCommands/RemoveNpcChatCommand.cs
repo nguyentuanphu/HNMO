@@ -33,6 +33,7 @@ public class RemoveNpcChatCommand : ChatCommandPlugInBase<IdCommandArgs>
         {
             await map.RemoveAsync(npc).ConfigureAwait(false);
             (npc as IDisposable)?.Dispose();
+            Show(player, () => PlayerMessage.NpcRemovedById, arguments.Id);
         }
         else
         {

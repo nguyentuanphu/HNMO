@@ -111,7 +111,8 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     /// <summary>Ends the waiting before the game, if it's just going on.</summary>
     /// <remarks>Unconfirmed: it also ends the short waiting after the entrance has closed. Later nothing can be skipped.</remarks>
-    public void SkipCurrentWait() => Volatile.Read(ref this._skip)?.TrySetResult();
+    /// <returns><c>false</c> if there is nothing to skip.</returns>
+    public bool SkipCurrentWait() => Volatile.Read(ref this._skip)?.TrySetResult() is true;
 
     /// <summary>Ends the game early, for example because somebody has won.</summary>
     public void FinishEvent() => this._isFinished.TrySetResult();

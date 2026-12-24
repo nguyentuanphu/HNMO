@@ -18,6 +18,12 @@ public abstract class ChatBanChatCommandPlugInBase : ChatCommandPlugInBase<ChatB
     /// <inheritdoc />
     protected sealed override ValueTask DoHandleCommandAsync(Player player, ChatBanCharChatCommandArgs arguments)
     {
+        if (arguments.DurationMinutes <= 0)
+        {
+            player.ShowMessage(() => PlayerMessage.DurationMustBeLongerThan0);
+            return default;
+        }
+
         var end = player.GameContext.Clock.UtcNow.AddMinutes(arguments.DurationMinutes);
         return StoredAccounts.ChangeByCharacterNameAsync(player, arguments.CharacterName, x => x.ChatBanUntil = end, target =>
         {

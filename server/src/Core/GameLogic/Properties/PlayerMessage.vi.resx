@@ -262,7 +262,7 @@
     <value>Crywolf cần người bảo vệ. Các tiên nữ hãy đến bàn thờ!</value>
   </data>
   <data name="CrywolfProceeds" xml:space="preserve">
-    <value>Trận chiến Crywolf đang tiếp diễn. Còn lại: {0} phút</value>
+    <value>Sự kiện Crywolf tiến tiếp. Trạng thái trước đó là {0}.</value>
   </data>
   <data name="CrywolfRankResult" xml:space="preserve">
     <value>Hạng của bạn: {0}. Bạn nhận được {1} kinh nghiệm.</value>

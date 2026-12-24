@@ -8,7 +8,6 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
-using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
@@ -40,14 +39,8 @@ public class PostChatCommandPlugIn : MessageChatCommandPlugInBase, ISupportCusto
     protected override async ValueTask HandleMessageAsync(Player player, string message)
     {
         var settings = this.Configuration ??= new();
-        if (!await ChatPermission.MayChatAsync(player, message).ConfigureAwait(false) || player.Attributes is not { } attributes)
+        if (!await ChatPermission.MayChatAsync(player, message).ConfigureAwait(false) || !CommandConditions.HasLevel(player, settings.MinimumLevel))
         {
-            return;
-        }
-
-        if (attributes[Stats.Level] < settings.MinimumLevel)
-        {
-            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, player.GetText("You need at least level {0} for this command.", "Bạn cần ít nhất cấp {0} để dùng lệnh này."), settings.MinimumLevel));
             return;
         }
 
