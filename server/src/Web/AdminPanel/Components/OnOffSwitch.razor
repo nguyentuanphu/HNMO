@@ -1,0 +1,6 @@
+@* A switch which always says what is the case now ("On" / "Off"), not what a click would do. *@
+<div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0 me-2 hn-on-off" title="@this.Hint">
+    <input class="form-check-input mt-0" type="checkbox" role="switch" id="@this._id" aria-label="@this.Name" aria-busy="@(this._isSaving ? "true" : null)"
+           @bind:get="this.IsOn" @bind:set="this.SetAsync" />
+    <label class="form-check-label badge @(this.IsOn ? "bg-success" : "bg-secondary")" for="@this._id">@this.StateText</label>
+</div>

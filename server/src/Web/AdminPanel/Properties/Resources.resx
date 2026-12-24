@@ -4539,7 +4539,7 @@
     <value>Account safety</value>
   </data>
   <data name="ApiKeysHelpButtons" xml:space="preserve">
-    <value>Enable lets a key connect again. Disable stops it until you enable it again. Delete removes it permanently. Change limits the tasks available to an automated assistant using the key; the key and its role stay the same.</value>
+    <value>Each key has a switch: "On" means that the key works, "Off" that it is stopped until you turn it on again. Delete removes it permanently. Change limits the tasks available to an automated assistant using the key; the key and its role stay the same.</value>
   </data>
   <data name="ApiKeysHelpCreate" xml:space="preserve">
     <value>Click Create API key, give it a name and choose only the access the program needs. Copy the key as soon as it appears: the full key is shown only once.</value>

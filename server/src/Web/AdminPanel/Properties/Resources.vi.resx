@@ -4579,7 +4579,7 @@
     <value>Bảo vệ tài khoản</value>
   </data>
   <data name="ApiKeysHelpButtons" xml:space="preserve">
-    <value>Bật cho phép dùng lại khóa. Tắt tạm ngừng khóa cho đến khi bạn bật lại. Xóa gỡ bỏ khóa vĩnh viễn. Đổi cho phép giới hạn những việc trợ lý tự động được làm khi dùng khóa; khóa và vai trò đã chọn vẫn giữ nguyên.</value>
+    <value>Mỗi khóa có một công tắc: "Đang bật" là khóa dùng được, "Đang tắt" là khóa tạm ngừng cho đến khi bạn bật lại. Xóa gỡ bỏ khóa vĩnh viễn. Đổi cho phép giới hạn những việc trợ lý tự động được làm khi dùng khóa; khóa và vai trò đã chọn vẫn giữ nguyên.</value>
   </data>
   <data name="ApiKeysHelpCreate" xml:space="preserve">
     <value>Bấm Tạo khóa API, đặt tên để dễ nhận biết và chỉ cấp quyền mà chương trình cần. Sao chép ngay khi khóa hiện ra: bạn chỉ được xem toàn bộ khóa một lần.</value>
