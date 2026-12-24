@@ -181,6 +181,22 @@ internal class GameMapConcurrencyTests
         Assert.That(map.GetObject(npc.Id), Is.SameAs(npc));
     }
 
+    /// <summary>A drop can be taken as soon as somebody can find it, but not if it couldn't be placed. It can be added again later.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DropIsTakeableAtOnceAsync()
+    {
+        var area = new AreaWhichFailsOnce();
+        var map = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid() }, area);
+        var drop = new DroppedItem(new TemporaryItem(), new Point(1, 1), map, TimeSpan.FromSeconds(60), clock: this._clock);
+        Assert.That(async () => await map.AddAsync(drop).ConfigureAwait(false), Throws.InstanceOf<NotSupportedException>());
+        Assert.That(drop.TryTake(), Is.False);
+        var isTaken = false;
+        area.Adding = () => isTaken = map.GetDrop(drop.Id)?.TryTake() is true;
+        await map.AddAsync(drop).ConfigureAwait(false);
+        Assert.That(isTaken, Is.True);
+    }
+
     /// <summary>A drop whose time can't be measured doesn't stay without a word.</summary>
     [Test]
     public async Task InvalidDurationIsLoggedAsync()
@@ -325,6 +341,8 @@ internal class GameMapConcurrencyTests
         private readonly BucketAreaOfInterestManager _area = new();
         private bool _hasFailed;
 
+        public Action? Adding { get; set; }
+
         public AreaChange Add(ILocateable obj)
         {
             if (!this._hasFailed)
@@ -333,6 +351,7 @@ internal class GameMapConcurrencyTests
                 throw new NotSupportedException();
             }
 
+            this.Adding?.Invoke();
             return this._area.Add(obj);
         }
 

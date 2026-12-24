@@ -197,15 +197,17 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
             presence.Map = this;
             try
             {
+                // Whoever finds the drop can also take it.
+                (obj as MapDrop)?.OnAdded();
                 change = this.Place(obj);
             }
             catch
             {
+                (obj as MapDrop)?.OnNotAdded();
                 presence.Map = null;
                 throw;
             }
 
-            (obj as MapDrop)?.OnAdded();
             told = this.TellPlugIns(() => this.ObjectAdded, obj, change);
         }
 

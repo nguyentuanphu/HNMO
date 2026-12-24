@@ -303,7 +303,7 @@ internal sealed class CharacterSelectionTests
 
         await new SelectCharacterAction().SelectCharacterAsync(this._player, reason == "other name" ? "hero" : "Hero").ConfigureAwait(false);
         Assert.That((this._player.PlayerState.CurrentState, this._player.SelectedCharacter), Is.EqualTo((PlayerState.Finished, (Character?)null)));
-        Assert.That(this._views.TakeLog(), reason == "banned" ? Is.EqualTo(new[] { """notice {"kind":"Character","reasonEn":"This character is banned.","reasonVi":"Nhân vật này đã bị khóa.","end":null}""", "BlueNormal: This character is banned." }) : Is.Empty);
+        Assert.That(this._views.TakeLog(), reason == "banned" ? Is.EqualTo(new[] { """notice {"kind":"Character","reasonEn":"Character is currently banned.","reasonVi":"Nhân vật hiện đang bị khóa.","end":null}""", "BlueNormal: Character is banned (Permanent). Reason: Character is currently banned." }) : Is.Empty);
         Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(reason == "no map" ? 1 : 0));
     }
 
@@ -324,7 +324,7 @@ internal sealed class CharacterSelectionTests
         this._world.Clock.Advance(passed * 60_000);
         await new SelectCharacterAction().SelectCharacterAsync(this._player, "Hero").ConfigureAwait(false);
         Assert.That(this._player.PlayerState.CurrentState, Is.EqualTo(isSelected ? PlayerState.EnteredWorld : PlayerState.Finished));
-        Assert.That(this._views.TakeLog(), isSelected ? Has.None.Contains("Reason") : Is.EqualTo(new[] { "notice " + this._world.AccountBlocks.CreateNotice(block).Json, "BlueNormal: Reason" }));
+        Assert.That(this._views.TakeLog(), isSelected ? Has.None.Contains("Reason") : Is.EqualTo(new[] { "notice " + this._world.AccountBlocks.CreateNotice(block).Json, minutes == 0 ? "BlueNormal: Character is banned (Permanent). Reason: Reason" : "BlueNormal: Reason" }));
     }
 
     /// <summary>Nobody gets in if the list of the blocks can't be read.</summary>

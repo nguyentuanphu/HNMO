@@ -4,15 +4,20 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
+using System.Runtime.CompilerServices;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
 using HNMO.Interfaces;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Refuses what is blocked, and tells the player why.</summary>
 internal static class BlockChecks
 {
+    private static readonly TimeSpan LogInterval = TimeSpan.FromMinutes(1);
+    private static readonly ConditionalWeakTable<IGameContext, StrongBox<DateTime>> NextLogs = [];
+
     /// <summary>Refuses the login. The notice comes before the result.</summary>
     /// <param name="player">The player.</param>
     /// <param name="account">The account.</param>
@@ -41,14 +46,14 @@ internal static class BlockChecks
     /// <param name="player">The player.</param>
     /// <param name="character">The character.</param>
     /// <returns><c>true</c> if it's blocked.</returns>
-    /// <remarks>Unconfirmed: the text for a character which is only marked as banned, and what happens without the list: nobody can play it.</remarks>
+    /// <remarks>A character which is only marked as banned is refused like one with a block without an end, unless all its blocks are over. Without the list nobody can play it, so an error is left to the caller.</remarks>
     public static async ValueTask<bool> RefuseCharacterAsync(Player player, DataModel.Entities.Character character)
     {
         var (blocks, now) = (player.GameContext.AccountBlocks, player.GameContext.Clock.UtcNow);
         var block = await blocks.GetCharacterBlockAsync(character.Name, now).ConfigureAwait(false);
         if (block is null && character.CharacterStatus == CharacterStatus.Banned && !await blocks.HasOnlyEndedAsync(BlockKind.Character, character.Name, now).ConfigureAwait(false))
         {
-            block = new("This character is banned.", "Nhân vật này đã bị khóa.", string.Empty, null) { Kind = BlockKind.Character };
+            block = new("Character is currently banned.", "Nhân vật hiện đang bị khóa.", string.Empty, null) { Kind = BlockKind.Character };
         }
 
         return await TellAsync(player, block).ConfigureAwait(false);
@@ -56,10 +61,50 @@ internal static class BlockChecks
 
     /// <summary>Refuses a message.</summary>
     /// <param name="player">The player.</param>
-    /// <returns><c>true</c> if the player is muted.</returns>
+    /// <returns><c>true</c> if the player is muted, or if the list can't be read.</returns>
     public static async ValueTask<bool> RefuseMessageAsync(Player player)
-        => player.Account is { } account
-            && await TellAsync(player, await player.GameContext.AccountBlocks.GetMuteAsync(account.LoginName, player.SelectedCharacter?.Name, player.GameContext.Clock.UtcNow).ConfigureAwait(false)).ConfigureAwait(false);
+    {
+        if (player.Account is not { } account)
+        {
+            return false;
+        }
+
+        var now = player.GameContext.Clock.UtcNow;
+        AccountBlock? block;
+        try
+        {
+            block = await player.GameContext.AccountBlocks.GetMuteAsync(account.LoginName, player.SelectedCharacter?.Name, now).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // The message just isn't sent.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (IsTimeToLog(player.GameContext, now))
+            {
+                player.Logger.LogError(ex, "The blocks can't be read, so nobody can chat.");
+            }
+
+            return true;
+        }
+
+        return await TellAsync(player, block).ConfigureAwait(false);
+    }
+
+    /// <summary>Checks whether the last such error was logged long enough ago. Many players can write at the same time.</summary>
+    private static bool IsTimeToLog(IGameContext game, DateTime now)
+    {
+        var next = NextLogs.GetValue(game, _ => new(DateTime.MinValue));
+        lock (next)
+        {
+            if (now < next.Value)
+            {
+                return false;
+            }
+
+            next.Value = now + LogInterval;
+            return true;
+        }
+    }
 
     private static async ValueTask<bool> TellAsync(Player player, AccountBlock? block)
     {

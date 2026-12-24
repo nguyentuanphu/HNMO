@@ -192,6 +192,25 @@ internal class ChatTests
         this.AssertLogs(("E", ["Whisper A: hi"]));
     }
 
+    /// <summary>Without the list of the blocks nobody can chat. It's logged at most once a minute.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoBlockListAsync()
+    {
+        this._world.AccountBlocks = null!;
+        await this.WriteAsync("hi").ConfigureAwait(false);
+        await this.WhisperAsync("E", "hi").ConfigureAwait(false);
+        this._world.Clock.Advance(59_999);
+        await this.WriteAsync("hi").ConfigureAwait(false);
+        this.AssertLogs();
+        Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(1));
+        this._world.Clock.Advance(1);
+        await this.WriteAsync("hi").ConfigureAwait(false);
+        this.AssertLogs();
+        Assert.That(this._world.Logger.Errors, Has.Count.EqualTo(2));
+        this._world.Logger.Errors.Clear();
+    }
+
     /// <summary>The rules of HNMO can prevent a message. A ban comes first.</summary>
     [Test]
     public async Task RulesAsync()

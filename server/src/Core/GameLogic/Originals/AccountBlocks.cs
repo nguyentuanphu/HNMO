@@ -39,7 +39,14 @@ public sealed class AccountBlocks : IAccountBlocks
 
     /// <inheritdoc />
     public BlockNotice CreateNotice(AccountBlock block)
-        => new(JsonSerializer.Serialize(new { kind = block.Kind.ToString(), reasonEn = block.Reason, reasonVi = block.VietnameseReason, end = block.End }, JsonOptions), block.Reason, block.VietnameseReason);
+    {
+        var json = JsonSerializer.Serialize(new { kind = block.Kind.ToString(), reasonEn = block.Reason, reasonVi = block.VietnameseReason, end = block.End }, JsonOptions);
+
+        // The list of HNMO also has texts for the others.
+        return block is { Kind: BlockKind.Character, End: null }
+            ? new(json, $"Character is banned (Permanent). Reason: {block.Reason}", $"Nhân vật đang bị khóa (Vĩnh viễn). Lý do: {block.VietnameseReason}")
+            : new(json, block.Reason, block.VietnameseReason);
+    }
 
     /// <inheritdoc />
     public ValueTask AddAsync(string name, AccountBlock block, DateTime now)

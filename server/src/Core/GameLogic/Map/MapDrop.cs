@@ -87,8 +87,11 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
         }
     }
 
-    /// <summary>Is called when it lies on the map. From now on it can be taken.</summary>
+    /// <summary>Is called right before it lies on the map. From then on it can be taken.</summary>
     internal void OnAdded() => this.TryChange(State.New, State.OnGround);
+
+    /// <summary>Is called if there was no place for it on the map.</summary>
+    internal void OnNotAdded() => this.TryChange(State.OnGround, State.New);
 
     /// <summary>Begins its time. It's called without a lock after <see cref="OnAdded"/>.</summary>
     /// <remarks>Unconfirmed: whether the time begins before or after the drop is shown.</remarks>

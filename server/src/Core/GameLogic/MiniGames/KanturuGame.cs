@@ -197,25 +197,25 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
             return default;
         }
 
-        var isCounted = false;
-        if (this._kills is { } kills)
+        var kills = this._kills;
+        var isDone = false;
+        var isCounted = kills?.TryCount(npc.Definition.Number, out isDone) is true;
+        if (isDone && kills!.IsLast)
         {
-            isCounted = kills.TryCount(npc.Definition.Number, () => _ = kills.IsLast && this.TryDecide(Won));
+            this.TryDecide(Won);
         }
 
-        if (this._isNightmareThere && this.IsWon && !isCounted)
+        try
         {
-            // The number stays 0 after the victory.
-            return default;
+            this.ShowCountAfterKill(isCounted);
         }
-
-        if (this._isNightmareThere)
+        finally
         {
-            this.ShowCount(this.CountGuards());
-        }
-        else if (isCounted)
-        {
-            this.ShowCount(this._kills?.Missing ?? 0);
+            // The course only goes on when everybody knows the count, or else the next step could be shown before it.
+            if (isDone)
+            {
+                kills!.Finish();
+            }
         }
 
         return default;
@@ -234,6 +234,24 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
     private TimeSpan GetTimeUntil(DateTime time) => time > this.Now ? time - this.Now : TimeSpan.Zero;
 
     private Task PauseAsync(TimeSpan time) => time > TimeSpan.Zero ? this.GameContext.Clock.Delay(time, this.GameEndedToken) : Task.CompletedTask;
+
+    private void ShowCountAfterKill(bool isCounted)
+    {
+        if (this._isNightmareThere && this.IsWon && !isCounted)
+        {
+            // The number stays 0 after the victory.
+            return;
+        }
+
+        if (this._isNightmareThere)
+        {
+            this.ShowCount(this.CountGuards());
+        }
+        else if (isCounted)
+        {
+            this.ShowCount(this._kills?.Missing ?? 0);
+        }
+    }
 
     private void ShowText(string? key) => this.ShowGoldenMessage(() => GetText(key));
 
@@ -700,20 +718,19 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
 
         public int Missing => Math.Max(0, this._target - Volatile.Read(ref this._kills));
 
-        public bool TryCount(short number, Action onDone)
+        /// <summary>Counts a kill. Whoever makes it the last one has to call <see cref="Finish"/>.</summary>
+        public bool TryCount(short number, out bool isDone)
         {
+            isDone = false;
             if (!this._numbers.Contains(number))
             {
                 return false;
             }
 
-            if (Interlocked.Increment(ref this._kills) == this._target)
-            {
-                onDone();
-                this._done.TrySetResult();
-            }
-
+            isDone = Interlocked.Increment(ref this._kills) == this._target;
             return true;
         }
+
+        public void Finish() => this._done.TrySetResult();
     }
 }
