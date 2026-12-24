@@ -40,6 +40,8 @@ public class ExpSplitByDamageAndDropTest
         map.Definition.ExpMultiplier = 1;
         var monsterDef = new MonsterDefinition
         {
+            // The stats are cached by the id of the definition: without one, it would share them with other tests.
+            Id = Guid.NewGuid(),
             Number = 1,
             Designation = "Hound",
             ViewRange = 5,
