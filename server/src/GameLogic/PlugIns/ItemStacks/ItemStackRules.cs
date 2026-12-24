@@ -23,6 +23,12 @@ public static class ItemStackRules
     /// <summary>The feature key of an account's unlocks in the state row backend.</summary>
     public const string AccountFeatureKey = "itemStacks.account";
 
+    /// <summary>
+    /// Items of which a full stack turns into another item (Symbol of Kundun, Suspicious Scrap of Paper, Sign of Dimensions):
+    /// they keep their own limit, because pieces beyond it would be lost with the change.
+    /// </summary>
+    private static readonly HashSet<(byte Group, short Number)> CollectedItems = [(14, 29), (14, 101), (14, 110)];
+
     private static readonly AsyncLocal<Player?> CurrentPlayerHolder = new();
 
     private static readonly ConcurrentDictionary<string, HashSet<string>> UnlocksByLogin = new(StringComparer.OrdinalIgnoreCase);
@@ -59,7 +65,10 @@ public static class ItemStackRules
             {
                 foreach (var key in ParseRange(range))
                 {
-                    kinds.TryAdd(key, kind);
+                    if (!CollectedItems.Contains(key))
+                    {
+                        kinds.TryAdd(key, kind);
+                    }
                 }
             }
         }
