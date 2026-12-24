@@ -10,6 +10,8 @@
 
 /** One drawing of a mesh. */
 export interface MeshDraw {
+  /** A glowing drawing which a later plain drawing of the mesh covers: it only shows through the holes of that texture. */
+  under?: boolean;
   /** Added to what is behind it (the glowing mesh, a glow layer). */
   additive: boolean;
   /** Another texture, "Item/Deye_R.jpg" under Data; none: the mesh's own. */
@@ -199,17 +201,21 @@ function layerMeshes(value: unknown, count: number, model: LookModel, hiddenMesh
   return all;
 }
 
+/** The item's own light, which the scene's is multiplied into later. */
+const ITEM_LIGHT = [1, 1, 1] as const;
+
+/** A layer's light: a tint or brightness is of the item's own light, never of the light the layer before left (LookDrawing.cpp LightOf). */
 function lightOf(value: unknown, current: [number, number, number], item: LookItem, own: Record<string, unknown> | undefined, ms?: number): [number, number, number] {
   const light = resolve(value, item, own);
   const n = (v: unknown): number => (ms === undefined ? numberOf(v, 1) : valueAt(v, ms, 1));
   if (Array.isArray(light)) return [n(light[0]), n(light[1]), n(light[2])];
   if (isRecord(light) && Array.isArray(light.tint)) {
-    return [n(light.tint[0]) * current[0], n(light.tint[1]) * current[1], n(light.tint[2]) * current[2]];
+    return [n(light.tint[0]) * ITEM_LIGHT[0], n(light.tint[1]) * ITEM_LIGHT[1], n(light.tint[2]) * ITEM_LIGHT[2]];
   }
   if (isRecord(light) && light.brightness !== undefined) {
     const brightness = n(light.brightness);
-    const brightest = Math.max(...current);
-    return current.map((channel) => (brightest > 0 ? channel * brightness / brightest : brightness)) as [number, number, number];
+    const brightest = Math.max(...ITEM_LIGHT);
+    return ITEM_LIGHT.map((channel) => channel * brightness / brightest) as [number, number, number];
   }
   return current;
 }
@@ -276,6 +282,10 @@ export function meshDraws(item: LookItem, model: LookModel, place: ItemPlace): M
       }
       draws[mesh].push(draw);
     }
+  }
+  for (const all of draws) {
+    const last = all.map((draw) => !draw.additive).lastIndexOf(true);
+    all.forEach((draw, index) => { if (draw.additive && index < last) draw.under = true; });
   }
   return draws;
 }

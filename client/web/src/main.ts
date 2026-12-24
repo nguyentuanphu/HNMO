@@ -119,7 +119,7 @@ import { setUpFieldEvents, type FieldEvents } from './ui/fieldEventWindows.js';
 import { MiniMap } from './ui/miniMap.js';
 import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
-import { PlayerActions } from './game/combatLook.js';
+import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls } from './ui/touchControls.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
@@ -645,7 +645,7 @@ async function placeHero({ id, name, bodySet, equipment, x, y }: {
   id: number; name: string; bodySet: number; equipment: EquipmentAppearance; x: number; y: number;
 }): Promise<void> {
   setStatus('Loading character…', 0.95);
-  const hero = await createPlayerCharacter({ id, name, bodySet, equipment });
+  const hero = await createPlayerCharacter({ id, name, bodySet, equipment, mapNumber: state.mapNumber, hero: true });
   if (state.hero) root.remove(state.hero.group);
   state.hero = hero;
   hero.placeAt(x, y);
@@ -679,6 +679,7 @@ function warmCharacterModels(): void {
 // character from CharacterMachine->Equipment): put on again when that changes.
 const EQUIPMENT_OF_SLOT: EquipmentSlotName[] = ['rightHand', 'leftHand', 'helm', 'armor', 'pants', 'gloves', 'boots', 'wings', 'pet'];
 let wornSignature: string | null = null;
+let wornEquipment: EquipmentAppearance = {};
 /** Keeps the +15 weapons' sparkles ticking (set once the effect system exists). */
 let keepSparkles: (() => void) | null = null;
 
@@ -692,10 +693,18 @@ async function wearInventory(character: CharacterListEntry): Promise<void> {
   if (signature === wornSignature) return;
   const first = wornSignature === null;
   wornSignature = signature;
+  wornEquipment = equipment;
   if (first || !state.hero) return; // the hero already wears what the character list showed
+  await dressHero(character.classIndex);
+}
+
+/** Draws the hero again in what it wears on this map (in Chaos Castle everybody looks the same). */
+async function dressHero(classIndex: number): Promise<void> {
   const old = state.hero;
-  const hero = await createPlayerCharacter({ id: old.id, name: old.name, bodySet: character.classIndex + 1, equipment });
-  if (state.hero !== old) return;
+  if (!old) return;
+  const mapNumber = state.mapNumber, equipment = wornEquipment;
+  const hero = await createPlayerCharacter({ id: old.id, name: old.name, bodySet: classIndex + 1, equipment, mapNumber, hero: true });
+  if (state.hero !== old || state.mapNumber !== mapNumber || wornEquipment !== equipment) { hero.release(); return; } // a later change draws it
   hero.position.copy(old.position);
   hero.cell = { ...old.cell };
   hero.angle = old.angle;
@@ -937,8 +946,8 @@ function updateLabels(): void {
   const hero = state.hero, world = state.world;
   const now = performance.now();
   speechBalloons.prune(now);
-  const inChaosCastle = eventOfMap(state.mapNumber ?? null) === 'chaosCastle';
-  const pointed = labelPointer && !inChaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
+  const chaosCastle = eventOfMap(state.mapNumber ?? null) === 'chaosCastle';
+  const pointed = labelPointer && !chaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
   if (state.online && hero && world) {
     const rect = canvasRect();
     const hideOtherPlayers = performanceFlags().hideOtherPlayers;
@@ -948,7 +957,7 @@ function updateLabels(): void {
       if (hideOtherPlayers && character.kind === 'player' && character !== hero) continue;
       const balloon = speechBalloons.get(character);
       // A pointed player's name box (with its Gens mark and guild line) is the Gens marks' (ui/gensWindow.ts).
-      const showByAlt = alwaysShowNames && !inChaosCastle;
+      const showByAlt = alwaysShowNames && !chaosCastle;
       if (!balloon && !showByAlt && (character !== pointed || character.kind === 'player') && character.kind !== 'kalimaGate') continue; // a Kalima gate keeps its name box
       const dx = character.cell.x - hero.cell.x, dy = character.cell.y - hero.cell.y;
       if (Math.hypot(dx, dy) > LABEL_RANGE_CELLS) continue;
@@ -2306,6 +2315,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       state.ground?.clear(); // the server sends the new map's drops
       await loadMap(map);
       state.online!.world = state.world!;
+      if (inChaosCastle(map) !== state.hero!.chaosCastle) await dressHero(character.classIndex);
       state.hero!.placeAt(x, y);
       void prewarmMapMonsters(warmer, map, () => state.mapNumber === map);
       chat.add(`Welcome to ${mapName(map)}.`, 'system');
@@ -2568,6 +2578,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       online.clearCharacters();
       state.ground?.clear();
       if (map !== state.mapNumber) { await loadMap(map); online.world = state.world!; }
+      if (inChaosCastle(map) !== state.hero!.chaosCastle) await dressHero(character.classIndex);
       state.hero!.placeAt(x, y);
     },
   });
