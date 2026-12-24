@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.MiniGames;
 
-/// <summary>Whether a player can enter the fortress of the Imperial Guardian. Unconfirmed: the names, which are those of the packet.</summary>
+/// <summary>Whether a player can enter the fortress of the Imperial Guardian.</summary>
 public enum ImperialGuardianEnterResult
 {
     /// <summary>The player enters.</summary>
@@ -19,7 +19,7 @@ public enum ImperialGuardianEnterResult
     /// <summary>There is no free place.</summary>
     Full,
 
-    /// <summary>Another game in the zone still runs.</summary>
+    /// <summary>Another game in the zone still runs. The server never says so.</summary>
     ZoneTimeRemaining,
 
     /// <summary>Only parties can enter.</summary>

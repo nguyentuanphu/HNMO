@@ -161,6 +161,10 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 #pragma warning restore VSTHRD003
     }
 
+    /// <summary>Is called when the game has just been made and opens.</summary>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask OnOpenedAsync() => default;
+
     /// <summary>Is called when the game begins, before the monsters come.</summary>
     /// <param name="players">Who is there.</param>
     /// <returns>The task.</returns>
@@ -203,16 +207,23 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <param name="action">What it does.</param>
     /// <param name="interval">The time between; by default a second.</param>
     /// <param name="isFirstAtOnce">Whether the first time is now, and not after the interval.</param>
-    protected void StartTicking(Func<ValueTask> action, TimeSpan? interval = null, bool isFirstAtOnce = false) => _ = BackgroundWork.StartAsync(async () =>
+    protected void StartTicking(Func<ValueTask> action, TimeSpan? interval = null, bool isFirstAtOnce = false) => this.StartTicking(action, interval, isFirstAtOnce, this.GameEndedToken);
+
+    /// <summary>Does something again and again. An error is logged, and it goes on.</summary>
+    /// <param name="action">What it does.</param>
+    /// <param name="interval">The time between; by default a second.</param>
+    /// <param name="isFirstAtOnce">Whether the first time is now, and not after the interval.</param>
+    /// <param name="cancellation">Ends it.</param>
+    protected void StartTicking(Func<ValueTask> action, TimeSpan? interval, bool isFirstAtOnce, CancellationToken cancellation) => _ = BackgroundWork.StartAsync(async () =>
     {
         try
         {
             var isDue = isFirstAtOnce;
-            while (!this.GameEndedToken.IsCancellationRequested)
+            while (!cancellation.IsCancellationRequested)
             {
                 if (!isDue)
                 {
-                    await this._gameContext.Clock.Delay(interval ?? TickInterval, this.GameEndedToken).ConfigureAwait(false);
+                    await this._gameContext.Clock.Delay(interval ?? TickInterval, cancellation).ConfigureAwait(false);
                 }
 
                 isDue = false;
@@ -221,7 +232,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
         catch (OperationCanceledException)
         {
-            // The game has ended.
+            // It isn't needed any more.
         }
     });
 
@@ -241,6 +252,11 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <param name="death">How it happened.</param>
     /// <returns>The task.</returns>
     protected virtual ValueTask OnKilledAsync(IAttackable killed, DeathInformation death) => default;
+
+    /// <summary>Determines whether somebody disappears when the game ends.</summary>
+    /// <param name="npc">Who it is.</param>
+    /// <returns><c>false</c> for those who were there from the beginning.</returns>
+    protected virtual bool IsRemovedAtEnd(NonPlayerCharacter npc) => npc.SpawnArea.SpawnTrigger != SpawnTrigger.Automatic;
 
     /// <summary>Is called after a change has come.</summary>
     /// <param name="change">The change.</param>
@@ -374,6 +390,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     private async Task PlayAsync()
     {
+        await this.RunLoggedAsync(this.OnOpenedAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this._gameContext.PlugInManager.GetPlugInPoint<IMiniGameEntranceOpenedPlugIn>()?.MiniGameEntranceOpenedAsync(this) ?? default).ConfigureAwait(false);
         await this.WaitForPlayersAsync().ConfigureAwait(false);
         this.State = MiniGameState.Closed;
@@ -486,7 +503,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 #pragma warning disable VSTHRD003 // The waves only wait for the clock.
         await waves.ConfigureAwait(false);
 #pragma warning restore VSTHRD003
-        foreach (var npc in this.Map.GetObjects().OfType<NonPlayerCharacter>().Where(x => x.SpawnArea.SpawnTrigger != SpawnTrigger.Automatic).ToList())
+        foreach (var npc in this.Map.GetObjects().OfType<NonPlayerCharacter>().Where(this.IsRemovedAtEnd).ToList())
         {
             await this.RunLoggedAsync(async () =>
             {

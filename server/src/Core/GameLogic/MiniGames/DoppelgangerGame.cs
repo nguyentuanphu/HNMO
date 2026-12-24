@@ -346,24 +346,7 @@ public class DoppelgangerGame : HostedMiniGame
         return this.GameContext.MapInitializer.InitializeMonsterAsync(this.Map, area, this, intelligence, monster =>
         {
             monster.FirstActDelay = monster.Definition.AttackDelay;
-            foreach (var (attribute, factor) in new[]
-            {
-                (Stats.Level, strength.Level),
-                (Stats.MaximumHealth, strength.Health),
-                (Stats.MinimumPhysBaseDmg, strength.Damage),
-                (Stats.MaximumPhysBaseDmg, strength.Damage),
-                (Stats.DefenseBase, strength.Defense),
-            })
-            {
-                // A factor of a value which isn't there would become the value.
-                if (monster.Definition.Attributes.All(x => x.AttributeDefinition != attribute))
-                {
-                    continue;
-                }
-
-                monster.Attributes.AddElement(new ConstantElement(factor, AggregateType.Multiplicate), attribute);
-            }
-
+            strength.ApplyTo(monster);
             lock (this._lock)
             {
                 register?.Invoke(monster);

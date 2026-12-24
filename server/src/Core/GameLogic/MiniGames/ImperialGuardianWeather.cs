@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.MiniGames;
 
-/// <summary>The weather in the fortress of the Imperial Guardian. Unconfirmed: the names, which are those of the packet.</summary>
+/// <summary>The weather in the fortress of the Imperial Guardian.</summary>
 public enum ImperialGuardianWeather
 {
     /// <summary>The sun shines.</summary>

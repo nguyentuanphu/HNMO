@@ -4,7 +4,11 @@
 
 namespace HNMO.GameLogic.MiniGames;
 
-/// <summary>How strong the monsters of a Doppelganger event are, compared with their definitions.</summary>
+using HNMO.AttributeSystem;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+
+/// <summary>How strong the monsters of a Doppelganger event or of the Imperial Guardian are, compared with their definitions.</summary>
 /// <param name="Level">The factor of the level.</param>
 /// <param name="Health">The factor of the health.</param>
 /// <param name="Damage">The factor of the damage.</param>
@@ -33,4 +37,25 @@ public readonly record struct DoppelgangerStrength(float Level, float Health, fl
     /// <param name="factor">The factor.</param>
     /// <returns>The new strength.</returns>
     public DoppelgangerStrength Raise(float factor) => new(this.Level, this.Health * factor, this.Damage * factor, this.Defense * factor);
+
+    /// <summary>Changes a monster.</summary>
+    /// <param name="monster">The monster.</param>
+    internal void ApplyTo(AttackableNpcBase monster)
+    {
+        foreach (var (attribute, factor) in new[]
+        {
+            (Stats.Level, this.Level),
+            (Stats.MaximumHealth, this.Health),
+            (Stats.MinimumPhysBaseDmg, this.Damage),
+            (Stats.MaximumPhysBaseDmg, this.Damage),
+            (Stats.DefenseBase, this.Defense),
+        })
+        {
+            // A factor of a value which isn't there would become the value.
+            if (monster.Definition.Attributes.Any(x => x.AttributeDefinition == attribute))
+            {
+                monster.Attributes.AddElement(new ConstantElement(factor, AggregateType.Multiplicate), attribute);
+            }
+        }
+    }
 }

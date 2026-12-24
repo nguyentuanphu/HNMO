@@ -30,7 +30,7 @@ internal static class ScopeViews
         var current = new List<ILocateable>();
         foreach (var obj in objects)
         {
-            if (obj.IsCurrent && !(obj.WasDead && obj.Object is NonPlayerCharacter))
+            if (obj.IsCurrent && !(obj.Object is NonPlayerCharacter npc && (obj.WasDead || npc.IsHidden)))
             {
                 current.Add(obj.Object);
             }

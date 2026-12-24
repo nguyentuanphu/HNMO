@@ -141,6 +141,15 @@ internal abstract class MiniGameTestBase : ActionTestBase
         return string.Join(", ", this.Views.TakeLog());
     }
 
+    /// <summary>Takes another player.</summary>
+    /// <returns>The task.</returns>
+    protected async Task RenewPlayerAsync()
+    {
+        await this.Player.DisposeAsync().ConfigureAwait(false);
+        this.Games.All.Clear();
+        (this.Player, this.Views) = await this.EnterAsync().ConfigureAwait(false);
+    }
+
     private void Define(string[] parts)
     {
         var map = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = short.Parse(parts[2], CultureInfo.InvariantCulture), Discriminator = int.Parse(parts[3], CultureInfo.InvariantCulture), TerrainData = this.World.FirstMap.Definition.TerrainData });

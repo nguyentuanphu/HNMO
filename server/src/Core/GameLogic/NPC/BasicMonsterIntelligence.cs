@@ -36,7 +36,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     protected Monster Monster => monster;
 
     /// <inheritdoc />
-    public async ValueTask<TimeSpan> ActAsync()
+    public virtual async ValueTask<TimeSpan> ActAsync()
     {
         var definition = monster.Definition;
         if (!monster.CanAttack)
