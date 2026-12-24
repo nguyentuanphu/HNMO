@@ -158,6 +158,11 @@ public sealed class MapInitializer : IMapInitializer
             return null;
         }
 
+        if (name == nameof(IronKnightIntelligence))
+        {
+            return x => new IronKnightIntelligence(x);
+        }
+
         if (!string.IsNullOrEmpty(name) && name != nameof(GuardIntelligence))
         {
             this.LogUnknown(name, definition);

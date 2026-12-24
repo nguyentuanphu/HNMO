@@ -51,7 +51,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
         if (NpcAttack.IsInRange(monster.Position, target.Position, definition.AttackRange))
         {
-            await monster.AttackAsync(target).ConfigureAwait(false);
+            await this.AttackAsync(target).ConfigureAwait(false);
             return definition.AttackDelay;
         }
 
@@ -74,6 +74,11 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <param name="target">The other one.</param>
     /// <returns><c>true</c> if it attacks.</returns>
     protected virtual bool IsEnemy(IAttackable target) => target.Kind == CombatantKind.Player && monster.SummonedBy is null;
+
+    /// <summary>Attacks a target which is in reach.</summary>
+    /// <param name="target">The target.</param>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask AttackAsync(IAttackable target) => monster.AttackAsync(target);
 
     /// <summary>Does what the monster does without a target: it walks around.</summary>
     /// <returns>The time until it acts again.</returns>

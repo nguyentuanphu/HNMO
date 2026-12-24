@@ -34,7 +34,7 @@ internal abstract class ViewTestBase
     protected PlayerWorld World { get; private set; } = null!;
 
     /// <summary>Gets the connection of the client.</summary>
-    protected TestConnection Connection { get; private set; } = null!;
+    protected TestConnection Connection { get; set; } = null!;
 
     /// <summary>Gets the player.</summary>
     protected RemotePlayer Player { get; set; } = null!;

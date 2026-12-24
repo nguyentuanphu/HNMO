@@ -133,6 +133,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <summary>Gets the event to which it belongs, if there is one.</summary>
     public IEventStateProvider? Event { get; init; }
 
+    /// <summary>Gets or sets until when nobody can hurt it.</summary>
+    internal DateTime InvulnerableUntil { get; set; }
+
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
 
@@ -197,6 +200,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <inheritdoc />
     public virtual async ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
     {
+        if (this._clock.UtcNow < this.InvulnerableUntil)
+        {
+            hit = hit with { Hit = hit.Hit with { HealthDamage = 0, ShieldDamage = 0 } };
+        }
+
         // It's shown what killed it. Unconfirmed: this is the owner for a pet, but the summoned monster itself.
         var killer = (attacker.Kind == CombatantKind.Pet ? attacker.Owner : attacker) as IAttacker;
         var responsible = attacker.Kind is CombatantKind.Pet or CombatantKind.SummonedMonster ? attacker.Owner ?? attacker : attacker;

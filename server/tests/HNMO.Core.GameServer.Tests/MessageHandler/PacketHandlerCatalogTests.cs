@@ -124,6 +124,7 @@ internal class PacketHandlerCatalogTests
         PingHandlerPlugIn 5EC0FCA3-726B-45CA-A696-BB94FF7E7497 0E - - C3
         PingResponseHandlerPlugIn 27A54C91-5F47-4B83-8C40-29B9D4715E01 71 - - C1
         PlayerShopBuyRequestPacketHandlerPlugIn F5B72F91-9651-433D-AC23-5898B950A09B 3F:06 - - C3
+        KanturuGroupHandlerPlugIn C4E8A1F2-7B93-4D06-9E45-2A1F8B3C7D02 D1 - - C1
         PlayerShopClosePacketHandlerPlugIn 3DD40F3A-37FA-4694-80FB-BF71B454D98E 3F:03 - - C3
         PlayerShopOpenPacketHandlerPlugIn 6997E1D3-B722-40AE-8F71-A65BB4377529 3F:02 - - C3
         PlayerShopRequestItemListPacketHandlerPlugIn 5A87AD36-1778-4CA4-AE08-B7BC12135C1B 3F:05 - - C3
@@ -132,6 +133,7 @@ internal class PacketHandlerCatalogTests
         QuestCancelRequestHandlerPlugIn 996E33ED-14B7-4165-9E6C-AE583974D0B7 F6:0F - - C1
         QuestClientActionHandlerPlugIn 02F632AB-17E4-4B73-90DA-92FD5310B3CF F6:10 - - C1
         QuestCompletionRequestHandlerPlugIn CB8A33FA-0060-43E2-92F7-BE4BC23FE0B8 F6:0D - - C1
+        RaklionStateInfoRequestHandlerPlugIn 8F4D2A63-7C19-4B5E-A0D8-3E6C1B9F7A24 D1:10 - - C1
         QuestGroupHandlerPlugIn 2641F83A-42D3-42B0-BD2F-63AD0E3A380F F6 - - C1
         QuestProceedRequestHandlerPlugIn D3773016-F156-4481-B080-A8C087444B78 F6:0B - - C1
         QuestSelectRequestHandlerPlugIn EF771EB5-9BC6-4DF3-BB0E-EADAB4295292 F6:0A - - C1

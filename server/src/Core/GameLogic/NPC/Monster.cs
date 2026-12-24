@@ -146,11 +146,7 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
             return;
         }
 
-        if (this.Position != target.Position)
-        {
-            this.Rotation = this.Position.GetDirectionTo(target.Position);
-        }
-
+        this.TurnTo(target);
         await NpcAttack.ExecuteAsync(this, target, this._realm, this._effects, this.Randomizer).ConfigureAwait(false);
     }
 
@@ -178,6 +174,21 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <inheritdoc />
     void IWalkerSubject.OnWalkFailed(Exception exception)
         => this.CurrentMap.Logger.LogError(exception, "The walk of monster {Number} failed.", this.Definition.Number);
+
+    /// <summary>Turns to a target.</summary>
+    /// <param name="target">The target.</param>
+    internal void TurnTo(IAttackable target)
+    {
+        if (this.Position != target.Position)
+        {
+            this.Rotation = this.Position.GetDirectionTo(target.Position);
+        }
+    }
+
+    /// <summary>Hits a target without the usual animation, and waits until it's done.</summary>
+    /// <param name="target">The target.</param>
+    /// <returns>The task. An error is logged.</returns>
+    internal ValueTask HitAsync(IAttackable target) => NpcAttack.HitAsync(this, target, this._realm, this._effects, this.Randomizer);
 
     /// <inheritdoc />
     protected override void OnRevived()

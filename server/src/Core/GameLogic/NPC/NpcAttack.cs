@@ -46,6 +46,22 @@ internal static class NpcAttack
         _ = HitAsync(attacker, target, skill, effects, hit);
     }
 
+    /// <summary>Hits a target without showing the attack. An error is logged.</summary>
+    /// <typeparam name="TAttacker">The type of the attacker.</typeparam>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="effects">What its skill does besides the damage.</param>
+    /// <param name="randomizer">The random source.</param>
+    /// <returns>The task, which ends after the hit.</returns>
+    public static async ValueTask HitAsync<TAttacker>(TAttacker attacker, IAttackable target, RealmKind realm, SkillEffects effects, IRandomizer randomizer)
+        where TAttacker : NonPlayerCharacter, IAttacker
+    {
+        var skill = attacker.Definition.AttackSkill?.ToAttackSkill();
+        var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
+        await HitAsync(attacker, target, skill, effects, DamageCalculator.CalculateHit(attack, randomizer)).ConfigureAwait(false);
+    }
+
     private static async Task HitAsync<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill? skill, SkillEffects effects, HitResult hit)
         where TAttacker : NonPlayerCharacter, IAttacker
     {
