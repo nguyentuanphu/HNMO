@@ -7,15 +7,41 @@
 	<div class="hnmo-close" data-event-click="mr_close"></div>
 	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
 	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
-		<div class="hnmo-section">{{status_text}}</div>
-		<div class="hnmo-input-row">
-			<input type="text" class="text-field" data-value="partner_input"/>
-			<div class="hnmo-btn" data-event-click="mr_propose">{{propose_label}}</div>
+		<div class="hnmo-note" data-if="answer_text != ''" data-no-i18n="">{{answer_text}}</div>
+		<div data-if="has_proposal">
+			<span class="hnmo-line hnmo-info" data-no-i18n="">{{proposal_text}}</span>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn hnmo-btn-primary" data-event-click="mr_accept">{{accept_label}}</div>
+				<div class="hnmo-btn" data-event-click="mr_decline">{{decline_label}}</div>
+			</div>
 		</div>
-		<div class="hnmo-actions">
-			<div class="hnmo-btn" data-event-click="mr_accept">{{accept_label}}</div>
-			<div class="hnmo-btn" data-event-click="mr_divorce">{{divorce_label}}</div>
+		<div data-if="on">
+			<span class="hnmo-row-title" data-no-i18n="">{{status_text}}</span>
 		</div>
+		<div data-if="married">
+			<span class="hnmo-line hnmo-info">{{bonus_text}}</span>
+			<div class="hnmo-input-row" data-if="can_title">
+				<input type="text" class="text-field" maxlength="32" data-value="title_input" data-attr-placeholder="title_placeholder"/>
+				<div class="hnmo-btn" data-event-click="mr_title">{{title_label}}</div>
+			</div>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn hnmo-btn-primary" data-if="can_warp" data-event-click="mr_warp">{{warp_label}}</div>
+				<div class="hnmo-btn" data-event-click="mr_divorce">{{divorce_label}}</div>
+			</div>
+		</div>
+		<div data-if="single">
+			<span class="hnmo-line" data-if="waiting_text != ''" data-no-i18n="">{{waiting_text}}</span>
+			<div class="hnmo-input-row">
+				<input type="text" class="text-field" maxlength="10" data-value="partner_input" data-attr-placeholder="partner_placeholder"/>
+				<div class="hnmo-btn hnmo-btn-primary" data-event-click="mr_propose">{{propose_label}}</div>
+			</div>
+		</div>
+		<div data-if="on">
+			<span class="hnmo-line hnmo-muted">{{rules_text}}</span>
+			<span class="hnmo-line hnmo-muted">{{bonus_rules_text}}</span>
+		</div>
+		<span class="hnmo-section-head hnmo-gap" data-if="has_couples">{{couples_head}}</span>
+		<span class="hnmo-line" data-for="l : couples" data-no-i18n="">{{l.line}}</span>
 	</div>
 	<div class="hnmo-footer">
 		<div class="hnmo-btn" data-event-click="mr_close">{{close_label}}</div>

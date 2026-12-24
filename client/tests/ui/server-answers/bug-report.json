@@ -1,0 +1,30 @@
+{
+  "state": {
+    "left": 4,
+    "maxLength": 1000,
+    "categories": [
+      "display",
+      "skill",
+      "item",
+      "quest",
+      "connection",
+      "cheating",
+      "other"
+    ],
+    "reward": null,
+    "mine": [
+      {
+        "id": "B1",
+        "category": "skill",
+        "text": "Twisting Slash has no effect",
+        "status": "New",
+        "duplicateOf": null,
+        "reply": null,
+        "sent": "24/12/2026 20:15",
+        "reward": 0
+      }
+    ]
+  },
+  "message": "Thank you! Your bug report B1 was sent to the server\u0027s owner.",
+  "sent": true
+}

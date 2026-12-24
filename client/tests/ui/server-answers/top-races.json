@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "now": 1794873600000,
+  "myClass": 1,
+  "races": [
+    {
+      "race": {
+        "id": "weekly",
+        "titleEn": "weekly",
+        "titleVi": "\u0110ua top tu\u1EA7n",
+        "kind": "MonsterKills",
+        "event": "Any",
+        "scope": "AllClasses",
+        "cls": 0,
+        "period": "Weekly",
+        "minimum": 1,
+        "prizes": [
+          {
+            "from": 1,
+            "to": 3,
+            "coins": 300,
+            "coinType": "GoblinPoints",
+            "zen": 1000000,
+            "items": []
+          }
+        ]
+      },
+      "start": 1794747600000,
+      "end": 1795352400000,
+      "eligible": true,
+      "table": -1,
+      "myRank": 1,
+      "myValue": 4,
+      "top": [
+        {
+          "rank": 1,
+          "name": "Ann",
+          "value": 4,
+          "cls": 1
+        }
+      ]
+    }
+  ],
+  "upcoming": [],
+  "history": [],
+  "owed": []
+}

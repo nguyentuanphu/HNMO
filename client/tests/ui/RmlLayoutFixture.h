@@ -9,7 +9,8 @@
 namespace UI::Tests
 {
 std::string ReadFile(const std::filesystem::path& path);
-std::string AssetMarkup(const std::string& theme, const std::string& name);
+// `bound` keeps the document's data bindings, for a test which makes the model itself.
+std::string AssetMarkup(const std::string& theme, const std::string& name, bool bound = false);
 std::string Lower(std::string text);
 // Season 9's own files, lowercase and relative to its Data: those kept apart and those equal to Season 6.3's.
 const std::set<std::string>& SeasonNineFiles();

@@ -10,9 +10,11 @@
 		<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
 		<div class="hnmo-row" data-for="r : rows">
 			<div class="hnmo-row-text">
-				<span class="hnmo-row-title">{{r.title}}</span>
-				<span class="hnmo-row-sub">{{r.summary}}</span>
+				<span class="hnmo-row-title" data-no-i18n="">{{r.title}}</span>
+				<span class="hnmo-row-sub" data-if="r.summary != ''" data-no-i18n="">{{r.summary}}</span>
+				<span class="hnmo-line hnmo-muted" data-if="r.needs != ''" data-no-i18n="">{{r.needs}}</span>
 			</div>
+			<span class="hnmo-row-side hnmo-line" data-class-done="r.open">{{r.state}}</span>
 		</div>
 	</div>
 	<div class="hnmo-footer">

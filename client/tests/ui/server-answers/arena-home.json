@@ -1,0 +1,145 @@
+{
+  "inArena": false,
+  "account": "buyer",
+  "ticket": "",
+  "message": null,
+  "ranked": null,
+  "team": null,
+  "royale": null,
+  "guildWar": null,
+  "shop": {
+    "points": 30,
+    "items": [
+      {
+        "index": 0,
+        "Category": "jewels",
+        "NameEn": "Jewel of Bless",
+        "NameVi": "Ng\u1ECDc \u01AF\u1EDBc Nguy\u1EC7n",
+        "Price": 50,
+        "Group": 14,
+        "Number": 13,
+        "Level": 0
+      },
+      {
+        "index": 1,
+        "Category": "jewels",
+        "NameEn": "Jewel of Soul",
+        "NameVi": "Ng\u1ECDc T\u00E2m Linh",
+        "Price": 80,
+        "Group": 14,
+        "Number": 14,
+        "Level": 0
+      },
+      {
+        "index": 2,
+        "Category": "jewels",
+        "NameEn": "Jewel of Chaos",
+        "NameVi": "Ng\u1ECDc H\u1ED7n Nguy\u00EAn",
+        "Price": 60,
+        "Group": 12,
+        "Number": 15,
+        "Level": 0
+      },
+      {
+        "index": 3,
+        "Category": "jewels",
+        "NameEn": "Jewel of Life",
+        "NameVi": "Ng\u1ECDc Sinh M\u1EC7nh",
+        "Price": 120,
+        "Group": 14,
+        "Number": 16,
+        "Level": 0
+      },
+      {
+        "index": 4,
+        "Category": "jewels",
+        "NameEn": "Jewel of Creation",
+        "NameVi": "Ng\u1ECDc S\u00E1ng T\u1EA1o",
+        "Price": 150,
+        "Group": 14,
+        "Number": 22,
+        "Level": 0
+      },
+      {
+        "index": 5,
+        "Category": "charms",
+        "NameEn": "Talisman of Luck",
+        "NameVi": "B\u00F9a May M\u1EAFn",
+        "Price": 200,
+        "Group": 14,
+        "Number": 53,
+        "Level": 0
+      },
+      {
+        "index": 6,
+        "Category": "charms",
+        "NameEn": "Talisman of Chaos Assembly",
+        "NameVi": "B\u00F9a H\u1ED7n Nguy\u00EAn",
+        "Price": 250,
+        "Group": 14,
+        "Number": 96,
+        "Level": 0
+      },
+      {
+        "index": 7,
+        "Category": "charms",
+        "NameEn": "Talisman of Item Protection",
+        "NameVi": "B\u00F9a B\u1EA3o V\u1EC7 V\u1EADt Ph\u1EA9m",
+        "Price": 300,
+        "Group": 13,
+        "Number": 82,
+        "Level": 0
+      },
+      {
+        "index": 8,
+        "Category": "tickets",
+        "NameEn": "Blood Castle Ticket",
+        "NameVi": "V\u00E9 Huy\u1EBFt L\u00E2u",
+        "Price": 40,
+        "Group": 13,
+        "Number": 47,
+        "Level": 0
+      },
+      {
+        "index": 9,
+        "Category": "tickets",
+        "NameEn": "Devil\u0027s Invitation",
+        "NameVi": "Th\u01B0 M\u1EDDi Qu\u1EA3ng Tr\u01B0\u1EDDng Qu\u1EF7",
+        "Price": 40,
+        "Group": 14,
+        "Number": 19,
+        "Level": 0
+      },
+      {
+        "index": 10,
+        "Category": "tickets",
+        "NameEn": "Armor of Guardsman",
+        "NameVi": "\u00C1o Gi\u00E1p V\u1EC7 Binh",
+        "Price": 40,
+        "Group": 13,
+        "Number": 29,
+        "Level": 0
+      },
+      {
+        "index": 11,
+        "Category": "cosmetic",
+        "NameEn": "Firecracker",
+        "NameVi": "Ph\u00E1o Hoa",
+        "Price": 10,
+        "Group": 14,
+        "Number": 63,
+        "Level": 0
+      },
+      {
+        "index": 12,
+        "Category": "cosmetic",
+        "NameEn": "Christmas Firecracker",
+        "NameVi": "Ph\u00E1o Hoa Gi\u00E1ng Sinh",
+        "Price": 10,
+        "Group": 14,
+        "Number": 99,
+        "Level": 0
+      }
+    ]
+  }
+}
