@@ -20,6 +20,8 @@ public class ClassicMonsterAndNewCharacterDataTest
 {
     private const short Phoenix = 77;
     private const short Shadow = 36;
+    private const short Gorgon = 18;
+    private const short GoldenTitan = 53;
     private const short WhiteWizard = 135;
 
     /// <summary>
@@ -36,6 +38,9 @@ public class ClassicMonsterAndNewCharacterDataTest
             Is.Empty);
         Assert.That(Lightning(configuration, Phoenix), Is.EqualTo(35));
         Assert.That(Lightning(configuration, Shadow), Is.EqualTo(3));
+        Assert.That(Monster(configuration, Gorgon).RespawnDelay, Is.EqualTo(TimeSpan.FromSeconds(150)));
+        Assert.That(Monster(configuration, Phoenix).RespawnDelay, Is.EqualTo(TimeSpan.FromSeconds(150)));
+        Assert.That(Monster(configuration, GoldenTitan).RespawnDelay, Is.EqualTo(TimeSpan.FromMinutes(10)));
         Assert.That(IsActive(configuration, typeof(AddManaRaysForMagicGladiator)), Is.False);
         Assert.That(IsActive(configuration, typeof(LearnSkillsByLevelPlugIn)), Is.False);
         Assert.That(AreGoldenMonstersActive(configuration), Is.True);
@@ -88,6 +93,25 @@ public class ClassicMonsterAndNewCharacterDataTest
         Assert.That(Lightning(configuration, changedByHost), Is.NaN);
         Assert.That(Lightning(configuration, lightningByHost), Is.EqualTo(77));
         Assert.That(IsActive(configuration, typeof(AddManaRaysForMagicGladiator)), Is.False);
+    }
+
+    /// <summary>
+    /// Gorgon and Dark Phoenix get their respawn time in an existing database, but not where the host changed it.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RespawnTimesAreCorrectedAsync()
+    {
+        var (provider, configuration) = await CreateAsync().ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        Monster(configuration, Gorgon).RespawnDelay = TimeSpan.FromSeconds(10);
+        Monster(configuration, Phoenix).RespawnDelay = TimeSpan.FromSeconds(60);
+
+        await new RespawnUpdatePlugIn097d().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+
+        Assert.That(Monster(configuration, Gorgon).RespawnDelay, Is.EqualTo(TimeSpan.FromSeconds(150)));
+        Assert.That(Monster(configuration, Phoenix).RespawnDelay, Is.EqualTo(TimeSpan.FromSeconds(60)), "changed by the host");
+        Assert.That(new RespawnUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
     }
 
     /// <summary>
