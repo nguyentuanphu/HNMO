@@ -45,6 +45,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the ids of licences the developer withdrew.</summary>
     public List<string> WithdrawnLicences { get; set; } = [];
 
+    /// <summary>Gets or sets the last genuine licence file this folder used; it counts while the file itself can't be read.</summary>
+    public string? LastLicenceFile { get; set; }
+
+    /// <summary>Gets or sets since when the licence file is there but can't be read (UTC).</summary>
+    public DateTime? LicenceUnreadableSinceUtc { get; set; }
+
     /// <summary>Gets or sets the hub's signed list of withdrawn licences, as it came.</summary>
     public string? WithdrawalList { get; set; }
 

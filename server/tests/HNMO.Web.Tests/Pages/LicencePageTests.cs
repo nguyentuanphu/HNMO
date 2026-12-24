@@ -964,6 +964,34 @@ public sealed class LicencePageTests
         }
     }
 
+    /// <summary>While another program holds the plan's file the host is told how long the plan stays on, and afterwards why it is off.</summary>
+    [Test]
+    public void HostIsToldThatThePlanFileIsHeld()
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => new PlayerLicense(true, 50, "Test Host", DateOnly.MaxValue, "ok"));
+            DeveloperHub.ChangeState(s => (s.LastLicenceFile, s.LicenceUnreadableSinceUtc) = ("{}", now.AddHours(-10)));
+            LicensedPlayerLimit.ConfigureLicenceReader(() => throw new IOException("in use"), true);
+            Assert.That(LicensedPlayerLimit.ApplyLicence(null, now), Is.EqualTo(50));
+            var alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("stays on for up to 38 more hours"));
+            Assert.That(alert?.Vi, Does.Contain("thêm tối đa 38 giờ"));
+
+            DeveloperHub.ChangeState(s => s.LicenceUnreadableSinceUtc = now.AddHours(-49));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(now), Is.EqualTo(10));
+            alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("Nothing has been stopped").And.Contain("comes back by itself"));
+            Assert.That(alert?.Vi, Does.Contain("Không có gì bị dừng").And.Contain("tự trở lại"));
+        }
+        finally
+        {
+            DeveloperHub.ChangeState(s => (s.LastLicenceFile, s.LicenceUnreadableSinceUtc) = (null, null));
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
     /// <summary>After a reinstalled system the page says what to do and has the button to the hub, while the plan is on and after the days.</summary>
     /// <param name="language">en or vi.</param>
     /// <param name="isPlanOn">Whether the 14 days still run.</param>

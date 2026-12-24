@@ -13,8 +13,8 @@ using HNMO.Integrity;
 using HNMO.Security.Core;
 
 /// <summary>
-/// The hub's signed list of withdrawn licences, which comes with the answer to the weekly report. A server which has one no longer
-/// follows the unsigned word "revoked" of that answer.
+/// The hub's signed list of withdrawn licences, which comes with the answer to the weekly report. Only something the hub
+/// signed takes a plan away (owner, 24 Dec 2026): this list, or an answer about the licence itself.
 /// </summary>
 public static partial class DeveloperHub
 {
@@ -45,8 +45,7 @@ public static partial class DeveloperHub
     /// <summary>Keeps the signed list of an answer when it is genuine and not older than the one which is kept.</summary>
     /// <param name="state">The state.</param>
     /// <param name="answer">The hub's answer.</param>
-    /// <returns>Whether this server has a genuine list, now or from before.</returns>
-    private static bool ApplyWithdrawalList(DeveloperHubState state, JsonNode? answer)
+    private static void ApplyWithdrawalList(DeveloperHubState state, JsonNode? answer)
     {
         var known = OpenWithdrawals(state.WithdrawalList);
         if ((answer as JsonObject)?["withdrawals"] is JsonObject document
@@ -55,13 +54,10 @@ public static partial class DeveloperHub
         {
             state.WithdrawalList = received.Document;
 
-            // The unsigned word from before ends with the first signed list; what the hub signed for this very licence stays.
+            // An unsigned word taken by an earlier version ends with the first signed list; what the hub signed for this very licence stays.
             var signedId = state.HeartbeatWithdrawnExtras ? state.HeartbeatLicenceId : null;
             state.WithdrawnLicences.RemoveAll(id => !received.LicenceIds.Contains(id) && !string.Equals(id, signedId, StringComparison.Ordinal));
-            return true;
         }
-
-        return known is not null;
     }
 
     private static WithdrawalList? OpenWithdrawals(string? document)

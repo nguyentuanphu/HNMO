@@ -1040,7 +1040,6 @@ public static partial class DeveloperHub
             (ok, statusCode, answer, en, _, serverDateUtc) = await PostWithStatusAndDateAsync("api/weekly", weekly, client).ConfigureAwait(false);
         }
 
-        var withdrawn = ok && answer?["revoked"]?.GetValue<bool>() == true;
         var nextUtc = statusCode == 429 ? ParseNextRetryUtc(answer) : null;
         var now = DateTime.UtcNow;
         ChangeState(s =>
@@ -1058,16 +1057,11 @@ public static partial class DeveloperHub
                 }
 
                 ApplyFeaturePolicy(s, answer, now, serverDateUtc);
+                ApplyWithdrawalList(s, answer);
             }
             else if (nextUtc is not null)
             {
                 s.WeeklyNextUtc = nextUtc;
-            }
-
-            // Only a server which never got a signed list still follows the unsigned word.
-            if (!(ok && ApplyWithdrawalList(s, answer)) && withdrawn && LicenceIdOf(LicenceFile) is { } id && !s.WithdrawnLicences.Contains(id))
-            {
-                s.WithdrawnLicences.Add(id);
             }
         });
         if (ok && acceptAuto is not null && answer?["autoAccepted"] is JsonArray approvals)

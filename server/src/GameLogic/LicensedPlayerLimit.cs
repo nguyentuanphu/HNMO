@@ -39,6 +39,10 @@ public static class LicensedPlayerLimit
     private static Func<byte[]?>? _licenceFileReader;
     private static long _nextLicenceReload;
     private static volatile bool _wasLicenceUnreadable;
+
+    // What the last try found while the file couldn't be read at the start: a file that is no valid licence, or none at all.
+    private static volatile byte[]? _otherLicenceContent;
+    private static volatile bool _isLicenceFileGone;
     private static Func<IntegrityStatus>? _integrityStatusProvider;
     private static Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
     private static Func<byte[]?, DateOnly, string, PlayerLicense>? _boundLicenseEvaluator;
@@ -308,6 +312,8 @@ public static class LicensedPlayerLimit
     public static void ConfigureLicenceReader(Func<byte[]?>? reader, bool wasUnreadable = false)
     {
         _wasLicenceUnreadable = wasUnreadable;
+        _otherLicenceContent = null;
+        _isLicenceFileGone = false;
         _licenceFileReader = reader;
         Volatile.Write(ref _nextLicenceReload, 0);
     }
@@ -322,6 +328,12 @@ public static class LicensedPlayerLimit
     public static int ApplyLicence(byte[]? licenceBytes, DateTime? nowUtc = null)
     {
         _licenceBytes = licenceBytes is { Length: > 0 } ? [.. licenceBytes] : null;
+        if (_licenceBytes is not null)
+        {
+            _wasLicenceUnreadable = false;
+            DeveloperHub.EndLicenceHold();
+        }
+
         _hasVerificationContext = true;
         LicenceHighWaterStore.ClearReadCache();
 
@@ -338,6 +350,11 @@ public static class LicensedPlayerLimit
         IsWaitingForConfirmation = isWaiting;
         Reason = limits.Reason;
         Licensee = hasEntitlement ? licensee : null;
+        if (hasEntitlement && _licenceBytes is { } inUse)
+        {
+            DeveloperHub.RememberLicence(Encoding.UTF8.GetString(inUse));
+        }
+
         NotifyMaximumChanged(FolderSeat.IsBlocked ? 0 : derived);
         return derived;
     }
@@ -497,9 +514,9 @@ public static class LicensedPlayerLimit
         }
 
         var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);
-        if (bytes is null or { Length: 0 } && _wasLicenceUnreadable && TryReloadLicence([], DateOnly.FromDateTime(nowUtc)) is { } readNow)
+        if (_wasLicenceUnreadable)
         {
-            bytes = readNow.Bytes;
+            bytes = TryReloadLicence([], DateOnly.FromDateTime(nowUtc)) is { } readNow ? readNow.Bytes : UnreadableLicence(nowUtc);
         }
 
         var query = new EntitlementQuery
@@ -517,7 +534,7 @@ public static class LicensedPlayerLimit
         if (bytes is null or { Length: 0 })
         {
             // Hard rule: no licence = free 10 players + all features offline forever. Never touch grace or high-water stores.
-            return SourceLimits.Free(_wasLicenceUnreadable ? EntitlementReason.LicenceUnreadable : EntitlementReason.NoLicence) with { Query = isOwnCheck ? null : query };
+            return SourceLimits.Free(_wasLicenceUnreadable && !_isLicenceFileGone ? EntitlementReason.LicenceUnreadable : EntitlementReason.NoLicence) with { Query = isOwnCheck ? null : query };
         }
 
         var today = DeveloperHub.LicenceDay(Encoding.UTF8.GetString(bytes), nowUtc);
@@ -597,6 +614,28 @@ public static class LicensedPlayerLimit
     /// <param name="evaluator">The check, or <c>null</c> for the embedded keys.</param>
     internal static void SetBoundLicenseEvaluatorForTests(Func<byte[]?, DateOnly, string, PlayerLicense>? evaluator) => _boundLicenseEvaluator = evaluator;
 
+    /// <summary>Gets a value indicating whether the licence file is there, but another program has held it since the start.</summary>
+    public static bool IsLicenceFileHeld => _wasLicenceUnreadable && !_isLicenceFileGone && _otherLicenceContent is null;
+
+    /// <summary>Gets until when the plan stays on although the licence file can't be read (UTC); <c>null</c> when that isn't so.</summary>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>The end of the hours.</returns>
+    public static DateTime? LicenceHeldUntil(DateTime nowUtc)
+        => HasVerifiedEntitlement && IsLicenceFileHeld
+            ? DeveloperHub.HeldLicence(nowUtc)?.UntilUtc
+            : null;
+
+    /// <summary>What counts while the licence file couldn't be read since the start: what a later try found, otherwise the last copy.</summary>
+    private static byte[]? UnreadableLicence(DateTime nowUtc)
+    {
+        if (_isLicenceFileGone)
+        {
+            return null;
+        }
+
+        return _otherLicenceContent ?? (DeveloperHub.HeldLicence(nowUtc) is { } held ? Encoding.UTF8.GetBytes(held.Licence) : null);
+    }
+
     /// <summary>
     /// Reads the folder's licence file again (at most every 30 seconds) when the copy in memory no longer holds, and takes a newer
     /// revision of the same licence from it.
@@ -612,7 +651,9 @@ public static class LicensedPlayerLimit
         Volatile.Write(ref _nextLicenceReload, tick + (long)LicenceReloadInterval.TotalMilliseconds);
         try
         {
-            if (reader() is not { Length: > 0 } bytes)
+            var content = reader();
+            _isLicenceFileGone = content is null;
+            if (content is not { Length: > 0 } bytes)
             {
                 return null;
             }
@@ -627,12 +668,21 @@ public static class LicensedPlayerLimit
             var license = (_licenseEvaluator ?? DefaultLicenseEvaluator)(bytes, today);
             if (!license.IsValid)
             {
+                // It counts as it is, but is read again: it may be half written.
+                _otherLicenceContent = bytes;
                 return null;
             }
 
             _licenceBytes = bytes;
             _wasLicenceUnreadable = false;
+            _otherLicenceContent = null;
             DeveloperHub.LicenceFile = text;
+            if (license.MaximumPlayers > DefaultMaximum || license.HasCommercialAddonEntitlement)
+            {
+                DeveloperHub.RememberLicence(text);
+            }
+
+            DeveloperHub.EndLicenceHold();
             return (bytes, license);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

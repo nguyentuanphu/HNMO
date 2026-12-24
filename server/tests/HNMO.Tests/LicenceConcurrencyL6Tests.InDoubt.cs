@@ -435,6 +435,7 @@ public partial class LicenceConcurrencyL6Tests
         var licence = this.UsePlan("lic-held");
         LicensedPlayerLimit.ResetVerification();
         DeveloperHub.LicenceFile = null;
+        DeveloperHub.ChangeState(s => s.LastLicenceFile = null); // the first start after the update: no copy yet
         this.UseEvaluator();
 
         // A directory in its place can't be read, on every system and as every user.
@@ -449,6 +450,94 @@ public partial class LicenceConcurrencyL6Tests
         LicensedPlayerLimit.ConfigureLicenceReader(() => isReadable ? licence : throw new IOException("in use"), isUnreadable);
         Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(50));
         Assert.That(DeveloperHub.LicenceFile, Is.EqualTo(Encoding.UTF8.GetString(licence)));
+    }
+
+    /// <summary>The plan stays on from the last copy for 48 hours, counted over restarts, then it ends; it is back once the file can be read.</summary>
+    [Test]
+    public void InDoubt_LicenceFileHeld_KeepsThePlanFor48Hours()
+    {
+        var licence = this.UsePlan("lic-48");
+        var start = DateTime.UtcNow;
+        Assert.That(this.StartWithHeldFile(start), Is.EqualTo(50));
+        Assert.That(LicensedPlayerLimit.LicenceHeldUntil(start), Is.EqualTo(start.AddHours(48)).Within(TimeSpan.FromSeconds(1)));
+        Assert.That(this.StartWithHeldFile(start.AddHours(47)), Is.EqualTo(50), "a restart doesn't begin the hours again");
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(start.AddHours(49)), Is.EqualTo(10));
+        Assert.That(LicensedPlayerLimit.Reason, Is.EqualTo(HNMO.Security.Core.EntitlementReason.LicenceUnreadable));
+        Assert.That(LicensedPlayerLimit.IsLicenceFileHeld, Is.True);
+        Assert.That(LicensedPlayerLimit.LicenceHeldUntil(start.AddHours(49)), Is.Null);
+        Assert.That(this.StartWithHeldFile(start.AddHours(50)), Is.EqualTo(10));
+
+        LicensedPlayerLimit.ConfigureLicenceReader(() => licence, true);
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(start.AddHours(51)), Is.EqualTo(50));
+        Assert.That(LicensedPlayerLimit.IsLicenceFileHeld, Is.False);
+        Assert.That(DeveloperHub.ReadState().LicenceUnreadableSinceUtc, Is.Null);
+        Assert.That(this.StartWithHeldFile(start.AddHours(100)), Is.EqualTo(50), "held another time: the full hours");
+    }
+
+    /// <summary>Where the start of the hours can't be written down, they still run out, and nothing stops the start or a login.</summary>
+    [Test]
+    [Platform("Win", Reason = "Only Windows refuses to replace a file marked as read-only.")]
+    public void InDoubt_LicenceFileHeldAndNothingCanBeSaved_TheHoursStillRunOut()
+    {
+        this.UsePlan("lic-ro-held");
+        var start = DateTime.UtcNow;
+        File.SetAttributes(DeveloperHub.StateFile!, FileAttributes.ReadOnly);
+        try
+        {
+            Assert.That(this.StartWithHeldFile(start), Is.EqualTo(50));
+            Assert.That(DeveloperHub.ReadState().LicenceUnreadableSinceUtc, Is.Null, "it can't be written down");
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(start.AddHours(47)), Is.EqualTo(50));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(start.AddHours(49)), Is.EqualTo(10));
+        }
+        finally
+        {
+            File.SetAttributes(DeveloperHub.StateFile!, FileAttributes.Normal);
+        }
+    }
+
+    /// <summary>The copy passes the same checks as the file: withdrawn or no longer genuine, it gives nothing.</summary>
+    /// <param name="isWithdrawn">Whether it was withdrawn with a signature; else the signature isn't valid.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Certain_LicenceFileHeld_TheCopyIsCheckedTooAsync(bool isWithdrawn)
+    {
+        this.UsePlan(ListedId);
+        if (isWithdrawn)
+        {
+            Assert.That(await this.WeeklyAsync(this.SignWithdrawals(5, [ListedId])).ConfigureAwait(false), Is.True);
+        }
+        else
+        {
+            DeveloperHub.ChangeState(s => s.LastLicenceFile = "{\"payload\":\"e30=\",\"signature\":\"AAAA\"}");
+        }
+
+        Assert.That(this.StartWithHeldFile(DateTime.UtcNow), Is.EqualTo(10));
+    }
+
+    /// <summary>A file that was taken away isn't a held one, and one that can be read counts as it is, until it is a valid one again.</summary>
+    /// <param name="isGone">Whether the file is gone; else it holds something else.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Certain_LicenceFileGoneOrReadable_TheCopyDoesNotCount(bool isGone)
+    {
+        var licence = this.UsePlan("lic-gone");
+        Assert.That(this.StartWithHeldFile(DateTime.UtcNow), Is.EqualTo(50));
+        LicensedPlayerLimit.ConfigureLicenceReader(() => isGone ? null : Encoding.UTF8.GetBytes("half written"), true);
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(10));
+        Assert.That(LicensedPlayerLimit.IsLicenceFileHeld, Is.False);
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(10), "also between two tries");
+
+        LicensedPlayerLimit.ConfigureLicenceReader(() => licence, true);
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(50));
+    }
+
+    private int StartWithHeldFile(DateTime nowUtc)
+    {
+        LicensedPlayerLimit.ResetVerification();
+        this.UseEvaluator();
+        DeveloperHub.LicenceFile = DeveloperHub.HeldLicence(nowUtc)?.Licence;
+        LicensedPlayerLimit.ConfigureLicenceReader(() => throw new IOException("in use"), true);
+        return LicensedPlayerLimit.ApplyLicence(null, nowUtc);
     }
 
     /// <summary>A licence file that is read at the second try is read.</summary>

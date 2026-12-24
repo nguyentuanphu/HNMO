@@ -504,21 +504,25 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var file = candidates.FirstOrDefault(File.Exists);
         var isUnreadable = false;
         var fileBytes = file is null ? null : LicenceFileReader.Read(file, out isUnreadable);
-        if (isUnreadable)
-        {
-            this._logger.Warning("HNMO license: the licence file is there but can't be read now; it is tried again every 30 seconds.");
-        }
-
-        var licenseText = fileBytes is null ? null : System.Text.Encoding.UTF8.GetString(fileBytes);
         DeveloperHub.StateFile = isDemo
             ? null
             : Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
+        var held = isUnreadable ? DeveloperHub.HeldLicence(DateTime.UtcNow) : null;
+        if (isUnreadable)
+        {
+            this._logger.Warning(
+                "HNMO license: the licence file is there but another program holds it; it is tried again every 30 seconds. {Result}",
+                held is { } copy ? $"The plan stays on until {copy.UntilUtc:yyyy-MM-dd HH:mm} UTC." : "Until then the Community plan's limit applies.");
+        }
+
+        var checkedBytes = held is { } inUse ? System.Text.Encoding.UTF8.GetBytes(inUse.Licence) : fileBytes;
+        var licenseText = checkedBytes is null ? null : System.Text.Encoding.UTF8.GetString(checkedBytes);
         DeveloperHub.MachineId = PlayerLicense.MachineId;
         DeveloperHub.LegacyMachineId = PlayerLicense.LegacyMachineId;
         DeveloperHub.LicenceFile = licenseText;
         var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(licenseText));
         var license = PlayerLicense.CheckWithEmbeddedKeys(
-            fileBytes,
+            checkedBytes,
             PlayerLicense.MachineId,
             DeveloperHub.LicenceDay(licenseText, DateTime.UtcNow),
             PlayerLicense.LegacyMachineId,
@@ -1223,7 +1227,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var resolved = ResolvePath(configuredPath);
             var exists = File.Exists(resolved);
-            return this.Describe(exists ? File.ReadAllBytes(resolved) : null, resolved, exists);
+            return this.Describe(exists ? ReadOrInUse(resolved, out _) : null, resolved, exists);
         }
 
         public LicenseStatusInfo Check(byte[] content) => this.Describe(content, string.Empty, true);
@@ -1231,7 +1235,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         public LicenseStatusInfo Apply(string? configuredPath)
         {
             var status = this.GetStatus(configuredPath);
-            var bytes = status.Exists ? File.ReadAllBytes(status.ResolvedPath) : null;
+            var isUnreadable = false;
+            var bytes = status.Exists ? ReadOrInUse(status.ResolvedPath, out isUnreadable) : null;
+            if (isUnreadable)
+            {
+                // Held by another program: what is in use stays, and the file is read once it can be.
+                return status;
+            }
+
             DeveloperHub.LicenceFile = bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
             var enforced = LicensedPlayerLimit.ApplyLicence(bytes, DateTime.UtcNow);
             if (!status.IsValid || !LicensedPlayerLimit.HasVerifiedEntitlement)
@@ -1251,6 +1262,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
             return status;
         }
+
+        /// <summary>Reads the licence file; while another program holds it, the licence in use stands for it.</summary>
+        private static byte[]? ReadOrInUse(string path, out bool isUnreadable)
+            => LicenceFileReader.Read(path, out isUnreadable, TimeSpan.FromMilliseconds(20))
+                ?? (isUnreadable && LicensedPlayerLimit.HasVerifiedEntitlement && DeveloperHub.LicenceFile is { Length: > 0 } inUse
+                    ? System.Text.Encoding.UTF8.GetBytes(inUse)
+                    : null);
 
         private static string ResolvePath(string? configuredPath)
         {

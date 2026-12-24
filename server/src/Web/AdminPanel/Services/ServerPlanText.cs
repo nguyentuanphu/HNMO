@@ -126,6 +126,11 @@ public static partial class ServerPlanText
             return files;
         }
 
+        if (HeldFileNotice(DateTime.UtcNow) is { } heldFile)
+        {
+            return heldFile;
+        }
+
         if (IsComputerToConfirm(hub))
         {
             return ConfirmComputerNotice(DateTime.UtcNow);
@@ -265,6 +270,25 @@ public static partial class ServerPlanText
     }
 
     /// <summary>The plan is on, but the server couldn't have it confirmed for a while (or lost the last confirmation).</summary>
+    private static (string En, string Vi, string AlertClass)? HeldFileNotice(DateTime nowUtc)
+    {
+        if (LicensedPlayerLimit.LicenceHeldUntil(nowUtc) is { } until)
+        {
+            var hours = Math.Max(1, (int)Math.Ceiling((until - nowUtc).TotalHours));
+            return (
+                $"Another program (often a virus scanner or a backup) is holding the server plan's file, so HNMO can't read it. The plan stays on for up to {hours} more hours. Please close that program or allow the HNMO folder in it. HNMO tries again by itself.",
+                $"Một chương trình khác (thường là phần mềm diệt virus hoặc sao lưu) đang giữ file gói máy chủ nên HNMO không đọc được. Gói vẫn bật thêm tối đa {hours} giờ. Vui lòng tắt chương trình đó hoặc cho phép thư mục HNMO trong đó. HNMO tự thử lại.",
+                "alert-warning");
+        }
+
+        return !LicensedPlayerLimit.IsLicenceFileHeld || LicensedPlayerLimit.HasVerifiedEntitlement
+            ? null
+            : (
+                $"The server plan's file can't be read. Nothing has been stopped; your server continues with the Community plan's {LicensedPlayerLimit.DefaultMaximum}-player limit and all features. Please close the program that holds the file, often a virus scanner or a backup. The plan comes back by itself once the file can be read.",
+                $"Không đọc được file gói máy chủ. Không có gì bị dừng; máy chủ vẫn chạy ở giới hạn {LicensedPlayerLimit.DefaultMaximum} người chơi của gói Cộng đồng với đầy đủ tính năng. Vui lòng tắt chương trình đang giữ file, thường là phần mềm diệt virus hoặc sao lưu. Gói tự trở lại khi đọc được file.",
+                "alert-warning");
+    }
+
     private static (string En, string Vi, string AlertClass)? UnconfirmedNotice(DateTime nowUtc)
     {
         if (!LicensedPlayerLimit.HasVerifiedEntitlement)

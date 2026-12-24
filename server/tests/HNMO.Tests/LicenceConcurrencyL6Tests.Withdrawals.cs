@@ -51,8 +51,9 @@ public partial class LicenceConcurrencyL6Tests
             await this.WeeklyAsync(this.SignWithdrawals(5, [])).ConfigureAwait(false);
         }
 
-        Assert.That(await this.WeeklyAsync(null, isRevoked: true).ConfigureAwait(false), Is.EqualTo(!hasList));
-        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(hasList ? 50 : 10));
+        Assert.That(await this.WeeklyAsync(null, isRevoked: true).ConfigureAwait(false), Is.False);
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(50));
+        Assert.That(DeveloperHub.ReadState().WithdrawnLicences, Is.Empty);
     }
 
     /// <summary>The first signed list without this licence ends an unsigned "revoked" from before; what the hub signed for the licence itself stays.</summary>
@@ -62,6 +63,7 @@ public partial class LicenceConcurrencyL6Tests
     public async Task SignedWithdrawals_EndAnEarlierUnsignedWordAsync(bool isSigned)
     {
         this.UsePlan(ListedId);
+        DeveloperHub.ChangeState(s => s.WithdrawnLicences.Add(ListedId)); // as an earlier version kept it
         Assert.That(await this.WeeklyAsync(null, isRevoked: true).ConfigureAwait(false), Is.True);
         if (isSigned)
         {
