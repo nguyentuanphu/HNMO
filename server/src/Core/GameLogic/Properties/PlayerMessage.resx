@@ -14,23 +14,21 @@
   </resheader>
   <data name="AccountChatBannedResult" xml:space="preserve">
     <value>{0}: {1} can't chat for {2} minutes.</value>
-    <comment>{0} = account, {1} = minutes</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character, {2} = length of the ban in minutes, as typed</comment>
   </data>
   <data name="AccountHasBeenBanned" xml:space="preserve">
     <value>{0}: The account {1} has been banned.</value>
-    <comment>{0} = account</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = login name, as typed</comment>
   </data>
   <data name="AccountNotFound" xml:space="preserve">
     <value>There is no such account.</value>
-    <comment>{0} = account</comment>
   </data>
   <data name="AccountOfHasBeenBanned" xml:space="preserve">
     <value>{0}: The account of {1} has been banned.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character</comment>
   </data>
   <data name="AccountPropertyNotFound" xml:space="preserve">
     <value>An account has no such value.</value>
-    <comment>{0} = name</comment>
   </data>
   <data name="AddingMultiplePointsWhileMiniGameNotAllowed" xml:space="preserve">
     <value>You can't add several points at once during an event.</value>
@@ -43,26 +41,23 @@
   </data>
   <data name="ArgumentInvalidType" xml:space="preserve">
     <value>The value {0} is not valid for {1}.</value>
-    <comment>{0} = value, {1} = argument</comment>
+    <comment>{0} = name of the argument, {1} = expected type of the value</comment>
   </data>
   <data name="AtlansNoRiding" xml:space="preserve">
     <value>You can't ride this mount in Atlans.</value>
   </data>
   <data name="AttributeNotAvailable" xml:space="preserve">
     <value>Your character doesn't have this attribute.</value>
-    <comment>{0} = attribute</comment>
   </data>
   <data name="AvailableLanguagesCaption" xml:space="preserve">
     <value>You can choose these languages:</value>
-    <comment>{0} = list</comment>
   </data>
   <data name="AwardMoneyFailByFullInventory" xml:space="preserve">
     <value>You can't receive all of the Zen because you already carry too much.</value>
-    <comment>{0} = amount</comment>
   </data>
   <data name="BloodCastleArchangelAquiredMessageFormat" xml:space="preserve">
     <value>{0} has picked up: {1}</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character who picked the weapon up, {1} = name of the quest item</comment>
   </data>
   <data name="BloodCastleCrystalStatusDestroyed" xml:space="preserve">
     <value>{0} has destroyed the crystal statue.</value>
@@ -72,7 +67,7 @@
   </data>
   <data name="CantEnterEventWithItem" xml:space="preserve">
     <value>You can't enter the event while you wear {0}.</value>
-    <comment>{0} = item</comment>
+    <comment>{0} = name of the item which is worn</comment>
   </data>
   <data name="CantEquipItemDuringEvent" xml:space="preserve">
     <value>You can't put on this item during the event.</value>
@@ -91,7 +86,7 @@
   </data>
   <data name="CashShopCharacterClassUnlocked" xml:space="preserve">
     <value>You can now create characters of the class {0}.</value>
-    <comment>{0} = class</comment>
+    <comment>{0} = name of the character class</comment>
   </data>
   <data name="CashShopInventoryExtended" xml:space="preserve">
     <value>Your inventory has more space now.</value>
@@ -101,19 +96,18 @@
   </data>
   <data name="CharacterClassNeedsLevel" xml:space="preserve">
     <value>You need a character of a higher level to create one of this class.</value>
-    <comment>{0} = level</comment>
   </data>
   <data name="CharacterHasNoStatAttribute" xml:space="preserve">
     <value>This character has no stat {0}.</value>
-    <comment>{0} = stat</comment>
+    <comment>{0} = name of the stat, as typed</comment>
   </data>
   <data name="CharacterInfoAccountNameFormat" xml:space="preserve">
     <value>Account: {0}</value>
-    <comment>{0} = account</comment>
+    <comment>{0} = login name</comment>
   </data>
   <data name="CharacterInfoFormat" xml:space="preserve">
     <value>Id: {0}, name: {1}, class: {2}, slot: {3}, created: {4}, experience: {5}, free points: {6}, master experience: {7}, free master points: {8}, map: {9} ({10}, {11}), murders: {12}, seconds until the murder state gets better: {13}, murder state: {14}, status: {15}, fruit points added: {16}, removed: {17}, bag extensions: {18}</value>
-    <comment>{0} = name of the value, {1} = value</comment>
+    <comment>{0} = identifier of the character in the database, {1} = name of the character, {2} = name of the class, {3} = slot of the character, from 0, {4} = creation, {5} = experience, {6} = free level-up points, {7} = master experience, {8} = free master points, {9} = name of the map, {10} = X, {11} = Y, {12} = count of kills of players, {13} = seconds until the player killer state gets better, {14} = name of the player killer state, {15} = name of the character status, {16} = used fruit points, adding, {17} = used fruit points, removing, {18} = count of extensions of the bag</comment>
   </data>
   <data name="CharacterNameAlreadyExists" xml:space="preserve">
     <value>This name is already taken.</value>
@@ -126,7 +120,7 @@
   </data>
   <data name="CharacterNotFound" xml:space="preserve">
     <value>There is no character {0}.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character, as typed</comment>
   </data>
   <data name="CharacterNotStrongEnoughMessage" xml:space="preserve">
     <value>Your level is too low for this place.</value>
@@ -136,15 +130,14 @@
   </data>
   <data name="CharacterWithNameAlreadyExists" xml:space="preserve">
     <value>There is already a character with this name.</value>
-    <comment>{0} = character</comment>
   </data>
   <data name="ChatBanMinutesRemaining" xml:space="preserve">
     <value>You can chat again in {0} minutes.</value>
-    <comment>{0} = minutes</comment>
+    <comment>{0} = minutes, rounded up</comment>
   </data>
   <data name="ChatBanRemoved" xml:space="preserve">
     <value>{0}: {1} can chat again.</value>
-    <comment>{0} = account</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character, as typed</comment>
   </data>
   <data name="ChatBanSecondsRemaining" xml:space="preserve">
     <value>You can chat again in {0} seconds.</value>
@@ -158,27 +151,27 @@
   </data>
   <data name="CommandDoesNotExist" xml:space="preserve">
     <value>There is no command {0}.</value>
-    <comment>{0} = command</comment>
+    <comment>{0} = the unknown command, as typed; empty if none</comment>
   </data>
   <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
     <value>The value of {0} has the wrong form. It needs: {1}</value>
-    <comment>{0} = argument, {1} = type</comment>
+    <comment>{0} = name of the argument, {1} = name of the expected type</comment>
   </data>
   <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
     <value>The number of values is wrong. Needed: {0}, given: {1}.</value>
-    <comment>{0} = usage</comment>
+    <comment>{0} = count which is needed, {1} = count which was given</comment>
   </data>
   <data name="CommandExtensions_RequiredArgumentMissing" xml:space="preserve">
     <value>The value {0} is missing.</value>
-    <comment>{0} = argument</comment>
+    <comment>{0} = name of the argument</comment>
   </data>
   <data name="CommandNeedsArguments" xml:space="preserve">
     <value>This command needs {0} values, but you gave {1}.</value>
-    <comment>{0} = usage</comment>
+    <comment>{0} = count which is needed, {1} = count which was given</comment>
   </data>
   <data name="CommandResultPlayerDisconnected" xml:space="preserve">
     <value>{0}: {1} has been disconnected.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character</comment>
   </data>
   <data name="CrywolfAltarCooldown" xml:space="preserve">
     <value>Altar {0} can't be used yet. Please wait a moment.</value>
@@ -188,11 +181,11 @@
   </data>
   <data name="CrywolfAttackStartsInMinutes" xml:space="preserve">
     <value>The attack on Crywolf starts in {0} minutes.</value>
-    <comment>{0} = minutes</comment>
+    <comment>{0} = minutes, rounded up; used from 1 minute on</comment>
   </data>
   <data name="CrywolfAttackStartsInSeconds" xml:space="preserve">
     <value>The attack on Crywolf starts in {0} seconds.</value>
-    <comment>{0} = seconds</comment>
+    <comment>{0} = seconds, rounded up; used below 1 minute</comment>
   </data>
   <data name="CrywolfBalgassAlive" xml:space="preserve">
     <value>Balgass is still alive.</value>
@@ -205,7 +198,7 @@
   </data>
   <data name="CrywolfBalgassKilled" xml:space="preserve">
     <value>{0} has killed Balgass!</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character of the killer; empty if unknown</comment>
   </data>
   <data name="CrywolfBarrierCreated" xml:space="preserve">
     <value>The barrier around the wolf statue is up.</value>
@@ -215,18 +208,17 @@
   </data>
   <data name="CrywolfBarrierStatus" xml:space="preserve">
     <value>Altars with a contract: {0}. Strength of the barrier: {1} %</value>
-    <comment>{0} = percent</comment>
+    <comment>{0} = altars with a valid contract, {1} = strength of the barrier in percent</comment>
   </data>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>The battle for Crywolf takes place on another server.</value>
-    <comment>{0} = server</comment>
   </data>
   <data name="CrywolfContractAttempt" xml:space="preserve">
     <value>{0} begins a contract with altar {1}.</value>
   </data>
   <data name="CrywolfContractAttemptInfo" xml:space="preserve">
     <value>Your contract will be valid in {0} seconds. Don't move.</value>
-    <comment>{0} = character, {1} = altar</comment>
+    <comment>{0} = whole seconds until the contract is valid</comment>
   </data>
   <data name="CrywolfContractCancelled" xml:space="preserve">
     <value>The contract with altar {0} was broken off.</value>
@@ -236,33 +228,33 @@
   </data>
   <data name="CrywolfContractRequirement" xml:space="preserve">
     <value>Only elves from level {0} can make a contract with an altar.</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = lowest level</comment>
   </data>
   <data name="CrywolfContractValid" xml:space="preserve">
     <value>Your contract with altar {0} is valid. Stay here and protect it.</value>
   </data>
   <data name="CrywolfContractValidToOthers" xml:space="preserve">
     <value>{0} now protects altar {1}.</value>
-    <comment>{0} = character, {1} = altar</comment>
+    <comment>{0} = name of the character, {1} = number of the altar</comment>
   </data>
   <data name="CrywolfContractWrongPosition" xml:space="preserve">
     <value>Stand on altar {0} to begin a contract.</value>
   </data>
   <data name="CrywolfContractsStartInMinutes" xml:space="preserve">
     <value>The altars open in {0} minutes.</value>
-    <comment>{0} = minutes</comment>
+    <comment>{0} = minutes, rounded up; used from 1 minute on</comment>
   </data>
   <data name="CrywolfContractsStartInSeconds" xml:space="preserve">
     <value>The altars open in {0} seconds.</value>
-    <comment>{0} = seconds</comment>
+    <comment>{0} = seconds, rounded up; used below 1 minute</comment>
   </data>
   <data name="CrywolfCurrentScore" xml:space="preserve">
     <value>Your score: {0}</value>
-    <comment>{0} = score</comment>
+    <comment>{0} = new score of the player</comment>
   </data>
   <data name="CrywolfDarkElfKilled" xml:space="preserve">
     <value>Dark elf {0} was killed by {1}.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = number of the leader (its wave), {1} = name of the character of the killer</comment>
   </data>
   <data name="CrywolfDefenseFailed" xml:space="preserve">
     <value>Crywolf has fallen.</value>
@@ -284,11 +276,11 @@
   </data>
   <data name="CrywolfProceeds" xml:space="preserve">
     <value>The battle for Crywolf goes on. Time left: {0} minutes</value>
-    <comment>{0} = minutes</comment>
+    <comment>{0} = name of the state of the event, not translated</comment>
   </data>
   <data name="CrywolfRankResult" xml:space="preserve">
     <value>Your rank: {0}. You get {1} experience.</value>
-    <comment>{0} = rank, {1} = experience</comment>
+    <comment>{0} = rank as one letter: S, A, B, C or D; S is the best, {1} = experience</comment>
   </data>
   <data name="CrywolfReady" xml:space="preserve">
     <value>Get ready to defend Crywolf.</value>
@@ -313,22 +305,22 @@
   </data>
   <data name="DiscordLinkCode" xml:space="preserve">
     <value>Your code to link Discord is {0}. In Discord, choose the command /link of the bot from the list and enter the code within {1} minutes.</value>
-    <comment>{0} = code, {1} = minutes</comment>
+    <comment>{0} = the code, {1} = whole minutes for which it is valid</comment>
   </data>
   <data name="DiscordLinkCodeCooldown" xml:space="preserve">
     <value>Please wait {0} seconds before you ask for a new code.</value>
-    <comment>{0} = seconds</comment>
+    <comment>{0} = seconds to wait</comment>
   </data>
   <data name="DiscordLinked" xml:space="preserve">
     <value>Your account is linked to the Discord user {0}, who appears as {1}. Use /discord unlink to remove the link.</value>
-    <comment>{0} = user, {1} = shown name</comment>
+    <comment>{0} = name of the Discord user, else its identifier, else empty, {1} = name of the character which is shown there, else "-"</comment>
   </data>
   <data name="DiscordNotLinked" xml:space="preserve">
     <value>Your account isn't linked to Discord. Use /discord link to get a code for linking.</value>
   </data>
   <data name="DiscordNotifications" xml:space="preserve">
     <value>Direct messages in Discord about: {0}. Turn them on or off with /discord notify login, letter or friend.</value>
-    <comment>{0} = list</comment>
+    <comment>{0} = list of the active notifications in the words of the command</comment>
   </data>
   <data name="DiscordUnlinked" xml:space="preserve">
     <value>Your account isn't linked to Discord anymore.</value>
@@ -344,7 +336,7 @@
   </data>
   <data name="DuelBattleBeginsInSecondsFormat" xml:space="preserve">
     <value>The duel begins in {0} seconds.</value>
-    <comment>{0} = seconds</comment>
+    <comment>{0} = seconds: 5, 4, 3, 2, 1</comment>
   </data>
   <data name="DuelChannelIsFull" xml:space="preserve">
     <value>This duel already has the most spectators possible.</value>
@@ -376,15 +368,15 @@
   </data>
   <data name="GensContributionLostFormat" xml:space="preserve">
     <value>You have lost {0} contribution points.</value>
-    <comment>{0} = points</comment>
+    <comment>{0} = points, positive</comment>
   </data>
   <data name="GensKillAbuseLimitFormat" xml:space="preserve">
     <value>You have beaten {0} too often. You get no more contribution points for it.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character of the victim</comment>
   </data>
   <data name="GensKillAbuseWarningFormat" xml:space="preserve">
     <value>You have beaten {0} {1} times. From {2} times on you get no more contribution points for {0}.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character of the victim, two times in the text, {1} = kills so far, {2} = kills from which on there are no points</comment>
   </data>
   <data name="GensNoPartyInBattleZone" xml:space="preserve">
     <value>Parties aren't possible in the battle zone.</value>
@@ -407,11 +399,11 @@
   </data>
   <data name="GuildDisconnectResult" xml:space="preserve">
     <value>{0} members of the guild {1} have been disconnected.</value>
-    <comment>{0} = number, {1} = guild</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character</comment>
   </data>
   <data name="GuildNotFound" xml:space="preserve">
     <value>There is no guild {0}.</value>
-    <comment>{0} = guild</comment>
+    <comment>{0} = name of the guild, as typed</comment>
   </data>
   <data name="GuildInAllianceCantDisband" xml:space="preserve">
     <value>Your guild is in an alliance. Leave the alliance before you give up the guild.</value>
@@ -424,7 +416,7 @@
   </data>
   <data name="HostUpdateRestartInMinutes" xml:space="preserve">
     <value>The server restarts for an update in {0} minutes.</value>
-    <comment>{0} = minutes</comment>
+    <comment>{0} = minutes, 1 or more</comment>
   </data>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>The server now restarts for an update. Please come back in a few minutes.</value>
@@ -434,64 +426,62 @@
   </data>
   <data name="IllusionTempleRelicDroppedFormat" xml:space="preserve">
     <value>{0} has lost the relic.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character</comment>
   </data>
   <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
     <value>{0} has the relic now.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character</comment>
   </data>
   <data name="IllusionTempleScoreFormat" xml:space="preserve">
     <value>Score: {0} : {1}</value>
-    <comment>{0} = points of the allied forces, {1} = points of the forces of the illusion</comment>
+    <comment>{0} = score of the Allied Forces, {1} = score of the Illusion Forces</comment>
   </data>
   <data name="IllusionTempleStatueSpawnedMessage" xml:space="preserve">
     <value>The statue with the relic has appeared!</value>
   </data>
   <data name="ImperialGuardianLevelTooLow" xml:space="preserve">
     <value>You need at least level {0} for Empire Guardian.</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = lowest level</comment>
   </data>
   <data name="InvalidCharacterLevel" xml:space="preserve">
     <value>The level must be between 1 and {0}.</value>
-    <comment>{0} = minimum, {1} = maximum</comment>
+    <comment>{0} = highest level, or highest master level when the master level is set</comment>
   </data>
   <data name="InvalidLevelUpPoints" xml:space="preserve">
     <value>This number of points isn't possible.</value>
-    <comment>{0} = minimum, {1} = maximum</comment>
   </data>
   <data name="InvalidLostMap" xml:space="preserve">
     <value>This lost map isn't valid.</value>
   </data>
   <data name="InvalidMasterLevelUpPoints" xml:space="preserve">
     <value>This number of master points isn't possible.</value>
-    <comment>{0} = minimum, {1} = maximum</comment>
   </data>
   <data name="InvalidMerchantId" xml:space="preserve">
     <value>{0} isn't a valid number of a merchant.</value>
-    <comment>{0} = number</comment>
+    <comment>{0} = number of the merchant, as typed</comment>
   </data>
   <data name="InvalidMoneyAmount" xml:space="preserve">
     <value>The amount must be between 0 and {0}.</value>
-    <comment>{0} = minimum, {1} = maximum</comment>
+    <comment>{0} = highest amount</comment>
   </data>
   <data name="InvalidResetsAmount" xml:space="preserve">
     <value>The number of resets must be 0 or higher.</value>
   </data>
   <data name="InvalidResetsWithLimits" xml:space="preserve">
     <value>The number of resets must be between 0 and {0}.</value>
-    <comment>{0} = minimum, {1} = maximum</comment>
+    <comment>{0} = highest count of resets</comment>
   </data>
   <data name="InvalidStatValue" xml:space="preserve">
     <value>{0} isn't a valid value.</value>
-    <comment>{0} = value</comment>
+    <comment>{0} = name of the stat, as typed</comment>
   </data>
   <data name="InvalidStatValueRange" xml:space="preserve">
     <value>The value must be between {0} and {1}.</value>
-    <comment>{0} = minimum, {1} = maximum</comment>
+    <comment>{0} = name of the stat, as typed, {1} = highest value</comment>
   </data>
   <data name="InvasionMonsterDefeated" xml:space="preserve">
     <value>{0} has defeated {2} on {1}!</value>
-    <comment>{0} = character, {1} = monster</comment>
+    <comment>{0} = name of the character of the killer, {1} = name of the map, {2} = name of the monster</comment>
   </data>
   <data name="InventoryFull" xml:space="preserve">
     <value>Your inventory is full.</value>
@@ -501,7 +491,7 @@
   </data>
   <data name="ItemBoxRequiresLevel" xml:space="preserve">
     <value>You need at least level {0} to open this box.</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = lowest level</comment>
   </data>
   <data name="ItemCannotBeDropped" xml:space="preserve">
     <value>This item can't be dropped.</value>
@@ -523,7 +513,7 @@
   </data>
   <data name="ItemCreatedResult" xml:space="preserve">
     <value>{0}: Created: {1}</value>
-    <comment>{0} = item</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = the item with its level and options</comment>
   </data>
   <data name="ItemDoesNotBelongToYou" xml:space="preserve">
     <value>This item doesn't belong to you.</value>
@@ -533,14 +523,14 @@
   </data>
   <data name="ItemGroupNumberNotExists" xml:space="preserve">
     <value>There is no item with group {0} and number {1}.</value>
-    <comment>{0} = group, {1} = number</comment>
+    <comment>{0} = group of the item, {1} = number of the item</comment>
   </data>
   <data name="ItemIsBoundToInventoryOfCharacter" xml:space="preserve">
     <value>This item is bound to the inventory of your character.</value>
   </data>
   <data name="ItemLevelExceeded" xml:space="preserve">
     <value>The level of this item can be {0} at most.</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = highest level of this item</comment>
   </data>
   <data name="ItemUnknown" xml:space="preserve">
     <value>This item is unknown.</value>
@@ -607,41 +597,38 @@
   </data>
   <data name="KanturuTowerClosingWarning" xml:space="preserve">
     <value>The tower of Kanturu closes soon.</value>
-    <comment>{0} = minutes</comment>
   </data>
   <data name="KanturuTowerConquered" xml:space="preserve">
     <value>The tower of Kanturu is open.</value>
-    <comment>{0} = hours</comment>
   </data>
   <data name="KanturuVictory" xml:space="preserve">
     <value>Nightmare is defeated. The battle in Kanturu is won!</value>
   </data>
   <data name="KillAllMonstersFormat" xml:space="preserve">
     <value>Kill all monsters! {0} are left.</value>
-    <comment>{0} = number</comment>
+    <comment>{0} = count of killed monsters</comment>
   </data>
   <data name="LanguageChanged" xml:space="preserve">
     <value>Your language is now {0} ({1}).</value>
-    <comment>{0} = language</comment>
+    <comment>{0} = name of the language in this language, {1} = code of the language</comment>
   </data>
   <data name="LetterInvalid" xml:space="preserve">
     <value>This letter isn't valid.</value>
   </data>
   <data name="LevelInformation" xml:space="preserve">
     <value>Level of {0}: {1}</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = name of the character, {1} = level</comment>
   </data>
   <data name="LevelTooLowToEnterMap" xml:space="preserve">
     <value>Your level is too low to enter this map.</value>
-    <comment>{0} = level</comment>
   </data>
   <data name="LevelUpCongrats" xml:space="preserve">
     <value>Congratulations, you have reached level {0}!</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = new level</comment>
   </data>
   <data name="LevelUpPointsInfo" xml:space="preserve">
     <value>Free points of {0}: {1}</value>
-    <comment>{0} = points</comment>
+    <comment>{0} = name of the character, {1} = free points</comment>
   </data>
   <data name="LoginAttemptWarning" xml:space="preserve">
     <value>Somebody else has tried to log in to your account.</value>
@@ -654,58 +641,58 @@
   </data>
   <data name="MapNotFound" xml:space="preserve">
     <value>There is no map {0}.</value>
-    <comment>{0} = map</comment>
+    <comment>{0} = map, as typed</comment>
   </data>
   <data name="MasterLevelInfo" xml:space="preserve">
     <value>Master level of {0}: {1}</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = name of the character, {1} = master level</comment>
   </data>
   <data name="MasterLevelUpCongrats" xml:space="preserve">
     <value>Congratulations, you have reached master level {0}!</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = new master level</comment>
   </data>
   <data name="MasterLevelUpPointsInfo" xml:space="preserve">
     <value>Free master points of {0}: {1}</value>
-    <comment>{0} = points</comment>
+    <comment>{0} = name of the character, {1} = free master points</comment>
   </data>
   <data name="MaximumAttributeValueReachedFormat" xml:space="preserve">
     <value>{0} can't be higher than {1}.</value>
-    <comment>{0} = stat, {1} = maximum</comment>
+    <comment>{0} = highest value, {1} = name of the stat</comment>
   </data>
   <data name="MaximumResetsReached" xml:space="preserve">
     <value>You have reached the highest number of resets: {0}</value>
-    <comment>{0} = maximum</comment>
+    <comment>{0} = highest count of resets</comment>
   </data>
   <data name="MiniGameCantStartWithLessThanPlayers" xml:space="preserve">
     <value>The event needs at least {0} players and doesn't start.</value>
-    <comment>{0} = number</comment>
+    <comment>{0} = lowest count of players</comment>
   </data>
   <data name="MiniGameCharacterLevelTooHighFormat" xml:space="preserve">
     <value>Your level is too high to enter. The highest level is {0}.</value>
-    <comment>{0} = event, {1} = level</comment>
+    <comment>{0} = highest level</comment>
   </data>
   <data name="MiniGameCharacterLevelTooLowFormat" xml:space="preserve">
     <value>Your level is too low to enter. You need at least level {0}.</value>
-    <comment>{0} = event, {1} = level</comment>
+    <comment>{0} = lowest level</comment>
   </data>
   <data name="MiniGameEnterFailed" xml:space="preserve">
     <value>You couldn't enter the event.</value>
   </data>
   <data name="MiniGameEntranceFeeRequiredFormat" xml:space="preserve">
     <value>You need {0} Zen to enter.</value>
-    <comment>{0} = amount, {1} = event</comment>
+    <comment>{0} = fee in zen</comment>
   </data>
   <data name="MiniGameForceRestartFormat" xml:space="preserve">
     <value>{0} has been stopped and starts again.</value>
-    <comment>{0} = event</comment>
+    <comment>{0} = name of the event</comment>
   </data>
   <data name="MiniGameForceStartInitiatedFormat" xml:space="preserve">
     <value>{0} is being started.</value>
-    <comment>{0} = event</comment>
+    <comment>{0} = name of the event</comment>
   </data>
   <data name="MiniGameForceStartUnavailableFormat" xml:space="preserve">
     <value>{0} can't be started now.</value>
-    <comment>{0} = event</comment>
+    <comment>{0} = name of the event</comment>
   </data>
   <data name="MiniGameNotConfigured" xml:space="preserve">
     <value>This event isn't set up on this server.</value>
@@ -715,51 +702,51 @@
   </data>
   <data name="MiniGameNotOpenFormat" xml:space="preserve">
     <value>{0} isn't open now.</value>
-    <comment>{0} = event</comment>
+    <comment>{0} = name of the event</comment>
   </data>
   <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
     <value>Player killers can't enter this event.</value>
   </data>
   <data name="MiniGameStartsInMinutesFormat" xml:space="preserve">
     <value>{0} starts in {1} minutes.</value>
-    <comment>{0} = event, {1} = minutes</comment>
+    <comment>{0} = name of the event, {1} = whole minutes, cut off</comment>
   </data>
   <data name="MiniGameTicketRequired" xml:space="preserve">
     <value>You need the right ticket to enter.</value>
   </data>
   <data name="MissingMapRequirement" xml:space="preserve">
     <value>You are missing something to enter this map: {0}</value>
-    <comment>{0} = requirement</comment>
+    <comment>{0} = description of the value which is missing</comment>
   </data>
   <data name="MoneyInfo" xml:space="preserve">
     <value>Zen of {0}: {1}</value>
-    <comment>{0} = amount</comment>
+    <comment>{0} = name of the character, {1} = zen in the bag</comment>
   </data>
   <data name="MonsterCreatedByGameMaster" xml:space="preserve">
     <value>{0} has been created. Its number is {1}.</value>
-    <comment>{0} = monster, {1} = number of the object</comment>
+    <comment>{0} = number of the kind of monster, {1} = identifier of the new object on its map</comment>
   </data>
   <data name="MonsterNotFoundById" xml:space="preserve">
     <value>There is no monster with the number {0} on this map.</value>
-    <comment>{0} = number of the object</comment>
+    <comment>{0} = identifier of the object, as typed</comment>
   </data>
   <data name="MonsterNotFoundByNumber" xml:space="preserve">
     <value>There is no kind of monster with the number {0}.</value>
-    <comment>{0} = number of the kind</comment>
+    <comment>{0} = number of the kind of monster, as typed</comment>
   </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>The merchant sells nothing now. Come back later.</value>
   </data>
   <data name="MossGambleWon" xml:space="preserve">
     <value>You were lucky at the merchant and got: {0}</value>
-    <comment>{0} = character, {1} = item</comment>
+    <comment>{0} = name of the item, followed by " +" and its level if that is above 0</comment>
   </data>
   <data name="MovedByGameMaster" xml:space="preserve">
     <value>A game master has moved you.</value>
   </data>
   <data name="MovedPlayerResult" xml:space="preserve">
     <value>{0}: {1} is now on {2} at {3}, {4}.</value>
-    <comment>{0} = character, {1} = map, {2} = x, {3} = y</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character, {2} = name of the map, {3} = X, {4} = Y</comment>
   </data>
   <data name="MuHelperAlreadyRunning" xml:space="preserve">
     <value>The helper is already running.</value>
@@ -772,26 +759,26 @@
   </data>
   <data name="MuHelperMaximumLevel" xml:space="preserve">
     <value>The helper only works up to level {0}.</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = highest level</comment>
   </data>
   <data name="MuHelperMinimumLevel" xml:space="preserve">
     <value>The helper works from level {0}.</value>
-    <comment>{0} = level</comment>
+    <comment>{0} = lowest level</comment>
   </data>
   <data name="MuHelperRequiresMoney" xml:space="preserve">
     <value>You need {0} Zen for the helper.</value>
-    <comment>{0} = amount</comment>
+    <comment>{0} = zen</comment>
   </data>
   <data name="NameRequired" xml:space="preserve">
     <value>A name is missing.</value>
   </data>
   <data name="NextResetInfoCompactNoItem" xml:space="preserve">
     <value>Reset {0}: level {1}, {2} Zen. Points: {3}, altogether {4}.</value>
-    <comment>{0} = level, {1} = amount</comment>
+    <comment>{0} = number of the next reset, {1} = level which is needed, {2} = zen which is needed, {3} = points for this reset, {4} = all points after it</comment>
   </data>
   <data name="NextResetInfoCompactWithItem" xml:space="preserve">
     <value>Reset {0}: level {1}, {2} Zen, {4} x {3}. Points: {5}, altogether {6}.</value>
-    <comment>{0} = level, {1} = amount, {2} = number of items, {3} = item</comment>
+    <comment>{0} = number of the next reset, {1} = level which is needed, {2} = zen which is needed, {3} = name of the item which is needed, {4} = count of this item, {5} = points for this reset, {6} = all points after it</comment>
   </data>
   <data name="NoDuelDuringGuildWar" xml:space="preserve">
     <value>A duel isn't possible while one of you is in a guild war.</value>
@@ -831,11 +818,11 @@
   </data>
   <data name="NotEnoughItemsForReset" xml:space="preserve">
     <value>You need {0} x {1} for a reset.</value>
-    <comment>{0} = number, {1} = item</comment>
+    <comment>{0} = count which is needed, {1} = name of the item</comment>
   </data>
   <data name="NotEnoughItemsForStatReset" xml:space="preserve">
     <value>You need {0} x {1} to reset your stats.</value>
-    <comment>{0} = number, {1} = item</comment>
+    <comment>{0} = count which is needed, always 1, {1} = name of the item</comment>
   </data>
   <data name="NotEnoughLevelUpPointsAvailable" xml:space="preserve">
     <value>You don't have enough free points.</value>
@@ -845,18 +832,17 @@
   </data>
   <data name="NotEnoughMoneyForReset" xml:space="preserve">
     <value>You need {0} Zen for a reset.</value>
-    <comment>{0} = amount</comment>
+    <comment>{0} = zen</comment>
   </data>
   <data name="NotEnoughMoneyForStatReset" xml:space="preserve">
     <value>You need {0} Zen to reset your stats.</value>
-    <comment>{0} = amount</comment>
+    <comment>{0} = zen</comment>
   </data>
   <data name="NotEnoughMoneyToEnter" xml:space="preserve">
     <value>You don't have enough Zen to enter {0}.</value>
   </data>
   <data name="NotEnoughMoneyToProceed" xml:space="preserve">
     <value>You don't have enough Zen to go on.</value>
-    <comment>{0} = amount</comment>
   </data>
   <data name="NotEnoughMoneyToRepair" xml:space="preserve">
     <value>You don't have enough Zen for the repair.</value>
@@ -872,11 +858,11 @@
   </data>
   <data name="NpcNotFoundById" xml:space="preserve">
     <value>There is no NPC with the number {0} on this map.</value>
-    <comment>{0} = number of the object</comment>
+    <comment>{0} = identifier of the object, as typed</comment>
   </data>
   <data name="NpcRemovedById" xml:space="preserve">
     <value>The NPC with the number {0} has been removed.</value>
-    <comment>{0} = number of the object</comment>
+    <comment>{0} = identifier of the object, as typed</comment>
   </data>
   <data name="OfflineLevelingAlreadyActive" xml:space="preserve">
     <value>This character is already playing offline.</value>
@@ -907,22 +893,21 @@
   </data>
   <data name="OfflineWhisperReceiverFull" xml:space="preserve">
     <value>{0} is not in the game and can't store more messages.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character of the receiver</comment>
   </data>
   <data name="OfflineWhisperStored" xml:space="preserve">
     <value>{0} is not in the game and will see your message later.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character of the receiver</comment>
   </data>
   <data name="OnlineCountInfo" xml:space="preserve">
     <value>{0}: Game masters in the game: {1}, players: {2}</value>
-    <comment>{0} = number</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = count of game masters, {2} = count of players</comment>
   </data>
   <data name="OpenStorePlayerNotFound" xml:space="preserve">
     <value>The player of this shop isn't here anymore.</value>
   </data>
   <data name="OtherPlayerAlreadyInDuel" xml:space="preserve">
     <value>The other player is already in a duel.</value>
-    <comment>{0} = character</comment>
   </data>
   <data name="PartyNotPossibleDuringEvent" xml:space="preserve">
     <value>Parties aren't possible during this event.</value>
@@ -932,7 +917,7 @@
   </data>
   <data name="PickupLimitReached" xml:space="preserve">
     <value>You can't carry any more of this item: {0}</value>
-    <comment>{0} = maximum</comment>
+    <comment>{0} = name of the item</comment>
   </data>
   <data name="PkClearCommandOnlyForGameMasters" xml:space="preserve">
     <value>Only game masters can use this command for others.</value>
@@ -942,36 +927,36 @@
   </data>
   <data name="PkClearTargetNotPlayerKiller" xml:space="preserve">
     <value>{0} is not a player killer.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character</comment>
   </data>
   <data name="PkClearYouAreNotPlayerKiller" xml:space="preserve">
     <value>You are not a player killer.</value>
   </data>
   <data name="PkClearedResult" xml:space="preserve">
     <value>{0}: The murders of {1} have been cleared.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character</comment>
   </data>
   <data name="PkStatusClearedByGameMaster" xml:space="preserve">
     <value>A game master has cleared your murders.</value>
   </data>
   <data name="PlayerEnteredGameMessage" xml:space="preserve">
     <value>{0} has entered the game.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character</comment>
   </data>
   <data name="PlayerIsAlreadyInParty" xml:space="preserve">
     <value>{0} is already in a party.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character</comment>
   </data>
   <data name="PlayerKillCountMustBePositive" xml:space="preserve">
     <value>The number of murders must be higher than 0.</value>
   </data>
   <data name="PlayerKillLevelRangeError" xml:space="preserve">
     <value>The stage must be between {0} and {1}.</value>
-    <comment>{0} = minimum, {1} = maximum</comment>
+    <comment>{0} = lowest level, {1} = highest level</comment>
   </data>
   <data name="PlayerKillStateChangeResult" xml:space="preserve">
     <value>{0}: {1} now has the state {2} with {3} murders for {4} minutes.</value>
-    <comment>{0} = character, {1} = state, {2} = number</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character, {2} = name of the new state, not translated, {3} = count of kills, {4} = minutes, rounded to the nearest</comment>
   </data>
   <data name="PlayerKillersCantUseNpcShops" xml:space="preserve">
     <value>Merchants don't serve player killers.</value>
@@ -984,62 +969,61 @@
   </data>
   <data name="PlayerShopCoinsPaid" xml:space="preserve">
     <value>You have paid {0} {1}.</value>
-    <comment>{0} = amount, {1} = currency</comment>
+    <comment>{0} = amount, {1} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopCoinsReceived" xml:space="preserve">
     <value>You have received {0} {1}.</value>
-    <comment>{0} = amount, {1} = currency</comment>
+    <comment>{0} = amount, {1} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
     <value>Shops on this server can't use {0}.</value>
-    <comment>{0} = currency</comment>
+    <comment>{0} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopIsEmpty" xml:space="preserve">
     <value>There are no items in your shop.</value>
   </data>
   <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
     <value>You can't pay exactly {0} {1} with your items. Let Lahap unpack a bundle of jewels first.</value>
-    <comment>{0} = price</comment>
+    <comment>{0} = amount, {1} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
     <value>You don't have enough {0}. You need {1}.</value>
-    <comment>{0} = currency, {1} = amount</comment>
+    <comment>{0} = amount, {1} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopPriceCommandUsage" xml:space="preserve">
     <value>Use it like this: {0}</value>
-    <comment>{0} = usage</comment>
+    <comment>{0} = the chat command which was used, with its slash</comment>
   </data>
   <data name="PlayerShopPriceItemNotFound" xml:space="preserve">
     <value>There is no item in slot {0} of your shop.</value>
-    <comment>{0} = slot</comment>
+    <comment>{0} = position in the store, 1 to 32</comment>
   </data>
   <data name="PlayerShopPriceLevelTooLow" xml:space="preserve">
     <value>Your level is too low for your own shop.</value>
-    <comment>{0} = level</comment>
   </data>
   <data name="PlayerShopPriceListEntry" xml:space="preserve">
     <value>{0}: {1} - {2} {3}</value>
-    <comment>{0} = slot, {1} = item, {2} = amount, {3} = currency</comment>
+    <comment>{0} = position in the store, 1 to 32, {1} = the item with its level and options, {2} = amount, {3} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopPriceListEntryWithoutPrice" xml:space="preserve">
     <value>{0}: {1} - no price</value>
-    <comment>{0} = slot, {1} = item</comment>
+    <comment>{0} = position in the store, 1 to 32, {1} = the item with its level and options</comment>
   </data>
   <data name="PlayerShopPriceRemoved" xml:space="preserve">
     <value>{0} has no price anymore.</value>
-    <comment>{0} = item</comment>
+    <comment>{0} = position in the store, 1 to 32</comment>
   </data>
   <data name="PlayerShopPriceSet" xml:space="preserve">
     <value>{0} now costs {1} {2}.</value>
-    <comment>{0} = item, {1} = amount, {2} = currency</comment>
+    <comment>{0} = position in the store, 1 to 32, {1} = amount, {2} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopPriceTooHigh" xml:space="preserve">
     <value>The price can be {0} {1} at most.</value>
-    <comment>{0} = maximum</comment>
+    <comment>{0} = highest amount, {1} = name of the currency: zen, a coin or an item</comment>
   </data>
   <data name="PlayerShopUnknownCurrency" xml:space="preserve">
     <value>There is no currency {0}. You can use: {1}</value>
-    <comment>{0} = currency, {1} = list</comment>
+    <comment>{0} = currency, as typed, {1} = allowed currencies, with ", " between them</comment>
   </data>
   <data name="PlayerStoreNotOpen" xml:space="preserve">
     <value>This shop isn't open.</value>
@@ -1049,11 +1033,11 @@
   </data>
   <data name="RaklionDurationHoursMinutes" xml:space="preserve">
     <value>{0} hours and {1} minutes</value>
-    <comment>{0} = hours, {1} = minutes</comment>
+    <comment>{0} = whole hours, {1} = minutes of the last hour, 0 to 59</comment>
   </data>
   <data name="RaklionDurationMinutes" xml:space="preserve">
     <value>{0} minutes</value>
-    <comment>{0} = minutes</comment>
+    <comment>{0} = minutes, 0 to 59</comment>
   </data>
   <data name="RaklionHatcheryClosed" xml:space="preserve">
     <value>The gate to the hatchery has closed.</value>
@@ -1066,7 +1050,7 @@
   </data>
   <data name="RaklionHatcheryOpensIn" xml:space="preserve">
     <value>The hatchery opens in {0}.</value>
-    <comment>{0} = duration</comment>
+    <comment>{0} = the time, made with one of the two texts for a duration</comment>
   </data>
   <data name="RaklionSelupanAppeared" xml:space="preserve">
     <value>Selupan has appeared! You have {0} minutes.</value>
@@ -1079,15 +1063,15 @@
   </data>
   <data name="RequestedLanguageNotFound" xml:space="preserve">
     <value>There is no language {0}.</value>
-    <comment>{0} = language</comment>
+    <comment>{0} = code of the language, as typed</comment>
   </data>
   <data name="RequestedPlayerForParty" xml:space="preserve">
     <value>You have asked {0} to join your party.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character who was asked</comment>
   </data>
   <data name="RequiredArgumentNotUsed" xml:space="preserve">
     <value>The value {0} is needed.</value>
-    <comment>{0} = argument</comment>
+    <comment>{0} = name of the argument</comment>
   </data>
   <data name="RequiredLevelForReset" xml:space="preserve">
     <value>You need level {0} for a reset.</value>
@@ -1108,49 +1092,49 @@
   </data>
   <data name="ResetsInfo" xml:space="preserve">
     <value>Resets of {0}: {1}</value>
-    <comment>{0} = number</comment>
+    <comment>{0} = name of the character, {1} = count of resets</comment>
   </data>
   <data name="SelectedItemIsNotStackedJewel" xml:space="preserve">
     <value>This item is not a bundle of jewels.</value>
   </data>
   <data name="SelfDefenseDiminishesFormat" xml:space="preserve">
     <value>The self-defense of {0} against {1} is over.</value>
-    <comment>{0} = defender, {1} = attacker</comment>
+    <comment>{0} = name of the character who defends, {1} = name of the character who attacked</comment>
   </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
     <value>{0} has attacked. {1} may now defend.</value>
-    <comment>{0} = defender, {1} = attacker</comment>
+    <comment>{0} = name of the character who attacked, {1} = name of the character who defends</comment>
   </data>
   <data name="SellerInventoryFull" xml:space="preserve">
     <value>The seller has no space left.</value>
   </data>
   <data name="SetLevelResult" xml:space="preserve">
     <value>The level is now {0}.</value>
-    <comment>{0} = character, {1} = level</comment>
+    <comment>{0} = new level</comment>
   </data>
   <data name="SetLevelUpPointsResult" xml:space="preserve">
     <value>The number of free points is now {0}.</value>
-    <comment>{0} = character, {1} = points</comment>
+    <comment>{0} = new count of points</comment>
   </data>
   <data name="SetMasterLevelResult" xml:space="preserve">
     <value>The master level is now {0}.</value>
-    <comment>{0} = character, {1} = level</comment>
+    <comment>{0} = new master level</comment>
   </data>
   <data name="SetMasterLevelUpPointsResult" xml:space="preserve">
     <value>The number of free master points is now {0}.</value>
-    <comment>{0} = character, {1} = points</comment>
+    <comment>{0} = new count of points</comment>
   </data>
   <data name="SetMoneyResult" xml:space="preserve">
     <value>The amount of Zen is now {0}.</value>
-    <comment>{0} = character, {1} = amount</comment>
+    <comment>{0} = zen</comment>
   </data>
   <data name="SetResetsResult" xml:space="preserve">
     <value>The number of resets is now {0}.</value>
-    <comment>{0} = character, {1} = number</comment>
+    <comment>{0} = new count of resets</comment>
   </data>
   <data name="SetStatResult" xml:space="preserve">
     <value>{0} of {1} is now {2}.</value>
-    <comment>{0} = stat, {1} = character, {2} = value</comment>
+    <comment>{0} = name of the stat, as typed, {1} = new value, {2} = name of the character</comment>
   </data>
   <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
     <value>Goblin Points</value>
@@ -1166,11 +1150,11 @@
   </data>
   <data name="SkillLearned" xml:space="preserve">
     <value>You have learned {0}.</value>
-    <comment>{0} = skill</comment>
+    <comment>{0} = name of the skill</comment>
   </data>
   <data name="SkipWaitAnnouncedFormat" xml:space="preserve">
     <value>{0} has skipped the wait.</value>
-    <comment>{0} = character, {1} = seconds</comment>
+    <comment>{0} = name of the character of the game master</comment>
   </data>
   <data name="SkipWaitNotInMiniGame" xml:space="preserve">
     <value>You are not in an event.</value>
@@ -1189,7 +1173,7 @@
   </data>
   <data name="StatPointInfo" xml:space="preserve">
     <value>{0}: {1}</value>
-    <comment>{0} = stat, {1} = value</comment>
+    <comment>{0} = name of the character, {1} = value of the stat</comment>
   </data>
   <data name="StatResetChatCommandDisabled" xml:space="preserve">
     <value>The command for resetting stats is switched off.</value>
@@ -1202,18 +1186,18 @@
   </data>
   <data name="StatsResetSuccessfully" xml:space="preserve">
     <value>Your stats have been reset. You have {0} free points now.</value>
-    <comment>{0} = points</comment>
+    <comment>{0} = free level-up points</comment>
   </data>
   <data name="SummonPartyCanceled" xml:space="preserve">
     <value>Calling the party was broken off.</value>
   </data>
   <data name="SummonPartyCountdownFormat" xml:space="preserve">
     <value>Your party is called in {0} seconds.</value>
-    <comment>{0} = seconds</comment>
+    <comment>{0} = seconds which are left</comment>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
     <value>{1} has nothing to say yet ({0}).</value>
-    <comment>{0} = NPC</comment>
+    <comment>{0} = number of the NPC, {1} = name of the NPC</comment>
   </data>
   <data name="TemporaryBanByGameMaster" xml:space="preserve">
     <value>A game master has banned you for a while.</value>
@@ -1229,11 +1213,11 @@
   </data>
   <data name="UnbanAccountOfCharacterResult" xml:space="preserve">
     <value>{0}: The account of {1} is no longer banned.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = name of the character, as typed</comment>
   </data>
   <data name="UnbanAccountResult" xml:space="preserve">
     <value>{0}: The account {1} is no longer banned.</value>
-    <comment>{0} = account</comment>
+    <comment>{0} = the chat command which was used, with its slash, {1} = login name, as typed</comment>
   </data>
   <data name="UncheckTradeAcceptButtonFirst" xml:space="preserve">
     <value>Take back your agreement before you change the trade.</value>
@@ -1246,29 +1230,29 @@
   </data>
   <data name="UnknownAttribute" xml:space="preserve">
     <value>There is no attribute {0}.</value>
-    <comment>{0} = attribute</comment>
+    <comment>{0} = name of the stat, as typed</comment>
   </data>
   <data name="UnknownWarpIndex" xml:space="preserve">
     <value>There is no warp destination {0}.</value>
-    <comment>{0} = number</comment>
+    <comment>{0} = index of the warp, as the client sent it</comment>
   </data>
   <data name="UsingThisItemNotImplemented" xml:space="preserve">
     <value>This item can't be used yet.</value>
   </data>
   <data name="VipActiveNotice" xml:space="preserve">
     <value>Your {0} time runs until {1}.</value>
-    <comment>{0} = date</comment>
+    <comment>{0} = name of the VIP level, {1} = end of the VIP time, Sydney time, day/month/year hour:minute</comment>
   </data>
   <data name="VipExpiringNotice" xml:space="preserve">
     <value>Your {0} time ends soon: {1}</value>
-    <comment>{0} = days</comment>
+    <comment>{0} = name of the VIP level, {1} = end of the VIP time, Sydney time, day/month/year hour:minute</comment>
   </data>
   <data name="WhisperReceiverNotInGame" xml:space="preserve">
     <value>This player is not in the game.</value>
   </data>
   <data name="WorldChatMessage" xml:space="preserve">
     <value>[World] {0}: {1}</value>
-    <comment>{0} = character, {1} = message</comment>
+    <comment>{0} = name of the character of the sender, {1} = the message</comment>
   </data>
   <data name="WrongSecurityCode" xml:space="preserve">
     <value>The security code is wrong.</value>
@@ -1284,7 +1268,7 @@
   </data>
   <data name="YouGotKilledBy" xml:space="preserve">
     <value>You were killed by {0}.</value>
-    <comment>{0} = character</comment>
+    <comment>{0} = name of the character of the killer</comment>
   </data>
   <data name="YouLackOfJewels" xml:space="preserve">
     <value>You don't have enough jewels.</value>
