@@ -34,6 +34,7 @@ public partial class S6Events : ComponentBase
     private S6EventsConfiguration? _configuration;
     private S6EventsState _state = new();
     private GameConfiguration? _game;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private EventSwitches _switches = new();
     private EventSwitch _lms = null!;
@@ -248,6 +249,7 @@ public partial class S6Events : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(S6EventsPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(S6EventsPlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new S6EventsConfiguration();
             this._configuration = JsonSerializer.Deserialize<S6EventsConfiguration>(JsonSerializer.Serialize(cfg))
@@ -288,36 +290,19 @@ public partial class S6Events : ComponentBase
             cfg.LmsMinPlayers = Math.Clamp(cfg.LmsMinPlayers, 2, 50);
             cfg.LmsMinLevel = Math.Clamp(cfg.LmsMinLevel, 1, 1000);
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(S6EventsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<S6EventsConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(S6EventsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this._switches.Saved();
             this._statusMessage = this.L("Season 6 event settings saved.", "Đã lưu cài đặt sự kiện Season 6.");
             this.ToastService.ShowSuccess(this._statusMessage);
+            if (hasOtherChanges)
+            {
+                await this.LoadAsync().ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
+            this._switches.TakeBack();
             this.Logger.LogError(ex, "Error saving S6Events configuration.");
             this._statusIsError = true;
             this._statusMessage = ex.Message;

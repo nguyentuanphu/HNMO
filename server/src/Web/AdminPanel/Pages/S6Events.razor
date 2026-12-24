@@ -34,6 +34,12 @@ else
 {
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
+    <div class="event-fields mb-3">
+        <div class="event-fields__wide">
+            <ZoneField Id="s6Zone" Hint="@L("All times on this page are in this time zone.", "Mọi giờ trên trang này theo múi giờ này.")" @bind-Value="this._configuration.TimeZone" />
+        </div>
+    </div>
+
     <div class="event-grid">
         <EventCard Id="s6-lms" Title="@L("Last Man Standing", "Chiến Trường Sinh Tử")" About="@L("Everyone fights everyone; the last one standing wins. Players join with /lms.", "Tất cả đấu với tất cả, người cuối cùng còn đứng là người thắng. Người chơi tham gia bằng /lms.")"
                    @bind-IsOn="this._lms.IsOn" OnStart="this.TriggerLmsNowAsync" StartHint="@L("Open the registration now, without waiting for its time.", "Mở đăng ký ngay, không chờ đến giờ.")" Summary="@this.LmsSummary">

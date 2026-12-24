@@ -70,7 +70,7 @@ public sealed class SeasonEventsEditTests
         var cut = await this.OpenAsync<S6Events>(typeof(S6EventsPlugIn), new S6EventsConfiguration { FileName = this._file, XMasEnabled = true, Enabled = true, XMasBuffDurationSeconds = 100 }).ConfigureAwait(false);
         Assert.That(cut.Find("#s6-xmas-blessing").GetAttribute("value"), Is.EqualTo("1.67"));
         cut.Find("#s6-xmas-blessing").Blur();
-        this.Save(cut);
+        this.SaveUnchanged(cut);
         Assert.That(this.Saved<S6EventsConfiguration>().XMasBuffDurationSeconds, Is.EqualTo(100));
 
         cut.Find("#s6-xmas-blessing").Change("45");
@@ -89,11 +89,53 @@ public sealed class SeasonEventsEditTests
         var cut = await this.OpenAsync<S9Events>(typeof(SeasonNineEventsPlugIn), settings).ConfigureAwait(false);
         Assert.That(cut.Find("#s9-invasion-mine").TextContent, Does.Contain("My invasion"));
 
-        this.Save(cut);
+        this.SaveUnchanged(cut);
         Assert.That(this.Saved<SeasonNineEventsConfiguration>().TimeZone, Is.EqualTo("Somewhere/Else"), "an unknown zone stays");
         cut.Find("select#s9Zone").Change("Australia/Sydney");
         this.Save(cut);
         Assert.That(this.Saved<SeasonNineEventsConfiguration>().TimeZone, Is.EqualTo("Australia/Sydney"));
+    }
+
+    /// <summary>The time zone of the Season 6 events is chosen from a list.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheZoneOfTheSeasonSixEventsIsChosenAsync()
+    {
+        var cut = await this.OpenAsync<S6Events>(typeof(S6EventsPlugIn), new S6EventsConfiguration { FileName = this._file, TimeZone = "Somewhere/Else" }).ConfigureAwait(false);
+        Assert.That(cut.Find("select#s6Zone").GetAttribute("value"), Is.EqualTo("Somewhere/Else"));
+        cut.Find("select#s6Zone").Change("Australia/Sydney");
+        this.Save(cut);
+        Assert.That(this.Saved<S6EventsConfiguration>().TimeZone, Is.EqualTo("Australia/Sydney"));
+    }
+
+    /// <summary>Another value changed elsewhere stays and is shown then; the same one is refused with the input kept; saving again works.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WhatWasChangedElsewhereStaysAsync()
+    {
+        var settings = new S6EventsConfiguration { FileName = this._file, XMasEnabled = true, Enabled = true, XMasBuffDurationSeconds = 60 };
+        var cut = await this.OpenAsync<S6Events>(typeof(S6EventsPlugIn), settings).ConfigureAwait(false);
+        settings.TimeZone = "Europe/Paris";
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(settings);
+
+        cut.Find("#s6-xmas-blessing").Change("45");
+        this.Save(cut);
+        var saved = this.Saved<S6EventsConfiguration>();
+        Assert.That((saved.XMasBuffDurationSeconds, saved.TimeZone), Is.EqualTo((2700, "Europe/Paris")));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("select#s6Zone").GetAttribute("value"), Is.EqualTo("Europe/Paris")), LoadTimeout);
+
+        cut.Find("#s6-xmas-blessing").Change("46");
+        this.Save(cut);
+        Assert.That(this.Saved<S6EventsConfiguration>().XMasBuffDurationSeconds, Is.EqualTo(2760));
+
+        saved.XMasBuffDurationSeconds = 120;
+        var elsewhere = this._plugin.CustomConfiguration = JsonSerializer.Serialize(saved);
+        cut.WaitForState(() => cut.FindAll("#s6-xmas-blessing").Count == 1, LoadTimeout);
+        cut.Find("#s6-xmas-blessing").Change("47");
+        cut.FindAll(".event-save .btn-primary").First().Click();
+        cut.WaitForAssertion(() => Assert.That(cut.Find(".alert-danger").TextContent, Does.StartWith("Not saved.")), LoadTimeout);
+        Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(elsewhere));
+        Assert.That(cut.Find("#s6-xmas-blessing").GetAttribute("value"), Is.EqualTo("47"));
     }
 
     private async Task<IRenderedComponent<TPage>> OpenAsync<TPage>(Type plugIn, object settings)
@@ -131,6 +173,16 @@ public sealed class SeasonEventsEditTests
         var before = this._plugin.CustomConfiguration;
         cut.FindAll(".event-save .btn-primary").First().Click();
         cut.WaitForState(() => this._plugin.CustomConfiguration != before, LoadTimeout);
+    }
+
+    // Nothing is written then, so the message tells that it is done.
+    private void SaveUnchanged<TPage>(IRenderedComponent<TPage> cut)
+        where TPage : IComponent
+    {
+        var before = this._plugin.CustomConfiguration;
+        cut.FindAll(".event-save .btn-primary").First().Click();
+        cut.WaitForState(() => cut.FindAll(".alert-success").Count == 1, LoadTimeout);
+        Assert.That(this._plugin.CustomConfiguration, Is.EqualTo(before));
     }
 
     private T Saved<T>()
