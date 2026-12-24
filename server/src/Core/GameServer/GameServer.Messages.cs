@@ -6,6 +6,7 @@ namespace HNMO.GameServer;
 
 using System.Globalization;
 using System.Net;
+using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -13,7 +14,10 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.GameLogic.Views.Messenger;
+using HNMO.GameServer.RemoteView;
+using HNMO.GameServer.RemoteView.Guild;
 using HNMO.Interfaces;
+using HNMO.Network.Packets.ServerToClient;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -21,6 +25,11 @@ using Microsoft.Extensions.Logging;
 /// <remarks>Who tells it doesn't wait for the clients, so that a slow one can't hold up all servers.</remarks>
 public sealed partial class GameServer
 {
+    /// <summary>The number of a chat room which couldn't be made.</summary>
+    private const ushort NoRoom = ushort.MaxValue;
+
+    private static readonly TimeSpan LastMessageLimit = TimeSpan.FromMilliseconds(400);
+
     /// <inheritdoc />
     public async ValueTask SendGlobalMessageAsync(string message, MessageType messageType)
         => _ = (await this._context.GetPlayersAsync().ConfigureAwait(false)).ShowMessage(() => message, messageType);
@@ -29,7 +38,7 @@ public sealed partial class GameServer
     /// <remarks>Unconfirmed: another server is asked too, but only the one with the player has something to tell.</remarks>
     public ValueTask PlayerAlreadyLoggedInAsync(byte serverId, string loginName)
     {
-        if (serverId == this.Id && this._context.GetPlayerByLoginName(loginName) is { } player)
+        if (this._context.GetPlayerByLoginName(loginName) is { } player)
         {
             PlayersExtensions.ShowMessage([player], () => PlayerMessage.LoginAttemptWarning, MessageType.BlueNormal);
         }
@@ -46,9 +55,10 @@ public sealed partial class GameServer
         => this.ShowChat(await this._context.GetAlliancePlayersAsync(guildId).ConfigureAwait(false), sender, message, ChatMessageType.Alliance);
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: only who is in the world gets it.</remarks>
+    /// <remarks>Only who is in the world gets it. Missing: the kind of message for senders who are marked as coming from outside of the game.</remarks>
     public async ValueTask WorldChatMessageAsync(string sender, string message)
-        => this.ShowChat((await this._context.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null), sender, message, ChatMessageType.World);
+        => _ = (await this._context.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null)
+            .ShowMessage(() => string.Format(CultureInfo.CurrentCulture, PlayerMessage.WorldChatMessage, sender, message), MessageType.BlueNormal);
 
     /// <inheritdoc />
     public async ValueTask<bool> DisconnectPlayerAsync(string playerName)
@@ -66,24 +76,26 @@ public sealed partial class GameServer
     public ValueTask<bool> DisconnectAccountAsync(string accountName) => this.DisconnectAccountAsync(accountName, null);
 
     /// <inheritdoc />
-    /// <remarks>Missing: the time in which the account can't log in again. The rules of the login know no such time yet.</remarks>
     public async ValueTask<bool> DisconnectAccountAsync(string accountName, string? reason, int blockMinutes = 0)
     {
-        if (blockMinutes > 0)
-        {
-            this._logger.LogWarning("The account isn't blocked for {Minutes} minutes, because that isn't possible yet.", blockMinutes);
-        }
-
         if (this._context.GetPlayerByLoginName(accountName) is not { } player)
         {
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(reason))
+        var hasReason = !string.IsNullOrWhiteSpace(reason);
+        var english = hasReason ? $"You were disconnected by the host: {reason}" : "You were disconnected by the host.";
+        var vietnamese = hasReason ? $"Bạn đã bị chủ máy chủ ngắt kết nối: {reason}" : "Bạn đã bị chủ máy chủ ngắt kết nối.";
+        if (blockMinutes > 0)
         {
-            this.Show<IShowMessagePlugIn>(player, x => x.ShowMessageAsync(reason, MessageType.BlueNormal));
+            var now = this._context.Clock.UtcNow;
+            await this.RunLoggedAsync(() => this._context.AccountBlocks.AddAsync(player.Account?.LoginName ?? accountName, new(english, vietnamese, "Host", now.AddMinutes(blockMinutes)), now)).ConfigureAwait(false);
         }
 
+        var notice = JsonSerializer.Serialize(new { reasonEn = english, reasonVi = vietnamese, blockMinutes = Math.Max(0, blockMinutes) });
+        await this.TellBeforeEndAsync(() => (player as RemotePlayer)?.Connection.SendHnmoKickNoticeAsync(notice) ?? default).ConfigureAwait(false);
+        var message = player.GetText(() => PlayerMessage.DisconnectedByAdmin);
+        await this.TellBeforeEndAsync(() => player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(message, MessageType.BlueNormal))).ConfigureAwait(false);
         await player.DisconnectAsync().ConfigureAwait(false);
         return true;
     }
@@ -129,12 +141,10 @@ public sealed partial class GameServer
     }
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: the clients aren't told, because they ask for the guilds of an alliance.</remarks>
-    public ValueTask AllianceCreatedAsync(uint masterGuildId, uint memberGuildId) => this.ChangeAllianceAsync(masterGuildId, memberGuildId);
+    public ValueTask AllianceCreatedAsync(uint masterGuildId, uint memberGuildId) => this.RefreshGuildAsync(memberGuildId);
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: as when it's created.</remarks>
-    public ValueTask AllianceDisbandedAsync(uint masterGuildId, uint memberGuildId) => this.ChangeAllianceAsync(masterGuildId, memberGuildId);
+    public ValueTask AllianceDisbandedAsync(uint masterGuildId, uint memberGuildId) => this.RefreshGuildAsync(memberGuildId);
 
     /// <inheritdoc />
     public ValueTask GuildHostilityChangedAsync(uint guildIdA, IReadOnlyList<uint> allianceGuildIdsA, uint guildIdB, IReadOnlyList<uint> allianceGuildIdsB, bool created)
@@ -206,10 +216,11 @@ public sealed partial class GameServer
         => this.ShowToAsync<IFriendStateUpdatePlugIn>(player, x => x.FriendStateUpdateAsync(friend, serverId));
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: without a usable address of the chat server the player is told that it failed.</remarks>
+    /// <remarks>Without a room or a usable address of the chat server the player is told that it failed.</remarks>
     public ValueTask ChatRoomCreatedAsync(ChatServerAuthenticationInfo playerAuthenticationInfo, string friendName)
     {
         var isReachable = !string.IsNullOrWhiteSpace(playerAuthenticationInfo.HostAddress)
+            && playerAuthenticationInfo.RoomId != NoRoom
             && Uri.CheckHostName(playerAuthenticationInfo.HostAddress) != UriHostNameType.Unknown
             && !(IPAddress.TryParse(playerAuthenticationInfo.HostAddress, out var address) && address.Equals(IPAddress.Any));
         if (!isReachable)
@@ -224,12 +235,20 @@ public sealed partial class GameServer
     public ValueTask InitializeMessengerAsync(MessengerInitializationData initializationData)
         => this.ShowToAsync<IInitializeMessengerPlugIn>(initializationData.PlayerName, x => x.InitializeMessengerAsync(initializationData, this._context.Configuration.MaximumLetters));
 
-    private ValueTask ChangeAllianceAsync(uint masterGuildId, uint memberGuildId)
+    /// <summary>Forgets what is known about the member of an alliance, and shows its guild again to everybody who sees one of its players.</summary>
+    private async ValueTask RefreshGuildAsync(uint guildId)
     {
-        this._context.NotifyGuildChanged(masterGuildId);
-        this._context.NotifyGuildChanged(memberGuildId);
-        return default;
+        GuildInformationCache.Forget(this._context.GuildServer, guildId);
+        this._context.NotifyGuildChanged(guildId);
+        foreach (var player in await this._context.GetGuildPlayersAsync(guildId).ConfigureAwait(false))
+        {
+            _ = this.RunLoggedAsync(() => player.ForEachWorldObserverAsync<IShowGuildInfoPlugIn>(x => x.ShowGuildInfoAsync(guildId), true));
+        }
     }
+
+    /// <summary>Tells a player something before its connection ends. A slow client or a mistake doesn't hold it up.</summary>
+    private Task TellBeforeEndAsync(Func<ValueTask> action)
+        => Task.WhenAny(this.RunLoggedAsync(action), this._context.Clock.Delay(LastMessageLimit));
 
     private void ShowChat(IEnumerable<Player> players, string sender, string message, ChatMessageType type)
     {

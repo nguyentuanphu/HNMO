@@ -395,6 +395,25 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         Assert.That((SkillRules.Instance.IsHostile(outside, one), new SkillRules(false).IsHostile(one, two)), Is.EqualTo((false, areEnemies)));
     }
 
+    /// <summary>Players of this event can fight, also if they can't on the rest of the server.</summary>
+    [TestCase(MiniGameType.ChaosCastle, true)]
+    [TestCase(MiniGameType.DevilSquare, false)]
+    public async Task FightsWithoutPvpAsync(MiniGameType type, bool expected)
+    {
+        await this.Game.DisposeAsync().ConfigureAwait(false);
+        this.Game = new ServerGame(this.World, 0, RealmKind.SeasonSix) { PvpEnabled = false };
+        var definition = this.DefineCastle();
+        definition.Type = type;
+        var (one, _, game) = await this.JoinAsync(definition, "One").ConfigureAwait(false);
+        var (two, views, _) = await this.JoinAsync(definition, "Two").ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        game.Map.Terrain.SafezoneMap[one.Position.X, one.Position.Y] = false;
+        await two.MoveAsync(one.Position).ConfigureAwait(false);
+        views.TakeLog();
+        await new PlayerActions.HitAction().HitAsync(one, two, 0, Direction.South).ConfigureAwait(false);
+        Assert.That(views.TakeLog().Any(x => x.Contains("hit", StringComparison.Ordinal)), Is.EqualTo(expected));
+    }
+
     /// <summary>An event can open a safezone. Then players can be hurt there.</summary>
     [Test]
     public async Task OpenSafezoneAsync()

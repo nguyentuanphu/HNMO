@@ -16,8 +16,8 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>A server: its game, and the listeners through which players come in.</summary>
 /// <remarks>
-/// Missing: the live administration, the accounts of the website, the observation of the network and its archive, and what takes over
-/// changes of the configuration; they come with their own parts, and with them their parameters of the constructor.
+/// Missing: the live administration, the accounts of the website, and the observation of the network; they come with their own parts.
+/// The archive of the network then becomes a parameter between the one for changes of the configuration and the one for maps of other servers.
 /// </remarks>
 public sealed partial class GameServer : IGameServer, IGameServerContextProvider, IDisposable, IAsyncDisposable
 {
@@ -40,6 +40,7 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// <param name="friendServer">Knows the friends.</param>
     /// <param name="loggerFactory">The factory of the loggers.</param>
     /// <param name="plugInManager">The plug-ins.</param>
+    /// <param name="changeMediator">What tells about changes of the configuration.</param>
     /// <param name="mapHostLocator">Finds maps on other servers.</param>
     /// <param name="realm">The realm.</param>
     /// <param name="clock">The clock; by default the one of the system.</param>
@@ -52,13 +53,14 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
         IFriendServer friendServer,
         ILoggerFactory loggerFactory,
         PlugInManager plugInManager,
+        IConfigurationChangeMediator? changeMediator = null,
         IMapHostLocator? mapHostLocator = null,
         RealmKind realm = RealmKind.SeasonSix,
         IClock? clock = null)
     {
         this._definition = definition;
         this._logger = loggerFactory.CreateLogger<GameServer>();
-        this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, loggerFactory, plugInManager, mapHostLocator, realm, clock);
+        this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, null, loggerFactory, plugInManager, changeMediator, mapHostLocator, realm, clock);
         this._context.LoggedInPlayerCountChanged += (_, _) => this.PropertyChanged?.Invoke(this, new(nameof(this.CurrentConnections)));
     }
 

@@ -12,11 +12,11 @@ using HNMO.GameLogic.Skills;
 
 /// <summary>Stands in for the rules of HNMO for attacks and skills.</summary>
 /// <remarks>
-/// Missing: fights of families, and which weapon a skill needs. Unconfirmed: without fights between players on this server
+/// Missing: fights of families, and which weapon a skill needs. Unconfirmed: if players aren't hostile
 /// only opponents of a duel or of a war between guilds and members of hostile guilds can hurt each other, members of a party can't
 /// attack each other otherwise, and which item each mounted skill needs is taken from its description.
 /// </remarks>
-/// <param name="arePlayersHostile">Whether players can hurt each other outside of duels, as the definition of the server says.</param>
+/// <param name="arePlayersHostile">Whether players can hurt each other outside of duels and wars. The switch of the server is another thing: it holds for all fights.</param>
 public sealed class SkillRules(bool arePlayersHostile = true) : ISkillRules
 {
     private const byte MountGroup = 13;

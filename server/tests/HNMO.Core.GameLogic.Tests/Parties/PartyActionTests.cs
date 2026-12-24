@@ -188,6 +188,20 @@ internal class PartyActionTests
         this.AssertViews([], [], [], []);
     }
 
+    /// <summary>Whoever has come into a party since the question can't join another one, and no plug-in is asked for that.</summary>
+    /// <param name="isInParty">Whether the asked player is in a party when it answers.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnswerInPartyAsync(bool isInParty)
+    {
+        await this.RequestAsync(0, 1).ConfigureAwait(false);
+        var party = isInParty ? this._world.PartyManager.CreateParty(this[2], this[1]) : null;
+        var plugIn = new NoParties();
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPartyRequestingPlugIn>(plugIn);
+        await PartyResponseAsync(this[1], true).ConfigureAwait(false);
+        Assert.That((this[1].Party, this[0].Party, this[1].LastPartyRequester, plugIn.Count), Is.EqualTo((party, (Party?)null, (Player?)null, isInParty ? 0 : 1)));
+    }
+
     /// <summary>The leader sends anybody away, the others only themselves.</summary>
     [Test]
     public async Task KickAsync()
@@ -242,8 +256,11 @@ internal class PartyActionTests
     [System.Runtime.InteropServices.Guid("4D0B7B0A-6F3C-4B8E-9C55-0D7A1F2E3B4C")]
     private sealed class NoParties : IPartyRequestingPlugIn
     {
+        public int Count { get; private set; }
+
         public ValueTask PartyRequestingAsync(PartyRequestingArgs args)
         {
+            this.Count++;
             args.Cancel = args.Requester.Name == "A" && args.Receiver.Name == "B";
             return default;
         }

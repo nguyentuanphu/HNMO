@@ -59,6 +59,19 @@ internal abstract class GameServerTestBase : ServerTestBase
         this.World.PlugInManager,
         clock: this.World.Clock);
 
+    /// <summary>Waits for something.</summary>
+    /// <param name="condition">What has to happen.</param>
+    /// <returns>The task.</returns>
+    protected static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        Assert.That(condition(), Is.True);
+    }
+
     /// <summary>Lets a client connect.</summary>
     /// <returns>The player and what it sees.</returns>
     protected async Task<(Player Player, ServerViews Views)> ConnectAsync()

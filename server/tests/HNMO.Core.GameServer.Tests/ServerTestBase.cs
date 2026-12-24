@@ -52,8 +52,9 @@ internal abstract class ServerTestBase : GameContextTestBase
             this.Servers.Logins,
             this.Servers.Friends,
             this.World.PersistenceContextProvider,
+            null,
             this.World,
             this.World.PlugInManager,
-            locator,
+            mapHostLocator: locator,
             clock: this.World.Clock);
 }

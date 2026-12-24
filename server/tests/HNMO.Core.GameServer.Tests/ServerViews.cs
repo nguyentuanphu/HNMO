@@ -15,7 +15,7 @@ using HNMO.Interfaces;
 using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 
 /// <summary>Writes down what a server shows to a player.</summary>
-internal sealed class ServerViews : ICustomPlugInContainer<IViewPlugIn>, IShowMessagePlugIn, IChatViewPlugIn, IShowLoginWindowPlugIn, IPlayerLeftGuildPlugIn,
+internal sealed class ServerViews : ICustomPlugInContainer<IViewPlugIn>, IShowMessagePlugIn, IChatViewPlugIn, IShowLoginWindowPlugIn, IShowGuildInfoPlugIn, IPlayerLeftGuildPlugIn,
     IAssignPlayersToGuildPlugIn, IShowFriendRequestPlugIn, IFriendStateUpdatePlugIn, IChatRoomCreatedPlugIn, IInitializeMessengerPlugIn, IAddToLetterListPlugIn
 {
     private readonly ConcurrentQueue<string> _log = new();
@@ -47,6 +47,9 @@ internal sealed class ServerViews : ICustomPlugInContainer<IViewPlugIn>, IShowMe
 
     /// <inheritdoc />
     public ValueTask PlayerLeftGuildAsync(Player player) => this.WriteAsync($"{player.Name} left as {player.GuildStatus?.Position}");
+
+    /// <inheritdoc />
+    public ValueTask ShowGuildInfoAsync(uint guildId) => this.WriteAsync($"GuildInfo {guildId}");
 
     /// <inheritdoc />
     public ValueTask AssignPlayerToGuildAsync(Player guildPlayer, bool appearsNew) => this.WriteAsync($"{guildPlayer.Name} in {guildPlayer.GuildStatus?.GuildId} {appearsNew}");

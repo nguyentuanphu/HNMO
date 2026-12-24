@@ -29,7 +29,7 @@ internal class GameServerMessageTests : GameServerTestBase
         waiting.TakeLog();
         await this.Server.SendGlobalMessageAsync("Hello", MessageType.GoldenCenter).ConfigureAwait(false);
         await this.Server.WorldChatMessageAsync("B", "Hi").ConfigureAwait(false);
-        await ExpectAsync(views, "GoldenCenter: Hello", "World B: Hi").ConfigureAwait(false);
+        await ExpectAsync(views, "GoldenCenter: Hello", "BlueNormal: [World] B: Hi").ConfigureAwait(false);
         await ExpectAsync(waiting, "GoldenCenter: Hello").ConfigureAwait(false);
     }
 
@@ -73,9 +73,8 @@ internal class GameServerMessageTests : GameServerTestBase
     {
         var (_, views) = await this.JoinAsync("A", "first").ConfigureAwait(false);
         var (_, others) = await this.JoinAsync("B", "second").ConfigureAwait(false);
-        await this.Server.PlayerAlreadyLoggedInAsync(5, "first").ConfigureAwait(false);
         await this.Server.PlayerAlreadyLoggedInAsync(4, "nobody").ConfigureAwait(false);
-        await this.Server.PlayerAlreadyLoggedInAsync(4, "first").ConfigureAwait(false);
+        await this.Server.PlayerAlreadyLoggedInAsync(5, "FIRST").ConfigureAwait(false);
         await ExpectAsync(views, "BlueNormal: Somebody else has tried to log in to your account.").ConfigureAwait(false);
         await ExpectAsync(others).ConfigureAwait(false);
     }
@@ -92,10 +91,73 @@ internal class GameServerMessageTests : GameServerTestBase
         Assert.That(await this.Server.DisconnectPlayerAsync("A").ConfigureAwait(false), Is.True);
         Assert.That(first.PlayerState.CurrentState.IsDisconnectedOrFinished() && second.PlayerState.CurrentState.IsLoggedIn(), Is.True);
         Assert.That(await this.Server.DisconnectAccountAsync("second").ConfigureAwait(false), Is.True);
-        Assert.That(await this.Server.DisconnectAccountAsync("third", "Reason", 5).ConfigureAwait(false), Is.True);
+        Assert.That(await this.Server.DisconnectAccountAsync("Third", "Reason", 5).ConfigureAwait(false), Is.True);
         Assert.That(second.PlayerState.CurrentState.IsDisconnectedOrFinished() && third.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True);
-        await ExpectAsync(secondViews).ConfigureAwait(false);
-        await ExpectAsync(thirdViews, "BlueNormal: Reason").ConfigureAwait(false);
+        await ExpectAsync(secondViews, "BlueNormal: An administrator has disconnected you.").ConfigureAwait(false);
+        await ExpectAsync(thirdViews, "BlueNormal: An administrator has disconnected you.").ConfigureAwait(false);
+        var (now, blocks) = (this.World.Clock.UtcNow, this.Server.Context.AccountBlocks);
+        Assert.That(await blocks.GetAsync("second", now).ConfigureAwait(false), Is.Null);
+        Assert.That(
+            await blocks.GetAsync("third", now).ConfigureAwait(false),
+            Is.EqualTo(new GameLogic.Limits.AccountBlock("You were disconnected by the host: Reason", "Bạn đã bị chủ máy chủ ngắt kết nối: Reason", "Host", now.AddMinutes(5))));
+    }
+
+    /// <summary>The client gets the reason in both languages before it's disconnected.</summary>
+    /// <param name="reason">The reason of the host.</param>
+    /// <param name="minutes">How long the account is blocked.</param>
+    /// <param name="expected">The expected content of the packet.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null, 0, """{"reasonEn":"You were disconnected by the host.","reasonVi":"Bạn đã bị chủ máy chủ ngắt kết nối.","blockMinutes":0}""")]
+    [TestCase("Test", 5, """{"reasonEn":"You were disconnected by the host: Test","reasonVi":"Bạn đã bị chủ máy chủ ngắt kết nối: Test","blockMinutes":5}""")]
+    public async Task KickNoticeAsync(string? reason, int minutes, string expected)
+    {
+        var connection = new RemoteView.TestConnection();
+        var player = new HNMO.GameServer.RemoteView.RemotePlayer(this.Server.Context, connection, new(6, 3, Core.PlugIns.ClientLanguage.English));
+        await this.Listener.ConnectAsync(player).AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        player.Account = new Model.Account { Id = Guid.NewGuid(), LoginName = "first" };
+        connection.TakePackets();
+        Assert.That(await this.Server.DisconnectAccountAsync("first", reason, minutes).ConfigureAwait(false), Is.True);
+        var packet = connection.TakePackets().Single(x => x is [0xC2, _, _, 0xF5, 0x2B, ..]);
+        var content = System.Text.Json.JsonDocument.Parse(System.Text.Encoding.UTF8.GetString(packet[5..]).TrimEnd('\0')).RootElement;
+        Assert.That(System.Text.Json.JsonElement.DeepEquals(content, System.Text.Json.JsonDocument.Parse(expected).RootElement), Is.True, content.ToString());
+    }
+
+    /// <summary>What was sent about a guild is made again after its alliance has changed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GuildDescriptionAsync()
+    {
+        var guild = new HNMO.Interfaces.Guild { Name = "Two" };
+        this.Servers.Answers[nameof(IGuildServer.GetGuildAsync)] = _ => guild;
+        var connection = new RemoteView.TestConnection();
+        await using var player = new HNMO.GameServer.RemoteView.RemotePlayer(this.Server.Context, connection, new(6, 3, Core.PlugIns.ClientLanguage.English));
+        var view = new HNMO.GameServer.RemoteView.Guild.ShowGuildInfoPlugIn(player);
+        await view.ShowGuildInfoAsync(2).ConfigureAwait(false);
+        guild.AllianceGuild = new HNMO.Interfaces.Guild { Name = "One" };
+        await view.ShowGuildInfoAsync(2).ConfigureAwait(false);
+        await this.Server.AllianceCreatedAsync(1, 2).ConfigureAwait(false);
+        await view.ShowGuildInfoAsync(2).ConfigureAwait(false);
+        var names = connection.TakePackets().Where(x => x[2] == 0x66).Select(x => ((HNMO.Network.Packets.ServerToClient.GuildInformation)x.AsMemory()).AllianceGuildName);
+        Assert.That(names, Is.EqualTo(new[] { string.Empty, string.Empty, "One" }));
+    }
+
+    /// <summary>A client which doesn't take its last message is disconnected nevertheless.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DisconnectSlowClientAsync()
+    {
+        var (player, views) = await this.JoinAsync("A", "first").ConfigureAwait(false);
+        var isDone = new TaskCompletionSource();
+        views.Before = () => isDone.Task;
+        var result = this.Server.DisconnectAccountAsync("first", " ").AsTask();
+        await WaitUntilAsync(() => this.World.Clock.IsWaiting(400)).ConfigureAwait(false);
+        this.World.Clock.Advance(399);
+        await Task.Delay(20).ConfigureAwait(false);
+        Assert.That(player.PlayerState.CurrentState.IsLoggedIn(), Is.True);
+        this.World.Clock.Advance(1);
+        await WaitUntilAsync(() => !player.PlayerState.CurrentState.IsLoggedIn()).ConfigureAwait(false);
+        isDone.SetResult();
+        Assert.That(await result.WaitAsync(Limit).ConfigureAwait(false), Is.True);
     }
 
     /// <summary>A banned player leaves, and its account stays banned.</summary>
@@ -167,16 +229,23 @@ internal class GameServerMessageTests : GameServerTestBase
         Assert.That(context.AreGuildsRival(9, 10), Is.False);
     }
 
-    /// <summary>A change of an alliance is a change of both guilds.</summary>
+    /// <summary>A change of an alliance changes the member. Everybody who sees one of its players gets its description again.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task AllianceAsync()
     {
         List<uint> changed = [];
+        var (member, memberViews) = await this.JoinAsync("A").ConfigureAwait(false);
+        var (master, masterViews) = await this.JoinAsync("B").ConfigureAwait(false);
+        (member.GuildStatus, master.GuildStatus) = (new(2, GuildPosition.GuildMaster), new(1, GuildPosition.GuildMaster));
+        memberViews.TakeLog();
+        masterViews.TakeLog();
         ((GameServerContext)this.Server.Context).GuildChanged += (_, e) => changed.Add(e.GuildId);
         await this.Server.AllianceCreatedAsync(1, 2).ConfigureAwait(false);
         await this.Server.AllianceDisbandedAsync(3, 4).ConfigureAwait(false);
-        Assert.That(changed, Is.EqualTo(new[] { 1u, 2u, 3u, 4u }));
+        Assert.That(changed, Is.EqualTo(new[] { 2u, 4u }));
+        await ExpectAsync(memberViews, "GuildInfo 2").ConfigureAwait(false);
+        await ExpectAsync(masterViews, "GuildInfo 2").ConfigureAwait(false);
     }
 
     /// <summary>Only who is logged in is told that the server restarts, and is saved.</summary>
@@ -232,20 +301,23 @@ internal class GameServerMessageTests : GameServerTestBase
         await ExpectAsync(views, "friend B?", "B on 2", "messenger B,C 50").ConfigureAwait(false);
     }
 
-    /// <summary>Without a usable address a chat room can't be reached.</summary>
+    /// <summary>Without a number or a usable address a chat room can't be reached.</summary>
     /// <param name="host">The address of the chat server.</param>
     /// <param name="isUsable">Whether it's usable.</param>
+    /// <param name="room">The number of the room.</param>
     /// <returns>The task.</returns>
     [TestCase("203.0.113.5", true)]
+    [TestCase("203.0.113.5", true, (ushort)65534)]
+    [TestCase("203.0.113.5", false, (ushort)65535)]
     [TestCase("chat.example.com", true)]
     [TestCase("", false)]
     [TestCase("  ", false)]
     [TestCase("0.0.0.0", false)]
     [TestCase("a b", false)]
-    public async Task ChatRoomAsync(string host, bool isUsable)
+    public async Task ChatRoomAsync(string host, bool isUsable, ushort room = 1)
     {
         var (_, views) = await this.JoinAsync("A").ConfigureAwait(false);
-        await this.Server.ChatRoomCreatedAsync(new(0, 1, "A", host, "123"), "B").ConfigureAwait(false);
+        await this.Server.ChatRoomCreatedAsync(new(0, room, "A", host, "123"), "B").ConfigureAwait(false);
         await ExpectAsync(views, $"chat with B {isUsable}").ConfigureAwait(false);
     }
 }

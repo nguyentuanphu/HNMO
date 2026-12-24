@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Pathfinding;
@@ -228,7 +229,7 @@ public sealed partial class CastleSiegeBattle
 
         foreach (var victim in map.GetAttackablesInRange(target, ShotRange))
         {
-            if (victim != player && victim.IsAlive && !victim.IsInSafezone && this.GetSide(victim) != this.GetSide(player))
+            if (victim != player && victim.IsAlive && !victim.IsInSafezone && this.GetSide(victim) != this.GetSide(player) && PlayerFights.AreAllowed(player, victim))
             {
                 await player.AttackAsync(victim).ConfigureAwait(false);
             }

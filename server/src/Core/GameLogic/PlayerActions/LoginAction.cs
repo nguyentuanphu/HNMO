@@ -88,9 +88,39 @@ public class LoginAction
                 return LoginResult.TemporaryBlocked;
         }
 
-        if (account!.IsTemplate)
+        if (await player.GameContext.AccountBlocks.GetAsync(account!.LoginName, player.GameContext.Clock.UtcNow).ConfigureAwait(false) is { } block)
         {
-            return await CompleteAsync(player, MakeCopy(player, account)).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
+            // Missing: the notice with the reason, because its content isn't specified yet.
+            return block.End is null ? LoginResult.AccountBlocked : LoginResult.TemporaryBlocked;
+        }
+
+        // Unconfirmed: a template needs the attributes and a place, too, and a game master needs a place.
+        if (player.GameContext is not IGameServerContext context)
+        {
+            return await EstablishAsync(player, account).ConfigureAwait(false);
+        }
+
+        if (!context.TryReserveLoginPlace())
+        {
+            return LoginResult.ServerIsFull;
+        }
+
+        try
+        {
+            return await EstablishAsync(player, account).ConfigureAwait(false);
+        }
+        finally
+        {
+            context.ReleaseLoginPlace();
+        }
+    }
+
+    private static async ValueTask<LoginResult> EstablishAsync(Player player, Account account)
+    {
+        if (account.IsTemplate)
+        {
+            return JoinRequirementCheck.Refuse(player, account) is { } reason ? reason
+                : await CompleteAsync(player, MakeCopy(player, account)).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
         }
 
         if (player.GameContext is not IGameServerContext { LoginServer: { } logins } server)
@@ -110,6 +140,12 @@ public class LoginAction
         try
         {
             player.PlayerDisconnected += _ => LogOffAsync();
+            if (JoinRequirementCheck.Refuse(player, account) is { } reason)
+            {
+                await LogOffAsync().ConfigureAwait(false);
+                return reason;
+            }
+
             if (await CompleteAsync(player, account).ConfigureAwait(false))
             {
                 return LoginResult.Ok;

@@ -6,6 +6,8 @@ namespace HNMO.GameServer.Tests;
 
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Hosting;
 using Model = HNMO.Persistence.BasicModel;
@@ -114,6 +116,31 @@ internal class GameServerTests : GameServerTestBase
         Assert.That((context.LoggedInPlayerCount, context.HumanLoggedInPlayerCount, context.LoadIndicatorPlayerCount), Is.EqualTo((1, 0, 1)));
         await player.DisconnectAsync().ConfigureAwait(false);
         Assert.That((context.PlayerCount, context.WaitingForLoginCount, context.LoggedInPlayerCount), Is.EqualTo((0, 0, 0)));
+    }
+
+    /// <summary>The settings of the bots say whether they count for the server list. They never take a place at the login.</summary>
+    /// <param name="counts">Whether they count.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task BotsAsync(bool counts)
+    {
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(new BotFeaturePlugIn { Configuration = new() { IncludeBotsInLoadIndicators = counts } });
+        await this.Server.StartAsync().ConfigureAwait(false);
+        var context = (GameServerContext)this.Server.Context;
+        for (var i = 0; i < 12; i++)
+        {
+            var (bot, _) = await this.ConnectAsync().ConfigureAwait(false);
+            bot.Account = new Model.Account { Id = Guid.NewGuid(), IsBot = i > 0 };
+            await bot.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        }
+
+        Assert.That((this.Server.CurrentConnections, context.HumanLoggedInPlayerCount), Is.EqualTo((counts ? 12 : 1, 1)));
+
+        // Ten players may be here, and there is one.
+        Assert.That(Enumerable.Range(0, 11).Count(_ => context.TryReserveLoginPlace()), Is.EqualTo(9));
+        context.ReleaseLoginPlace();
+        Assert.That((context.TryReserveLoginPlace(), context.TryReserveLoginPlace()), Is.EqualTo((true, false)));
     }
 
     /// <summary>Nobody comes in while the server doesn't run.</summary>

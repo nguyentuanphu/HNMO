@@ -324,7 +324,7 @@ Configuration.GameClientDefinition : IGameClientVersion
     public GameClientDefinition()
     Season byte
     Episode byte
-    Language ClientLanguage  << Network.PlugIns.ClientLanguage
+    Language ClientLanguage
     Version byte[]?
     Serial byte[]?
     Description string = ""

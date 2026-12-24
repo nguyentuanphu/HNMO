@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.Core.PlugIns;
+
 /// <summary>
 /// The definition of a game client.
 /// </summary>
@@ -16,6 +18,9 @@ public partial class GameClientDefinition : IGameClientVersion
 
     /// <summary>Gets or sets the episode.</summary>
     public byte Episode { get; set; }
+
+    /// <summary>Gets or sets the language.</summary>
+    public ClientLanguage Language { get; set; }
 
     /// <summary>Gets or sets the version.</summary>
     public byte[]? Version { get; set; }

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.NPC;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Combat;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -99,7 +100,8 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     {
         return target is { IsAlive: true, IsTeleporting: false, IsInvisible: false, IsInSafezone: false }
             && target.CurrentMap == monster.CurrentMap
-            && NpcAttack.IsInRange(monster.Position, target.Position, range);
+            && NpcAttack.IsInRange(monster.Position, target.Position, range)
+            && (monster.SummonedBy is null || PlayerFights.AreAllowed(monster, target));
     }
 
     private bool MayEnterSafezone() => this.WalksInSafezone || monster.CurrentMap.Terrain.SafezoneMap[monster.Position.X, monster.Position.Y];

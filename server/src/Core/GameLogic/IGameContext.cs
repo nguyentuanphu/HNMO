@@ -97,6 +97,9 @@ public interface IGameContext
     /// <summary>Gets the rules for logins.</summary>
     ILoginRules LoginRules { get; }
 
+    /// <summary>Gets what knows the blocked accounts.</summary>
+    IAccountBlocks AccountBlocks => GameLogic.AccountBlocks.Instance;
+
     /// <summary>Gets what keeps the coins of the realms together.</summary>
     ISharedCoins SharedCoins { get; }
 

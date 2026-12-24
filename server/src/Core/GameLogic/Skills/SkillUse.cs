@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
@@ -56,7 +57,8 @@ internal static class SkillUse
             && IsInReach(player, target, range)
             && !player.IsInSafezone
             && !target.IsInSafezone
-            && player.GameContext.SkillRules.IsHostile(player, target);
+            && player.GameContext.SkillRules.IsHostile(player, target)
+            && PlayerFights.AreAllowed(player, target);
 
     /// <summary>Begins to use a skill: checks it, starts the time until the next use and takes the costs.</summary>
     /// <param name="player">The player.</param>

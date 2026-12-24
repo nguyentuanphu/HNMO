@@ -12,6 +12,7 @@ using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Views.Login;
 using HNMO.Interfaces;
@@ -80,6 +81,93 @@ internal sealed class LoginTests
         await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { $"login {expected}" }));
         Assert.That((rules.Attempts.Count, this._world.Servers.Log.Count), Is.EqualTo((0, 0)));
+    }
+
+    /// <summary>The server can ask for something which the account has. Whoever had it once gets another answer, and the account is free again.</summary>
+    /// <param name="grants">What the account has: the value and the seconds which are left.</param>
+    /// <param name="state">The state of the account.</param>
+    /// <param name="isTemplate">Whether it's a template.</param>
+    /// <param name="expected">The answer.</param>
+    [TestCase("", AccountState.Normal, false, LoginResult.NoChargeInfo)]
+    [TestCase("", AccountState.Normal, true, LoginResult.NoChargeInfo)]
+    [TestCase("", AccountState.GameMaster, false, LoginResult.Ok)]
+    [TestCase("", AccountState.GameMasterInvisible, false, LoginResult.Ok)]
+    [TestCase("1:60", AccountState.Normal, false, LoginResult.NoChargeInfo)]
+    [TestCase("2:60", AccountState.Normal, false, LoginResult.Ok)]
+    [TestCase("2:60", AccountState.Normal, true, LoginResult.Ok)]
+    [TestCase("1:60,3:60", AccountState.Normal, false, LoginResult.Ok)]
+    [TestCase("2:-1", AccountState.Normal, false, LoginResult.SubscriptionTermOver)]
+    [TestCase("2:-1,2:60", AccountState.Normal, false, LoginResult.Ok)]
+    public async Task RequirementAsync(string grants, AccountState state, bool isTemplate, LoginResult expected)
+    {
+        var attribute = ModelBuilder.Stored(Stats.IsVip);
+        this._world.Requirements.Add(new Model.AttributeRequirement { Attribute = attribute, MinimumValue = 2 });
+        using (var context = this._world.PersistenceContextProvider.CreateNewPlayerContext(this._world.Configuration))
+        {
+            var account = await context.GetAccountByLoginNameAsync(Name).ConfigureAwait(false);
+            (account!.State, account.IsTemplate) = (state, isTemplate);
+            foreach (var grant in grants.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')))
+            {
+                var stored = context.CreateNew<AccountAttributeGrant>();
+                (stored.Attribute, stored.Value, stored.ValidUntil) = (attribute, int.Parse(grant[0], System.Globalization.CultureInfo.InvariantCulture), this._world.Clock.UtcNow.AddSeconds(int.Parse(grant[1], System.Globalization.CultureInfo.InvariantCulture)));
+                account.AttributeGrants.Add(stored);
+            }
+
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { $"login {expected}" }));
+        Assert.That(
+            this._world.Servers.TakeLog(),
+            Is.EqualTo(isTemplate ? [] : expected == LoginResult.Ok ? new[] { $"TryLoginAsync {Name} 3" } : [$"TryLoginAsync {Name} 3", $"LogOffAsync {Name} 3"]));
+        await player.DisconnectAsync().ConfigureAwait(false);
+        Assert.That(this._world.Servers.TakeLog(), Has.Length.EqualTo(!isTemplate && expected == LoginResult.Ok ? 1 : 0));
+    }
+
+    /// <summary>Without a free place nobody gets in. The place which was kept for the login is free again afterwards.</summary>
+    /// <param name="places">The free places.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="expected">The answer.</param>
+    [TestCase(0, "right", LoginResult.ServerIsFull)]
+    [TestCase(0, "wrong", LoginResult.InvalidPassword)]
+    [TestCase(1, "right", LoginResult.Ok)]
+    public async Task PlaceAsync(int places, string password, LoginResult expected)
+    {
+        this._world.FreePlaces = places;
+        var during = -1;
+        this._world.Servers.Answers[nameof(ILoginServer.TryLoginAsync)] = _ => (during = this._world.FreePlaces) >= 0;
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        await new LoginAction().LoginAsync(player, Name, password).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { $"login {expected}" }));
+        Assert.That((during, this._world.FreePlaces), Is.EqualTo((expected == LoginResult.Ok ? 0 : -1, places)));
+    }
+
+    /// <summary>A blocked account can't log in until the end of the block. A second block changes nothing before that.</summary>
+    [Test]
+    public async Task BlockAsync()
+    {
+        var now = this._world.Clock.UtcNow;
+        await this._world.AccountBlocks.AddAsync("HERO01", new("Reason", "Lý do", "Host", now.AddMinutes(5)), now).ConfigureAwait(false);
+        await this._world.AccountBlocks.AddAsync(Name, new("Other", "Khác", "Host", null), now).ConfigureAwait(false);
+        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login TemporaryBlocked"));
+        this._world.Clock.Advance(299_999);
+        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login TemporaryBlocked"));
+        this._world.Clock.Advance(1);
+        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login Ok"));
+        await this._world.AccountBlocks.AddAsync(Name, new("Other", "Khác", "Host", null), this._world.Clock.UtcNow).ConfigureAwait(false);
+        Assert.That(await LogInAsync().ConfigureAwait(false), Is.EqualTo("login AccountBlocked"));
+
+        async Task<string> LogInAsync()
+        {
+            var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+            await using var gone = player.ConfigureAwait(false);
+            await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+            return views.TakeLog().Single();
+        }
     }
 
     /// <summary>The account is taken at the login server until the player is saved.</summary>

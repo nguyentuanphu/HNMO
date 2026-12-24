@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Skills;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Skills;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
@@ -198,6 +199,66 @@ internal sealed class TargetedSkillTests : SkillUseTestBase
         Assert.That(await this.UseAsync(this.Player, 4).ConfigureAwait(false), Is.Empty);
     }
 
+    /// <summary>The server decides whether players can fight, except for maps with a battle zone. A plug-in is asked before.</summary>
+    /// <param name="isEnabled">The setting of the server.</param>
+    /// <param name="hasBattleZone">Whether the map has a battle zone.</param>
+    /// <param name="isPrevented">Whether the plug-in doesn't want it.</param>
+    /// <param name="expected">Whether there is a hit.</param>
+    [TestCase(true, false, false, true)]
+    [TestCase(false, false, false, false)]
+    [TestCase(false, true, false, true)]
+    [TestCase(false, true, true, false)]
+    [TestCase(true, false, true, false)]
+    public async Task FightsAsync(bool isEnabled, bool hasBattleZone, bool isPrevented, bool expected)
+    {
+        var restriction = new Restriction(isPrevented);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerAttackRestrictionPlugIn>(restriction);
+        this.World.PvpEnabled = isEnabled;
+        this.World.FirstMap.Definition.BattleZone = hasBattleZone ? new Model.BattleZoneDefinition { Id = Guid.NewGuid() } : null;
+        this.Learn(4);
+        var (other, _) = await this.EnterAsync("B", 101, 100).ConfigureAwait(false);
+        await using var gone = other.ConfigureAwait(false);
+        Assert.That(await this.UseAsync(other, 4).ConfigureAwait(false), Has.Length.EqualTo(expected ? 1 : 0));
+        Assert.That(restriction.Asked, Is.Not.Empty.And.All.EqualTo((this.Player, other)));
+
+        // Nobody asks for a monster or in a safe zone.
+        restriction.Asked.Clear();
+        var monster = await this.SpawnAsync(102, 100).ConfigureAwait(false);
+        Assert.That(await this.UseAsync(monster, 4).ConfigureAwait(false), Has.Length.EqualTo(1));
+        this.World.FirstMap.Terrain.SafezoneMap[101, 100] = true;
+        Assert.That(await this.UseAsync(other, 4).ConfigureAwait(false), Is.Empty);
+        Assert.That(restriction.Asked, Is.Empty);
+    }
+
+    /// <summary>A summoned monster defends itself against another player only if players can fight.</summary>
+    /// <param name="isEnabled">The setting of the server.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SummonFightsAsync(bool isEnabled)
+    {
+        var restriction = new Restriction(false);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerAttackRestrictionPlugIn>(restriction);
+        this.World.PvpEnabled = isEnabled;
+        this.Learn(30, SkillType.SummonMonster);
+        var kind = this.Summoned(26);
+        (kind.MoveDelay, kind.AttackDelay, kind.ViewRange, kind.AttackRange) = (TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), 8, 5);
+        this.World.Configuration.Monsters.Add(kind);
+        await this.UseAsync(this.Player, 30).ConfigureAwait(false);
+        var summon = this.Player.Summon!;
+        var (other, views) = await this.EnterAsync("B", 101, 100).ConfigureAwait(false);
+        await using var gone = other.ConfigureAwait(false);
+        await summon.TakeHitAsync(new HitResult(new HitInfo(1, 0, DamageAttributes.Undefined)), other).ConfigureAwait(false);
+        views.TakeLog();
+        for (var i = 0; i < 5; i++)
+        {
+            this.World.Clock.Advance(1000);
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        Assert.That(restriction.Asked, Is.Not.Empty.And.All.EqualTo((this.Player, other)));
+        Assert.That(views.TakeLog().Any(x => x.Contains("hit", StringComparison.Ordinal)), Is.EqualTo(isEnabled));
+    }
+
     /// <summary>An effect works on whom the skill is meant for, also in the safe zone.</summary>
     /// <param name="restriction">For whom the skill is.</param>
     /// <param name="target">Whom the client names.</param>
@@ -362,5 +423,17 @@ internal sealed class TargetedSkillTests : SkillUseTestBase
         var result = (Model.MonsterDefinition)NPC.MonsterAttributeTests.CreateDefinition((Stats.Level, 10), (Stats.MaximumHealth, 100));
         (result.Number, result.MoveDelay, result.RespawnDelay) = (number, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
         return result;
+    }
+
+    [System.Runtime.InteropServices.Guid("1C6E3C0B-7B0E-4E59-9A55-4B6D1C0F2A65")]
+    private sealed class Restriction(bool isPrevented) : IPlayerAttackRestrictionPlugIn
+    {
+        public List<(Player Attacker, Player Target)> Asked { get; } = [];
+
+        public void PlayerAttacking(PlayerAttackingArgs args)
+        {
+            this.Asked.Add((args.Attacker, args.Target));
+            args.Cancel = isPrevented;
+        }
     }
 }

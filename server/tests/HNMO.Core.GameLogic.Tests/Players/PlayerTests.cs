@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Tests.Players;
 
 using System.Reflection;
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Tests.Bridge;
@@ -73,6 +74,27 @@ internal class PlayerTests
         Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.False);
         Assert.That((player.PlayerState.CurrentState, player.SelectedCharacter, player.Attributes), Is.EqualTo((PlayerState.CharacterSelection, (Character?)null, (ItemAwareAttributeSystem?)null)));
         Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>If no server has the map, the character comes to the safe zone of its home. The same map isn't tried again.</summary>
+    /// <param name="isSame">Whether the missing map is the home.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task HomeAsync(bool isSame)
+    {
+        var (player, _) = await this._world.LogInAsync().ConfigureAwait(false);
+        var character = this._world.Character();
+        character.CurrentMap = new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = 99 };
+        var home = (Model.GameMapDefinition)this._world.SecondMap.Definition;
+        this._world.Class.HomeMap = isSame ? character.CurrentMap : home;
+        home.ExitGates.Add(new Model.ExitGate { Id = Guid.NewGuid(), Map = home, X1 = 20, Y1 = 21, X2 = 20, Y2 = 21, IsSpawnGate = true });
+        Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.EqualTo(!isSame));
+        Assert.That(player.CurrentMap, Is.EqualTo(isSame ? null : this._world.SecondMap));
+        if (!isSame)
+        {
+            await player.DisconnectAsync().ConfigureAwait(false);
+            Assert.That((character.CurrentMap, character.PositionX, character.PositionY), Is.EqualTo(((GameMapDefinition)home, (byte)20, (byte)21)));
+        }
     }
 
     /// <summary>Players see each other come and go.</summary>

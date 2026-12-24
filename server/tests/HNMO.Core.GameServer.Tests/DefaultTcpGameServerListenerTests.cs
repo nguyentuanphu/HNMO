@@ -198,6 +198,25 @@ internal class DefaultTcpGameServerListenerTests : GameServerTestBase
         Assert.That(this._observer.TakeLog(), Is.Empty);
     }
 
+    /// <summary>The language of the stored client belongs to its version.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LanguageAsync()
+    {
+        this._tcp.Dispose();
+        this.Add(new PreAuthGateOptions(), language: ClientLanguage.Vietnamese);
+        var other = new OwnEncryption();
+        var own = new VietnameseEncryption();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<INetworkEncryptionFactoryPlugIn>(other);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<INetworkEncryptionFactoryPlugIn>(own);
+        await this.Server.StartAsync().ConfigureAwait(false);
+        using var client = await this.OpenAsync().ConfigureAwait(false);
+        Assert.That(await ReadAsync(client).ConfigureAwait(false), Is.Not.Null);
+        Assert.That((own.Log.Length, other.Log.Length), Is.EqualTo((2, 0)));
+        var player = (HNMO.GameServer.RemoteView.RemotePlayer)await this.GetPlayerAsync().ConfigureAwait(false);
+        Assert.That(player.ClientVersion, Is.EqualTo(new ClientVersion(6, 3, ClientLanguage.Vietnamese)));
+    }
+
     /// <summary>The encryption of the client version is taken, and without one the one of the default version.</summary>
     /// <param name="hasOwn">Whether the client version has an encryption.</param>
     /// <returns>The task.</returns>
@@ -220,16 +239,6 @@ internal class DefaultTcpGameServerListenerTests : GameServerTestBase
         Assert.That((own.Log, fallback.Log), Is.EqualTo(hasOwn ? (expected, Array.Empty<string>()) : (Array.Empty<string>(), expected)));
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (var i = 0; i < 500 && !condition(); i++)
-        {
-            await Task.Delay(10).ConfigureAwait(false);
-        }
-
-        Assert.That(condition(), Is.True);
-    }
-
     private static async Task<byte[]?> ReadAsync(TcpClient client)
     {
         var buffer = new byte[256];
@@ -244,13 +253,14 @@ internal class DefaultTcpGameServerListenerTests : GameServerTestBase
         }
     }
 
-    private void Add(PreAuthGateOptions options, IIpAddressResolver? resolver = null)
+    private void Add(PreAuthGateOptions options, IIpAddressResolver? resolver = null, ClientLanguage language = ClientLanguage.English)
     {
         var endpoint = new Model.GameServerEndpoint
         {
             Id = Guid.NewGuid(), NetworkPort = 55901, AlternativePublishedPort = 55901, Client = new Model.GameClientDefinition { Season = 6, Episode = 3, Description = "Client" },
         };
-        this._tcp = new(endpoint, this.Server.CreateServerInfo, (GameServerContext)this.Server.Context, this._observer, resolver ?? new Address("203.0.113.5"), this.World, 0, TimeSpan.FromSeconds(1), options);
+        endpoint.Client.Language = language;
+        this._tcp = new(endpoint, this.Server.CreateServerInfo(), (GameServerContext)this.Server.Context, this._observer, resolver ?? new Address("203.0.113.5"), this.World, 0, TimeSpan.FromSeconds(1), options);
         this.Server.AddListener(this._tcp);
     }
 
@@ -276,6 +286,9 @@ internal class DefaultTcpGameServerListenerTests : GameServerTestBase
 
     [Guid("0B5F6B0C-7E0C-4C55-9C58-6B3E3B1B7A01")]
     private sealed class OwnEncryption() : Encryption(new(6, 3, ClientLanguage.English));
+
+    [Guid("0B5F6B0C-7E0C-4C55-9C58-6B3E3B1B7A03")]
+    private sealed class VietnameseEncryption() : Encryption(new(6, 3, ClientLanguage.Vietnamese));
 
     [Guid("0B5F6B0C-7E0C-4C55-9C58-6B3E3B1B7A02")]
     private sealed class DefaultEncryption() : Encryption(default);

@@ -68,7 +68,7 @@ internal class ContractTests
     {
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
-            "IpResolverType", "Network.PlugIns.ClientLanguage",
+            "IpResolverType",
         }));
     }
 

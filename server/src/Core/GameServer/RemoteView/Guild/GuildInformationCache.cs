@@ -12,7 +12,6 @@ using HNMO.Network.Packets.ServerToClient;
 /// <summary>
 /// Keeps the packets which describe guilds, because many players need the same ones.
 /// </summary>
-/// <remarks>Unconfirmed: a packet is never made again, so a new alliance isn't seen before the server starts again.</remarks>
 internal static class GuildInformationCache
 {
     private static readonly ConditionalWeakTable<IGuildServer, ConcurrentDictionary<uint, byte[]>> Packets = [];
@@ -36,6 +35,17 @@ internal static class GuildInformationCache
         }
 
         await player.Connection.SendPacketAsync(packet.Length, packet.CopyTo).ConfigureAwait(false);
+    }
+
+    /// <summary>Forgets the packet of a guild, because something in it has changed.</summary>
+    /// <param name="server">What knows the guilds.</param>
+    /// <param name="guildId">The number of the guild.</param>
+    public static void Forget(IGuildServer server, uint guildId)
+    {
+        if (Packets.TryGetValue(server, out var packets))
+        {
+            packets.TryRemove(guildId, out _);
+        }
     }
 
     private static byte[] Write(uint guildId, Interfaces.Guild guild)

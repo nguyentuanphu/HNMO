@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Players;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
@@ -145,6 +146,22 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public ILoginRules LoginRules { get; set; } = GameLogic.LoginRules.Instance;
 
+    /// <inheritdoc />
+    public IAccountBlocks AccountBlocks { get; set; } = new AccountBlocks();
+
+    /// <inheritdoc />
+    public bool PvpEnabled { get; set; } = true;
+
+    /// <summary>Gets what an account needs.</summary>
+    public List<AttributeRequirement> Requirements { get; } = [];
+
+    /// <inheritdoc />
+    public IEnumerable<AttributeRequirement> JoinRequirements => this.Requirements;
+
+    /// <summary>Gets or sets the number of free places; it goes down with each login which has begun.</summary>
+    public int FreePlaces { get; set; } = 1000;
+
+    /// <inheritdoc />
     public ISharedCoins SharedCoins { get; set; } = GameLogic.Seasons.SharedCoins.Instance;
 
     /// <inheritdoc />
@@ -215,6 +232,12 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <summary>Gets or sets what is done before a map is given out.</summary>
     public Func<ValueTask>? BeforeMap { get; set; }
+
+    /// <inheritdoc />
+    public bool TryReserveLoginPlace() => this.FreePlaces > 0 && this.FreePlaces-- > 0;
+
+    /// <inheritdoc />
+    public void ReleaseLoginPlace() => this.FreePlaces++;
 
     /// <inheritdoc />
     public bool AreGuildsRival(uint guildId, uint otherGuildId) => this.Rivals.Contains((guildId, otherGuildId));

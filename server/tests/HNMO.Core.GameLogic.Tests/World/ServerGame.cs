@@ -33,5 +33,8 @@ internal sealed class ServerGame(PlayerWorld world, byte id, RealmKind realm) : 
     public GameServerConfiguration ServerConfiguration => ((IGameServerContext)world).ServerConfiguration;
 
     /// <inheritdoc />
+    public bool PvpEnabled { get; init; } = true;
+
+    /// <inheritdoc />
     public bool AreGuildsRival(uint guildId, uint otherGuildId) => false;
 }

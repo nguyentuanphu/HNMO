@@ -27,7 +27,8 @@ public class PartyResponseAction
 
         var requester = player.LastPartyRequester;
         player.LastPartyRequester = null;
-        if (!accepted || requester is null || requester.IsInDuel || player.IsInDuel)
+        if (!accepted || requester is null || requester.IsInDuel || player.IsInDuel
+            || player.Party is not null || player.CurrentMiniGame is { Definition.AllowParty: false } || requester.CurrentMiniGame is { Definition.AllowParty: false })
         {
             return;
         }

@@ -12,7 +12,7 @@ using HNMO.GameLogic.NPC;
 /// <param name="gameContext">The running game.</param>
 /// <param name="settings">The settings.</param>
 /// <param name="getFortress">Gets how the fortress looks.</param>
-/// <remarks>Unconfirmed: a hidden character stays on the map with an effect which hides it, and doesn't answer.</remarks>
+/// <remarks>A hidden character stays on the map with an effect which hides it, and doesn't answer.</remarks>
 internal sealed class CrywolfPopulation(GameContext gameContext, CrywolfEventDefinition settings, Func<CrywolfOccupationState> getFortress)
 {
     private readonly Lock _lock = new();

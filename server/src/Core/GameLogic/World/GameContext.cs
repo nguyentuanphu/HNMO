@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
@@ -210,6 +211,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     public ILoginRules LoginRules { get; init; } = GameLogic.LoginRules.Instance;
 
     /// <inheritdoc />
+    public IAccountBlocks AccountBlocks { get; init; } = GameLogic.AccountBlocks.Instance;
+
+    /// <inheritdoc />
     public ISharedCoins SharedCoins { get; init; } = Seasons.SharedCoins.Instance;
 
     /// <inheritdoc />
@@ -253,6 +257,9 @@ public class GameContext : IGameContext, IAsyncDisposable
         init => this._mapInitializer = value;
     }
 
+    /// <summary>Gets what tells about changes of the configuration; <c>null</c> if nothing does.</summary>
+    public IConfigurationChangeMediator? ConfigurationChangeMediator { get; protected init; }
+
     /// <summary>Gets the maps which somebody has needed so far.</summary>
     public IReadOnlyList<GameMap> Maps
     {
@@ -289,8 +296,8 @@ public class GameContext : IGameContext, IAsyncDisposable
     public int HumanLoggedInPlayerCount => this.Players.Count(x => x.PlayerState.CurrentState.IsLoggedIn() && x.Account?.IsBot is not true);
 
     /// <summary>Gets the number of players which the server list shows.</summary>
-    /// <remarks>Missing: the setting which leaves out the players of the server itself. They count by default.</remarks>
-    public int LoadIndicatorPlayerCount => this.LoggedInPlayerCount;
+    /// <remarks>The settings of the bots can leave out the bots.</remarks>
+    public int LoadIndicatorPlayerCount => BotFairnessRules.ShouldIncludeBotsInLoadIndicators(this) ? this.LoggedInPlayerCount : this.HumanLoggedInPlayerCount;
 
     /// <summary>Gets a value indicating whether the game ends or has ended.</summary>
     internal bool IsEnded => this._isDisposed;
@@ -344,7 +351,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <param name="loginName">The login name.</param>
     /// <returns>The player; <c>null</c> if nobody is logged in with it.</returns>
     public Player? GetPlayerByLoginName(string loginName)
-        => this.Players.FirstOrDefault(x => string.Equals(x.Account?.LoginName, loginName, StringComparison.Ordinal));
+        => this.Players.FirstOrDefault(x => string.Equals(x.Account?.LoginName, loginName, StringComparison.OrdinalIgnoreCase));
 
     /// <inheritdoc />
     /// <remarks>

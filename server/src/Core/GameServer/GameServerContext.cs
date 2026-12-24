@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer;
 
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
@@ -15,12 +16,14 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>The running game of one server.</summary>
 /// <remarks>
-/// Unconfirmed: the parameters of the constructor. Missing: nobody looks at <see cref="PvpEnabled"/> and <see cref="JoinRequirements"/> yet.
+/// Missing: the parameter for what makes the drops, which comes before the one for changes of the configuration.
 /// </remarks>
 public class GameServerContext : GameContext, IGameServerContext
 {
     private readonly GameServerDefinition _definition;
     private readonly GuildHostilities _hostilities = new();
+    private readonly Lock _placeLock = new();
+    private int _reservedPlaces;
 
     /// <summary>Initializes a new instance of the <see cref="GameServerContext"/> class.</summary>
     /// <param name="definition">The settings of the server.</param>
@@ -29,8 +32,10 @@ public class GameServerContext : GameContext, IGameServerContext
     /// <param name="loginServer">What knows who is connected.</param>
     /// <param name="friendServer">What knows the friends.</param>
     /// <param name="persistenceContextProvider">The access to the stored data.</param>
+    /// <param name="mapInitializer">What makes the maps; <c>null</c> for the usual one.</param>
     /// <param name="loggerFactory">The factory of the loggers.</param>
     /// <param name="plugInManager">The plug-ins.</param>
+    /// <param name="changeMediator">What tells about changes of the configuration.</param>
     /// <param name="mapHostLocator">What finds maps on other servers.</param>
     /// <param name="realm">The realm, whose rules can differ.</param>
     /// <param name="clock">The clock; by default the one of the system.</param>
@@ -41,8 +46,10 @@ public class GameServerContext : GameContext, IGameServerContext
         ILoginServer loginServer,
         IFriendServer friendServer,
         IPersistenceContextProvider persistenceContextProvider,
+        IMapInitializer? mapInitializer,
         ILoggerFactory loggerFactory,
         PlugInManager plugInManager,
+        IConfigurationChangeMediator? changeMediator = null,
         IMapHostLocator? mapHostLocator = null,
         RealmKind realm = RealmKind.SeasonSix,
         IClock? clock = null)
@@ -61,6 +68,11 @@ public class GameServerContext : GameContext, IGameServerContext
         this.LoginServer = loginServer;
         this.FriendServer = friendServer;
         this.MapHostLocator = mapHostLocator;
+        this.ConfigurationChangeMediator = changeMediator;
+        if (mapInitializer is not null)
+        {
+            this.MapInitializer = mapInitializer;
+        }
     }
 
     /// <summary>Is called after a guild has ended.</summary>
@@ -90,10 +102,10 @@ public class GameServerContext : GameContext, IGameServerContext
     /// <inheritdoc />
     public IMapHostLocator? MapHostLocator { get; }
 
-    /// <summary>Gets what a character needs to play on this server.</summary>
+    /// <inheritdoc />
     public IEnumerable<AttributeRequirement> JoinRequirements => this._definition.JoinRequirements;
 
-    /// <summary>Gets a value indicating whether players can fight against each other on this server.</summary>
+    /// <inheritdoc />
     public bool PvpEnabled => this._definition.PvpEnabled;
 
     /// <inheritdoc />
@@ -101,6 +113,30 @@ public class GameServerContext : GameContext, IGameServerContext
 
     /// <inheritdoc />
     public override float MasterExperienceRate => base.MasterExperienceRate * this._definition.ExperienceRate;
+
+    /// <inheritdoc />
+    public bool TryReserveLoginPlace()
+    {
+        lock (this._placeLock)
+        {
+            if (this.HumanLoggedInPlayerCount + this._reservedPlaces >= this.ServerConfiguration.MaximumPlayers)
+            {
+                return false;
+            }
+
+            this._reservedPlaces++;
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void ReleaseLoginPlace()
+    {
+        lock (this._placeLock)
+        {
+            this._reservedPlaces--;
+        }
+    }
 
     /// <inheritdoc />
     public bool AreGuildsRival(uint guildId, uint otherGuildId) => this._hostilities.AreRivals(guildId, otherGuildId);

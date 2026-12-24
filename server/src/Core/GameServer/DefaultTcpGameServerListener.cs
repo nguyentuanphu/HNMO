@@ -18,10 +18,6 @@ using HNMO.Network.SimpleModulus;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Waits for players at the port of an endpoint, and at the port next to it for players of the web client.</summary>
-/// <remarks>
-/// Unconfirmed: the order of the parameters. The server info is a function, because the number of players changes.
-/// Also unconfirmed: the stored client has no language, so the English one is taken.
-/// </remarks>
 public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
 {
     /// <summary>The time without a packet after which a client is asked whether it's still there.</summary>
@@ -30,8 +26,8 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
     private static readonly TimeSpan MinimumIdleTimeout = TimeSpan.FromSeconds(5);
 
     private readonly GameServerEndpoint _endpoint;
-    private readonly Func<ServerInfo> _createServerInfo;
-    private readonly GameServerContext _gameContext;
+    private readonly ServerInfo _serverInfo;
+    private readonly IGameServerContext _gameContext;
     private readonly IGameServerStateObserver _stateObserver;
     private readonly IIpAddressResolver _addressResolver;
     private readonly ILoggerFactory _loggerFactory;
@@ -50,25 +46,25 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
 
     /// <summary>Initializes a new instance of the <see cref="DefaultTcpGameServerListener"/> class.</summary>
     /// <param name="endpoint">The stored endpoint.</param>
-    /// <param name="createServerInfo">Gets what the server list shows.</param>
+    /// <param name="serverInfo">What the server list shows. The number of players in it is kept up to date.</param>
     /// <param name="gameContext">The game of the server.</param>
     /// <param name="stateObserver">Knows the servers which can be reached.</param>
     /// <param name="addressResolver">Knows the address for the clients.</param>
     /// <param name="loggerFactory">The factory of the loggers.</param>
     public DefaultTcpGameServerListener(
         GameServerEndpoint endpoint,
-        Func<ServerInfo> createServerInfo,
-        GameServerContext gameContext,
+        ServerInfo serverInfo,
+        IGameServerContext gameContext,
         IGameServerStateObserver stateObserver,
         IIpAddressResolver addressResolver,
         ILoggerFactory loggerFactory)
-        : this(endpoint, createServerInfo, gameContext, stateObserver, addressResolver, loggerFactory, null)
+        : this(endpoint, serverInfo, gameContext, stateObserver, addressResolver, loggerFactory, null)
     {
     }
 
     /// <summary>Initializes a new instance of the <see cref="DefaultTcpGameServerListener"/> class.</summary>
     /// <param name="endpoint">The stored endpoint.</param>
-    /// <param name="createServerInfo">Gets what the server list shows.</param>
+    /// <param name="serverInfo">What the server list shows. The number of players in it is kept up to date.</param>
     /// <param name="gameContext">The game of the server.</param>
     /// <param name="stateObserver">Knows the servers which can be reached.</param>
     /// <param name="addressResolver">Knows the address for the clients.</param>
@@ -76,19 +72,19 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
     /// <param name="listenerPort">The port, if it's not the stored one.</param>
     public DefaultTcpGameServerListener(
         GameServerEndpoint endpoint,
-        Func<ServerInfo> createServerInfo,
-        GameServerContext gameContext,
+        ServerInfo serverInfo,
+        IGameServerContext gameContext,
         IGameServerStateObserver stateObserver,
         IIpAddressResolver addressResolver,
         ILoggerFactory loggerFactory,
         int? listenerPort)
-        : this(endpoint, createServerInfo, gameContext, stateObserver, addressResolver, loggerFactory, listenerPort, null)
+        : this(endpoint, serverInfo, gameContext, stateObserver, addressResolver, loggerFactory, listenerPort, null)
     {
     }
 
     /// <summary>Initializes a new instance of the <see cref="DefaultTcpGameServerListener"/> class.</summary>
     /// <param name="endpoint">The stored endpoint.</param>
-    /// <param name="createServerInfo">Gets what the server list shows.</param>
+    /// <param name="serverInfo">What the server list shows. The number of players in it is kept up to date.</param>
     /// <param name="gameContext">The game of the server.</param>
     /// <param name="stateObserver">Knows the servers which can be reached.</param>
     /// <param name="addressResolver">Knows the address for the clients.</param>
@@ -98,8 +94,8 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
     /// <param name="preAuthGateOptions">The limits for clients; the environment can change each of them.</param>
     public DefaultTcpGameServerListener(
         GameServerEndpoint endpoint,
-        Func<ServerInfo> createServerInfo,
-        GameServerContext gameContext,
+        ServerInfo serverInfo,
+        IGameServerContext gameContext,
         IGameServerStateObserver stateObserver,
         IIpAddressResolver addressResolver,
         ILoggerFactory loggerFactory,
@@ -108,7 +104,7 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
         PreAuthGateOptions? preAuthGateOptions = null)
     {
         this._endpoint = endpoint;
-        this._createServerInfo = createServerInfo;
+        this._serverInfo = serverInfo;
         this._gameContext = gameContext;
         this._stateObserver = stateObserver;
         this._addressResolver = addressResolver;
@@ -117,7 +113,7 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
         this._port = listenerPort ?? endpoint.NetworkPort;
         this._idleTimeout = idleTimeout >= MinimumIdleTimeout ? idleTimeout.Value : DefaultIdleTimeout;
         this._gate = new(PreAuthGateOptions.ApplyEnvironmentOverrides(preAuthGateOptions ?? new PreAuthGateOptions()));
-        this.ClientVersion = endpoint.Client is { } client ? new(client.Season, client.Episode, ClientLanguage.English) : default;
+        this.ClientVersion = endpoint.Client is { } client ? new(client.Season, client.Episode, client.Language) : default;
     }
 
     /// <inheritdoc />
@@ -265,7 +261,8 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
             if (!this._isStopped)
             {
                 this._address = address;
-                this._stateObserver.RegisterGameServer(this._createServerInfo(), new IPEndPoint(address, this.PublishedPort));
+                this._serverInfo.CurrentConnections = this._gameContext.LoadIndicatorPlayerCount;
+                this._stateObserver.RegisterGameServer(this._serverInfo, new IPEndPoint(address, this.PublishedPort));
             }
         }
     }
@@ -305,7 +302,8 @@ public class DefaultTcpGameServerListener : IGameServerListener, IDisposable
         {
             if (this._address is not null)
             {
-                this._stateObserver.CurrentConnectionsChanged(this._gameContext.Id, this._gameContext.LoadIndicatorPlayerCount);
+                this._serverInfo.CurrentConnections = this._gameContext.LoadIndicatorPlayerCount;
+                this._stateObserver.CurrentConnectionsChanged(this._gameContext.Id, this._serverInfo.CurrentConnections);
             }
         }
     }

@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic;
 
-/// <summary>A map of another server to which players can go. Unconfirmed: the fields.</summary>
+/// <summary>A map of another server to which players can go.</summary>
 /// <param name="ServerId">The number of the server which has the map.</param>
-/// <param name="Map">The map.</param>
-public sealed record MapHost(byte ServerId, GameMap Map);
+/// <param name="Map">The map; <c>null</c> if it's on a server of another program, to which players can't change yet.</param>
+public sealed record MapHost(byte ServerId, GameMap? Map);

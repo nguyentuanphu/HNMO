@@ -54,6 +54,7 @@ internal class PlugInPointIdTests
         [typeof(IItemSoldToOtherPlayerPlugIn)] = "5899A530-FC78-4A6E-82EB-7267A95107D6",
         [typeof(IItemConsumeHandlerPlugIn)] = "420FB26E-CE78-4942-8589-3A416EF4E31F",
         [typeof(IItemRegistrationStrategy)] = "182FC652-3277-4CDB-8BA8-DE70311E67C0",
+        [typeof(IPlayerAttackRestrictionPlugIn)] = "9130ECFA-9916-4074-92DC-5AEA17BC4F1A",
         [typeof(IWarpGateEnteringPlugIn)] = "3F6C2B1E-9A47-4D8B-B5E2-7C0D1A9E4F36",
         [typeof(IPingCheckPlugIn)] = "B3A4C5D6-E7F8-4A9B-8C0D-1E2F3A4B5C6D",
         [typeof(ICharacterCreatedPlugIn)] = "B5588572-A324-4A94-9644-4DC3C8FEA4A4",

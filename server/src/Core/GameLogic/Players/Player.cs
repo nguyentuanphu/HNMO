@@ -337,7 +337,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns><c>false</c> if that's not possible now, or if the map isn't available.</returns>
     public async ValueTask<bool> EnterWorldAsync(Character character)
     {
-        if (character.CurrentMap is not { } definition || await this.GameContext.GetMapForPlayerAsync(definition).ConfigureAwait(false) is not { } map)
+        if (await this.SelectEntryPlaceAsync(character).ConfigureAwait(false) is not var (map, position))
         {
             this.Logger.LogError("The map of the character {Character} isn't available.", character.Id);
             return false;
@@ -354,9 +354,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
             loaded = this.Load(character);
             this._loaded = loaded;
-            this._place = definition;
+            this._place = map.Definition;
             this._movement.ForgetEarlyWalk();
-            this.Position = new(character.PositionX, character.PositionY);
+            this.Position = position;
         }
 
         if (!await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
@@ -1342,6 +1342,28 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         return gate is not null && map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } free
             ? (map, free)
             : (current, position);
+    }
+
+    /// <summary>Selects where a character comes into the world: at its stored place, or in the safe zone of its home if no server has the map.</summary>
+    private async ValueTask<(GameMap Map, Point Position)?> SelectEntryPlaceAsync(Character character)
+    {
+        if (character.CurrentMap is not { } stored)
+        {
+            return null;
+        }
+
+        if (await this.GameContext.GetMapForPlayerAsync(stored).ConfigureAwait(false) is { } map)
+        {
+            return (map, new(character.PositionX, character.PositionY));
+        }
+
+        return character.CharacterClass?.HomeMap is { } home
+            && home != stored
+            && await this.GameContext.GetMapForPlayerAsync(home).ConfigureAwait(false) is { } homeMap
+            && home.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random) is { } gate
+            && homeMap.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position
+                ? (homeMap, position)
+                : null;
     }
 
     /// <summary>Ends the character and saves it, as one step for everybody who changes stored data.</summary>
