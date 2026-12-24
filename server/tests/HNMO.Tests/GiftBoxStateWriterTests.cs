@@ -144,11 +144,12 @@ public class GiftBoxStateWriterTests
             Items = [new GiftCodeItem { Group = 0, Number = 1, Count = 2, Level = 7, Luck = true, OptionLevel = 2 }],
         }, Now, Now.AddDays(7));
 
-        DesktopAnswerFiles.Check("gift-box-list", await this.WriteAsync(new("state")).ConfigureAwait(false));
-        DesktopAnswerFiles.Check("gift-box-letter", await this.WriteAsync(new("state", LetterId: second)).ConfigureAwait(false));
-        DesktopAnswerFiles.Check("gift-box-letter-vi", await this.WriteAsync(new("state", LetterId: second, Language: "vi")).ConfigureAwait(false));
+        var hero = this._account.Characters.Single().GetId().ToString();
+        DesktopAnswerFiles.Check("gift-box-list", await this.WriteAsync(new("state")).ConfigureAwait(false), hero);
+        DesktopAnswerFiles.Check("gift-box-letter", await this.WriteAsync(new("state", LetterId: second)).ConfigureAwait(false), hero);
+        DesktopAnswerFiles.Check("gift-box-letter-vi", await this.WriteAsync(new("state", LetterId: second, Language: "vi")).ConfigureAwait(false), hero);
         var full = await GiftBoxStateWriter.WriteAsync(this._box, this._game, this._context, this._account, new("state", LetterId: second), Now, "InventoryFull").ConfigureAwait(false);
-        DesktopAnswerFiles.Check("gift-box-full", full);
+        DesktopAnswerFiles.Check("gift-box-full", full, hero);
     }
 
     /// <summary>Unsupported actions, languages, offsets and empty identifiers are refused before reading mail.</summary>

@@ -69,7 +69,7 @@ struct Box
 };
 } // namespace
 
-TEST_CASE("Alt+G is the gift box and Alt+U the VIP window; the plain keys and Alt+M are neither [ui][hnmo]")
+TEST_CASE("Alt+G is the gift box and Alt+U the VIP window and the plain keys and Alt+M are neither [ui][hnmo]")
 {
     using mu::ui::hnmo::HnmoShortcut;
     using mu::ui::hnmo::HnmoShortcutOf;

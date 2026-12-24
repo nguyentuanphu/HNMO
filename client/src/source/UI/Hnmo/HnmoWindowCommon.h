@@ -9,6 +9,7 @@
 #include <RmlUi/Core/Types.h>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 
 namespace mu::ui::hnmo
@@ -124,5 +125,27 @@ inline std::string TimeLeft(std::int64_t ms)
     if (hours > 0)
         return std::to_string(hours) + Tx("h ", " giờ ") + std::to_string(minutes % 60) + Tx("m", " phút");
     return std::to_string(minutes) + Tx("m", " phút");
+}
+
+// The template with each "%s" replaced by the next value.
+inline std::string Fill(std::string text, std::initializer_list<std::string> values)
+{
+    std::size_t at = 0;
+    for (const std::string& value : values)
+    {
+        at = text.find("%s", at);
+        if (at == std::string::npos)
+            break;
+        text.replace(at, 2, value);
+        at += value.size();
+    }
+    return text;
+}
+
+// The objects of a list field; none when the field is missing or another kind.
+inline const nlohmann::json& JsonList(const nlohmann::json& obj, const char* key)
+{
+    static const nlohmann::json none = nlohmann::json::array();
+    return obj.is_object() && obj.contains(key) && obj[key].is_array() ? obj[key] : none;
 }
 } // namespace mu::ui::hnmo

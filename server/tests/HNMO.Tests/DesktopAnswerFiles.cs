@@ -20,8 +20,14 @@ internal static class DesktopAnswerFiles
     /// <summary>Checks that the file holds this answer, or writes it when asked to.</summary>
     /// <param name="name">The file's name without its extension.</param>
     /// <param name="json">The answer as the server sends it.</param>
-    public static void Check(string name, string json)
+    /// <param name="generatedIds">Ids which are new in every run; the file holds a fixed one for each.</param>
+    public static void Check(string name, string json, params string[] generatedIds)
     {
+        for (var i = 0; i < generatedIds.Length; i++)
+        {
+            json = json.Replace(generatedIds[i], $"generated-{i + 1}", StringComparison.Ordinal);
+        }
+
         var path = Path.Combine(FindRepoRoot(), "client", "tests", "ui", "server-answers", name + ".json");
         var answer = JsonNode.Parse(json);
         if (Environment.GetEnvironmentVariable("HNMO_WRITE_ANSWERS") == "1")

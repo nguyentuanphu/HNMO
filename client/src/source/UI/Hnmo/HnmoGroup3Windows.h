@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -51,7 +52,9 @@ public:
     void Open();
     void Close();
     void Toggle();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    const WorldBossesRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoWorldBossWindow() = default;
@@ -107,7 +110,9 @@ public:
     void Open();
     void Close();
     void Toggle();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    const TopRacesRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoTopRacesWindow() = default;
@@ -170,6 +175,10 @@ private:
 struct LuckyNumberRmlModel
 {
     bool loading = true;
+    bool isOff = false;
+    bool canPick = false;
+    bool hasOwed = false;
+    bool hasDraws = false;
     Rml::String title;
     Rml::String loadingLabel;
     Rml::String roundText;
@@ -180,16 +189,26 @@ struct LuckyNumberRmlModel
     Rml::String buyLabel;
     Rml::String claimLabel;
     Rml::String closeLabel;
+    Rml::String offLabel;
+    Rml::String owedHead;
+    Rml::String drawsHead;
+    std::vector<HnmoLineItem> prizes;
+    std::vector<HnmoLineItem> owed;
+    std::vector<HnmoLineItem> draws;
 };
 
 class CHnmoLuckyNumberWindow
 {
 public:
     static CHnmoLuckyNumberWindow& Instance();
+    // The number typed, when it is one of the draw's; -1 for anything else (an empty field is no 0: a pick costs Zen).
+    static int PickOf(const std::string& typed, int lowest, int highest);
     void Open();
     void Close();
     void Toggle();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    const LuckyNumberRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoLuckyNumberWindow() = default;
@@ -197,6 +216,8 @@ private:
     void RefreshLabels();
 
     bool m_Open = false;
+    int m_Lowest = 0;
+    int m_Highest = -1; // nothing can be picked before the server has answered
     UI::RmlBridge::ThemedView<LuckyNumberRmlModel> m_View{
         "lucky_number_window",
         [this](Rml::DataModelConstructor& c, LuckyNumberRmlModel& m) { BindModel(c, m); },
