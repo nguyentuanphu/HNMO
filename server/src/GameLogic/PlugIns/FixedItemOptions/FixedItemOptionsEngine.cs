@@ -187,7 +187,8 @@ public static class FixedItemOptionsEngine
             .ToList();
         foreach (var opt in possible)
         {
-            if (opt.Number <= 0 || (bitmask & opt.Number) == 0)
+            // Options are numbered 1 to 6, and number n is bit n - 1, as in the item data sent to the client.
+            if (opt.Number is < 1 or > 6 || (bitmask & (1 << (opt.Number - 1))) == 0)
             {
                 continue;
             }
