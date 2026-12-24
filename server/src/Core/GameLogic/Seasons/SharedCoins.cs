@@ -52,7 +52,7 @@ public sealed class SharedCoins : ISharedCoins
         => player.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 } && !player.IsTemplatePlayer ? SharedAccountStore.Current : null;
 
     /// <summary>The way for a store which can't prepare a change: it's sent first, and taken back if the save certainly fails.</summary>
-    /// <remarks>Unconfirmed: if the change can't be sent, nothing is saved.</remarks>
+    /// <remarks>If the change can't be sent, nothing is saved, so that the coins and the rest of the player always stay together.</remarks>
     private static async ValueTask<bool?> SaveAfterSyncAsync(ISharedAccountStore store, Player player, Func<ValueTask<bool>> save)
     {
         var account = player.Account!;

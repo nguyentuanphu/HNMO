@@ -152,6 +152,11 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
     /// <returns>The task.</returns>
     public ValueTask RemoveCommonMonsterAsync(GameMap map, NonPlayerCharacter npc) => this._population.RemoveAsync(map, npc);
 
+    /// <summary>Determines whether the fight takes place on a map right now.</summary>
+    /// <param name="map">The map.</param>
+    /// <returns><c>true</c> if so.</returns>
+    public bool IsFightAt(GameMap? map) => this._state == CrywolfState.Start && this.IsEventServer && map?.Definition.Number == this._settings.MapNumber;
+
     /// <summary>Determines whether a character is hidden at the moment, so that nobody can talk to it.</summary>
     /// <param name="npc">The character.</param>
     /// <returns><c>true</c> if it's hidden.</returns>

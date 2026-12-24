@@ -103,6 +103,30 @@ internal class CrywolfArmyTests : CrywolfTestBase
         await this.UntilAsync(() => this.Living(Soldier).Count == 1).ConfigureAwait(false);
     }
 
+    /// <summary>During the fight a death at the fortress costs no experience, before it does. Money is lost in both cases.</summary>
+    /// <param name="isFight">Whether the fight has begun.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task DeathPenaltyAsync(bool isFight)
+    {
+        this.StayAtTheAltar();
+        var (elf, _) = await this.ComeAsync().ConfigureAwait(false);
+        await this.GetReadyAsync().ConfigureAwait(false);
+        await this.ProtectAsync(elf).ConfigureAwait(false);
+        await this.UpdateAsync(isFight ? 145 : 100).ConfigureAwait(false);
+        var level = (int)elf.Attributes![Stats.Level];
+        var start = this.Game.Leveling.GetExperienceOfNextLevel(level - 1);
+        var share = (this.Game.Leveling.GetExperienceOfNextLevel(level) - start) / 100;
+        elf.SelectedCharacter!.Experience = start + (5 * share);
+        var money = elf.Money;
+        elf.TryAddMoney(1000 - money);
+        var killer = (Monster)this.Get(DarkElf);
+        await new GameLogic.PlugIns.PlayerLosesExperienceAfterDeathPlugIn().AttackableGotKilledAsync(elf, killer).ConfigureAwait(false);
+        await new GameLogic.PlugIns.PlayerLosesMoneyAfterDeathPlugIn().AttackableGotKilledAsync(elf, killer).ConfigureAwait(false);
+        Assert.That((this.Event.State == CrywolfState.Start, elf.SelectedCharacter.Experience < start + (5 * share), elf.Money), Is.EqualTo((isFight, !isFight, 970)));
+    }
+
     /// <summary>The attack on the statue is told once, after five minutes.</summary>
     /// <returns>The task.</returns>
     [Test]

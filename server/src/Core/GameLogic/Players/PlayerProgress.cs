@@ -92,6 +92,18 @@ internal sealed class PlayerProgress
             });
     }
 
+    /// <summary>Takes experience of the kind which the character currently gains.</summary>
+    /// <param name="getPercentage">Gets the percentage for the kind, the level of this kind and the status.</param>
+    /// <returns>The task.</returns>
+    public ValueTask LoseExperienceAsync(Func<bool, int, HeroState, double> getPercentage) => this._player.ChangeStoredDataAsync(
+        () =>
+        {
+            var (state, isMaster) = (this.State, this.IsGainingMasterExperience);
+            var left = this._player.GameContext.Leveling.Lose(state, getPercentage(isMaster, isMaster ? state.MasterLevel : state.Level, this._character.State));
+            (this._character.Experience, this._character.MasterExperience) = (left.Experience, left.MasterExperience);
+        },
+        () => default);
+
     /// <summary>Changes whether the character is a hero or an outlaw. Everybody sees a new state.</summary>
     /// <param name="change">Gets the new status.</param>
     public void ChangeStatus(Func<HeroStatus, HeroStatus> change)

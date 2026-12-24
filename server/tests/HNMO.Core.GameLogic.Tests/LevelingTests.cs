@@ -26,6 +26,35 @@ internal class LevelingTests
         Assert.That(LevelingRules.ForRealm(realm).EffectiveMaximumLevel, Is.EqualTo(level));
     }
 
+    /// <summary>A death takes a share of what lies between the levels, but no level.</summary>
+    /// <param name="level">The level.</param>
+    /// <param name="above">The experience above that of the level.</param>
+    /// <param name="percentage">The percentage.</param>
+    /// <param name="left">What is left of it.</param>
+    [TestCase(1, 100, 3, 97)]
+    [TestCase(1, 99, 3.5, 96)]
+    [TestCase(1, 2, 3, 0)]
+    [TestCase(1, 0, 20, 0)]
+    [TestCase(1, 50, 0, 50)]
+    [TestCase(1, -5, 3, -5)]
+    [TestCase(11, 5000, 10, 4480)]
+    [TestCase(400, 5000, 20, 5000)]
+    public void Lose(int level, long above, double percentage, long left)
+    {
+        var award = new ExperienceAward(SeasonSix);
+        var start = level == 1 ? 0 : award.GetExperienceOfNextLevel(level - 1);
+        var state = new LevelingState(level, start + above, 7, 123, false, 5, 1);
+        Assert.That(award.Lose(state, percentage), Is.EqualTo(state with { Experience = start + left }));
+    }
+
+    /// <summary>A master loses master experience, except on the highest master level.</summary>
+    /// <param name="masterLevel">The master level.</param>
+    /// <param name="left">What is left of 30,000,000.</param>
+    [TestCase(0, 29_644_930)]
+    [TestCase(200, 30_000_000)]
+    public void LoseMaster(int masterLevel, long left)
+        => Assert.That(new ExperienceAward(SeasonSix).Lose(Master(masterLevel, 30_000_000), 1), Is.EqualTo(Master(masterLevel, left)));
+
     /// <summary>GL-EXP-008: one call raises the master level at most once and loses the rest.</summary>
     [Test]
     public void MasterLevelUp()

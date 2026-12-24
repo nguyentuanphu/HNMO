@@ -681,6 +681,32 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
+    /// <summary>Takes experience of the kind which the character currently gains. The client isn't told.</summary>
+    /// <param name="getPercentage">Gets the percentage for the kind (<c>true</c> for master), the level of this kind and the status.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask LoseExperienceAsync(Func<bool, int, HeroState, double> getPercentage) => this._loaded?.Progress.LoseExperienceAsync(getPercentage) ?? default;
+
+    /// <summary>Takes shares of the money.</summary>
+    /// <param name="carriedPercentage">The percentage of the money which the character carries.</param>
+    /// <param name="vaultPercentage">The percentage of the money in the vault.</param>
+    internal void LoseMoney(double carriedPercentage, double vaultPercentage)
+    {
+        if (GetLoss(this.Money, carriedPercentage) is > 0 and var lost)
+        {
+            this.TryRemoveMoney(lost);
+        }
+
+        if (vaultPercentage > 0 && this.Account?.Vault is { } vault)
+        {
+            lock (vault)
+            {
+                vault.Money -= GetLoss(vault.Money, vaultPercentage);
+            }
+        }
+
+        static int GetLoss(int money, double percentage) => (int)Math.Clamp(money * percentage / 100, 0, Math.Max(money, 0));
+    }
+
     /// <summary>Gives the player what a killed monster brings besides experience.</summary>
     /// <param name="striker">What struck the blow.</param>
     /// <param name="monsterLevel">The level of the monster.</param>

@@ -62,6 +62,28 @@ public sealed class ExperienceAward
             : this.AddNormal(state, Math.Max(experience, 0));
     }
 
+    /// <summary>Takes a share of the experience which lies between the present and the next level. The level stays.</summary>
+    /// <param name="state">The character.</param>
+    /// <param name="percentage">The percentage.</param>
+    /// <returns>The character afterwards. On its highest level it loses nothing.</returns>
+    public LevelingState Lose(LevelingState state, double percentage)
+    {
+        var isMaster = IsMasterExperience(this.Rules, state);
+        var (level, maximum, experience, table) = isMaster
+            ? (state.MasterLevel, this.Rules.MaximumMasterLevel, state.MasterExperience, this._masterTable)
+            : (state.Level, this.Rules.MaximumLevel, state.Experience, this._normalTable);
+        if (level >= maximum || percentage <= 0)
+        {
+            return state;
+        }
+
+        // Whoever has less than the level needs, for example after a change of the tables, isn't given any.
+        var start = table[level];
+        var lost = (long)((table[level + 1] - start) * percentage / 100);
+        var left = Math.Min(experience, Math.Max(experience - lost, start));
+        return isMaster ? state with { MasterExperience = left } : state with { Experience = left };
+    }
+
     private static LevelingProgress Nothing(ExperienceType reason, LevelingState state, long gained) => new(reason, state, 0, Math.Max(gained, 0), 0, 0);
 
     private LevelingProgress AddNormal(LevelingState state, long gained)
