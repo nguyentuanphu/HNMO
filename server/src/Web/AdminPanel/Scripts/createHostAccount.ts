@@ -72,7 +72,14 @@ const COPY: Record<string, [string, string]> = {
   ],
   haShort: ['The password needs 12 or more characters.', 'Mật khẩu cần tối thiểu 12 ký tự.'],
   haDifferent: ['The two passwords differ.', 'Hai mật khẩu không khớp.'],
-  haInvalidName: ['The name needs 3 to 100 characters.', 'Tên cần từ 3 đến 100 ký tự.'],
+  haInvalidName: [
+    'The name needs 3 to 100 characters: letters without accents, digits and - . _ @ +, no spaces.',
+    'Tên cần từ 3 đến 100 ký tự: chữ không dấu, số và các ký tự - . _ @ +, không có dấu cách.',
+  ],
+  haAgreementOpenFirst: [
+    'Click the title of the agreement to open and read it first; then you can tick this box.',
+    'Hãy bấm vào tiêu đề bản cam kết để mở và đọc trước, sau đó bạn mới đánh dấu được ô này.',
+  ],
   haDisclaimerRequired: [
     'Read the agreement and tick the box below it first.',
     'Hãy đọc bản cam kết và tích vào ô bên dưới trước.',
@@ -139,6 +146,7 @@ let initialized = false;
 let lang: Locale = 'en';
 let busy = false;
 let dbReady = false;
+let agreementOpened = false;
 let pollTimer = 0;
 let activeStatusKey: string | null = null;
 let activeStatusReason: string | null = null;
@@ -294,33 +302,60 @@ function isSafeRedirectUrl(raw: string): boolean {
   }
 }
 
-function getDisclaimerChecks(): HTMLInputElement[] {
-  const checks: HTMLInputElement[] = [];
-  const primary = byId<HTMLInputElement>('haDisclaimerCheck');
-  const offline = byId<HTMLInputElement>('haOfflineDisclaimerCheck');
-  if (primary) checks.push(primary);
-  if (offline) checks.push(offline);
-  return checks;
+function agreementText(): HTMLDetailsElement | null {
+  return document.querySelector<HTMLDetailsElement>('#haDisclaimerBox details');
 }
 
 function isDisclaimerAccepted(): boolean {
-  return getDisclaimerChecks().some((el) => el.checked);
+  return agreementOpened && byId<HTMLInputElement>('haDisclaimerCheck')?.checked === true;
 }
 
-function syncDisclaimerChecks(checked: boolean): void {
-  getDisclaimerChecks().forEach((el) => {
-    el.checked = checked;
+function updateAgreementTick(): void {
+  const check = byId<HTMLInputElement>('haDisclaimerCheck');
+  if (check) {
+    check.disabled = !agreementOpened;
+    if (agreementOpened) {
+      check.removeAttribute('aria-describedby');
+    } else {
+      check.checked = false;
+    }
+  }
+  hideEl('haAgreementHint', agreementOpened);
+}
+
+// The page arrives with the text open, for a browser without JavaScript. The tick waits until the host opened it.
+function initAgreement(): void {
+  const details = agreementText();
+  agreementOpened = false;
+  if (details) {
+    details.open = false;
+    details.addEventListener('toggle', () => {
+      if (!details.open || agreementOpened) return;
+      agreementOpened = true;
+      updateAgreementTick();
+      clearAgreementPrompt();
+    });
+  }
+  updateAgreementTick();
+  byId('haDisclaimerCheck')?.addEventListener('change', () => {
+    if (isDisclaimerAccepted()) clearAgreementPrompt();
   });
-  if (checked && activeStatusKey === 'haDisclaimerRequired') {
+}
+
+function clearAgreementPrompt(): void {
+  if (activeStatusKey === 'haDisclaimerRequired' || activeStatusKey === 'haAgreementOpenFirst') {
     activeStatusKey = null;
     activeStatusReason = null;
     hideEl('haStatusMsg', true);
   }
 }
 
-function promptAcceptDisclaimer(preferredId: 'haDisclaimerCheck' | 'haOfflineDisclaimerCheck'): void {
-  showMsg(text('haDisclaimerRequired'), true, 'haDisclaimerRequired');
-  const target = byId<HTMLInputElement>(preferredId) ?? getDisclaimerChecks()[0] ?? null;
+function promptAcceptDisclaimer(): void {
+  const key = agreementOpened ? 'haDisclaimerRequired' : 'haAgreementOpenFirst';
+  showMsg(text(key), true, key);
+  const target = agreementOpened
+    ? byId<HTMLInputElement>('haDisclaimerCheck')
+    : agreementText()?.querySelector<HTMLElement>('summary');
   if (target) {
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     target.focus();
@@ -413,12 +448,13 @@ function schedulePoll(): void {
   }, 3000);
 }
 
-// The version and the language of the agreement as the server wrote it into this page.
-function readAgreement(): { disclaimerVersion: string; language: string } {
+// The version and the language of the agreement as the server wrote it into this page, and whether the text was opened.
+function readAgreement(): { disclaimerVersion: string; language: string; opened: boolean } {
   const card = byId('hostAccountCard');
   return {
     disclaimerVersion: card?.dataset.disclaimerVersion?.trim() ?? '',
     language: card?.dataset.disclaimerLanguage?.trim() ?? '',
+    opened: agreementOpened,
   };
 }
 
@@ -435,7 +471,7 @@ async function handleGoogleStart(event: Event): Promise<void> {
   if (busy) return;
 
   if (!isDisclaimerAccepted()) {
-    promptAcceptDisclaimer('haDisclaimerCheck');
+    promptAcceptDisclaimer();
     return;
   }
 
@@ -513,7 +549,7 @@ async function handleSubmit(event: Event): Promise<void> {
   setOfflineExpanded(true);
 
   if (!isDisclaimerAccepted()) {
-    promptAcceptDisclaimer('haOfflineDisclaimerCheck');
+    promptAcceptDisclaimer();
     return;
   }
 
@@ -628,11 +664,7 @@ export function initCreateHostAccount(): void {
     setOfflineExpanded(true);
   }
 
-  getDisclaimerChecks().forEach((check) => {
-    check.addEventListener('change', () => {
-      syncDisclaimerChecks(check.checked);
-    });
-  });
+  initAgreement();
 
   byId('haOfflineToggle')?.addEventListener('click', () => {
     const section = byId('haOfflineSection');

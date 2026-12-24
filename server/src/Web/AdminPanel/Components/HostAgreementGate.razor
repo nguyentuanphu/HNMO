@@ -55,7 +55,13 @@ else
         }
 
         var state = await stateTask.ConfigureAwait(true);
-        this._isOpen = !agreement.IsRequiredFor(state.User);
+        var isRequired = agreement.IsRequiredForAsync(state.User);
+        if (!isRequired.IsCompleted)
+        {
+            this._isOpen = false;
+        }
+
+        this._isOpen = !await isRequired.ConfigureAwait(true);
         this._isErrorPage = !this._isOpen && this.PageType == typeof(Pages.Error);
         if (!this._isOpen && !this._isErrorPage)
         {

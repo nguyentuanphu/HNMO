@@ -19,11 +19,15 @@
             <div class="alert alert-danger" id="agreement-error" role="alert">@error</div>
         }
 
-        <HostAgreementTextView Text="@this._text" />
+        <HostAgreementTextView Text="@this._text" OnOpened="@(() => this._isOpened = true)" />
 
         <div class="form-check my-3">
-            <input id="agreement-check" class="form-check-input" type="checkbox" @bind="this._isTicked" />
+            <input id="agreement-check" class="form-check-input" type="checkbox" @bind="this._isTicked" disabled="@(!this._isOpened)" aria-describedby="@(this._isOpened ? null : "agreement-hint")" />
             <label class="form-check-label" for="agreement-check">@this._text.AcceptSentence</label>
+            @if (!this._isOpened)
+            {
+                <div class="form-text" id="agreement-hint">@OpenFirstText(this.IsVi)</div>
+            }
         </div>
 
         <div class="d-grid gap-2">

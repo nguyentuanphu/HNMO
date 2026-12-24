@@ -120,6 +120,7 @@ public sealed class HostDisclaimerTests
             var agreement = HNMO.Interfaces.HostAgreement.Text(cultureName);
             Assert.That(cut.Find("#admin-host-disclaimer .host-agreement__heading").TextContent, Is.EqualTo(agreement.Heading));
             Assert.That(cut.FindAll("#admin-host-disclaimer li").Select(li => li.TextContent), Is.EqualTo(agreement.Points));
+            Assert.That(cut.Find("#admin-host-disclaimer details").HasAttribute("open"), Is.False, "Folded up until the host opens it.");
             Assert.That(cut.FindAll("#admin-host-agreement-accepted"), Is.Empty, "Nothing was accepted yet.");
         }
         finally

@@ -1,19 +1,47 @@
-@* The agreement a host accepts, from its one source (HostAgreement). Every line is shown as it is written there. *@
+@* The agreement a host accepts, from its one source (HostAgreement). Every line is shown as it is written there.
+   It is sent open, so it can be read without JavaScript, and folds up as soon as the page is live. *@
 @using HNMO.Interfaces
 
-<div class="host-agreement" lang="@this.Text.Language" data-agreement-version="@HostAgreement.Version">
-    <h3 class="host-agreement__heading">@this.Text.Heading</h3>
+<details class="host-agreement" lang="@this.Text.Language" data-agreement-version="@HostAgreement.Version" open="@(!this._isLive)">
+    <summary class="host-agreement__title" @onclick="this.OnTitleClickAsync">
+        <h3 class="host-agreement__heading">@this.Text.Heading</h3>
+        <span class="host-agreement__hint host-agreement__hint--closed">@(this.IsVi ? "Bấm để đọc" : "Click to read")</span>
+        <span class="host-agreement__hint host-agreement__hint--open">@(this.IsVi ? "Bấm để thu gọn" : "Click to fold up")</span>
+        <span class="host-agreement__arrow" aria-hidden="true"></span>
+    </summary>
     <ol class="host-agreement__points">
         @foreach (var point in this.Text.Points)
         {
             <li>@point</li>
         }
     </ol>
-</div>
+</details>
 
 @code {
+    private bool _isLive;
+
     /// <summary>Gets or sets the text.</summary>
     [Parameter]
     [EditorRequired]
     public HostAgreementText Text { get; set; } = null!;
+
+    /// <summary>Gets or sets what happens when the host opens the text.</summary>
+    [Parameter]
+    public EventCallback OnOpened { get; set; }
+
+    private bool IsVi => this.Text.Language == HostAgreement.Vietnamese;
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Never without a live page: the text then stays open. From here on the browser alone opens and closes it.
+            this._isLive = true;
+            this.StateHasChanged();
+        }
+    }
+
+    // The first click on the folded title opens it, also with the keyboard; later ones change nothing any more.
+    private Task OnTitleClickAsync() => this._isLive ? this.OnOpened.InvokeAsync() : Task.CompletedTask;
 }

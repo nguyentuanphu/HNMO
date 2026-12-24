@@ -2,10 +2,70 @@
     overflow-wrap: anywhere;
 }
 
+.host-agreement__title {
+    align-items: center;
+    border: 1px solid currentColor;
+    border-radius: 0.375rem;
+    cursor: pointer;
+    display: grid;
+    gap: 0.125rem 0.75rem;
+    grid-template-columns: 1fr auto;
+    list-style: none;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+}
+
+.host-agreement__title::-webkit-details-marker {
+    display: none;
+}
+
+/* The panel's own arrow before every summary; this title has one at its end. */
+.host-agreement > .host-agreement__title::before {
+    content: none;
+}
+
+.host-agreement__title:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+}
+
 .host-agreement__heading {
     font-size: 1.05rem;
     font-weight: 600;
-    margin-bottom: 0.6rem;
+    margin: 0;
+}
+
+.host-agreement__hint {
+    font-size: 0.9rem;
+    grid-column: 1;
+    text-decoration: underline;
+}
+
+.host-agreement__hint--open,
+.host-agreement[open] .host-agreement__hint--closed {
+    display: none;
+}
+
+.host-agreement[open] .host-agreement__hint--open {
+    display: inline;
+}
+
+.host-agreement__arrow {
+    border-bottom: 2px solid currentColor;
+    border-right: 2px solid currentColor;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    height: 0.6rem;
+    transform: translateY(-0.15rem) rotate(45deg);
+    width: 0.6rem;
+}
+
+.host-agreement[open] .host-agreement__arrow {
+    transform: translateY(0.15rem) rotate(-135deg);
+}
+
+.host-agreement[open] .host-agreement__title {
+    margin-bottom: 0.75rem;
 }
 
 /* The numbers are part of the text itself. */

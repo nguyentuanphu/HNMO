@@ -57,6 +57,14 @@
                     <HostAgreementTextView Text="@this._agreement" />
                 </div>
 
+                <div class="form-check mb-3">
+                    <input id="haDisclaimerCheck" class="form-check-input" type="checkbox" aria-describedby="haAgreementHint" />
+                    <label class="form-check-label" for="haDisclaimerCheck">
+                        @this._agreement.AcceptSentence
+                    </label>
+                    <div id="haAgreementHint" class="form-text" data-copy="haAgreementOpenFirst">@HostAgreementPage.OpenFirstText(IsVi)</div>
+                </div>
+
                 @if (this._hubDisabled)
                 {
                     <div id="haGoogleDisabledNotice" class="alert alert-secondary small mb-3" role="note" data-copy="haGoogleDisabled">
@@ -67,13 +75,6 @@
                 }
                 else
                 {
-                    <div class="form-check mb-3">
-                        <input id="haDisclaimerCheck" class="form-check-input" type="checkbox" />
-                        <label class="form-check-label" for="haDisclaimerCheck">
-                            @this._agreement.AcceptSentence
-                        </label>
-                    </div>
-
                     <form id="haGoogleForm" method="post" action="/auth/google/first-host/start" autocomplete="off">
                         <button type="submit"
                                 id="haGoogleBtn"
@@ -126,13 +127,6 @@
                             <label class="form-label" for="haConfirm" data-copy="haConfirm">@(IsVi ? "Nhập lại mật khẩu" : "Password again")</label>
                             <input id="haConfirm" class="form-control" type="password" minlength="12" maxlength="100" required autocomplete="new-password" />
                         </div>
-                    </div>
-
-                    <div class="form-check mb-3">
-                        <input id="haOfflineDisclaimerCheck" class="form-check-input" type="checkbox" />
-                        <label class="form-check-label" for="haOfflineDisclaimerCheck">
-                            @this._agreement.AcceptSentence
-                        </label>
                     </div>
 
                     <button type="submit"

@@ -318,7 +318,7 @@ public sealed class BrowserHostAccountSetupTests
                 Assert.That((await client.SendAsync(claim)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             }
 
-            async Task<(HttpStatusCode Code, string Status, string? Message)> CreateAsync(bool accepted, string? version, string language)
+            async Task<(HttpStatusCode Code, string Status, string? Message)> CreateAsync(bool accepted, string? version, string language, string name = "admin")
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, commandLine ? HostSetupEndpoints.FirstAccountPath : HostSetupEndpoints.BrowserFirstAccountPath);
                 if (commandLine)
@@ -332,7 +332,7 @@ public sealed class BrowserHostAccountSetupTests
                     request.Headers.Add("Sec-Fetch-Site", "same-origin");
                 }
 
-                request.Content = JsonContent.Create(new { name = "admin", email = "host@example.com", password = TestHostPass, confirmation = TestHostPass, disclaimerAccepted = accepted, disclaimerVersion = version, language });
+                request.Content = JsonContent.Create(new { name, email = "host@example.com", password = TestHostPass, confirmation = TestHostPass, disclaimerAccepted = accepted, disclaimerVersion = version, language, opened = true });
                 using var response = await client.SendAsync(request);
                 var json = await response.Content.ReadFromJsonAsync<JsonElement>();
                 return (response.StatusCode, json.GetProperty("status").GetString()!, json.TryGetProperty("message", out var message) ? message.GetString() : null);
@@ -351,12 +351,20 @@ public sealed class BrowserHostAccountSetupTests
             Assert.That(await users.GetCountAsync(), Is.Zero);
             Directory.Delete(HostAgreementLog.PathIn(save));
 
+            // A name that the account store refuses leaves no evidence at all.
+            foreach (var name in new[] { "chủ máy", "my server" })
+            {
+                Assert.That((await CreateAsync(true, HostAgreement.Version, "vi", name)).Status, Is.EqualTo("InvalidName"));
+            }
+
+            Assert.That(File.Exists(HostAgreementLog.PathIn(save)), Is.False);
             Assert.That((await CreateAsync(true, HostAgreement.Version, "vi")).Status, Is.EqualTo("Done"));
             Assert.That(await users.GetCountAsync(), Is.EqualTo(1));
             var acceptance = HostAgreementLog.Read(save).Single();
             Assert.That(
                 (acceptance.Via, acceptance.Language, acceptance.TextHash),
                 Is.EqualTo((commandLine ? HostAgreementVia.CommandLine : HostAgreementVia.Offline, "vi", HostAgreement.Text("vi").Hash)));
+            Assert.That(acceptance.IsOpened, Is.EqualTo(!commandLine), "The command line shows the text, but knows nothing of opening it.");
         }
         finally
         {
@@ -648,7 +656,12 @@ public sealed class BrowserHostAccountSetupTests
                 var agreement = HostAgreement.Text("vi");
                 Assert.That(viCut.FindAll("#haDisclaimerBox li").Select(li => li.TextContent), Is.EqualTo(agreement.Points));
                 Assert.That(viCut.Find("label[for=haDisclaimerCheck]").TextContent.Trim(), Is.EqualTo(agreement.AcceptSentence));
-                Assert.That(viCut.Find("label[for=haOfflineDisclaimerCheck]").TextContent.Trim(), Is.EqualTo(agreement.AcceptSentence));
+                Assert.That(viCut.FindAll("input[type=checkbox]"), Has.Count.EqualTo(1), "One tick for both ways.");
+                Assert.That(viCut.Find("#haAgreementHint").TextContent, Does.StartWith("Hãy bấm vào tiêu đề"));
+                Assert.That(viCut.Find("#haDisclaimerBox summary").TextContent, Does.Contain(agreement.Heading).And.Contain("Bấm để đọc"));
+                Assert.That(viCut.Find("#haDisclaimerBox details").HasAttribute("open"), Is.False);
+                Assert.That(viCut.FindAll("#haOfflineSection #haPasswordSafeNotice"), Has.Count.EqualTo(1), "The warning belongs to the folded offline part.");
+                Assert.That(viCut.Markup.IndexOf("id=\"haDisclaimerCheck\"", StringComparison.Ordinal), Is.LessThan(viCut.Markup.IndexOf("id=\"haGoogleBtn\"", StringComparison.Ordinal)));
                 Assert.That(viCut.Find("#haSubmit").TextContent.Trim(), Is.EqualTo("Đồng ý và tạo tài khoản"));
                 Assert.That(viCut.Find("#hostAccountCard").GetAttribute("data-disclaimer-language"), Is.EqualTo("vi"));
                 Assert.That(viCut.Find("#language-vi").GetAttribute("aria-pressed"), Is.EqualTo("true"));
@@ -811,8 +824,7 @@ public sealed class BrowserHostAccountSetupTests
                 Assert.That(cut.FindAll("#haGoogleBtn"), Is.Empty);
                 Assert.That(cut.Find("#haGoogleDisabledNotice").TextContent, Does.Contain("Google sign-in is turned off on this computer."));
                 Assert.That(cut.FindAll("#haDisclaimerBox"), Has.Count.EqualTo(1));
-                Assert.That(cut.FindAll("#haDisclaimerCheck"), Is.Empty);
-                Assert.That(cut.FindAll("#haOfflineDisclaimerCheck"), Has.Count.EqualTo(1));
+                Assert.That(cut.FindAll("#haDisclaimerCheck"), Has.Count.EqualTo(1));
                 Assert.That(cut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
                 Assert.That(cut.Find("#haOfflineSection").GetAttribute("aria-hidden"), Is.EqualTo("false"));
             }
@@ -824,13 +836,13 @@ public sealed class BrowserHostAccountSetupTests
                 var cut = offViCtx.Render<CreateHostAccount>();
                 Assert.That(cut.FindAll("#haGoogleBtn"), Is.Empty);
                 Assert.That(cut.Find("#haGoogleDisabledNotice").TextContent, Does.Contain("Đăng nhập Google đang tắt trên máy tính này."));
-                Assert.That(cut.FindAll("#haOfflineDisclaimerCheck"), Has.Count.EqualTo(1));
+                Assert.That(cut.FindAll("#haDisclaimerCheck"), Has.Count.EqualTo(1));
                 Assert.That(cut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
                 Assert.That(cut.Find("#page-help .page-help__label").TextContent, Is.EqualTo("Trợ giúp"));
                 Assert.That(cut.Find("#page-help .page-help__text").TextContent, Does.Contain("Tạo tài khoản quản trị viên đầu tiên"));
             }
 
-            // Owner 14:42 UX: both checkboxes exist when Google is enabled, neither has native required blocking inline EN/VI prompt.
+            // One checkbox for Google and offline, without a native required that would block the inline EN/VI prompt.
             Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
             using (var dualCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
@@ -838,9 +850,7 @@ public sealed class BrowserHostAccountSetupTests
                 dualCtx.ComponentFactories.Clear();
                 var cut = dualCtx.Render<CreateHostAccount>();
                 Assert.That(cut.FindAll("#haDisclaimerCheck"), Has.Count.EqualTo(1));
-                Assert.That(cut.FindAll("#haOfflineDisclaimerCheck"), Has.Count.EqualTo(1));
                 Assert.That(cut.Find("#haDisclaimerCheck").HasAttribute("required"), Is.False);
-                Assert.That(cut.Find("#haOfflineDisclaimerCheck").HasAttribute("required"), Is.False);
                 Assert.That(cut.Find("#page-help .page-help__label").TextContent, Is.EqualTo("Help"));
                 Assert.That(cut.Find("#page-help .page-help__text").TextContent, Does.Contain("Create the first administrator account"));
             }
@@ -1033,6 +1043,7 @@ public sealed class BrowserHostAccountSetupTests
                 gameAddress = "play.example.com",
                 gameAddressRefreshSeconds = 120,
                 language = "en",
+                opened = true,
             }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
@@ -1056,6 +1067,7 @@ public sealed class BrowserHostAccountSetupTests
 
             var acceptance = HostAgreementLog.Read(save).Single();
             Assert.That((acceptance.Via, acceptance.Language, acceptance.AccountName), Is.EqualTo((HostAgreementVia.Google, "en", createdUser.LoginName)));
+            Assert.That(acceptance.IsOpened, Is.True);
 
             var linked = await ext.GetByUserIdAsync(createdUser.Id);
             Assert.That(linked, Is.Not.Null);

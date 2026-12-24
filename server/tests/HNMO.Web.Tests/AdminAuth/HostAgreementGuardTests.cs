@@ -152,30 +152,131 @@ public sealed class HostAgreementGuardTests
         Assert.That(page.FindAll("li").Select(li => li.TextContent), Is.EqualTo(text.Points));
         Assert.That(page.Find("label[for=agreement-check]").TextContent, Is.EqualTo(text.AcceptSentence));
 
+        // Folded up once the page is live; the tick waits until the text was opened, also when it is folded up again.
+        Assert.That(page.Find("details.host-agreement").HasAttribute("open"), Is.False);
+        Assert.That(page.Find("#agreement-check").HasAttribute("disabled"), Is.True);
+        Assert.That(page.FindAll("#agreement-hint"), Has.Count.EqualTo(1));
+        page.Find("#agreement-check").Change(true);
         page.Find("#agreement-accept").Click();
-        Assert.That(page.Find("#agreement-error").TextContent, Is.Not.Empty);
+        Assert.That(page.Find("#agreement-error").TextContent, Is.EqualTo(HostAgreementPage.OpenFirstText(language == "vi")));
+        Assert.That(HostAgreementLog.Read(this._save.FullName), Is.Empty);
+        page.Find("#agreement-check").Change(false);
+        page.Find("details.host-agreement summary").Click();
+        page.Find("details.host-agreement summary").Click();
+        Assert.That(page.Find("#agreement-check").HasAttribute("disabled"), Is.False);
+        Assert.That(page.FindAll("#agreement-hint"), Is.Empty);
+        page.Find("#agreement-accept").Click();
+        Assert.That(page.Find("#agreement-error").TextContent, Is.Not.Empty.And.Not.EqualTo(HostAgreementPage.OpenFirstText(language == "vi")));
         Assert.That(HostAgreementLog.Read(this._save.FullName), Is.Empty);
 
         page.Find("#agreement-check").Change(true);
         page.Find("#agreement-accept").Click();
         var acceptance = HostAgreementLog.Read(this._save.FullName).Single();
         Assert.That((acceptance.Via, acceptance.Language, acceptance.AccountName, acceptance.TextHash), Is.EqualTo((HostAgreementVia.Update, language, "owner", text.Hash)));
+        Assert.That(acceptance.IsOpened, Is.True);
         Assert.That(navigation.ToBaseRelativePath(navigation.Uri), Is.EqualTo("accounts"));
     }
 
-    /// <summary>When the acceptance can't be written, the host is told and stays on the page.</summary>
+    /// <summary>
+    /// When the acceptance can't be written, the panel opens all the same: it counts in memory and is written later, once.
+    /// </summary>
+    /// <returns>The task.</returns>
     [Test]
-    public void ThePageSaysWhenTheAcceptanceCannotBeWritten()
+    public async Task AnUnwritableSaveFolderLocksNobodyOutAsync()
     {
         Directory.CreateDirectory(HostAgreementLog.PathIn(this._save.FullName));
         using var ctx = this.CreateContext(AdminRoles.Administrator);
         var navigation = ctx.Services.GetRequiredService<NavigationManager>();
-        navigation.NavigateTo("host-agreement");
+        navigation.NavigateTo("host-agreement?returnUrl=accounts");
         var page = this.RenderPage(ctx);
+        page.Find("details.host-agreement summary").Click();
         page.Find("#agreement-check").Change(true);
         page.Find("#agreement-accept").Click();
-        Assert.That(page.Find("#agreement-error").TextContent, Does.Contain("could not be saved"));
-        Assert.That(navigation.Uri, Does.EndWith("/host-agreement"));
+        Assert.That(navigation.ToBaseRelativePath(navigation.Uri), Is.EqualTo("accounts"));
+
+        var service = ctx.Services.GetRequiredService<HostAgreementService>();
+        var owner = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, AdminRoles.Administrator)], "cookie"));
+        Assert.That(service.IsUnsaved, Is.True);
+        Assert.That(await service.IsRequiredForAsync(owner).ConfigureAwait(false), Is.False);
+        Assert.That(HostAgreementService.KeptInMemoryMessage(false), Does.Contain("could not be saved"));
+        Assert.That(HostAgreementService.KeptInMemoryMessage(true), Does.Contain("Chưa lưu được"));
+        using (var restarted = this.CreateContext(AdminRoles.Administrator))
+        {
+            Assert.That(await restarted.Services.GetRequiredService<HostAgreementService>().IsRequiredForAsync(owner).ConfigureAwait(false), Is.True, "never written: asked again after a restart");
+        }
+
+        Assert.That(service.TrySaveKept(), Is.False);
+        Directory.Delete(HostAgreementLog.PathIn(this._save.FullName));
+        Assert.That(service.TrySaveKept(), Is.True);
+        Assert.That(service.IsUnsaved, Is.False);
+        Assert.That(HostAgreementLog.Read(this._save.FullName).Single().AccountName, Is.EqualTo("owner"));
+        Assert.That(await service.IsRequiredForAsync(owner).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>A log that is held for a moment is waited for; one that stays unreadable is asked about in the end.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnUnreadableLogIsWaitedForAsync()
+    {
+        HostAgreementLog.Append(this._save.FullName, HostAgreementAcceptance.OfCurrentText("en", HostAgreementVia.Update, "owner"));
+        var owner = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, AdminRoles.Administrator)], "cookie"));
+        var file = HostAgreementLog.PathIn(this._save.FullName);
+        using var ctx = this.CreateContext(AdminRoles.Administrator);
+        var service = ctx.Services.GetRequiredService<HostAgreementService>();
+        Task<bool> waiting;
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            waiting = service.IsRequiredForAsync(owner).AsTask();
+            await Task.Delay(300).ConfigureAwait(false);
+            Assert.That(waiting.IsCompleted, Is.False);
+        }
+
+        Assert.That(await waiting.ConfigureAwait(false), Is.False);
+
+        var other = Directory.CreateTempSubdirectory("hnmo-agreement-damaged-");
+        var patience = HostAgreementService.ReadPatience;
+        try
+        {
+            HostAgreementService.ReadPatience = TimeSpan.FromMilliseconds(200);
+            FolderIdentity.CodeForSaveDirectory(other.FullName);
+            await File.WriteAllTextAsync(HostAgreementLog.PathIn(other.FullName), "{\"id\":").ConfigureAwait(false);
+            using var damaged = new ServiceCollection().AddLogging().AddSingleton(HostAgreementTestSettings.In(other.FullName)).AddSingleton<HostAgreementService>().BuildServiceProvider();
+            Assert.That(await damaged.GetRequiredService<HostAgreementService>().IsRequiredForAsync(owner).ConfigureAwait(false), Is.True);
+        }
+        finally
+        {
+            HostAgreementService.ReadPatience = patience;
+            other.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>The refusal of a request comes in the language the host chose, else in the browser's.</summary>
+    /// <param name="cookie">The chosen language.</param>
+    /// <param name="browser">The browser's.</param>
+    /// <param name="expected">A part of the message.</param>
+    /// <returns>The task.</returns>
+    [TestCase("vi", "en", "Hãy mở trang quản trị")]
+    [TestCase(null, "vi-VN", "Hãy mở trang quản trị")]
+    [TestCase("en", "vi", "Open the admin panel")]
+    [TestCase(null, null, "Open the admin panel")]
+    public async Task TheRefusalSpeaksTheHostsLanguageAsync(string? cookie, string? browser, string expected)
+    {
+        await using var app = await this.StartAsync(AdminRoles.Administrator).ConfigureAwait(false);
+        using var http = await SignedInAsync(app).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/change");
+        if (cookie is not null)
+        {
+            request.Headers.Add("Cookie", ".AspNetCore.Culture=" + Uri.EscapeDataString($"c={cookie}|uic={cookie}"));
+        }
+
+        if (browser is not null)
+        {
+            request.Headers.AcceptLanguage.ParseAdd(browser);
+        }
+
+        using var answer = await http.SendAsync(request).ConfigureAwait(false);
+        Assert.That(answer.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(JsonDocument.Parse(await answer.Content.ReadAsStringAsync().ConfigureAwait(false)).RootElement.GetProperty("message").GetString(), Does.StartWith(expected));
     }
 
     /// <summary>An address outside the panel is no place to go back to.</summary>
@@ -186,6 +287,7 @@ public sealed class HostAgreementGuardTests
         var navigation = ctx.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("host-agreement?returnUrl=https%3A%2F%2Fother.example%2F");
         var page = this.RenderPage(ctx);
+        page.Find("details.host-agreement summary").Click();
         page.Find("#agreement-check").Change(true);
         page.Find("#agreement-accept").Click();
         Assert.That(navigation.Uri, Is.EqualTo(navigation.BaseUri));

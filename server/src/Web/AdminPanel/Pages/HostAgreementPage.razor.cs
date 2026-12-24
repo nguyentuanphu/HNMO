@@ -19,6 +19,7 @@ public partial class HostAgreementPage
     // The language is taken once: what is recorded is the text that was shown.
     private readonly HostAgreementText _text = HostAgreement.Text(HostAgreement.CurrentLanguage);
 
+    private bool _isOpened;
     private bool _isTicked;
     private bool _isBusy;
     private string? _error;
@@ -53,6 +54,13 @@ public partial class HostAgreementPage
         }
     }
 
+    /// <summary>Gets what the host reads as long as the text wasn't opened.</summary>
+    /// <param name="isVi">Whether in Vietnamese.</param>
+    /// <returns>The text.</returns>
+    internal static string OpenFirstText(bool isVi) => isVi
+        ? "Hãy bấm vào tiêu đề bản cam kết để mở và đọc trước, sau đó bạn mới đánh dấu được ô này."
+        : "Click the title of the agreement to open and read it first; then you can tick this box.";
+
     private async Task AcceptAsync()
     {
         if (this._isBusy)
@@ -61,6 +69,12 @@ public partial class HostAgreementPage
         }
 
         this._error = null;
+        if (!this._isOpened)
+        {
+            this._error = OpenFirstText(this.IsVi);
+            return;
+        }
+
         if (!this._isTicked)
         {
             this._error = this.IsVi ? "Hãy đọc bản cam kết và tích vào ô bên dưới trước." : "Read the agreement and tick the box below it first.";
@@ -79,10 +93,10 @@ public partial class HostAgreementPage
                 return;
             }
 
-            if (service.Current is null && !service.TryRecord(this._text.Language, HostAgreementVia.Update, user.Identity?.Name ?? string.Empty))
+            if (service.Current is null)
             {
-                this._error = HostAgreementService.NotSavedMessage(this.IsVi);
-                return;
+                // If it can't be written now, the panel opens all the same and says so on every page.
+                service.Record(this._text.Language, HostAgreementVia.Update, user.Identity?.Name ?? string.Empty, this._isOpened);
             }
 
             this.NavigationManager.NavigateTo(this.SafeReturnUrl(), forceLoad: true);

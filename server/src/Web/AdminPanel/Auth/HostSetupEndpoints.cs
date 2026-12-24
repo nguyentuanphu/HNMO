@@ -676,7 +676,7 @@ public static class HostSetupEndpoints
             request.Password,
             request.Confirmation,
             context.RequestAborted,
-            account => HostAgreementService.TryRecord(context.RequestServices, request.Language, HNMO.Interfaces.HostAgreementVia.CommandLine, account, null, LoggerOf(context))).ConfigureAwait(false);
+            new HostAgreementRecording(context.RequestServices, request.Language, HNMO.Interfaces.HostAgreementVia.CommandLine, isOpened: false, LoggerOf(context))).ConfigureAwait(false);
         context.Response.Headers.CacheControl = "no-store";
         if (created.Status == HostAccountStatus.Done)
         {
@@ -853,7 +853,7 @@ public static class HostSetupEndpoints
             request.Password,
             request.Confirmation,
             context.RequestAborted,
-            account => HostAgreementService.TryRecord(context.RequestServices, request.Language, HNMO.Interfaces.HostAgreementVia.Offline, account, null, logger)).ConfigureAwait(false);
+            new HostAgreementRecording(context.RequestServices, request.Language, HNMO.Interfaces.HostAgreementVia.Offline, request.Opened, logger)).ConfigureAwait(false);
         if (created.Status == HostAccountStatus.NotAllowed)
         {
             HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
@@ -1198,6 +1198,7 @@ public static class HostSetupEndpoints
     /// <param name="BrandDescription">Optional initial server brand short description.</param>
     /// <param name="BrandAccent">Optional initial server brand accent hex color.</param>
     /// <param name="Language">The language the agreement was shown in (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="Opened">Whether the host opened the text of the agreement before the tick.</param>
     public sealed record BrowserFirstAccountRequest(
         string? Name,
         string? Email,
@@ -1213,7 +1214,8 @@ public static class HostSetupEndpoints
         string? BrandName = null,
         string? BrandDescription = null,
         string? BrandAccent = null,
-        string? Language = null);
+        string? Language = null,
+        bool Opened = false);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>

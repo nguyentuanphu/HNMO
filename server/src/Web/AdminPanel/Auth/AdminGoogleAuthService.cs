@@ -516,7 +516,8 @@ public sealed class AdminGoogleAuthService
             request.BrandName?.Trim() ?? string.Empty,
             request.BrandDescription?.Trim() ?? string.Empty,
             request.BrandAccent?.Trim() ?? string.Empty,
-            isVi);
+            isVi,
+            request.Opened);
 
         var (tx, protectedCookie) = this._stateStore.CreateOAuthTransaction(
             AdminGoogleSignInMode.HubRelay,
@@ -1296,13 +1297,13 @@ public sealed class AdminGoogleAuthService
             this._externalLogins,
             saveDir,
             cancellationToken,
-            account => HostAgreementService.TryRecord(
+            new HostAgreementRecording(
                 httpContext.RequestServices,
                 setup.IsVietnamese ? HostAgreement.Vietnamese : HostAgreement.English,
                 HostAgreementVia.Google,
-                account,
-                setup.AgreementAcceptedAtUtc,
-                this._logger)).ConfigureAwait(false);
+                setup.IsAgreementOpened,
+                this._logger,
+                setup.AgreementAcceptedAtUtc)).ConfigureAwait(false);
         if (created.Status == HostAccountStatus.AgreementNotSaved)
         {
             return Results.Redirect(BuildPageErrorRedirect(pathBase, "/create-host-account", "agreement-not-saved"));
@@ -2748,7 +2749,8 @@ public sealed class AdminGoogleAuthService
         string? BrandName = null,
         string? BrandDescription = null,
         string? BrandAccent = null,
-        string? Language = null);
+        string? Language = null,
+        bool Opened = false);
 
     private sealed record HostMachineFolderContext(
         string MachineId,

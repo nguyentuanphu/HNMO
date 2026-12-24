@@ -25,7 +25,9 @@ test('A4: AdminPanel create-host-account hides the form behind host verification
   assert.match(razor, /id="haWaitBox"/);
   assert.match(razor, /id="haDisclaimerBox"/);
   assert.match(razor, /id="haDisclaimerCheck"/);
-  assert.match(razor, /id="haOfflineDisclaimerCheck"/);
+  assert.doesNotMatch(razor, /haOfflineDisclaimerCheck/, 'one tick for Google and offline');
+  assert.ok(razor.indexOf('id="haDisclaimerCheck"') < razor.indexOf('id="haGoogleForm"'));
+  assert.ok(razor.indexOf('id="haPasswordSafeNotice"') > razor.indexOf('id="haOfflineSection"'));
   assert.match(script, /\/api\/host-setup\/browser-status/);
   assert.match(script, /\/api\/host-setup\/browser-first-account/);
   assert.match(script, /\/auth\/google\/first-host\/start/);
@@ -33,7 +35,7 @@ test('A4: AdminPanel create-host-account hides the form behind host verification
   assert.match(script, /\/finish-setup/);
 });
 
-test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked submit prompts inline EN/VI and focuses, and VI switches PageHelp', async () => {
+test('L3 UX: one tick for both ways waits until the agreement was opened, buttons remain clickable, unchecked submit prompts inline EN/VI and focuses, and VI switches PageHelp', async () => {
   const makeClassList = (initial = []) => {
     const set = new Set(initial);
     return {
@@ -67,6 +69,7 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
       set className(val) { el.classList = makeClassList(String(val).split(/\s+/).filter(Boolean)); },
       setAttribute: (k, v) => attrs.set(k, String(v)),
       getAttribute: (k) => attrs.get(k) ?? null,
+      removeAttribute: (k) => attrs.delete(k),
       addEventListener: (ev, fn) => {
         const list = listeners.get(ev) ?? [];
         list.push(fn);
@@ -105,13 +108,17 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
     haOfflineSection: makeEl('haOfflineSection', ['d-none']),
     haOfflineToggle: makeEl('haOfflineToggle'),
     haDisclaimerCheck: makeEl('haDisclaimerCheck'),
-    haOfflineDisclaimerCheck: makeEl('haOfflineDisclaimerCheck'),
+    haAgreementHint: makeEl('haAgreementHint'),
     haGoogleForm: makeEl('haGoogleForm'),
     haGoogleBtn: makeEl('haGoogleBtn'),
     haForm: makeEl('haForm'),
     haSubmit: makeEl('haSubmit'),
     'page-help': pageHelp,
   };
+  const summary = makeEl('agreement-title');
+  const details = makeEl('agreement-text');
+  details.open = true;
+  details.querySelector = (sel) => (sel === 'summary' ? summary : null);
   els.haGoogleBtn.disabled = true;
   els.haSubmit.disabled = true;
 
@@ -129,6 +136,7 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
       documentElement: { lang: 'en' },
       title: '',
       getElementById: (id) => els[id] ?? null,
+      querySelector: (sel) => (sel === '#haDisclaimerBox details' ? details : null),
       querySelectorAll: () => [],
     };
     globalThis.window = {
@@ -158,9 +166,29 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
     mod.initCreateHostAccount();
     await new Promise((r) => setTimeout(r, 20));
 
-    // Buttons become clickable even while both accept checkboxes are unchecked.
+    // Buttons become clickable even while the box is unchecked.
     assert.equal(els.haGoogleBtn.disabled, false);
     assert.equal(els.haSubmit.disabled, false);
+
+    // The text folds up, and the tick can't be set before it was opened once.
+    assert.equal(details.open, false);
+    assert.equal(els.haDisclaimerCheck.disabled, true);
+    details.dispatch('toggle'); // the browser's late event for the page's own folding
+    assert.equal(els.haDisclaimerCheck.disabled, true);
+    els.haDisclaimerCheck.checked = true;
+    els.haGoogleForm.dispatch('submit');
+    assert.equal(els.haStatusMsg.textContent, 'Click the title of the agreement to open and read it first; then you can tick this box.');
+    assert.equal(summary.focused, true);
+    els.haDisclaimerCheck.checked = false;
+
+    // Opened, then folded up again: the tick stays possible, the hint and the message are gone.
+    details.open = true;
+    details.dispatch('toggle');
+    details.open = false;
+    details.dispatch('toggle');
+    assert.equal(els.haDisclaimerCheck.disabled, false);
+    assert.equal(els.haAgreementHint.classList.contains('d-none'), true);
+    assert.equal(els.haStatusMsg.classList.contains('d-none'), true);
 
     // EN Google click while unchecked -> inline red prompt, focused, scrolled.
     els.haGoogleForm.dispatch('submit');
@@ -174,26 +202,42 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
     const viMod = await import(`${pathToFileURL(createHostJsPath).href}?t=vi${Date.now()}`);
     viMod.initCreateHostAccount();
     await new Promise((r) => setTimeout(r, 20));
+    details.open = true;
+    details.dispatch('toggle');
     els.haGoogleForm.dispatch('submit');
     assert.equal(els.haStatusMsg.textContent, 'Hãy đọc bản cam kết và tích vào ô bên dưới trước.');
     assert.equal(pageHelpLabel.textContent, 'Trợ giúp');
     assert.match(pageHelpText.textContent, /Tạo tài khoản quản trị viên đầu tiên/);
 
-    // VI Offline submit while unchecked -> inline red prompt, focused, scrolled.
+    // VI Offline submit while unchecked -> the same box above is asked for.
+    els.haDisclaimerCheck.focused = false;
     els.haForm.dispatch('submit');
     assert.equal(els.haStatusMsg.textContent, 'Hãy đọc bản cam kết và tích vào ô bên dưới trước.');
-    assert.equal(els.haOfflineDisclaimerCheck.focused, true);
-    assert.equal(els.haOfflineDisclaimerCheck.scrolled, true);
+    assert.equal(els.haDisclaimerCheck.focused, true);
 
-    // Syncing either checkbox updates the other and clears the inline warning.
-    els.haOfflineDisclaimerCheck.checked = true;
-    els.haOfflineDisclaimerCheck.dispatch('change');
-    assert.equal(els.haDisclaimerCheck.checked, true);
-    assert.equal(els.haStatusMsg.classList.contains('d-none'), true);
-
-    els.haDisclaimerCheck.checked = false;
+    // The tick clears the message and both ways send it with "opened".
+    els.haDisclaimerCheck.checked = true;
     els.haDisclaimerCheck.dispatch('change');
-    assert.equal(els.haOfflineDisclaimerCheck.checked, false);
+    assert.equal(els.haStatusMsg.classList.contains('d-none'), true);
+    els.haName = Object.assign(makeEl('haName'), { value: 'admin' });
+    els.haPassword = Object.assign(makeEl('haPassword'), { value: 'twelve-letters' });
+    els.haConfirm = Object.assign(makeEl('haConfirm'), { value: 'twelve-letters' });
+    els.hostAccountCard.dataset = { disclaimerVersion: 'v', disclaimerLanguage: 'vi' };
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      sent.push([url, JSON.parse(init.body)]);
+      return { status: 400, ok: false, json: async () => ({ status: 'InvalidName' }) };
+    };
+    for (const form of [els.haGoogleForm, els.haForm]) {
+      form.dispatch('submit');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    // Both languages' copies of the script listen to the same fake forms.
+    assert.deepEqual([...new Set(sent.map(([url]) => url))], ['/auth/google/first-host/start', '/api/host-setup/browser-first-account']);
+    for (const [, body] of sent) {
+      assert.deepEqual([body.disclaimerAccepted, body.disclaimerVersion, body.language, body.opened], [true, 'v', 'vi', true]);
+    }
+    assert.match(els.haStatusMsg.textContent, /không có dấu cách/);
   } finally {
     globalThis.document = prevGlobals.document;
     globalThis.window = prevGlobals.window;

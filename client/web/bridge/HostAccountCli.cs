@@ -199,7 +199,7 @@ internal static class HostAccountCli
         "AgreementNotSaved" => "Your acceptance could not be saved in the save folder, so no account was made. Check the free disk space and that HNMO may write there, then try again. / Chưa lưu được sự đồng ý vào thư mục save nên chưa tạo tài khoản. Hãy kiểm tra ổ đĩa còn trống và quyền ghi, rồi thử lại.",
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",
         "DatabaseNotReady" => "The database isn't ready yet. Wait a minute and try again.",
-        "InvalidName" => "The name needs 3 to 100 characters.",
+        "InvalidName" => "The name needs 3 to 100 characters: letters without accents, digits and - . _ @ +, no spaces. / Tên cần từ 3 đến 100 ký tự: chữ không dấu, số và các ký tự - . _ @ +, không có dấu cách.",
         "InvalidEmail" => "The e-mail address doesn't look like an address.",
         "WeakPassword" => "The password needs 12 to 100 characters.",
         "PasswordsDiffer" => "The two passwords differ.",

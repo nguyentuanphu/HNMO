@@ -122,7 +122,10 @@ public static partial class DeveloperHub
             acceptances.Add((JsonNode)entry);
         }
 
-        var (ok, status, answer, _, _, _) = await PostWithStatusAndDateAsync("api/account/host-agreement", new JsonObject { ["acceptances"] = acceptances }, client, accountToken: token).ConfigureAwait(false);
+        // The sign-in belongs to this computer and folder: the hub takes nothing for another one.
+        var message = new JsonObject { ["acceptances"] = acceptances };
+        AddFolder(message);
+        var (ok, status, answer, _, _, _) = await PostWithStatusAndDateAsync("api/account/host-agreement", message, client, accountToken: token).ConfigureAwait(false);
         var wait = status == 404 ? HostAgreementUnknownInterval
             : IsAccountRefusal(status) ? HostAgreementRefusedInterval
             : HostAgreementInterval;
@@ -172,7 +175,7 @@ public static partial class DeveloperHub
         var account = AccountIdOf(state);
         var id = $"|{acceptanceId:D}";
         return account.Length > 0
-            && state.HostAgreementsSentUtc.Keys.Where(key => key.EndsWith(id, StringComparison.Ordinal)).ToList() is { Count: > 0 } keys
+            && state.HostAgreementsSentUtc.Keys.Where(key => key[0] != '|' && key.EndsWith(id, StringComparison.Ordinal)).ToList() is { Count: > 0 } keys
             && !keys.Exists(key => key.StartsWith(account + "|", StringComparison.Ordinal));
     }
 

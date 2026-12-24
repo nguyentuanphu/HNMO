@@ -751,6 +751,7 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="BrandDescription">Optional validated initial server brand description.</param>
     /// <param name="BrandAccent">Optional validated initial server brand accent color.</param>
     /// <param name="IsVietnamese">Whether the page, and so the agreement, was shown in Vietnamese.</param>
+    /// <param name="IsAgreementOpened">Whether the text of the agreement was opened before the tick.</param>
     public sealed record PendingFirstHostSetup(
         DateTimeOffset AgreementAcceptedAtUtc,
         string HostName,
@@ -761,7 +762,8 @@ public sealed class AdminGoogleAuthStateStore
         string BrandName,
         string BrandDescription,
         string BrandAccent,
-        bool IsVietnamese);
+        bool IsVietnamese,
+        bool IsAgreementOpened);
 
     /// <summary>Server-side pending external 2FA verification entry.</summary>
     public sealed class PendingExternalTwoFactor
