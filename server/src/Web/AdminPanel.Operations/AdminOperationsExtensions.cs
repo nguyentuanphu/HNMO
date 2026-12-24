@@ -55,6 +55,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<LiveGameOperations>();
         services.AddScoped<PluginAdminOperations>();
         services.AddScoped<AccountWriteOperations>();
+        services.AddScoped<LoginRenameOperations>();
         services.AddScoped<CashShopOperations>();
         services.AddScoped<CastleSiegeOperations>();
         services.AddScoped<LogOperations>();
