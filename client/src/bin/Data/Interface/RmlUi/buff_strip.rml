@@ -2,6 +2,8 @@
 <head>
 	<title>Buff Strip</title>
 	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="skill_icons.rcss"/>
+	<link type="text/rcss" href="master_skill_icons.rcss"/>
 	<link type="text/rcss" href="buff_strip.rcss"/>
 </head>
 <body class="native-text" data-model="buff_strip">
