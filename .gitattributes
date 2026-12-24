@@ -9,5 +9,3 @@
 client/src/bin/Data_S9/** -text
 # The proposed workflow patch is applied with git apply: keep its bytes as written.
 docs/release/*.patch -text
-# The host agreement: its SHA-256 is the evidence of what a host accepted, so its bytes never change.
-server/src/Interfaces/HostAgreement/*.txt -text
