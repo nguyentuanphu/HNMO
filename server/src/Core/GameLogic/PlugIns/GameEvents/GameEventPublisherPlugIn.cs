@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic.PlugIns.GameEvents;
 
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
@@ -63,12 +65,20 @@ public class GameEventPublisherPlugIn : IMiniGameEntranceOpenedPlugIn, IMiniGame
             : default;
 
     /// <inheritdoc />
-    public ValueTask InvasionStartedAsync(IGameContext gameContext, string invasionName, string? mapName)
-        => this.Settings.PublishInvasionEvents ? PublishAsync(gameContext, (id, now) => new InvasionStartedEvent(id, now, invasionName, mapName)) : default;
+    public ValueTask InvasionStartedAsync(IGameContext gameContext, IPeriodicTaskPlugIn invasion, IReadOnlyCollection<GameMapDefinition> maps)
+    {
+        if (!this.Settings.PublishInvasionEvents)
+        {
+            return default;
+        }
+
+        var names = string.Join(", ", maps.Select(x => x.Name.ToString()).Where(x => !string.IsNullOrEmpty(x)));
+        return PublishAsync(gameContext, (id, now) => new InvasionStartedEvent(id, now, GetName(invasion), names.Length > 0 ? names : null));
+    }
 
     /// <inheritdoc />
-    public ValueTask InvasionEndedAsync(IGameContext gameContext, string invasionName)
-        => this.Settings.PublishInvasionEvents ? PublishAsync(gameContext, (id, now) => new InvasionEndedEvent(id, now, invasionName)) : default;
+    public ValueTask InvasionEndedAsync(IGameContext gameContext, IPeriodicTaskPlugIn invasion)
+        => this.Settings.PublishInvasionEvents ? PublishAsync(gameContext, (id, now) => new InvasionEndedEvent(id, now, GetName(invasion))) : default;
 
     /// <inheritdoc />
     public async ValueTask CastleSiegeStateChangedAsync(IGameContext gameContext, CastleSiegeContext context, CastleSiegeState previousState)
@@ -134,9 +144,11 @@ public class GameEventPublisherPlugIn : IMiniGameEntranceOpenedPlugIn, IMiniGame
             return;
         }
 
-        var guild = target != GameChatChannel.World && sender.GuildStatus is { } status ? await server.GuildServer.GetGuildAsync(status.GuildId).ConfigureAwait(false) : null;
-        await PublishAsync(server, (id, now) => new ChatMessageEvent(id, now, target, sender.Name, message, guild?.Name)).ConfigureAwait(false);
+        var (guildId, text) = target == GameChatChannel.World ? (0, message) : (sender.GuildStatus?.GuildId ?? 0, message.TrimStart('@'));
+        await PublishAsync(server, (id, now) => new ChatMessageEvent(id, now, target, sender.Name, text, guildId.ToString(CultureInfo.InvariantCulture))).ConfigureAwait(false);
     }
+
+    private static string GetName(IPeriodicTaskPlugIn task) => task.GetType().GetCustomAttribute<DisplayAttribute>()?.GetName() ?? task.GetType().Name;
 
     private static string GetName(LocalizedString? name) => name?.ValueInNeutralLanguage ?? string.Empty;
 

@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Interfaces;
@@ -121,7 +122,11 @@ internal class GameServerContextTests : ServerTestBase
     {
         var player = await this.EnterAsync("Hero").ConfigureAwait(false);
         var id = player.SelectedCharacter!.Id;
-        Assert.That(this.Servers.TakeLog(), Is.EqualTo(new[] { $"PlayerEnteredGameAsync 3 {id} Hero" }));
+        var log = this.Servers.TakeLog();
+        Assert.That(log, Has.Length.EqualTo(2));
+        Assert.That(log[0], Is.EqualTo($"PlayerEnteredGameAsync 3 {id} Hero"));
+        var name = player.SelectedCharacter.CharacterClass!.Name.ValueInNeutralLanguage;
+        Assert.That(log[1], Does.StartWith("GameEventAsync PlayerEnteredGameEvent").And.Contain("ServerId = 3").And.Contain($"CharacterName = Hero, CharacterClassName = {name}, Level = {(int)player.Attributes![Stats.Level]}"));
         player.GuildStatus = guildId == 0 ? null : new(guildId, GuildPosition.GuildMaster);
         await player.DisconnectAsync().ConfigureAwait(false);
         Assert.That(this.Servers.TakeLog(), Is.EqualTo(new[] { $"PlayerLeftGameAsync 3 {id} Hero {guildId}" }));
@@ -144,7 +149,7 @@ internal class GameServerContextTests : ServerTestBase
         };
         await this.EnterAsync("Hero").ConfigureAwait(false);
         Assert.That(leaving?.IsCompletedSuccessfully, Is.True);
-        Assert.That(this.Servers.TakeLog().Select(x => x.Split(' ')[0] + x.Split(' ')[^1]), Is.EqualTo(new[] { "PlayerEnteredGameAsyncHero", "PlayerLeftGameAsync4" }));
+        Assert.That(this.Servers.TakeLog().Select(x => x.Split(' ')[0] + x.Split(' ')[^1]), Is.EqualTo(new[] { "PlayerEnteredGameAsyncHero", "GameEventAsync}", "PlayerLeftGameAsync4" }));
     }
 
     /// <summary>Of the servers which share a map, it's the running one with the lowest number; never the own one.</summary>

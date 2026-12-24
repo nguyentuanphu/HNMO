@@ -13,6 +13,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GameEvents;
+using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.CastleSiege;
 using HNMO.GameLogic.Tests.NPC;
@@ -61,15 +62,20 @@ internal sealed class GameEventPublisherTests : CastleSiegeTestBase
 
     /// <summary>The beginning and the end of an invasion.</summary>
     /// <param name="isEnabled">Whether they are told.</param>
+    /// <param name="maps">The announced maps.</param>
+    /// <param name="expected">Their names.</param>
     /// <returns>The task.</returns>
-    [Test]
-    public async Task InvasionAsync([Values] bool isEnabled)
+    [TestCase(true, "Lorencia", "Lorencia")]
+    [TestCase(true, "Lorencia,,Noria", "Lorencia, Noria")]
+    [TestCase(true, "", null)]
+    [TestCase(false, "Lorencia", null)]
+    public async Task InvasionAsync(bool isEnabled, string maps, string? expected)
     {
         this._publisher.Configuration = new() { PublishInvasionEvents = isEnabled };
-        await this._publisher.InvasionStartedAsync(this.Game, "Golden", "Lorencia").ConfigureAwait(false);
-        await this._publisher.InvasionEndedAsync(this.Game, "Golden").ConfigureAwait(false);
+        await this._publisher.InvasionStartedAsync(this.Game, new GoldenInvasionPlugIn(), [.. maps.Split(',').Select(x => new Model.GameMapDefinition { Name = x })]).ConfigureAwait(false);
+        await this._publisher.InvasionEndedAsync(this.Game, new GoldenInvasionPlugIn()).ConfigureAwait(false);
         var now = this.World.Clock.UtcNow;
-        this.Expect(isEnabled ? [new InvasionStartedEvent(3, now, "Golden", "Lorencia"), new InvasionEndedEvent(3, now, "Golden")] : []);
+        this.Expect(isEnabled ? [new InvasionStartedEvent(3, now, "Golden Invasion", expected), new InvasionEndedEvent(3, now, "Golden Invasion")] : []);
     }
 
     /// <summary>A game which doesn't know other servers tells nothing.</summary>
@@ -79,7 +85,7 @@ internal sealed class GameEventPublisherTests : CastleSiegeTestBase
     {
         var alone = this.Create();
         await using var end = alone.ConfigureAwait(false);
-        await this._publisher.InvasionStartedAsync(alone, "Golden", null).ConfigureAwait(false);
+        await this._publisher.InvasionStartedAsync(alone, new GoldenInvasionPlugIn(), []).ConfigureAwait(false);
         this.Expect();
     }
 
@@ -199,11 +205,11 @@ internal sealed class GameEventPublisherTests : CastleSiegeTestBase
     /// <summary>Messages for a guild, an alliance and the world are told if the host wants it; the others never are.</summary>
     /// <param name="type">The kind of message.</param>
     /// <param name="channel">The channel, if there is one.</param>
-    /// <param name="target">The guild, if it's named.</param>
+    /// <param name="target">The number of the guild; 0 for the world.</param>
     /// <returns>The task.</returns>
-    [TestCase(ChatMessageType.Guild, GameChatChannel.Guild, "Owners")]
-    [TestCase(ChatMessageType.Alliance, GameChatChannel.Alliance, "Owners")]
-    [TestCase(ChatMessageType.World, GameChatChannel.World, null)]
+    [TestCase(ChatMessageType.Guild, GameChatChannel.Guild, "GUILD")]
+    [TestCase(ChatMessageType.Alliance, GameChatChannel.Alliance, "GUILD")]
+    [TestCase(ChatMessageType.World, GameChatChannel.World, "0")]
     [TestCase(ChatMessageType.Normal, null, null)]
     [TestCase(ChatMessageType.Party, null, null)]
     [TestCase(ChatMessageType.Whisper, null, null)]
@@ -217,8 +223,10 @@ internal sealed class GameEventPublisherTests : CastleSiegeTestBase
         await this._publisher.ChatMessageSentAsync(player, "Hello", type, null).ConfigureAwait(false);
         this.Expect();
         this._publisher.Configuration = new() { PublishChatMessages = true };
-        await this._publisher.ChatMessageSentAsync(player, "Hello", type, null).ConfigureAwait(false);
-        this.Expect(channel is { } value ? [new ChatMessageEvent(3, this.World.Clock.UtcNow, value, "Bob", "Hello", target)] : []);
+        await this._publisher.ChatMessageSentAsync(player, "@@Hello", type, null).ConfigureAwait(false);
+        var guild = $"{player.GuildStatus?.GuildId}";
+        Assert.That(guild, Is.Not.Empty.And.Not.EqualTo("0"));
+        this.Expect(channel is { } value ? [new ChatMessageEvent(3, this.World.Clock.UtcNow, value, "Bob", value == GameChatChannel.World ? "@@Hello" : "Hello", target == "GUILD" ? guild : target)] : []);
     }
 
     /// <summary>A message of a game master to everybody.</summary>

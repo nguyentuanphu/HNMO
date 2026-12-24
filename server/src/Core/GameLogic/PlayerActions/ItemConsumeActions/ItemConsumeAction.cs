@@ -36,7 +36,7 @@ public class ItemConsumeAction
             if (player.Inventory is not { } inventory
                 || inventory.GetItem(inventorySlot) is not { } item
                 || GetHandler(player, item) is not { } handler
-                || await IsPreventedAsync(player, item, inventory.GetItem(inventoryTargetSlot)).ConfigureAwait(false)
+                || IsPrevented(player, item, inventory.GetItem(inventoryTargetSlot))
                 || !await handler.ConsumeItemAsync(player, item, target = inventory.GetItem(inventoryTargetSlot), fruitUsage).ConfigureAwait(false))
             {
                 player.Show<IRequestedItemConsumptionFailedPlugIn>(x => x.RequestedItemConsumptionFailedAsync());
@@ -46,11 +46,11 @@ public class ItemConsumeAction
             await TakeOneAsync(player, inventory, item).ConfigureAwait(false);
             if (player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumedPlugIn>() is { } consumed)
             {
-                await player.RunLoggedAsync(() => consumed.ItemConsumedAsync(player, item, target)).ConfigureAwait(false);
+                player.RunLogged(() => consumed.ItemConsumed(player, item, target));
             }
         });
 
-    private static async ValueTask<bool> IsPreventedAsync(Player player, Item item, Item? target)
+    private static bool IsPrevented(Player player, Item item, Item? target)
     {
         if (player.GameContext.PlugInManager.GetPlugInPoint<IItemConsumingPlugIn>() is not { } consuming)
         {
@@ -58,7 +58,7 @@ public class ItemConsumeAction
         }
 
         var args = new CancelEventArgs();
-        await consuming.ItemConsumingAsync(player, item, target, args).ConfigureAwait(false);
+        consuming.ItemConsuming(player, item, target, args);
         return args.Cancel;
     }
 

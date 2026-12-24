@@ -25,13 +25,6 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
 
     private static readonly DiscordIntegrationAction Action = new();
 
-    private static readonly (AccountNotificationTypes Type, string Name)[] Notifications =
-    [
-        (AccountNotificationTypes.LoginAttempt, "login"),
-        (AccountNotificationTypes.LetterReceived, "letter"),
-        (AccountNotificationTypes.FriendOnline, "friend"),
-    ];
-
     /// <inheritdoc />
     public override string Key => Command;
 
@@ -60,8 +53,8 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
                 var wasLinked = await DiscordIntegrationAction.UnlinkAsync(player).ConfigureAwait(false);
                 player.ShowMessage(() => wasLinked ? PlayerMessage.DiscordUnlinked : PlayerMessage.DiscordNotLinked);
                 break;
-            case "notify" when Notifications.FirstOrDefault(x => x.Name == arguments.NotificationType) is { Name: not null } kind:
-                ShowNotifications(player, await service.ToggleNotificationAsync(AccountLinkService.Discord, account.GetAccountId(), kind.Type).ConfigureAwait(false));
+            case "notify" when AccountNotificationKeywords.Find(arguments.NotificationType) is { } kind:
+                ShowNotifications(player, await service.ToggleNotificationAsync(AccountLinkService.Discord, account.GetAccountId(), kind).ConfigureAwait(false));
                 break;
             default:
                 var link = await service.FindAsync(AccountLinkService.Discord, account.GetAccountId()).ConfigureAwait(false);
@@ -87,7 +80,6 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
             return;
         }
 
-        var names = string.Join(", ", Notifications.Where(x => known.HasFlag(x.Type)).Select(x => x.Name));
-        Show(player, () => PlayerMessage.DiscordNotifications, names.Length > 0 ? names : "-");
+        Show(player, () => PlayerMessage.DiscordNotifications, AccountNotificationKeywords.Format(known));
     }
 }

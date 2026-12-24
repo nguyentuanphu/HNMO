@@ -84,7 +84,7 @@ internal sealed class ItemShopCurrencyExchange(Player buyer, Player seller, Shop
                 this._moved.Add((item, slot));
                 if (!await to.AddItemAsync(item).ConfigureAwait(false))
                 {
-                    return false;
+                    return this.RefuseForSpace();
                 }
             }
             else
@@ -95,7 +95,7 @@ internal sealed class ItemShopCurrencyExchange(Player buyer, Player seller, Shop
                 this._split = (item, piece, amount);
                 if (!await to.AddItemAsync(piece).ConfigureAwait(false))
                 {
-                    return false;
+                    return this.RefuseForSpace();
                 }
             }
         }
@@ -137,4 +137,10 @@ internal sealed class ItemShopCurrencyExchange(Player buyer, Player seller, Shop
     }
 
     private static bool IsSame(ItemDefinition? one, ItemDefinition? other) => one is not null && other is not null && (one.Group, one.Number) == (other.Group, other.Number);
+
+    private bool RefuseForSpace()
+    {
+        buyer.ShowMessage(() => PlayerMessage.SellerInventoryFull);
+        return false;
+    }
 }

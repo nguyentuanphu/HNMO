@@ -495,11 +495,11 @@ internal sealed class CombatHandlerTests : OfflineTestBase
         Assert.That(this.TakeNumbers(), Is.EqualTo(new[] { expected ? 2 : 1 }));
     }
 
-    /// <summary>A combo waits one step between its skills, and three after the last one. The same goes for a character which can't do it.</summary>
+    /// <summary>A combo waits one step between its skills, and three after the last one. A character which can't do it uses the skills without that break.</summary>
     /// <param name="isPossible">Whether the character can do it.</param>
     /// <param name="expected">The skill of each step.</param>
     [TestCase(true, "1 2 3 - - 1 2 3")]
-    [TestCase(false, "1 2 3 - - 1 2 3")]
+    [TestCase(false, "1 2 3 1 2 3 1 2")]
     public async Task ComboAsync(bool isPossible, string expected)
     {
         this.LearnAll("1 10 4 |2 10 4 |3 10 4 ");
@@ -517,7 +517,7 @@ internal sealed class CombatHandlerTests : OfflineTestBase
             this.Handler.DecrementCooldown();
             await this.Handler.PerformAttackAsync().ConfigureAwait(false);
             steps.Add(this.TakeNumbers() is [var number] ? $"{number}" : "-");
-            Assert.That(this.Handler.SkillCooldownTicks, Is.EqualTo(i switch { 2 or 7 => 3, 3 => 2, 4 => 1, _ => 1 }));
+            Assert.That(this.Handler.SkillCooldownTicks, Is.EqualTo(!isPossible ? 1 : i switch { 2 or 7 => 3, 3 => 2, _ => 1 }));
         }
 
         Assert.That(string.Join(' ', steps), Is.EqualTo(expected));

@@ -15,7 +15,7 @@ public interface IInvasionEndedPlugIn
 {
     /// <summary>Is called when an invasion has ended.</summary>
     /// <param name="gameContext">The running game.</param>
-    /// <param name="invasionName">The name of the invasion.</param>
+    /// <param name="invasion">The invasion.</param>
     /// <returns>The task.</returns>
-    ValueTask InvasionEndedAsync(IGameContext gameContext, string invasionName);
+    ValueTask InvasionEndedAsync(IGameContext gameContext, IPeriodicTaskPlugIn invasion);
 }

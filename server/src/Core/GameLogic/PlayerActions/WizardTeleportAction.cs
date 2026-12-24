@@ -74,7 +74,7 @@ public class WizardTeleportAction
     private static bool IsPrevented(Player player, Point target)
     {
         var args = new CancelEventArgs();
-        player.GameContext.PlugInManager.GetPlugInPoint<IPlayerTeleportRestrictionPlugIn>()?.PlayerTeleporting(player, target, args);
+        player.GameContext.PlugInManager.GetPlugInPoint<IPlayerTeleportRestrictionPlugIn>()?.CheckTeleport(player, target, args);
         return args.Cancel;
     }
 }

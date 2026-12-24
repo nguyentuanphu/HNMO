@@ -331,7 +331,7 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         }
     }
 
-    /// <summary>Walking too fast is only logged, unless the settings say something else. A safe place, and a walk which was refused, begin anew.</summary>
+    /// <summary>Walking too fast only counts, and is only logged, if the settings say so. A safe place, and a walk which was refused, begin anew.</summary>
     /// <param name="kind">What happens.</param>
     /// <param name="isWarned">Whether the player is warned.</param>
     /// <returns>The task.</returns>
@@ -370,7 +370,7 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         Assert.That(this.Views.TakeLog(), Is.Empty);
         this.Walk(kind == "less" ? 0 : 1);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(isWarned ? new[] { Warning } : []));
-        Assert.That(this.World.Logger.Messages.Any(x => x.Contains("only 17000 ms", StringComparison.Ordinal)), Is.EqualTo(kind is "" or "off" or "master" or "threshold"));
+        Assert.That(this.World.Logger.Messages.Any(x => x.Contains("only 17000 ms", StringComparison.Ordinal)), Is.EqualTo(kind is "" or "master" or "threshold"));
     }
 
     /// <summary>After too many warnings the player has to leave, and can't come back.</summary>

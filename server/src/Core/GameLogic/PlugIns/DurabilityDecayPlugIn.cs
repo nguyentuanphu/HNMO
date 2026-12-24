@@ -67,18 +67,17 @@ public class DurabilityDecayPlugIn : PlayerTaskPlugInBase
         _ => 1,
     };
 
-    /// <remarks>It doesn't wait for an open window. If that is cancelled, the ring doesn't come back.</remarks>
+    /// <remarks>It doesn't wait for an open window. Only if that is a trade which is cancelled, the ring comes back.</remarks>
     private static ValueTask DestroyAsync(Player player, Item item) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var slot = item.ItemSlot;
         if (player.Inventory is { } inventory && await inventory.RemoveItemAsync(item).ConfigureAwait(false))
         {
-            player.BackupInventory?.Forget(item);
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
             if (player.GameContext.PlugInManager.GetPlugInPoint<IItemDestroyedPlugIn>() is { } destroyed)
             {
-                await player.RunLoggedAsync(() => destroyed.ItemDestroyedAsync(player, item)).ConfigureAwait(false);
+                player.RunLogged(() => destroyed.ItemDestroyed(item));
             }
         }
     });

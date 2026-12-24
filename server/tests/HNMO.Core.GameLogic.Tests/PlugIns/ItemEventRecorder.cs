@@ -10,17 +10,21 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views.NPC;
 using HNMO.Pathfinding;
 
 /// <summary>Writes down what happens to items, and can prevent it.</summary>
 [Guid("2B8E8C53-6B0F-4C6E-9C0B-3C3C0E3F6A88")]
-internal sealed class ItemEventRecorder : IItemConsumingPlugIn, IItemConsumedPlugIn, IItemDestroyedPlugIn, IItemBoughtFromMerchantPlugIn, INpcItemPurchasePlugIn, IItemTradedToOtherPlayerPlugIn, IPlayerTeleportRestrictionPlugIn
+internal sealed class ItemEventRecorder : IItemConsumingPlugIn, IItemConsumedPlugIn, IItemDestroyedPlugIn, IItemBoughtFromMerchantPlugIn, INpcItemPurchasePlugIn, IItemCraftedPlugIn, IMoneyPickedUpPlugIn, IItemTradedToOtherPlayerPlugIn, IPlayerTeleportRestrictionPlugIn
 {
     /// <summary>Gets what happened.</summary>
     public List<string> Log { get; } = [];
 
     /// <summary>Gets or sets a value indicating whether everything is prevented.</summary>
     public bool IsPreventing { get; set; }
+
+    /// <summary>Gets or sets what is added to the price of a merchant.</summary>
+    public long Surcharge { get; set; }
 
     /// <summary>Makes one and lets the game know it.</summary>
     /// <param name="plugIns">The plug-ins of the game.</param>
@@ -33,46 +37,70 @@ internal sealed class ItemEventRecorder : IItemConsumingPlugIn, IItemConsumedPlu
         plugIns.RegisterPlugInAtPlugInPoint<IItemDestroyedPlugIn>(result);
         plugIns.RegisterPlugInAtPlugInPoint<IItemBoughtFromMerchantPlugIn>(result);
         plugIns.RegisterPlugInAtPlugInPoint<INpcItemPurchasePlugIn>(result);
+        plugIns.RegisterPlugInAtPlugInPoint<IItemCraftedPlugIn>(result);
+        plugIns.RegisterPlugInAtPlugInPoint<IMoneyPickedUpPlugIn>(result);
         plugIns.RegisterPlugInAtPlugInPoint<IItemTradedToOtherPlayerPlugIn>(result);
         plugIns.RegisterPlugInAtPlugInPoint<IPlayerTeleportRestrictionPlugIn>(result);
         return result;
     }
 
     /// <inheritdoc />
-    public ValueTask ItemConsumingAsync(Player player, Item item, Item? targetItem, CancelEventArgs args)
-        => this.Add($"{player.Name} uses {item.ItemSlot} x{item.Durability} on {targetItem?.ItemSlot}", args);
+    public void ItemConsuming(Player player, Item item, Item? targetItem, CancelEventArgs eventArgs)
+        => this.Add($"{player.Name} uses {item.ItemSlot} x{item.Durability} on {targetItem?.ItemSlot}", eventArgs);
 
     /// <inheritdoc />
-    public ValueTask ItemConsumedAsync(Player player, Item item, Item? targetItem)
+    public void ItemConsumed(Player player, Item item, Item? targetItem)
         => this.Add($"{player.Name} used {item.ItemSlot} x{item.Durability} on {targetItem?.ItemSlot}");
 
     /// <inheritdoc />
-    public ValueTask ItemDestroyedAsync(Player player, Item item)
-        => this.Add($"{player.Name} lost {item.Definition!.Number}, worn {player.Inventory!.EquippedItems.Contains(item)}");
+    public void ItemDestroyed(Item item) => this.Add($"lost {item.Definition!.Number}");
 
     /// <inheritdoc />
-    public ValueTask ItemBoughtAsync(Player player, Item item, NonPlayerCharacter merchant)
-        => this.Add($"{player.Name} bought {item.ItemSlot} from {merchant.Definition.Number} with {player.Money} left");
+    public void ItemBought(Player player, Item item, Item sourceItem, NonPlayerCharacter merchant)
+        => this.Add($"{player.Name} bought {item.ItemSlot} like {sourceItem.ItemSlot} from {merchant.Definition.Number} with {player.Money} left");
 
     /// <inheritdoc />
-    public ValueTask ItemPurchasingAsync(Player player, Item offer, NonPlayerCharacter merchant, CancelEventArgs args)
-        => this.Add($"{player.Name} buys {offer.ItemSlot} from {merchant.Definition.Number} with {player.Money}", args);
+    public ValueTask BeforePurchaseAsync(Player player, NonPlayerCharacter merchant, NpcItemPurchaseArgs eventArgs)
+    {
+        this.Add($"{player.Name} buys {eventArgs.StoreItem.ItemSlot} from {merchant.Definition.Number} with {player.Money}", eventArgs);
+        eventArgs.Price += this.Surcharge;
+        return default;
+    }
 
     /// <inheritdoc />
-    public ValueTask ItemTradedAsync(Player source, Player target, Item item)
-        => this.Add($"{source.Name} gave {target.Name} {item.ItemSlot}, has it {target.Inventory!.Items.Contains(item)}, trades {source.TradeSession is not null}");
+    public ValueTask AfterPurchaseAsync(Player player, NonPlayerCharacter merchant, NpcItemPurchaseArgs eventArgs, Item boughtItem)
+    {
+        this.Add($"{player.Name} paid {eventArgs.Price} for {boughtItem.ItemSlot}");
+        return default;
+    }
 
     /// <inheritdoc />
-    public void PlayerTeleporting(Player player, Point target, CancelEventArgs args) => this.Add($"{player.Name} to {target.X}/{target.Y}", args);
+    public ValueTask ItemCraftedAsync(Player player, CraftingResult result)
+    {
+        this.Add($"{player.Name} crafted: {result}");
+        return default;
+    }
 
-    private ValueTask Add(string text, CancelEventArgs? args = null)
+    /// <inheritdoc />
+    public ValueTask MoneyPickedUpAsync(Player player, uint amount)
+    {
+        this.Add($"{player.Name} picked up {amount}");
+        return default;
+    }
+
+    /// <inheritdoc />
+    public void ItemTraded(ITrader source, ITrader target, Item item)
+        => this.Add($"{source.Name} gave {target.Name} {item.ItemSlot}, has it {((Player)target).Inventory!.Items.Contains(item)}, trades {((Player)source).TradeSession is not null}");
+
+    /// <inheritdoc />
+    public void CheckTeleport(Player player, Point target, CancelEventArgs eventArgs) => this.Add($"{player.Name} to {target.X}/{target.Y}", eventArgs);
+
+    private void Add(string text, CancelEventArgs? args = null)
     {
         this.Log.Add(text);
         if (args is not null)
         {
             args.Cancel = this.IsPreventing;
         }
-
-        return default;
     }
 }

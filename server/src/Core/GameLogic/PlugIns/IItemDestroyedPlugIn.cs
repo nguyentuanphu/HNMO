@@ -14,9 +14,7 @@ using HNMO.DataModel.Entities;
 public interface IItemDestroyedPlugIn
 {
     /// <summary>Is called when the item isn't in the inventory any more.</summary>
-    /// <param name="player">The player.</param>
     /// <param name="item">The item.</param>
-    /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the parameters, and whether items which burn in a crafting or vanish on the ground count, too. Here they don't.</remarks>
-    ValueTask ItemDestroyedAsync(Player player, Item item);
+    /// <remarks>Unconfirmed: whether items which burn in a crafting or vanish on the ground count, too. Here they don't.</remarks>
+    void ItemDestroyed(Item item);
 }

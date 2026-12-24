@@ -5,11 +5,13 @@
 namespace HNMO.GameServer;
 
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -184,8 +186,16 @@ public class GameServerContext : GameContext, IGameServerContext
     public void NotifyGuildChanged(uint guildId) => this.GuildChanged?.Invoke(this, new(guildId));
 
     /// <inheritdoc />
-    protected override ValueTask OnPlayerEnteredGameAsync(Player player, Character character)
-        => this.EventPublisher.PlayerEnteredGameAsync(this.Id, character.Id, character.Name);
+    /// <remarks>Unconfirmed: only persons are announced, no bots.</remarks>
+    protected override async ValueTask OnPlayerEnteredGameAsync(Player player, Character character)
+    {
+        await this.EventPublisher.PlayerEnteredGameAsync(this.Id, character.Id, character.Name).ConfigureAwait(false);
+        if (player.Account?.IsBot is not true)
+        {
+            var className = character.CharacterClass?.Name.ValueInNeutralLanguage ?? string.Empty;
+            await this.EventPublisher.GameEventAsync(new PlayerEnteredGameEvent(this.Id, this.Clock.UtcNow, character.Name, className, (int)(player.Attributes?[Stats.Level] ?? 0))).ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     protected override ValueTask OnPlayerLeftGameAsync(Player player, Character character, uint guildId)

@@ -54,7 +54,7 @@ internal class MerchantTests : ActionTestBase
     public async Task PlugInsAsync([Values] bool isPrevented)
     {
         var events = ItemEventRecorder.Register(this.World.PlugInManager);
-        events.IsPreventing = isPrevented;
+        (events.IsPreventing, events.Surcharge) = (isPrevented, 100);
         this.Money = 10_000;
         await this.OpenStoreAsync().ConfigureAwait(false);
         var npc = this.Player.OpenedNpc!.Definition.Number;
@@ -62,9 +62,9 @@ internal class MerchantTests : ActionTestBase
         this.Views.TakeLog();
         await this.BuyAsync(5).ConfigureAwait(false);
         var name = this.Player.Name;
-        string[] expected = [$"{name} buys 5 from {npc} with 10000", $"{name} bought {Bag} from {npc} with 6900 left"];
+        string[] expected = [$"{name} buys 5 from {npc} with 10000", $"{name} bought {Bag} like 5 from {npc} with 6800 left", $"{name} paid 3200 for {Bag}"];
         Assert.That(events.Log, Is.EqualTo(isPrevented ? expected[..1] : expected));
-        Assert.That((this.Player.Money, this.Player.Inventory!.Items.Count), Is.EqualTo(isPrevented ? (10_000, 0) : (6900, 1)));
+        Assert.That((this.Player.Money, this.Player.Inventory!.Items.Count), Is.EqualTo(isPrevented ? (10_000, 0) : (6800, 1)));
         Assert.That(this.Views.TakeLog(), Has.Length.EqualTo(isPrevented ? 1 : 2));
     }
 

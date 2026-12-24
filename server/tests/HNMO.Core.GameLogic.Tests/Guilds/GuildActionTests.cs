@@ -66,7 +66,8 @@ internal class GuildActionTests : ActionTestBase
         this.SetLevel(reason == "level" ? 149 : 150);
         this.TakeAll();
         await this.CreateAsync(reason == "empty" ? string.Empty : reason == "blank" ? "  " : "Lions").ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "guild GuildAlreadyExist" }));
+        string[] text = reason == "level" ? ["BlueNormal: You need level 150 to create a guild."] : [];
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(text.Append("guild GuildAlreadyExist")));
         Assert.That(this.Servers.TakeLog(), Has.Length.EqualTo(reason == "exists" ? 1 : reason == "failed" ? 2 : 0));
     }
 
@@ -101,7 +102,7 @@ internal class GuildActionTests : ActionTestBase
         Assert.That(Prevention.Seen, Is.EqualTo(new[] { "Lions by A", "A to M" }));
     }
 
-    /// <summary>With the limits for guilds only their level counts. The NPC names it. With 0 everybody can found one.</summary>
+    /// <summary>With the limits for guilds only their level counts. The NPC doesn't look at it. With 0 everybody can found one.</summary>
     /// <param name="minimum">The level of the settings; <c>null</c> for the usual one.</param>
     /// <param name="level">The level of the player.</param>
     /// <param name="isPossible">Whether the guild is founded.</param>
@@ -117,10 +118,10 @@ internal class GuildActionTests : ActionTestBase
         this.SetLevel(level);
         this.TakeAll();
         await this.CreateAsync("Lions").ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { isPossible ? "guild None" : "guild GuildAlreadyExist" }));
-        await this.AnswerAsync(Answer.ShowDialog).ConfigureAwait(false);
         var text = $"BlueNormal: You need level {minimum ?? 150} to create a guild.";
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { isPossible ? "guild creation" : text }));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(isPossible ? new[] { "guild None" } : [text, "guild GuildAlreadyExist"]));
+        await this.AnswerAsync(Answer.ShowDialog).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "guild creation" }));
         var args = new GuildCreatingArgs(this.Player, "Lions");
         await new FeaturePlugInContainer(this.World.PlugInManager).GetPlugIn<GuildLimitsPlugIn>()!.GuildCreatingAsync(args).ConfigureAwait(false);
         Assert.That((args.Cancel, this.Views.TakeLog().SingleOrDefault()), Is.EqualTo((!isPossible, isPossible ? null : text)));

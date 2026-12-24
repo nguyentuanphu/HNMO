@@ -221,8 +221,8 @@ internal sealed class ShopPaymentTests : ActionTestBase
     [TestCase("bundles", "LackOfPriceCurrency", "BlueNormal: You can't pay exactly 15 Jewel of Bless with your items. Let Lahap unpack a bundle of jewels first.")]
     [TestCase("unknown bundle", "LackOfPriceCurrency", "BlueNormal: You don't have enough Jewel of Bless. You need 15.")]
     [TestCase("locked", "ItemBlock", null)]
-    [TestCase("space", "MoneyOverflowOrNotEnoughSpace", null)]
-    [TestCase("space for a part", "MoneyOverflowOrNotEnoughSpace", null)]
+    [TestCase("space", "MoneyOverflowOrNotEnoughSpace", "BlueNormal: The seller has no space left.")]
+    [TestCase("space for a part", "MoneyOverflowOrNotEnoughSpace", "BlueNormal: The seller has no space left.")]
     public async Task NoItemsAsync(string reason, string expected, string? message)
     {
         var items = new List<Model.Item>();

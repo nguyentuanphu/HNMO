@@ -84,12 +84,12 @@ internal sealed class LostMapTests : ActionTestBase
             this.World.PartyManager.CreateParty(this.Player, other);
         }
 
+        await this.DropAsync(6).ConfigureAwait(false);
         if (who == "member who is too weak")
         {
             ((Model.GameMapDefinition)this._kalima.Definition).MapRequirements.Add(ModelBuilder.Requirement(Stats.Level, 1000));
         }
 
-        await this.DropAsync(6).ConfigureAwait(false);
         if (who == "late member")
         {
             this.World.PartyManager.CreateParty(this.Player, other);
@@ -117,6 +117,19 @@ internal sealed class LostMapTests : ActionTestBase
         Assert.That(this.Player.CurrentMap, Is.SameAs(this.World.FirstMap));
     }
 
+    /// <summary>The gate closes when the owner dies or leaves the game.</summary>
+    /// <param name="isDead">Whether the owner dies.</param>
+    [Test]
+    public async Task OwnerGoneAsync([Values] bool isDead)
+    {
+        await this.DropAsync(6).ConfigureAwait(false);
+        await this.WaitAsync(1).ConfigureAwait(false);
+        Assert.That(this.Gate(), Is.Not.Null);
+        await (isDead ? this.KillAsync() : this.Player.DisconnectAsync().AsTask()).ConfigureAwait(false);
+        await this.WaitAsync(1).ConfigureAwait(false);
+        Assert.That(this.Gate, Is.Null.After(2000, 5));
+    }
+
     /// <summary>The reasons why the gate stays closed. The lost map isn't used up then.</summary>
     /// <param name="reason">The reason.</param>
     /// <param name="level">The level of the lost map.</param>
@@ -126,6 +139,9 @@ internal sealed class LostMapTests : ActionTestBase
     [TestCase("inside", 6, "You can't open a gate to Kalima inside Kalima.")]
     [TestCase("safe player", 6, "You can't open a gate to Kalima in a safe zone.")]
     [TestCase("safe target", 6, "You can't open a gate to Kalima in a safe zone.")]
+    [TestCase("too weak", 6, "Your level is too low to enter this map.")]
+    [TestCase("too weak and safe", 6, "Your level is too low to enter this map.")]
+    [TestCase("nothing", 5, "This NPC leads nowhere.")]
     [TestCase("no map", 5, "There is no way into Kalima for you.")]
     [TestCase("no entrance", 6, "There is no way into Kalima for you.")]
     [TestCase("no gate", 6, "This NPC leads nowhere.")]
@@ -143,6 +159,13 @@ internal sealed class LostMapTests : ActionTestBase
                 break;
             case "safe target":
                 target = new(5, 100);
+                break;
+            case "too weak" or "too weak and safe":
+                ((Model.GameMapDefinition)this._kalima.Definition).MapRequirements.Add(ModelBuilder.Requirement(Stats.Level, 1000));
+                target = reason == "too weak" ? target : new(5, 100);
+                break;
+            case "no map":
+                this.AddGateKind(156);
                 break;
             case "no entrance":
                 this._kalima.Definition.ExitGates.Clear();

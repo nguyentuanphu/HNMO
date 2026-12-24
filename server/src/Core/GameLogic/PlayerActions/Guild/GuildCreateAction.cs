@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Guild;
 
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Guild;
 
 /// <summary>Founds guilds.</summary>
@@ -16,6 +17,7 @@ public class GuildCreateAction
     /// <param name="guildName">The name of the guild.</param>
     /// <param name="guildEmblem">The emblem.</param>
     /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: a player whose level is too low also gets the result which the client waits for.</remarks>
     public async ValueTask CreateGuildAsync(Player creator, string guildName, byte[] guildEmblem)
     {
         if (!GuildMasterAnswerAction.CanCreateGuild(creator) || creator is not { SelectedCharacter: { } character, Attributes: { } attributes })
@@ -24,8 +26,15 @@ public class GuildCreateAction
         }
 
         var context = creator.GameContext;
+        var minimum = GuildLimitsPlugIn.GetMinimumCreateLevel(context);
+        var isLevelTooLow = attributes[Stats.Level] < minimum;
+        if (creator.GuildStatus is null && isLevelTooLow)
+        {
+            creator.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.GuildCreationNeedsLevel, minimum));
+        }
+
         if (creator.GuildStatus is not null
-            || attributes[Stats.Level] < GuildLimitsPlugIn.GetMinimumCreateLevel(context)
+            || isLevelTooLow
             || string.IsNullOrWhiteSpace(guildName)
             || !await context.GuildRules.IsNameAllowedAsync(guildName).ConfigureAwait(false))
         {

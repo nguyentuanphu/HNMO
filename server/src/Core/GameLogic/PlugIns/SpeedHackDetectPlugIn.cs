@@ -82,7 +82,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, IAttackSpeedCheckPlugIn, IW
     /// <inheritdoc />
     public void WalkStepPerformed(Player player, WalkingStep step, TimeSpan stepDelay)
     {
-        if (this.Observe(player) is not { } observed)
+        if (!this.Settings.EnforceWalkSpeed || this.Observe(player) is not { } observed)
         {
             return;
         }
@@ -108,10 +108,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, IAttackSpeedCheckPlugIn, IW
         }
 
         player.Logger.LogInformation("The last steps need {Cost} ms, but only {Budget} ms are possible.", cost, budget);
-        if (this.Settings.EnforceWalkSpeed)
-        {
-            this.AddScore(player, observed, WalkSpeed.GetWeight(cost, budget), "walk too fast");
-        }
+        this.AddScore(player, observed, WalkSpeed.GetWeight(cost, budget), "walk too fast");
     }
 
     /// <inheritdoc />

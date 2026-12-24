@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.PlugIns;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for combining items by the settings of a recipe.</summary>
@@ -82,8 +83,11 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         var jewel = this.Kind(12, 15);
         this.Require(jewel);
         await this.OpenAsync(draw is null ? [] : [draw.Value]).ConfigureAwait(false);
+        var events = ItemEventRecorder.Register(this.World.PlugInManager);
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "mix LackingMixItems" }));
         await this.PutAsync(0, jewel).ConfigureAwait(false);
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 500", isSuccess ? "mix Success" : "mix Failed", "money 500" }));
+        Assert.That(events.Log, Is.EqualTo(new[] { $"{this.Player.Name} crafted: {(isSuccess ? "Success" : "Failed")}" }));
         Assert.That((this.Left.Count, this.Random.Draws.Count), Is.EqualTo((0, draw is null ? 0 : 1)));
     }
 

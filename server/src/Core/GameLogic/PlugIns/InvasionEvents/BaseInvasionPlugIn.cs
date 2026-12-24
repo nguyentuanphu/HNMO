@@ -39,8 +39,6 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
 
     private IRandomizer Random => this._random ?? Rand.GetRandomizer();
 
-    private string Name => this.GetType().GetCustomAttribute<DisplayAttribute>()?.GetName() ?? this.GetType().Name;
-
     /// <inheritdoc />
     /// <remarks>Whoever comes to a map with the event sees it, too.</remarks>
     public ValueTask ObjectAddedToMapAsync(GameMap map, ILocateable addedObject)
@@ -124,7 +122,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
         await this.ShowEventAsync(state, true).ConfigureAwait(false);
         if (state.Context.PlugInManager.GetPlugInPoint<IInvasionStartedPlugIn>() is { } plugIn)
         {
-            await plugIn.InvasionStartedAsync(state.Context, this.Name, GetMapNames(state) is { Length: > 0 } names ? names : null).ConfigureAwait(false);
+            await plugIn.InvasionStartedAsync(state.Context, this, [.. GetAnnouncedMaps(state)]).ConfigureAwait(false);
         }
     }
 
@@ -147,15 +145,16 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
         await ShowToAllAsync(state, this.Settings.EndMessage).ConfigureAwait(false);
         if (state.Context.PlugInManager.GetPlugInPoint<IInvasionEndedPlugIn>() is { } plugIn)
         {
-            await plugIn.InvasionEndedAsync(state.Context, this.Name).ConfigureAwait(false);
+            await plugIn.InvasionEndedAsync(state.Context, this).ConfigureAwait(false);
         }
     }
 
     private static GameMapDefinition? FindMap(IGameContext context, ushort number)
         => context.Configuration.Maps.Where(x => x.IsActive && x.Number == number).MinBy(x => x.Discriminator);
 
-    private static string GetMapNames(InvasionGameServerState state)
-        => string.Join(", ", state.AnnouncedMapIds.Select(x => FindMap(state.Context, x)?.Name.ToString()).Where(x => !string.IsNullOrEmpty(x)));
+    private static IEnumerable<GameMapDefinition> GetAnnouncedMaps(InvasionGameServerState state) => state.AnnouncedMapIds.Select(x => FindMap(state.Context, x)).OfType<GameMapDefinition>();
+
+    private static string GetMapNames(InvasionGameServerState state) => string.Join(", ", GetAnnouncedMaps(state).Select(x => x.Name.ToString()).Where(x => !string.IsNullOrEmpty(x)));
 
     private static async ValueTask ShowToAllAsync(InvasionGameServerState state, LocalizedString message)
         => (await state.Context.GetPlayersAsync().ConfigureAwait(false)).ShowMessage(() => message.ToString()?.Replace("{mapName}", GetMapNames(state), StringComparison.Ordinal));

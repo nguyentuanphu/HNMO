@@ -170,6 +170,18 @@ internal sealed class ResetCommandTests : ChatCommandTestBase
         Assert.That(await this.WriteAsync(this.Bob, "/resetinfo").ConfigureAwait(false), Is.EqualTo($"BlueNormal: {expected}"));
     }
 
+    /// <summary>Somebody who is only logged in is told so.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task InfoWithoutCharacterAsync()
+    {
+        this.UseSettings(new());
+        var (guest, _) = await this.World.LogInAsync().ConfigureAwait(false);
+        await using var leaving = guest.ConfigureAwait(false);
+        await new ResetInfoChatCommandPlugIn().HandleCommandAsync(guest, "/resetinfo").ConfigureAwait(false);
+        Assert.That(Log(guest), Is.EqualTo("BlueNormal: You haven't entered the game yet."));
+    }
+
     /// <summary>A game master sees and changes the number.</summary>
     /// <param name="limit">The highest number of resets.</param>
     /// <param name="message">The message.</param>

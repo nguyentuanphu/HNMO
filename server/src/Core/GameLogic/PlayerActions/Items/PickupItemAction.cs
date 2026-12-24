@@ -80,6 +80,14 @@ public class PickupItemAction
         {
             player.CurrentMiniGame?.OnItemTaken(player, taken);
         }
+        else if (drop is DroppedMoney { Amount: var amount } && player.GameContext.PlugInManager.GetPlugInPoint<IMoneyPickedUpPlugIn>() is { } plugIn)
+        {
+            await player.RunLoggedAsync(() => plugIn.MoneyPickedUpAsync(player, amount)).ConfigureAwait(false);
+        }
+        else
+        {
+            // Nobody else wants to know it.
+        }
     });
 
     private static string? GetReasonAgainst(Player player, Item item)

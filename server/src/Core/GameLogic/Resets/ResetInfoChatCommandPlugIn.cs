@@ -39,6 +39,7 @@ public class ResetInfoChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommand
 
         if (player.Attributes is not { } attributes)
         {
+            player.ShowMessage(() => PlayerMessage.NotEnteredTheGame);
             return default;
         }
 

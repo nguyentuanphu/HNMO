@@ -17,8 +17,7 @@ public interface IItemBoughtFromMerchantPlugIn
     /// <summary>Is called when the item is in the bag.</summary>
     /// <param name="player">The player.</param>
     /// <param name="item">The item.</param>
+    /// <param name="sourceItem">The item in the store of the merchant.</param>
     /// <param name="merchant">The merchant.</param>
-    /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the parameters.</remarks>
-    ValueTask ItemBoughtAsync(Player player, Item item, NonPlayerCharacter merchant);
+    void ItemBought(Player player, Item item, Item sourceItem, NonPlayerCharacter merchant);
 }

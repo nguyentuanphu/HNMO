@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Items;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.Craftings;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
 using Microsoft.Extensions.Logging;
@@ -101,6 +102,11 @@ public class ItemCraftAction
         if (result == CraftingResult.Success && item is not null)
         {
             await player.GameContext.RateTuning.AnnounceCraftingAsync(player, item).ConfigureAwait(false);
+        }
+
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IItemCraftedPlugIn>() is { } plugIn)
+        {
+            await player.RunLoggedAsync(() => plugIn.ItemCraftedAsync(player, result)).ConfigureAwait(false);
         }
 
         // It logs its own errors.

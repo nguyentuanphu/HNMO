@@ -18,8 +18,6 @@ public interface IItemConsumingPlugIn
     /// <param name="player">The player.</param>
     /// <param name="item">The item.</param>
     /// <param name="targetItem">The item on which it's used, if there is one.</param>
-    /// <param name="args">If it's cancelled, nothing is used and the client is told so.</param>
-    /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the parameters.</remarks>
-    ValueTask ItemConsumingAsync(Player player, Item item, Item? targetItem, CancelEventArgs args);
+    /// <param name="eventArgs">If it's cancelled, nothing is used and the client is told so.</param>
+    void ItemConsuming(Player player, Item item, Item? targetItem, CancelEventArgs eventArgs);
 }

@@ -64,7 +64,7 @@ public sealed class GateNpc : NonPlayerCharacter, IDisposable
 
     private async ValueTask LookAsync()
     {
-        if (this._clock.UtcNow >= this._end)
+        if (this._clock.UtcNow >= this._end || !this.Owner.IsAlive || this.Owner.CurrentMap is null)
         {
             this.Dispose();
             await this.CurrentMap.RemoveAsync(this).ConfigureAwait(false);

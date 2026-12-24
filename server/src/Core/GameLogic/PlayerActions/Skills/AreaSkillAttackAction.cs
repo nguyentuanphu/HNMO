@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Skills;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
@@ -89,6 +90,11 @@ public class AreaSkillAttackAction
         if (skill.SkillType == SkillType.AreaSkillExplicitTarget)
         {
             targets = targets.Where(x => x.Id == use.ExtraTargetId);
+        }
+
+        if (player.GameContext.PlugInManager.GetStrategy<short, IAreaSkillTargetFilter>(skill.Number) is { } filter)
+        {
+            targets = targets.Where(x => filter.IsTargetWithinBounds(player, x, use.Center, use.Rotation));
         }
 
         var hits = GetHits(player, skill.AreaSkillSettings, use, [.. targets]);

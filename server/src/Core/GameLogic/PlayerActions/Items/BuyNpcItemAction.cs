@@ -4,7 +4,6 @@
 
 namespace HNMO.GameLogic.PlayerActions.Items;
 
-using System.ComponentModel;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
@@ -45,10 +44,11 @@ public class BuyNpcItemAction
         }
 
         var plugIns = player.GameContext.PlugInManager;
-        if (plugIns.GetPlugInPoint<INpcItemPurchasePlugIn>() is { } purchase)
+        var purchase = plugIns.GetPlugInPoint<INpcItemPurchasePlugIn>();
+        var args = new NpcItemPurchaseArgs(offer, price);
+        if (purchase is not null)
         {
-            var args = new CancelEventArgs();
-            await purchase.ItemPurchasingAsync(player, offer, merchant, args).ConfigureAwait(false);
+            await purchase.BeforePurchaseAsync(player, merchant, args).ConfigureAwait(false);
             if (args.Cancel)
             {
                 ShowFailure();
@@ -56,7 +56,7 @@ public class BuyNpcItemAction
             }
         }
 
-        if (!await player.GameContext.CastleSiegeTaxes.TryPayStoreCostAsync(player, price).ConfigureAwait(false))
+        if (!await player.GameContext.CastleSiegeTaxes.TryPayStoreCostAsync(player, args.Price).ConfigureAwait(false))
         {
             ShowFailure(() => PlayerMessage.NotEnoughMoney);
             return;
@@ -72,7 +72,12 @@ public class BuyNpcItemAction
         player.Show<INpcItemBoughtPlugIn>(x => x.NpcItemBoughtAsync(item));
         if (plugIns.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>() is { } bought)
         {
-            await player.RunLoggedAsync(() => bought.ItemBoughtAsync(player, item, merchant)).ConfigureAwait(false);
+            player.RunLogged(() => bought.ItemBought(player, item, offer, merchant));
+        }
+
+        if (purchase is not null)
+        {
+            await player.RunLoggedAsync(() => purchase.AfterPurchaseAsync(player, merchant, args, item)).ConfigureAwait(false);
         }
     });
 }

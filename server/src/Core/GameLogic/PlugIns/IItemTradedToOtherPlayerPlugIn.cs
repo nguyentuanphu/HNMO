@@ -17,7 +17,5 @@ public interface IItemTradedToOtherPlayerPlugIn
     /// <param name="source">Who had the item.</param>
     /// <param name="target">Who has it now.</param>
     /// <param name="item">The item.</param>
-    /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the parameters.</remarks>
-    ValueTask ItemTradedAsync(Player source, Player target, Item item);
+    void ItemTraded(ITrader source, ITrader target, Item item);
 }

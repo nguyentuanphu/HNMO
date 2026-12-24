@@ -269,13 +269,13 @@ public sealed class CombatHandler
             ? [.. new[] { config.BasicSkillId, config.ActivationSkill1Id, config.ActivationSkill2Id }.Where(x => x > 0)]
             : null;
 
-    /// <remarks>Unconfirmed: a character which can't do combos uses the three skills one after the other as well.</remarks>
+    /// <remarks>A character which can't do combos uses the three skills one after the other as well, but without the break after them.</remarks>
     private void CountComboStep()
     {
         var isPossible = this._player.SelectedCharacter?.CharacterClass?.ComboDefinition is not null && this._player.Attributes![Stats.IsSkillComboAvailable] > 0;
         var isOver = isPossible ? this._player.ComboStage == ComboStage.Initial : this._comboStep == ComboLength - 1;
         this._comboStep = isOver ? 0 : (this._comboStep + 1) % ComboLength;
-        this.SkillCooldownTicks = isOver ? ComboFinisherDelayTicks : InterSkillDelayTicks;
+        this.SkillCooldownTicks = isOver && isPossible ? ComboFinisherDelayTicks : InterSkillDelayTicks;
     }
 
     private SkillEntry? FindUsable(IAttackable target, int id)

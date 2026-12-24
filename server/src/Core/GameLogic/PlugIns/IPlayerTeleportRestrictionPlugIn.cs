@@ -17,7 +17,7 @@ public interface IPlayerTeleportRestrictionPlugIn
     /// <summary>Is asked before the skill costs anything.</summary>
     /// <param name="player">The player who would be moved.</param>
     /// <param name="target">The place.</param>
-    /// <param name="args">If it's cancelled, the player stays.</param>
-    /// <remarks>Unconfirmed: the parameters, and that it's only asked for the two teleport skills.</remarks>
-    void PlayerTeleporting(Player player, Point target, CancelEventArgs args);
+    /// <param name="eventArgs">If it's cancelled, the player stays.</param>
+    /// <remarks>Unconfirmed: that it's only asked for the two teleport skills.</remarks>
+    void CheckTeleport(Player player, Point target, CancelEventArgs eventArgs);
 }

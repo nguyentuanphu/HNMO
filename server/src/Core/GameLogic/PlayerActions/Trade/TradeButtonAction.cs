@@ -74,7 +74,7 @@ public class TradeButtonAction : BaseTradeAction
             {
                 foreach (var (from, to, item) in given)
                 {
-                    await player.RunLoggedAsync(() => traded.ItemTradedAsync(from, to, item)).ConfigureAwait(false);
+                    player.RunLogged(() => traded.ItemTraded(from, to, item));
                 }
             }
 

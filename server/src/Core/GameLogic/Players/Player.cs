@@ -1115,6 +1115,22 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
+    /// <summary>Does something whose failure is only logged.</summary>
+    /// <param name="action">What has to be done.</param>
+    internal void RunLogged(Action action)
+    {
+        try
+        {
+            action();
+        }
+#pragma warning disable CA1031 // What fails, such as a plug-in, must not cost the progress of the player.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(ex, "Something failed for a player.");
+        }
+    }
+
     /// <summary>Does what follows a death, without letting the attacker wait.</summary>
     /// <param name="death">The death.</param>
     /// <param name="hitNotice">Tells the plug-ins of the deadly hit. They hear of the death afterwards.</param>

@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Tests.Players;
+using HNMO.GameLogic.Tests.PlugIns;
 using HNMO.Pathfinding;
 
 /// <summary>Tests for money on the ground, and how it's split.</summary>
@@ -74,6 +75,7 @@ internal class PickUpMoneyTests : ActionTestBase
     [Test]
     public async Task TakeAsync()
     {
+        var events = ItemEventRecorder.Register(this.World.PlugInManager);
         var drop = await this.DropAsync(70, new(103, 100), [this.Player], new GainedExperience(this.Player, 5)).ConfigureAwait(false);
         await this._action.PickupItemAsync(this.Player, drop.Id).ConfigureAwait(false);
         Assert.That(this.Player.Money, Is.EqualTo(570));
@@ -82,6 +84,7 @@ internal class PickUpMoneyTests : ActionTestBase
         await this._action.PickupItemAsync(this.Player, drop.Id).ConfigureAwait(false);
         Assert.That(this.Player.Money, Is.EqualTo(570));
         this.AssertViews(0, Failure);
+        Assert.That(events.Log, Is.EqualTo(new[] { $"{this.Player.Name} picked up 70" }));
     }
 
     /// <summary>The reasons why money stays where it is.</summary>

@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests.Skills;
 
+using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
@@ -36,6 +38,20 @@ internal sealed class AreaSkillTests : SkillUseTestBase
         Assert.That(this.TakeUses(), Is.EqualTo(new[] { "me uses 9 at 102/100 to 7" }));
         Assert.That(Names(("named", named), ("other", other)), Is.EqualTo(hit));
         Assert.That(this.Mana(), Is.EqualTo(90));
+    }
+
+    /// <summary>A plug-in for the number of the skill can leave out targets.</summary>
+    /// <param name="skill">The number of the skill.</param>
+    /// <param name="hit">Who is hit.</param>
+    [TestCase(9, "other")]
+    [TestCase(10, "named other")]
+    public async Task TargetFilterAsync(int skill, string hit)
+    {
+        this.World.PlugInManager.RegisterPlugIn<IAreaSkillTargetFilter, OnlyFarTargets>();
+        this.LearnExact((short)skill, SkillType.AreaSkillAutomaticHits);
+        var (named, other) = (await this.SpawnAsync(102, 100).ConfigureAwait(false), await this.SpawnAsync(103, 101).ConfigureAwait(false));
+        await Action.AttackAsync(this.Player, named.Id, (ushort)skill, new(102, 100), 7).ConfigureAwait(false);
+        Assert.That(Names(("named", named), ("other", other)), Is.EqualTo(hit));
     }
 
     /// <summary>What refuses a skill, without costs.</summary>
@@ -712,5 +728,15 @@ internal sealed class AreaSkillTests : SkillUseTestBase
         plugIns.RegisterPlugIn<IAreaSkillPlugIn, PhoenixShotSkillPlugIn>();
         plugIns.RegisterPlugIn<IAreaSkillPlugIn, DrainLifeSkillPlugIn>();
         plugIns.RegisterPlugIn<IAreaSkillPlugIn, FireScreamSkillPlugIn>();
+    }
+
+    [Guid("6E0F3C2B-51E5-4C38-9B43-0B0C1B8A7C11")]
+    [PlugIn]
+    private sealed class OnlyFarTargets : IAreaSkillTargetFilter
+    {
+        public short Key => 9;
+
+        public bool IsTargetWithinBounds(ILocateable attacker, ILocateable target, Point targetAreaCenter, byte rotation)
+            => target.Position.X - attacker.Position.X > 2 && targetAreaCenter == new Point(102, 100) && rotation == 7;
     }
 }

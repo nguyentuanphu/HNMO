@@ -17,7 +17,5 @@ public interface IItemConsumedPlugIn
     /// <param name="player">The player.</param>
     /// <param name="item">The item, which isn't in the bag any more if it was the last piece.</param>
     /// <param name="targetItem">The item on which it was used, if there is one.</param>
-    /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the parameters.</remarks>
-    ValueTask ItemConsumedAsync(Player player, Item item, Item? targetItem);
+    void ItemConsumed(Player player, Item item, Item? targetItem);
 }

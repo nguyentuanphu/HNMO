@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns;
 
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
 
 /// <summary>Is called when an invasion has begun.</summary>
 /// <remarks>Unconfirmed: the parameters.</remarks>
@@ -15,8 +16,8 @@ public interface IInvasionStartedPlugIn
 {
     /// <summary>Is called when an invasion has begun.</summary>
     /// <param name="gameContext">The running game.</param>
-    /// <param name="invasionName">The name of the invasion.</param>
-    /// <param name="mapName">The names of the announced maps; <c>null</c> without any.</param>
+    /// <param name="invasion">The invasion.</param>
+    /// <param name="maps">The announced maps.</param>
     /// <returns>The task.</returns>
-    ValueTask InvasionStartedAsync(IGameContext gameContext, string invasionName, string? mapName);
+    ValueTask InvasionStartedAsync(IGameContext gameContext, IPeriodicTaskPlugIn invasion, IReadOnlyCollection<GameMapDefinition> maps);
 }

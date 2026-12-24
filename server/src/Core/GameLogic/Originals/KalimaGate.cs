@@ -43,17 +43,16 @@ public static class KalimaGate
             return false;
         }
 
-        var configuration = player.GameContext.Configuration;
-        if (configuration.Maps.FirstOrDefault(x => x.Number == KalimaMapNumbers[kalimaLevel - 1] && x.Discriminator == 0) is not { } kalima
-            || (kalima.ExitGates.FirstOrDefault(x => x.IsSpawnGate) ?? kalima.ExitGates.FirstOrDefault()) is not { } entrance)
+        if (player.GameContext.Configuration.Monsters.FirstOrDefault(x => x.Number == NumberBeforeFirstGate + kalimaLevel) is not { } definition)
         {
-            player.ShowMessage(() => PlayerMessage.KalimaEntranceNotFound);
+            player.ShowMessage(() => PlayerMessage.UndefinedGateNpc);
             return false;
         }
 
-        if (configuration.Monsters.FirstOrDefault(x => x.Number == NumberBeforeFirstGate + kalimaLevel) is not { } definition)
+        if (FindMap(player, kalimaLevel) is not { } kalima
+            || (kalima.ExitGates.FirstOrDefault(x => x.IsSpawnGate) ?? kalima.ExitGates.FirstOrDefault()) is not { } entrance)
         {
-            player.ShowMessage(() => PlayerMessage.UndefinedGateNpc);
+            player.ShowMessage(() => PlayerMessage.KalimaEntranceNotFound);
             return false;
         }
 
@@ -61,6 +60,10 @@ public static class KalimaGate
         return await new GateNpc(area, definition, map, player, entrance, Duration) { Position = target }.OpenAsync().ConfigureAwait(false);
     }
 
+    private static GameMapDefinition? FindMap(Player player, int level)
+        => player.GameContext.Configuration.Maps.FirstOrDefault(x => x.Number == KalimaMapNumbers[level - 1] && x.Discriminator == 0);
+
+    /// <remarks>Unconfirmed: a level of Kalima is too high if the player doesn't fulfil what its map requires.</remarks>
     private static Func<string>? FindRefusal(Player player, GameMap map, int level, Point target)
     {
         if (level < 1 || level > KalimaMapNumbers.Length)
@@ -71,6 +74,11 @@ public static class KalimaGate
         if (IsKalimaMap(map.Definition.Number))
         {
             return () => PlayerMessage.NoKalimaGateInKalima;
+        }
+
+        if (FindMap(player, level)?.TryGetRequirementError(player, out _) is true)
+        {
+            return () => PlayerMessage.LevelTooLowToEnterMap;
         }
 
         if (player.CurrentMiniGame is not null)

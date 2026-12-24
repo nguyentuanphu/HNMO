@@ -81,6 +81,24 @@ internal sealed class WarpTests : ActionTestBase
         Assert.That(this.Player.CurrentMap, Is.Null);
     }
 
+    /// <summary>Other mounts can be ridden in Atlans, and these two on other maps.</summary>
+    /// <param name="group">The group of the mount.</param>
+    /// <param name="number">The number of the mount.</param>
+    /// <param name="map">The number of the map.</param>
+    /// <param name="slot">Where the mount is.</param>
+    [TestCase(13, 4, 7, 8)]
+    [TestCase(12, 2, 7, 8)]
+    [TestCase(13, 2, 8, 8)]
+    [TestCase(13, 3, 7, Bag)]
+    public async Task RideAsync(int group, int number, int map, int slot)
+    {
+        var mount = this.Kind(EquipmentSlots.PetSlot);
+        (mount.Group, mount.Number) = ((byte)group, (short)number);
+        await this.AddAsync((byte)slot, mount).ConfigureAwait(false);
+        this.World.SecondMap.Definition.Number = (short)map;
+        Assert.That(WarpRules.Instance.GetRefusal(this.Player, this.World.SecondMap.Definition), Is.Null);
+    }
+
     /// <summary>WARP-GUARD-TRADE-001 of the vectors, and the other states in which nobody can warp.</summary>
     /// <param name="obstacle">What is in the way.</param>
     /// <param name="culture">The language.</param>
@@ -93,6 +111,8 @@ internal sealed class WarpTests : ActionTestBase
     [TestCase("dead", "vi", "Bạn không thể dịch chuyển khi đã chết.")]
     [TestCase("realm", "en", "This map isn't available here.")]
     [TestCase("value", "en", "You are missing something to enter this map: Current Health")]
+    [TestCase("Uniria", "en", "ATLANS")]
+    [TestCase("Dinorant", "en", "ATLANS")]
     [TestCase("arena", "en", "realm")]
     public async Task ObstacleAsync(string obstacle, string culture, string text)
     {
@@ -111,6 +131,13 @@ internal sealed class WarpTests : ActionTestBase
                 var requirement = ModelBuilder.Requirement(Stats.CurrentHealth, 1000);
                 requirement.Attribute!.Designation = "Current Health";
                 this.World.SecondMap.Definition.MapRequirements.Add(requirement);
+                break;
+            case "Uniria" or "Dinorant":
+                var mount = this.Kind(EquipmentSlots.PetSlot);
+                (mount.Group, mount.Number) = (13, (short)(obstacle == "Uniria" ? 2 : 3));
+                await this.AddAsync(EquipmentSlots.PetSlot, mount).ConfigureAwait(false);
+                this.World.SecondMap.Definition.Number = 7;
+                text = PlayerMessage.AtlansNoRiding;
                 break;
             case "arena":
                 this.Restrictions.Refused.Add(RestrictedAction.Warp);
