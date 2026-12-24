@@ -248,6 +248,10 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
             scores.Add(((uint)x[0]!, (int)x[1]!));
             return null;
         };
+        (this.World.PersistenceContextProvider, var storage) = SiegeStorage.Create(this.World.PersistenceContextProvider);
+        List<string> saved = [];
+        storage.Saved = saved.Add;
+        await this.ReplaceGameAsync(0).ConfigureAwait(false);
         await this.BeginAsync().ConfigureAwait(false);
         var (guard, _) = await this.FightAsync("Guard", Ally, new(60, 60), GuildPosition.NormalMember).ConfigureAwait(false);
         var (wolf, _) = await this.FightAsync("Wolf", Wolves, new(60, 60)).ConfigureAwait(false);
@@ -268,6 +272,7 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         var ally = this.Siege.Guilds.Single(x => x.GuildName == "Ally").GuildId;
         this.World.Servers.Answers["GetGuildIdAsync"] = x => (Guid)x[0]! == ally ? 0u : getId(x);
         await this.EndAsync().ConfigureAwait(false);
+        Assert.That(saved, Has.One.EqualTo(nameof(CastleSiegePendingReward)));
         int Count(Player x) => x.Inventory!.Items.Count(item => item.Definition == reward);
         Assert.That((Count(guard), Count(wolf), Count(late), Count(guest)), Is.EqualTo((1, 1, 0, 0)));
         using var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegePendingReward), false, this.World.Configuration);
