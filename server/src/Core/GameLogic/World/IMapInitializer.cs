@@ -38,8 +38,10 @@ public interface IMapInitializer
     /// <param name="map">The map.</param>
     /// <param name="spawnArea">The area.</param>
     /// <param name="eventState">The event.</param>
+    /// <param name="prepare">Changes each of them before anybody can see it.</param>
+    /// <param name="intelligence">Makes what decides for the monsters; <c>null</c> for the usual behaviour.</param>
     /// <returns>The task. It doesn't fail if somebody can't come.</returns>
-    ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState);
+    ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState, Action<NonPlayerCharacter>? prepare = null, Func<Monster, INpcIntelligence>? intelligence = null);
 
     /// <summary>Brings a monster of an event to the map, whose behaviour the event decides.</summary>
     /// <param name="map">The map.</param>

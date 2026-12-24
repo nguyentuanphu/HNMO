@@ -136,6 +136,12 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <summary>Gets or sets until when nobody can hurt it.</summary>
     internal DateTime InvulnerableUntil { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether attacks and effects do nothing at all.</summary>
+    internal bool IsUntouchable { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether it can neither be poisoned nor bleed.</summary>
+    internal bool IsLifeless { get; set; }
+
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
 
@@ -200,6 +206,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <inheritdoc />
     public virtual async ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
     {
+        if (this.IsUntouchable)
+        {
+            return;
+        }
+
         if (this._clock.UtcNow < this.InvulnerableUntil)
         {
             hit = hit with { Hit = hit.Hit with { HealthDamage = 0, ShieldDamage = 0 }, ElementalDamage = 0 };
@@ -261,6 +272,24 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     {
         this.Dispose(true);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Determines whether an effect can work on it.</summary>
+    /// <param name="effect">The effect.</param>
+    /// <returns><c>true</c> if it can.</returns>
+    internal bool Accepts(MagicEffect effect) => !this.IsUntouchable && !(this.IsLifeless && effect is (PoisonMagicEffect or BleedingMagicEffect));
+
+    /// <summary>Sets the health to its maximum, for example after that has changed. The dead stay dead.</summary>
+    internal void RestoreHealth()
+    {
+        var maximum = this.MaximumHealth;
+        lock (this._lock)
+        {
+            if (this._health > 0)
+            {
+                this._health = maximum;
+            }
+        }
     }
 
     /// <summary>Takes a step, unless it's dead or something else has moved it in between.</summary>

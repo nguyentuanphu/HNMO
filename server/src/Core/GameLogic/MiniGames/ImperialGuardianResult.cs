@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.MiniGames;
 
-/// <summary>How a zone of the fortress of the Imperial Guardian has ended. Unconfirmed: the names, which are those of the packet.</summary>
+/// <summary>How a zone of the fortress of the Imperial Guardian has ended.</summary>
 public enum ImperialGuardianResult
 {
     /// <summary>The players have lost.</summary>

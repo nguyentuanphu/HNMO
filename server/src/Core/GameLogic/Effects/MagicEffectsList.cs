@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Threading;
 using HNMO.AttributeSystem;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
 using Microsoft.Extensions.Logging;
@@ -76,6 +77,11 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
         ArgumentOutOfRangeException.ThrowIfNegative(effect.Id, nameof(effect));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(effect.Id, MaximumNumber, nameof(effect));
         ArgumentOutOfRangeException.ThrowIfLessThan(effect.Duration, TimeSpan.Zero, nameof(effect));
+        if (owner is AttackableNpcBase npc && !npc.Accepts(effect))
+        {
+            return;
+        }
+
         var end = new CancellationTokenSource();
         var time = clock.Delay(effect.Duration, end.Token);
         var views = new List<AreaChange>();

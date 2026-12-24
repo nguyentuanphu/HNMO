@@ -35,4 +35,7 @@ public class NonPlayerCharacter(MonsterSpawnArea spawnArea, MonsterDefinition de
 
     /// <inheritdoc />
     public Direction Rotation { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether no client knows about it. It has to be set before it comes to the map.</summary>
+    internal bool IsHidden { get; set; }
 }

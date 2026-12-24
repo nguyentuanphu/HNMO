@@ -60,7 +60,7 @@ public sealed class MapInitializer : IMapInitializer
         => this.SpawnAsync(map, eventState, x => x.WaveNumber == waveNumber && x.SpawnTrigger is (SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave));
 
     /// <inheritdoc />
-    public async ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState)
+    public async ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState, Action<NonPlayerCharacter>? prepare = null, Func<Monster, INpcIntelligence>? intelligence = null)
     {
         if (spawnArea.MonsterDefinition is not { IsActive: true } definition)
         {
@@ -76,7 +76,7 @@ public sealed class MapInitializer : IMapInitializer
 
             try
             {
-                await this.SpawnAsync(map, spawnArea, definition, eventState).ConfigureAwait(false);
+                await this.SpawnAsync(map, spawnArea, definition, eventState, prepare, intelligence).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
@@ -118,13 +118,13 @@ public sealed class MapInitializer : IMapInitializer
         }
     }
 
-    private async ValueTask SpawnAsync(GameMap map, MonsterSpawnArea area, MonsterDefinition definition, IEventStateProvider? eventState)
+    private async ValueTask SpawnAsync(GameMap map, MonsterSpawnArea area, MonsterDefinition definition, IEventStateProvider? eventState, Action<NonPlayerCharacter>? prepare, Func<Monster, INpcIntelligence>? intelligence)
     {
         var (realm, clock) = (this._gameContext.Realm, this._gameContext.Clock);
         switch (definition.ObjectKind)
         {
             case NpcObjectKind.PassiveNpc:
-                await map.AddAsync(new NonPlayerCharacter(area, definition, map) { Position = this.SelectPlace(map, area), Rotation = area.Direction }).ConfigureAwait(false);
+                await map.AddAsync(Prepare(new NonPlayerCharacter(area, definition, map) { Position = this.SelectPlace(map, area), Rotation = area.Direction })).ConfigureAwait(false);
                 break;
             case NpcObjectKind.Trap:
                 if (GetIntelligenceName(definition) is { Length: > 0 } trapName && trapName != nameof(AreaTrapIntelligence))
@@ -132,17 +132,24 @@ public sealed class MapInitializer : IMapInitializer
                     this.LogUnknown(trapName, definition);
                 }
 
-                await new Trap(area, definition, map, realm, clock: clock, randomizer: this._random).SpawnAsync().ConfigureAwait(false);
+                await Prepare(new Trap(area, definition, map, realm, clock: clock, randomizer: this._random)).SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.Monster or NpcObjectKind.Guard:
-                await this.CreateMonster(map, area, definition, eventState, this.GetIntelligence(definition)).SpawnAsync().ConfigureAwait(false);
+                await Prepare(this.CreateMonster(map, area, definition, eventState, intelligence ?? this.GetIntelligence(definition))).SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.SoccerBall:
                 // It only comes for a match.
                 break;
             default:
-                await new Destructible(area, definition, map, clock, this._random) { Rewards = this._rewards, Drops = this._drops, Event = eventState }.SpawnAsync().ConfigureAwait(false);
+                await Prepare(new Destructible(area, definition, map, clock, this._random) { Rewards = this._rewards, Drops = this._drops, Event = eventState }).SpawnAsync().ConfigureAwait(false);
                 break;
+        }
+
+        T Prepare<T>(T npc)
+            where T : NonPlayerCharacter
+        {
+            prepare?.Invoke(npc);
+            return npc;
         }
     }
 

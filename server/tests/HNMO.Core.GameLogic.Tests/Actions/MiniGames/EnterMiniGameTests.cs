@@ -685,11 +685,4 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
 
     private Task MoveAsync(byte from, byte to)
         => new GameLogic.PlayerActions.Items.MoveItemAction().MoveItemAsync(this.Player, from, Storages.Inventory, to, Storages.Inventory).AsTask();
-
-    private async Task RenewPlayerAsync()
-    {
-        await this.Player.DisposeAsync().ConfigureAwait(false);
-        this.Games.All.Clear();
-        (this.Player, this.Views) = await this.EnterAsync().ConfigureAwait(false);
-    }
 }

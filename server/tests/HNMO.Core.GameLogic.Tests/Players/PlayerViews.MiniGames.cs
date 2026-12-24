@@ -7,12 +7,30 @@ namespace HNMO.GameLogic.Tests.Players;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
 
 /// <content>What the client is told about mini games.</content>
-internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, IChaosCastleStateViewPlugin, IChaosCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin, IIllusionTempleStateViewPlugin, IIllusionTempleScoreTableViewPlugIn, IIllusionTempleEventStateViewPlugIn, IIllusionTempleHolyItemRelicsViewPlugIn, IIllusionTempleSkillPointUpdateViewPlugin, IIllusionTempleSkillUsageResultViewPlugin, IIllusionTempleSkillEndedViewPlugin, IDoppelgangerEventViewPlugIn
+internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, IShowMiniGameOpeningStatePlugIn, IUpdateMiniGameStateViewPlugIn, IMiniGameScoreTableViewPlugin, IBloodCastleStateViewPlugin, IBloodCastleScoreTableViewPlugin, IChaosCastleStateViewPlugin, IChaosCastleScoreTableViewPlugin, GameLogic.Views.Character.IShowDialogPlugIn, IChangeTerrainAttributesViewPlugin, IIllusionTempleStateViewPlugin, IIllusionTempleScoreTableViewPlugIn, IIllusionTempleEventStateViewPlugIn, IIllusionTempleHolyItemRelicsViewPlugIn, IIllusionTempleSkillPointUpdateViewPlugin, IIllusionTempleSkillUsageResultViewPlugin, IIllusionTempleSkillEndedViewPlugin, IDoppelgangerEventViewPlugIn, IImperialGuardianViewPlugIn, HNMO.GameLogic.Views.World.INewNpcsInScopePlugIn
 {
+    /// <summary>Gets the numbers of the kinds of NPCs and monsters which the client knows. They aren't in the log.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<short> KnownKinds { get; } = [];
+
+    /// <summary>Gets the numbers of the kinds of NPCs and monsters whose attacks the client was shown. They aren't in the log.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<short> AttackingKinds { get; } = [];
+
+    /// <inheritdoc />
+    public ValueTask NewNpcsInScopeAsync(IEnumerable<NonPlayerCharacter> newObjects, bool isSpawned = true)
+    {
+        foreach (var npc in newObjects)
+        {
+            this.KnownKinds.Enqueue(npc.Definition.Number);
+        }
+
+        return default;
+    }
+
     /// <inheritdoc />
     public ValueTask ShowResultAsync(MiniGameType miniGameType, EnterResult enterResult) => this.Write($"{miniGameType} {enterResult}");
 
@@ -97,4 +115,17 @@ internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, ISho
 
     /// <inheritdoc />
     public ValueTask ShowResultAsync(DoppelgangerResult result) => this.Write($"doppel {result}");
+
+    /// <inheritdoc />
+    public ValueTask ShowEnterResultAsync(ImperialGuardianEnterResult result, byte day, int zone, ImperialGuardianWeather weather, TimeSpan remainingTime)
+        => this.Write($"guardian enter {result} {day} {zone} {weather} {remainingTime.TotalSeconds}");
+
+    /// <inheritdoc />
+    public ValueTask ShowTimerAsync(ImperialGuardianTimerType type, TimeSpan remainingTime, int monsterCount) => this.Write($"guardian {type} {remainingTime.TotalSeconds} {monsterCount}");
+
+    /// <inheritdoc />
+    public ValueTask ShowResultAsync(ImperialGuardianResult result, int experience) => this.Write($"guardian {result} {experience}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMonsterSkillAsync(IAttacker monster, IAttackable target, short skillNumber) => this.Write($"guardian skill {skillNumber} on {this.NameOf(target)}");
 }

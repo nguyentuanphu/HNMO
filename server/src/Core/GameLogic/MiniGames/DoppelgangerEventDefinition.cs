@@ -7,7 +7,10 @@ namespace HNMO.GameLogic.MiniGames;
 using HNMO.DataModel.Configuration;
 
 /// <summary>The settings of the Doppelganger event.</summary>
-/// <remarks>Unconfirmed: the kinds of monsters are stored as references, not as numbers. The default has all numbers, but neither monsters nor paths.</remarks>
+/// <remarks>
+/// Two kinds of monsters are the same if they have the same number. One which is missing or switched off just doesn't appear.
+/// The lists and the references are empty until <see cref="DoppelgangerDefaults"/> or the stored data fill them.
+/// </remarks>
 public class DoppelgangerEventDefinition
 {
     /// <summary>Gets or sets the ways to the magic circle, one for each map.</summary>

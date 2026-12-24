@@ -15,8 +15,8 @@ using HNMO.Pathfinding;
 /// <param name="walks">Whether it walks at all.</param>
 /// <param name="arrive">Is called when it has come to the last area. That can be more than once.</param>
 /// <remarks>
-/// Unconfirmed: it finds a way to an area which is up to about 60 tiles away; it goes as far in one turn as it can until the next one; of those who have hit it, the last one is its target; and
-/// it attacks nobody in a safezone, or who can't be seen.
+/// It finds a way to an area which is up to about 60 tiles away; without any way it stands and tries it again at its next turn. A calm one turns to whoever has hit it
+/// last, and forgets it when it can't be attacked any more. Unconfirmed: it goes as far in one turn as it can until the next one.
 /// </remarks>
 public sealed class DoppelgangerIntelligence(Monster monster, IReadOnlyList<DoppelgangerPathArea> areas, bool attacksFirst, bool walks, Func<ValueTask> arrive) : INpcIntelligence
 {
@@ -104,7 +104,15 @@ public sealed class DoppelgangerIntelligence(Monster monster, IReadOnlyList<Dopp
         var range = monster.Definition.AttackRange;
         if (!attacksFirst)
         {
-            return Volatile.Read(ref this._attacker) is { } attacker && this.CanBeTarget(attacker, range) ? attacker : null;
+            var attacker = Volatile.Read(ref this._attacker);
+            if (attacker is null || this.CanBeTarget(attacker, range))
+            {
+                return attacker;
+            }
+
+            // Somebody else can have hit it in between.
+            Interlocked.CompareExchange(ref this._attacker, null, attacker);
+            return null;
         }
 
         return monster.CurrentMap.GetAttackablesInRange(monster.Position, range)

@@ -96,6 +96,17 @@ public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameConte
         return new(player, rank, score, rewards.FirstOrDefault(x => x.RewardType == MiniGameRewardType.Experience)?.RewardAmount ?? 0, money);
     }
 
+    /// <summary>Gives a player experience, raised by the rate of the server.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <param name="player">The player.</param>
+    /// <param name="amount">The amount before the rate. A rate of 0 or less counts as 1.</param>
+    /// <returns>The task.</returns>
+    internal static ValueTask GiveExperienceAsync(IGameContext gameContext, Player player, long amount)
+    {
+        var rate = gameContext.ExperienceRates.Of(player.IsGainingMasterExperience is true);
+        return amount > 0 ? player.AddExperienceAsync((int)Math.Clamp(amount * (double)(rate > 0 ? rate : 1), 0, int.MaxValue)) : default;
+    }
+
     private static ValueTask<int> GiveMoneyAsync(Player player, int amount) => player.RunPersistenceExclusiveAsync(() =>
     {
         var paid = (int)Math.Clamp((long)player.MaximumMoney - player.Money, 0, Math.Max(0, amount));
@@ -112,11 +123,7 @@ public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameConte
         return new ValueTask<int>(paid);
     });
 
-    private ValueTask GiveExperienceAsync(Player player, long amount)
-    {
-        var rate = gameContext.ExperienceRates.Of(player.IsGainingMasterExperience is true);
-        return amount > 0 ? player.AddExperienceAsync((int)Math.Clamp(amount * (double)(rate > 0 ? rate : 1), 0, int.MaxValue)) : default;
-    }
+    private ValueTask GiveExperienceAsync(Player player, long amount) => GiveExperienceAsync(gameContext, player, amount);
 
     private async ValueTask GiveItemsAsync(Player player, MiniGameReward reward)
     {

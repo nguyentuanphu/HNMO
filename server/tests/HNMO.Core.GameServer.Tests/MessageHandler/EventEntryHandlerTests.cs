@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.Tests.MessageHandler;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
@@ -101,6 +102,55 @@ internal class EventEntryHandlerTests : HandlerTestBase
         var packets = await this.SendAsync(packet).ConfigureAwait(false);
         Assert.That((this.Player.CurrentMiniGame is not null, this.Bag.Items.Contains(ticket), this.Player.OpenedNpc is not null), Is.EqualTo((isIn, !isIn, !isIn && window is not null)));
         Assert.That(packets, isIn ? Is.Not.Empty : Is.Empty);
+    }
+
+    /// <summary>The fortress of the Imperial Guardian is only entered at its NPC. The slot in the packet doesn't matter.</summary>
+    /// <param name="packet">The packet.</param>
+    /// <param name="window">The window of the NPC.</param>
+    /// <param name="hasParty">Whether the player has a party, or doesn't need one.</param>
+    /// <param name="answer">The answer; <c>null</c> for none.</param>
+    [TestCase("C1 F7 01 63", NpcWindow.JerintGaionEvententry, true, "in")]
+    [TestCase("C1 F7 01 63", NpcWindow.JerintGaionEvententry, false, "C1-0C-F7-02-05-01-01-00-00-00-00-00")]
+    [TestCase("C1 F7 01", NpcWindow.JerintGaionEvententry, true, null)]
+    [TestCase("C1 F7 01 63", NpcWindow.NpcDialog, true, null)]
+    [TestCase("C1 F7 01 63", null, true, null)]
+    public async Task EnterImperialGuardianAsync(string packet, NpcWindow? window, bool hasParty, string? answer)
+    {
+        this.World.PlugInManager.RegisterPlugIn<IFeaturePlugIn, ImperialGuardianFeaturePlugIn>();
+        new FeaturePlugInContainer(this.World.PlugInManager).GetPlugIn<ImperialGuardianFeaturePlugIn>()!.Configuration = new() { FixedDay = 1, IsPartyRequired = !hasParty };
+        this.World.MiniGames = this._games;
+        var ticket = this.Jewel(20, this.Bag);
+        ((Model.ItemDefinition)ticket.Definition!).Group = 14;
+        ((Model.ItemDefinition)ticket.Definition!).Number = 102;
+        var map = new GameLogic.GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = 69, TerrainData = this.World.FirstMap.Definition.TerrainData });
+        this.World.Configuration.MiniGameDefinitions.Add(new Model.MiniGameDefinition
+        {
+            Id = Guid.NewGuid(),
+            Type = MiniGameType.ImperialGuardian,
+            GameLevel = 1,
+            MapCreationPolicy = MiniGameMapCreationPolicy.OnePerParty,
+            MaximumCharacterLevel = 400,
+            MaximumSpecialCharacterLevel = 400,
+            MaximumPlayerCount = 5,
+            Entrance = PlayerWorld.Gate(map, 60, 60, 60, 60),
+        });
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        if (window is { } opened)
+        {
+            await this.TalkAsync(opened, 522).ConfigureAwait(false);
+        }
+
+        var packets = await this.SendAsync(packet).ConfigureAwait(false);
+        var isIn = answer == "in";
+        Assert.That((this.Player.CurrentMiniGame is not null, this.Bag.Items.Contains(ticket)), Is.EqualTo((isIn, !isIn)));
+        if (isIn)
+        {
+            Assert.That(packets, Is.Not.Empty);
+        }
+        else
+        {
+            Assert.That(packets.Select(x => BitConverter.ToString(x)), Is.EqualTo(answer is null ? [] : new[] { answer }));
+        }
     }
 
     /// <summary>When a mini game opens. The clients have their own numbers for the games.</summary>

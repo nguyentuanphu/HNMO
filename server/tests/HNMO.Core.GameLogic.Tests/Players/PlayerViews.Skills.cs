@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Tests.Players;
 
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
@@ -63,7 +64,15 @@ internal sealed partial class PlayerViews : ISkillListViewPlugIn, IMasterSkillLe
         => this.Write($"{this.NameOf(animatingObj)} animation {animation} {direction}");
 
     /// <inheritdoc />
-    public ValueTask ShowMonsterAttackAnimationAsync(IIdentifiable animatingObj, IIdentifiable? targetObj, Direction direction) => default;
+    public ValueTask ShowMonsterAttackAnimationAsync(IIdentifiable animatingObj, IIdentifiable? targetObj, Direction direction)
+    {
+        if (animatingObj is NonPlayerCharacter npc)
+        {
+            this.AttackingKinds.Enqueue(npc.Definition.Number);
+        }
+
+        return default;
+    }
 
     /// <inheritdoc />
     public ValueTask ShowTeleportedAsync() => this.Write($"teleported {this.Player.Position.X}/{this.Player.Position.Y}");

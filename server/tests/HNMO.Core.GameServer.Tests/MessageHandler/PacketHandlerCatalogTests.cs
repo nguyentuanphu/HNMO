@@ -95,6 +95,8 @@ internal class PacketHandlerCatalogTests
         IllusionTempleEnterHandlerPlugIn D4F0076F-86D2-4712-B9FD-6B1C58B11969 BF:00 - - C1
         IllusionTempleRewardRequestHandlerPlugIn 8B4E6C2A-9A3D-4E7F-8C1B-2D5A6F9E0B3C BF:05 - - C1
         IllusionTempleSkillRequestHandlerPlugIn 3E9B2F7D-6C1A-4E3D-9A2E-5D8B1C7F0A6E BF:02 - - C1
+        ImperialGuardianEnterRequestHandlerPlugIn C83F2A6D-91E4-4B57-A0D6-2E7B5F48C913 F7:01 - - C1
+        ImperialGuardianGroupHandlerPlugIn 5A91D3E7-4C28-4B6F-8E03-B7D2F19C6A54 F7 - - C1
         ItemMoveExtendedHandlerPlugIn F68AFB2B-CEE0-420E-89F2-30694045ED46 24 106.3.Invariant - C3
         ItemMoveHandlerPlugIn C499C596-7711-4971-BC83-7ABD9E6B5553 24 - - C3
         ItemRepairHandlerPlugIn 85B4A195-C90C-47F8-BAE2-833B5D2EF398 34 1.0.Invariant - C3

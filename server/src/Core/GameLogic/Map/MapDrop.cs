@@ -18,6 +18,7 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
     private readonly CancellationTokenSource _removed = new();
     private readonly TimeSpan _duration;
     private readonly IClock _clock;
+    private readonly IReadOnlyCollection<object>? _owners;
     private State _state;
     private bool _isTimeOver;
 
@@ -31,7 +32,7 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
     {
         this.Position = position;
         this.CurrentMap = map;
-        this.Owners = owners;
+        this._owners = owners;
         this._duration = duration;
         this._clock = clock ?? SystemClock.Instance;
     }
@@ -60,7 +61,10 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
     public Point Position { get; set; }
 
     /// <summary>Gets those who may take it; <c>null</c> if everybody may. The caller of <see cref="TryTake"/> checks it.</summary>
-    public IReadOnlyCollection<object>? Owners { get; }
+    public IReadOnlyCollection<object>? Owners => this._clock.UtcNow < this.OwnedUntil ? this._owners : null;
+
+    /// <summary>Gets the time from which everybody may take it; by default the owners stay until it disappears.</summary>
+    internal DateTime OwnedUntil { get; init; } = DateTime.MaxValue;
 
     /// <summary>Gets a value indicating whether it was never on a map.</summary>
     internal bool IsNew => this._state == State.New;

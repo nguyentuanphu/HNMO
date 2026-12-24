@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.MiniGames;
 
-/// <summary>What the time in the fortress of the Imperial Guardian stands for. Unconfirmed: the names, which are those of the packet.</summary>
+/// <summary>What the time in the fortress of the Imperial Guardian stands for.</summary>
 public enum ImperialGuardianTimerType
 {
     /// <summary>The time to pick items up.</summary>
