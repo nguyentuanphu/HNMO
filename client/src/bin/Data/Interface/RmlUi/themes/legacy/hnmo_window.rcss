@@ -264,7 +264,7 @@ div { display: block; }
 #panel[data-panel="tabs"] .hnmo-scroll { max-height: calc(100vh - 236dp); min-height: 16dp; }
 /* Windows with more above and below the list: their buttons stay over the bar at the foot of the screen. */
 .hnmo-scroll-mid { max-height: calc(100vh - 250dp); }
-.hnmo-scroll-low { max-height: calc(100vh - 285dp); }
+.hnmo-scroll-low { max-height: calc(100vh - 305dp); }
 #panel[data-panel="side"] .hnmo-title { left: 34dp; right: 34dp; }
 /* Where the web game limits its height (a phone), its list gives way, never its buttons. On the page
    the document's own root element stands between the content and its parts. */

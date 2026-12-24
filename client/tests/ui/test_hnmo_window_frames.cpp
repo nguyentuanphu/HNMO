@@ -67,18 +67,51 @@ void CheckPictures(Rml::ElementDocument& document, const char* selector, bool re
         CHECK(HasPicture(*element));
 }
 
-// Without its model a window shows all of its parts at once. The notes shown while it loads or is switched off, and
-// the question before a payment, stand in the list's place and never beside it.
-void HidePartsInTheListsPlace(Rml::ElementDocument& document)
+// A window and the values of its model which are false: a window which asks before a payment never shows all of its
+// parts at once.
+struct WindowState
 {
+    const char* name;
+    std::set<std::string> off;
+};
+
+std::vector<WindowState> WindowStates()
+{
+    std::vector<WindowState> states;
+    for (const char* name : Windows)
+        if (std::string(name) != "escrow_window" && std::string(name) != "market_window")
+            states.push_back({name, {}});
+    const auto add = [&states](const char* name, std::set<std::string> off) {
+        off.insert({"loading", "is_off"});
+        states.push_back({name, std::move(off)});
+    };
+    add("escrow_window", {"confirming", "is_create", "is_history"});
+    add("escrow_window", {"confirming", "is_open_tab", "is_history"});
+    add("escrow_window", {"confirming", "is_open_tab", "is_create"});
+    add("market_window", {"confirming", "is_sell", "is_mine"});
+    add("market_window", {"confirming", "is_browse", "is_mine"});
+    add("market_window", {"confirming", "is_browse", "is_sell"});
+    return states;
+}
+
+// The parts whose condition ("a && b == false") doesn't hold are taken out; the others keep their texts' names.
+Rml::ElementDocument* LoadState(UI::Tests::RmlLayoutFixture& fixture, const char* theme, const WindowState& state)
+{
+    if (state.off.empty())
+        return fixture.Load(theme, state.name);
+    Rml::ElementDocument* document = fixture.LoadMarkup(UI::Tests::AssetMarkup(theme, state.name, true));
     Rml::ElementList parts;
-    document.QuerySelectorAll(parts, "div");
+    document->QuerySelectorAll(parts, "div");
+    static const std::regex term(R"(([\w.]+)( == false)?)");
     for (Rml::Element* part : parts)
     {
-        const std::string shown = part->GetAttribute<Rml::String>("data-if", "");
-        if (shown == "loading" || shown == "is_off" || shown == "confirming")
-            part->SetProperty("display", "none");
+        const std::string condition = part->GetAttribute<Rml::String>("data-if", "");
+        for (auto it = std::sregex_iterator(condition.begin(), condition.end(), term); it != std::sregex_iterator(); ++it)
+            if ((state.off.count((*it)[1].str()) != 0) != (*it)[2].matched && condition.find("!=") == std::string::npos)
+                part->SetProperty("display", "none");
     }
+    fixture.Refresh();
+    return document;
 }
 
 // Its list, made longer than its box: the scrollbar's parts are the game's.
@@ -183,14 +216,14 @@ TEST_CASE("an HNMO window with a long list stays on the screen, its parts inside
     UI::Tests::RmlLayoutFixture fixture;
     for (const Rml::Vector2i screen : {Rml::Vector2i(640, 360), Rml::Vector2i(1024, 768), Rml::Vector2i(1920, 1080)})
         for (const char* theme : Themes)
-            for (const char* name : Windows)
+            for (const WindowState& state : WindowStates())
             {
                 CAPTURE(screen.x);
                 CAPTURE(std::string(theme));
-                CAPTURE(std::string(name));
+                CAPTURE(std::string(state.name));
+                CAPTURE(state.off.count("is_create") + 2 * state.off.count("is_sell"));
                 fixture.Configure(screen, 100);
-                Rml::ElementDocument* document = fixture.Load(theme, name);
-                HidePartsInTheListsPlace(*document);
+                Rml::ElementDocument* document = LoadState(fixture, theme, state);
                 CheckScrollbar(*document, fixture);
                 Rml::Element* panel = document->GetElementById("panel");
                 REQUIRE(panel != nullptr);
