@@ -361,7 +361,7 @@ public sealed class HostWindowTests
         Directory.CreateDirectory(Path.Combine(hnmo.Root, "save", "updates", "runner"));
         var runner = Path.Combine(hnmo.Root, "save", "updates", "runner", "HNMO");
         File.Copy(Path.Combine(hnmo.Root, "web", "HNMO"), runner);
-        using var installer = System.Diagnostics.Process.Start(runner, "60");
+        using var installer = FakeHnmo.RunWaiting(runner);
         HostSession.MissingLimit = TimeSpan.Zero;
         program.Kill();
         await program.WaitForExitAsync();

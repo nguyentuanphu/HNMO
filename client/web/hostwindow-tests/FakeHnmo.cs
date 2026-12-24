@@ -10,6 +10,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using NUnit.Framework;
 
 /// <summary>An HNMO folder and what its launcher answers, without HNMO.</summary>
 internal sealed class FakeHnmo : IDisposable
@@ -71,9 +72,22 @@ internal sealed class FakeHnmo : IDisposable
     public Process RunProgram(string startScript = "exit 0")
     {
         var program = Path.Combine(Directory.CreateDirectory(Path.Combine(this.Root, "web")).FullName, "HNMO");
-        File.Copy(new FileInfo("/bin/sleep").ResolveLinkTarget(true)?.FullName ?? "/bin/sleep", program);
+        File.Copy(new FileInfo("/bin/sh").ResolveLinkTarget(true)?.FullName ?? "/bin/sh", program);
         File.WriteAllText(Path.Combine(this.Root, "start-hnmo.sh"), $"echo started >> started.txt\n{startScript}\n");
-        return this._program = Process.Start(program, "120");
+        return this._program = RunWaiting(program);
+    }
+
+    /// <summary>
+    /// Runs a copy of the shell which waits until it's killed. A copy of "sleep" isn't enough: on newer Linux systems it's one
+    /// program for many commands, which goes by its own name and ends at once under another one.
+    /// </summary>
+    /// <param name="program">The copy.</param>
+    /// <returns>The running process.</returns>
+    public static Process RunWaiting(string program)
+    {
+        var process = Process.Start(new ProcessStartInfo(program, ["-c", "read line"]) { RedirectStandardInput = true })!;
+        Assert.That(process.WaitForExit(200), Is.False, "the stand-in for HNMO runs");
+        return process;
     }
 
     public int Starts => File.Exists(Path.Combine(this.Root, "started.txt")) ? File.ReadAllLines(Path.Combine(this.Root, "started.txt")).Length : 0;
