@@ -288,6 +288,42 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
     }
 
     /// <summary>
+    /// Setting the coins of an account on real PostgreSQL reads and grants in one transaction, for the shared accounts as
+    /// well: several changes at the same moment end with one of the values, and later ones start from it.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SettingCoinsAtTheSameMomentEndsWithOneOfTheValuesAsync()
+    {
+        var (sharedDb, _, classicDb) = await this.ProvisionSeparateDatabasesAsync("wa_set").ConfigureAwait(false);
+        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
+        SharedAccountStore.Current = sharedStore;
+        var classicProvider = CreateRealmProvider(classicDb.ConnectionString);
+        var accounts = new AccountController(new AccountWriteOperations(classicProvider, ConfigSource(classicDb.Config), CreateMockLogin().Object, AdminOperationTestServices.CreateExecutor("panel")))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        await accounts.RegisterAsync(new AccountRegistration { LoginName = "setuser", Password = "initial-pw-1", EMail = "set@example.test" }, CancellationToken.None).ConfigureAwait(false);
+
+        int[] values = [100, 200, 300, 400];
+        await Task.WhenAll(values.Select(value => Task.Run(async () =>
+        {
+            var service = new CashShopCoinService(classicProvider, ConfigSource(classicDb.Config));
+            await service.SetBalanceAsync("setuser", CashShopCoinType.WCoinC, value, "set", "admin").ConfigureAwait(false);
+        }))).ConfigureAwait(false);
+
+        var applied = await sharedStore.ApplyPendingGrantsAsync("setuser", DateTime.UtcNow).ConfigureAwait(false);
+        Assert.That(applied?.Balances.WCoinC, Is.AnyOf(100, 200, 300, 400));
+
+        var coins = new CashShopCoinService(classicProvider, ConfigSource(classicDb.Config));
+        var result = await coins.SetBalanceAsync("setuser", CashShopCoinType.WCoinC, 50, "set", "admin").ConfigureAwait(false);
+        Assert.That(result.Amount, Is.EqualTo(50 - applied!.Value.Balances.WCoinC));
+        await coins.GrantAsync("setuser", CashShopCoinType.WCoinC, 7, "Bank top-up", "topup:syn:set-01", "bank", CancellationToken.None).ConfigureAwait(false);
+        applied = await sharedStore.ApplyPendingGrantsAsync("setuser", DateTime.UtcNow).ConfigureAwait(false);
+        Assert.That(applied?.Balances.WCoinC, Is.EqualTo(57));
+    }
+
+    /// <summary>
     /// Concurrent duplicate and case-variant registrations against real PostgreSQL must create at most
     /// ONE canonical account in shared <c>hnmo</c> and return <see cref="ConflictResult"/> (409) for every loser.
     /// </summary>

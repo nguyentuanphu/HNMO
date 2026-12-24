@@ -7,6 +7,7 @@ namespace HNMO.GameServer.RemoteView.CashShop;
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Views.CashShop;
 using HNMO.Network.Packets.ServerToClient;
 using HNMO.Network.PlugIns;
@@ -142,7 +143,7 @@ public class CashShopViewPlugIn : ICashShopViewPlugIn
                     0,
                     CashShopGiftStorageItem.CashShopStorageItemType.Product,
                     item.GiftSenderName ?? string.Empty,
-                    item.GiftMessage ?? string.Empty).ConfigureAwait(false);
+                    CashShopBoughtProduct.GetGiftMessage(item)).ConfigureAwait(false);
             }
             else
             {
