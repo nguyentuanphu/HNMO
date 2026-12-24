@@ -353,6 +353,7 @@ internal sealed class BotLifeCycleTests
     public async Task NoResetsAsync()
     {
         this._world.PlugInManager.RegisterPlugIn<IFeaturePlugIn, ResetFeaturePlugIn>();
+        new FeaturePlugInContainer(this._world.PlugInManager).GetPlugIn<ResetFeaturePlugIn>()!.Configuration = new() { PointsPerReset = 1000 };
         this._settings.NumberOfAccounts = 10;
         await this.BeginAsync().ConfigureAwait(false);
         var bots = this._plugIn.GetManager(this._game).Bots.ToList();

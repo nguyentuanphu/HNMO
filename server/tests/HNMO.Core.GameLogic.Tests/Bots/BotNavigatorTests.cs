@@ -103,13 +103,16 @@ internal sealed class BotNavigatorTests
         var best = this.AddArea(this.First, 105);
         var good = this.AddArea(this.First, 95);
         var weak = this.AddArea(this.First, 94);
+        good.Quantity = 1;
+        var unknown = this.AddArea(this.First, 100);
+        unknown.MonsterDefinition!.Attributes.Remove(unknown.MonsterDefinition.Attributes.Single(x => x.AttributeDefinition == Stats.Level));
         this.AddArea(this.First, 100).SpawnTrigger = SpawnTrigger.Wandering;
         this.AddArea(this.First, 100).Quantity = 0;
         this.AddArea(this.First, 100).MonsterDefinition!.ObjectKind = NpcObjectKind.PassiveNpc;
         this.AddArea(this.First, 100).MonsterDefinition = null;
         var bot = await this.SpawnAsync().ConfigureAwait(false);
         var spots = HuntingSpot.Find(bot, this.First.Definition);
-        Assert.That(spots.Select(x => (x.Area, x.Level)), Is.EqualTo(new[] { (best, 105), (good, 95), (weak, 94) }));
+        Assert.That(spots.Select(x => (x.Area, x.Level)), Is.EqualTo(new[] { (best, 105), (good, 95), (weak, 94) }), "A monster without a level isn't known to be weak enough.");
         Assert.That(HuntingSpot.SelectBest(spots).Select(x => x.Area), Is.EqualTo(new[] { best, good }));
         Assert.That(HuntingSpot.SelectBest([]), Is.Empty);
     }
@@ -633,7 +636,7 @@ internal sealed class BotNavigatorTests
         }
 
         Assert.That(MovementHandler.GetDistance(bot.Position, new(140, 100)), Is.LessThanOrEqualTo(3));
-        Assert.That(pause, Is.InRange(7.5, 8.9));
+        Assert.That(pause, Is.InRange(7.5, 8.5));
     }
 
     /// <summary>Whoever brings it to another map, it arrives there without a client, and looks for a spot there.</summary>
