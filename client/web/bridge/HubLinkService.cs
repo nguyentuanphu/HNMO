@@ -709,13 +709,15 @@ internal sealed class HubLinkService
                     if (keyResolution.ErrorResponse is null)
                     {
                         var verifyNow = this._timeProvider.GetUtcNow();
+
+                        // No token: the one in the file stays, since the server may have got a newer one meanwhile.
                         var saved = this._allowTestOverrides && this._testStoreHooks is { } hooks
                             ? hooks.TrySaveVerifiedLink(
                                 this._stateFile,
                                 payload,
                                 signature,
                                 keyId,
-                                accountToken,
+                                null,
                                 machine,
                                 legacyMachine,
                                 folder,
@@ -727,7 +729,7 @@ internal sealed class HubLinkService
                                 payload,
                                 signature,
                                 keyId,
-                                accountToken,
+                                null,
                                 machine,
                                 legacyMachine,
                                 folder,
@@ -774,6 +776,7 @@ internal sealed class HubLinkService
     {
         var accountToken = HostAccountLinkStore.TryReadAccountToken(this._stateFile);
         var machine = this._machineIdProvider();
+        var folder = this._folderCodeProvider();
 
         // Always clear locally first so offline unlink cannot be blocked by Hub availability.
         HostAccountLinkStore.ClearLink(this._stateFile);
@@ -787,7 +790,7 @@ internal sealed class HubLinkService
                 var client = this._httpClientFactory();
                 using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(hubOrigin!, "/api/account/unlink-server"))
                 {
-                    Content = JsonContent.Create(new { machine }),
+                    Content = JsonContent.Create(new { machine, folder = string.IsNullOrWhiteSpace(folder) ? null : folder }),
                 };
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accountToken);
                 req.Headers.TryAddWithoutValidation("x-hnmo-account", "1");

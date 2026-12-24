@@ -742,7 +742,7 @@
     <value>Signed in as</value>
   </data>
   <data name="RememberMe" xml:space="preserve">
-    <value>Keep me signed in</value>
+    <value>Keep me signed in for 7 days</value>
   </data>
   <data name="InvalidCredentials" xml:space="preserve">
     <value>The login name or password is wrong.</value>
@@ -5065,13 +5065,13 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure pre-event reminder notifications delivered via browser Web Push and Discord channels, including lead-time minutes and active event categories.</value>
   </data>
   <data name="PageHelpTextFixedOptions" xml:space="preserve">
-    <value>Configure fixed lucky/excellent/harmony rules or capped item options for starter gear, event drops, or promotional sets without modifying base item definitions.</value>
+    <value>Rules which make sure that new items from monsters, boxes and events always have certain options: skill, luck, a level, an additional option or excellent options. Items players already own do not change.</value>
   </data>
   <data name="PageHelpTextGameplayRules" xml:space="preserve">
     <value>Manage per-map PK/drop/level rules, Sydney-time happy hour EXP/drop multipliers, and PvP/anti-AFK combat limits across maps.</value>
   </data>
   <data name="PageHelpTextHostSettings" xml:space="preserve">
-    <value>Edit unified host configuration (ports, public addresses, bridge URL, database connection, and the server plan file) stored in save/hnmo-settings.json. Port or database edits take effect after restarting HNMO.</value>
+    <value>Edit unified host configuration (ports, public addresses, bridge URL, and database connection) stored in save/hnmo-settings.json. Port or database edits take effect after restarting HNMO.</value>
   </data>
   <data name="PageHelpTextImportServer" xml:space="preserve">
     <value>Import rates, drops, shops, event schedules, Chaos mixes, spawns, or legacy account/character data from an external folder or MSSQL database on the host machine. Always preview the dry-run diff and keep the automatic backup before applying.</value>

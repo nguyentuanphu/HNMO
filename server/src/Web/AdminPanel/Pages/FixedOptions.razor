@@ -10,10 +10,13 @@
     <ul class="mb-0 mt-1">
         <li>@L("Pin guaranteed Skill, Luck, minimum upgrade level (+0..+15), minimum additional option (+4..+28 / level 1..7), or Excellent options onto matching items from drops or boxes/events.", "Cố định dòng Kỹ năng (Skill), May mắn (Luck), cấp nâng tối thiểu (+0..+15), dòng Opt tối thiểu (+4..+28) hoặc dòng Hoàn hảo cho vật phẩm rơi ra hoặc mở hộp/sự kiện.")</li>
         <li>@L("Use Group = -1 or Number = -1 as wildcards (e.g. Group 0, Number -1 applies to all Swords). Use Source = 'box_event' to target event chests/mini-game rewards only.", "Dùng Nhóm = -1 hoặc Mã = -1 để khớp tất cả (vd Nhóm 0, Mã -1 áp dụng cho mọi Kiếm). Chọn Nguồn 'box_event' để chỉ áp dụng cho hộp/phần thưởng sự kiện.")</li>
+        <li>@L("Tick the excellent options which the items should always have. Options they got by chance stay, and the minimum number can add more. Socket and ancient items never get excellent options.", "Chọn các dòng hoàn hảo mà vật phẩm luôn có. Các dòng ngẫu nhiên vẫn giữ, và số dòng tối thiểu có thể thêm dòng khác. Đồ socket và đồ thần (ancient) không bao giờ có dòng hoàn hảo.")</li>
         <li>@L("FixedItemOptionsPlugIn is OFF by default until you turn it ON and save.", "FixedItemOptionsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
     </ul>
 </PageHelp>
 </div>
+
+<FixedOptionsChangeNotice @key="this._saves" />
 
 @if (this._isLoading)
 {
@@ -70,7 +73,7 @@ else if (this._configuration is { } cfg)
                         <th title="@L("Minimum upgrade level (+0..+15).", "Cấp nâng tối thiểu (+0..+15).")">@L("Min Lv", "Cấp")</th>
                         <th title="@L("Minimum Life/Damage Option level (1..7 = +4..+28).", "Dòng Opt tối thiểu (1..7 = +4..+28).")">@L("Min Opt", "Opt")</th>
                         <th title="@L("Minimum Excellent options guaranteed (0..6).", "Số dòng Hoàn hảo tối thiểu (0..6).")">@L("Min Exc", "Số Exc")</th>
-                        <th title="@L("Optional bitmask of specific Excellent option numbers (0 = auto).", "Bitmask dòng Exc cụ thể (0 = tự động).")">@L("Exc Bits", "Bit Exc")</th>
+                        <th title="@L("The items always have the ticked options. Excellent options they got by chance stay, and the minimum can add more.", "Vật phẩm luôn có các dòng được chọn. Các dòng hoàn hảo ngẫu nhiên vẫn giữ, và số dòng tối thiểu có thể thêm dòng khác.")">@L("Always these excellent options", "Luôn có các dòng hoàn hảo này")</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -97,7 +100,13 @@ else if (this._configuration is { } cfg)
                             <td><input type="number" min="0" max="15" class="form-control form-control-sm" style="width:65px" @bind="rule.MinLevel" /></td>
                             <td><input type="number" min="0" max="7" class="form-control form-control-sm" style="width:65px" @bind="rule.MinOptionLevel" /></td>
                             <td><input type="number" min="0" max="6" class="form-control form-control-sm" style="width:65px" @bind="rule.MinExcellentCount" /></td>
-                            <td><input type="number" min="0" max="63" class="form-control form-control-sm" style="width:70px" @bind="rule.ForcedExcellentBits" /></td>
+                            <td style="min-width:260px">
+                                @for (var number = 1; number <= 6; number++)
+                                {
+                                    var bit = 1 << (number - 1);
+                                    <label class="form-check mb-0 small"><input type="checkbox" class="form-check-input fio-excellent" checked="@((rule.ForcedExcellentBits & bit) != 0)" @onchange="args => rule.ForcedExcellentBits = args.Value is true ? rule.ForcedExcellentBits | bit : rule.ForcedExcellentBits & ~bit" /><span class="form-check-label">@ExcellentOptionNames.Of(number, rule.ItemGroup)</span></label>
+                                }
+                            </td>
                             <td>
                                 <button type="button" class="btn btn-sm btn-outline-danger"
                                         title="@L("Remove this rule.", "Xóa quy tắc này.")"

@@ -36,6 +36,9 @@
         </select>
     </div>
 </div>
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <FixedOptionsChangeNotice />
+</AuthorizeView>
 @if (this.TimeZoneNotice is { } timeZoneNotice)
 {
     <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@timeZoneNotice</div>
