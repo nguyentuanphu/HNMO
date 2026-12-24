@@ -7,12 +7,17 @@ namespace HNMO.GameServer.Tests.MessageHandler;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameServer.MessageHandler.Items;
 using HNMO.GameServer.RemoteView.Inventory;
 using HNMO.Network.Packets;
 using HNMO.Pathfinding;
@@ -232,6 +237,46 @@ internal class ItemHandlerTests : HandlerTestBase
         var packets = await this.SendAsync(packet).ConfigureAwait(false);
         Assert.That(packets.Where(x => CodeOf(x) == "86").Select(x => (int)x[3]), Is.EqualTo(new[] { expected }));
         Assert.That(await this.SendTooOftenAsync(packet, 16).ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>The recipes which work on a socket get its number. Without one it's the first.</summary>
+    /// <param name="packet">The packet.</param>
+    /// <param name="socket">The socket with a sphere, the only one from which it can be taken.</param>
+    /// <param name="expected">The result: 2 stands for too little money, 7 for the wrong socket.</param>
+    [TestCase("C1 86 05", 0, 2)]
+    [TestCase("C1 86 05", 2, 7)]
+    [TestCase("C1 86 05 02", 2, 2)]
+    [TestCase("C1 86 05 02", 0, 7)]
+    [TestCase("C1 86 05 02 00", 2, 2)]
+    public async Task SocketOfRecipeAsync(string packet, int socket, int expected)
+    {
+        await this.EnterAsync(SeasonSix).ConfigureAwait(false);
+        await this.TalkAsync(NpcWindow.ChaosMachine, 7).ConfigureAwait(false);
+        var settings = new Model.SimpleCraftingSettings { Id = Guid.NewGuid(), SuccessPercent = 100, Money = 100 };
+        settings.RequiredItems.Add(new Model.ItemCraftingRequiredItem
+        {
+            Id = Guid.NewGuid(), MinimumAmount = 1, MaximumAmount = 1, MaximumItemLevel = 15, Reference = RemoveSeedSphereCrafting.SocketItemReference, SuccessResult = MixResult.StaysAsIs,
+        });
+        this.Player.OpenedNpc!.Definition.ItemCraftings.Add(new Model.ItemCrafting { Id = Guid.NewGuid(), Number = 5, ItemCraftingHandlerClassName = typeof(RemoveSeedSphereCrafting).FullName!, SimpleCraftingSettings = settings });
+        var item = this.Jewel(20, this.Bag);
+        item.SocketCount = 3;
+        item.ItemOptions.Add(new Model.ItemOptionLink { Id = Guid.NewGuid(), ItemOption = ModelBuilder.Option(ItemOptionTypes.SocketOption), Index = socket, Level = 1 });
+        Assert.That(await this.Player.TemporaryStorage!.AddItemAsync(0, item).ConfigureAwait(false), Is.True);
+        var packets = await this.SendAsync(packet).ConfigureAwait(false);
+        Assert.That(packets.Where(x => CodeOf(x) == "86").Select(x => (int)x[3]), Is.EqualTo(new[] { expected }));
+    }
+
+    /// <summary>Whoever has no client moves items as with the usual length of an item.</summary>
+    /// <param name="length">The length of the item in the packet.</param>
+    /// <param name="slot">Where the item is afterwards.</param>
+    [TestCase(12, 22)]
+    [TestCase(11, 20)]
+    public async Task MoveWithoutClientAsync(int length, int slot)
+    {
+        var item = this.Jewel(20, this.Bag);
+        var (player, _) = await this.World.EnterAsync(this.Character).ConfigureAwait(false);
+        await new ItemMoveHandlerPlugIn().HandlePacketAsync(player, new byte[] { 0xC3, (byte)(length + 7), 0x24, 0, 20 }.Concat(new byte[length + 1]).Append((byte)22).ToArray()).ConfigureAwait(false);
+        Assert.That((int)item.ItemSlot, Is.EqualTo(slot));
     }
 
     /// <summary>VP-DISC-09 and 10: jewels are put together or taken apart at their NPC. Only who takes them apart elsewhere has to go.</summary>
