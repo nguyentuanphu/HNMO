@@ -263,8 +263,8 @@ void CHnmoCommunityWindow::RefreshLabels()
     SyncField(b, &CommunityRmlModel::takeLabel, "take_label", Tx("Take", "Nhận"));
     SyncField(b, &CommunityRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
     SyncField(b, &CommunityRmlModel::linkLabel, "link_label", Tx("Link code", "Mã liên kết"));
-    SyncField(b, &CommunityRmlModel::discordHead, "discord_head", "Discord");
-    SyncField(b, &CommunityRmlModel::zaloHead, "zalo_head", "Zalo");
+    SyncField(b, &CommunityRmlModel::discordHead, "discord_head", Rml::String("Discord"));
+    SyncField(b, &CommunityRmlModel::zaloHead, "zalo_head", Rml::String("Zalo"));
     SyncField(b, &CommunityRmlModel::zaloPlaceholder, "zalo_placeholder",
               Tx("Your name in Zalo", "Tên của bạn trên Zalo"));
     SyncField(b, &CommunityRmlModel::codePlaceholder, "code_placeholder", Tx("Event code", "Mã sự kiện"));
@@ -638,15 +638,15 @@ void CHnmoMarriageWindow::BindModel(Rml::DataModelConstructor& c, MarriageRmlMod
     c.Bind("couples", &model.couples);
     c.Bind("close_label", &model.closeLabel);
 
-    const auto command = [&c](const char* name, HnmoMarriageActionType action) {
-        c.BindEventCallback(name, [action](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+    const auto send = [](HnmoMarriageActionType action) {
+        return [action](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
             if (SocketClient != nullptr)
                 SocketClient->ToGameServer()->SendHnmoMarriageCommand(action, u"");
-        });
+        };
     };
-    command("mr_accept", HnmoMarriageActionType::Accept);
-    command("mr_decline", HnmoMarriageActionType::Decline);
-    command("mr_warp", HnmoMarriageActionType::TeleportToSpouse);
+    c.BindEventCallback("mr_accept", send(HnmoMarriageActionType::Accept));
+    c.BindEventCallback("mr_decline", send(HnmoMarriageActionType::Decline));
+    c.BindEventCallback("mr_warp", send(HnmoMarriageActionType::TeleportToSpouse));
     c.BindEventCallback("mr_propose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         const std::u16string partner = Utf8ToU16(m_View.Binder().GetModel().partnerInput);
         if (SocketClient != nullptr && !partner.empty())

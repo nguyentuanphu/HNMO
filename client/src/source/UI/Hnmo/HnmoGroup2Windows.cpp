@@ -486,7 +486,7 @@ void CHnmoMissionsWindow::Fill()
     const std::int64_t next = JsonLong(m_Board, tab == "weekly" ? "nextWeekly" : "nextDaily");
     SyncField(b, &MissionsRmlModel::resetText, "reset_text",
               Rml::String(!answer.empty() ? answer
-                                          : Fill(Tx("Starts again in %s", "Bắt đầu lại sau %s"),
+                                          : hnmo::Fill(Tx("Starts again in %s", "Bắt đầu lại sau %s"),
                                                  {TimeLeft(next - JsonLong(m_Board, "now"))})));
     SyncField(b, &MissionsRmlModel::isEmpty, "is_empty", rows.empty());
     SyncField(b, &MissionsRmlModel::rows, "rows", std::move(rows));
@@ -494,7 +494,7 @@ void CHnmoMissionsWindow::Fill()
     const auto& streak = Part(m_Board, "streak");
     std::string streakText = Tx("There are no daily missions.", "Không có nhiệm vụ hằng ngày.");
     if (const int required = JsonInt(streak, "required"); required > 0)
-        streakText = Fill(Tx("%s days in a row (finish %s daily missions a day). Every %s days: %s",
+        streakText = hnmo::Fill(Tx("%s days in a row (finish %s daily missions a day). Every %s days: %s",
                              "%s ngày liên tục (hoàn thành %s nhiệm vụ ngày mỗi ngày). Mỗi %s ngày: %s"),
                           {std::to_string(JsonInt(streak, "days")), std::to_string(required),
                            std::to_string(JsonInt(streak, "bonusDay")), RewardText(Part(streak, "bonus"), true)});
@@ -521,7 +521,7 @@ void CHnmoMissionsWindow::Fill()
     SyncField(b, &MissionsRmlModel::calendarOn, "calendar_on", JsonBool(calendar, "enabled") && coinsShown);
     SyncField(b, &MissionsRmlModel::calendarClaimable, "calendar_claimable", !claimedToday);
     SyncField(b, &MissionsRmlModel::calendarText, "calendar_text",
-              Rml::String(Fill(claimedToday ? Tx("Today is claimed. Days this month: %s.",
+              Rml::String(hnmo::Fill(claimedToday ? Tx("Today is claimed. Days this month: %s.",
                                                  "Đã nhận hôm nay. Số ngày tháng này: %s.")
                                             : Tx("Claim today's reward. Days this month: %s.",
                                                  "Nhận thưởng hôm nay. Số ngày tháng này: %s."),
@@ -531,7 +531,7 @@ void CHnmoMissionsWindow::Fill()
     const auto& online = Part(m_Board, "online");
     SyncField(b, &MissionsRmlModel::onlineOn, "online_on", JsonBool(online, "enabled") && coinsShown);
     SyncField(b, &MissionsRmlModel::onlineText, "online_text",
-              Rml::String(Fill(Tx("Online time: %s / %s %s today (%s per hour%s).",
+              Rml::String(hnmo::Fill(Tx("Online time: %s / %s %s today (%s per hour%s).",
                                   "Thời gian trực tuyến: %s / %s %s hôm nay (%s mỗi giờ%s)."),
                                {std::to_string(JsonInt(online, "coinsToday")), std::to_string(JsonInt(online, "cap")),
                                 CoinName(JsonStr(online, "coinType")), std::to_string(JsonInt(online, "coinsPerHour")),
@@ -539,10 +539,10 @@ void CHnmoMissionsWindow::Fill()
                                     ? std::string(Tx(", auto play counts half", ", tự động chơi tính một nửa"))
                                     : std::string{}})));
     const auto& earned = Part(m_Board, "earned");
-    std::string earnedText = Fill(Tx("All earned coins today: %s / %s.", "Tổng xu kiếm được hôm nay: %s / %s."),
+    std::string earnedText = hnmo::Fill(Tx("All earned coins today: %s / %s.", "Tổng xu kiếm được hôm nay: %s / %s."),
                                   {std::to_string(JsonInt(earned, "today")), std::to_string(JsonInt(earned, "cap"))});
     if (const int owed = JsonInt(earned, "owed"); owed > 0)
-        earnedText += Fill(Tx(" %s more come on the next days.", " Còn %s xu sẽ được cộng vào những ngày tới."),
+        earnedText += hnmo::Fill(Tx(" %s more come on the next days.", " Còn %s xu sẽ được cộng vào những ngày tới."),
                            {std::to_string(owed)});
     SyncField(b, &MissionsRmlModel::earnedText, "earned_text", Rml::String(coinsShown ? earnedText : std::string{}));
 
@@ -553,7 +553,7 @@ void CHnmoMissionsWindow::Fill()
                   std::to_string(JsonInt(level, "coins")) + ")";
     SyncField(b, &MissionsRmlModel::milestonesOn, "milestones_on", JsonBool(milestones, "enabled") && coinsShown);
     SyncField(b, &MissionsRmlModel::milestonesText, "milestones_text",
-              Rml::String(Fill(Tx("Levels %s and each reset (%s) pay once per character.",
+              Rml::String(hnmo::Fill(Tx("Levels %s and each reset (%s) pay once per character.",
                                   "Cấp %s và mỗi lần reset (%s) được thưởng một lần cho mỗi nhân vật."),
                                {levels, std::to_string(JsonInt(milestones, "coinsPerReset"))})));
 
@@ -566,7 +566,7 @@ void CHnmoMissionsWindow::Fill()
     SyncField(b, &MissionsRmlModel::canInvite, "can_invite", invitedBy.empty());
     SyncField(b, &MissionsRmlModel::inviteCode, "invite_code", Rml::String(code));
     SyncField(b, &MissionsRmlModel::inviteText, "invite_text",
-              Rml::String(Fill(Tx("When a friend you invited reaches level %s, you get %s %s (and the friend %s).",
+              Rml::String(hnmo::Fill(Tx("When a friend you invited reaches level %s, you get %s %s (and the friend %s).",
                                   "Khi bạn bè được bạn mời đạt cấp %s, bạn nhận %s %s (và bạn bè nhận %s)."),
                                {std::to_string(JsonInt(invite, "requiredLevel")),
                                 std::to_string(JsonInt(invite, "inviterCoins")), CoinName(JsonStr(invite, "coinType")),

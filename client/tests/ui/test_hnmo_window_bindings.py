@@ -16,8 +16,7 @@ SOURCES = ROOT / "src/source/UI/Hnmo"
 
 # Buttons only the web game shows: the desktop model never sets the flag that reveals them.
 WEB_ONLY = {
-    "hnmo_missions": {"mi_invite"},
-    "hnmo_community": {"cm_link", "cm_discord", "cm_open_discord", "cm_zalo", "cm_open_zalo", "cm_share"},
+    "hnmo_community": {"cm_open_discord", "cm_open_zalo", "cm_share"},
 }
 WORDS = {"true", "false", "it_index"}
 
