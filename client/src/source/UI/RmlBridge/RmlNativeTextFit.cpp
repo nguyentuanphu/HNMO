@@ -38,6 +38,10 @@ constexpr float kSmallestTextFitPx = 1.f;
 const Rml::String kFitLineClass = "fit-line";
 const Rml::String kFitWrapClass = "fit-wrap";
 constexpr float kSmallestFitLineShare = 0.7f;
+// The size of a broken label in a box which is hardly as high as two lines (class `fit-tight`): Vietnamese
+// letters carry marks above and below, which would lie on the frame.
+const Rml::String kFitTightClass = "fit-tight";
+constexpr float kTightFitWrapShare = 0.6f;
 
 // What an element was last fitted for; unchanged inputs skip the measurement.
 struct FitState
@@ -288,6 +292,8 @@ bool FitTextElement(Rml::Element* element)
         element->SetClass(kFitWrapClass, wrapped);
         if (wrapped) // A single word can't break: it is drawn as small as it takes.
         {
+            if (element->IsClassSet(kFitTightClass))
+                smallestPx = std::max(kSmallestTextFitPx, std::ceil(nativePx * kTightFitWrapShare));
             while (smallestPx > kSmallestTextFitPx &&
                    WidestWordAt(element, smallestPx, spacing.At(smallestPx)) > boxWidth + kOverflowTolerancePx)
                 smallestPx -= 1.f;

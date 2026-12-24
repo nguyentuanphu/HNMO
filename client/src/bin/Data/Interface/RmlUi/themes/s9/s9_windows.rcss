@@ -1,5 +1,5 @@
-/* The Season 9 windows whose every part is drawn from the S9 pictures (docs/qa/self-drawn-windows-2026-12-24.md,
-   section 3). RmlTheme links this sheet after s9_frames.rcss into each document theme.ini's [S9Documents] lays out;
+/* The Season 9 windows whose every part is drawn from the S9 pictures.
+   RmlTheme links this sheet after s9_frames.rcss into each document theme.ini's [S9Documents] lays out;
    ApplyS9Layout gives the frame element the class .s9w-<document>, and .s9-canvas-text when [S9Static] "*=" takes the
    native text sizes out, so every length below is one S9 canvas unit and grows with the frame.
    Places are the frame's own (S9's 1024 x 768 canvas, from the window's corner). A part the frame repeats for a fixed

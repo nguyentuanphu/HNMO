@@ -186,6 +186,30 @@ TEST_CASE("text-fit fits an element created after the first pass [ui][text-fit]"
     CHECK(TextWidth(addedElement) <= addedElement->GetBox().GetSize(Rml::BoxArea::Content).x + 1.f);
 }
 
+TEST_CASE("fit-tight draws only a broken label smaller [ui][text-fit]")
+{
+    TextFitFixture fixture;
+    UI::RmlBridge::SetActiveThemeName("legacy");
+    const auto sizeOf = [&](const char* classes, const char* text)
+    {
+        auto* document = fixture.LoadMarkup(
+            std::string("<rml><head><link type=\"text/rcss\" href=\"Data/Interface/RmlUi/themes/legacy/base.rcss\"/>"
+                        "<style>body { margin: 0; font-family: 'Liberation Sans'; } #box { position: absolute; "
+                        "width: 104px; height: 34px; --fit-w: 90px; --root-scale: 1; }</style></head><body>"
+                        "<div id=\"box\"><span class=\"sharp-text sharp-middle sharp-centre\" "
+                        "style=\"font-size: 20px;\"><span id=\"fit\" class=\"text-fit fit-line ") +
+            classes + "\">" + text + "</span></span></div></body></rml>");
+        UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+        const float size = FontSize(document);
+        document->Close();
+        return size;
+    };
+
+    CHECK(sizeOf("", "Vault Expansion Certificate") == doctest::Approx(14.f));
+    CHECK(sizeOf("fit-tight", "Vault Expansion Certificate") == doctest::Approx(12.f));
+    CHECK(sizeOf("fit-tight", "Backpack") == doctest::Approx(20.f));
+}
+
 TEST_CASE("fit-line keeps a centred label of a scaled panel inside its box [ui][text-fit]")
 {
     TextFitFixture fixture;

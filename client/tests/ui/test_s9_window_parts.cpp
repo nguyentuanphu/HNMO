@@ -1,6 +1,6 @@
 // The Season 9 windows that stand on a frame of the game's own: nothing inside one is drawn by a style sheet. Buttons,
-// rows, bars, check boxes, input fields and scroll bars are the S9 interface's pictures (docs/qa/self-drawn-windows-
-// 2026-12-24.md, section 3). The frames and pictures are imported from Data_S9, as a Season 9 Realm's client does.
+// rows, bars, check boxes, input fields and scroll bars are the S9 interface's pictures.
+// The frames and pictures are imported from Data_S9, as a Season 9 Realm's client does.
 #include "stdafx.h"
 #include <doctest.h>
 
