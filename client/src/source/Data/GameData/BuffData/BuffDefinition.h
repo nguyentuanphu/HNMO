@@ -43,6 +43,9 @@ struct BuffDefinition
     LocalizedString displayName;
     // Its tooltip lines, separated by '\n'; empty for none.
     LocalizedString description;
+    // The sprite of its icon on the buff strip (a cell of buff_strip.rcss, skill_icons.rcss or
+    // master_skill_icons.rcss); empty for the tile of its number (UI::HUD::IconTileOf).
+    std::string icon;
     std::optional<BuffItemLink> item;
     // The buffs of one family are tiers of the same buff; the strip shows only the highest tier on. Empty for none.
     std::string family;

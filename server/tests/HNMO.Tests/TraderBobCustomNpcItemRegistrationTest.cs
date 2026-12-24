@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Moq;
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -124,7 +125,7 @@ public class TraderBobCustomNpcItemRegistrationTest
         // Add Apple to inventory
         var appleDef = new ItemDefinition { Group = 14, Number = 30, Width = 1, Height = 1 };
         var apple = new Item { Definition = appleDef };
-        await player.Inventory!.AddItemAsync(10, apple).ConfigureAwait(false);
+        await player.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, apple).ConfigureAwait(false);
 
         // ACT
         var success = await this._action.RegisterAsync(player).ConfigureAwait(false);

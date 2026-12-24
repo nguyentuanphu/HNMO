@@ -10,22 +10,27 @@ using System.Net;
 /// The options of the actor control endpoint.
 /// </summary>
 /// <param name="EndPoint">The address and port to listen on.</param>
-public sealed record ActorEndpointOptions(IPEndPoint EndPoint)
+/// <param name="Token">The secret which a client sends as its first line.</param>
+public sealed record ActorEndpointOptions(IPEndPoint EndPoint, string Token)
 {
+    /// <summary>The shortest accepted token.</summary>
+    public const int MinimumTokenLength = 32;
+
     /// <summary>
-    /// Parses the values of the two environment variables: the port, which enables the endpoint,
-    /// and the optional address to bind. Without an address the IPv4 loopback address is bound;
-    /// an operator who explicitly wants another one names it - e.g. <c>0.0.0.0</c> inside a
-    /// container whose port publishing does the containment.
+    /// Parses the values of the environment variables: the port and the token, which together enable
+    /// the endpoint, and the optional address to bind. Without an address the IPv4 loopback address
+    /// is bound; another address than one of this computer itself is refused.
     /// </summary>
     /// <param name="port">The port variable's value.</param>
     /// <param name="address">The address variable's value, or <c>null</c> when it is unset.</param>
-    /// <returns>The options, or <c>null</c> when the port is unset or either value is invalid.</returns>
-    public static ActorEndpointOptions? TryParse(string? port, string? address)
+    /// <param name="token">The token variable's value.</param>
+    /// <returns>The options, or <c>null</c> when the port is unset or a value is invalid.</returns>
+    public static ActorEndpointOptions? TryParse(string? port, string? address, string? token)
     {
         if (string.IsNullOrWhiteSpace(port)
             || !int.TryParse(port.Trim(), out var portNumber)
-            || portNumber is <= 0 or > 65535)
+            || portNumber is <= 0 or > 65535
+            || token?.Trim() is not { Length: >= MinimumTokenLength } secret)
         {
             return null;
         }
@@ -36,6 +41,6 @@ public sealed record ActorEndpointOptions(IPEndPoint EndPoint)
             return null;
         }
 
-        return new ActorEndpointOptions(new IPEndPoint(bindAddress, portNumber));
+        return IPAddress.IsLoopback(bindAddress) ? new ActorEndpointOptions(new IPEndPoint(bindAddress, portNumber), secret) : null;
     }
 }

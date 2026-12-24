@@ -128,6 +128,34 @@ public class WarpCostPlayerKillerTest
         Assert.That(player.Money, Is.EqualTo(allowedExpected ? 0 : money));
     }
 
+    /// <summary>
+    /// Costs which are too high for the multiplier are limited to the highest zen amount: the warp is refused and the
+    /// zen stays the same.
+    /// </summary>
+    /// <param name="costs">The configured costs.</param>
+    /// <param name="isBattleZone">Whether the warp goes into a battle zone.</param>
+    /// <returns>The task.</returns>
+    [TestCase(50_000_000, false)]
+    [TestCase(int.MaxValue, false)]
+    [TestCase(1_500_000_000, true)]
+    public async Task VeryHighCostsOfAnOutlawStayPositiveAsync(int costs, bool isBattleZone)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var warpInfo = CreateWarpInfo(player);
+        warpInfo.Costs = costs;
+        if (isBattleZone)
+        {
+            MakeBattleZone(player, warpInfo.Gate!.Map!.Number);
+        }
+
+        player.SelectedCharacter!.State = HeroState.PlayerKiller2ndStage;
+        player.Money = 100_000;
+
+        Assert.That(WarpAction.GetCosts(player, warpInfo), Is.EqualTo(int.MaxValue));
+        Assert.That(CheckRequirements(player, warpInfo, out _), Is.False);
+        Assert.That(player.Money, Is.EqualTo(100_000));
+    }
+
     private static void MakeBattleZone(Player player, short mapNumber)
     {
         var configuration = new GameLogic.Gens.GensConfiguration { BattleZoneMapNumbers = new List<short> { mapNumber } };

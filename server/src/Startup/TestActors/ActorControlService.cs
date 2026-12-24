@@ -7,6 +7,7 @@ namespace HNMO.Startup.TestActors;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using HNMO.GameLogic.PlugIns;
@@ -39,12 +40,18 @@ public sealed class ActorControlService : BackgroundService
     public static readonly string AddressVariableName = "HNMO_ACTOR_ADDRESS";
 
     /// <summary>
+    /// The environment variable with the token of at least 32 characters, which a client sends as its first line.
+    /// </summary>
+    public static readonly string TokenVariableName = "HNMO_ACTOR_TOKEN";
+
+    /// <summary>
     /// UTF-8 without a byte order mark: the first line of a connection must be plain JSON, or a
     /// strict reader (stdlib Python, <c>jq</c>) chokes on the BOM.
     /// </summary>
     private static readonly Encoding LineEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     private readonly IPEndPoint _endPoint;
+    private readonly byte[] _token;
     private readonly IActorRegistry _registry;
     private readonly ActorProtocolHandler _handler;
     private readonly PlugInManager _plugInManager;
@@ -61,6 +68,7 @@ public sealed class ActorControlService : BackgroundService
     public ActorControlService(ActorEndpointOptions options, IActorRegistry registry, ActorProtocolHandler handler, PlugInManager plugInManager, ILogger<ActorControlService> logger)
     {
         this._endPoint = options.EndPoint;
+        this._token = Encoding.UTF8.GetBytes(options.Token);
         this._registry = registry;
         this._handler = handler;
         this._plugInManager = plugInManager;
@@ -73,7 +81,8 @@ public sealed class ActorControlService : BackgroundService
     public static ActorEndpointOptions? ConfiguredOptions
         => ActorEndpointOptions.TryParse(
             Environment.GetEnvironmentVariable(PortVariableName),
-            Environment.GetEnvironmentVariable(AddressVariableName));
+            Environment.GetEnvironmentVariable(AddressVariableName),
+            Environment.GetEnvironmentVariable(TokenVariableName));
 
     /// <summary>
     /// Registers the hit recorder, which is not a discoverable plugin on purpose, and starts listening.
@@ -158,6 +167,13 @@ public sealed class ActorControlService : BackgroundService
                 async ValueTask WriteLineAsync(string line)
                 {
                     await writer.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
+                }
+
+                var firstLine = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(firstLine ?? string.Empty), this._token))
+                {
+                    await WriteLineAsync("{\"ok\":false,\"error\":\"The first line must be the token.\"}").ConfigureAwait(false);
+                    return;
                 }
 
                 while (!cancellationToken.IsCancellationRequested

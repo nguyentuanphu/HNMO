@@ -14,10 +14,11 @@ interface StripModel extends RmlModel {
   buff_leave: () => void;
 }
 
-// BuildIconDecorator (BuffIconTile.h): three pictures of 80 tiles.
+// BuildIconDecorator (BuffIconTile.h): the icon the buff's definition names, else its number's tile in three pictures of 80.
 export function iconDecorator(shown: number): string {
-  const buff = buffDefinition(shown)?.iconFrom ?? shown;
-  const index = Math.min(Math.max(buff - 1, 0), 239);
+  const named = buffDefinition(shown)?.icon;
+  if (named) return `image(${named})`;
+  const index = Math.min(Math.max(shown - 1, 0), 239);
   return `image(atlas${Math.floor(index / 80) + 1}-${index % 80})`;
 }
 

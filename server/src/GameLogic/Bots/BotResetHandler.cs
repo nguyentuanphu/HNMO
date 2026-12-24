@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Bots;
 
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Resets;
@@ -171,16 +172,16 @@ internal static class BotResetHandler
     /// </summary>
     private static async ValueTask<bool> TryConsumeCostsAsync(OfflinePlayer player, ResetConfiguration configuration, ResetProgression resetProgression)
     {
-        IList<Item> requiredItems = [];
+        List<ItemCostPieces>? requiredItems = [];
         if (resetProgression.RequiredItemAmount > 0 && configuration.RequiredResetItem is { } requiredDefinition)
         {
-            requiredItems = player.Inventory?.Items
-                .Where(item => item.Definition is { } definition
-                               && definition.Group == requiredDefinition.Group
-                               && definition.Number == requiredDefinition.Number)
-                .Take(resetProgression.RequiredItemAmount)
-                .ToList() ?? [];
-            if (requiredItems.Count < resetProgression.RequiredItemAmount)
+            requiredItems = ItemCosts.PickFromBag(
+                player,
+                item => item.Definition is { } definition
+                        && definition.Group == requiredDefinition.Group
+                        && definition.Number == requiredDefinition.Number,
+                resetProgression.RequiredItemAmount);
+            if (requiredItems is null)
             {
                 return false;
             }
@@ -192,10 +193,7 @@ internal static class BotResetHandler
             return false;
         }
 
-        foreach (var item in requiredItems)
-        {
-            await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-        }
+        await ItemCosts.TakeAsync(player, requiredItems).ConfigureAwait(false);
 
         return true;
     }
