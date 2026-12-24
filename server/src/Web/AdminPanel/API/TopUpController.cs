@@ -319,6 +319,12 @@ public class TopUpController : Controller
             return true;
         }
 
+        if (err == "PaymentOnHold")
+        {
+            this._logger.LogWarning("Escrow: a transfer of {AmountVnd} VND arrived for contract {ContractId}, which is on hold; it counts when the hold ends.", transfer.AmountVnd, matched?.ContractId);
+            return true;
+        }
+
         if (err is "Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed" or "Underpaid")
         {
             if (err is "LatePaymentRefundOwed" or "Underpaid")

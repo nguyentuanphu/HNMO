@@ -171,6 +171,85 @@ public class EscrowHoldTests
         Assert.That(this.Get(id).DirectVnd!.PaymentDeadlineUtc, Is.EqualTo(Now.AddMinutes(30)));
     }
 
+    /// <summary>Money which the host gets during a hold is noted; nothing is delivered before the hold ends, then the sale goes on as paid.</summary>
+    /// <param name="withId">Whether the bank message has an id.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MoneyOfAHeldContractCountsAfterTheRelease(bool withId)
+    {
+        var (id, reference) = this.CreateHeldHost();
+        var message = withId ? "casso:1" : null;
+        var paidAt = Now.AddMinutes(60);
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 200_000, message, paidAt).Error, Is.EqualTo("PaymentOnHold"));
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 200_000, message, paidAt.AddMinutes(1)).Error, Is.EqualTo("AlreadyProcessed"));
+        var held = this.Get(id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held.Status, Is.EqualTo(EscrowContractStatus.Frozen));
+            Assert.That(held.HostVnd!.PaidAtUtc, Is.EqualTo(paidAt));
+            Assert.That(held.LatePayments, Is.Empty);
+            Assert.That(this._engine.PeekOwedDeliveries("b1"), Is.Empty);
+            Assert.That(this._host.MarkPayoutPaid(id, "OUT-1", Now.AddDays(30)).Error, Is.EqualTo("NotQueuedForPayout"));
+        });
+
+        var released = Now.AddMinutes(10) + Hold;
+        Assert.That(this._engine.SetFrozen(id, freeze: false, "ok", released), Is.True);
+        Assert.That(this._engine.SetFrozen(id, freeze: false, "again", released), Is.False);
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 200_000, message, released.AddMinutes(1)).Error, Is.EqualTo("AlreadyProcessed"));
+        this._host.ProcessHostTimeouts(released.AddDays(5));
+        var contract = this.Get(id);
+        Assert.Multiple(() =>
+        {
+            Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Completed));
+            Assert.That(contract.HostVnd!.PayoutStatus, Is.EqualTo("Queued"));
+            Assert.That(contract.HostVnd!.PaidAtUtc, Is.EqualTo(paidAt));
+            Assert.That(contract.HostVnd!.PaymentTxId, withId ? Is.EqualTo("casso:1") : Does.StartWith("HOST-"));
+            Assert.That(contract.HostVnd!.DisputeWindowEndsUtc, Is.GreaterThan(released), "the buyer has the goods only since the release");
+            Assert.That(contract.LatePayments, Is.Empty);
+            Assert.That(this._engine.PeekOwedDeliveries("b1"), Has.Count.EqualTo(1));
+            Assert.That(this._engine.PeekOwedDeliveries("s1"), Is.Empty);
+        });
+    }
+
+    /// <summary>When the hold ends with a cancel, the seller gets the goods and the whole transfer is owed back, once.</summary>
+    /// <param name="byHand">Whether the host entered the payment by hand before the bank's message came.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void MoneyOfAHeldContractIsOwedBackAfterACancel(bool byHand)
+    {
+        var (id, reference) = this.CreateHeldHost();
+        var paidAt = Now.AddMinutes(60);
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 210_000, byHand ? "ADM-1" : "casso:1", paidAt, byHand).Error, Is.EqualTo("PaymentOnHold"));
+        Assert.That(this._engine.CancelContract("admin", id, isAdmin: true, "no", paidAt.AddMinutes(5)).Error, Is.EqualTo("Ok"));
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 210_000, "casso:1", paidAt.AddMinutes(6)).Error, Is.EqualTo("AlreadyProcessed"));
+
+        var contract = this.Get(id);
+        var owed = contract.LatePayments.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(contract.Status, Is.EqualTo(EscrowContractStatus.Cancelled));
+            Assert.That(contract.HostVnd!.PayoutStatus, Is.EqualTo("None"), "the money is only on one list");
+            Assert.That(owed.AmountVnd, Is.EqualTo(210_000));
+            Assert.That(owed.BuyerLogin, Is.EqualTo("b1"));
+            Assert.That(owed.TxId, Is.EqualTo("casso:1"));
+            Assert.That(owed.ReceivedAtUtc, Is.EqualTo(paidAt));
+            Assert.That(this._engine.PeekOwedDeliveries("s1"), Has.Count.EqualTo(1));
+            Assert.That(this._engine.PeekOwedDeliveries("b1"), Is.Empty);
+            Assert.That(this._host.MarkLatePaymentRefunded(id, owed.Id, "BACK-1", paidAt.AddHours(1)).Error, Is.EqualTo("Ok"));
+        });
+    }
+
+    /// <summary>A second transfer and one which is too small are owed back at once, also during a hold.</summary>
+    [Test]
+    public void OtherMoneyOfAHeldContractIsOwedBack()
+    {
+        var (id, reference) = this.CreateHeldHost();
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 1_000, "casso:1", Now.AddMinutes(20)).Error, Is.EqualTo("Underpaid"));
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 200_000, "casso:2", Now.AddMinutes(21)).Error, Is.EqualTo("PaymentOnHold"));
+        Assert.That(this._host.ConfirmHostPaymentReceived(reference, 200_000, "casso:3", Now.AddMinutes(22)).Error, Is.EqualTo("LatePaymentRefundOwed"));
+        Assert.That(this.Get(id).LatePayments.Select(p => p.TxId), Is.EqualTo(new[] { "casso:1", "casso:3" }));
+    }
+
     private static EscrowItemSnapshot[] CreateItems() => [new EscrowItemSnapshot { Group = 0, Number = 1, Level = 9, NameEn = "Sword" }];
 
     private string CreateReservedDirect(int deadlineHours)
@@ -178,6 +257,15 @@ public class EscrowHoldTests
         var id = this._direct.CreateDirectVndContract("s1", "S1", string.Empty, CreateItems(), 0, null, 200_000, "970436", "VCB", "123", "S1", 0, null, deadlineHours, true, Now).Contract!.ContractId;
         Assert.That(this._direct.ReserveForPayment("b1", "B1", id, Now, _ => true).Error, Is.EqualTo("Ok"));
         return id;
+    }
+
+    private (string ContractId, string Reference) CreateHeldHost()
+    {
+        var id = this._host.CreateHostVndContract("s1", "S1", string.Empty, CreateItems(), 0, null, 200_000, "970436", "VCB", "123", "S1", 24, true, Now).Contract!.ContractId;
+        var reserved = this._host.ReserveForHostPayment("b1", "B1", id, Now);
+        Assert.That(reserved.Error, Is.EqualTo("Ok"));
+        Assert.That(this._engine.SetFrozen(id, freeze: true, "check", Now.AddMinutes(10)), Is.True);
+        return (id, reserved.Contract!.HostVnd!.PaymentReference);
     }
 
     private void HoldFor(string contractId, DateTime start)

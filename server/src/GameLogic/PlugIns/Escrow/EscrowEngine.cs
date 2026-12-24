@@ -525,6 +525,7 @@ public sealed class EscrowEngine
             contract.FrozenAtUtc = null;
             contract.AdminReason = reason;
             contract.ClosedAtUtc = utcNow;
+            EscrowHostVndEngine.OwePaymentOnHoldBackLocked(contract);
 
             var bondRefund = contract.DirectVnd is { SellerBondCoins: > 0, BondReleased: false, BondForfeited: false } dv ? dv.SellerBondCoins : 0;
             if (bondRefund > 0 && contract.DirectVnd is not null)
@@ -626,6 +627,12 @@ public sealed class EscrowEngine
             }
 
             contract.AdminReason = reason;
+            if (!freeze && contract.HostVnd is { PayoutStatus: EscrowHostVndEngine.PaidOnHoldStatus })
+            {
+                // The buyer paid the host during the hold: the contract goes on as paid.
+                EscrowHostVndEngine.CompletePaidLocked(this._cfg, data, contract, now);
+            }
+
             return (true, true);
         });
     }
