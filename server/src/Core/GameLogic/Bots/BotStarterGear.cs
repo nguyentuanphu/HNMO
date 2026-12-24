@@ -79,14 +79,14 @@ public sealed class BotStarterGear
     }
 
     /// <summary>Gets the groups of the weapons which fit the way of a bot.</summary>
-    private static byte[] GetWeaponGroups(BotBuild build) => build.Weights.Count == 0 ? [] : (build.Weights[0].Stat, build.IsElf) switch
+    internal static byte[] GetWeaponGroups(BotBuild build) => build.Weights.Count == 0 ? [] : (build.Weights[0].Stat, build.IsElf) switch
     {
         (_, true) => [BowGroup],
         var (stat, _) when stat == Stats.BaseEnergy => [5],
         _ => [0, 1, 2, 3],
     };
 
-    private static byte GetHand(ItemDefinition definition)
+    internal static byte GetHand(ItemDefinition definition)
     {
         var slots = definition.ItemSlot!.ItemSlots;
         var isRight = definition.Group == BowGroup ? slots.Contains(EquipmentSlots.RightHandSlot) : !slots.Contains(EquipmentSlots.LeftHandSlot);

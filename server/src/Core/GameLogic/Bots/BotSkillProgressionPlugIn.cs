@@ -13,7 +13,7 @@ using HNMO.GameLogic.PlugIns;
 [PlugIn]
 public class BotSkillProgressionPlugIn : ICharacterLevelUpPlugIn
 {
-    /// <summary>Lets a bot do whatever it has missed: its next class, its points and its skills. It happens at its next step.</summary>
+    /// <summary>Lets a bot do whatever it has missed: its next class, its points, its skills and its equipment. It happens at its next step.</summary>
     /// <param name="player">The player. Nothing happens if it's no bot.</param>
     public static void CatchUpPendingProgress(Player player)
     {
@@ -41,6 +41,9 @@ public class BotSkillProgressionPlugIn : ICharacterLevelUpPlugIn
 
         await BotStatHandler.SpendPointsAsync(bot).ConfigureAwait(false);
         await BotMasterHandler.TrySpendMasterPointsAsync(bot).ConfigureAwait(false);
+        await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false);
         await BotSkillHandler.TryLearnSkillsAsync(bot).ConfigureAwait(false);
+        await BotEquipmentHandler.TryEquipUpgradesAsync(bot).ConfigureAwait(false);
+        await BotJewelHandler.TryUpgradeGearAsync(bot).ConfigureAwait(false);
     }
 }

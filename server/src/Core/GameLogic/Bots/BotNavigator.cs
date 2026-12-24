@@ -14,7 +14,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// Unconfirmed: how a map and a spot are selected among good ones; that a spot which was left isn't taken again for 10 minutes, and a map
 /// which couldn't be reached neither; that a member of a party stays within 8 tiles of the leader.
-/// Missing: events, equipment, and errands in towns. Unconfirmed: it looks for new points, classes and skills every 30 seconds.
+/// Missing: events, and errands in towns. Unconfirmed: it looks for new points, classes, skills and items every 30 seconds.
 /// </remarks>
 /// <param name="bot">The bot.</param>
 public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Offline;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MuHelper;
@@ -12,7 +13,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 
 /// <summary>Lets a character without a client take what lies around it.</summary>
 /// <remarks>
-/// Missing: what only bots take. Unconfirmed: the nearest one comes first; what belongs to somebody else is left out until it's free; while
+/// Missing: the pieces for the Chaos Machine, which only bots take. Unconfirmed: the nearest one comes first; what belongs to somebody else is left out until it's free; while
 /// the bag is full, money is still taken.
 /// </remarks>
 /// <param name="player">The player.</param>
@@ -74,6 +75,14 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
     private bool IsWanted(IMuHelperSettings settings, MapDrop drop)
     {
         if (settings.PickAllItems)
+        {
+            return true;
+        }
+
+        if (settings.PickUpgradeItems
+            && player is BotPlayer bot
+            && drop is DroppedItem { Item: var upgrade }
+            && (BotEquipmentHandler.IsUpgradeFor(bot, upgrade) || BotJewelHandler.WantsJewel(bot, upgrade) || BotSkillHandler.WantsSkillItem(bot, upgrade)))
         {
             return true;
         }

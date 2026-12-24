@@ -6,30 +6,41 @@ namespace HNMO.GameLogic.Bots;
 
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
-/// <summary>Teaches bots their skills.</summary>
-/// <remarks>Unconfirmed: a bot needs no scroll or orb for that, but it has to fulfil what these need. It learns no summoning.</remarks>
+/// <summary>Lets bots learn skills from the scrolls and orbs which they find.</summary>
+/// <remarks>
+/// Unconfirmed: a bot keeps what it can't use yet until it's strong enough. It isn't interested in summoning.
+/// </remarks>
 public static class BotSkillHandler
 {
-    /// <summary>Lets a bot learn all skills which a scroll or an orb could teach it now.</summary>
+    private static readonly ItemConsumeAction Action = new();
+
+    /// <summary>Determines whether a bot could learn a new skill from an item, now or later.</summary>
+    /// <param name="bot">The bot.</param>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if it could, and has no such item yet.</returns>
+    public static bool WantsSkillItem(BotPlayer bot, Item item)
+        => IsUseful(bot, item) && bot.Inventory?.Items.Any(x => x != item && x.Definition == item.Definition) is false;
+
+    /// <summary>Lets a bot learn all skills which its scrolls and orbs can teach it now.</summary>
     /// <param name="bot">The bot.</param>
     /// <returns>The task.</returns>
-    public static ValueTask TryLearnSkillsAsync(BotPlayer bot) => bot.RunPersistenceExclusiveAsync(() =>
+    public static ValueTask TryLearnSkillsAsync(BotPlayer bot) => bot.RunPersistenceExclusiveAsync(async () =>
     {
-        if (bot is { SkillList: { } skills, SelectedCharacter.CharacterClass: { } characterClass })
+        foreach (var item in bot.Inventory?.Items.ToList() ?? [])
         {
-            foreach (var definition in bot.GameContext.Configuration.Items)
+            if (IsUseful(bot, item) && bot.CanWear(item))
             {
-                if (definition is { IsActive: true, ItemSlot: null, Skill: { SkillType: not SkillType.SummonMonster } skill }
-                    && !skills.ContainsSkill((ushort)skill.Number)
-                    && (skill.QualifiedCharacters.Count == 0 || skill.QualifiedCharacters.Contains(characterClass))
-                    && bot.CanWear(new TemporaryItem { Definition = definition }))
-                {
-                    skills.Learn(skill);
-                }
+                await Action.HandleConsumeRequestAsync(bot, item.ItemSlot, item.ItemSlot, FruitUsage.Undefined).ConfigureAwait(false);
             }
         }
-
-        return default;
     });
+
+    private static bool IsUseful(BotPlayer bot, Item item)
+        => item.Definition is { ItemSlot: null, Skill: { SkillType: not SkillType.SummonMonster } skill } definition
+            && bot is { SkillList: { } skills, SelectedCharacter.CharacterClass: { } characterClass }
+            && !skills.ContainsSkill((ushort)skill.Number)
+            && definition.QualifiedCharacters.Contains(characterClass)
+            && (skill.QualifiedCharacters.Count == 0 || skill.QualifiedCharacters.Contains(characterClass));
 }
