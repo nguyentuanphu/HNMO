@@ -72,6 +72,15 @@ public sealed class OnboardingStarterKitPageTests
         sword.IsActive = true;
         sword.Name = "Short Sword";
         this._config.Items.Add(sword);
+        var potion = setup.CreateNew<HNMO.DataModel.Configuration.Items.ItemDefinition>();
+        potion.Group = 14;
+        potion.Number = 3;
+        potion.Width = 1;
+        potion.Height = 1;
+        potion.Durability = 9;
+        potion.IsActive = true;
+        potion.Name = "Large Healing Potion";
+        this._config.Items.Add(potion);
         await setup.SaveChangesAsync().ConfigureAwait(false);
 
         this._source = new Mock<IDataSource<GameConfiguration>>();
@@ -244,6 +253,21 @@ public sealed class OnboardingStarterKitPageTests
         cut.Find("[data-step='kill-10'] .step-kind").Change("UseItem");
         cut.Find("[data-step='kill-10'] .step-item").Change("14");
         Assert.That(cut.Find("[data-step='kill-10'] .edit-row__text").TextContent, Does.Contain("Use 10 × anything from"));
+    }
+
+    /// <summary>
+    /// A potion which is added counts single pieces: its stack size isn't written into the kit.
+    /// </summary>
+    [Test]
+    public void AnAddedPotionCountsSinglePieces()
+    {
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#kit-add--1 button").Count == 1, LoadTimeout);
+        cut.Find("#kit-add--1 button").Click();
+        cut.Find(".lookup-number__search").Input("Healing Potion");
+        cut.Find(".lookup-number__choice").Click();
+        cut.Find("#onboarding-save").Click();
+        cut.WaitForAssertion(() => Assert.That(JsonSerializer.Deserialize<OnboardingConfiguration>(this._plugin.CustomConfiguration!)!.StarterKit.Items.Last(), Has.Property("Group").EqualTo(14).And.Property("Durability").EqualTo(0).And.Property("Count").EqualTo(1)), LoadTimeout);
     }
 
     /// <summary>

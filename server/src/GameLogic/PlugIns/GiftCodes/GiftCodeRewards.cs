@@ -36,6 +36,9 @@ public enum GiftCodeCoinsResult
 /// </summary>
 public static class GiftCodeRewards
 {
+    /// <summary>The most places in the bag which one entry of a reward fills.</summary>
+    private const int MaximumPlacesPerEntry = 50;
+
     /// <summary>
     /// Saves the coins of a redemption as a cash shop coin grant. A player in the game gets it applied by the caller
     /// (<see cref="CashShopCoinExtensions.ApplyPendingCashShopCoinGrantsAsync"/>); otherwise it's applied when the
@@ -351,15 +354,13 @@ public static class GiftCodeRewards
                 specification = GameMasterItemFactory.KeepValidParts(definition, specification);
             }
 
-            for (var i = 0; i < Math.Min(entry.Count, 50); i++)
+            var stacks = GameMasterItemFactory.CreateItem(definition, specification).SplitIntoStacks(entry.Count, entry.Durability);
+            foreach (var pieces in stacks.Take(MaximumPlacesPerEntry))
             {
                 var temporary = GameMasterItemFactory.CreateItem(definition, specification);
                 if (temporary.IsStackable())
                 {
-                    // The wanted pieces come first: the size of a stack is limited by the rule for all stacks,
-                    // not by the pieces with which the item is sold.
-                    temporary.Durability = Math.Max(1d, entry.Durability == 0 ? definition.Durability : entry.Durability);
-                    temporary.Durability = Math.Min(temporary.Durability, Math.Max(1, temporary.MaximumStackSize()));
+                    temporary.Durability = pieces;
                 }
                 else
                 {

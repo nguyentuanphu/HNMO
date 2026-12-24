@@ -108,8 +108,8 @@ public partial class GiftBox
                 Level = 0,
                 Count = 1,
 
-                // Equipment gets its full durability when it is collected, because the level raises it.
-                Durability = definition.ItemSlot is null ? definition.Durability : (byte)0,
+                // 0: the count means single pieces, and equipment gets its full durability when it is collected.
+                Durability = 0,
             }));
     }
 

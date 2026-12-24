@@ -3661,7 +3661,7 @@
     <value>Độ bền / số lượng chồng</value>
   </data>
   <data name="OnboardingKitDurabilityHint" xml:space="preserve">
-    <value>0 là đầy; với bình thuốc và tên là số lượng trong một chồng.</value>
+    <value>0 là đầy, và số món là số viên, số bình. Nếu ghi cho bình thuốc hoặc ngọc thì đó là số viên trong một chồng, còn số món là số chồng.</value>
   </data>
   <data name="OnboardingKitSkill" xml:space="preserve">
     <value>Kỹ năng</value>
@@ -4480,7 +4480,7 @@
     <value>Thêm vật phẩm</value>
   </data>
   <data name="GiftCodesItemsHint" xml:space="preserve">
-    <value>Vật phẩm theo nhóm và số (ví dụ 14 13 là Ngọc Ước Nguyện). Độ bền 0 là đầy (với bình thuốc là số lượng trong chồng). Dòng mà vật phẩm không thể có sẽ bị bỏ qua. Bit hoàn hảo: cộng 1, 2, 4, 8, 16, 32.</value>
+    <value>Vật phẩm theo nhóm và số (ví dụ 14 13 là Ngọc Ước Nguyện). Số lượng là số viên, số bình: ghi 5 là nhận 5 bình. Để độ bền là 0 (đầy). Nếu ghi độ bền cho bình thuốc hoặc ngọc thì đó là số viên trong một chồng, còn số lượng là số chồng. Dòng mà vật phẩm không thể có sẽ bị bỏ qua. Bit hoàn hảo: cộng 1, 2, 4, 8, 16, 32.</value>
   </data>
   <data name="GiftCodesRules" xml:space="preserve">
     <value>Điều kiện</value>

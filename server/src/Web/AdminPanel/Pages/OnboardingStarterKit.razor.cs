@@ -580,7 +580,8 @@ public partial class OnboardingStarterKit : ComponentBase
             Group = (short)choice.Group,
             Number = (short)choice.Number,
             Count = 1,
-            Durability = this._itemByKey.GetValueOrDefault(((short)choice.Group, (short)choice.Number))?.Durability ?? 0,
+            // 0: the count means single pieces, and equipment gets its full durability when it is given.
+            Durability = 0,
             ClassNumber = (short)classNumber,
         });
 
