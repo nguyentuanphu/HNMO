@@ -2,13 +2,13 @@
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
-  <data name="StaffRiseEven" xml:space="preserve"><value>Nhân viên tăng tiền thưởng cho mỗi cấp độ vật phẩm cho cả các gậy sức mạnh ma thuật.</value></data>
+  <data name="StaffRiseEven" xml:space="preserve"><value>Sức mạnh trượng cộng thêm theo cấp vật phẩm, cho trượng có ma lực chẵn.</value></data>
   <data name="WeaponDamageIncrease" xml:space="preserve"><value>Sát thương tăng theo cấp độ vũ khí. Nó tăng thêm 3 mỗi cấp và thêm 1 sau cấp 10.</value></data>
   <data name="ShieldDefenseRateIncrease" xml:space="preserve"><value>Xác định mức tăng tỷ lệ phòng thủ theo cấp độ vật phẩm cho khiên. Đó là 3 cho mỗi cấp độ vật phẩm cho đến cấp 9, sau đó luôn là 1 nữa cho mỗi cấp.</value></data>
   <data name="ShieldDefenseIncrease" xml:space="preserve"><value>Xác định mức tăng phòng thủ theo cấp độ vật phẩm cho khiên. Nó luôn luôn là 1 cho mỗi cấp độ vật phẩm.</value></data>
   <data name="RunningMovementSpeed" xml:space="preserve"><value>Xác định tốc độ di chuyển khi chạy cho ủng và găng tay dưới nước từ vật phẩm cấp 5.</value></data>
   <data name="ArmorDefenseIncrease" xml:space="preserve"><value>Xác định mức tăng phòng thủ theo cấp độ trang bị cho áo giáp. Đó là 3 cho mỗi cấp độ vật phẩm cho đến cấp 9, sau đó luôn là 1 nữa cho mỗi cấp.</value></data>
-  <data name="StaffRiseOdd" xml:space="preserve"><value>Nhân viên tăng tiền thưởng cho mỗi cấp độ vật phẩm đối với các gậy sức mạnh ma thuật kỳ lạ.</value></data>
+  <data name="StaffRiseOdd" xml:space="preserve"><value>Sức mạnh trượng cộng thêm theo cấp vật phẩm, cho trượng có ma lực lẻ.</value></data>
   <data name="TransformationRingSkinsTransformationRing" xml:space="preserve"><value>Chứa số skin cho các cấp độ khác nhau của vòng biến hình (Vòng biến hình).</value></data>
   <data name="JeweleryElementalResistances" xml:space="preserve"><value>Xác định điện trở nguyên tố cho đồ trang sức. Đó là 1 cho mỗi cấp độ vật phẩm.</value></data>
   <data name="FirstAndThirdWingsDamageIncrease" xml:space="preserve"><value>Hệ số tăng sát thương của cánh cấp một và cấp ba: tăng 2 % mỗi cấp cánh.</value></data>
