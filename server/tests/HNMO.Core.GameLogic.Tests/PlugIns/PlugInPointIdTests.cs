@@ -72,6 +72,7 @@ internal class PlugInPointIdTests
         [typeof(IAreaSkillPlugIn)] = "BAE1E31E-08EA-4B77-BE0E-89DECD9EAA29",
         [typeof(IPeriodicMiniGameStartPlugIn)] = "D88FFCCF-5C57-49E0-8E05-1C75A95A9AF2",
         [typeof(IWalkStepPlugIn)] = "E89F3D6D-5C1D-4B3C-8E5B-2C1D9A7F4A61",
+        [typeof(IAttackSpeedCheckPlugIn)] = "6E2D7A1B-5C3F-4F0E-9B7A-1D2C3E4F5A6B",
         [typeof(IPlayerStateChangedPlugIn)] = "7AB20179-753F-423C-94F7-16DB03D4D046",
         [typeof(ICastleSiegeStateChangedPlugIn)] = "FD8B1313-F26E-4D12-9A7D-71DAFBB30880",
     };

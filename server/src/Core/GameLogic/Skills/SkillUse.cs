@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Skills;
 
+using System.ComponentModel;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -170,6 +171,35 @@ internal static class SkillUse
             ? SkillPush.GetPosition(from, to, tiles, terrain, player.Random)
             : SkillPush.GetPositionByChance(from, to, player.Attributes?[Stats.MasteryMoveTargetChance] ?? 0, terrain, player.Random);
         return place == to ? default : movable.MoveAsync(place);
+    }
+
+    /// <summary>Gets the skill which a skill of the master tree replaces in the end.</summary>
+    /// <param name="skill">The skill.</param>
+    /// <returns>The first one; the skill itself if it replaces nothing.</returns>
+    public static Skill GetBaseSkill(Skill skill)
+    {
+        for (var i = 0; i < MaximumReplacedSkills && skill.MasterDefinition?.ReplacedSkill is { } replaced; i++)
+        {
+            skill = replaced;
+        }
+
+        return skill;
+    }
+
+    /// <summary>Asks the plug-ins whether an attack comes too early.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="skill">The skill; <c>null</c> for an attack without one.</param>
+    /// <returns><c>true</c> if it doesn't.</returns>
+    public static async ValueTask<bool> IsInTimeAsync(Player player, Skill? skill)
+    {
+        if (player.GameContext.PlugInManager.GetPlugInPoint<IAttackSpeedCheckPlugIn>() is not { } plugIn)
+        {
+            return true;
+        }
+
+        var args = new CancelEventArgs();
+        await plugIn.IsAttackAllowedAsync(player, skill, args).ConfigureAwait(false);
+        return !args.Cancel;
     }
 
     /// <summary>Finds the plug-in for a skill, or for the one which it replaces.</summary>

@@ -453,6 +453,12 @@
   <data name="SpawnMonsterChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh tạo quái</value>
   </data>
+  <data name="SpeedHackDetectPlugIn_Description" xml:space="preserve">
+    <value>Tìm người chơi di chuyển hoặc tấn công nhanh hơn mức có thể. Phần cài đặt quy định cách xử lý.</value>
+  </data>
+  <data name="SpeedHackDetectPlugIn_Name" xml:space="preserve">
+    <value>Kiểm tra tốc độ</value>
+  </data>
   <data name="StartBloodCastleEventChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/startbc'. Bắt đầu sự kiện Huyết Lâu sớm nhất có thể.</value>
   </data>
@@ -548,6 +554,12 @@
   </data>
   <data name="WalkMonsterChatCommand_Name" xml:space="preserve">
     <value>Lệnh chat cho quái điều khiển đi bộ</value>
+  </data>
+  <data name="WanderingMerchantsPlugIn_Description" xml:space="preserve">
+    <value>Cho thương nhân chuyển sang chỗ khác sau vài giờ.</value>
+  </data>
+  <data name="WanderingMerchantsPlugIn_Name" xml:space="preserve">
+    <value>Thương nhân lang thang</value>
   </data>
   <data name="WhiteWizardInvasionPlugIn_Description" xml:space="preserve">
     <value>Pháp sư trắng dẫn quân đến một bản đồ theo lịch.</value>

@@ -38,6 +38,7 @@ public class AreaSkillAttackAction
             || skill.SkillType is SkillType.PassiveBoost or SkillType.Buff or SkillType.Regeneration
             || player.IsInSafezone
             || !SkillUse.IsNear(player.Position, targetAreaCenter, skill.Range + SkillUse.RangeTolerance)
+            || !await SkillUse.IsInTimeAsync(player, skill).ConfigureAwait(false)
             || !SkillUse.TryBegin(player, entry))
         {
             return;

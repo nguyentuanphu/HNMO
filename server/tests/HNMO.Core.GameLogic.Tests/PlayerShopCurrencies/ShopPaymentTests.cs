@@ -115,7 +115,9 @@ internal sealed class ShopPaymentTests : ActionTestBase
         var saver = new WaitingSaver();
         saver.Answer.SetResult(TradeSaveResult.NotSaved);
         this.World.TradeSaver = saver;
+        var stored = await this.CountStoredAsync().ConfigureAwait(false);
         Assert.That(await this.BuyAsync().ConfigureAwait(false), Is.EqualTo("NotAvailable"));
+        Assert.That(await this.CountStoredAsync().ConfigureAwait(false), Is.EqualTo(stored));
         Assert.That(saver.Saving.Task.IsCompleted, Is.True);
         await this.AssertNothingChangedAsync(isPaidWithItems ? 10 : 100, 150, 7).ConfigureAwait(false);
         Assert.That((whole.ItemSlot, whole.Durability, stack.ItemSlot, stack.Durability), Is.EqualTo(((byte)20, 3d, (byte)30, 50d)));
@@ -223,6 +225,8 @@ internal sealed class ShopPaymentTests : ActionTestBase
     private static async Task<IEnumerable<string>> ReceiptsAsync(Player player)
         => (await player.PersistenceContext.GetCashShopCoinHistoryAsync(((Model.Account)player.Account!).Id, 0, 10).ConfigureAwait(false))
             .Select(x => $"{x.CoinType} {x.Amount} {CashShopBalanceReceipt.Read(x.Reason)?.Action} {CashShopBalanceReceipt.Read(x.Reason)?.OtherCharacter} {x.AppliedAt is not null}");
+
+    private async Task<int> CountStoredAsync() => (await this.Player.PersistenceContext.GetAsync<Item>().ConfigureAwait(false)).Count();
 
     private async Task AssertNothingChangedAsync(int price, int ofBuyer, int ofSeller)
     {

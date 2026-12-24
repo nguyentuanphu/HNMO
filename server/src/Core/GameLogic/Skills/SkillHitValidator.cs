@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Threading;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AnimationCounters;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
@@ -14,23 +15,20 @@ using HNMO.Pathfinding;
 /// </summary>
 /// <remarks>
 /// The client gives numbers from 1 to 50 to the uses of all these skills together, and also counts a packet with hits.
-/// Missing until the plug-in against cheating is there: the three times and distances can't be changed.
+/// The plug-in against cheating can change two times and the distance.
 /// A use which came without a number counts like one with the number 0.
 /// </remarks>
 /// <param name="clock">The clock.</param>
 /// <param name="strategies">Gets how a skill counts, if it isn't as usual.</param>
-public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationCounterStrategy?>? strategies = null)
+/// <param name="settings">Gets the settings of the plug-in against cheating, if it's switched on.</param>
+public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationCounterStrategy?>? strategies = null, Func<SpeedHackDetectConfiguration?>? settings = null)
 {
-    /// <summary>How many tiles a target can be farther away, because it moves meanwhile.</summary>
-    public const int RangeSlack = 2;
-
     private const byte HighestCounter = 50;
 
     /// <summary>How long a client may name targets after it used the skill.</summary>
     private static readonly TimeSpan MaximumAge = TimeSpan.FromSeconds(10);
 
-    /// <summary>How long the same hit can't come again.</summary>
-    private static readonly TimeSpan ReplayTime = TimeSpan.FromSeconds(1);
+    private static readonly SpeedHackDetectConfiguration DefaultSettings = new();
 
     private readonly Lock _lock = new();
     private readonly Dictionary<(ushort Skill, byte Counter), Use> _uses = [];
@@ -41,6 +39,8 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
 
     /// <summary>Gets the number of the last skill which was used.</summary>
     public ushort LastRegisteredSkillId { get; private set; }
+
+    private SpeedHackDetectConfiguration Settings => settings?.Invoke() ?? DefaultSettings;
 
     /// <summary>Remembers the number which the client gave to the use of a skill that follows now.</summary>
     /// <param name="skillId">The number of the skill.</param>
@@ -81,7 +81,7 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
             var counter = this._announced is { } announced && announced.Skill == skillId ? announced.Counter : (byte)0;
             this._announced = null;
             this.LastRegisteredSkillId = skillId;
-            this._uses[(skillId, counter)] = new(clock.UtcNow, center, range + RangeSlack);
+            this._uses[(skillId, counter)] = new(clock.UtcNow, center, range + this.Settings.SkillHitAreaRangeSlack);
         }
     }
 
@@ -92,9 +92,10 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
     /// <returns><c>false</c> if it has just come.</returns>
     public bool IsHitCounterValid(ushort skillId, byte animationCounter, byte hitCounter)
     {
+        var replayTime = TimeSpan.FromMilliseconds(this.Settings.SkillHitCounterReplayWindowMs);
         lock (this._lock)
         {
-            foreach (var old in this._hits.Where(x => clock.UtcNow - x.Value >= ReplayTime).Select(x => x.Key).ToList())
+            foreach (var old in this._hits.Where(x => clock.UtcNow - x.Value >= replayTime).Select(x => x.Key).ToList())
             {
                 this._hits.Remove(old);
             }
@@ -133,10 +134,11 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
     /// <returns><c>true</c>, if the skill can hit it.</returns>
     public bool IsTargetInArea(ushort skillId, Point target, byte animationCounter)
     {
+        var seconds = this.Settings.SkillHitMaxAreaToHitDelaySeconds;
         lock (this._lock)
         {
             return this.Find(skillId, animationCounter) is { Center: { } center } use
-                && clock.UtcNow - use.Time <= MaximumAge
+                && (seconds <= 0 || clock.UtcNow - use.Time <= TimeSpan.FromSeconds(seconds))
                 && SkillUse.IsNear(center, target, use.Range);
         }
     }

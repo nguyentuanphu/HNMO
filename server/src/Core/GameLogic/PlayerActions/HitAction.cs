@@ -29,7 +29,7 @@ public class HitAction
     public async ValueTask HitAsync(Player player, IAttackable target, byte attackAnimation, Direction lookingDirection)
     {
         var range = player.Attributes?[Stats.IsBowEquipped] > 0 || player.Attributes?[Stats.IsCrossBowEquipped] > 0 ? FarRange : NearRange;
-        if (!SkillUse.CanAttack(player, target, range))
+        if (!SkillUse.CanAttack(player, target, range) || !await SkillUse.IsInTimeAsync(player, null).ConfigureAwait(false))
         {
             return;
         }

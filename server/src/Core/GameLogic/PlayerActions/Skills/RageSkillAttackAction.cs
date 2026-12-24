@@ -56,7 +56,7 @@ public class RageSkillAttackAction
             named = null;
         }
 
-        if (!SkillUse.TryBegin(player, entry))
+        if (!await SkillUse.IsInTimeAsync(player, skill).ConfigureAwait(false) || !SkillUse.TryBegin(player, entry))
         {
             return;
         }

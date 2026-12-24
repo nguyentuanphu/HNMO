@@ -454,6 +454,12 @@
   <data name="SpawnMonsterChatCommandPlugIn_Name" xml:space="preserve">
     <value>Spawn Monster Command</value>
   </data>
+  <data name="SpeedHackDetectPlugIn_Description" xml:space="preserve">
+    <value>Finds players who walk or attack faster than they can. The settings say what happens to them.</value>
+  </data>
+  <data name="SpeedHackDetectPlugIn_Name" xml:space="preserve">
+    <value>Speed check</value>
+  </data>
   <data name="StartBloodCastleEventChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/startbc'. Starts the blood castle event at the next possible time.</value>
   </data>
@@ -549,6 +555,12 @@
   </data>
   <data name="WalkMonsterChatCommand_Name" xml:space="preserve">
     <value>Walk remote monster chat command</value>
+  </data>
+  <data name="WanderingMerchantsPlugIn_Description" xml:space="preserve">
+    <value>Lets merchants move from place to place after some hours.</value>
+  </data>
+  <data name="WanderingMerchantsPlugIn_Name" xml:space="preserve">
+    <value>Wandering merchants</value>
   </data>
   <data name="WhiteWizardInvasionPlugIn_Description" xml:space="preserve">
     <value>A white wizard comes to one map with an army by a timetable.</value>

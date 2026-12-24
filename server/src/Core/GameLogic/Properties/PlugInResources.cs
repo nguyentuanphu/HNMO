@@ -466,6 +466,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>SpawnMonsterChatCommandPlugIn_Name</c>.</summary>
     public static string SpawnMonsterChatCommandPlugIn_Name => GetText(nameof(SpawnMonsterChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>SpeedHackDetectPlugIn_Description</c>.</summary>
+    public static string SpeedHackDetectPlugIn_Description => GetText(nameof(SpeedHackDetectPlugIn_Description));
+
+    /// <summary>Gets the text <c>SpeedHackDetectPlugIn_Name</c>.</summary>
+    public static string SpeedHackDetectPlugIn_Name => GetText(nameof(SpeedHackDetectPlugIn_Name));
+
     /// <summary>Gets the text <c>StartBloodCastleEventChatCommandPlugIn_Description</c>.</summary>
     public static string StartBloodCastleEventChatCommandPlugIn_Description => GetText(nameof(StartBloodCastleEventChatCommandPlugIn_Description));
 
@@ -561,6 +567,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>WalkMonsterChatCommand_Name</c>.</summary>
     public static string WalkMonsterChatCommand_Name => GetText(nameof(WalkMonsterChatCommand_Name));
+
+    /// <summary>Gets the text <c>WanderingMerchantsPlugIn_Description</c>.</summary>
+    public static string WanderingMerchantsPlugIn_Description => GetText(nameof(WanderingMerchantsPlugIn_Description));
+
+    /// <summary>Gets the text <c>WanderingMerchantsPlugIn_Name</c>.</summary>
+    public static string WanderingMerchantsPlugIn_Name => GetText(nameof(WanderingMerchantsPlugIn_Name));
 
     /// <summary>Gets the text <c>WhiteWizardInvasionPlugIn_Description</c>.</summary>
     public static string WhiteWizardInvasionPlugIn_Description => GetText(nameof(WhiteWizardInvasionPlugIn_Description));

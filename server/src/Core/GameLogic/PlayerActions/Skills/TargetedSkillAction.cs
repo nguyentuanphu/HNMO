@@ -17,13 +17,18 @@ public class TargetedSkillAction
     /// <param name="target">The target.</param>
     /// <param name="skillId">The number of the skill.</param>
     /// <returns>The task.</returns>
-    public ValueTask PerformSkillAsync(Player player, IAttackable target, ushort skillId)
+    public async ValueTask PerformSkillAsync(Player player, IAttackable target, ushort skillId)
     {
+        if (player.SkillList?.GetSkill(skillId)?.Skill is { } skill && !await SkillUse.IsInTimeAsync(player, skill).ConfigureAwait(false))
+        {
+            return;
+        }
+
         // Force and Force Wave share a plug-in, which can only have one number.
         var key = (short)skillId == ForceSkillAction.ForceWave ? new ForceSkillAction().Key : (short)skillId;
         var plugIn = player.GameContext.PlugInManager.GetStrategy<short, ITargetedSkillPlugin>(key)
             ?? SkillUse.FindStrategy<ITargetedSkillPlugin>(player, player.SkillList?.GetSkill(skillId)?.Skill)
             ?? DefaultPlugIn;
-        return plugIn.PerformSkillAsync(player, target, skillId);
+        await plugIn.PerformSkillAsync(player, target, skillId).ConfigureAwait(false);
     }
 }
