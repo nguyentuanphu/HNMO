@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Threading;
 using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.PlayerActions.Guild;
 using HNMO.GameLogic.Views.Guild;
@@ -81,6 +82,31 @@ public partial class Player
     /// <returns><c>true</c> if so.</returns>
     public bool IsGuildRival(Player other)
         => this._guildStatus is { } own && other._guildStatus is { } status && this.GameContext is IGameServerContext server && server.AreGuildsRival(own.GuildId, status.GuildId);
+
+    /// <summary>Takes the player out of its guild, after it and everybody who sees it were told.</summary>
+    /// <param name="guildId">The number of the guild.</param>
+    /// <returns>A task which ends when they were told and the player isn't a member any more.</returns>
+    /// <remarks>
+    /// The clients are told first, because they get the position which the player had. A client which doesn't answer can't hold it up for long.
+    /// Unconfirmed: the limit of five seconds.
+    /// </remarks>
+    public async ValueTask LeaveGuildAsync(uint guildId)
+    {
+        if (this._guildStatus is not { } status || status.GuildId != guildId)
+        {
+            return;
+        }
+
+        var observers = await this.GetObserversAsync().ConfigureAwait(false);
+        var told = Task.WhenAll(observers.Append(this).Select(x => x.InvokeViewPlugInAsync<IPlayerLeftGuildPlugIn>(view => view.PlayerLeftGuildAsync(this)).AsTask()));
+        using var isDone = new CancellationTokenSource();
+        await Task.WhenAny(told, this.GameContext.Clock.Delay(TimeSpan.FromSeconds(5), isDone.Token)).ConfigureAwait(false);
+        await isDone.CancelAsync().ConfigureAwait(false);
+        if (this._guildStatus == status)
+        {
+            this.GuildStatus = null;
+        }
+    }
 
     /// <summary>Notes the question of another guild master, if there is no other one.</summary>
     /// <param name="question">The question.</param>

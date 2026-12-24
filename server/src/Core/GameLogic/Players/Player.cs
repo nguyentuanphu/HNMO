@@ -288,6 +288,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets a value indicating whether the caller is a part of what is just changing the stored data of this player.</summary>
     internal bool IsChangingStoredData => this._persistence.IsInside;
 
+    /// <summary>Gets a value indicating whether the player has left for good, or is about to.</summary>
+    internal bool IsDisconnected => Volatile.Read(ref this._isDisconnected) != 0;
+
     /// <summary>Gets a value indicating whether the character isn't in the world any more, or is just leaving it.</summary>
     internal bool IsLeaving => Volatile.Read(ref this._isDisconnected) != 0 || this._loaded is not { IsLeaving: false };
 

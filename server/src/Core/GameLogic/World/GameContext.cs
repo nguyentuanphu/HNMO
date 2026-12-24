@@ -81,6 +81,9 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.UpdateEachSecondAsync);
     }
 
+    /// <summary>Is raised after somebody logged in, or after somebody who was logged in has left.</summary>
+    public event EventHandler? LoggedInPlayerCountChanged;
+
     /// <inheritdoc />
     public GameConfiguration Configuration { get; }
 
@@ -273,6 +276,19 @@ public class GameContext : IGameContext, IAsyncDisposable
         }
     }
 
+    /// <summary>Gets the number of players who are connected but not logged in yet.</summary>
+    public int WaitingForLoginCount => this.Players.Count(x => x.PlayerState.CurrentState.IsWaitingForLogin());
+
+    /// <summary>Gets the number of players who are logged in.</summary>
+    public int LoggedInPlayerCount => this.Players.Count(x => x.PlayerState.CurrentState.IsLoggedIn());
+
+    /// <summary>Gets the number of players who are logged in and belong to a human.</summary>
+    public int HumanLoggedInPlayerCount => this.Players.Count(x => x.PlayerState.CurrentState.IsLoggedIn() && x.Account?.IsBot is not true);
+
+    /// <summary>Gets the number of players which the server list shows.</summary>
+    /// <remarks>Missing: the setting which leaves out the players of the server itself. They count by default.</remarks>
+    public int LoadIndicatorPlayerCount => this.LoggedInPlayerCount;
+
     /// <summary>Gets a value indicating whether the game ends or has ended.</summary>
     internal bool IsEnded => this._isDisposed;
 
@@ -301,7 +317,8 @@ public class GameContext : IGameContext, IAsyncDisposable
         }
 
         player.PlayerDisconnected += this.OnPlayerDisconnectedAsync;
-        if (player.PlayerState.CurrentState != PlayerState.Disconnected && player.PlayerState.CurrentState != PlayerState.Finished)
+        player.PlayerState.StateChanged += this.OnPlayerStateChanged;
+        if (!player.IsDisconnected && !player.PlayerState.CurrentState.IsDisconnectedOrFinished())
         {
             return true;
         }
@@ -536,6 +553,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private void Remove(Player player)
     {
         player.PlayerDisconnected -= this.OnPlayerDisconnectedAsync;
+        player.PlayerState.StateChanged -= this.OnPlayerStateChanged;
         lock (this._lock)
         {
             this._players.Remove(player);
@@ -546,6 +564,25 @@ public class GameContext : IGameContext, IAsyncDisposable
     {
         this.Remove(player);
         return default;
+    }
+
+    private void OnPlayerStateChanged(object? sender, StateChangedEventArgs args)
+    {
+        if (args.Previous.IsLoggedIn() == args.Current.IsLoggedIn())
+        {
+            return;
+        }
+
+        try
+        {
+            this.LoggedInPlayerCountChanged?.Invoke(this, EventArgs.Empty);
+        }
+#pragma warning disable CA1031 // The player must come in or leave anyway.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this._logger.LogError(exception, "The number of players couldn't be told.");
+        }
     }
 
     private async Task DisconnectAsync(Player player)
