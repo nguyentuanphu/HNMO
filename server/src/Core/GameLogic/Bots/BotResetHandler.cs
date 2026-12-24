@@ -25,7 +25,7 @@ public static class BotResetHandler
         }
 
         var count = ResetProgressionCalculator.GetNextResetCount((int)attributes[Stats.Resets]);
-        return (settings.ResetLimit <= 0 || count <= settings.ResetLimit)
+        return (settings.ResetLimit is not > 0 || count <= settings.ResetLimit)
             && (!HasToPay(bot)
                 || (bot.Money >= ResetProgressionCalculator.GetRequiredMoney(settings, count, game.Configuration.MaximumInventoryMoney)
                     && ResetSteps.SelectItems(bot, settings.RequiredResetItem, ResetProgressionCalculator.GetRequiredItems(settings, count)) is not null));
@@ -42,7 +42,7 @@ public static class BotResetHandler
         }
 
         var before = bot.Attributes![Stats.Resets];
-        await ResetCharacterAction.ResetCharacterAsync(bot, !HasToPay(bot)).ConfigureAwait(false);
+        await ResetCharacterAction.ResetCharacterAsync(bot, null, !HasToPay(bot)).ConfigureAwait(false);
         if (bot.Attributes is not { } attributes || attributes[Stats.Resets] <= before)
         {
             return false;

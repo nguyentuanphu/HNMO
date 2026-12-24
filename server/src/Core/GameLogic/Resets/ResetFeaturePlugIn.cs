@@ -11,7 +11,6 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Lets characters begin again at a low level, and gives them points for it.</summary>
-/// <remarks>Unconfirmed: it's switched off at first.</remarks>
 [Guid("6A9D585D-79D7-4674-B6EA-7E87392FA501")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ResetFeaturePlugIn_Name), Description = nameof(PlugInResources.ResetFeaturePlugIn_Description), ResourceType = typeof(PlugInResources))]

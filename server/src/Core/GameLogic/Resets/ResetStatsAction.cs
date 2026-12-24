@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Resets;
 using System.Globalization;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.Character;
 
 /// <summary>Gives a player the points back which it has spent on its stats.</summary>
 public class ResetStatsAction
@@ -14,38 +15,41 @@ public class ResetStatsAction
     /// <summary>Resets the stats.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the order of the checks. Everything above the values of a new character comes back, also what came from fruits.</remarks>
+    /// <remarks>Everything above the values of a new character comes back, also what came from fruits. Worn items stay.</remarks>
     public async ValueTask ResetStatsAsync(Player player)
     {
         if (StatResetFeaturePlugIn.Find(player.GameContext) is not { } feature)
         {
             player.ShowMessage(() => PlayerMessage.StatResetNotEnabled);
         }
-        else if (feature.Configuration is not { } configuration)
+        else if (await player.RunPersistenceExclusiveAsync(() => TryResetAsync(player, feature.Configuration)).ConfigureAwait(false)
+            && feature.Configuration is { } configuration)
         {
-            player.ShowMessage(() => PlayerMessage.StatResetNotConfigured);
-        }
-        else if (await player.RunPersistenceExclusiveAsync(() => TryResetAsync(player, configuration)).ConfigureAwait(false))
-        {
+            await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
             await ResetSteps.FinishAsync(player, configuration.MoveHome, configuration.LogOut).ConfigureAwait(false);
         }
     }
 
-    private static async ValueTask<bool> TryResetAsync(Player player, StatResetConfiguration configuration)
+    private static async ValueTask<bool> TryResetAsync(Player player, StatResetConfiguration? configuration)
     {
-        if (!ResetSteps.IsFree(player) || player is not { SelectedCharacter: { } character, Attributes: { } attributes })
+        if (!ResetSteps.IsFree(player))
         {
             return Refuse(() => PlayerMessage.CantResetStatsWithOpenedWindows);
+        }
+
+        if (player is not { SelectedCharacter: { } character, Attributes: { } attributes })
+        {
+            return Refuse(() => PlayerMessage.NotEnteredTheGame);
+        }
+
+        if (configuration is null)
+        {
+            return Refuse(() => PlayerMessage.StatResetNotConfigured);
         }
 
         if (!player.IsInSafezone)
         {
             return Refuse(() => PlayerMessage.CantResetStatsNotInSafezone);
-        }
-
-        if (player.Inventory!.EquippedItems.Any())
-        {
-            return Refuse(() => PlayerMessage.CantResetStatsWithEquippedItems);
         }
 
         if (attributes[Stats.Level] < configuration.RequiredLevel)

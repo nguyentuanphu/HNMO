@@ -553,6 +553,12 @@
   <data name="GameEventPublisherPlugIn_Name" xml:space="preserve">
     <value>Game Event Publisher</value>
   </data>
+  <data name="GatekeeperNpcPlugin_Description" xml:space="preserve">
+    <value>Lets players talk to the gatekeeper.</value>
+  </data>
+  <data name="GatekeeperNpcPlugin_Name" xml:space="preserve">
+    <value>GatekeeperNpcPlugin</value>
+  </data>
   <data name="GensBattleZonePlugIn_Description" xml:space="preserve">
     <value>Lets only members into the battle zone, without a party, and counts their kills there.</value>
   </data>
@@ -1455,6 +1461,12 @@
   </data>
   <data name="RequiemSkillPlugIn_Name" xml:space="preserve">
     <value>Requiem</value>
+  </data>
+  <data name="ResetCharacterNpcPlugin_Description" xml:space="preserve">
+    <value>An NPC resets the characters of players, like the command /reset.</value>
+  </data>
+  <data name="ResetCharacterNpcPlugin_Name" xml:space="preserve">
+    <value>ResetCharacterNpcPlugin</value>
   </data>
   <data name="ResetChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/reset'.</value>

@@ -565,6 +565,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>GameEventPublisherPlugIn_Name</c>.</summary>
     public static string GameEventPublisherPlugIn_Name => GetText(nameof(GameEventPublisherPlugIn_Name));
 
+    /// <summary>Gets the text <c>GatekeeperNpcPlugin_Description</c>.</summary>
+    public static string GatekeeperNpcPlugin_Description => GetText(nameof(GatekeeperNpcPlugin_Description));
+
+    /// <summary>Gets the text <c>GatekeeperNpcPlugin_Name</c>.</summary>
+    public static string GatekeeperNpcPlugin_Name => GetText(nameof(GatekeeperNpcPlugin_Name));
+
     /// <summary>Gets the text <c>GensBattleZonePlugIn_Description</c>.</summary>
     public static string GensBattleZonePlugIn_Description => GetText(nameof(GensBattleZonePlugIn_Description));
 
@@ -1467,6 +1473,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>RequiemSkillPlugIn_Name</c>.</summary>
     public static string RequiemSkillPlugIn_Name => GetText(nameof(RequiemSkillPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetCharacterNpcPlugin_Description</c>.</summary>
+    public static string ResetCharacterNpcPlugin_Description => GetText(nameof(ResetCharacterNpcPlugin_Description));
+
+    /// <summary>Gets the text <c>ResetCharacterNpcPlugin_Name</c>.</summary>
+    public static string ResetCharacterNpcPlugin_Name => GetText(nameof(ResetCharacterNpcPlugin_Name));
 
     /// <summary>Gets the text <c>ResetChatCommandPlugIn_Description</c>.</summary>
     public static string ResetChatCommandPlugIn_Description => GetText(nameof(ResetChatCommandPlugIn_Description));

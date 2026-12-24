@@ -27,10 +27,9 @@ public static class ResetProgressionCalculator
     /// <param name="configuration">The settings.</param>
     /// <param name="resetCount">The number of the reset.</param>
     /// <returns>The number of items.</returns>
-    /// <remarks>Unconfirmed: it's one without further settings, and none before the first of these.</remarks>
+    /// <remarks>Without tiers, and before the first one, it's none.</remarks>
     public static int GetRequiredItems(ResetConfiguration configuration, int resetCount)
         => configuration.RequiredResetItem is null ? 0
-            : configuration.ItemCostTiers.Count == 0 ? 1
             : Math.Max(0, configuration.ItemCostTiers.Where(x => x.MinimumResetCount <= resetCount).MaxBy(x => x.MinimumResetCount)?.RequiredItemAmount ?? 0);
 
     /// <summary>Gets the points which a reset gives.</summary>
@@ -38,8 +37,12 @@ public static class ResetProgressionCalculator
     /// <param name="resetCount">The number of the reset.</param>
     /// <param name="characterPoints">The points per reset of the character, if the settings leave it to that.</param>
     /// <returns>The points.</returns>
+    /// <remarks>
+    /// With tiers, points which replace the free ones are those of all resets so far. Unconfirmed: these sums have no multiplier, but the
+    /// points of a single reset have it, also with tiers.
+    /// </remarks>
     public static int GetGrantedPoints(ResetConfiguration configuration, int resetCount, int characterPoints)
-        => configuration.CumulativeResetPoints
+        => configuration is { ReplacePointsPerReset: true, PointsTiers.Count: > 0 }
             ? GetTotalPointsAfterReset(configuration, resetCount, characterPoints)
             : (int)Math.Min((long)GetPointsOf(configuration, resetCount, characterPoints) * (configuration.MultiplyPointsByResetCount ? Math.Max(0, resetCount) : 1), int.MaxValue);
 
@@ -62,11 +65,11 @@ public static class ResetProgressionCalculator
         return (int)Math.Min(total, int.MaxValue);
     }
 
-    /// <remarks>Unconfirmed: before the first tier, the usual points count.</remarks>
+    /// <remarks>Before the first tier, the usual points count: those of the character, or else those of the settings.</remarks>
     private static int GetPointsOf(ResetConfiguration configuration, int resetCount, int characterPoints)
     {
         var tier = configuration.PointsTiers.Where(x => x.MinimumResetCount <= resetCount).MaxBy(x => x.MinimumResetCount);
-        var usual = configuration.PointsPerReset == 0 ? characterPoints : configuration.PointsPerReset;
+        var usual = characterPoints == 0 ? configuration.PointsPerReset : characterPoints;
         return Math.Max(0, tier?.PointsGranted ?? usual);
     }
 }

@@ -186,7 +186,7 @@ internal sealed class BotProgressTests : BotProgressTestBase
 
         Assert.That(BotResetHandler.IsResetDue(bot), Is.EqualTo(isExpected));
         Assert.That(await BotResetHandler.TryResetAsync(bot).ConfigureAwait(false), Is.EqualTo(isExpected));
-        Assert.That((bot.Attributes![Stats.Resets], bot.Attributes[Stats.Level]), Is.EqualTo(isExpected ? (3f, 1f) : (2f, (float)level)));
+        Assert.That((bot.Attributes![Stats.Resets], bot.Attributes[Stats.Level]), Is.EqualTo(isExpected ? (3f, 10f) : (2f, (float)level)));
         Assert.That(bot.Money, Is.EqualTo(problem is "rich" or "item" ? 0 : problem == "poor" ? 299 : 300));
         Assert.That(bot.Inventory!.Items, Is.Empty);
         Assert.That(this.Manager.Bots, Is.EqualTo(new[] { bot }), "It stays in the world.");
@@ -211,7 +211,7 @@ internal sealed class BotProgressTests : BotProgressTestBase
         Assert.That(bot.Attributes![Stats.Resets], Is.Zero);
         this.World.Clock.Shift += TimeSpan.FromSeconds(550);
         await this.PassUntilAsync(() => bot.Attributes[Stats.Resets] > 0, 5).ConfigureAwait(false);
-        Assert.That((bot.Attributes[Stats.Resets], bot.Attributes[Stats.Level]), Is.EqualTo((1f, 1f)));
+        Assert.That((bot.Attributes[Stats.Resets], bot.Attributes[Stats.Level]), Is.EqualTo((1f, 10f)));
         await this.PassUntilAsync(() => GetStats(bot) == "82 46 28 24", 5).ConfigureAwait(false);
         bot.SelectedCharacter!.LevelUpPoints = 100;
         await new BotSkillProgressionPlugIn().CharacterLeveledUpAsync(bot).ConfigureAwait(false);

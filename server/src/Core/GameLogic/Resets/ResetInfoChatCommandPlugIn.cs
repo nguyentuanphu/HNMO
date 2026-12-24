@@ -31,15 +31,9 @@ public class ResetInfoChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommand
     /// <inheritdoc />
     protected override ValueTask DoHandleCommandAsync(Player player, EmptyChatCommandArgs arguments)
     {
-        if (ResetFeaturePlugIn.Find(player.GameContext) is not { } feature)
+        if (ResetFeaturePlugIn.Find(player.GameContext)?.Configuration is not { } settings)
         {
-            player.ShowMessage(() => PlayerMessage.ResetNotEnabled);
-            return default;
-        }
-
-        if (feature.Configuration is not { } settings)
-        {
-            player.ShowMessage(() => PlayerMessage.ResetNotConfigured);
+            player.ShowMessage(() => PlayerMessage.ResetSystemInactive);
             return default;
         }
 
@@ -49,9 +43,9 @@ public class ResetInfoChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommand
         }
 
         var count = ResetProgressionCalculator.GetNextResetCount((int)attributes[Stats.Resets]);
-        if (settings.ResetLimit > 0 && count > settings.ResetLimit)
+        if (settings.ResetLimit is > 0 and var limit && count > limit)
         {
-            Show(player, () => PlayerMessage.MaximumResetsReached, settings.ResetLimit);
+            Show(player, () => PlayerMessage.MaximumResetsReached, limit);
             return default;
         }
 

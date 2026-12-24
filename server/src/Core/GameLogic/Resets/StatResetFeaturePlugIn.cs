@@ -11,7 +11,6 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Lets characters spend their points anew.</summary>
-/// <remarks>Unconfirmed: it's switched off at first.</remarks>
 [Guid("0F1E2D3C-4B5A-6978-8C7D-6E5F4A3B2C1D")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.StatResetFeaturePlugIn_Name), Description = nameof(PlugInResources.StatResetFeaturePlugIn_Description), ResourceType = typeof(PlugInResources))]

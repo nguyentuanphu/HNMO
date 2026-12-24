@@ -552,6 +552,12 @@
   <data name="GameEventPublisherPlugIn_Name" xml:space="preserve">
     <value>Phát sự kiện game</value>
   </data>
+  <data name="GatekeeperNpcPlugin_Description" xml:space="preserve">
+    <value>Cho người chơi nói chuyện với người gác cổng.</value>
+  </data>
+  <data name="GatekeeperNpcPlugin_Name" xml:space="preserve">
+    <value>NPC người gác cổng</value>
+  </data>
   <data name="GensBattleZonePlugIn_Description" xml:space="preserve">
     <value>Chỉ cho thành viên không có tổ đội vào vùng chiến và đếm số mạng hạ gục.</value>
   </data>
@@ -1454,6 +1460,12 @@
   </data>
   <data name="RequiemSkillPlugIn_Name" xml:space="preserve">
     <value>Requiem</value>
+  </data>
+  <data name="ResetCharacterNpcPlugin_Description" xml:space="preserve">
+    <value>Một NPC reset nhân vật cho người chơi, giống lệnh /reset.</value>
+  </data>
+  <data name="ResetCharacterNpcPlugin_Name" xml:space="preserve">
+    <value>NPC reset nhân vật</value>
   </data>
   <data name="ResetChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/reset'.</value>

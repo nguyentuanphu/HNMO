@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.NPC;
 
 /// <summary>A stand-in for the resets of HNMO: they are switched off.</summary>
 public sealed class ResetRules : IResetRules
@@ -13,5 +14,5 @@ public sealed class ResetRules : IResetRules
     public static ResetRules Instance { get; } = new();
 
     /// <inheritdoc />
-    public ValueTask<bool> TryResetAsync(Player player) => new(false);
+    public ValueTask<bool> TryResetAsync(Player player, NonPlayerCharacter? npc) => new(false);
 }

@@ -8,11 +8,12 @@ using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Quests;
-using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Login;
+using HNMO.GameLogic.Views.NPC;
 
 /// <summary>What the reset of a character and that of its stats have in common.</summary>
 internal static class ResetSteps
@@ -122,14 +123,29 @@ internal static class ResetSteps
         QuestRewards.Raise(player, character, definition, count - (int)player.Attributes![Stats.Resets]);
     }
 
-    /// <summary>Shows the new stats, and lets the player go where the settings say.</summary>
+    /// <summary>Tells the player something.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="npc">The NPC who says it; <c>null</c> without one.</param>
+    /// <param name="getText">Gets the text in the language of the player.</param>
+    public static void Tell(Player player, NonPlayerCharacter? npc, Func<string> getText)
+    {
+        if (npc is null)
+        {
+            player.ShowMessage(getText);
+        }
+        else
+        {
+            player.Show<IShowMessageOfObjectPlugIn>(x => x.ShowMessageOfObjectAsync(getText(), npc));
+        }
+    }
+
+    /// <summary>Lets the player go where the settings say.</summary>
     /// <param name="player">The player.</param>
     /// <param name="moveHome">If set to <c>true</c>, the character goes home.</param>
     /// <param name="logOut">If set to <c>true</c>, the player goes back to its characters.</param>
     /// <returns>The task.</returns>
     public static async ValueTask FinishAsync(Player player, bool moveHome, bool logOut)
     {
-        await player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         if (moveHome)
         {
             await player.WarpHomeAsync().ConfigureAwait(false);
