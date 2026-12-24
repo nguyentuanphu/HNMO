@@ -610,16 +610,25 @@ public class CastleSiegeEconomyTests
     public async Task TributeIsOnlyGivenAfterItWasSavedAsync()
     {
         var failSave = false;
-        var fixture = await CreateFixtureAsync(provider =>
+        (int Money, long Tribute)? atSave = null;
+        TestFixture fixture = null!;
+        fixture = await CreateFixtureAsync(provider =>
         {
             var failing = new Mock<IPersistenceContextProvider>();
             failing.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>()))
                 .Returns((GameConfiguration configuration) => provider.CreateNewPlayerContext(configuration));
             failing.Setup(p => p.CreateNewContext()).Returns(provider.CreateNewContext);
             failing.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration>()))
-                .Returns((Type type, bool cache, GameConfiguration configuration) => failSave
-                    ? throw new InvalidOperationException("The database is not available.")
-                    : provider.CreateNewTypedContext(type, cache, configuration));
+                .Returns((Type type, bool cache, GameConfiguration configuration) =>
+                {
+                    if (!failSave)
+                    {
+                        return provider.CreateNewTypedContext(type, cache, configuration);
+                    }
+
+                    atSave = (fixture.Owner.Money, fixture.Context.SiegeData.TributeMoney);
+                    throw new InvalidOperationException("The database is not available.");
+                });
             return failing.Object;
         }).ConfigureAwait(false);
         fixture.Context.CurrentState = CastleSiegeState.End;
@@ -632,6 +641,7 @@ public class CastleSiegeEconomyTests
         failSave = false;
         Assert.Multiple(() =>
         {
+            Assert.That(atSave, Is.EqualTo((0, 0L)), "At the save the treasury is reduced and the player has nothing yet.");
             Assert.That(fixture.Owner.Money, Is.Zero);
             Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(500));
         });
