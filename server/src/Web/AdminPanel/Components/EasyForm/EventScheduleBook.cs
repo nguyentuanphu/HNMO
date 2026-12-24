@@ -381,8 +381,19 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         public async Task<PlugInSettingsSaveResult> SaveAsync(IPersistenceContextProvider persistence, PluginWriteOperations operations)
         {
             this._switches?.Apply();
-            this._changes.ForEach(change => change());
-            var result = await this._edit.TrySaveAsync(persistence, operations, this._settings, this._isActive).ConfigureAwait(false);
+            PlugInSettingsSaveResult result;
+            try
+            {
+                this._changes.ForEach(change => change());
+                result = await this._edit.TrySaveAsync(persistence, operations, this._settings, this._isActive).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Nothing was saved, so the next try has to start from the stored switches again.
+                this._switches?.TakeBack();
+                throw;
+            }
+
             if (result == PlugInSettingsSaveResult.Refused)
             {
                 this._switches?.TakeBack();

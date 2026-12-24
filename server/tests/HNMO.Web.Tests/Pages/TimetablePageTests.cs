@@ -54,6 +54,7 @@ public sealed class TimetablePageTests
     private BunitContext _context = null!;
     private CultureInfo _previousUiCulture = null!;
     private GameConfiguration _game = null!;
+    private AdminWriteSettings _writeSettings = null!;
 
     /// <summary>
     /// Sets up the page.
@@ -113,7 +114,8 @@ public sealed class TimetablePageTests
         await setup.SaveChangesAsync().ConfigureAwait(false);
         var source = new Mock<IDataSource<GameConfiguration>>();
         source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._game);
-        var writes = new PluginWriteOperations(provider, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+        this._writeSettings = new AdminWriteSettings { ReadOnly = false };
+        var writes = new PluginWriteOperations(provider, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), this._writeSettings);
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
         this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
@@ -203,6 +205,26 @@ public sealed class TimetablePageTests
         var row = this._rows[typeof(S6EventsPlugIn)];
         var saved = PlugInSettings.Parse<S6EventsConfiguration>(row.CustomConfiguration)!;
         Assert.That((row.IsActive, saved.Enabled, saved.LmsEnabled), Is.EqualTo((true, true, true)));
+        Assert.That(new[] { saved.LorenDeepEnabled, saved.CherryBlossomEnabled, saved.LuckyCoinEnabled, saved.XMasEnabled, saved.MiningEnabled, saved.MuRummyEnabled }, Is.All.False);
+    }
+
+    /// <summary>A save which fails leaves the switches as they are stored: the next one saves the same, and the other events stay off.</summary>
+    [Test]
+    public void AFailedSaveCanBeRepeated()
+    {
+        var cut = this.Open();
+        cut.Find("#on-event-lms").Change(true);
+        var limit = this._writeSettings.MaxPanelPluginConfigurationLength;
+        this._writeSettings.MaxPanelPluginConfigurationLength = 1;
+        cut.Find("#timetable-save").Click();
+        Assert.That(this._errors, Has.Count.EqualTo(1));
+        Assert.That(this._rows[typeof(S6EventsPlugIn)].IsActive, Is.False);
+
+        this._writeSettings.MaxPanelPluginConfigurationLength = limit;
+        cut.Find("#timetable-save").Click();
+        Assert.That(this._errors, Has.Count.EqualTo(1));
+        var saved = PlugInSettings.Parse<S6EventsConfiguration>(this._rows[typeof(S6EventsPlugIn)].CustomConfiguration)!;
+        Assert.That((this._rows[typeof(S6EventsPlugIn)].IsActive, saved.Enabled, saved.LmsEnabled), Is.EqualTo((true, true, true)));
         Assert.That(new[] { saved.LorenDeepEnabled, saved.CherryBlossomEnabled, saved.LuckyCoinEnabled, saved.XMasEnabled, saved.MiningEnabled, saved.MuRummyEnabled }, Is.All.False);
     }
 
