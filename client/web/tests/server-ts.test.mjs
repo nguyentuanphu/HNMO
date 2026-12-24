@@ -104,6 +104,18 @@ const MIGRATED_PAIRS = [
     kind: 'admin-script',
   },
   {
+    ts: 'server/src/Web/AdminPanel/Scripts/event-calendar.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/event-calendar.js',
+    config: 'server/src/Web/tsconfig.admin-page-scripts.json',
+    kind: 'admin-page-script',
+  },
+  {
+    ts: 'server/src/Web/AdminPanel/Scripts/phone-tables.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/phone-tables.js',
+    config: 'server/src/Web/tsconfig.admin-page-scripts.json',
+    kind: 'admin-page-script',
+  },
+  {
     ts: 'server/src/Web/Map/Scripts/map-launcher.ts',
     js: 'server/src/Web/Map/wwwroot/js/map-launcher.js',
     config: 'server/src/Web/tsconfig.map-launcher.json',
@@ -211,6 +223,7 @@ test('server Web TypeScript configs pass strict --noEmit and Map tsconfig exclud
   for (const configRel of [
     'server/src/Web/tsconfig.razor.json',
     'server/src/Web/tsconfig.admin-scripts.json',
+    'server/src/Web/tsconfig.admin-page-scripts.json',
     'server/src/Web/tsconfig.map-launcher.json',
     'server/src/Web/Map/tsconfig.json',
   ]) {
@@ -271,13 +284,15 @@ test('every tracked .js/.mjs/.cjs under server/ is classified and compiled .js m
   try {
     const razorOut = path.join(tmpRoot, 'razor');
     const adminOut = path.join(tmpRoot, 'admin');
+    const adminPageOut = path.join(tmpRoot, 'admin-page');
     const mapOut = path.join(tmpRoot, 'map');
 
     runTsc(['-p', 'server/src/Web/tsconfig.razor.json', '--outDir', razorOut]);
     runTsc(['-p', 'server/src/Web/tsconfig.admin-scripts.json', '--outDir', adminOut]);
+    runTsc(['-p', 'server/src/Web/tsconfig.admin-page-scripts.json', '--outDir', adminPageOut]);
     runTsc(['-p', 'server/src/Web/tsconfig.map-launcher.json', '--outDir', mapOut]);
 
-    for (const outDir of [razorOut, adminOut, mapOut]) {
+    for (const outDir of [razorOut, adminOut, adminPageOut, mapOut]) {
       const emitted = collectFilesRecursive(outDir);
       assert.equal(
         emitted.some((f) => f.endsWith('.map') || f.endsWith('.d.ts')),
@@ -303,6 +318,8 @@ test('every tracked .js/.mjs/.cjs under server/ is classified and compiled .js m
         emittedPath = path.join(razorOut, relFromSrc);
       } else if (pair.kind === 'admin-script') {
         emittedPath = path.join(adminOut, path.basename(pair.js));
+      } else if (pair.kind === 'admin-page-script') {
+        emittedPath = path.join(adminPageOut, path.basename(pair.js));
       } else {
         emittedPath = path.join(mapOut, path.basename(pair.js));
       }

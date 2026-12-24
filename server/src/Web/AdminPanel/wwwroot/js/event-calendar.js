@@ -1,13 +1,15 @@
+"use strict";
 // The week calendar of the timetable: some browsers only drag what carries data, and the arrow keys move a time, not the page.
 (() => {
+    const onTime = (event) => event.target instanceof Element && event.target.closest('.week-chip') !== null;
     document.addEventListener('dragstart', (event) => {
-        if (event.target.closest?.('.week-chip')) {
+        if (event.dataTransfer && onTime(event)) {
             event.dataTransfer.setData('text/plain', '');
             event.dataTransfer.effectAllowed = 'move';
         }
     });
     document.addEventListener('keydown', (event) => {
-        if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.target.closest?.('.week-chip')) {
+        if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && onTime(event)) {
             event.preventDefault();
         }
     });

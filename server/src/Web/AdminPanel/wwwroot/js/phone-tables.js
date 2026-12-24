@@ -1,15 +1,14 @@
+"use strict";
 // On a phone a table becomes a list of boxes, one per row, where each value carries the name of its column. The names
 // come from the table's own header, so every admin page gets this without a change of its own. The layout itself is in
 // forms.css and works on phones only.
 (() => {
-    const label = (cell) => (cell.querySelector('.col-title') ?? cell).textContent.replace(/\s+/g, ' ').trim();
-
+    const label = (cell) => ((cell.querySelector('.col-title') ?? cell).textContent ?? '').replace(/\s+/g, ' ').trim();
     const prepare = (table) => {
         const head = table.tHead?.rows[table.tHead.rows.length - 1];
         if (!head || table.dataset.phone === 'off') {
             return;
         }
-
         const names = [];
         for (const cell of head.cells) {
             const text = cell.querySelector('input,select') ? '' : label(cell);
@@ -17,7 +16,6 @@
                 names.push(text);
             }
         }
-
         table.classList.add('stack-table');
         table.classList.toggle('stack-table--sorts', !!head.querySelector('button,a,input,select'));
         for (const body of table.tBodies) {
@@ -29,13 +27,11 @@
                         cell.dataset.label = name;
                         cell.dataset.autoLabel = '1';
                     }
-
                     column += cell.colSpan;
                 }
             }
         }
     };
-
     let waiting = false;
     const prepareAll = () => {
         waiting = false;
@@ -47,7 +43,6 @@
             requestAnimationFrame(prepareAll);
         }
     };
-
     new MutationObserver(later).observe(document.body, { childList: true, subtree: true, characterData: true });
     later();
 })();
