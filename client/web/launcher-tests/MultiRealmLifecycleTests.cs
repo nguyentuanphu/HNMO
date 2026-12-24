@@ -703,9 +703,7 @@ public class MultiRealmLifecycleTests
             await File.WriteAllTextAsync(Path.Combine(dbDir, "postmaster.pid"), "99999").ConfigureAwait(false);
             await File.WriteAllTextAsync(Path.Combine(dbDir, "pg_running.flag"), "1").ConfigureAwait(false);
 
-            var baseConnectPort = FindFreeFourRealmConnectBasePort();
-            var baseAdminPort = FindFreeConsecutivePorts(4);
-            var dbPort = FindFreeConsecutivePorts(1);
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             await File.WriteAllTextAsync(Path.Combine(serverDir, "connect-base-port.txt"), baseConnectPort.ToString()).ConfigureAwait(false);
 
             var settingsPath = Path.Combine(saveDir, "HostSettings.json");
@@ -1342,36 +1340,6 @@ public class MultiRealmLifecycleTests
         File.Copy(Path.Combine(srcDir, "FakeRealmHost.dll"), Path.Combine(dstDir, "FakeRealmHost.dll"), overwrite: true);
         File.Copy(Path.Combine(srcDir, "FakeRealmHost.runtimeconfig.json"), Path.Combine(dstDir, "FakeRealmHost.runtimeconfig.json"), overwrite: true);
         File.Copy(Path.Combine(srcDir, "FakeRealmHost.deps.json"), Path.Combine(dstDir, "FakeRealmHost.deps.json"), overwrite: true);
-    }
-
-    private static int FindFreeFourRealmConnectBasePort()
-    {
-        var active = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
-            .GetActiveTcpListeners().Select(p => p.Port).ToHashSet();
-        for (var p = 32000; p < 41000; p += 17)
-        {
-            if (!active.Contains(p) && !active.Contains(p + 100) && !active.Contains(p + 200) && !active.Contains(p + 300))
-            {
-                return p;
-            }
-        }
-
-        return 35123;
-    }
-
-    private static int FindFreeConsecutivePorts(int count)
-    {
-        var active = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
-            .GetActiveTcpListeners().Select(p => p.Port).ToHashSet();
-        for (var p = 25000; p < 30000; p++)
-        {
-            if (Enumerable.Range(0, count).All(i => !active.Contains(p + i)))
-            {
-                return p;
-            }
-        }
-
-        return 26100;
     }
 
     private static async Task<byte[]?> ReadPacketAsync(NetworkStream stream, CancellationToken cancellationToken)

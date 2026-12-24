@@ -1243,63 +1243,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         throw new InvalidOperationException("Could not allocate an ephemeral test port.");
     }
 
-    internal static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup()
-    {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var connectBase = Random.Shared.Next(22000, 40000);
-            var adminBase = connectBase + 1000;
-            var dbPort = connectBase + 2000;
-            var webPort = connectBase + 3000;
-            int[] ports =
-            [
-                connectBase,
-                connectBase + HnmoSeasonInstance.SeasonNinePortOffset,
-                connectBase + HnmoSeasonInstance.ArenaPortOffset,
-                connectBase + 300,
-                adminBase,
-                adminBase + 1,
-                adminBase + 2,
-                dbPort,
-                webPort,
-            ];
-
-            if (ports.Any(p => p is 5432 or 8080 or 8095 or 56530))
-            {
-                continue;
-            }
-
-            var listeners = new List<TcpListener>(ports.Length);
-            var allFree = true;
-            try
-            {
-                foreach (var p in ports)
-                {
-                    var listener = new TcpListener(IPAddress.Loopback, p);
-                    listener.Start();
-                    listeners.Add(listener);
-                }
-            }
-            catch (SocketException)
-            {
-                allFree = false;
-            }
-            finally
-            {
-                foreach (var l in listeners)
-                {
-                    try { l.Stop(); } catch { }
-                }
-            }
-
-            if (allFree)
-            {
-                return (connectBase, adminBase, dbPort, webPort);
-            }
-        }
-
-        throw new InvalidOperationException("Unable to reserve a collision-free multi-realm port block.");
-    }
+    internal static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup() => TestPorts.FindForAllSeasonsAndWeb();
 
     private static GameLauncher NewRealPostgresLauncher(string folder, string bin, int port)
     {

@@ -622,9 +622,7 @@ public sealed class ClassicOnlyLifecycleTests
             CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
             CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
 
-            var baseConnectPort = ReserveFreePortBlock([0, 300], 47000, 4900);
-            var baseAdminPort = ReserveFreePortBlock([0, 3], 53000, 3900);
-            var dbPort = ReserveFreePortBlock([0], 57500, 2000);
+            var (baseConnectPort, baseAdminPort, dbPort) = TestPorts.FindForAllSeasons();
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
@@ -758,51 +756,5 @@ public sealed class ClassicOnlyLifecycleTests
         var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
         var srcExe = Path.Combine(fakeBuildDir, "FakeRealmHost" + exeExt);
         File.Copy(srcExe, Path.Combine(destDir, targetBaseName + exeExt), overwrite: true);
-    }
-
-    private static int ReserveFreePortBlock(int[] offsets, int minStart, int span)
-    {
-        for (var attempt = 0; attempt < 200; attempt++)
-        {
-            var basePort = minStart + Random.Shared.Next(0, span);
-            if (basePort + offsets.Max() > 65500)
-            {
-                continue;
-            }
-
-            var held = new List<TcpListener>();
-            var ok = true;
-            try
-            {
-                foreach (var offset in offsets)
-                {
-                    try
-                    {
-                        var l = new TcpListener(IPAddress.Loopback, basePort + offset);
-                        l.Start();
-                        held.Add(l);
-                    }
-                    catch
-                    {
-                        ok = false;
-                        break;
-                    }
-                }
-            }
-            finally
-            {
-                foreach (var l in held)
-                {
-                    l.Stop();
-                }
-            }
-
-            if (ok)
-            {
-                return basePort;
-            }
-        }
-
-        throw new InvalidOperationException("Failed to reserve free port block.");
     }
 }
