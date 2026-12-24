@@ -217,6 +217,76 @@ public sealed class VaultChaosRewardsPageTests
         Assert.That(Again<MultiVaultConfiguration>(this._vaultPlugin).Contains("\"VipExtraVaults\":7", StringComparison.Ordinal), Is.EqualTo(save == "#vcr-vault-save"));
     }
 
+    /// <summary>Choosing another level and saving it keep what was changed for the first one.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EachLevelKeepsItsChangesAsync()
+    {
+        var first = this._config.MiniGameDefinitions.Single();
+        MiniGameDefinition second;
+        using (var setup = this._provider.CreateNewContext())
+        {
+            second = setup.CreateNew<MiniGameDefinition>();
+            (second.Type, second.GameLevel, second.Name) = (MiniGameType.BloodCastle, 2, "Blood Castle 2");
+            var reward = setup.CreateNew<MiniGameReward>();
+            (reward.RewardType, reward.RewardAmount) = (MiniGameRewardType.Money, 70000);
+            second.Rewards.Add(reward);
+            this._config.MiniGameDefinitions.Add(second);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".vcr-reward"), Has.Count.EqualTo(1)), LoadTimeout);
+        string? Amount() => cut.Find("#vcr-ev-0-amount").GetAttribute("value");
+        void Choose(MiniGameDefinition level) => cut.Find("#vcr-ev-select").Change(((HNMO.Persistence.IIdentifiable)level).Id.ToString());
+
+        Choose(first);
+        cut.Find("#vcr-ev-0-amount").Change("1234");
+        cut.Find("#vcr-ev-add").Click();
+        Choose(second);
+        Assert.That(Amount(), Is.EqualTo("70000"));
+        cut.Find("#vcr-ev-0-amount").Change("5678");
+        Choose(first);
+        Assert.That((Amount(), cut.FindAll(".vcr-reward").Count), Is.EqualTo(("1234", 2)), "choosing another level");
+
+        Choose(second);
+        Assert.That(Amount(), Is.EqualTo("5678"));
+        cut.Find("#vcr-ev-save").Click();
+        cut.WaitForAssertion(() => Assert.That(second.Rewards.Single().RewardAmount, Is.EqualTo(5678)), LoadTimeout);
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#vcr-ev-save").HasAttribute("disabled"), Is.False), LoadTimeout);
+        Assert.That(first.Rewards.Single().RewardAmount, Is.EqualTo(50000));
+
+        Choose(first);
+        Assert.That((Amount(), cut.FindAll(".vcr-reward").Count), Is.EqualTo(("1234", 2)), "saving another level");
+        cut.Find("#vcr-ev-save").Click();
+        cut.WaitForAssertion(() => Assert.That(first.Rewards.Select(reward => reward.RewardAmount).ToList(), Has.Count.EqualTo(2).And.Contains(1234)), LoadTimeout);
+    }
+
+    /// <summary>The vault settings changed elsewhere stay; the same value isn't overwritten.</summary>
+    [Test]
+    public void VaultSettingsChangedElsewhereStay()
+    {
+        var vault = new MultiVaultConfiguration { FileName = this._file, Enabled = true, DefaultVaultCount = 3, VipExtraVaults = 4 };
+        this._vaultPlugin.CustomConfiguration = JsonSerializer.Serialize(vault);
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-v-vip"), Has.Count.EqualTo(1)), LoadTimeout);
+        vault.DefaultVaultCount = 2;
+        this._vaultPlugin.CustomConfiguration = JsonSerializer.Serialize(vault);
+        cut.Find("#vcr-v-vip").Change("5");
+        cut.Find("#vcr-vault-save").Click();
+        vault.VipExtraVaults = 5;
+        cut.WaitForAssertion(() => Assert.That(Again<MultiVaultConfiguration>(this._vaultPlugin), Is.EqualTo(JsonSerializer.Serialize(vault))), LoadTimeout);
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#vcr-v-def").GetAttribute("value"), Is.EqualTo("2")), LoadTimeout);
+
+        vault.VipExtraVaults = 6;
+        this._vaultPlugin.CustomConfiguration = JsonSerializer.Serialize(vault);
+        cut.Find("#vcr-v-vip").Change("7");
+        cut.Find("#vcr-vault-save").Click();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#vcr-vault-save").HasAttribute("disabled"), Is.False), LoadTimeout);
+        Assert.That(Again<MultiVaultConfiguration>(this._vaultPlugin), Is.EqualTo(JsonSerializer.Serialize(vault)));
+        Assert.That(cut.Find("#vcr-v-vip").GetAttribute("value"), Is.EqualTo("7"));
+    }
+
     /// <summary>The sentences say what a combination and a reward do.</summary>
     [Test]
     public void SentencesFollowTheFields()

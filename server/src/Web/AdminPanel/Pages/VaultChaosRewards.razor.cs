@@ -30,9 +30,12 @@ public partial class VaultChaosRewards : ComponentBase
     private IReadOnlyList<(byte Number, string Name)> _recipes = [];
     private IReadOnlyList<(Guid Id, MiniGameType Type, byte Level, string Name)> _definitions = [];
     private List<MiniGameRewardEntryDto> _allRewards = [];
+    private readonly Dictionary<Guid, List<MiniGameRewardEntryDto>> _rewardsByLevel = [];
     private List<MiniGameRewardEntryDto> _editableRewards = [];
     private IReadOnlyList<(Guid Id, string Label)> _dropGroups = [];
     private Guid _selectedDefinitionId;
+    private PlugInSettingsEdit? _chaosEdit;
+    private PlugInSettingsEdit? _vaultEdit;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _accessDenied;
@@ -250,6 +253,8 @@ public partial class VaultChaosRewards : ComponentBase
             this._chaosConfig.Enabled = false;
         }
 
+        this._chaosEdit = PlugInSettingsEdit.Of(typeof(ChaosRatesPlugIn), saved, this._chaosConfig.Enabled, this._chaosConfig);
+
         this._recipes = recipes;
     }
 
@@ -266,6 +271,8 @@ public partial class VaultChaosRewards : ComponentBase
         {
             this._vaultConfig.Enabled = false;
         }
+
+        this._vaultEdit = PlugInSettingsEdit.Of(typeof(MultiVaultPlugIn), saved, this._vaultConfig.Enabled, this._vaultConfig);
     }
 
     private async Task LoadRewardsAsync()
@@ -298,8 +305,17 @@ public partial class VaultChaosRewards : ComponentBase
         }
     }
 
-    private void RefreshSelectedRewards() =>
-        this._editableRewards = this._allRewards.Where(r => r.MiniGameDefinitionId == this._selectedDefinitionId).ToList();
+    // The rows of each level stay as the host edited them, until that level is saved.
+    private void RefreshSelectedRewards()
+    {
+        if (!this._rewardsByLevel.TryGetValue(this._selectedDefinitionId, out var rewards))
+        {
+            rewards = this._allRewards.Where(r => r.MiniGameDefinitionId == this._selectedDefinitionId).ToList();
+            this._rewardsByLevel.Add(this._selectedDefinitionId, rewards);
+        }
+
+        this._editableRewards = rewards;
+    }
 
     private void AddChaosOverride()
     {
@@ -332,10 +348,10 @@ public partial class VaultChaosRewards : ComponentBase
     }
 
     private Task SaveChaosAsync() =>
-        this.SavePlugInAsync(typeof(ChaosRatesPlugIn), this._chaosConfig, this._chaosConfig.Enabled, this.LoadChaosAsync, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
+        this.SavePlugInAsync(this._chaosEdit, this._chaosConfig, this._chaosConfig.Enabled, this.LoadChaosAsync, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
 
     private Task SaveVaultAsync() =>
-        this.SavePlugInAsync(typeof(MultiVaultPlugIn), this._vaultConfig, this._vaultConfig.Enabled, this.LoadVaultAsync, L("Saved multi-vault settings.", "Đã lưu cài đặt nhiều rương."));
+        this.SavePlugInAsync(this._vaultEdit, this._vaultConfig, this._vaultConfig.Enabled, this.LoadVaultAsync, L("Saved multi-vault settings.", "Đã lưu cài đặt nhiều rương."));
 
     private async Task SaveEventRewardsAsync()
     {
@@ -348,6 +364,7 @@ public partial class VaultChaosRewards : ComponentBase
         try
         {
             await this.RewardsOperations.SaveRewardsForDefinitionAsync(this._selectedDefinitionId, this._editableRewards, default).ConfigureAwait(true);
+            this._rewardsByLevel.Remove(this._selectedDefinitionId);
             this.ToastService.ShowSuccess(L("Saved event level rewards.", "Đã lưu phần thưởng cấp sự kiện."));
             await this.LoadRewardsAsync().ConfigureAwait(true);
         }
@@ -362,32 +379,12 @@ public partial class VaultChaosRewards : ComponentBase
         }
     }
 
-    private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, Func<Task> reload, string successMessage)
-        where T : class
+    private async Task SavePlugInAsync(PlugInSettingsEdit? edit, object cfg, bool isActive, Func<Task> reload, string successMessage)
     {
         this._isSaving = true;
         try
         {
-            var plugInTypeId = plugInType.GUID;
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<T>(this.PersistenceContextProvider, plugInType, default).ConfigureAwait(true);
-            if (active != isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
-
+            await edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, isActive).ConfigureAwait(true);
             this.ToastService.ShowSuccess(successMessage);
 
             // Only this part is read again, so what the host changed in the other two and didn't save yet stays.
