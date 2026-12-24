@@ -14,11 +14,10 @@
 
 namespace mu::ui::hnmo
 {
-/// Returns true when the configured client language is Vietnamese.
+/// Whether the player chose Vietnamese in the options window.
 inline bool IsVietnamese()
 {
-    const std::wstring lang = GameConfig::GetInstance().GetLanguageSelection();
-    return lang.rfind(L"Vie", 0) == 0 || lang.rfind(L"vi", 0) == 0 || lang.rfind(L"Vi", 0) == 0;
+    return GameConfig::GetInstance().IsVietnamese();
 }
 
 /// Returns EN or VI string based on active client language.

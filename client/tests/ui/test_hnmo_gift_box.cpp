@@ -47,7 +47,7 @@ struct Box
 
     Box()
     {
-        GameConfig::GetInstance().SetLanguageSelection(L"Eng");
+        GameConfig::GetInstance().SetUILocale(L"en");
         window.ResetSession();
         window.SetRequestSenderForTesting([this](std::uint32_t id, const std::string& json) {
             CHECK(json.size() <= 247);
@@ -185,7 +185,7 @@ TEST_CASE("the gift box leaves alone what isn't its answer, and a silent server 
 TEST_CASE("the gift box is Vietnamese in the Vietnamese game [ui][hnmo]")
 {
     Box box;
-    GameConfig::GetInstance().SetLanguageSelection(L"Vietnamese");
+    GameConfig::GetInstance().SetUILocale(L"vi");
     box.window.Choose(kNewLetter);
     CHECK(box.sent[0].json["language"] == "vi");
     REQUIRE(box.Reply(Answer("gift-box-letter-vi")));
@@ -198,7 +198,7 @@ TEST_CASE("coins have one name in every HNMO window [ui][hnmo]")
     CHECK(mu::ui::hnmo::CoinName("GoblinPoints") == "Goblin Points");
     CHECK(mu::ui::hnmo::CoinName("WCoinP") == "W Coin (P)");
     CHECK(mu::ui::hnmo::CoinName("WCoinC") == "W Coin (C)");
-    GameConfig::GetInstance().SetLanguageSelection(L"Vietnamese");
+    GameConfig::GetInstance().SetUILocale(L"vi");
     CHECK(mu::ui::hnmo::CoinName("GoblinPoints") == "\xC4\x90i\xE1\xBB\x83m Goblin");
-    GameConfig::GetInstance().SetLanguageSelection(L"English");
+    GameConfig::GetInstance().SetUILocale(L"en");
 }

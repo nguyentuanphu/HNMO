@@ -21,9 +21,9 @@ using UI::Tests::AnswerPacket;
 
 struct Language
 {
-    std::wstring before = GameConfig::GetInstance().GetLanguageSelection();
-    explicit Language(const wchar_t* language) { GameConfig::GetInstance().SetLanguageSelection(language); }
-    ~Language() { GameConfig::GetInstance().SetLanguageSelection(before); }
+    std::wstring before = GameConfig::GetInstance().GetUILocale();
+    explicit Language(const wchar_t* language) { GameConfig::GetInstance().SetUILocale(language); }
+    ~Language() { GameConfig::GetInstance().SetUILocale(before); }
 };
 
 template <typename Window>
@@ -70,7 +70,7 @@ TEST_CASE("the timetable shows the server's events, the open one first [ui][hnmo
         CHECK(model.rows[1].status == "In 25m");
         CHECK(model.rows[1].time.find("Next: ") == 0);
     }
-    Language vietnamese(L"Vietnamese");
+    Language vietnamese(L"vi");
     REQUIRE(Show(window, 0x33, "timetable"));
     CHECK(model.rows[0].name == "Quai Vang");
 
@@ -196,7 +196,7 @@ TEST_CASE("the missions window sorts the missions by tab and shows progress, str
     window.ShowTab("daily");
     REQUIRE(Show(window, 0x09, "missions-bag-full"));
     CHECK(model.resetText.find("Your bag is full") == 0);
-    Language vietnamese(L"Vietnamese");
+    Language vietnamese(L"vi");
     REQUIRE(Show(window, 0x09, "missions"));
     CHECK(model.closeLabel == "\xC4\x90\xC3\xB3ng");
 }
