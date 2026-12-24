@@ -9,6 +9,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Pet;
@@ -174,6 +175,33 @@ internal class PlugInResourcesTests
         Assert.That(display.GetName(), Is.EqualTo(english));
         PlugInResources.Culture = Vietnamese;
         Assert.That(display.GetName(), Is.EqualTo(vietnamese));
+    }
+
+    /// <summary>Each text belongs to the member of the same name, and settings show their names in both languages.</summary>
+    /// <remarks>The two commands for remote windows share their settings.</remarks>
+    [Test]
+    public void EachTextIsUsed()
+    {
+        var types = typeof(PlugInResources).Assembly.GetTypes();
+        var members = types.Concat<MemberInfo>(types.SelectMany(x => x.GetMembers(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(y => y is PropertyInfo or FieldInfo)));
+        var displays = members.Select(x => (Member: x, Display: x.GetCustomAttribute<DisplayAttribute>(false)!)).Where(x => x.Display?.ResourceType == typeof(PlugInResources)).ToList();
+        var keys = displays.SelectMany(x => new[] { x.Display.Name, x.Display.Description }).OfType<string>().ToHashSet();
+        var names = typeof(PlugInResources).GetProperties(BindingFlags.Public | BindingFlags.Static).Where(x => x.PropertyType == typeof(string)).Select(x => x.Name);
+        Assert.That(names.Except(keys).Except([nameof(PlugInResources.BaseInvasionPlugIn_DefaultStartMessage)]), Has.All.StartsWith("OpenWarehouseChatCommandConfiguration_"));
+        Assert.Multiple(() =>
+        {
+            foreach (var (member, display) in displays.Where(x => x.Member is not Type))
+            {
+                Assert.That(Regex.Replace(display.Name!, "_(Name|Caption)$", string.Empty), Does.EndWith($"_{member.Name}"));
+                Assert.That(display.Description, Is.Null.Or.EndsWith($"_{member.Name}_Description"));
+                PlugInResources.Culture = CultureInfo.InvariantCulture;
+                var (name, description) = (display.GetName(), display.GetDescription());
+                Assert.That(name, Is.Not.Empty.And.Not.EqualTo(display.Name));
+                PlugInResources.Culture = Vietnamese;
+                Assert.That(display.GetName(), Is.Not.Empty);
+                Assert.That(display.GetDescription(), description is null ? Is.Null : Is.Not.EqualTo(description));
+            }
+        });
     }
 
     private static string GetPrefix(Type command) => command == typeof(ShowNpcIdsChatCommand) ? $"{command.Name}_{command.Name}" : command.Name;

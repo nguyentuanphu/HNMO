@@ -4,12 +4,15 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Properties;
 
 /// <summary>How much experience a death by a monster costs.</summary>
 public class PlayerLosesExperienceAfterDeathPlugInConfiguration
 {
     /// <summary>Gets or sets the losses. The entry with the highest level which isn't above the one of the character counts.</summary>
+    [Display(Name = nameof(PlugInResources.PlayerLosesExperienceAfterDeathPlugInConfiguration_LossesPerLevel_Name), ResourceType = typeof(PlugInResources))]
     public ICollection<LossOfLevel> LossesPerLevel { get; set; } = [];
 
     /// <summary>Creates the default settings.</summary>

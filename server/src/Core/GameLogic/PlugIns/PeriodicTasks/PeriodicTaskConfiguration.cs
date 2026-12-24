@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
 
 /// <summary>The settings of a task with a timetable.</summary>
@@ -13,21 +15,27 @@ public class PeriodicTaskConfiguration
     public static readonly TimeSpan StartWindow = TimeSpan.FromSeconds(5);
 
     /// <summary>Gets or sets the time between the first message and the beginning.</summary>
+    [Display(Name = nameof(PlugInResources.PeriodicTaskConfiguration_PreStartMessageDelay_Name), ResourceType = typeof(PlugInResources))]
     public TimeSpan PreStartMessageDelay { get; set; }
 
     /// <summary>Gets or sets how long the task runs.</summary>
+    [Display(Name = nameof(PlugInResources.PeriodicTaskConfiguration_TaskDuration_Name), ResourceType = typeof(PlugInResources))]
     public TimeSpan TaskDuration { get; set; }
 
     /// <summary>Gets or sets the message before the beginning.</summary>
+    [Display(Name = nameof(PlugInResources.PeriodicTaskConfiguration_StartMessage_Name), Description = nameof(PlugInResources.PeriodicTaskConfiguration_StartMessage_Description), ResourceType = typeof(PlugInResources))]
     public LocalizedString StartMessage { get; set; }
 
     /// <summary>Gets or sets the message at the end.</summary>
+    [Display(Name = nameof(PlugInResources.PeriodicTaskConfiguration_EndMessage_Name), Description = nameof(PlugInResources.PeriodicTaskConfiguration_EndMessage_Description), ResourceType = typeof(PlugInResources))]
     public LocalizedString EndMessage { get; set; }
 
     /// <summary>Gets or sets the times of each day at which the task begins, in the time zone of the server.</summary>
+    [Display(Name = nameof(PlugInResources.PeriodicTaskConfiguration_Timetable_Name), ResourceType = typeof(PlugInResources))]
     public IList<TimeOnly> Timetable { get; set; } = [];
 
     /// <summary>Gets or sets the servers on which the task runs. Without any it runs on all.</summary>
+    [Display(Name = nameof(PlugInResources.PeriodicTaskConfiguration_AllowedServerIds_Name), Description = nameof(PlugInResources.PeriodicTaskConfiguration_AllowedServerIds_Description), ResourceType = typeof(PlugInResources))]
     public IList<byte> AllowedServerIds { get; set; } = [];
 
     /// <summary>Makes a timetable with the same time between all entries.</summary>

@@ -4,18 +4,23 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Properties;
 
 /// <summary>The losses from a level on.</summary>
 public class LossOfLevel
 {
     /// <summary>Gets or sets the lowest level.</summary>
+    [Display(Name = nameof(PlugInResources.PlayerLosesExperienceAfterDeathPlugInConfiguration_MinimumLevel_Name), ResourceType = typeof(PlugInResources))]
     public int MinimumLevel { get; set; }
 
     /// <summary>Gets or sets a value indicating whether it's for master levels.</summary>
+    [Display(Name = nameof(PlugInResources.PlayerLosesExperienceAfterDeathPlugInConfiguration_IsMaster_Name), ResourceType = typeof(PlugInResources))]
     public bool IsMaster { get; set; }
 
     /// <summary>Gets or sets the losses of heroes, normal characters and outlaws.</summary>
+    [Display(Name = nameof(PlugInResources.PlayerLosesExperienceAfterDeathPlugInConfiguration_Losses_Name), ResourceType = typeof(PlugInResources))]
     public ICollection<LossPerStage> Losses { get; set; } = [];
 
     /// <summary>Creates an entry with the usual losses of outlaws.</summary>

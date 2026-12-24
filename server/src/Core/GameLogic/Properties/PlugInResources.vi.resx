@@ -66,6 +66,30 @@
   <data name="AppleConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Táo</value>
   </data>
+  <data name="AttackSpeedProfile_BaseDelayMs_Caption" xml:space="preserve">
+    <value>Thời gian khi chưa có tốc độ (ms)</value>
+  </data>
+  <data name="AttackSpeedProfile_MinimumIntervalMs_Caption" xml:space="preserve">
+    <value>Thời gian ngắn nhất (ms)</value>
+  </data>
+  <data name="AttackSpeedProfile_ScalingFactor_Caption" xml:space="preserve">
+    <value>Số mili giây giảm cho mỗi điểm tốc độ</value>
+  </data>
+  <data name="AttackSpeedProfile_SkillId_Caption" xml:space="preserve">
+    <value>Số của kỹ năng</value>
+  </data>
+  <data name="AttackSpeedProfile_SpeedSource_Caption" xml:space="preserve">
+    <value>Loại tốc độ áp dụng</value>
+  </data>
+  <data name="AttackSpeedProfile_SpeedSource_Description" xml:space="preserve">
+    <value>Tốc độ đánh hay tốc độ phép làm giảm thời gian.</value>
+  </data>
+  <data name="AttackSpeedSource_AttackSpeed" xml:space="preserve">
+    <value>Tốc độ đánh</value>
+  </data>
+  <data name="AttackSpeedSource_MagicSpeed" xml:space="preserve">
+    <value>Tốc độ phép</value>
+  </data>
   <data name="BanAccChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/banacc &lt;acc&gt;'. Khóa một tài khoản khỏi game.</value>
   </data>
@@ -80,6 +104,9 @@
   </data>
   <data name="BaseInvasionPlugIn_DefaultStartMessage" xml:space="preserve">
     <value>Quái vật đang xâm lăng {0}!</value>
+  </data>
+  <data name="BlessJewelConsumeHandlerPlugInConfiguration_RepairTargetItems_Caption" xml:space="preserve">
+    <value>Vật phẩm được sửa</value>
   </data>
   <data name="BlessJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
     <value>Nâng vật phẩm lên tối đa +6, hoặc sửa thú cưng.</value>
@@ -98,6 +125,126 @@
   </data>
   <data name="BloodCastleStartPlugIn_Name" xml:space="preserve">
     <value>Huyết Lâu</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve">
+    <value>Bot được mặc đồ ancient.</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Name" xml:space="preserve">
+    <value>Đồ ancient</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Description" xml:space="preserve">
+    <value>Bot được mặc đồ excellent.</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Name" xml:space="preserve">
+    <value>Đồ excellent</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
+    <value>Bot nhận cánh khi đạt các mốc cấp.</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve">
+    <value>Cánh theo mốc cấp</value>
+  </data>
+  <data name="BotConfiguration_BotCapacityPercent_Description" xml:space="preserve">
+    <value>Bot được chiếm tối đa bao nhiêu chỗ của máy chủ.</value>
+  </data>
+  <data name="BotConfiguration_BotCapacityPercent_Name" xml:space="preserve">
+    <value>Tỉ lệ tối đa trên máy chủ (%)</value>
+  </data>
+  <data name="BotConfiguration_BotsPayResetCosts_Description" xml:space="preserve">
+    <value>Bot trả phí reset như người chơi.</value>
+  </data>
+  <data name="BotConfiguration_BotsPayResetCosts_Name" xml:space="preserve">
+    <value>Bot trả phí reset</value>
+  </data>
+  <data name="BotConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Có dùng bot hay không.</value>
+  </data>
+  <data name="BotConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Bật bot</value>
+  </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Description" xml:space="preserve">
+    <value>Bot tránh boss, quái vàng và chỗ người chơi đang đánh.</value>
+  </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Name" xml:space="preserve">
+    <value>Nhường boss cho người chơi</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
+    <value>Bot được tính vào số người chơi trên danh sách máy chủ và trang quản trị.</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
+    <value>Tính bot vào số người chơi</value>
+  </data>
+  <data name="BotConfiguration_JewelStockPerKind_Description" xml:space="preserve">
+    <value>Mỗi bot giữ bao nhiêu viên ngọc mỗi loại.</value>
+  </data>
+  <data name="BotConfiguration_JewelStockPerKind_Name" xml:space="preserve">
+    <value>Số ngọc mỗi loại</value>
+  </data>
+  <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
+    <value>Bot không vào các bản đồ này.</value>
+  </data>
+  <data name="BotConfiguration_MapsForbiddenForBots_Name" xml:space="preserve">
+    <value>Bản đồ không có bot</value>
+  </data>
+  <data name="BotConfiguration_MaxCharactersPerAccount_Description" xml:space="preserve">
+    <value>Mỗi tài khoản bot có bao nhiêu nhân vật.</value>
+  </data>
+  <data name="BotConfiguration_MaxCharactersPerAccount_Name" xml:space="preserve">
+    <value>Số nhân vật mỗi tài khoản</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Description" xml:space="preserve">
+    <value>Cấp cộng cao nhất của đồ bot mặc.</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Name" xml:space="preserve">
+    <value>Cấp vật phẩm tối đa</value>
+  </data>
+  <data name="BotConfiguration_MinOnlineSharePercent_Description" xml:space="preserve">
+    <value>Tỉ lệ bot có mặt vào mọi lúc trong ngày.</value>
+  </data>
+  <data name="BotConfiguration_MinOnlineSharePercent_Name" xml:space="preserve">
+    <value>Luôn có mặt (%)</value>
+  </data>
+  <data name="BotConfiguration_NumberOfAccounts_Description" xml:space="preserve">
+    <value>Bot có bao nhiêu tài khoản.</value>
+  </data>
+  <data name="BotConfiguration_NumberOfAccounts_Name" xml:space="preserve">
+    <value>Số tài khoản</value>
+  </data>
+  <data name="BotConfiguration_PotionStockCharges_Description" xml:space="preserve">
+    <value>Mỗi bot giữ bao nhiêu bình thuốc mỗi loại.</value>
+  </data>
+  <data name="BotConfiguration_PotionStockCharges_Name" xml:space="preserve">
+    <value>Số bình thuốc mỗi loại</value>
+  </data>
+  <data name="BotConfiguration_PresenceRotation_Description" xml:space="preserve">
+    <value>Số bot thay đổi theo giờ trong ngày.</value>
+  </data>
+  <data name="BotConfiguration_PresenceRotation_Name" xml:space="preserve">
+    <value>Ít bot hơn vào giờ vắng</value>
+  </data>
+  <data name="BotConfiguration_ProofOfConceptAccounts_Description" xml:space="preserve">
+    <value>Tên đăng nhập của các tài khoản khác có nhân vật được chạy như bot, cách nhau bằng dấu phẩy.</value>
+  </data>
+  <data name="BotConfiguration_ProofOfConceptAccounts_Name" xml:space="preserve">
+    <value>Tài khoản khác chạy như bot</value>
+  </data>
+  <data name="BotConfiguration_PurgeBots_Description" xml:space="preserve">
+    <value>Xóa toàn bộ bot một lần và tắt bot.</value>
+  </data>
+  <data name="BotConfiguration_PurgeBots_Name" xml:space="preserve">
+    <value>Xóa toàn bộ bot</value>
+  </data>
+  <data name="BotConfiguration_ResetBots_Description" xml:space="preserve">
+    <value>Tạo lại toàn bộ bot một lần, ở lần khởi động sau.</value>
+  </data>
+  <data name="BotConfiguration_ResetBots_Name" xml:space="preserve">
+    <value>Tạo lại toàn bộ bot</value>
+  </data>
+  <data name="BotConfiguration_StartAsFreshCharacters_Description" xml:space="preserve">
+    <value>Bot mới bắt đầu ở cấp 1, không có đồ tốt.</value>
+  </data>
+  <data name="BotConfiguration_StartAsFreshCharacters_Name" xml:space="preserve">
+    <value>Bắt đầu từ cấp 1</value>
   </data>
   <data name="BotFeaturePlugIn_Description" xml:space="preserve">
     <value>Chứa cài đặt của bot, cho bot vào và rời game.</value>
@@ -218,6 +365,36 @@
   </data>
   <data name="ClearInventoryChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat dọn hành trang</value>
+  </data>
+  <data name="ClearInventoryConfiguration_ConfirmationMessage_Description" xml:space="preserve">
+    <value>Nội dung báo cho người chơi sau lần nhập đầu.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_ConfirmationMessage_Name" xml:space="preserve">
+    <value>Thông báo: nhập lại lệnh</value>
+  </data>
+  <data name="ClearInventoryConfiguration_InventoryClearedMessage_Description" xml:space="preserve">
+    <value>Nội dung báo cho người chơi khi xong.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_InventoryClearedMessage_Name" xml:space="preserve">
+    <value>Thông báo: đã dọn túi đồ</value>
+  </data>
+  <data name="ClearInventoryConfiguration_MoneyCost_Description" xml:space="preserve">
+    <value>Lệnh tốn bao nhiêu Zen.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_MoneyCost_Name" xml:space="preserve">
+    <value>Giá</value>
+  </data>
+  <data name="ClearInventoryConfiguration_NotEnoughMoneyMessage_Description" xml:space="preserve">
+    <value>Nội dung báo cho người chơi không đủ tiền.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_NotEnoughMoneyMessage_Name" xml:space="preserve">
+    <value>Thông báo: không đủ tiền</value>
+  </data>
+  <data name="ClearInventoryConfiguration_RequireConfirmation_Description" xml:space="preserve">
+    <value>Phải nhập lệnh hai lần.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_RequireConfirmation_Name" xml:space="preserve">
+    <value>Hỏi lại</value>
   </data>
   <data name="CreateMonsterChatCommand_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/createmonster &lt;number&gt; &lt;intelligent&gt;'. Tạo một quái mà GM có thể điều khiển từ xa.</value>
@@ -495,6 +672,15 @@
   <data name="GuildWarKillScorePlugIn_Name" xml:space="preserve">
     <value>Điểm hạ gục trong bóng đá guild</value>
   </data>
+  <data name="HappyHourConfiguration_ExcellentDropBonusPerTenThousand_Name" xml:space="preserve">
+    <value>Tăng tỉ lệ đồ excellent (phần vạn)</value>
+  </data>
+  <data name="HappyHourConfiguration_ExperienceMultiplier_Name" xml:space="preserve">
+    <value>Hệ số kinh nghiệm</value>
+  </data>
+  <data name="HappyHourConfiguration_ItemDropBonusPercent_Name" xml:space="preserve">
+    <value>Tăng vật phẩm rơi (%)</value>
+  </data>
   <data name="HappyHourPlugIn_Description" xml:space="preserve">
     <value>Người chơi nhận thêm kinh nghiệm và vật phẩm theo lịch.</value>
   </data>
@@ -561,6 +747,27 @@
   <data name="InspectInventoryChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh xem hành trang</value>
   </data>
+  <data name="InvasionSpawnConfiguration_AnnounceDeath_Caption" xml:space="preserve">
+    <value>Báo cho mọi người ai đã hạ</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_Count_Caption" xml:space="preserve">
+    <value>Số lượng mỗi bản đồ</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_MapIds_Caption" xml:space="preserve">
+    <value>Số của các bản đồ</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_MapStrategy_Caption" xml:space="preserve">
+    <value>Cách chọn bản đồ</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_MonsterId_Caption" xml:space="preserve">
+    <value>Số của quái</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_X_Caption" xml:space="preserve">
+    <value>Tọa độ X</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_Y_Caption" xml:space="preserve">
+    <value>Tọa độ Y</value>
+  </data>
   <data name="InventoryExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>Magic Backpack mở rộng túi đồ của nhân vật.</value>
   </data>
@@ -579,11 +786,74 @@
   <data name="ItemChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat vật phẩm</value>
   </data>
+  <data name="ItemRegistrationConfiguration_Rules_Description" xml:space="preserve">
+    <value>NPC nào nhận vật phẩm nào và đổi lại thứ gì.</value>
+  </data>
+  <data name="ItemRegistrationConfiguration_Rules_Name" xml:space="preserve">
+    <value>Quy tắc</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_AddsOption_Description" xml:space="preserve">
+    <value>Vật phẩm chưa có option có thể nhận được.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_AddsOption_Name" xml:space="preserve">
+    <value>Thêm option</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_BoostOptionType_Description" xml:space="preserve">
+    <value>Nếu vật phẩm có option loại này thì tỉ lệ cao hơn.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_BoostOptionType_Name" xml:space="preserve">
+    <value>Option làm tăng tỉ lệ</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_FailResult_Description" xml:space="preserve">
+    <value>Thất bại ảnh hưởng thế nào đến option.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_FailResult_Name" xml:space="preserve">
+    <value>Khi thất bại</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_IncreasesOption_Description" xml:space="preserve">
+    <value>Option đã có có thể được nâng lên.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_IncreasesOption_Name" xml:space="preserve">
+    <value>Nâng option</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_OptionType_Description" xml:space="preserve">
+    <value>Loại option được thêm hoặc nâng.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_OptionType_Name" xml:space="preserve">
+    <value>Loại option</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChanceBoost_Description" xml:space="preserve">
+    <value>Option kia cộng thêm bao nhiêu vào tỉ lệ, từ 0 đến 1.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChanceBoost_Name" xml:space="preserve">
+    <value>Tỉ lệ cộng thêm</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChance_Description" xml:space="preserve">
+    <value>Tỉ lệ thành công, từ 0 đến 1.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChance_Name" xml:space="preserve">
+    <value>Tỉ lệ thành công</value>
+  </data>
   <data name="KanturuGatewayPlugIn_Description" xml:space="preserve">
     <value>Cho cổng vào sự kiện Kanturu trả lời người chơi.</value>
   </data>
   <data name="KanturuGatewayPlugIn_Name" xml:space="preserve">
     <value>Cổng Kanturu</value>
+  </data>
+  <data name="KanturuStartConfiguration_EventDefinition_Caption" xml:space="preserve">
+    <value>Diễn biến sự kiện</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenDuration_Description" xml:space="preserve">
+    <value>Tháp mở bao lâu sau khi chiến thắng.</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenDuration_Name" xml:space="preserve">
+    <value>Thời gian mở tháp</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenUntilUtc_Description" xml:space="preserve">
+    <value>Game tự đặt giá trị này sau khi chiến thắng. Để trống nếu tháp đang đóng.</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenUntilUtc_Name" xml:space="preserve">
+    <value>Tháp mở đến (UTC)</value>
   </data>
   <data name="KanturuStartPlugIn_Description" xml:space="preserve">
     <value>Mở sự kiện Kanturu theo lịch, trừ lúc tháp đang mở.</value>
@@ -602,6 +872,30 @@
   </data>
   <data name="KillAllMonstersChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat giết mọi quái</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Caption" xml:space="preserve">
+    <value>Máu hồi mỗi chu kỳ</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Description" xml:space="preserve">
+    <value>Lượng máu hồi thêm sau mỗi chu kỳ.</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Caption" xml:space="preserve">
+    <value>Máu hồi mỗi giây</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Description" xml:space="preserve">
+    <value>Lượng máu hồi mỗi giây.</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_Interval_Caption" xml:space="preserve">
+    <value>Chu kỳ</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_Interval_Description" xml:space="preserve">
+    <value>Thời gian giữa hai lần hồi lớn.</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Caption" xml:space="preserve">
+    <value>Số của quái</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Description" xml:space="preserve">
+    <value>Quái được hồi máu.</value>
   </data>
   <data name="KundunHealthRefillPlugIn_Description" xml:space="preserve">
     <value>Cho Kundun hồi máu khi còn sống.</value>
@@ -633,6 +927,15 @@
   <data name="LargeShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Bình SD lớn</value>
   </data>
+  <data name="LearnSkillsByLevelPlugInConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Cấp thấp nhất</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugInConfiguration_SkillNumber_Name" xml:space="preserve">
+    <value>Số của kỹ năng</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugInConfiguration_Skills_Name" xml:space="preserve">
+    <value>Kỹ năng</value>
+  </data>
   <data name="LearnSkillsByLevelPlugIn_Description" xml:space="preserve">
     <value>Dạy nhân vật kỹ năng của lớp khi đủ cấp.</value>
   </data>
@@ -657,11 +960,20 @@
   <data name="ListCommand_Name" xml:space="preserve">
     <value>Lệnh liệt kê</value>
   </data>
+  <data name="LoginTimeoutPlugInConfiguration_Timeout_Caption" xml:space="preserve">
+    <value>Thời gian tối đa chưa đăng nhập</value>
+  </data>
   <data name="LoginTimeoutPlugIn_Description" xml:space="preserve">
     <value>Ngắt kết nối client đã kết nối lâu mà không đăng nhập.</value>
   </data>
   <data name="LoginTimeoutPlugIn_Name" xml:space="preserve">
     <value>Hết thời gian đăng nhập</value>
+  </data>
+  <data name="LostConnectionDetectionConfiguration_Timeout_Description" xml:space="preserve">
+    <value>Client được im lặng bao lâu. Đặt 0 thì không ngắt kết nối ai.</value>
+  </data>
+  <data name="LostConnectionDetectionConfiguration_Timeout_Name" xml:space="preserve">
+    <value>Thời gian im lặng tối đa</value>
   </data>
   <data name="LostConnectionDetectionPlugIn_Description" xml:space="preserve">
     <value>Ngắt kết nối người chơi khi client không còn phản hồi.</value>
@@ -680,6 +992,9 @@
   </data>
   <data name="LowerRefineStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Lower Refine Stone</value>
+  </data>
+  <data name="MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption" xml:space="preserve">
+    <value>Số kết nối tối đa từ một địa chỉ</value>
   </data>
   <data name="MaximumConnectionsPerIpPlugIn_Description" xml:space="preserve">
     <value>Ngắt kết nối client nếu có quá nhiều kết nối từ cùng một địa chỉ.</value>
@@ -711,11 +1026,44 @@
   <data name="MediumShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Bình SD vừa</value>
   </data>
+  <data name="MiniGameStartConfiguration_EntranceClosedMessage_Name" xml:space="preserve">
+    <value>Thông báo: đã đóng cửa vào</value>
+  </data>
+  <data name="MiniGameStartConfiguration_EntranceOpenedMessage_Name" xml:space="preserve">
+    <value>Thông báo: đang mở cửa vào</value>
+  </data>
+  <data name="MonsterAmountConfiguration_MapNumber_Name" xml:space="preserve">
+    <value>Số của bản đồ</value>
+  </data>
+  <data name="MonsterAmountConfiguration_Maps_Name" xml:space="preserve">
+    <value>Bản đồ</value>
+  </data>
+  <data name="MonsterAmountConfiguration_Multiplier_Name" xml:space="preserve">
+    <value>Hệ số</value>
+  </data>
   <data name="MonsterAmountPlugIn_Description" xml:space="preserve">
     <value>Chứa cài đặt số lượng quái trên các bản đồ.</value>
   </data>
   <data name="MonsterAmountPlugIn_Name" xml:space="preserve">
     <value>Số lượng quái theo bản đồ</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption" xml:space="preserve">
+    <value>Tỉ lệ đánh trúng (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_DamagePercentage_Caption" xml:space="preserve">
+    <value>Sát thương (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_DefensePercentage_Caption" xml:space="preserve">
+    <value>Phòng thủ (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption" xml:space="preserve">
+    <value>Tỉ lệ né (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_HealthPercentage_Caption" xml:space="preserve">
+    <value>Máu (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption" xml:space="preserve">
+    <value>Mọi chỉ số (+%)</value>
   </data>
   <data name="MonsterAttributeScaler_Description" xml:space="preserve">
     <value>Làm quái mạnh hơn khi xuất hiện trên bản đồ.</value>
@@ -734,6 +1082,36 @@
   </data>
   <data name="MoveMonsterChatCommand_Name" xml:space="preserve">
     <value>Lệnh chat di chuyển quái điều khiển</value>
+  </data>
+  <data name="MuHelperConfiguration_CostPerStage_Description" xml:space="preserve">
+    <value>Giá nhân với cấp nhân vật, mỗi giai đoạn một giá. Giá cuối được giữ nguyên.</value>
+  </data>
+  <data name="MuHelperConfiguration_CostPerStage_Name" xml:space="preserve">
+    <value>Giá mỗi giai đoạn</value>
+  </data>
+  <data name="MuHelperConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Người chơi có được dùng trợ thủ hay không.</value>
+  </data>
+  <data name="MuHelperConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Bật trợ thủ</value>
+  </data>
+  <data name="MuHelperConfiguration_MaxLevel_Name" xml:space="preserve">
+    <value>Cấp cao nhất</value>
+  </data>
+  <data name="MuHelperConfiguration_MinLevel_Name" xml:space="preserve">
+    <value>Cấp thấp nhất</value>
+  </data>
+  <data name="MuHelperConfiguration_PayInterval_Name" xml:space="preserve">
+    <value>Trả phí lại sau</value>
+  </data>
+  <data name="MuHelperConfiguration_StageInterval_Description" xml:space="preserve">
+    <value>Sau thời gian này sẽ áp dụng giá kế tiếp.</value>
+  </data>
+  <data name="MuHelperConfiguration_StageInterval_Name" xml:space="preserve">
+    <value>Độ dài một giai đoạn</value>
+  </data>
+  <data name="MuHelperConfiguration_VipMinLevel_Name" xml:space="preserve">
+    <value>Cấp thấp nhất cho VIP</value>
   </data>
   <data name="MuHelperFeaturePlugIn_Description" xml:space="preserve">
     <value>Cho người chơi dùng trợ thủ của client và trả bằng Zen.</value>
@@ -771,11 +1149,71 @@
   <data name="NovaSkillStopPlugin_Name" xml:space="preserve">
     <value>Nova: giải phóng</value>
   </data>
+  <data name="NpcChatCommandConfiguration_InsufficientVipLevelMessage_Description" xml:space="preserve">
+    <value>Nội dung báo cho người chơi có cấp VIP quá thấp.</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_InsufficientVipLevelMessage_Name" xml:space="preserve">
+    <value>Thông báo: cấp VIP không đủ</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_MinimumVipLevel_Description" xml:space="preserve">
+    <value>Cấp VIP cần có để dùng lệnh.</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_MinimumVipLevel_Name" xml:space="preserve">
+    <value>Cấp VIP thấp nhất</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_OpenMerchantNpc_Description" xml:space="preserve">
+    <value>Thương nhân được mở cửa hàng. Để trống thì lệnh không làm gì.</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_OpenMerchantNpc_Name" xml:space="preserve">
+    <value>Thương nhân</value>
+  </data>
   <data name="NpcChatCommandPlugIn_Description" xml:space="preserve">
     <value>Mở cửa hàng của NPC thương nhân.</value>
   </data>
   <data name="NpcChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat mở cửa hàng NPC</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemGroup_Description" xml:space="preserve">
+    <value>Nhóm của vật phẩm mà NPC nhận.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemGroup_Name" xml:space="preserve">
+    <value>Nhóm vật phẩm</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemNumber_Description" xml:space="preserve">
+    <value>Số của vật phẩm trong nhóm.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemNumber_Name" xml:space="preserve">
+    <value>Số vật phẩm</value>
+  </data>
+  <data name="NpcItemRegistrationRule_NpcNumber_Description" xml:space="preserve">
+    <value>NPC nhận vật phẩm.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_NpcNumber_Name" xml:space="preserve">
+    <value>Số của NPC</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RequiredItemsCount_Description" xml:space="preserve">
+    <value>Người chơi phải đăng ký bao nhiêu vật phẩm để nhận một phần thưởng.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RequiredItemsCount_Name" xml:space="preserve">
+    <value>Số vật phẩm cho một phần thưởng</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardDropItemGroup_Description" xml:space="preserve">
+    <value>Người chơi nhận một vật phẩm thuộc nhóm này.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardDropItemGroup_Name" xml:space="preserve">
+    <value>Phần thưởng: vật phẩm</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardZen_Description" xml:space="preserve">
+    <value>Số Zen người chơi nhận được.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardZen_Name" xml:space="preserve">
+    <value>Phần thưởng: Zen</value>
+  </data>
+  <data name="NpcTalkPlugInConfiguration_Npc_Description" xml:space="preserve">
+    <value>NPC trả lời người chơi. Để trống thì dùng NPC mặc định.</value>
+  </data>
+  <data name="NpcTalkPlugInConfiguration_Npc_Name" xml:space="preserve">
+    <value>NPC</value>
   </data>
   <data name="OfflineLevelingChatCommandPlugIn_Description" xml:space="preserve">
     <value>Cho phép người chơi luyện cấp offline bằng /offlevel. Nhân vật ở lại trong game sau khi client ngắt kết nối và dừng khi người chơi đăng nhập lại.</value>
@@ -789,17 +1227,77 @@
   <data name="OnlineChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat trực tuyến</value>
   </data>
+  <data name="OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Description" xml:space="preserve">
+    <value>Nội dung báo cho người chơi có cấp VIP quá thấp.</value>
+  </data>
+  <data name="OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Name" xml:space="preserve">
+    <value>Thông báo: cấp VIP không đủ</value>
+  </data>
+  <data name="OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Description" xml:space="preserve">
+    <value>Cấp VIP cần có để dùng lệnh.</value>
+  </data>
+  <data name="OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Name" xml:space="preserve">
+    <value>Cấp VIP thấp nhất</value>
+  </data>
   <data name="OpenWarehouseChatCommandPlugIn_Description" xml:space="preserve">
     <value>Mở kho đồ.</value>
   </data>
   <data name="OpenWarehouseChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat mở kho đồ</value>
   </data>
+  <data name="PKClearConfiguration_AllowRegularPlayers_Description" xml:space="preserve">
+    <value>Người chơi tự xóa được PK của mình. Nếu tắt, chỉ GM làm được.</value>
+  </data>
+  <data name="PKClearConfiguration_AllowRegularPlayers_Name" xml:space="preserve">
+    <value>Cho mọi người chơi</value>
+  </data>
+  <data name="PKClearConfiguration_ZenCostPerKill_Description" xml:space="preserve">
+    <value>Mỗi mạng PK tốn bao nhiêu Zen.</value>
+  </data>
+  <data name="PKClearConfiguration_ZenCostPerKill_Name" xml:space="preserve">
+    <value>Giá mỗi mạng PK</value>
+  </data>
+  <data name="PeriodicInvasionConfiguration_ForceSingleMap_Name" xml:space="preserve">
+    <value>Tất cả trên cùng một bản đồ</value>
+  </data>
+  <data name="PeriodicInvasionConfiguration_Mobs_Name" xml:space="preserve">
+    <value>Quái</value>
+  </data>
+  <data name="PeriodicSaveProgressPlugInConfiguration_Interval_Name" xml:space="preserve">
+    <value>Thời gian giữa hai lần lưu</value>
+  </data>
   <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
     <value>Lưu định kỳ từng người chơi đang trong game.</value>
   </data>
   <data name="PeriodicSaveProgressPlugIn_Name" xml:space="preserve">
     <value>Lưu tiến trình định kỳ</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_AllowedServerIds_Description" xml:space="preserve">
+    <value>Số của các máy chủ sẽ chạy. Để trống thì chạy trên tất cả.</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_AllowedServerIds_Name" xml:space="preserve">
+    <value>Máy chủ</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_EndMessage_Description" xml:space="preserve">
+    <value>Nội dung báo cho mọi người chơi khi kết thúc.</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_EndMessage_Name" xml:space="preserve">
+    <value>Thông báo khi kết thúc</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_PreStartMessageDelay_Name" xml:space="preserve">
+    <value>Thời gian từ thông báo đến lúc bắt đầu</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_StartMessage_Description" xml:space="preserve">
+    <value>Nội dung báo cho mọi người chơi trước khi bắt đầu.</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_StartMessage_Name" xml:space="preserve">
+    <value>Thông báo trước khi bắt đầu</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_TaskDuration_Name" xml:space="preserve">
+    <value>Thời lượng</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_Timetable_Name" xml:space="preserve">
+    <value>Giờ trong ngày</value>
   </data>
   <data name="PetExperiencePlugIn_Description" xml:space="preserve">
     <value>Chia một phần kinh nghiệm khi hạ quái cho ngựa và quạ của người chơi.</value>
@@ -825,11 +1323,44 @@
   <data name="PkClearChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat xóa PK</value>
   </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_ExperienceLossPercentage_Name" xml:space="preserve">
+    <value>Kinh nghiệm bị mất (%)</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_IsMaster_Name" xml:space="preserve">
+    <value>Dành cho cấp master</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_LossesPerLevel_Name" xml:space="preserve">
+    <value>Mức mất theo cấp</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_Losses_Name" xml:space="preserve">
+    <value>Mức mất</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Cấp thấp nhất</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_State_Name" xml:space="preserve">
+    <value>Trạng thái người chơi</value>
+  </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Description" xml:space="preserve">
     <value>Trừ kinh nghiệm của người chơi bị quái giết, nhưng không bao giờ trừ cấp.</value>
   </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
     <value>Mất kinh nghiệm khi chết</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_InventoryMoneyLossPercentage_Name" xml:space="preserve">
+    <value>Zen trong túi bị mất (%)</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_IsMaster_Name" xml:space="preserve">
+    <value>Dành cho lớp master</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_LossesPerLevel_Name" xml:space="preserve">
+    <value>Mức mất theo cấp</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Cấp thấp nhất</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_VaultMoneyLossPercentage_Name" xml:space="preserve">
+    <value>Zen trong kho bị mất (%)</value>
   </data>
   <data name="PlayerLosesMoneyAfterDeathPlugIn_Description" xml:space="preserve">
     <value>Trừ zen của người chơi bị quái giết.</value>
@@ -855,6 +1386,9 @@
   <data name="PostChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat post</value>
   </data>
+  <data name="QuestMonsterKillCountPlugInConfiguration_Message_Name" xml:space="preserve">
+    <value>Thông báo sau mỗi lần hạ</value>
+  </data>
   <data name="QuestMonsterKillCountPlugIn_Description" xml:space="preserve">
     <value>Đếm số quái người chơi hạ cho nhiệm vụ.</value>
   </data>
@@ -872,6 +1406,36 @@
   </data>
   <data name="RaklionPlugIn_Name" xml:space="preserve">
     <value>Raklion</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Description" xml:space="preserve">
+    <value>Lượng này bị trừ đi cấp của nhân vật.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Name" xml:space="preserve">
+    <value>Lượng hồi thêm</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_CooldownTime_Description" xml:space="preserve">
+    <value>Người chơi phải chờ bao lâu mới dùng được bình kế tiếp.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_CooldownTime_Name" xml:space="preserve">
+    <value>Thời gian chờ bình kế tiếp</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Description" xml:space="preserve">
+    <value>Mỗi cấp của bình giảm bao nhiêu phần thời gian chờ, từ 0 đến 1.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Name" xml:space="preserve">
+    <value>Giảm thời gian chờ theo cấp bình</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverPercentageIncreaseByPotionLevel_Name" xml:space="preserve">
+    <value>Hồi thêm mỗi cấp bình (%)</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverSteps_Description" xml:space="preserve">
+    <value>Lượng hồi được chia theo các bước này. Để trống thì hồi ngay.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverSteps_Name" xml:space="preserve">
+    <value>Các bước hồi</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name" xml:space="preserve">
+    <value>Lượng hồi so với tối đa (%)</value>
   </data>
   <data name="RedDragonInvasionPlugIn_Description" xml:space="preserve">
     <value>Rồng đỏ xuất hiện ở một bản đồ theo lịch.</value>
@@ -897,6 +1461,48 @@
   <data name="ResetChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat reset</value>
   </data>
+  <data name="ResetConfiguration_ItemCostTiers_Name" xml:space="preserve">
+    <value>Số vật phẩm theo số lần reset</value>
+  </data>
+  <data name="ResetConfiguration_LevelAfterReset_Name" xml:space="preserve">
+    <value>Cấp sau khi reset</value>
+  </data>
+  <data name="ResetConfiguration_LogOut_Name" xml:space="preserve">
+    <value>Quay về màn hình chọn nhân vật</value>
+  </data>
+  <data name="ResetConfiguration_MoveHome_Name" xml:space="preserve">
+    <value>Đưa về thành</value>
+  </data>
+  <data name="ResetConfiguration_MultiplyPointsByResetCount_Name" xml:space="preserve">
+    <value>Nhân điểm với số lần reset</value>
+  </data>
+  <data name="ResetConfiguration_MultiplyRequiredMoneyByResetCount_Name" xml:space="preserve">
+    <value>Nhân giá với số lần reset</value>
+  </data>
+  <data name="ResetConfiguration_PointsPerReset_Name" xml:space="preserve">
+    <value>Điểm mỗi lần reset</value>
+  </data>
+  <data name="ResetConfiguration_PointsTiers_Name" xml:space="preserve">
+    <value>Điểm theo số lần reset</value>
+  </data>
+  <data name="ResetConfiguration_ReplacePointsPerReset_Name" xml:space="preserve">
+    <value>Thay thế điểm còn dư</value>
+  </data>
+  <data name="ResetConfiguration_RequiredLevel_Name" xml:space="preserve">
+    <value>Cấp yêu cầu</value>
+  </data>
+  <data name="ResetConfiguration_RequiredMoney_Name" xml:space="preserve">
+    <value>Giá (Zen)</value>
+  </data>
+  <data name="ResetConfiguration_RequiredResetItem_Name" xml:space="preserve">
+    <value>Vật phẩm yêu cầu</value>
+  </data>
+  <data name="ResetConfiguration_ResetLimit_Name" xml:space="preserve">
+    <value>Số lần reset tối đa (0: không giới hạn)</value>
+  </data>
+  <data name="ResetConfiguration_ResetStats_Name" xml:space="preserve">
+    <value>Đặt lại chỉ số</value>
+  </data>
   <data name="ResetFeaturePlugIn_Description" xml:space="preserve">
     <value>Nhân vật có thể bắt đầu lại từ cấp thấp và nhận điểm.</value>
   </data>
@@ -909,17 +1515,53 @@
   <data name="ResetInfoChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat thông tin reset</value>
   </data>
+  <data name="ResetItemCostTier_MinimumResetCount_Name" xml:space="preserve">
+    <value>Từ lần reset này</value>
+  </data>
+  <data name="ResetItemCostTier_RequiredItemAmount_Name" xml:space="preserve">
+    <value>Số vật phẩm</value>
+  </data>
+  <data name="ResetPointTier_MinimumResetCount_Name" xml:space="preserve">
+    <value>Từ lần reset này</value>
+  </data>
+  <data name="ResetPointTier_PointsGranted_Name" xml:space="preserve">
+    <value>Điểm</value>
+  </data>
   <data name="ResetStatsChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/resetstats'.</value>
   </data>
   <data name="ResetStatsChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat đặt lại chỉ số</value>
   </data>
+  <data name="SelfDefensePlugInConfiguration_SelfDefenseTimeOut_Name" xml:space="preserve">
+    <value>Thời gian tự vệ</value>
+  </data>
   <data name="SelfDefensePlugIn_Description" xml:space="preserve">
     <value>Cho người chơi bị tấn công tự vệ mà không bị phạt.</value>
   </data>
   <data name="SelfDefensePlugIn_Name" xml:space="preserve">
     <value>Tự vệ</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Interval_Description" xml:space="preserve">
+    <value>Tối thiểu là 10 giây.</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Interval_Name" xml:space="preserve">
+    <value>Thời gian giữa hai thông báo</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Messages_Description" xml:space="preserve">
+    <value>Các thông báo được hiện lần lượt.</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Messages_Name" xml:space="preserve">
+    <value>Thông báo</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Text_Name" xml:space="preserve">
+    <value>Nội dung</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Type_Description" xml:space="preserve">
+    <value>Client hiện thông báo ở đâu.</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Type_Name" xml:space="preserve">
+    <value>Kiểu</value>
   </data>
   <data name="ServerAnnouncementsPlugIn_Description" xml:space="preserve">
     <value>Lần lượt hiện các thông báo cho mọi người chơi trong game.</value>
@@ -1089,6 +1731,84 @@
   <data name="SpawnMonsterChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh tạo quái</value>
   </data>
+  <data name="SpeedHackDetectConfiguration_AlertDebounceSeconds_Caption" xml:space="preserve">
+    <value>Số giây giữa hai cảnh báo</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedBaseDelayMs_Caption" xml:space="preserve">
+    <value>Đánh: thời gian khi chưa có tốc độ (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedMinIntervalMs_Caption" xml:space="preserve">
+    <value>Đánh: thời gian ngắn nhất (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedProfiles_Caption" xml:space="preserve">
+    <value>Kỹ năng có tốc độ riêng</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedProfiles_Description" xml:space="preserve">
+    <value>Các kỹ năng này dùng thời gian khác.</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedScalingFactor_Caption" xml:space="preserve">
+    <value>Đánh: số mili giây giảm mỗi điểm</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AutoBan_Caption" xml:space="preserve">
+    <value>Khóa tài khoản</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_DisconnectOnViolation_Caption" xml:space="preserve">
+    <value>Ngắt kết nối người chơi</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_EnforceWalkSpeed_Caption" xml:space="preserve">
+    <value>Xử lý khi đi quá nhanh</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MagicSpeedBaseDelayMs_Caption" xml:space="preserve">
+    <value>Phép: thời gian khi chưa có tốc độ (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MagicSpeedMinIntervalMs_Caption" xml:space="preserve">
+    <value>Phép: thời gian ngắn nhất (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MagicSpeedScalingFactor_Caption" xml:space="preserve">
+    <value>Phép: số mili giây giảm mỗi điểm</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MaxAllowedWalkStartOffset_Caption" xml:space="preserve">
+    <value>Đi bộ: số ô lệch điểm xuất phát</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MaxAttackTokens_Caption" xml:space="preserve">
+    <value>Số đòn đánh cùng lúc</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MaxWarnings_Caption" xml:space="preserve">
+    <value>Số cảnh báo trước khi phạt</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_ObserveOnly_Caption" xml:space="preserve">
+    <value>Chỉ ghi nhật ký</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_PingAttackSpeedTolerance_Caption" xml:space="preserve">
+    <value>Tốc độ đánh được chênh</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_PingClockToleranceMs_Caption" xml:space="preserve">
+    <value>Thời gian đồng hồ được chênh (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_SkillHitAreaRangeSlack_Caption" xml:space="preserve">
+    <value>Số ô ngoài vùng kỹ năng</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_SkillHitCounterReplayWindowMs_Caption" xml:space="preserve">
+    <value>Không lặp lại cùng cú đánh trong (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_SkillHitMaxAreaToHitDelaySeconds_Caption" xml:space="preserve">
+    <value>Thời gian tối đa từ kỹ năng đến cú đánh (giây)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_ViolationScoreHalfLifeMinutes_Caption" xml:space="preserve">
+    <value>Điểm vi phạm giảm một nửa sau (phút)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_ViolationScoreRejectThreshold_Caption" xml:space="preserve">
+    <value>Điểm vi phạm để cảnh báo</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_WalkSpeedToleranceMs_Caption" xml:space="preserve">
+    <value>Đi bộ: thời gian được chênh (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_WalkSpeedWindowSeconds_Caption" xml:space="preserve">
+    <value>Đi bộ: thời gian đo (giây)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_WarningHistoryHours_Caption" xml:space="preserve">
+    <value>Quên cảnh báo sau (giờ)</value>
+  </data>
   <data name="SpeedHackDetectPlugIn_Description" xml:space="preserve">
     <value>Tìm người chơi di chuyển hoặc tấn công nhanh hơn mức có thể. Phần cài đặt quy định cách xử lý.</value>
   </data>
@@ -1130,6 +1850,24 @@
   </data>
   <data name="StartKanturuEventChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat bắt đầu Kanturu</value>
+  </data>
+  <data name="StatResetConfiguration_ChatCommandEnabled_Name" xml:space="preserve">
+    <value>Người chơi được dùng lệnh</value>
+  </data>
+  <data name="StatResetConfiguration_LogOut_Name" xml:space="preserve">
+    <value>Quay về màn hình chọn nhân vật</value>
+  </data>
+  <data name="StatResetConfiguration_MoveHome_Name" xml:space="preserve">
+    <value>Đưa về thành</value>
+  </data>
+  <data name="StatResetConfiguration_RequiredLevel_Name" xml:space="preserve">
+    <value>Cấp yêu cầu</value>
+  </data>
+  <data name="StatResetConfiguration_RequiredMoney_Name" xml:space="preserve">
+    <value>Giá (Zen)</value>
+  </data>
+  <data name="StatResetConfiguration_RequiredResetItem_Name" xml:space="preserve">
+    <value>Vật phẩm yêu cầu</value>
   </data>
   <data name="StatResetFeaturePlugIn_Description" xml:space="preserve">
     <value>Nhân vật có thể cộng lại điểm chỉ số từ đầu.</value>
@@ -1275,6 +2013,54 @@
   <data name="UpdatePetCommandManagerOnItemMovePlugIn_Name" xml:space="preserve">
     <value>Cập nhật lệnh thú cưng khi di chuyển vật phẩm</value>
   </data>
+  <data name="UpgradeItemLevelConfiguration_AllowedItems_Description" xml:space="preserve">
+    <value>Ngọc dùng được cho các vật phẩm này. Để trống thì dùng cho tất cả.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_AllowedItems_Name" xml:space="preserve">
+    <value>Vật phẩm được dùng</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_DisallowedItems_Description" xml:space="preserve">
+    <value>Ngọc không dùng được cho các vật phẩm này.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_DisallowedItems_Name" xml:space="preserve">
+    <value>Vật phẩm bị cấm</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_LevelAmount_Description" xml:space="preserve">
+    <value>Thành công thì cộng thêm bao nhiêu cấp.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_LevelAmount_Name" xml:space="preserve">
+    <value>Số cấp cộng thêm</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MaximumLevel_Description" xml:space="preserve">
+    <value>Cấp cao nhất của vật phẩm còn dùng được ngọc.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MaximumLevel_Name" xml:space="preserve">
+    <value>Cấp cao nhất</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MinimumLevel_Description" xml:space="preserve">
+    <value>Cấp thấp nhất của vật phẩm dùng được ngọc.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Cấp thấp nhất</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Description" xml:space="preserve">
+    <value>Từ cấp này, thất bại làm mất hết cấp. Dưới cấp này chỉ mất một cấp.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Name" xml:space="preserve">
+    <value>Mất hết cấp từ</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Description" xml:space="preserve">
+    <value>Cộng thêm vào tỉ lệ nếu vật phẩm có luck.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Name" xml:space="preserve">
+    <value>Tỉ lệ cộng thêm khi có luck (%)</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRatePercentage_Description" xml:space="preserve">
+    <value>Tỉ lệ thành công.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRatePercentage_Name" xml:space="preserve">
+    <value>Tỉ lệ thành công (%)</value>
+  </data>
   <data name="VaultExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>Chứng nhận này mở rộng kho đồ của tài khoản.</value>
   </data>
@@ -1286,6 +2072,12 @@
   </data>
   <data name="WalkMonsterChatCommand_Name" xml:space="preserve">
     <value>Lệnh chat cho quái điều khiển đi bộ</value>
+  </data>
+  <data name="WanderingMerchantsConfiguration_MaximumSpawnDuration_Name" xml:space="preserve">
+    <value>Thời gian tối đa ở một chỗ</value>
+  </data>
+  <data name="WanderingMerchantsConfiguration_MinimumSpawnDuration_Name" xml:space="preserve">
+    <value>Thời gian tối thiểu ở một chỗ</value>
   </data>
   <data name="WanderingMerchantsPlugIn_Description" xml:space="preserve">
     <value>Cho thương nhân chuyển sang chỗ khác sau vài giờ.</value>

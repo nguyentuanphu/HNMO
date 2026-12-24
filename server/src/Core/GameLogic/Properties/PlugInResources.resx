@@ -66,6 +66,30 @@
   <data name="AppleConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Apple</value>
   </data>
+  <data name="AttackSpeedProfile_BaseDelayMs_Caption" xml:space="preserve">
+    <value>Time without speed (ms)</value>
+  </data>
+  <data name="AttackSpeedProfile_MinimumIntervalMs_Caption" xml:space="preserve">
+    <value>Shortest time (ms)</value>
+  </data>
+  <data name="AttackSpeedProfile_ScalingFactor_Caption" xml:space="preserve">
+    <value>Milliseconds less for each point of speed</value>
+  </data>
+  <data name="AttackSpeedProfile_SkillId_Caption" xml:space="preserve">
+    <value>Number of the skill</value>
+  </data>
+  <data name="AttackSpeedProfile_SpeedSource_Caption" xml:space="preserve">
+    <value>Speed which counts</value>
+  </data>
+  <data name="AttackSpeedProfile_SpeedSource_Description" xml:space="preserve">
+    <value>Whether the attack speed or the speed of magic makes the time shorter.</value>
+  </data>
+  <data name="AttackSpeedSource_AttackSpeed" xml:space="preserve">
+    <value>Attack speed</value>
+  </data>
+  <data name="AttackSpeedSource_MagicSpeed" xml:space="preserve">
+    <value>Speed of magic</value>
+  </data>
   <data name="BanAccChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/banacc &lt;acc&gt;'. Bans an account from the game.</value>
   </data>
@@ -85,6 +109,9 @@
   <data name="ChangeLanguageChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/language &lt;isoCode&gt;'. Changes the language of the account.</value>
   </data>
+  <data name="BlessJewelConsumeHandlerPlugInConfiguration_RepairTargetItems_Caption" xml:space="preserve">
+    <value>Items which are repaired</value>
+  </data>
   <data name="BlessJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
     <value>Raises an item up to +6, or repairs a pet.</value>
   </data>
@@ -102,6 +129,126 @@
   </data>
   <data name="BloodCastleStartPlugIn_Name" xml:space="preserve">
     <value>Blood Castle</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve">
+    <value>Bots may wear ancient items.</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Name" xml:space="preserve">
+    <value>Ancient items</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Description" xml:space="preserve">
+    <value>Bots may wear excellent items.</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Name" xml:space="preserve">
+    <value>Excellent items</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
+    <value>Bots get wings when they reach certain levels.</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve">
+    <value>Wings at certain levels</value>
+  </data>
+  <data name="BotConfiguration_BotCapacityPercent_Description" xml:space="preserve">
+    <value>How much of the places of a server the bots can fill.</value>
+  </data>
+  <data name="BotConfiguration_BotCapacityPercent_Name" xml:space="preserve">
+    <value>Highest share of a server (%)</value>
+  </data>
+  <data name="BotConfiguration_BotsPayResetCosts_Description" xml:space="preserve">
+    <value>Resets cost bots the same as players.</value>
+  </data>
+  <data name="BotConfiguration_BotsPayResetCosts_Name" xml:space="preserve">
+    <value>Bots pay for resets</value>
+  </data>
+  <data name="BotConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Whether there are bots at all.</value>
+  </data>
+  <data name="BotConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Bots are on</value>
+  </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Description" xml:space="preserve">
+    <value>Bots keep away from bosses, golden monsters and the places of players.</value>
+  </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Name" xml:space="preserve">
+    <value>Leave bosses to players</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
+    <value>Bots count in the number of players which the server list and the host see.</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
+    <value>Count bots as players</value>
+  </data>
+  <data name="BotConfiguration_JewelStockPerKind_Description" xml:space="preserve">
+    <value>How many jewels of each kind a bot keeps.</value>
+  </data>
+  <data name="BotConfiguration_JewelStockPerKind_Name" xml:space="preserve">
+    <value>Jewels of each kind</value>
+  </data>
+  <data name="BotConfiguration_MapsForbiddenForBots_Description" xml:space="preserve">
+    <value>Bots don't enter these maps.</value>
+  </data>
+  <data name="BotConfiguration_MapsForbiddenForBots_Name" xml:space="preserve">
+    <value>Maps without bots</value>
+  </data>
+  <data name="BotConfiguration_MaxCharactersPerAccount_Description" xml:space="preserve">
+    <value>How many characters each account of the bots has.</value>
+  </data>
+  <data name="BotConfiguration_MaxCharactersPerAccount_Name" xml:space="preserve">
+    <value>Characters of each account</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Description" xml:space="preserve">
+    <value>The highest level of the items which bots wear.</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Name" xml:space="preserve">
+    <value>Highest level of items</value>
+  </data>
+  <data name="BotConfiguration_MinOnlineSharePercent_Description" xml:space="preserve">
+    <value>The part of the bots which is there at any time of the day.</value>
+  </data>
+  <data name="BotConfiguration_MinOnlineSharePercent_Name" xml:space="preserve">
+    <value>Always online (%)</value>
+  </data>
+  <data name="BotConfiguration_NumberOfAccounts_Description" xml:space="preserve">
+    <value>How many accounts the bots have.</value>
+  </data>
+  <data name="BotConfiguration_NumberOfAccounts_Name" xml:space="preserve">
+    <value>Number of accounts</value>
+  </data>
+  <data name="BotConfiguration_PotionStockCharges_Description" xml:space="preserve">
+    <value>How many potions of each kind a bot keeps.</value>
+  </data>
+  <data name="BotConfiguration_PotionStockCharges_Name" xml:space="preserve">
+    <value>Potions of each kind</value>
+  </data>
+  <data name="BotConfiguration_PresenceRotation_Description" xml:space="preserve">
+    <value>The number of bots depends on the time of the day.</value>
+  </data>
+  <data name="BotConfiguration_PresenceRotation_Name" xml:space="preserve">
+    <value>Fewer bots at quiet times</value>
+  </data>
+  <data name="BotConfiguration_ProofOfConceptAccounts_Description" xml:space="preserve">
+    <value>The login names of other accounts whose characters are played like bots, separated by commas.</value>
+  </data>
+  <data name="BotConfiguration_ProofOfConceptAccounts_Name" xml:space="preserve">
+    <value>More accounts played like bots</value>
+  </data>
+  <data name="BotConfiguration_PurgeBots_Description" xml:space="preserve">
+    <value>Deletes all bots once and switches them off.</value>
+  </data>
+  <data name="BotConfiguration_PurgeBots_Name" xml:space="preserve">
+    <value>Delete all bots</value>
+  </data>
+  <data name="BotConfiguration_ResetBots_Description" xml:space="preserve">
+    <value>Makes all bots anew once, at the next start.</value>
+  </data>
+  <data name="BotConfiguration_ResetBots_Name" xml:space="preserve">
+    <value>Make all bots anew</value>
+  </data>
+  <data name="BotConfiguration_StartAsFreshCharacters_Description" xml:space="preserve">
+    <value>New bots begin at level 1, without better items.</value>
+  </data>
+  <data name="BotConfiguration_StartAsFreshCharacters_Name" xml:space="preserve">
+    <value>Begin at level 1</value>
   </data>
   <data name="BotFeaturePlugIn_Description" xml:space="preserve">
     <value>Has the settings of the bots, and lets them come and go.</value>
@@ -219,6 +366,36 @@
   </data>
   <data name="ClearInventoryChatCommandPlugIn_Name" xml:space="preserve">
     <value>Clear Inventory chat command</value>
+  </data>
+  <data name="ClearInventoryConfiguration_ConfirmationMessage_Description" xml:space="preserve">
+    <value>What the player is told after the first command.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_ConfirmationMessage_Name" xml:space="preserve">
+    <value>Message: write it again</value>
+  </data>
+  <data name="ClearInventoryConfiguration_InventoryClearedMessage_Description" xml:space="preserve">
+    <value>What the player is told in the end.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_InventoryClearedMessage_Name" xml:space="preserve">
+    <value>Message: inventory cleared</value>
+  </data>
+  <data name="ClearInventoryConfiguration_MoneyCost_Description" xml:space="preserve">
+    <value>How much Zen the command costs.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_MoneyCost_Name" xml:space="preserve">
+    <value>Price</value>
+  </data>
+  <data name="ClearInventoryConfiguration_NotEnoughMoneyMessage_Description" xml:space="preserve">
+    <value>What a player is told who can't pay the price.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_NotEnoughMoneyMessage_Name" xml:space="preserve">
+    <value>Message: not enough money</value>
+  </data>
+  <data name="ClearInventoryConfiguration_RequireConfirmation_Description" xml:space="preserve">
+    <value>The command has to be written twice.</value>
+  </data>
+  <data name="ClearInventoryConfiguration_RequireConfirmation_Name" xml:space="preserve">
+    <value>Ask again</value>
   </data>
   <data name="CreateMonsterChatCommand_Description" xml:space="preserve">
     <value>Handles the chat command '/createmonster &lt;number&gt; &lt;intelligent&gt;'. Creates a monster which can be remote controlled by the GM.</value>
@@ -496,6 +673,15 @@
   <data name="GuildWarKillScorePlugIn_Name" xml:space="preserve">
     <value>Guild soccer kill score</value>
   </data>
+  <data name="HappyHourConfiguration_ExcellentDropBonusPerTenThousand_Name" xml:space="preserve">
+    <value>More excellent items (in ten-thousandths)</value>
+  </data>
+  <data name="HappyHourConfiguration_ExperienceMultiplier_Name" xml:space="preserve">
+    <value>Factor for experience</value>
+  </data>
+  <data name="HappyHourConfiguration_ItemDropBonusPercent_Name" xml:space="preserve">
+    <value>More items (%)</value>
+  </data>
   <data name="HappyHourPlugIn_Description" xml:space="preserve">
     <value>Players get more experience and items at the times of a timetable.</value>
   </data>
@@ -562,6 +748,27 @@
   <data name="InspectInventoryChatCommandPlugIn_Name" xml:space="preserve">
     <value>Inspect Inventory Command</value>
   </data>
+  <data name="InvasionSpawnConfiguration_AnnounceDeath_Caption" xml:space="preserve">
+    <value>Tell everybody who has killed it</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_Count_Caption" xml:space="preserve">
+    <value>Number on each map</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_MapIds_Caption" xml:space="preserve">
+    <value>Numbers of the maps</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_MapStrategy_Caption" xml:space="preserve">
+    <value>Choice of the maps</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_MonsterId_Caption" xml:space="preserve">
+    <value>Number of the monster</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_X_Caption" xml:space="preserve">
+    <value>X-coordinate</value>
+  </data>
+  <data name="InvasionSpawnConfiguration_Y_Caption" xml:space="preserve">
+    <value>Y-coordinate</value>
+  </data>
   <data name="InventoryExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>The Magic Backpack gives a character more room.</value>
   </data>
@@ -580,11 +787,74 @@
   <data name="ItemChatCommandPlugIn_Name" xml:space="preserve">
     <value>Item chat command</value>
   </data>
+  <data name="ItemRegistrationConfiguration_Rules_Description" xml:space="preserve">
+    <value>Which NPC takes which items, and what it gives for them.</value>
+  </data>
+  <data name="ItemRegistrationConfiguration_Rules_Name" xml:space="preserve">
+    <value>Rules</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_AddsOption_Description" xml:space="preserve">
+    <value>An item without the option can get it.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_AddsOption_Name" xml:space="preserve">
+    <value>Adds the option</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_BoostOptionType_Description" xml:space="preserve">
+    <value>If the item has an option of this type, the chance is higher.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_BoostOptionType_Name" xml:space="preserve">
+    <value>Option which raises the chance</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_FailResult_Description" xml:space="preserve">
+    <value>What a failure does to the option.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_FailResult_Name" xml:space="preserve">
+    <value>After a failure</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_IncreasesOption_Description" xml:space="preserve">
+    <value>An option which is there can be raised.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_IncreasesOption_Name" xml:space="preserve">
+    <value>Raises the option</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_OptionType_Description" xml:space="preserve">
+    <value>The type of the option which is added or raised.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_OptionType_Name" xml:space="preserve">
+    <value>Type of the option</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChanceBoost_Description" xml:space="preserve">
+    <value>What the other option adds to the chance, from 0 to 1.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChanceBoost_Name" xml:space="preserve">
+    <value>Higher chance</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChance_Description" xml:space="preserve">
+    <value>The chance of a success, from 0 to 1.</value>
+  </data>
+  <data name="ItemUpgradeConfiguration_SuccessChance_Name" xml:space="preserve">
+    <value>Chance</value>
+  </data>
   <data name="KanturuGatewayPlugIn_Description" xml:space="preserve">
     <value>Lets the gateway to the Kanturu event answer.</value>
   </data>
   <data name="KanturuGatewayPlugIn_Name" xml:space="preserve">
     <value>KanturuGatewayPlugIn</value>
+  </data>
+  <data name="KanturuStartConfiguration_EventDefinition_Caption" xml:space="preserve">
+    <value>Course of the event</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenDuration_Description" xml:space="preserve">
+    <value>How long the tower is open after a victory.</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenDuration_Name" xml:space="preserve">
+    <value>Tower is open for</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenUntilUtc_Description" xml:space="preserve">
+    <value>The game sets this itself after a victory. It's empty if the tower is closed.</value>
+  </data>
+  <data name="KanturuStartConfiguration_TowerOpenUntilUtc_Name" xml:space="preserve">
+    <value>Tower is open until (UTC)</value>
   </data>
   <data name="KanturuStartPlugIn_Description" xml:space="preserve">
     <value>Opens the Kanturu event by a timetable, except while the tower is open.</value>
@@ -603,6 +873,30 @@
   </data>
   <data name="KillAllMonstersChatCommandPlugIn_Name" xml:space="preserve">
     <value>Kill all monsters chat command</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Caption" xml:space="preserve">
+    <value>Health for each interval</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerInterval_Description" xml:space="preserve">
+    <value>The health which it gets in addition after each interval.</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Caption" xml:space="preserve">
+    <value>Health for each second</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_HealthPerSecond_Description" xml:space="preserve">
+    <value>The health which it gets each second.</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_Interval_Caption" xml:space="preserve">
+    <value>Interval</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_Interval_Description" xml:space="preserve">
+    <value>The time between two large recoveries.</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Caption" xml:space="preserve">
+    <value>Number of the monster</value>
+  </data>
+  <data name="KundunHealthRefillConfiguration_MonsterNumber_Description" xml:space="preserve">
+    <value>The monster which recovers.</value>
   </data>
   <data name="KundunHealthRefillPlugIn_Description" xml:space="preserve">
     <value>Lets Kundun recover while it lives.</value>
@@ -634,6 +928,15 @@
   <data name="LargeShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Large Shield Potion</value>
   </data>
+  <data name="LearnSkillsByLevelPlugInConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Lowest level</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugInConfiguration_SkillNumber_Name" xml:space="preserve">
+    <value>Number of the skill</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugInConfiguration_Skills_Name" xml:space="preserve">
+    <value>Skills</value>
+  </data>
   <data name="LearnSkillsByLevelPlugIn_Description" xml:space="preserve">
     <value>Teaches a character the skills of its class when it has the level.</value>
   </data>
@@ -658,11 +961,20 @@
   <data name="ListCommand_Name" xml:space="preserve">
     <value>List command</value>
   </data>
+  <data name="LoginTimeoutPlugInConfiguration_Timeout_Caption" xml:space="preserve">
+    <value>Longest time without a login</value>
+  </data>
   <data name="LoginTimeoutPlugIn_Description" xml:space="preserve">
     <value>Disconnects clients which are connected for a long time and don't log in.</value>
   </data>
   <data name="LoginTimeoutPlugIn_Name" xml:space="preserve">
     <value>Login Timeout</value>
+  </data>
+  <data name="LostConnectionDetectionConfiguration_Timeout_Description" xml:space="preserve">
+    <value>How long a client may be silent. With 0, nobody is disconnected.</value>
+  </data>
+  <data name="LostConnectionDetectionConfiguration_Timeout_Name" xml:space="preserve">
+    <value>Longest silence</value>
   </data>
   <data name="LostConnectionDetectionPlugIn_Description" xml:space="preserve">
     <value>Disconnects players whose client doesn't report any more.</value>
@@ -681,6 +993,9 @@
   </data>
   <data name="LowerRefineStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Lower Refine Stone</value>
+  </data>
+  <data name="MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption" xml:space="preserve">
+    <value>Most connections from one address</value>
   </data>
   <data name="MaximumConnectionsPerIpPlugIn_Description" xml:space="preserve">
     <value>Disconnects a client if there are too many from the same address.</value>
@@ -712,11 +1027,44 @@
   <data name="MediumShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
     <value>Medium Shield Potion</value>
   </data>
+  <data name="MiniGameStartConfiguration_EntranceClosedMessage_Name" xml:space="preserve">
+    <value>Message: entrance closed</value>
+  </data>
+  <data name="MiniGameStartConfiguration_EntranceOpenedMessage_Name" xml:space="preserve">
+    <value>Message: entrance open</value>
+  </data>
+  <data name="MonsterAmountConfiguration_MapNumber_Name" xml:space="preserve">
+    <value>Number of the map</value>
+  </data>
+  <data name="MonsterAmountConfiguration_Maps_Name" xml:space="preserve">
+    <value>Maps</value>
+  </data>
+  <data name="MonsterAmountConfiguration_Multiplier_Name" xml:space="preserve">
+    <value>Factor</value>
+  </data>
   <data name="MonsterAmountPlugIn_Description" xml:space="preserve">
     <value>Has the settings for the number of monsters on the maps.</value>
   </data>
   <data name="MonsterAmountPlugIn_Name" xml:space="preserve">
     <value>Monster amount per map</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption" xml:space="preserve">
+    <value>Attack rate (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_DamagePercentage_Caption" xml:space="preserve">
+    <value>Damage (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_DefensePercentage_Caption" xml:space="preserve">
+    <value>Defense (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption" xml:space="preserve">
+    <value>Defense rate (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_HealthPercentage_Caption" xml:space="preserve">
+    <value>Health (+%)</value>
+  </data>
+  <data name="MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption" xml:space="preserve">
+    <value>All values (+%)</value>
   </data>
   <data name="MonsterAttributeScaler_Description" xml:space="preserve">
     <value>Makes the monsters stronger when they come to their map.</value>
@@ -735,6 +1083,36 @@
   </data>
   <data name="MoveMonsterChatCommand_Name" xml:space="preserve">
     <value>Move remote monster chat command</value>
+  </data>
+  <data name="MuHelperConfiguration_CostPerStage_Description" xml:space="preserve">
+    <value>The price for each level of the character, one for each stage. The last one stays.</value>
+  </data>
+  <data name="MuHelperConfiguration_CostPerStage_Name" xml:space="preserve">
+    <value>Price for each stage</value>
+  </data>
+  <data name="MuHelperConfiguration_Enabled_Description" xml:space="preserve">
+    <value>Whether players can use the helper.</value>
+  </data>
+  <data name="MuHelperConfiguration_Enabled_Name" xml:space="preserve">
+    <value>Helper is on</value>
+  </data>
+  <data name="MuHelperConfiguration_MaxLevel_Name" xml:space="preserve">
+    <value>Highest level</value>
+  </data>
+  <data name="MuHelperConfiguration_MinLevel_Name" xml:space="preserve">
+    <value>Lowest level</value>
+  </data>
+  <data name="MuHelperConfiguration_PayInterval_Name" xml:space="preserve">
+    <value>Pay again after</value>
+  </data>
+  <data name="MuHelperConfiguration_StageInterval_Description" xml:space="preserve">
+    <value>After this time the next price counts.</value>
+  </data>
+  <data name="MuHelperConfiguration_StageInterval_Name" xml:space="preserve">
+    <value>Length of a stage</value>
+  </data>
+  <data name="MuHelperConfiguration_VipMinLevel_Name" xml:space="preserve">
+    <value>Lowest level for VIP</value>
   </data>
   <data name="MuHelperFeaturePlugIn_Description" xml:space="preserve">
     <value>Lets players use the helper of the client, for Zen.</value>
@@ -772,11 +1150,71 @@
   <data name="NovaSkillStopPlugin_Name" xml:space="preserve">
     <value>Nova: release</value>
   </data>
+  <data name="NpcChatCommandConfiguration_InsufficientVipLevelMessage_Description" xml:space="preserve">
+    <value>What a player is told whose VIP level is too low.</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_InsufficientVipLevelMessage_Name" xml:space="preserve">
+    <value>Message: VIP level too low</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_MinimumVipLevel_Description" xml:space="preserve">
+    <value>The VIP level which is needed for the command.</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_MinimumVipLevel_Name" xml:space="preserve">
+    <value>Lowest VIP level</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_OpenMerchantNpc_Description" xml:space="preserve">
+    <value>The merchant whose shop opens. Without one, nothing happens.</value>
+  </data>
+  <data name="NpcChatCommandConfiguration_OpenMerchantNpc_Name" xml:space="preserve">
+    <value>Merchant</value>
+  </data>
   <data name="NpcChatCommandPlugIn_Description" xml:space="preserve">
     <value>Opens the merchant NPC store.</value>
   </data>
   <data name="NpcChatCommandPlugIn_Name" xml:space="preserve">
     <value>NPC open merchant chat command</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemGroup_Description" xml:space="preserve">
+    <value>The group of the items which the NPC takes.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemGroup_Name" xml:space="preserve">
+    <value>Group of the items</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemNumber_Description" xml:space="preserve">
+    <value>The number of the items within their group.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_AcceptedItemNumber_Name" xml:space="preserve">
+    <value>Number of the items</value>
+  </data>
+  <data name="NpcItemRegistrationRule_NpcNumber_Description" xml:space="preserve">
+    <value>The NPC which takes the items.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_NpcNumber_Name" xml:space="preserve">
+    <value>Number of the NPC</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RequiredItemsCount_Description" xml:space="preserve">
+    <value>How many items a player has to register for one reward.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RequiredItemsCount_Name" xml:space="preserve">
+    <value>Items for one reward</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardDropItemGroup_Description" xml:space="preserve">
+    <value>The player gets an item of this group.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardDropItemGroup_Name" xml:space="preserve">
+    <value>Reward: item</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardZen_Description" xml:space="preserve">
+    <value>The Zen which the player gets.</value>
+  </data>
+  <data name="NpcItemRegistrationRule_RewardZen_Name" xml:space="preserve">
+    <value>Reward: Zen</value>
+  </data>
+  <data name="NpcTalkPlugInConfiguration_Npc_Description" xml:space="preserve">
+    <value>The NPC which answers. Without one it's the usual one.</value>
+  </data>
+  <data name="NpcTalkPlugInConfiguration_Npc_Name" xml:space="preserve">
+    <value>NPC</value>
   </data>
   <data name="OfflineLevelingChatCommandPlugIn_Description" xml:space="preserve">
     <value>Allows players to start offline leveling with /offlevel. The character stays in the world after the client disconnects and stops when the player logs back in.</value>
@@ -790,17 +1228,77 @@
   <data name="OnlineChatCommandPlugIn_Name" xml:space="preserve">
     <value>Online chat command</value>
   </data>
+  <data name="OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Description" xml:space="preserve">
+    <value>What a player is told whose VIP level is too low.</value>
+  </data>
+  <data name="OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Name" xml:space="preserve">
+    <value>Message: VIP level too low</value>
+  </data>
+  <data name="OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Description" xml:space="preserve">
+    <value>The VIP level which is needed for the command.</value>
+  </data>
+  <data name="OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Name" xml:space="preserve">
+    <value>Lowest VIP level</value>
+  </data>
   <data name="OpenWarehouseChatCommandPlugIn_Description" xml:space="preserve">
     <value>Opens the warehouse.</value>
   </data>
   <data name="OpenWarehouseChatCommandPlugIn_Name" xml:space="preserve">
     <value>Open Warehouse chat command</value>
   </data>
+  <data name="PKClearConfiguration_AllowRegularPlayers_Description" xml:space="preserve">
+    <value>Players can clear their own murders. Otherwise only game masters can do it.</value>
+  </data>
+  <data name="PKClearConfiguration_AllowRegularPlayers_Name" xml:space="preserve">
+    <value>For all players</value>
+  </data>
+  <data name="PKClearConfiguration_ZenCostPerKill_Description" xml:space="preserve">
+    <value>How much Zen each murder costs.</value>
+  </data>
+  <data name="PKClearConfiguration_ZenCostPerKill_Name" xml:space="preserve">
+    <value>Price for each murder</value>
+  </data>
+  <data name="PeriodicInvasionConfiguration_ForceSingleMap_Name" xml:space="preserve">
+    <value>All on the same map</value>
+  </data>
+  <data name="PeriodicInvasionConfiguration_Mobs_Name" xml:space="preserve">
+    <value>Monsters</value>
+  </data>
+  <data name="PeriodicSaveProgressPlugInConfiguration_Interval_Name" xml:space="preserve">
+    <value>Time between two saves</value>
+  </data>
   <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
     <value>Saves each player in the world now and then.</value>
   </data>
   <data name="PeriodicSaveProgressPlugIn_Name" xml:space="preserve">
     <value>Periodic Save Progress</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_AllowedServerIds_Description" xml:space="preserve">
+    <value>The numbers of the servers on which it runs. Without any it runs on all.</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_AllowedServerIds_Name" xml:space="preserve">
+    <value>Servers</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_EndMessage_Description" xml:space="preserve">
+    <value>What all players are told at the end.</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_EndMessage_Name" xml:space="preserve">
+    <value>Message at the end</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_PreStartMessageDelay_Name" xml:space="preserve">
+    <value>Time from the message to the beginning</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_StartMessage_Description" xml:space="preserve">
+    <value>What all players are told before it begins.</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_StartMessage_Name" xml:space="preserve">
+    <value>Message before the beginning</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_TaskDuration_Name" xml:space="preserve">
+    <value>Length</value>
+  </data>
+  <data name="PeriodicTaskConfiguration_Timetable_Name" xml:space="preserve">
+    <value>Times of the day</value>
   </data>
   <data name="PetExperiencePlugIn_Description" xml:space="preserve">
     <value>Gives the horse and the raven of a player a share of the experience for a kill.</value>
@@ -826,11 +1324,44 @@
   <data name="PkClearChatCommandPlugIn_Name" xml:space="preserve">
     <value>PK clear chat command</value>
   </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_ExperienceLossPercentage_Name" xml:space="preserve">
+    <value>Lost experience (%)</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_IsMaster_Name" xml:space="preserve">
+    <value>For master levels</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_LossesPerLevel_Name" xml:space="preserve">
+    <value>Losses by level</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_Losses_Name" xml:space="preserve">
+    <value>Losses</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Lowest level</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugInConfiguration_State_Name" xml:space="preserve">
+    <value>State of the player</value>
+  </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Description" xml:space="preserve">
     <value>Takes experience from a player who was killed by a monster, but never a level.</value>
   </data>
   <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
     <value>Player exp loss after death</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_InventoryMoneyLossPercentage_Name" xml:space="preserve">
+    <value>Lost Zen of the inventory (%)</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_IsMaster_Name" xml:space="preserve">
+    <value>For master classes</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_LossesPerLevel_Name" xml:space="preserve">
+    <value>Losses by level</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Lowest level</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugInConfiguration_VaultMoneyLossPercentage_Name" xml:space="preserve">
+    <value>Lost Zen of the vault (%)</value>
   </data>
   <data name="PlayerLosesMoneyAfterDeathPlugIn_Description" xml:space="preserve">
     <value>Takes money from a player who was killed by a monster.</value>
@@ -856,6 +1387,9 @@
   <data name="PostChatCommandPlugIn_Name" xml:space="preserve">
     <value>Post chat command</value>
   </data>
+  <data name="QuestMonsterKillCountPlugInConfiguration_Message_Name" xml:space="preserve">
+    <value>Message after each kill</value>
+  </data>
   <data name="QuestMonsterKillCountPlugIn_Description" xml:space="preserve">
     <value>Counts the monsters which a player kills for its quests.</value>
   </data>
@@ -873,6 +1407,36 @@
   </data>
   <data name="RaklionPlugIn_Name" xml:space="preserve">
     <value>Raklion</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Description" xml:space="preserve">
+    <value>The level of the character is subtracted from this amount.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Name" xml:space="preserve">
+    <value>Additional amount</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_CooldownTime_Description" xml:space="preserve">
+    <value>How long the player has to wait for the next potion.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_CooldownTime_Name" xml:space="preserve">
+    <value>Time until the next potion</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Description" xml:space="preserve">
+    <value>The part of the delays which each level of the potion takes away, from 0 to 1.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Name" xml:space="preserve">
+    <value>Shorter delays by the level of the potion</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverPercentageIncreaseByPotionLevel_Name" xml:space="preserve">
+    <value>More for each level of the potion (%)</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverSteps_Description" xml:space="preserve">
+    <value>The amount is recovered in these steps. Without steps it comes at once.</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_RecoverSteps_Name" xml:space="preserve">
+    <value>Steps</value>
+  </data>
+  <data name="RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name" xml:space="preserve">
+    <value>Recovered part of the maximum (%)</value>
   </data>
   <data name="RedDragonInvasionPlugIn_Description" xml:space="preserve">
     <value>Red dragons come to one map by a timetable.</value>
@@ -898,6 +1462,48 @@
   <data name="ResetChatCommandPlugIn_Name" xml:space="preserve">
     <value>Reset chat command</value>
   </data>
+  <data name="ResetConfiguration_ItemCostTiers_Name" xml:space="preserve">
+    <value>Items by the number of the reset</value>
+  </data>
+  <data name="ResetConfiguration_LevelAfterReset_Name" xml:space="preserve">
+    <value>Level after the reset</value>
+  </data>
+  <data name="ResetConfiguration_LogOut_Name" xml:space="preserve">
+    <value>Back to the characters</value>
+  </data>
+  <data name="ResetConfiguration_MoveHome_Name" xml:space="preserve">
+    <value>Go home</value>
+  </data>
+  <data name="ResetConfiguration_MultiplyPointsByResetCount_Name" xml:space="preserve">
+    <value>Points times number of the reset</value>
+  </data>
+  <data name="ResetConfiguration_MultiplyRequiredMoneyByResetCount_Name" xml:space="preserve">
+    <value>Price times number of the reset</value>
+  </data>
+  <data name="ResetConfiguration_PointsPerReset_Name" xml:space="preserve">
+    <value>Points for a reset</value>
+  </data>
+  <data name="ResetConfiguration_PointsTiers_Name" xml:space="preserve">
+    <value>Points by the number of the reset</value>
+  </data>
+  <data name="ResetConfiguration_ReplacePointsPerReset_Name" xml:space="preserve">
+    <value>Replace the free points</value>
+  </data>
+  <data name="ResetConfiguration_RequiredLevel_Name" xml:space="preserve">
+    <value>Needed level</value>
+  </data>
+  <data name="ResetConfiguration_RequiredMoney_Name" xml:space="preserve">
+    <value>Price (Zen)</value>
+  </data>
+  <data name="ResetConfiguration_RequiredResetItem_Name" xml:space="preserve">
+    <value>Needed item</value>
+  </data>
+  <data name="ResetConfiguration_ResetLimit_Name" xml:space="preserve">
+    <value>Most resets (0: no limit)</value>
+  </data>
+  <data name="ResetConfiguration_ResetStats_Name" xml:space="preserve">
+    <value>Stats begin again</value>
+  </data>
   <data name="ResetFeaturePlugIn_Description" xml:space="preserve">
     <value>Characters can begin again at a low level, and get points for it.</value>
   </data>
@@ -910,17 +1516,53 @@
   <data name="ResetInfoChatCommandPlugIn_Name" xml:space="preserve">
     <value>Reset info chat command</value>
   </data>
+  <data name="ResetItemCostTier_MinimumResetCount_Name" xml:space="preserve">
+    <value>From this reset on</value>
+  </data>
+  <data name="ResetItemCostTier_RequiredItemAmount_Name" xml:space="preserve">
+    <value>Number of items</value>
+  </data>
+  <data name="ResetPointTier_MinimumResetCount_Name" xml:space="preserve">
+    <value>From this reset on</value>
+  </data>
+  <data name="ResetPointTier_PointsGranted_Name" xml:space="preserve">
+    <value>Points</value>
+  </data>
   <data name="ResetStatsChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/resetstats'.</value>
   </data>
   <data name="ResetStatsChatCommandPlugIn_Name" xml:space="preserve">
     <value>Reset Stats chat command</value>
   </data>
+  <data name="SelfDefensePlugInConfiguration_SelfDefenseTimeOut_Name" xml:space="preserve">
+    <value>Length of the self defense</value>
+  </data>
   <data name="SelfDefensePlugIn_Description" xml:space="preserve">
     <value>Lets a player who was attacked by another one defend itself without a penalty.</value>
   </data>
   <data name="SelfDefensePlugIn_Name" xml:space="preserve">
     <value>Self Defense</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Interval_Description" xml:space="preserve">
+    <value>It's at least 10 seconds.</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Interval_Name" xml:space="preserve">
+    <value>Time between two messages</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Messages_Description" xml:space="preserve">
+    <value>The messages, which come one after the other.</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Messages_Name" xml:space="preserve">
+    <value>Messages</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Text_Name" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Type_Description" xml:space="preserve">
+    <value>Where the client shows the message.</value>
+  </data>
+  <data name="ServerAnnouncementsConfiguration_Type_Name" xml:space="preserve">
+    <value>Kind</value>
   </data>
   <data name="ServerAnnouncementsPlugIn_Description" xml:space="preserve">
     <value>Shows messages to all players in the world, one after the other.</value>
@@ -1090,6 +1732,84 @@
   <data name="SpawnMonsterChatCommandPlugIn_Name" xml:space="preserve">
     <value>Spawn Monster Command</value>
   </data>
+  <data name="SpeedHackDetectConfiguration_AlertDebounceSeconds_Caption" xml:space="preserve">
+    <value>Seconds between two warnings</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedBaseDelayMs_Caption" xml:space="preserve">
+    <value>Attack: time without speed (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedMinIntervalMs_Caption" xml:space="preserve">
+    <value>Attack: shortest time (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedProfiles_Caption" xml:space="preserve">
+    <value>Skills with their own speed</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedProfiles_Description" xml:space="preserve">
+    <value>For these skills other times count.</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AttackSpeedScalingFactor_Caption" xml:space="preserve">
+    <value>Attack: milliseconds less for each point</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_AutoBan_Caption" xml:space="preserve">
+    <value>Ban the account</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_DisconnectOnViolation_Caption" xml:space="preserve">
+    <value>Disconnect the player</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_EnforceWalkSpeed_Caption" xml:space="preserve">
+    <value>Act on fast walking</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MagicSpeedBaseDelayMs_Caption" xml:space="preserve">
+    <value>Magic: time without speed (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MagicSpeedMinIntervalMs_Caption" xml:space="preserve">
+    <value>Magic: shortest time (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MagicSpeedScalingFactor_Caption" xml:space="preserve">
+    <value>Magic: milliseconds less for each point</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MaxAllowedWalkStartOffset_Caption" xml:space="preserve">
+    <value>Walk: tiles away from the start</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MaxAttackTokens_Caption" xml:space="preserve">
+    <value>Attacks at once</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_MaxWarnings_Caption" xml:space="preserve">
+    <value>Warnings before a punishment</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_ObserveOnly_Caption" xml:space="preserve">
+    <value>Only write a log</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_PingAttackSpeedTolerance_Caption" xml:space="preserve">
+    <value>Tolerated attack speed</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_PingClockToleranceMs_Caption" xml:space="preserve">
+    <value>Tolerated time of the clock (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_SkillHitAreaRangeSlack_Caption" xml:space="preserve">
+    <value>Tiles outside of the area of a skill</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_SkillHitCounterReplayWindowMs_Caption" xml:space="preserve">
+    <value>Same hits not again for (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_SkillHitMaxAreaToHitDelaySeconds_Caption" xml:space="preserve">
+    <value>Longest time from skill to hit (s)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_ViolationScoreHalfLifeMinutes_Caption" xml:space="preserve">
+    <value>Half of the score is gone after (min)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_ViolationScoreRejectThreshold_Caption" xml:space="preserve">
+    <value>Score of a warning</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_WalkSpeedToleranceMs_Caption" xml:space="preserve">
+    <value>Walk: tolerated time (ms)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_WalkSpeedWindowSeconds_Caption" xml:space="preserve">
+    <value>Walk: measured time (s)</value>
+  </data>
+  <data name="SpeedHackDetectConfiguration_WarningHistoryHours_Caption" xml:space="preserve">
+    <value>Warnings are forgotten after (h)</value>
+  </data>
   <data name="SpeedHackDetectPlugIn_Description" xml:space="preserve">
     <value>Finds players who walk or attack faster than they can. The settings say what happens to them.</value>
   </data>
@@ -1131,6 +1851,24 @@
   </data>
   <data name="StartKanturuEventChatCommandPlugIn_Name" xml:space="preserve">
     <value>Start Kanturu Event Chat Command</value>
+  </data>
+  <data name="StatResetConfiguration_ChatCommandEnabled_Name" xml:space="preserve">
+    <value>Players can use the command</value>
+  </data>
+  <data name="StatResetConfiguration_LogOut_Name" xml:space="preserve">
+    <value>Back to the characters</value>
+  </data>
+  <data name="StatResetConfiguration_MoveHome_Name" xml:space="preserve">
+    <value>Go home</value>
+  </data>
+  <data name="StatResetConfiguration_RequiredLevel_Name" xml:space="preserve">
+    <value>Needed level</value>
+  </data>
+  <data name="StatResetConfiguration_RequiredMoney_Name" xml:space="preserve">
+    <value>Price (Zen)</value>
+  </data>
+  <data name="StatResetConfiguration_RequiredResetItem_Name" xml:space="preserve">
+    <value>Needed item</value>
   </data>
   <data name="StatResetFeaturePlugIn_Description" xml:space="preserve">
     <value>Characters can spend their points anew.</value>
@@ -1276,6 +2014,54 @@
   <data name="UpdatePetCommandManagerOnItemMovePlugIn_Name" xml:space="preserve">
     <value>Update Pet Command Manager On Item Move</value>
   </data>
+  <data name="UpgradeItemLevelConfiguration_AllowedItems_Description" xml:space="preserve">
+    <value>The jewel works on these items. Without any it works on all.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_AllowedItems_Name" xml:space="preserve">
+    <value>Allowed items</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_DisallowedItems_Description" xml:space="preserve">
+    <value>The jewel doesn't work on these items.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_DisallowedItems_Name" xml:space="preserve">
+    <value>Forbidden items</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_LevelAmount_Description" xml:space="preserve">
+    <value>How many levels a success adds.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_LevelAmount_Name" xml:space="preserve">
+    <value>Added levels</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MaximumLevel_Description" xml:space="preserve">
+    <value>The highest level of the item at which the jewel can be used.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MaximumLevel_Name" xml:space="preserve">
+    <value>Highest level</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MinimumLevel_Description" xml:space="preserve">
+    <value>The lowest level of the item at which the jewel can be used.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_MinimumLevel_Name" xml:space="preserve">
+    <value>Lowest level</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Description" xml:space="preserve">
+    <value>From this level on a failure takes all levels. Below, it takes one.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Name" xml:space="preserve">
+    <value>All levels are lost from</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Description" xml:space="preserve">
+    <value>What is added to the chance if the item has luck.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Name" xml:space="preserve">
+    <value>Higher chance with luck (%)</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRatePercentage_Description" xml:space="preserve">
+    <value>The chance of a success.</value>
+  </data>
+  <data name="UpgradeItemLevelConfiguration_SuccessRatePercentage_Name" xml:space="preserve">
+    <value>Chance (%)</value>
+  </data>
   <data name="VaultExtensionDeliveryPlugIn_Description" xml:space="preserve">
     <value>The certificate gives the vault of an account more room.</value>
   </data>
@@ -1287,6 +2073,12 @@
   </data>
   <data name="WalkMonsterChatCommand_Name" xml:space="preserve">
     <value>Walk remote monster chat command</value>
+  </data>
+  <data name="WanderingMerchantsConfiguration_MaximumSpawnDuration_Name" xml:space="preserve">
+    <value>Longest time at one place</value>
+  </data>
+  <data name="WanderingMerchantsConfiguration_MinimumSpawnDuration_Name" xml:space="preserve">
+    <value>Shortest time at one place</value>
   </data>
   <data name="WanderingMerchantsPlugIn_Description" xml:space="preserve">
     <value>Lets merchants move from place to place after some hours.</value>

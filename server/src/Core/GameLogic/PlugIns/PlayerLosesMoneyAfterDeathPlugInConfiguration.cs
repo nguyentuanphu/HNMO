@@ -4,10 +4,14 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Properties;
+
 /// <summary>How much money a death by a monster costs.</summary>
 public class PlayerLosesMoneyAfterDeathPlugInConfiguration
 {
     /// <summary>Gets or sets the losses. The entry with the highest level which isn't above the one of the character counts.</summary>
+    [Display(Name = nameof(PlugInResources.PlayerLosesMoneyAfterDeathPlugInConfiguration_LossesPerLevel_Name), ResourceType = typeof(PlugInResources))]
     public ICollection<LevelLoss> LossesPerLevel { get; set; } = [];
 
     /// <summary>Creates the default settings.</summary>
@@ -33,15 +37,19 @@ public class PlayerLosesMoneyAfterDeathPlugInConfiguration
     public class LevelLoss
     {
         /// <summary>Gets or sets the lowest level.</summary>
+        [Display(Name = nameof(PlugInResources.PlayerLosesMoneyAfterDeathPlugInConfiguration_MinimumLevel_Name), ResourceType = typeof(PlugInResources))]
         public int MinimumLevel { get; set; }
 
         /// <summary>Gets or sets a value indicating whether it's for master classes.</summary>
+        [Display(Name = nameof(PlugInResources.PlayerLosesMoneyAfterDeathPlugInConfiguration_IsMaster_Name), ResourceType = typeof(PlugInResources))]
         public bool IsMaster { get; set; }
 
         /// <summary>Gets or sets the percentage of the money which the character carries.</summary>
+        [Display(Name = nameof(PlugInResources.PlayerLosesMoneyAfterDeathPlugInConfiguration_InventoryMoneyLossPercentage_Name), ResourceType = typeof(PlugInResources))]
         public double InventoryMoneyLossPercentage { get; set; }
 
         /// <summary>Gets or sets the percentage of the money in the vault.</summary>
+        [Display(Name = nameof(PlugInResources.PlayerLosesMoneyAfterDeathPlugInConfiguration_VaultMoneyLossPercentage_Name), ResourceType = typeof(PlugInResources))]
         public double VaultMoneyLossPercentage { get; set; }
     }
 }

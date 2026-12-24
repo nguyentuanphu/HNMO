@@ -4,9 +4,13 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Properties;
+
 /// <summary>The settings for counting the monsters of quests.</summary>
 public class QuestMonsterKillCountPlugInConfiguration
 {
     /// <summary>Gets or sets the message after each kill: the quest, the monster, the kills and the needed kills.</summary>
+    [Display(Name = nameof(PlugInResources.QuestMonsterKillCountPlugInConfiguration_Message_Name), ResourceType = typeof(PlugInResources))]
     public string Message { get; set; } = "[{0}] Defeat {1} - {2}/{3}";
 }

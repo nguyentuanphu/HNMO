@@ -4,10 +4,14 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Properties;
+
 /// <summary>Which skills a character learns with its level.</summary>
 public class LearnSkillsByLevelPlugInConfiguration
 {
     /// <summary>Gets or sets the skills.</summary>
+    [Display(Name = nameof(PlugInResources.LearnSkillsByLevelPlugInConfiguration_Skills_Name), ResourceType = typeof(PlugInResources))]
     public ICollection<SkillOfLevel> Skills { get; set; } = [];
 
     /// <summary>Creates the default settings: three skills for each of the seven classes.</summary>
@@ -21,9 +25,11 @@ public class LearnSkillsByLevelPlugInConfiguration
     public class SkillOfLevel
     {
         /// <summary>Gets or sets the number of the skill.</summary>
+        [Display(Name = nameof(PlugInResources.LearnSkillsByLevelPlugInConfiguration_SkillNumber_Name), ResourceType = typeof(PlugInResources))]
         public short SkillNumber { get; set; }
 
         /// <summary>Gets or sets the level.</summary>
+        [Display(Name = nameof(PlugInResources.LearnSkillsByLevelPlugInConfiguration_MinimumLevel_Name), ResourceType = typeof(PlugInResources))]
         public int MinimumLevel { get; set; }
     }
 }

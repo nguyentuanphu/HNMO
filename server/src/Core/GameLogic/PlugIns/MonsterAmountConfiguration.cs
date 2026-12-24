@@ -4,6 +4,9 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Properties;
+
 /// <summary>How many more or fewer monsters the maps have.</summary>
 public class MonsterAmountConfiguration
 {
@@ -11,6 +14,7 @@ public class MonsterAmountConfiguration
     private const double Maximum = 5;
 
     /// <summary>Gets or sets the maps with another amount.</summary>
+    [Display(Name = nameof(PlugInResources.MonsterAmountConfiguration_Maps_Name), ResourceType = typeof(PlugInResources))]
     public ICollection<MapAmount> Maps { get; set; } = [];
 
     /// <summary>Changes the number of monsters of an area.</summary>
@@ -38,9 +42,11 @@ public class MonsterAmountConfiguration
     public class MapAmount
     {
         /// <summary>Gets or sets the number of the map.</summary>
+        [Display(Name = nameof(PlugInResources.MonsterAmountConfiguration_MapNumber_Name), ResourceType = typeof(PlugInResources))]
         public short MapNumber { get; set; }
 
         /// <summary>Gets or sets the factor.</summary>
+        [Display(Name = nameof(PlugInResources.MonsterAmountConfiguration_Multiplier_Name), ResourceType = typeof(PlugInResources))]
         public double Multiplier { get; set; } = 1;
     }
 }

@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
 
 /// <summary>The settings for opening the mini games of one type.</summary>
@@ -11,9 +13,11 @@ using HNMO.Interfaces;
 public class MiniGameStartConfiguration : PeriodicTaskConfiguration
 {
     /// <summary>Gets or sets the message for each minute during which the entrance is open.</summary>
+    [Display(Name = nameof(PlugInResources.MiniGameStartConfiguration_EntranceOpenedMessage_Name), ResourceType = typeof(PlugInResources))]
     public LocalizedString EntranceOpenedMessage { get; set; }
 
     /// <summary>Gets or sets the message after the entrance has closed.</summary>
+    [Display(Name = nameof(PlugInResources.MiniGameStartConfiguration_EntranceClosedMessage_Name), ResourceType = typeof(PlugInResources))]
     public LocalizedString EntranceClosedMessage { get; set; }
 
     /// <summary>Sets the messages for the name of an event.</summary>

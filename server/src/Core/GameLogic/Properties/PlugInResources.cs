@@ -79,6 +79,30 @@ public class PlugInResources
     /// <summary>Gets the text <c>AppleConsumeHandlerPlugIn_Name</c>.</summary>
     public static string AppleConsumeHandlerPlugIn_Name => GetText(nameof(AppleConsumeHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>AttackSpeedProfile_BaseDelayMs_Caption</c>.</summary>
+    public static string AttackSpeedProfile_BaseDelayMs_Caption => GetText(nameof(AttackSpeedProfile_BaseDelayMs_Caption));
+
+    /// <summary>Gets the text <c>AttackSpeedProfile_MinimumIntervalMs_Caption</c>.</summary>
+    public static string AttackSpeedProfile_MinimumIntervalMs_Caption => GetText(nameof(AttackSpeedProfile_MinimumIntervalMs_Caption));
+
+    /// <summary>Gets the text <c>AttackSpeedProfile_ScalingFactor_Caption</c>.</summary>
+    public static string AttackSpeedProfile_ScalingFactor_Caption => GetText(nameof(AttackSpeedProfile_ScalingFactor_Caption));
+
+    /// <summary>Gets the text <c>AttackSpeedProfile_SkillId_Caption</c>.</summary>
+    public static string AttackSpeedProfile_SkillId_Caption => GetText(nameof(AttackSpeedProfile_SkillId_Caption));
+
+    /// <summary>Gets the text <c>AttackSpeedProfile_SpeedSource_Caption</c>.</summary>
+    public static string AttackSpeedProfile_SpeedSource_Caption => GetText(nameof(AttackSpeedProfile_SpeedSource_Caption));
+
+    /// <summary>Gets the text <c>AttackSpeedProfile_SpeedSource_Description</c>.</summary>
+    public static string AttackSpeedProfile_SpeedSource_Description => GetText(nameof(AttackSpeedProfile_SpeedSource_Description));
+
+    /// <summary>Gets the text <c>AttackSpeedSource_AttackSpeed</c>.</summary>
+    public static string AttackSpeedSource_AttackSpeed => GetText(nameof(AttackSpeedSource_AttackSpeed));
+
+    /// <summary>Gets the text <c>AttackSpeedSource_MagicSpeed</c>.</summary>
+    public static string AttackSpeedSource_MagicSpeed => GetText(nameof(AttackSpeedSource_MagicSpeed));
+
     /// <summary>Gets the text <c>BanAccChatCommandPlugIn_Description</c>.</summary>
     public static string BanAccChatCommandPlugIn_Description => GetText(nameof(BanAccChatCommandPlugIn_Description));
 
@@ -93,6 +117,9 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>BaseInvasionPlugIn_DefaultStartMessage</c>.</summary>
     public static string BaseInvasionPlugIn_DefaultStartMessage => GetText(nameof(BaseInvasionPlugIn_DefaultStartMessage));
+
+    /// <summary>Gets the text <c>BlessJewelConsumeHandlerPlugInConfiguration_RepairTargetItems_Caption</c>.</summary>
+    public static string BlessJewelConsumeHandlerPlugInConfiguration_RepairTargetItems_Caption => GetText(nameof(BlessJewelConsumeHandlerPlugInConfiguration_RepairTargetItems_Caption));
 
     /// <summary>Gets the text <c>BlessJewelConsumeHandlerPlugIn_Description</c>.</summary>
     public static string BlessJewelConsumeHandlerPlugIn_Description => GetText(nameof(BlessJewelConsumeHandlerPlugIn_Description));
@@ -111,6 +138,126 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>BloodCastleStartPlugIn_Name</c>.</summary>
     public static string BloodCastleStartPlugIn_Name => GetText(nameof(BloodCastleStartPlugIn_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_AllowAncientGear_Description</c>.</summary>
+    public static string BotConfiguration_AllowAncientGear_Description => GetText(nameof(BotConfiguration_AllowAncientGear_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_AllowAncientGear_Name</c>.</summary>
+    public static string BotConfiguration_AllowAncientGear_Name => GetText(nameof(BotConfiguration_AllowAncientGear_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_AllowExcellentGear_Description</c>.</summary>
+    public static string BotConfiguration_AllowExcellentGear_Description => GetText(nameof(BotConfiguration_AllowExcellentGear_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_AllowExcellentGear_Name</c>.</summary>
+    public static string BotConfiguration_AllowExcellentGear_Name => GetText(nameof(BotConfiguration_AllowExcellentGear_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_AutoEquipMilestoneWings_Description</c>.</summary>
+    public static string BotConfiguration_AutoEquipMilestoneWings_Description => GetText(nameof(BotConfiguration_AutoEquipMilestoneWings_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_AutoEquipMilestoneWings_Name</c>.</summary>
+    public static string BotConfiguration_AutoEquipMilestoneWings_Name => GetText(nameof(BotConfiguration_AutoEquipMilestoneWings_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_BotCapacityPercent_Description</c>.</summary>
+    public static string BotConfiguration_BotCapacityPercent_Description => GetText(nameof(BotConfiguration_BotCapacityPercent_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_BotCapacityPercent_Name</c>.</summary>
+    public static string BotConfiguration_BotCapacityPercent_Name => GetText(nameof(BotConfiguration_BotCapacityPercent_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_BotsPayResetCosts_Description</c>.</summary>
+    public static string BotConfiguration_BotsPayResetCosts_Description => GetText(nameof(BotConfiguration_BotsPayResetCosts_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_BotsPayResetCosts_Name</c>.</summary>
+    public static string BotConfiguration_BotsPayResetCosts_Name => GetText(nameof(BotConfiguration_BotsPayResetCosts_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_Enabled_Description</c>.</summary>
+    public static string BotConfiguration_Enabled_Description => GetText(nameof(BotConfiguration_Enabled_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_Enabled_Name</c>.</summary>
+    public static string BotConfiguration_Enabled_Name => GetText(nameof(BotConfiguration_Enabled_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_ForbidBossAndGoldenTargets_Description</c>.</summary>
+    public static string BotConfiguration_ForbidBossAndGoldenTargets_Description => GetText(nameof(BotConfiguration_ForbidBossAndGoldenTargets_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_ForbidBossAndGoldenTargets_Name</c>.</summary>
+    public static string BotConfiguration_ForbidBossAndGoldenTargets_Name => GetText(nameof(BotConfiguration_ForbidBossAndGoldenTargets_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_IncludeBotsInLoadIndicators_Description</c>.</summary>
+    public static string BotConfiguration_IncludeBotsInLoadIndicators_Description => GetText(nameof(BotConfiguration_IncludeBotsInLoadIndicators_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_IncludeBotsInLoadIndicators_Name</c>.</summary>
+    public static string BotConfiguration_IncludeBotsInLoadIndicators_Name => GetText(nameof(BotConfiguration_IncludeBotsInLoadIndicators_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_JewelStockPerKind_Description</c>.</summary>
+    public static string BotConfiguration_JewelStockPerKind_Description => GetText(nameof(BotConfiguration_JewelStockPerKind_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_JewelStockPerKind_Name</c>.</summary>
+    public static string BotConfiguration_JewelStockPerKind_Name => GetText(nameof(BotConfiguration_JewelStockPerKind_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_MapsForbiddenForBots_Description</c>.</summary>
+    public static string BotConfiguration_MapsForbiddenForBots_Description => GetText(nameof(BotConfiguration_MapsForbiddenForBots_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_MapsForbiddenForBots_Name</c>.</summary>
+    public static string BotConfiguration_MapsForbiddenForBots_Name => GetText(nameof(BotConfiguration_MapsForbiddenForBots_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_MaxCharactersPerAccount_Description</c>.</summary>
+    public static string BotConfiguration_MaxCharactersPerAccount_Description => GetText(nameof(BotConfiguration_MaxCharactersPerAccount_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_MaxCharactersPerAccount_Name</c>.</summary>
+    public static string BotConfiguration_MaxCharactersPerAccount_Name => GetText(nameof(BotConfiguration_MaxCharactersPerAccount_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_MaxWearItemLevel_Description</c>.</summary>
+    public static string BotConfiguration_MaxWearItemLevel_Description => GetText(nameof(BotConfiguration_MaxWearItemLevel_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_MaxWearItemLevel_Name</c>.</summary>
+    public static string BotConfiguration_MaxWearItemLevel_Name => GetText(nameof(BotConfiguration_MaxWearItemLevel_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_MinOnlineSharePercent_Description</c>.</summary>
+    public static string BotConfiguration_MinOnlineSharePercent_Description => GetText(nameof(BotConfiguration_MinOnlineSharePercent_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_MinOnlineSharePercent_Name</c>.</summary>
+    public static string BotConfiguration_MinOnlineSharePercent_Name => GetText(nameof(BotConfiguration_MinOnlineSharePercent_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_NumberOfAccounts_Description</c>.</summary>
+    public static string BotConfiguration_NumberOfAccounts_Description => GetText(nameof(BotConfiguration_NumberOfAccounts_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_NumberOfAccounts_Name</c>.</summary>
+    public static string BotConfiguration_NumberOfAccounts_Name => GetText(nameof(BotConfiguration_NumberOfAccounts_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_PotionStockCharges_Description</c>.</summary>
+    public static string BotConfiguration_PotionStockCharges_Description => GetText(nameof(BotConfiguration_PotionStockCharges_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_PotionStockCharges_Name</c>.</summary>
+    public static string BotConfiguration_PotionStockCharges_Name => GetText(nameof(BotConfiguration_PotionStockCharges_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_PresenceRotation_Description</c>.</summary>
+    public static string BotConfiguration_PresenceRotation_Description => GetText(nameof(BotConfiguration_PresenceRotation_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_PresenceRotation_Name</c>.</summary>
+    public static string BotConfiguration_PresenceRotation_Name => GetText(nameof(BotConfiguration_PresenceRotation_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_ProofOfConceptAccounts_Description</c>.</summary>
+    public static string BotConfiguration_ProofOfConceptAccounts_Description => GetText(nameof(BotConfiguration_ProofOfConceptAccounts_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_ProofOfConceptAccounts_Name</c>.</summary>
+    public static string BotConfiguration_ProofOfConceptAccounts_Name => GetText(nameof(BotConfiguration_ProofOfConceptAccounts_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_PurgeBots_Description</c>.</summary>
+    public static string BotConfiguration_PurgeBots_Description => GetText(nameof(BotConfiguration_PurgeBots_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_PurgeBots_Name</c>.</summary>
+    public static string BotConfiguration_PurgeBots_Name => GetText(nameof(BotConfiguration_PurgeBots_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_ResetBots_Description</c>.</summary>
+    public static string BotConfiguration_ResetBots_Description => GetText(nameof(BotConfiguration_ResetBots_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_ResetBots_Name</c>.</summary>
+    public static string BotConfiguration_ResetBots_Name => GetText(nameof(BotConfiguration_ResetBots_Name));
+
+    /// <summary>Gets the text <c>BotConfiguration_StartAsFreshCharacters_Description</c>.</summary>
+    public static string BotConfiguration_StartAsFreshCharacters_Description => GetText(nameof(BotConfiguration_StartAsFreshCharacters_Description));
+
+    /// <summary>Gets the text <c>BotConfiguration_StartAsFreshCharacters_Name</c>.</summary>
+    public static string BotConfiguration_StartAsFreshCharacters_Name => GetText(nameof(BotConfiguration_StartAsFreshCharacters_Name));
 
     /// <summary>Gets the text <c>BotFeaturePlugIn_Description</c>.</summary>
     public static string BotFeaturePlugIn_Description => GetText(nameof(BotFeaturePlugIn_Description));
@@ -231,6 +378,36 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>ClearInventoryChatCommandPlugIn_Name</c>.</summary>
     public static string ClearInventoryChatCommandPlugIn_Name => GetText(nameof(ClearInventoryChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_ConfirmationMessage_Description</c>.</summary>
+    public static string ClearInventoryConfiguration_ConfirmationMessage_Description => GetText(nameof(ClearInventoryConfiguration_ConfirmationMessage_Description));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_ConfirmationMessage_Name</c>.</summary>
+    public static string ClearInventoryConfiguration_ConfirmationMessage_Name => GetText(nameof(ClearInventoryConfiguration_ConfirmationMessage_Name));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_InventoryClearedMessage_Description</c>.</summary>
+    public static string ClearInventoryConfiguration_InventoryClearedMessage_Description => GetText(nameof(ClearInventoryConfiguration_InventoryClearedMessage_Description));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_InventoryClearedMessage_Name</c>.</summary>
+    public static string ClearInventoryConfiguration_InventoryClearedMessage_Name => GetText(nameof(ClearInventoryConfiguration_InventoryClearedMessage_Name));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_MoneyCost_Description</c>.</summary>
+    public static string ClearInventoryConfiguration_MoneyCost_Description => GetText(nameof(ClearInventoryConfiguration_MoneyCost_Description));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_MoneyCost_Name</c>.</summary>
+    public static string ClearInventoryConfiguration_MoneyCost_Name => GetText(nameof(ClearInventoryConfiguration_MoneyCost_Name));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_NotEnoughMoneyMessage_Description</c>.</summary>
+    public static string ClearInventoryConfiguration_NotEnoughMoneyMessage_Description => GetText(nameof(ClearInventoryConfiguration_NotEnoughMoneyMessage_Description));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_NotEnoughMoneyMessage_Name</c>.</summary>
+    public static string ClearInventoryConfiguration_NotEnoughMoneyMessage_Name => GetText(nameof(ClearInventoryConfiguration_NotEnoughMoneyMessage_Name));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_RequireConfirmation_Description</c>.</summary>
+    public static string ClearInventoryConfiguration_RequireConfirmation_Description => GetText(nameof(ClearInventoryConfiguration_RequireConfirmation_Description));
+
+    /// <summary>Gets the text <c>ClearInventoryConfiguration_RequireConfirmation_Name</c>.</summary>
+    public static string ClearInventoryConfiguration_RequireConfirmation_Name => GetText(nameof(ClearInventoryConfiguration_RequireConfirmation_Name));
 
     /// <summary>Gets the text <c>CreateMonsterChatCommand_Description</c>.</summary>
     public static string CreateMonsterChatCommand_Description => GetText(nameof(CreateMonsterChatCommand_Description));
@@ -508,6 +685,15 @@ public class PlugInResources
     /// <summary>Gets the text <c>GuildWarKillScorePlugIn_Name</c>.</summary>
     public static string GuildWarKillScorePlugIn_Name => GetText(nameof(GuildWarKillScorePlugIn_Name));
 
+    /// <summary>Gets the text <c>HappyHourConfiguration_ExcellentDropBonusPerTenThousand_Name</c>.</summary>
+    public static string HappyHourConfiguration_ExcellentDropBonusPerTenThousand_Name => GetText(nameof(HappyHourConfiguration_ExcellentDropBonusPerTenThousand_Name));
+
+    /// <summary>Gets the text <c>HappyHourConfiguration_ExperienceMultiplier_Name</c>.</summary>
+    public static string HappyHourConfiguration_ExperienceMultiplier_Name => GetText(nameof(HappyHourConfiguration_ExperienceMultiplier_Name));
+
+    /// <summary>Gets the text <c>HappyHourConfiguration_ItemDropBonusPercent_Name</c>.</summary>
+    public static string HappyHourConfiguration_ItemDropBonusPercent_Name => GetText(nameof(HappyHourConfiguration_ItemDropBonusPercent_Name));
+
     /// <summary>Gets the text <c>HappyHourPlugIn_Description</c>.</summary>
     public static string HappyHourPlugIn_Description => GetText(nameof(HappyHourPlugIn_Description));
 
@@ -574,6 +760,27 @@ public class PlugInResources
     /// <summary>Gets the text <c>InspectInventoryChatCommandPlugIn_Name</c>.</summary>
     public static string InspectInventoryChatCommandPlugIn_Name => GetText(nameof(InspectInventoryChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_AnnounceDeath_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_AnnounceDeath_Caption => GetText(nameof(InvasionSpawnConfiguration_AnnounceDeath_Caption));
+
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_Count_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_Count_Caption => GetText(nameof(InvasionSpawnConfiguration_Count_Caption));
+
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_MapIds_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_MapIds_Caption => GetText(nameof(InvasionSpawnConfiguration_MapIds_Caption));
+
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_MapStrategy_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_MapStrategy_Caption => GetText(nameof(InvasionSpawnConfiguration_MapStrategy_Caption));
+
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_MonsterId_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_MonsterId_Caption => GetText(nameof(InvasionSpawnConfiguration_MonsterId_Caption));
+
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_X_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_X_Caption => GetText(nameof(InvasionSpawnConfiguration_X_Caption));
+
+    /// <summary>Gets the text <c>InvasionSpawnConfiguration_Y_Caption</c>.</summary>
+    public static string InvasionSpawnConfiguration_Y_Caption => GetText(nameof(InvasionSpawnConfiguration_Y_Caption));
+
     /// <summary>Gets the text <c>InventoryExtensionDeliveryPlugIn_Description</c>.</summary>
     public static string InventoryExtensionDeliveryPlugIn_Description => GetText(nameof(InventoryExtensionDeliveryPlugIn_Description));
 
@@ -592,11 +799,74 @@ public class PlugInResources
     /// <summary>Gets the text <c>ItemChatCommandPlugIn_Name</c>.</summary>
     public static string ItemChatCommandPlugIn_Name => GetText(nameof(ItemChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>ItemRegistrationConfiguration_Rules_Description</c>.</summary>
+    public static string ItemRegistrationConfiguration_Rules_Description => GetText(nameof(ItemRegistrationConfiguration_Rules_Description));
+
+    /// <summary>Gets the text <c>ItemRegistrationConfiguration_Rules_Name</c>.</summary>
+    public static string ItemRegistrationConfiguration_Rules_Name => GetText(nameof(ItemRegistrationConfiguration_Rules_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_AddsOption_Description</c>.</summary>
+    public static string ItemUpgradeConfiguration_AddsOption_Description => GetText(nameof(ItemUpgradeConfiguration_AddsOption_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_AddsOption_Name</c>.</summary>
+    public static string ItemUpgradeConfiguration_AddsOption_Name => GetText(nameof(ItemUpgradeConfiguration_AddsOption_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_BoostOptionType_Description</c>.</summary>
+    public static string ItemUpgradeConfiguration_BoostOptionType_Description => GetText(nameof(ItemUpgradeConfiguration_BoostOptionType_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_BoostOptionType_Name</c>.</summary>
+    public static string ItemUpgradeConfiguration_BoostOptionType_Name => GetText(nameof(ItemUpgradeConfiguration_BoostOptionType_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_FailResult_Description</c>.</summary>
+    public static string ItemUpgradeConfiguration_FailResult_Description => GetText(nameof(ItemUpgradeConfiguration_FailResult_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_FailResult_Name</c>.</summary>
+    public static string ItemUpgradeConfiguration_FailResult_Name => GetText(nameof(ItemUpgradeConfiguration_FailResult_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_IncreasesOption_Description</c>.</summary>
+    public static string ItemUpgradeConfiguration_IncreasesOption_Description => GetText(nameof(ItemUpgradeConfiguration_IncreasesOption_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_IncreasesOption_Name</c>.</summary>
+    public static string ItemUpgradeConfiguration_IncreasesOption_Name => GetText(nameof(ItemUpgradeConfiguration_IncreasesOption_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_OptionType_Description</c>.</summary>
+    public static string ItemUpgradeConfiguration_OptionType_Description => GetText(nameof(ItemUpgradeConfiguration_OptionType_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_OptionType_Name</c>.</summary>
+    public static string ItemUpgradeConfiguration_OptionType_Name => GetText(nameof(ItemUpgradeConfiguration_OptionType_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_SuccessChanceBoost_Description</c>.</summary>
+    public static string ItemUpgradeConfiguration_SuccessChanceBoost_Description => GetText(nameof(ItemUpgradeConfiguration_SuccessChanceBoost_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_SuccessChanceBoost_Name</c>.</summary>
+    public static string ItemUpgradeConfiguration_SuccessChanceBoost_Name => GetText(nameof(ItemUpgradeConfiguration_SuccessChanceBoost_Name));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_SuccessChance_Description</c>.</summary>
+    public static string ItemUpgradeConfiguration_SuccessChance_Description => GetText(nameof(ItemUpgradeConfiguration_SuccessChance_Description));
+
+    /// <summary>Gets the text <c>ItemUpgradeConfiguration_SuccessChance_Name</c>.</summary>
+    public static string ItemUpgradeConfiguration_SuccessChance_Name => GetText(nameof(ItemUpgradeConfiguration_SuccessChance_Name));
+
     /// <summary>Gets the text <c>KanturuGatewayPlugIn_Description</c>.</summary>
     public static string KanturuGatewayPlugIn_Description => GetText(nameof(KanturuGatewayPlugIn_Description));
 
     /// <summary>Gets the text <c>KanturuGatewayPlugIn_Name</c>.</summary>
     public static string KanturuGatewayPlugIn_Name => GetText(nameof(KanturuGatewayPlugIn_Name));
+
+    /// <summary>Gets the text <c>KanturuStartConfiguration_EventDefinition_Caption</c>.</summary>
+    public static string KanturuStartConfiguration_EventDefinition_Caption => GetText(nameof(KanturuStartConfiguration_EventDefinition_Caption));
+
+    /// <summary>Gets the text <c>KanturuStartConfiguration_TowerOpenDuration_Description</c>.</summary>
+    public static string KanturuStartConfiguration_TowerOpenDuration_Description => GetText(nameof(KanturuStartConfiguration_TowerOpenDuration_Description));
+
+    /// <summary>Gets the text <c>KanturuStartConfiguration_TowerOpenDuration_Name</c>.</summary>
+    public static string KanturuStartConfiguration_TowerOpenDuration_Name => GetText(nameof(KanturuStartConfiguration_TowerOpenDuration_Name));
+
+    /// <summary>Gets the text <c>KanturuStartConfiguration_TowerOpenUntilUtc_Description</c>.</summary>
+    public static string KanturuStartConfiguration_TowerOpenUntilUtc_Description => GetText(nameof(KanturuStartConfiguration_TowerOpenUntilUtc_Description));
+
+    /// <summary>Gets the text <c>KanturuStartConfiguration_TowerOpenUntilUtc_Name</c>.</summary>
+    public static string KanturuStartConfiguration_TowerOpenUntilUtc_Name => GetText(nameof(KanturuStartConfiguration_TowerOpenUntilUtc_Name));
 
     /// <summary>Gets the text <c>KanturuStartPlugIn_Description</c>.</summary>
     public static string KanturuStartPlugIn_Description => GetText(nameof(KanturuStartPlugIn_Description));
@@ -615,6 +885,30 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>KillAllMonstersChatCommandPlugIn_Name</c>.</summary>
     public static string KillAllMonstersChatCommandPlugIn_Name => GetText(nameof(KillAllMonstersChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_HealthPerInterval_Caption</c>.</summary>
+    public static string KundunHealthRefillConfiguration_HealthPerInterval_Caption => GetText(nameof(KundunHealthRefillConfiguration_HealthPerInterval_Caption));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_HealthPerInterval_Description</c>.</summary>
+    public static string KundunHealthRefillConfiguration_HealthPerInterval_Description => GetText(nameof(KundunHealthRefillConfiguration_HealthPerInterval_Description));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_HealthPerSecond_Caption</c>.</summary>
+    public static string KundunHealthRefillConfiguration_HealthPerSecond_Caption => GetText(nameof(KundunHealthRefillConfiguration_HealthPerSecond_Caption));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_HealthPerSecond_Description</c>.</summary>
+    public static string KundunHealthRefillConfiguration_HealthPerSecond_Description => GetText(nameof(KundunHealthRefillConfiguration_HealthPerSecond_Description));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_Interval_Caption</c>.</summary>
+    public static string KundunHealthRefillConfiguration_Interval_Caption => GetText(nameof(KundunHealthRefillConfiguration_Interval_Caption));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_Interval_Description</c>.</summary>
+    public static string KundunHealthRefillConfiguration_Interval_Description => GetText(nameof(KundunHealthRefillConfiguration_Interval_Description));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_MonsterNumber_Caption</c>.</summary>
+    public static string KundunHealthRefillConfiguration_MonsterNumber_Caption => GetText(nameof(KundunHealthRefillConfiguration_MonsterNumber_Caption));
+
+    /// <summary>Gets the text <c>KundunHealthRefillConfiguration_MonsterNumber_Description</c>.</summary>
+    public static string KundunHealthRefillConfiguration_MonsterNumber_Description => GetText(nameof(KundunHealthRefillConfiguration_MonsterNumber_Description));
 
     /// <summary>Gets the text <c>KundunHealthRefillPlugIn_Description</c>.</summary>
     public static string KundunHealthRefillPlugIn_Description => GetText(nameof(KundunHealthRefillPlugIn_Description));
@@ -646,6 +940,15 @@ public class PlugInResources
     /// <summary>Gets the text <c>LargeShieldPotionConsumeHandlerPlugIn_Name</c>.</summary>
     public static string LargeShieldPotionConsumeHandlerPlugIn_Name => GetText(nameof(LargeShieldPotionConsumeHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>LearnSkillsByLevelPlugInConfiguration_MinimumLevel_Name</c>.</summary>
+    public static string LearnSkillsByLevelPlugInConfiguration_MinimumLevel_Name => GetText(nameof(LearnSkillsByLevelPlugInConfiguration_MinimumLevel_Name));
+
+    /// <summary>Gets the text <c>LearnSkillsByLevelPlugInConfiguration_SkillNumber_Name</c>.</summary>
+    public static string LearnSkillsByLevelPlugInConfiguration_SkillNumber_Name => GetText(nameof(LearnSkillsByLevelPlugInConfiguration_SkillNumber_Name));
+
+    /// <summary>Gets the text <c>LearnSkillsByLevelPlugInConfiguration_Skills_Name</c>.</summary>
+    public static string LearnSkillsByLevelPlugInConfiguration_Skills_Name => GetText(nameof(LearnSkillsByLevelPlugInConfiguration_Skills_Name));
+
     /// <summary>Gets the text <c>LearnSkillsByLevelPlugIn_Description</c>.</summary>
     public static string LearnSkillsByLevelPlugIn_Description => GetText(nameof(LearnSkillsByLevelPlugIn_Description));
 
@@ -670,11 +973,20 @@ public class PlugInResources
     /// <summary>Gets the text <c>ListCommand_Name</c>.</summary>
     public static string ListCommand_Name => GetText(nameof(ListCommand_Name));
 
+    /// <summary>Gets the text <c>LoginTimeoutPlugInConfiguration_Timeout_Caption</c>.</summary>
+    public static string LoginTimeoutPlugInConfiguration_Timeout_Caption => GetText(nameof(LoginTimeoutPlugInConfiguration_Timeout_Caption));
+
     /// <summary>Gets the text <c>LoginTimeoutPlugIn_Description</c>.</summary>
     public static string LoginTimeoutPlugIn_Description => GetText(nameof(LoginTimeoutPlugIn_Description));
 
     /// <summary>Gets the text <c>LoginTimeoutPlugIn_Name</c>.</summary>
     public static string LoginTimeoutPlugIn_Name => GetText(nameof(LoginTimeoutPlugIn_Name));
+
+    /// <summary>Gets the text <c>LostConnectionDetectionConfiguration_Timeout_Description</c>.</summary>
+    public static string LostConnectionDetectionConfiguration_Timeout_Description => GetText(nameof(LostConnectionDetectionConfiguration_Timeout_Description));
+
+    /// <summary>Gets the text <c>LostConnectionDetectionConfiguration_Timeout_Name</c>.</summary>
+    public static string LostConnectionDetectionConfiguration_Timeout_Name => GetText(nameof(LostConnectionDetectionConfiguration_Timeout_Name));
 
     /// <summary>Gets the text <c>LostConnectionDetectionPlugIn_Description</c>.</summary>
     public static string LostConnectionDetectionPlugIn_Description => GetText(nameof(LostConnectionDetectionPlugIn_Description));
@@ -693,6 +1005,9 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>LowerRefineStoneConsumeHandlerPlugIn_Name</c>.</summary>
     public static string LowerRefineStoneConsumeHandlerPlugIn_Name => GetText(nameof(LowerRefineStoneConsumeHandlerPlugIn_Name));
+
+    /// <summary>Gets the text <c>MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption</c>.</summary>
+    public static string MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption => GetText(nameof(MaximumConnectionsPerIpPlugInConfiguration_MaximumConnectionsPerIp_Caption));
 
     /// <summary>Gets the text <c>MaximumConnectionsPerIpPlugIn_Description</c>.</summary>
     public static string MaximumConnectionsPerIpPlugIn_Description => GetText(nameof(MaximumConnectionsPerIpPlugIn_Description));
@@ -724,11 +1039,44 @@ public class PlugInResources
     /// <summary>Gets the text <c>MediumShieldPotionConsumeHandlerPlugIn_Name</c>.</summary>
     public static string MediumShieldPotionConsumeHandlerPlugIn_Name => GetText(nameof(MediumShieldPotionConsumeHandlerPlugIn_Name));
 
+    /// <summary>Gets the text <c>MiniGameStartConfiguration_EntranceClosedMessage_Name</c>.</summary>
+    public static string MiniGameStartConfiguration_EntranceClosedMessage_Name => GetText(nameof(MiniGameStartConfiguration_EntranceClosedMessage_Name));
+
+    /// <summary>Gets the text <c>MiniGameStartConfiguration_EntranceOpenedMessage_Name</c>.</summary>
+    public static string MiniGameStartConfiguration_EntranceOpenedMessage_Name => GetText(nameof(MiniGameStartConfiguration_EntranceOpenedMessage_Name));
+
+    /// <summary>Gets the text <c>MonsterAmountConfiguration_MapNumber_Name</c>.</summary>
+    public static string MonsterAmountConfiguration_MapNumber_Name => GetText(nameof(MonsterAmountConfiguration_MapNumber_Name));
+
+    /// <summary>Gets the text <c>MonsterAmountConfiguration_Maps_Name</c>.</summary>
+    public static string MonsterAmountConfiguration_Maps_Name => GetText(nameof(MonsterAmountConfiguration_Maps_Name));
+
+    /// <summary>Gets the text <c>MonsterAmountConfiguration_Multiplier_Name</c>.</summary>
+    public static string MonsterAmountConfiguration_Multiplier_Name => GetText(nameof(MonsterAmountConfiguration_Multiplier_Name));
+
     /// <summary>Gets the text <c>MonsterAmountPlugIn_Description</c>.</summary>
     public static string MonsterAmountPlugIn_Description => GetText(nameof(MonsterAmountPlugIn_Description));
 
     /// <summary>Gets the text <c>MonsterAmountPlugIn_Name</c>.</summary>
     public static string MonsterAmountPlugIn_Name => GetText(nameof(MonsterAmountPlugIn_Name));
+
+    /// <summary>Gets the text <c>MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption</c>.</summary>
+    public static string MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption => GetText(nameof(MonsterAttributeScalerConfiguration_AttackRatePercentage_Caption));
+
+    /// <summary>Gets the text <c>MonsterAttributeScalerConfiguration_DamagePercentage_Caption</c>.</summary>
+    public static string MonsterAttributeScalerConfiguration_DamagePercentage_Caption => GetText(nameof(MonsterAttributeScalerConfiguration_DamagePercentage_Caption));
+
+    /// <summary>Gets the text <c>MonsterAttributeScalerConfiguration_DefensePercentage_Caption</c>.</summary>
+    public static string MonsterAttributeScalerConfiguration_DefensePercentage_Caption => GetText(nameof(MonsterAttributeScalerConfiguration_DefensePercentage_Caption));
+
+    /// <summary>Gets the text <c>MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption</c>.</summary>
+    public static string MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption => GetText(nameof(MonsterAttributeScalerConfiguration_DefenseRatePercentage_Caption));
+
+    /// <summary>Gets the text <c>MonsterAttributeScalerConfiguration_HealthPercentage_Caption</c>.</summary>
+    public static string MonsterAttributeScalerConfiguration_HealthPercentage_Caption => GetText(nameof(MonsterAttributeScalerConfiguration_HealthPercentage_Caption));
+
+    /// <summary>Gets the text <c>MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption</c>.</summary>
+    public static string MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption => GetText(nameof(MonsterAttributeScalerConfiguration_ScaleAllPercentage_Caption));
 
     /// <summary>Gets the text <c>MonsterAttributeScaler_Description</c>.</summary>
     public static string MonsterAttributeScaler_Description => GetText(nameof(MonsterAttributeScaler_Description));
@@ -747,6 +1095,36 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>MoveMonsterChatCommand_Name</c>.</summary>
     public static string MoveMonsterChatCommand_Name => GetText(nameof(MoveMonsterChatCommand_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_CostPerStage_Description</c>.</summary>
+    public static string MuHelperConfiguration_CostPerStage_Description => GetText(nameof(MuHelperConfiguration_CostPerStage_Description));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_CostPerStage_Name</c>.</summary>
+    public static string MuHelperConfiguration_CostPerStage_Name => GetText(nameof(MuHelperConfiguration_CostPerStage_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_Enabled_Description</c>.</summary>
+    public static string MuHelperConfiguration_Enabled_Description => GetText(nameof(MuHelperConfiguration_Enabled_Description));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_Enabled_Name</c>.</summary>
+    public static string MuHelperConfiguration_Enabled_Name => GetText(nameof(MuHelperConfiguration_Enabled_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_MaxLevel_Name</c>.</summary>
+    public static string MuHelperConfiguration_MaxLevel_Name => GetText(nameof(MuHelperConfiguration_MaxLevel_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_MinLevel_Name</c>.</summary>
+    public static string MuHelperConfiguration_MinLevel_Name => GetText(nameof(MuHelperConfiguration_MinLevel_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_PayInterval_Name</c>.</summary>
+    public static string MuHelperConfiguration_PayInterval_Name => GetText(nameof(MuHelperConfiguration_PayInterval_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_StageInterval_Description</c>.</summary>
+    public static string MuHelperConfiguration_StageInterval_Description => GetText(nameof(MuHelperConfiguration_StageInterval_Description));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_StageInterval_Name</c>.</summary>
+    public static string MuHelperConfiguration_StageInterval_Name => GetText(nameof(MuHelperConfiguration_StageInterval_Name));
+
+    /// <summary>Gets the text <c>MuHelperConfiguration_VipMinLevel_Name</c>.</summary>
+    public static string MuHelperConfiguration_VipMinLevel_Name => GetText(nameof(MuHelperConfiguration_VipMinLevel_Name));
 
     /// <summary>Gets the text <c>MuHelperFeaturePlugIn_Description</c>.</summary>
     public static string MuHelperFeaturePlugIn_Description => GetText(nameof(MuHelperFeaturePlugIn_Description));
@@ -784,11 +1162,71 @@ public class PlugInResources
     /// <summary>Gets the text <c>NovaSkillStopPlugin_Name</c>.</summary>
     public static string NovaSkillStopPlugin_Name => GetText(nameof(NovaSkillStopPlugin_Name));
 
+    /// <summary>Gets the text <c>NpcChatCommandConfiguration_InsufficientVipLevelMessage_Description</c>.</summary>
+    public static string NpcChatCommandConfiguration_InsufficientVipLevelMessage_Description => GetText(nameof(NpcChatCommandConfiguration_InsufficientVipLevelMessage_Description));
+
+    /// <summary>Gets the text <c>NpcChatCommandConfiguration_InsufficientVipLevelMessage_Name</c>.</summary>
+    public static string NpcChatCommandConfiguration_InsufficientVipLevelMessage_Name => GetText(nameof(NpcChatCommandConfiguration_InsufficientVipLevelMessage_Name));
+
+    /// <summary>Gets the text <c>NpcChatCommandConfiguration_MinimumVipLevel_Description</c>.</summary>
+    public static string NpcChatCommandConfiguration_MinimumVipLevel_Description => GetText(nameof(NpcChatCommandConfiguration_MinimumVipLevel_Description));
+
+    /// <summary>Gets the text <c>NpcChatCommandConfiguration_MinimumVipLevel_Name</c>.</summary>
+    public static string NpcChatCommandConfiguration_MinimumVipLevel_Name => GetText(nameof(NpcChatCommandConfiguration_MinimumVipLevel_Name));
+
+    /// <summary>Gets the text <c>NpcChatCommandConfiguration_OpenMerchantNpc_Description</c>.</summary>
+    public static string NpcChatCommandConfiguration_OpenMerchantNpc_Description => GetText(nameof(NpcChatCommandConfiguration_OpenMerchantNpc_Description));
+
+    /// <summary>Gets the text <c>NpcChatCommandConfiguration_OpenMerchantNpc_Name</c>.</summary>
+    public static string NpcChatCommandConfiguration_OpenMerchantNpc_Name => GetText(nameof(NpcChatCommandConfiguration_OpenMerchantNpc_Name));
+
     /// <summary>Gets the text <c>NpcChatCommandPlugIn_Description</c>.</summary>
     public static string NpcChatCommandPlugIn_Description => GetText(nameof(NpcChatCommandPlugIn_Description));
 
     /// <summary>Gets the text <c>NpcChatCommandPlugIn_Name</c>.</summary>
     public static string NpcChatCommandPlugIn_Name => GetText(nameof(NpcChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_AcceptedItemGroup_Description</c>.</summary>
+    public static string NpcItemRegistrationRule_AcceptedItemGroup_Description => GetText(nameof(NpcItemRegistrationRule_AcceptedItemGroup_Description));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_AcceptedItemGroup_Name</c>.</summary>
+    public static string NpcItemRegistrationRule_AcceptedItemGroup_Name => GetText(nameof(NpcItemRegistrationRule_AcceptedItemGroup_Name));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_AcceptedItemNumber_Description</c>.</summary>
+    public static string NpcItemRegistrationRule_AcceptedItemNumber_Description => GetText(nameof(NpcItemRegistrationRule_AcceptedItemNumber_Description));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_AcceptedItemNumber_Name</c>.</summary>
+    public static string NpcItemRegistrationRule_AcceptedItemNumber_Name => GetText(nameof(NpcItemRegistrationRule_AcceptedItemNumber_Name));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_NpcNumber_Description</c>.</summary>
+    public static string NpcItemRegistrationRule_NpcNumber_Description => GetText(nameof(NpcItemRegistrationRule_NpcNumber_Description));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_NpcNumber_Name</c>.</summary>
+    public static string NpcItemRegistrationRule_NpcNumber_Name => GetText(nameof(NpcItemRegistrationRule_NpcNumber_Name));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_RequiredItemsCount_Description</c>.</summary>
+    public static string NpcItemRegistrationRule_RequiredItemsCount_Description => GetText(nameof(NpcItemRegistrationRule_RequiredItemsCount_Description));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_RequiredItemsCount_Name</c>.</summary>
+    public static string NpcItemRegistrationRule_RequiredItemsCount_Name => GetText(nameof(NpcItemRegistrationRule_RequiredItemsCount_Name));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_RewardDropItemGroup_Description</c>.</summary>
+    public static string NpcItemRegistrationRule_RewardDropItemGroup_Description => GetText(nameof(NpcItemRegistrationRule_RewardDropItemGroup_Description));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_RewardDropItemGroup_Name</c>.</summary>
+    public static string NpcItemRegistrationRule_RewardDropItemGroup_Name => GetText(nameof(NpcItemRegistrationRule_RewardDropItemGroup_Name));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_RewardZen_Description</c>.</summary>
+    public static string NpcItemRegistrationRule_RewardZen_Description => GetText(nameof(NpcItemRegistrationRule_RewardZen_Description));
+
+    /// <summary>Gets the text <c>NpcItemRegistrationRule_RewardZen_Name</c>.</summary>
+    public static string NpcItemRegistrationRule_RewardZen_Name => GetText(nameof(NpcItemRegistrationRule_RewardZen_Name));
+
+    /// <summary>Gets the text <c>NpcTalkPlugInConfiguration_Npc_Description</c>.</summary>
+    public static string NpcTalkPlugInConfiguration_Npc_Description => GetText(nameof(NpcTalkPlugInConfiguration_Npc_Description));
+
+    /// <summary>Gets the text <c>NpcTalkPlugInConfiguration_Npc_Name</c>.</summary>
+    public static string NpcTalkPlugInConfiguration_Npc_Name => GetText(nameof(NpcTalkPlugInConfiguration_Npc_Name));
 
     /// <summary>Gets the text <c>OfflineLevelingChatCommandPlugIn_Description</c>.</summary>
     public static string OfflineLevelingChatCommandPlugIn_Description => GetText(nameof(OfflineLevelingChatCommandPlugIn_Description));
@@ -802,17 +1240,77 @@ public class PlugInResources
     /// <summary>Gets the text <c>OnlineChatCommandPlugIn_Name</c>.</summary>
     public static string OnlineChatCommandPlugIn_Name => GetText(nameof(OnlineChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Description</c>.</summary>
+    public static string OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Description => GetText(nameof(OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Description));
+
+    /// <summary>Gets the text <c>OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Name</c>.</summary>
+    public static string OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Name => GetText(nameof(OpenWarehouseChatCommandConfiguration_InsufficientVipLevelMessage_Name));
+
+    /// <summary>Gets the text <c>OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Description</c>.</summary>
+    public static string OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Description => GetText(nameof(OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Description));
+
+    /// <summary>Gets the text <c>OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Name</c>.</summary>
+    public static string OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Name => GetText(nameof(OpenWarehouseChatCommandConfiguration_MinimumVipLevel_Name));
+
     /// <summary>Gets the text <c>OpenWarehouseChatCommandPlugIn_Description</c>.</summary>
     public static string OpenWarehouseChatCommandPlugIn_Description => GetText(nameof(OpenWarehouseChatCommandPlugIn_Description));
 
     /// <summary>Gets the text <c>OpenWarehouseChatCommandPlugIn_Name</c>.</summary>
     public static string OpenWarehouseChatCommandPlugIn_Name => GetText(nameof(OpenWarehouseChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>PKClearConfiguration_AllowRegularPlayers_Description</c>.</summary>
+    public static string PKClearConfiguration_AllowRegularPlayers_Description => GetText(nameof(PKClearConfiguration_AllowRegularPlayers_Description));
+
+    /// <summary>Gets the text <c>PKClearConfiguration_AllowRegularPlayers_Name</c>.</summary>
+    public static string PKClearConfiguration_AllowRegularPlayers_Name => GetText(nameof(PKClearConfiguration_AllowRegularPlayers_Name));
+
+    /// <summary>Gets the text <c>PKClearConfiguration_ZenCostPerKill_Description</c>.</summary>
+    public static string PKClearConfiguration_ZenCostPerKill_Description => GetText(nameof(PKClearConfiguration_ZenCostPerKill_Description));
+
+    /// <summary>Gets the text <c>PKClearConfiguration_ZenCostPerKill_Name</c>.</summary>
+    public static string PKClearConfiguration_ZenCostPerKill_Name => GetText(nameof(PKClearConfiguration_ZenCostPerKill_Name));
+
+    /// <summary>Gets the text <c>PeriodicInvasionConfiguration_ForceSingleMap_Name</c>.</summary>
+    public static string PeriodicInvasionConfiguration_ForceSingleMap_Name => GetText(nameof(PeriodicInvasionConfiguration_ForceSingleMap_Name));
+
+    /// <summary>Gets the text <c>PeriodicInvasionConfiguration_Mobs_Name</c>.</summary>
+    public static string PeriodicInvasionConfiguration_Mobs_Name => GetText(nameof(PeriodicInvasionConfiguration_Mobs_Name));
+
+    /// <summary>Gets the text <c>PeriodicSaveProgressPlugInConfiguration_Interval_Name</c>.</summary>
+    public static string PeriodicSaveProgressPlugInConfiguration_Interval_Name => GetText(nameof(PeriodicSaveProgressPlugInConfiguration_Interval_Name));
+
     /// <summary>Gets the text <c>PeriodicSaveProgressPlugIn_Description</c>.</summary>
     public static string PeriodicSaveProgressPlugIn_Description => GetText(nameof(PeriodicSaveProgressPlugIn_Description));
 
     /// <summary>Gets the text <c>PeriodicSaveProgressPlugIn_Name</c>.</summary>
     public static string PeriodicSaveProgressPlugIn_Name => GetText(nameof(PeriodicSaveProgressPlugIn_Name));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_AllowedServerIds_Description</c>.</summary>
+    public static string PeriodicTaskConfiguration_AllowedServerIds_Description => GetText(nameof(PeriodicTaskConfiguration_AllowedServerIds_Description));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_AllowedServerIds_Name</c>.</summary>
+    public static string PeriodicTaskConfiguration_AllowedServerIds_Name => GetText(nameof(PeriodicTaskConfiguration_AllowedServerIds_Name));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_EndMessage_Description</c>.</summary>
+    public static string PeriodicTaskConfiguration_EndMessage_Description => GetText(nameof(PeriodicTaskConfiguration_EndMessage_Description));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_EndMessage_Name</c>.</summary>
+    public static string PeriodicTaskConfiguration_EndMessage_Name => GetText(nameof(PeriodicTaskConfiguration_EndMessage_Name));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_PreStartMessageDelay_Name</c>.</summary>
+    public static string PeriodicTaskConfiguration_PreStartMessageDelay_Name => GetText(nameof(PeriodicTaskConfiguration_PreStartMessageDelay_Name));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_StartMessage_Description</c>.</summary>
+    public static string PeriodicTaskConfiguration_StartMessage_Description => GetText(nameof(PeriodicTaskConfiguration_StartMessage_Description));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_StartMessage_Name</c>.</summary>
+    public static string PeriodicTaskConfiguration_StartMessage_Name => GetText(nameof(PeriodicTaskConfiguration_StartMessage_Name));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_TaskDuration_Name</c>.</summary>
+    public static string PeriodicTaskConfiguration_TaskDuration_Name => GetText(nameof(PeriodicTaskConfiguration_TaskDuration_Name));
+
+    /// <summary>Gets the text <c>PeriodicTaskConfiguration_Timetable_Name</c>.</summary>
+    public static string PeriodicTaskConfiguration_Timetable_Name => GetText(nameof(PeriodicTaskConfiguration_Timetable_Name));
 
     /// <summary>Gets the text <c>PetExperiencePlugIn_Description</c>.</summary>
     public static string PetExperiencePlugIn_Description => GetText(nameof(PetExperiencePlugIn_Description));
@@ -838,11 +1336,44 @@ public class PlugInResources
     /// <summary>Gets the text <c>PkClearChatCommandPlugIn_Name</c>.</summary>
     public static string PkClearChatCommandPlugIn_Name => GetText(nameof(PkClearChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugInConfiguration_ExperienceLossPercentage_Name</c>.</summary>
+    public static string PlayerLosesExperienceAfterDeathPlugInConfiguration_ExperienceLossPercentage_Name => GetText(nameof(PlayerLosesExperienceAfterDeathPlugInConfiguration_ExperienceLossPercentage_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugInConfiguration_IsMaster_Name</c>.</summary>
+    public static string PlayerLosesExperienceAfterDeathPlugInConfiguration_IsMaster_Name => GetText(nameof(PlayerLosesExperienceAfterDeathPlugInConfiguration_IsMaster_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugInConfiguration_LossesPerLevel_Name</c>.</summary>
+    public static string PlayerLosesExperienceAfterDeathPlugInConfiguration_LossesPerLevel_Name => GetText(nameof(PlayerLosesExperienceAfterDeathPlugInConfiguration_LossesPerLevel_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugInConfiguration_Losses_Name</c>.</summary>
+    public static string PlayerLosesExperienceAfterDeathPlugInConfiguration_Losses_Name => GetText(nameof(PlayerLosesExperienceAfterDeathPlugInConfiguration_Losses_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugInConfiguration_MinimumLevel_Name</c>.</summary>
+    public static string PlayerLosesExperienceAfterDeathPlugInConfiguration_MinimumLevel_Name => GetText(nameof(PlayerLosesExperienceAfterDeathPlugInConfiguration_MinimumLevel_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugInConfiguration_State_Name</c>.</summary>
+    public static string PlayerLosesExperienceAfterDeathPlugInConfiguration_State_Name => GetText(nameof(PlayerLosesExperienceAfterDeathPlugInConfiguration_State_Name));
+
     /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugIn_Description</c>.</summary>
     public static string PlayerLosesExperienceAfterDeathPlugIn_Description => GetText(nameof(PlayerLosesExperienceAfterDeathPlugIn_Description));
 
     /// <summary>Gets the text <c>PlayerLosesExperienceAfterDeathPlugIn_Name</c>.</summary>
     public static string PlayerLosesExperienceAfterDeathPlugIn_Name => GetText(nameof(PlayerLosesExperienceAfterDeathPlugIn_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesMoneyAfterDeathPlugInConfiguration_InventoryMoneyLossPercentage_Name</c>.</summary>
+    public static string PlayerLosesMoneyAfterDeathPlugInConfiguration_InventoryMoneyLossPercentage_Name => GetText(nameof(PlayerLosesMoneyAfterDeathPlugInConfiguration_InventoryMoneyLossPercentage_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesMoneyAfterDeathPlugInConfiguration_IsMaster_Name</c>.</summary>
+    public static string PlayerLosesMoneyAfterDeathPlugInConfiguration_IsMaster_Name => GetText(nameof(PlayerLosesMoneyAfterDeathPlugInConfiguration_IsMaster_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesMoneyAfterDeathPlugInConfiguration_LossesPerLevel_Name</c>.</summary>
+    public static string PlayerLosesMoneyAfterDeathPlugInConfiguration_LossesPerLevel_Name => GetText(nameof(PlayerLosesMoneyAfterDeathPlugInConfiguration_LossesPerLevel_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesMoneyAfterDeathPlugInConfiguration_MinimumLevel_Name</c>.</summary>
+    public static string PlayerLosesMoneyAfterDeathPlugInConfiguration_MinimumLevel_Name => GetText(nameof(PlayerLosesMoneyAfterDeathPlugInConfiguration_MinimumLevel_Name));
+
+    /// <summary>Gets the text <c>PlayerLosesMoneyAfterDeathPlugInConfiguration_VaultMoneyLossPercentage_Name</c>.</summary>
+    public static string PlayerLosesMoneyAfterDeathPlugInConfiguration_VaultMoneyLossPercentage_Name => GetText(nameof(PlayerLosesMoneyAfterDeathPlugInConfiguration_VaultMoneyLossPercentage_Name));
 
     /// <summary>Gets the text <c>PlayerLosesMoneyAfterDeathPlugIn_Description</c>.</summary>
     public static string PlayerLosesMoneyAfterDeathPlugIn_Description => GetText(nameof(PlayerLosesMoneyAfterDeathPlugIn_Description));
@@ -868,6 +1399,9 @@ public class PlugInResources
     /// <summary>Gets the text <c>PostChatCommandPlugIn_Name</c>.</summary>
     public static string PostChatCommandPlugIn_Name => GetText(nameof(PostChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>QuestMonsterKillCountPlugInConfiguration_Message_Name</c>.</summary>
+    public static string QuestMonsterKillCountPlugInConfiguration_Message_Name => GetText(nameof(QuestMonsterKillCountPlugInConfiguration_Message_Name));
+
     /// <summary>Gets the text <c>QuestMonsterKillCountPlugIn_Description</c>.</summary>
     public static string QuestMonsterKillCountPlugIn_Description => GetText(nameof(QuestMonsterKillCountPlugIn_Description));
 
@@ -885,6 +1419,36 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>RaklionPlugIn_Name</c>.</summary>
     public static string RaklionPlugIn_Name => GetText(nameof(RaklionPlugIn_Name));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Description</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Description => GetText(nameof(RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Description));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Name</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Name => GetText(nameof(RecoverConsumeHandlerConfiguration_AdditionalRecoverMinusCharacterLevel_Name));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_CooldownTime_Description</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_CooldownTime_Description => GetText(nameof(RecoverConsumeHandlerConfiguration_CooldownTime_Description));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_CooldownTime_Name</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_CooldownTime_Name => GetText(nameof(RecoverConsumeHandlerConfiguration_CooldownTime_Name));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Description</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Description => GetText(nameof(RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Description));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Name</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Name => GetText(nameof(RecoverConsumeHandlerConfiguration_RecoverDelayReductionByPotionLevel_Name));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_RecoverPercentageIncreaseByPotionLevel_Name</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_RecoverPercentageIncreaseByPotionLevel_Name => GetText(nameof(RecoverConsumeHandlerConfiguration_RecoverPercentageIncreaseByPotionLevel_Name));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_RecoverSteps_Description</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_RecoverSteps_Description => GetText(nameof(RecoverConsumeHandlerConfiguration_RecoverSteps_Description));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_RecoverSteps_Name</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_RecoverSteps_Name => GetText(nameof(RecoverConsumeHandlerConfiguration_RecoverSteps_Name));
+
+    /// <summary>Gets the text <c>RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name</c>.</summary>
+    public static string RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name => GetText(nameof(RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name));
 
     /// <summary>Gets the text <c>RedDragonInvasionPlugIn_Description</c>.</summary>
     public static string RedDragonInvasionPlugIn_Description => GetText(nameof(RedDragonInvasionPlugIn_Description));
@@ -910,6 +1474,48 @@ public class PlugInResources
     /// <summary>Gets the text <c>ResetChatCommandPlugIn_Name</c>.</summary>
     public static string ResetChatCommandPlugIn_Name => GetText(nameof(ResetChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>ResetConfiguration_ItemCostTiers_Name</c>.</summary>
+    public static string ResetConfiguration_ItemCostTiers_Name => GetText(nameof(ResetConfiguration_ItemCostTiers_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_LevelAfterReset_Name</c>.</summary>
+    public static string ResetConfiguration_LevelAfterReset_Name => GetText(nameof(ResetConfiguration_LevelAfterReset_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_LogOut_Name</c>.</summary>
+    public static string ResetConfiguration_LogOut_Name => GetText(nameof(ResetConfiguration_LogOut_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_MoveHome_Name</c>.</summary>
+    public static string ResetConfiguration_MoveHome_Name => GetText(nameof(ResetConfiguration_MoveHome_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_MultiplyPointsByResetCount_Name</c>.</summary>
+    public static string ResetConfiguration_MultiplyPointsByResetCount_Name => GetText(nameof(ResetConfiguration_MultiplyPointsByResetCount_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_MultiplyRequiredMoneyByResetCount_Name</c>.</summary>
+    public static string ResetConfiguration_MultiplyRequiredMoneyByResetCount_Name => GetText(nameof(ResetConfiguration_MultiplyRequiredMoneyByResetCount_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_PointsPerReset_Name</c>.</summary>
+    public static string ResetConfiguration_PointsPerReset_Name => GetText(nameof(ResetConfiguration_PointsPerReset_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_PointsTiers_Name</c>.</summary>
+    public static string ResetConfiguration_PointsTiers_Name => GetText(nameof(ResetConfiguration_PointsTiers_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_ReplacePointsPerReset_Name</c>.</summary>
+    public static string ResetConfiguration_ReplacePointsPerReset_Name => GetText(nameof(ResetConfiguration_ReplacePointsPerReset_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_RequiredLevel_Name</c>.</summary>
+    public static string ResetConfiguration_RequiredLevel_Name => GetText(nameof(ResetConfiguration_RequiredLevel_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_RequiredMoney_Name</c>.</summary>
+    public static string ResetConfiguration_RequiredMoney_Name => GetText(nameof(ResetConfiguration_RequiredMoney_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_RequiredResetItem_Name</c>.</summary>
+    public static string ResetConfiguration_RequiredResetItem_Name => GetText(nameof(ResetConfiguration_RequiredResetItem_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_ResetLimit_Name</c>.</summary>
+    public static string ResetConfiguration_ResetLimit_Name => GetText(nameof(ResetConfiguration_ResetLimit_Name));
+
+    /// <summary>Gets the text <c>ResetConfiguration_ResetStats_Name</c>.</summary>
+    public static string ResetConfiguration_ResetStats_Name => GetText(nameof(ResetConfiguration_ResetStats_Name));
+
     /// <summary>Gets the text <c>ResetFeaturePlugIn_Description</c>.</summary>
     public static string ResetFeaturePlugIn_Description => GetText(nameof(ResetFeaturePlugIn_Description));
 
@@ -922,17 +1528,53 @@ public class PlugInResources
     /// <summary>Gets the text <c>ResetInfoChatCommandPlugIn_Name</c>.</summary>
     public static string ResetInfoChatCommandPlugIn_Name => GetText(nameof(ResetInfoChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>ResetItemCostTier_MinimumResetCount_Name</c>.</summary>
+    public static string ResetItemCostTier_MinimumResetCount_Name => GetText(nameof(ResetItemCostTier_MinimumResetCount_Name));
+
+    /// <summary>Gets the text <c>ResetItemCostTier_RequiredItemAmount_Name</c>.</summary>
+    public static string ResetItemCostTier_RequiredItemAmount_Name => GetText(nameof(ResetItemCostTier_RequiredItemAmount_Name));
+
+    /// <summary>Gets the text <c>ResetPointTier_MinimumResetCount_Name</c>.</summary>
+    public static string ResetPointTier_MinimumResetCount_Name => GetText(nameof(ResetPointTier_MinimumResetCount_Name));
+
+    /// <summary>Gets the text <c>ResetPointTier_PointsGranted_Name</c>.</summary>
+    public static string ResetPointTier_PointsGranted_Name => GetText(nameof(ResetPointTier_PointsGranted_Name));
+
     /// <summary>Gets the text <c>ResetStatsChatCommandPlugIn_Description</c>.</summary>
     public static string ResetStatsChatCommandPlugIn_Description => GetText(nameof(ResetStatsChatCommandPlugIn_Description));
 
     /// <summary>Gets the text <c>ResetStatsChatCommandPlugIn_Name</c>.</summary>
     public static string ResetStatsChatCommandPlugIn_Name => GetText(nameof(ResetStatsChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>SelfDefensePlugInConfiguration_SelfDefenseTimeOut_Name</c>.</summary>
+    public static string SelfDefensePlugInConfiguration_SelfDefenseTimeOut_Name => GetText(nameof(SelfDefensePlugInConfiguration_SelfDefenseTimeOut_Name));
+
     /// <summary>Gets the text <c>SelfDefensePlugIn_Description</c>.</summary>
     public static string SelfDefensePlugIn_Description => GetText(nameof(SelfDefensePlugIn_Description));
 
     /// <summary>Gets the text <c>SelfDefensePlugIn_Name</c>.</summary>
     public static string SelfDefensePlugIn_Name => GetText(nameof(SelfDefensePlugIn_Name));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsConfiguration_Interval_Description</c>.</summary>
+    public static string ServerAnnouncementsConfiguration_Interval_Description => GetText(nameof(ServerAnnouncementsConfiguration_Interval_Description));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsConfiguration_Interval_Name</c>.</summary>
+    public static string ServerAnnouncementsConfiguration_Interval_Name => GetText(nameof(ServerAnnouncementsConfiguration_Interval_Name));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsConfiguration_Messages_Description</c>.</summary>
+    public static string ServerAnnouncementsConfiguration_Messages_Description => GetText(nameof(ServerAnnouncementsConfiguration_Messages_Description));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsConfiguration_Messages_Name</c>.</summary>
+    public static string ServerAnnouncementsConfiguration_Messages_Name => GetText(nameof(ServerAnnouncementsConfiguration_Messages_Name));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsConfiguration_Text_Name</c>.</summary>
+    public static string ServerAnnouncementsConfiguration_Text_Name => GetText(nameof(ServerAnnouncementsConfiguration_Text_Name));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsConfiguration_Type_Description</c>.</summary>
+    public static string ServerAnnouncementsConfiguration_Type_Description => GetText(nameof(ServerAnnouncementsConfiguration_Type_Description));
+
+    /// <summary>Gets the text <c>ServerAnnouncementsConfiguration_Type_Name</c>.</summary>
+    public static string ServerAnnouncementsConfiguration_Type_Name => GetText(nameof(ServerAnnouncementsConfiguration_Type_Name));
 
     /// <summary>Gets the text <c>ServerAnnouncementsPlugIn_Description</c>.</summary>
     public static string ServerAnnouncementsPlugIn_Description => GetText(nameof(ServerAnnouncementsPlugIn_Description));
@@ -1102,6 +1744,84 @@ public class PlugInResources
     /// <summary>Gets the text <c>SpawnMonsterChatCommandPlugIn_Name</c>.</summary>
     public static string SpawnMonsterChatCommandPlugIn_Name => GetText(nameof(SpawnMonsterChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_AlertDebounceSeconds_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_AlertDebounceSeconds_Caption => GetText(nameof(SpeedHackDetectConfiguration_AlertDebounceSeconds_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_AttackSpeedBaseDelayMs_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_AttackSpeedBaseDelayMs_Caption => GetText(nameof(SpeedHackDetectConfiguration_AttackSpeedBaseDelayMs_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_AttackSpeedMinIntervalMs_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_AttackSpeedMinIntervalMs_Caption => GetText(nameof(SpeedHackDetectConfiguration_AttackSpeedMinIntervalMs_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_AttackSpeedProfiles_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_AttackSpeedProfiles_Caption => GetText(nameof(SpeedHackDetectConfiguration_AttackSpeedProfiles_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_AttackSpeedProfiles_Description</c>.</summary>
+    public static string SpeedHackDetectConfiguration_AttackSpeedProfiles_Description => GetText(nameof(SpeedHackDetectConfiguration_AttackSpeedProfiles_Description));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_AttackSpeedScalingFactor_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_AttackSpeedScalingFactor_Caption => GetText(nameof(SpeedHackDetectConfiguration_AttackSpeedScalingFactor_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_AutoBan_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_AutoBan_Caption => GetText(nameof(SpeedHackDetectConfiguration_AutoBan_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_DisconnectOnViolation_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_DisconnectOnViolation_Caption => GetText(nameof(SpeedHackDetectConfiguration_DisconnectOnViolation_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_EnforceWalkSpeed_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_EnforceWalkSpeed_Caption => GetText(nameof(SpeedHackDetectConfiguration_EnforceWalkSpeed_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_MagicSpeedBaseDelayMs_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_MagicSpeedBaseDelayMs_Caption => GetText(nameof(SpeedHackDetectConfiguration_MagicSpeedBaseDelayMs_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_MagicSpeedMinIntervalMs_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_MagicSpeedMinIntervalMs_Caption => GetText(nameof(SpeedHackDetectConfiguration_MagicSpeedMinIntervalMs_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_MagicSpeedScalingFactor_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_MagicSpeedScalingFactor_Caption => GetText(nameof(SpeedHackDetectConfiguration_MagicSpeedScalingFactor_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_MaxAllowedWalkStartOffset_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_MaxAllowedWalkStartOffset_Caption => GetText(nameof(SpeedHackDetectConfiguration_MaxAllowedWalkStartOffset_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_MaxAttackTokens_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_MaxAttackTokens_Caption => GetText(nameof(SpeedHackDetectConfiguration_MaxAttackTokens_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_MaxWarnings_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_MaxWarnings_Caption => GetText(nameof(SpeedHackDetectConfiguration_MaxWarnings_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_ObserveOnly_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_ObserveOnly_Caption => GetText(nameof(SpeedHackDetectConfiguration_ObserveOnly_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_PingAttackSpeedTolerance_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_PingAttackSpeedTolerance_Caption => GetText(nameof(SpeedHackDetectConfiguration_PingAttackSpeedTolerance_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_PingClockToleranceMs_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_PingClockToleranceMs_Caption => GetText(nameof(SpeedHackDetectConfiguration_PingClockToleranceMs_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_SkillHitAreaRangeSlack_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_SkillHitAreaRangeSlack_Caption => GetText(nameof(SpeedHackDetectConfiguration_SkillHitAreaRangeSlack_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_SkillHitCounterReplayWindowMs_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_SkillHitCounterReplayWindowMs_Caption => GetText(nameof(SpeedHackDetectConfiguration_SkillHitCounterReplayWindowMs_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_SkillHitMaxAreaToHitDelaySeconds_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_SkillHitMaxAreaToHitDelaySeconds_Caption => GetText(nameof(SpeedHackDetectConfiguration_SkillHitMaxAreaToHitDelaySeconds_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_ViolationScoreHalfLifeMinutes_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_ViolationScoreHalfLifeMinutes_Caption => GetText(nameof(SpeedHackDetectConfiguration_ViolationScoreHalfLifeMinutes_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_ViolationScoreRejectThreshold_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_ViolationScoreRejectThreshold_Caption => GetText(nameof(SpeedHackDetectConfiguration_ViolationScoreRejectThreshold_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_WalkSpeedToleranceMs_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_WalkSpeedToleranceMs_Caption => GetText(nameof(SpeedHackDetectConfiguration_WalkSpeedToleranceMs_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_WalkSpeedWindowSeconds_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_WalkSpeedWindowSeconds_Caption => GetText(nameof(SpeedHackDetectConfiguration_WalkSpeedWindowSeconds_Caption));
+
+    /// <summary>Gets the text <c>SpeedHackDetectConfiguration_WarningHistoryHours_Caption</c>.</summary>
+    public static string SpeedHackDetectConfiguration_WarningHistoryHours_Caption => GetText(nameof(SpeedHackDetectConfiguration_WarningHistoryHours_Caption));
+
     /// <summary>Gets the text <c>SpeedHackDetectPlugIn_Description</c>.</summary>
     public static string SpeedHackDetectPlugIn_Description => GetText(nameof(SpeedHackDetectPlugIn_Description));
 
@@ -1143,6 +1863,24 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>StartKanturuEventChatCommandPlugIn_Name</c>.</summary>
     public static string StartKanturuEventChatCommandPlugIn_Name => GetText(nameof(StartKanturuEventChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>StatResetConfiguration_ChatCommandEnabled_Name</c>.</summary>
+    public static string StatResetConfiguration_ChatCommandEnabled_Name => GetText(nameof(StatResetConfiguration_ChatCommandEnabled_Name));
+
+    /// <summary>Gets the text <c>StatResetConfiguration_LogOut_Name</c>.</summary>
+    public static string StatResetConfiguration_LogOut_Name => GetText(nameof(StatResetConfiguration_LogOut_Name));
+
+    /// <summary>Gets the text <c>StatResetConfiguration_MoveHome_Name</c>.</summary>
+    public static string StatResetConfiguration_MoveHome_Name => GetText(nameof(StatResetConfiguration_MoveHome_Name));
+
+    /// <summary>Gets the text <c>StatResetConfiguration_RequiredLevel_Name</c>.</summary>
+    public static string StatResetConfiguration_RequiredLevel_Name => GetText(nameof(StatResetConfiguration_RequiredLevel_Name));
+
+    /// <summary>Gets the text <c>StatResetConfiguration_RequiredMoney_Name</c>.</summary>
+    public static string StatResetConfiguration_RequiredMoney_Name => GetText(nameof(StatResetConfiguration_RequiredMoney_Name));
+
+    /// <summary>Gets the text <c>StatResetConfiguration_RequiredResetItem_Name</c>.</summary>
+    public static string StatResetConfiguration_RequiredResetItem_Name => GetText(nameof(StatResetConfiguration_RequiredResetItem_Name));
 
     /// <summary>Gets the text <c>StatResetFeaturePlugIn_Description</c>.</summary>
     public static string StatResetFeaturePlugIn_Description => GetText(nameof(StatResetFeaturePlugIn_Description));
@@ -1288,6 +2026,54 @@ public class PlugInResources
     /// <summary>Gets the text <c>UpdatePetCommandManagerOnItemMovePlugIn_Name</c>.</summary>
     public static string UpdatePetCommandManagerOnItemMovePlugIn_Name => GetText(nameof(UpdatePetCommandManagerOnItemMovePlugIn_Name));
 
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_AllowedItems_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_AllowedItems_Description => GetText(nameof(UpgradeItemLevelConfiguration_AllowedItems_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_AllowedItems_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_AllowedItems_Name => GetText(nameof(UpgradeItemLevelConfiguration_AllowedItems_Name));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_DisallowedItems_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_DisallowedItems_Description => GetText(nameof(UpgradeItemLevelConfiguration_DisallowedItems_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_DisallowedItems_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_DisallowedItems_Name => GetText(nameof(UpgradeItemLevelConfiguration_DisallowedItems_Name));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_LevelAmount_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_LevelAmount_Description => GetText(nameof(UpgradeItemLevelConfiguration_LevelAmount_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_LevelAmount_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_LevelAmount_Name => GetText(nameof(UpgradeItemLevelConfiguration_LevelAmount_Name));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_MaximumLevel_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_MaximumLevel_Description => GetText(nameof(UpgradeItemLevelConfiguration_MaximumLevel_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_MaximumLevel_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_MaximumLevel_Name => GetText(nameof(UpgradeItemLevelConfiguration_MaximumLevel_Name));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_MinimumLevel_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_MinimumLevel_Description => GetText(nameof(UpgradeItemLevelConfiguration_MinimumLevel_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_MinimumLevel_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_MinimumLevel_Name => GetText(nameof(UpgradeItemLevelConfiguration_MinimumLevel_Name));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Description => GetText(nameof(UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Name => GetText(nameof(UpgradeItemLevelConfiguration_ResetToLevel0WhenFailMinLevel_Name));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Description => GetText(nameof(UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Name => GetText(nameof(UpgradeItemLevelConfiguration_SuccessRateBonusWithLuckPercentage_Name));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_SuccessRatePercentage_Description</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_SuccessRatePercentage_Description => GetText(nameof(UpgradeItemLevelConfiguration_SuccessRatePercentage_Description));
+
+    /// <summary>Gets the text <c>UpgradeItemLevelConfiguration_SuccessRatePercentage_Name</c>.</summary>
+    public static string UpgradeItemLevelConfiguration_SuccessRatePercentage_Name => GetText(nameof(UpgradeItemLevelConfiguration_SuccessRatePercentage_Name));
+
     /// <summary>Gets the text <c>VaultExtensionDeliveryPlugIn_Description</c>.</summary>
     public static string VaultExtensionDeliveryPlugIn_Description => GetText(nameof(VaultExtensionDeliveryPlugIn_Description));
 
@@ -1299,6 +2085,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>WalkMonsterChatCommand_Name</c>.</summary>
     public static string WalkMonsterChatCommand_Name => GetText(nameof(WalkMonsterChatCommand_Name));
+
+    /// <summary>Gets the text <c>WanderingMerchantsConfiguration_MaximumSpawnDuration_Name</c>.</summary>
+    public static string WanderingMerchantsConfiguration_MaximumSpawnDuration_Name => GetText(nameof(WanderingMerchantsConfiguration_MaximumSpawnDuration_Name));
+
+    /// <summary>Gets the text <c>WanderingMerchantsConfiguration_MinimumSpawnDuration_Name</c>.</summary>
+    public static string WanderingMerchantsConfiguration_MinimumSpawnDuration_Name => GetText(nameof(WanderingMerchantsConfiguration_MinimumSpawnDuration_Name));
 
     /// <summary>Gets the text <c>WanderingMerchantsPlugIn_Description</c>.</summary>
     public static string WanderingMerchantsPlugIn_Description => GetText(nameof(WanderingMerchantsPlugIn_Description));

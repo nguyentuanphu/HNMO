@@ -4,9 +4,13 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
+using HNMO.GameLogic.Properties;
+
 /// <summary>The settings for the regular save.</summary>
 public class PeriodicSaveProgressPlugInConfiguration
 {
     /// <summary>Gets or sets the time between two saves of a player.</summary>
+    [Display(Name = nameof(PlugInResources.PeriodicSaveProgressPlugInConfiguration_Interval_Name), ResourceType = typeof(PlugInResources))]
     public TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(1);
 }
