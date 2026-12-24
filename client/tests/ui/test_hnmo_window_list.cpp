@@ -161,7 +161,7 @@ TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [
     for (const std::string theme : {"classic", "legacy", "modern"})
     {
         CAPTURE(theme);
-        auto* document = fixture.Load(theme, "window_menu");
+        auto* document = fixture.LoadMarkup(UI::Tests::AssetMarkup(theme, "window_menu", true));
         REQUIRE(document);
         fixture.Refresh();
         fixture.Refresh();
