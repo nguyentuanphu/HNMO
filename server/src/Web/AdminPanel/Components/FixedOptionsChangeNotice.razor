@@ -1,0 +1,21 @@
+@* After the update which corrected the choice of excellent options: names the host's rules which were converted. *@
+@if (this._rules.Count > 0)
+{
+    <div id="fixed-options-change-notice" class="alert alert-warning mb-3" role="status">
+        <p class="mb-2">@L("Fixed item options: the choice of excellent options was wrong until now, a rule gave other options than chosen. Now a ticked option gives exactly itself. These rules were converted so that items keep getting the same options as before. Please check whether these are the ones you want:", "Cố định dòng trang bị: trước đây việc chọn dòng hoàn hảo bị sai, quy tắc cho ra dòng khác với dòng đã chọn. Giờ chọn dòng nào ra đúng dòng đó. Các quy tắc sau đã được chuyển đổi để vật phẩm vẫn có các dòng như trước. Hãy kiểm tra xem đó có phải dòng bạn muốn không:")</p>
+        <ul class="mb-2">
+            @foreach (var rule in this._rules)
+            {
+                <li>@NameOf(rule): @OptionsOf(rule)</li>
+            }
+        </ul>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a class="alert-link" href="fixed-options">@L("Check the rules", "Kiểm tra quy tắc")</a>
+            <button id="fixed-options-change-confirm" type="button" class="btn btn-sm btn-outline-dark" disabled="@this._isBusy" title="@L("Keeps the rules as they are and hides this notice", "Giữ nguyên quy tắc và ẩn thông báo này")" @onclick="this.ConfirmAsync">@L("Keep them, don't show again", "Giữ nguyên, không hiện lại")</button>
+        </div>
+        @if (this._error is { } error)
+        {
+            <p class="text-danger mt-2 mb-0">@error</p>
+        }
+    </div>
+}

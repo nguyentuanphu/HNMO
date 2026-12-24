@@ -24,6 +24,7 @@ public partial class FixedOptions : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
+    private int _saves;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -122,6 +123,7 @@ public partial class FixedOptions : ComponentBase
         try
         {
             cfg.Enabled = this._isActive;
+            cfg.AreExcellentBitsConverted = true;
             foreach (var r in cfg.Rules)
             {
                 r.Id = string.IsNullOrWhiteSpace(r.Id) ? Guid.NewGuid().ToString("N")[..8] : r.Id.Trim();
@@ -131,6 +133,7 @@ public partial class FixedOptions : ComponentBase
                 r.MinOptionLevel = Math.Min((byte)7, r.MinOptionLevel);
                 r.MinExcellentCount = Math.Clamp(r.MinExcellentCount, 0, 6);
                 r.ForcedExcellentBits = Math.Clamp(r.ForcedExcellentBits, 0, 63);
+                r.ExcellentBitsBeforeUpdate = null;
             }
 
             var serialized = new PlugInConfiguration();
@@ -158,6 +161,7 @@ public partial class FixedOptions : ComponentBase
             }
 
             this.ToastService.ShowSuccess(this.L("Fixed item options saved.", "Đã lưu cài đặt cố định dòng trang bị."));
+            this._saves++;
             await this.LoadAsync().ConfigureAwait(true);
         }
         catch (AdminOperationException ex)
