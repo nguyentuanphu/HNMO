@@ -51,6 +51,23 @@ public class SeasonNineJinShopsUpdatePlugIn : SeasonNineUpdatePlugInBase
     public override DateTime CreatedAt => new(2026, 11, 22, 12, 46, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Version 2 (24 Dec 2026): on a new database, version 1 ran before the update which adds the maps 91 and 92, so the
+    /// merchants had a shop but no place in the world. An installed version 1 runs again; every step skips what is already there.
+    /// </remarks>
+    public override int Version => 2;
+
+    /// <inheritdoc />
+    public override DateTime UpdatedAt => new(2026, 12, 24, 3, 0, 0, DateTimeKind.Utc);
+
+    /// <inheritdoc />
+    public override IEnumerable<UpdateDependency> DependsOn =>
+    [
+        typeof(SeasonNineMonstersUpdatePlugIn).GUID,
+        new UpdateDependency(typeof(SeasonNineMapsAndGatesUpdatePlugIn).GUID, 2),
+    ];
+
+    /// <inheritdoc />
     protected override ValueTask ApplySeasonNineAsync(IContext context, GameConfiguration gameConfiguration)
     {
         foreach (var (npcNumber, mapNumber, spawnNumber, x, y) in JinTargets)
@@ -66,8 +83,9 @@ public class SeasonNineJinShopsUpdatePlugIn : SeasonNineUpdatePlugInBase
                 jin.MerchantStore = PotionShopStorageBuilder.Build(context, gameConfiguration, npcNumber);
             }
 
+            // A merchant which stands anywhere already, also on a map the host moved it to, gets no second place.
             if (gameConfiguration.Maps.FirstOrDefault(m => m.Number == mapNumber) is { } map
-                && !map.MonsterSpawns.Any(s => s.MonsterDefinition?.Number == npcNumber))
+                && !gameConfiguration.Maps.Any(m => m.MonsterSpawns.Any(s => s.MonsterDefinition?.Number == npcNumber)))
             {
                 var spawn = context.CreateNew<MonsterSpawnArea>();
                 spawn.SetGuid(mapNumber, spawnNumber);

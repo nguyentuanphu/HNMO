@@ -37,4 +37,24 @@ public class BinaryAsHexJsonConverterTests
 
         Assert.That(readData, Is.EqualTo(data));
     }
+
+    /// <summary>
+    /// Tests if a broken value is reported as a problem of the json, which names the broken field.
+    /// </summary>
+    /// <param name="json">The json value.</param>
+    [TestCase("""{"Terrain":"\\x0g"}""")]
+    [TestCase("""{"Terrain":"\\x012"}""")]
+    [TestCase("""{"Terrain":"0123"}""")]
+    [TestCase("""{"Terrain":""}""")]
+    [TestCase("""{"Terrain":5}""")]
+    public void BrokenValueNamesItsField(string json)
+    {
+        var options = new JsonSerializerOptions();
+        options.Converters.Add(new BinaryAsHexJsonConverter());
+
+        var exception = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<string, byte[]>>(json, options));
+
+        Assert.That(exception!.Path, Is.EqualTo("$.Terrain"));
+        Assert.That(exception.Message, Does.Contain("binary"));
+    }
 }

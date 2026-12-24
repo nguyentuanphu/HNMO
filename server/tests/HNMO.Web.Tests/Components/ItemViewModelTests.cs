@@ -159,4 +159,70 @@ public sealed class ItemViewModelTests
         Assert.That(item.ItemOptions, Is.Empty);
         Assert.That(deleted, Is.EqualTo(new[] { luckLink, excLink, socketLink }));
     }
+
+    /// <summary>Lowering the number of sockets removes the options of the sockets which are gone, and only those.</summary>
+    /// <param name="newCount">The new number of sockets.</param>
+    /// <param name="expectedCount">The number of sockets the item has afterwards.</param>
+    /// <returns>A task.</returns>
+    [TestCase(1, 1)]
+    [TestCase(0, 0)]
+    [TestCase(-1, 0)]
+    public async Task LoweringTheSocketCountRemovesTheOptionsOfTheGoneSocketsAsync(int newCount, int expectedCount)
+    {
+        using var dataContext = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var luckOption = dataContext.CreateNew<IncreasableItemOption>();
+        luckOption.OptionType = ItemOptionTypes.Luck;
+        var socketOption = dataContext.CreateNew<IncreasableItemOption>();
+        socketOption.OptionType = ItemOptionTypes.SocketOption;
+
+        // An option which the item definition doesn't offer (anymore) still works in the game, so it must go, too.
+        var foreignOption = dataContext.CreateNew<IncreasableItemOption>();
+        foreignOption.OptionType = ItemOptionTypes.SocketOption;
+
+        var socketOptions = dataContext.CreateNew<ItemOptionDefinition>();
+        socketOptions.PossibleOptions.Add(socketOption);
+        var definition = dataContext.CreateNew<ItemDefinition>();
+        definition.Name = "Socket Shield";
+        definition.MaximumSockets = 3;
+        definition.PossibleItemOptions.Add(socketOptions);
+
+        var item = dataContext.CreateNew<Item>();
+        item.Definition = definition;
+        item.SocketCount = 3;
+        var luckLink = dataContext.CreateNew<ItemOptionLink>();
+        luckLink.ItemOption = luckOption;
+        luckLink.Index = 2;
+        item.ItemOptions.Add(luckLink);
+        var socketLinks = new List<ItemOptionLink>();
+        foreach (var option in new[] { socketOption, socketOption, foreignOption })
+        {
+            var link = dataContext.CreateNew<ItemOptionLink>();
+            link.ItemOption = option;
+            link.Index = socketLinks.Count;
+            link.Level = 1;
+            socketLinks.Add(link);
+            item.ItemOptions.Add(link);
+        }
+
+        var deleted = new List<ItemOptionLink>();
+        var context = new Mock<IContext>();
+        context.Setup(c => c.DeleteAsync(It.IsAny<ItemOptionLink>()))
+            .Returns<ItemOptionLink>(link =>
+            {
+                deleted.Add(link);
+                return ValueTask.FromResult(true);
+            });
+        var viewModel = new ItemViewModel(item, context.Object);
+
+        await viewModel.SetSocketCountAsync(newCount).ConfigureAwait(false);
+
+        Assert.That(item.SocketCount, Is.EqualTo(expectedCount));
+        Assert.That(deleted, Is.EqualTo(socketLinks.Skip(expectedCount)));
+        Assert.That(item.ItemOptions, Is.EquivalentTo(socketLinks.Take(expectedCount).Prepend(luckLink)));
+        Assert.That(viewModel.Sockets, Has.Count.EqualTo(3), "The view model keeps one entry per possible socket.");
+
+        // Raising the number again offers empty sockets.
+        await viewModel.SetSocketCountAsync(3).ConfigureAwait(false);
+        Assert.That(viewModel.Sockets.Count(socket => socket.OptionLink is not null), Is.EqualTo(expectedCount));
+    }
 }

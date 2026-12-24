@@ -665,7 +665,7 @@ public class ItemViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Sets the socket count and clears excess socket option links asynchronously.
+    /// Sets the socket count and removes the options of the sockets which are gone.
     /// </summary>
     /// <param name="value">The desired socket count.</param>
     /// <returns>A task representing the asynchronous update.</returns>
@@ -678,7 +678,22 @@ public class ItemViewModel : INotifyPropertyChanged
 
         var maximumSockets = this.Item.Definition?.MaximumSockets ?? 0;
 
-        this.Item.SocketCount = Math.Min(value, maximumSockets);
+        this.Item.SocketCount = Math.Clamp(value, 0, maximumSockets);
+
+        // The game applies every socket option of an item, also one whose socket isn't there anymore.
+        var goneOptions = this.Item.ItemOptions
+            .Where(link => link.ItemOption?.OptionType == ItemOptionTypes.SocketOption && link.Index >= this.Item.SocketCount)
+            .ToList();
+        foreach (var optionLink in goneOptions)
+        {
+            this.Item.ItemOptions.Remove(optionLink);
+            await this._persistenceContext.DeleteAsync(optionLink).ConfigureAwait(true);
+        }
+
+        if (goneOptions.Count > 0)
+        {
+            this.OnPropertyChanged(nameof(this.Sockets));
+        }
 
         // Remove sockets above the max.
         while (this.Sockets.Count > maximumSockets)
