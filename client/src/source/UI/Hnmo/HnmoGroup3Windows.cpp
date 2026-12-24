@@ -343,8 +343,11 @@ bool CHnmoTimetableWindow::HandlePacket(const std::uint8_t* data, std::size_t si
         }
     }
     if (JsonBool(j, "off"))
+    {
+        rows.clear();
         SyncField(b, &TimetableRmlModel::emptyLabel, "empty_label",
                   Tx("The host has switched the timetable off.", "Máy chủ đang tắt lịch sự kiện."));
+    }
 
     SyncField(b, &TimetableRmlModel::loading, "loading", false);
     SyncField(b, &TimetableRmlModel::isEmpty, "is_empty", rows.empty());
