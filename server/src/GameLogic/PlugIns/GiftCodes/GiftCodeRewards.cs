@@ -311,6 +311,13 @@ public static class GiftCodeRewards
             return StagedGoods.Failed;
         }
 
+        if (player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog brings the bag and the money back to its backup when it's cancelled,
+            // and a reward given now would be gone: it waits.
+            return StagedGoods.Failed;
+        }
+
         var added = new List<Item>();
         var giftTags = new List<(Item Item, GiftItemTag Tag)>();
         var inherited = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(reward.BoundSourceSerial);

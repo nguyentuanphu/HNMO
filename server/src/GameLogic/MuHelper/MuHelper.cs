@@ -85,6 +85,16 @@ public class MuHelper : AsyncDisposable
             return false;
         }
 
+        if (this._player.BackupInventory is not null)
+        {
+            // An open trade or crafting dialog keeps a backup of the money, which comes back when it's cancelled.
+            var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await this._player.ShowBlueMessageAsync(vietnamese
+                ? "Hãy đóng cửa sổ giao dịch hoặc ép đồ trước khi bật tự động đánh."
+                : "Close the trade or crafting window before starting the helper.").ConfigureAwait(false);
+            return false;
+        }
+
         this._startTimestamp = DateTime.UtcNow;
         var requiredMoney = this.CalculateRequiredMoney();
 
@@ -102,7 +112,9 @@ public class MuHelper : AsyncDisposable
         this._stopCts?.Dispose();
         this._stopCts = new CancellationTokenSource();
         var cts = this._stopCts.Token;
-        this._runTask = this.RunLoopAsync(cts);
+
+        // Detached: the loop must not inherit that the starting request holds the player's lock, because it takes the lock itself.
+        this._runTask = DetachedTask.Run(() => this.RunLoopAsync(cts), CancellationToken.None);
         return true;
     }
 
@@ -184,7 +196,12 @@ public class MuHelper : AsyncDisposable
                     return;
                 }
 
-                await this.CollectAsync().ConfigureAwait(false);
+                if (!await this.TryCollectAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    // Not awaited, for the same reason as above.
+                    _ = this.StopAsync().AsTask();
+                    return;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -198,18 +215,30 @@ public class MuHelper : AsyncDisposable
     }
 
     /// <summary>
-    /// Performs the money collection.
+    /// Takes the fee of the current interval. While a trade or crafting dialog is open, nothing is taken and the helper goes on:
+    /// the dialog keeps a backup of the money, which comes back when it's cancelled.
     /// </summary>
-    private async ValueTask CollectAsync()
+    /// <returns><c>true</c>, if the helper goes on; <c>false</c>, if the fee couldn't be paid.</returns>
+    private async ValueTask<bool> TryCollectAsync(CancellationToken cancellationToken)
     {
-        var amount = this.CalculateRequiredMoney();
-        if (amount > 0 && this._player.TryRemoveMoney(amount))
+        // The token ends the wait for the lock: a stop is awaited by a request which holds it.
+        var amount = await this._player.RunPersistenceExclusiveAsync(
+            () =>
+            {
+                if (this._player.BackupInventory is not null)
+                {
+                    return ValueTask.FromResult<int?>(0);
+                }
+
+                var required = this.CalculateRequiredMoney();
+                return ValueTask.FromResult<int?>(required > 0 && this._player.TryRemoveMoney(required) ? required : null);
+            },
+            cancellationToken).ConfigureAwait(false);
+        if (amount > 0)
         {
-            await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount)).ConfigureAwait(false);
+            await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount.Value)).ConfigureAwait(false);
         }
-        else
-        {
-            await this.StopAsync().ConfigureAwait(false);
-        }
+
+        return amount is not null;
     }
 }
