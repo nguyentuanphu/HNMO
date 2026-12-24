@@ -128,6 +128,18 @@ internal class CharacterStatsViewTests : ViewTestBase
         Assert.That((x.Money, x.HeroState, x.Status), Is.EqualTo((999u, CharacterHeroState.Hero, CharacterStatus.GameMaster)));
     }
 
+    /// <summary>Every client gets the number of the stored map. Without a map it's 0.</summary>
+    /// <param name="version">The number of the client in this test.</param>
+    /// <param name="hasMap">Whether the character has a map.</param>
+    [Test]
+    public async Task MapAsync([Range(0, 3)] int version, [Values] bool hasMap)
+    {
+        await this.EnterAsync(new[] { SeasonSix, Extended, Classic, Oldest }[version]).ConfigureAwait(false);
+        this.Character.CurrentMap = hasMap ? this.World.SecondMap.Definition : null;
+        var packets = await this.ShowAsync<IUpdateCharacterStatsPlugIn>(v => v.UpdateCharacterStatsAsync()).ConfigureAwait(false);
+        Assert.That(packets[0][4..7], Is.EqualTo(new byte[] { 100, 110, hasMap ? (byte)1 : (byte)0 }));
+    }
+
     /// <summary>Masters also get their master level and their master skills.</summary>
     /// <param name="isExtended">Whether the client is an extended one.</param>
     [TestCase(false)]
