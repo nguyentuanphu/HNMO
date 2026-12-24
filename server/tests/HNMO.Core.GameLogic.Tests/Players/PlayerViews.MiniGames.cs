@@ -17,6 +17,9 @@ internal sealed partial class PlayerViews : IShowMiniGameEnterResultPlugIn, ISho
     /// <summary>Gets the numbers of the kinds of NPCs and monsters which the client knows. They aren't in the log.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<short> KnownKinds { get; } = [];
 
+    /// <summary>Gets the numbers of the kinds of NPCs and monsters whose attacks the client was shown. They aren't in the log.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<short> AttackingKinds { get; } = [];
+
     /// <inheritdoc />
     public ValueTask NewNpcsInScopeAsync(IEnumerable<NonPlayerCharacter> newObjects, bool isSpawned = true)
     {

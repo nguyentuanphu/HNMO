@@ -300,11 +300,25 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
     [Test]
     public async Task ScalingAsync()
     {
-        this._event.MonsterScalings = [new() { MaximumPlayerLevel = 200, HealthMultiplier = 2 }, new() { MaximumPlayerLevel = 400, HealthMultiplier = 5, DamageMultiplier = 3 }];
+        this._event.MonsterScalings = [new() { MaximumPlayerLevel = 200, HealthMultiplier = 2 }, new() { MaximumPlayerLevel = 400, HealthMultiplier = 5, DamageMultiplier = 3, LevelMultiplier = 2, DefenseMultiplier = 4 }];
         this.AddZone(1, 0);
+        foreach (var kind in this.EventMap.MonsterSpawns.Select(x => (Model.MonsterDefinition)x.MonsterDefinition!))
+        {
+            SetValues(kind, (Stats.Level, 50), (Stats.DefenseBase, 7), (Stats.MaximumPhysBaseDmg, 20));
+        }
+
         var (game, _) = await this.PlayAllAsync(1, 3, player => player.Attributes!.AddElement(new SimpleElement(player.Name == "P2" ? 250 : 20, AggregateType.AddRaw), Stats.Level)).ConfigureAwait(false);
         Assert.That(game.Map.GetObjects().OfType<AttackableNpcBase>().Select(x => x.CurrentHealth), Is.EqualTo(Enumerable.Repeat(500, 5)));
-        Assert.That(game.Map.GetObjects().OfType<Trap>().Single().Attributes[CombatAttribute.MinimumPhysBaseDmg], Is.EqualTo(10));
+        foreach (var npc in game.Map.GetObjects().OfType<AttackableNpcBase>())
+        {
+            Assert.That(
+                (npc.Attributes[Stats.Level], npc.Attributes[Stats.DefenseBase], npc.Attributes[Stats.MinimumPhysBaseDmg], npc.Attributes[Stats.MaximumPhysBaseDmg]),
+                Is.EqualTo((100f, 28f, 30f, 60f)),
+                $"{npc.Definition.Number}");
+        }
+
+        var trap = game.Map.GetObjects().OfType<Trap>().Single().Attributes;
+        Assert.That((trap[CombatAttribute.Level], trap[CombatAttribute.MinimumPhysBaseDmg], trap[CombatAttribute.MaximumPhysBaseDmg]), Is.EqualTo((50f, 10f, 20f)));
     }
 
     /// <summary>Gates and statues can neither be poisoned nor bleed; before they can be attacked, no effect works at all.</summary>
@@ -339,6 +353,39 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
         await all[0].Player.MoveAsync(new Point(150, 95)).ConfigureAwait(false);
         await this.UntilAsync(() => all[0].Views.KnownKinds.Contains(Soldier)).ConfigureAwait(false);
         Assert.That(all[0].Views.KnownKinds, Does.Not.Contain(TrapNumber));
+    }
+
+    /// <summary>The traps of the event hurt whoever stands next to them, but nobody is shown the attack. Those of other maps show it.</summary>
+    [Test]
+    public async Task HiddenTrapAttackAsync()
+    {
+        const short usual = 100;
+        this.Add(Soldier, NpcObjectKind.Monster, 10, 150, 100, Direction.South);
+        this.Add(TrapNumber, NpcObjectKind.Trap, 10, 36, 52, Direction.South);
+        this.Add(usual, NpcObjectKind.Trap, 10, 35, 53, Direction.South);
+        foreach (var kind in this.EventMap.MonsterSpawns.Skip(1).Select(x => (Model.MonsterDefinition)x.MonsterDefinition!))
+        {
+            SetValues(kind, (Stats.MinimumPhysBaseDmg, 5), (Stats.MaximumPhysBaseDmg, 5), (Stats.AttackRatePvm, 1000));
+            (kind.AttackRange, kind.AttackDelay) = (2, TimeSpan.FromSeconds(5));
+        }
+
+        // Only what comes with a zone is hidden, so this one is an ordinary trap.
+        this.EventMap.MonsterSpawns.Last().SpawnTrigger = SpawnTrigger.Automatic;
+        var (game, all) = await this.PlayAllAsync(1, 1).ConfigureAwait(false);
+        Assert.That(Numbers(game), Is.EqualTo(new[] { usual, Soldier, TrapNumber }));
+        var (player, views) = all[0];
+
+        // The usual trap has worked since the map was made. From now on both hit every five seconds.
+        for (var i = 0; i < 2; i++)
+        {
+            var health = player.Attributes![Stats.CurrentHealth];
+            var shown = views.AttackingKinds.Count;
+            await this.UntilWaitingAsync(5000).ConfigureAwait(false);
+            this.World.Clock.Advance(5000);
+            await this.UntilAsync(() => player.Attributes[Stats.CurrentHealth] <= health - 10 && views.AttackingKinds.Count > shown).ConfigureAwait(false);
+        }
+
+        Assert.That(views.AttackingKinds.Distinct(), Is.EqualTo(new[] { usual }));
     }
 
     /// <summary>A boss leaves fragments, which at first only its killer may take. On Sunday there are none.</summary>
@@ -423,6 +470,21 @@ internal class ImperialGuardianTests : MiniGameRunTestBase
     }
 
     private static AttackableNpcBase Find(ImperialGuardianGame game, short number) => game.Map.GetObjects().OfType<AttackableNpcBase>().First(x => x.Definition.Number == number);
+
+    private static void SetValues(Model.MonsterDefinition kind, params (AttributeDefinition Attribute, float Value)[] values)
+    {
+        foreach (var (attribute, value) in values)
+        {
+            if (kind.Attributes.FirstOrDefault(x => x.AttributeDefinition == attribute) is { } old)
+            {
+                old.Value = value;
+            }
+            else
+            {
+                kind.Attributes.Add(new Model.MonsterAttribute { Id = Guid.NewGuid(), AttributeDefinition = ModelBuilder.Stored(attribute), Value = value });
+            }
+        }
+    }
 
     private async Task KillSoldiersAsync(ImperialGuardianGame game, Player player, int count)
     {

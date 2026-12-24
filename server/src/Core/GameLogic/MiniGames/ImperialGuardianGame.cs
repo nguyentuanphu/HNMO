@@ -19,7 +19,8 @@ using Microsoft.Extensions.Logging;
 /// <remarks>
 /// Its level is the day, from 1 for Monday to 7 for Sunday. Nobody checks where the players are; only the deaths of the monsters count.
 /// Unconfirmed: if the next zone waits for the end of the time, the players are only told then that they have won the last one; a game whose
-/// whole time is over is lost; and whoever is dead at the end of the game still leaves its drops.
+/// whole time is over is lost; whoever is dead at the end of the game still leaves its drops; and whoever destroys a gate or a statue gets
+/// the same as for everything else which can be destroyed.
 /// </remarks>
 public class ImperialGuardianGame : HostedMiniGame
 {
@@ -269,6 +270,7 @@ public class ImperialGuardianGame : HostedMiniGame
     }
 
     /// <summary>Looks each second how the game goes on. Only this changes the zones, so nothing happens twice.</summary>
+    /// <remarks>Unconfirmed: whatever changes a zone is only noticed by the next look, up to a second later.</remarks>
     private async ValueTask TickAsync()
     {
         var phase = this.CurrentPhase;
@@ -399,6 +401,7 @@ public class ImperialGuardianGame : HostedMiniGame
             return;
         }
 
+        // Unconfirmed: statues can neither be poisoned nor bleed, just like gates.
         (target.IsUntouchable, target.IsLifeless) = (true, true);
         var area = npc.SpawnArea;
         lock (this._lock)
@@ -440,6 +443,7 @@ public class ImperialGuardianGame : HostedMiniGame
     }
 
     /// <summary>Lets the fragments fall. At first only the killer may take them, but not its party.</summary>
+    /// <remarks>Unconfirmed: a fragment which isn't in the data is left out, and that is only logged.</remarks>
     private async ValueTask DropFragmentsAsync(short number, DeathInformation death)
     {
         var count = GetFragmentCount(this._event.FragmentCountChances, this._random.NextInt(0, 100));
