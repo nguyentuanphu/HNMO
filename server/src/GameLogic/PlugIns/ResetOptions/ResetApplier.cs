@@ -127,6 +127,15 @@ public static class ResetApplier
         level <= 1 || experienceTable.Length == 0 ? 0 : experienceTable[Math.Min(level, experienceTable.Length - 1)];
 
     /// <summary>
+    /// Gets the experience at the start of a master level. Master levels start at 0, so the first one needs experience as well.
+    /// </summary>
+    /// <param name="experienceTable">The master experience table of the realm.</param>
+    /// <param name="level">The master level.</param>
+    /// <returns>The experience at the start of the master level.</returns>
+    public static long ExperienceOfMasterLevel(long[] experienceTable, int level) =>
+        level < 1 || experienceTable.Length == 0 ? 0 : experienceTable[Math.Min(level, experienceTable.Length - 1)];
+
+    /// <summary>
     /// Puts the reset count, level, stats and points of a plan into a character.
     /// </summary>
     /// <param name="character">The character (its class, experience and free points).</param>

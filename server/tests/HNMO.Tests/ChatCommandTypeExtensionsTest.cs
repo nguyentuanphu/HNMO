@@ -25,6 +25,26 @@ public class ChatCommandTypeExtensionsTest
     private static readonly Guid HelpCommandId = new("EFE9399A-9A14-4B94-BBC1-20718584C4C2");
 
     /// <summary>
+    /// A value of the wrong type stops the command; otherwise it would run with a value nobody typed.
+    /// </summary>
+    [TestCase("/item 0 x")]
+    [TestCase("/item x 1")]
+    [TestCase("/item group=0 number=x")]
+    public async ValueTask WrongValueStopsTheCommandAsync(string command)
+        => Assert.That(await command.TryParseArgumentsAsync<ItemChatCommandArgs>(null).ConfigureAwait(false), Is.Null);
+
+    /// <summary>
+    /// Only the first word is the command, and spaces too many don't count as values.
+    /// </summary>
+    [TestCase("/pkclear /Hero")]
+    [TestCase("/pkclear  /Hero ")]
+    public async ValueTask ValueWithASlashIsKeptAsync(string command)
+    {
+        var arguments = await command.TryParseArgumentsAsync<PkClearChatCommandArgs>(null).ConfigureAwait(false);
+        Assert.That(arguments?.CharacterName, Is.EqualTo("/Hero"));
+    }
+
+    /// <summary>
     /// Tests that an active chat command plugin is listed as available.
     /// </summary>
     [Test]

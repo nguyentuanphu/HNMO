@@ -314,6 +314,15 @@ public class GameContext : AsyncDisposable, IGameContext
         CreateExpTable(string.IsNullOrWhiteSpace(experienceFormula) ? DefaultExperienceFormula : experienceFormula, maximumLevel);
 
     /// <summary>
+    /// Evaluates the configured (or default) master level experience table up to <paramref name="maximumLevel"/>.
+    /// </summary>
+    /// <param name="experienceFormula">Optional formula override.</param>
+    /// <param name="maximumLevel">Maximum master level.</param>
+    /// <returns>The cumulative experience table indexed by master level.</returns>
+    public static long[] BuildMasterExperienceTable(string? experienceFormula, short maximumLevel) =>
+        CreateExpTable(string.IsNullOrWhiteSpace(experienceFormula) ? DefaultMasterExperienceFormula : experienceFormula, maximumLevel);
+
+    /// <summary>
     /// Stops the periodic tasks of this context (the per-second plug-in tasks and the recovery
     /// timer), so that no periodic plug-in runs concurrently with a subsequent teardown, such as
     /// the player disconnect loop of a shutting-down game server. The timers are also stopped on
