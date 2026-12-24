@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Uses a large shield potion.</summary>
 [Guid("683C4BF1-8794-41B0-9742-B17B73A12BFE")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LargeShieldPotionConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.LargeShieldPotionConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class LargeShieldPotionConsumeHandlerPlugIn : ShieldPotionConsumeHandlerPlugIn
 {
     /// <inheritdoc />

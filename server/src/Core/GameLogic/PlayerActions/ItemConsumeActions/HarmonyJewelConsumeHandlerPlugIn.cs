@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
@@ -11,10 +12,12 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Consumption;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Uses a Jewel of Harmony. It adds a harmony option which fits to the level and the requirements of the item.</summary>
 [Guid("DAC3E5C2-FF0F-4773-AFBF-EBDC0C35336D")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.HarmonyJewelConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.HarmonyJewelConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class HarmonyJewelConsumeHandlerPlugIn : ItemUpgradeConsumeHandlerPlugIn
 {
     /// <summary>Initializes a new instance of the <see cref="HarmonyJewelConsumeHandlerPlugIn"/> class.</summary>

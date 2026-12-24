@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
 
 /// <summary>Lets a Fire Scream sometimes explode and hurt others around its target.</summary>
 /// <remarks>Unconfirmed: the target itself isn't hurt again, a miss doesn't explode, and the shield takes no part.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.FireScreamSkillPlugIn_Name), Description = nameof(PlugInResources.FireScreamSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("7E2F9B4A-D6C1-4F8E-A3B5-21E8C7F9D541")]
 public class FireScreamSkillPlugIn : IAreaSkillPlugIn
 {

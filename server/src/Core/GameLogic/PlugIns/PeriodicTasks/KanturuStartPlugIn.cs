@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Properties;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Opens the Kanturu event at the times of its timetable, except while the tower is open.</summary>
 [Guid("A8F3C2D1-9E74-4ECB-8963-08A3697278C4")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.KanturuStartPlugIn_Name), Description = nameof(PlugInResources.KanturuStartPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class KanturuStartPlugIn : MiniGameStartBasePlugIn<KanturuStartConfiguration, KanturuGameServerState>
 {
     /// <inheritdoc />

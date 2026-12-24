@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Opens the dialog of a lever of the castle gates.</summary>
 [Guid("92DC9090-A4B1-4431-BF12-280DCDB8877B")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeLeverTalkPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeLeverTalkPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class CastleSiegeLeverTalkPlugIn : IPlayerTalkToNpcPlugIn
 {
     /// <inheritdoc />

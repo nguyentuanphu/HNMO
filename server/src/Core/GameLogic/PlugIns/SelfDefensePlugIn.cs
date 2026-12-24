@@ -4,12 +4,15 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets a player who was attacked by another one defend itself without a penalty. Without this plug-in nobody has this right.</summary>
 [Guid("BA4753EA-4D2B-488C-BB6B-4A127E28630A")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SelfDefensePlugIn_Name), Description = nameof(PlugInResources.SelfDefensePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class SelfDefensePlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<SelfDefensePlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

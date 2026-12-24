@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Uses a Higher Refine Stone, which has a chance of 80 percent.</summary>
 [Guid("A9F58DF6-06DB-4187-B386-9F00382333EE")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.HigherRefineStoneConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.HigherRefineStoneConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class HigherRefineStoneConsumeHandlerPlugIn : RefineStoneUpgradeConsumeHandlerPlugIn
 {
     /// <summary>Initializes a new instance of the <see cref="HigherRefineStoneConsumeHandlerPlugIn"/> class.</summary>

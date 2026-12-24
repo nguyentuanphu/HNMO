@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.World;
 
 /// <summary>Changes the weather of each map now and then. Whoever comes onto a map is told its weather.</summary>
 [Guid("3E702A15-653A-48EF-899C-4CDB2239A90C")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.WeatherUpdatePlugIn_Name), Description = nameof(PlugInResources.WeatherUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class WeatherUpdatePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn
 {
     private const int MinimumSeconds = 10;

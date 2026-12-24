@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Consumption;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Uses a medium complex potion.</summary>
 [Guid("D4ED0E2E-3CAA-4B35-BA17-230E29EC324B")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.MediumComplexPotionConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.MediumComplexPotionConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class MediumComplexPotionConsumeHandlerPlugIn : ComplexPotionConsumeHandlerPlugIn
 {
     /// <summary>Initializes a new instance of the <see cref="MediumComplexPotionConsumeHandlerPlugIn"/> class.</summary>

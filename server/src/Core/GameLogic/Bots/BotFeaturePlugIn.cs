@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.Bots;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Has the settings of the bots, and lets them come and go.</summary>
 [Guid("6F3A2B91-7C4E-4D88-9A1F-2E5C0B7A4D63")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.BotFeaturePlugIn_Name), Description = nameof(PlugInResources.BotFeaturePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCustomConfiguration<BotConfiguration>, ISupportDefaultCustomConfiguration
 {
     private readonly ConditionalWeakTable<IGameContext, BotLifeCycle> _lifeCycles = [];

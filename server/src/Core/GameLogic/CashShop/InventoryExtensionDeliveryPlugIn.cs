@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Views.CashShop;
 /// <summary>The magic backpack gives a character more room, from its next selection on.</summary>
 [Guid("B53546ED-BF6D-43EE-9F51-E8663B4E663D")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.InventoryExtensionDeliveryPlugIn_Name), Description = nameof(PlugInResources.InventoryExtensionDeliveryPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class InventoryExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn, ISupportCustomConfiguration<InventoryExtensionDeliveryConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <summary>The number of extensions which an inventory can have.</summary>

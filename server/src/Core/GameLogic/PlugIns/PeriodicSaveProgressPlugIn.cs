@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Saves each player in the world now and then.</summary>
 /// <remarks>Each player has its own time, which begins when it is in the world. What was sold meanwhile is settled before.</remarks>
 [Guid("CEBBD5BD-B0DF-4768-816D-AF8DF78888B2")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PeriodicSaveProgressPlugIn_Name), Description = nameof(PlugInResources.PeriodicSaveProgressPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class PeriodicSaveProgressPlugIn : PlayerTaskPlugInBase, ISupportCustomConfiguration<PeriodicSaveProgressPlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
     private readonly PlayerTimes _times = new();

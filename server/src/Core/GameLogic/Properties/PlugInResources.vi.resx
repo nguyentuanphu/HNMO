@@ -48,6 +48,24 @@
   <data name="AddVitalityStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat cộng Thể lực</value>
   </data>
+  <data name="AlcoholConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý việc uống bia.</value>
+  </data>
+  <data name="AlcoholConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bia</value>
+  </data>
+  <data name="AntidoteConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Giải độc, hoặc giải trạng thái chậm do băng.</value>
+  </data>
+  <data name="AntidoteConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Thuốc giải độc</value>
+  </data>
+  <data name="AppleConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi một ít máu.</value>
+  </data>
+  <data name="AppleConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Táo</value>
+  </data>
   <data name="BanAccChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/banacc &lt;acc&gt;'. Khóa một tài khoản khỏi game.</value>
   </data>
@@ -63,11 +81,119 @@
   <data name="BaseInvasionPlugIn_DefaultStartMessage" xml:space="preserve">
     <value>Quái vật đang xâm lăng {0}!</value>
   </data>
+  <data name="BlessJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Nâng vật phẩm lên tối đa +6, hoặc sửa thú cưng.</value>
+  </data>
+  <data name="BlessJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Bless</value>
+  </data>
+  <data name="BloodCastleArchangelTalkPlugIn_Description" xml:space="preserve">
+    <value>Tổng lãnh thiên thần trong Huyết Lâu nhận lại vũ khí.</value>
+  </data>
+  <data name="BloodCastleArchangelTalkPlugIn_Name" xml:space="preserve">
+    <value>Tổng lãnh thiên thần Huyết Lâu</value>
+  </data>
+  <data name="BloodCastleStartPlugIn_Description" xml:space="preserve">
+    <value>Mở Huyết Lâu theo lịch.</value>
+  </data>
+  <data name="BloodCastleStartPlugIn_Name" xml:space="preserve">
+    <value>Huyết Lâu</value>
+  </data>
+  <data name="BotFeaturePlugIn_Description" xml:space="preserve">
+    <value>Chứa cài đặt của bot, cho bot vào và rời game.</value>
+  </data>
+  <data name="BotFeaturePlugIn_Name" xml:space="preserve">
+    <value>Bot</value>
+  </data>
+  <data name="BotRevengePlugIn_Description" xml:space="preserve">
+    <value>Cho bot quay lại nơi bị người chơi giết, hoặc tránh xa nơi đó.</value>
+  </data>
+  <data name="BotRevengePlugIn_Name" xml:space="preserve">
+    <value>Bot: trả thù</value>
+  </data>
+  <data name="BotSelfDefensePlugIn_Description" xml:space="preserve">
+    <value>Cho bot đánh trả người chơi tấn công chúng.</value>
+  </data>
+  <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
+    <value>Bot: tự vệ</value>
+  </data>
+  <data name="BotSkillProgressionPlugIn_Description" xml:space="preserve">
+    <value>Cho bot cộng điểm và học kỹ năng khi lên cấp.</value>
+  </data>
+  <data name="BotSkillProgressionPlugIn_Name" xml:space="preserve">
+    <value>Bot: điểm và kỹ năng</value>
+  </data>
+  <data name="CashShopFeaturePlugIn_Description" xml:space="preserve">
+    <value>Bật cửa hàng tiền mặt.</value>
+  </data>
+  <data name="CashShopFeaturePlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng tiền mặt</value>
+  </data>
+  <data name="CashShopVersionPlugIn_Description" xml:space="preserve">
+    <value>Báo cho client biết phiên bản dữ liệu cửa hàng hiện tại.</value>
+  </data>
+  <data name="CashShopVersionPlugIn_Name" xml:space="preserve">
+    <value>Phiên bản cửa hàng tiền mặt</value>
+  </data>
+  <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Description" xml:space="preserve">
+    <value>Cho biết ai được vào khu săn của lâu đài và giá vào cửa.</value>
+  </data>
+  <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Name" xml:space="preserve">
+    <value>Công thành: lính gác khu săn</value>
+  </data>
+  <data name="CastleSiegeLeverTalkPlugIn_Description" xml:space="preserve">
+    <value>Mở hộp thoại của cần gạt cổng thành.</value>
+  </data>
+  <data name="CastleSiegeLeverTalkPlugIn_Name" xml:space="preserve">
+    <value>Công thành: cần gạt cổng</value>
+  </data>
+  <data name="CastleSiegeLifeStoneConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Dựng đá sinh mệnh trong trận công thành.</value>
+  </data>
+  <data name="CastleSiegeLifeStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Công thành: đá sinh mệnh</value>
+  </data>
+  <data name="CastleSiegeMachineTalkPlugIn_Description" xml:space="preserve">
+    <value>Mở hộp thoại của máy công thành.</value>
+  </data>
+  <data name="CastleSiegeMachineTalkPlugIn_Name" xml:space="preserve">
+    <value>Công thành: máy công thành</value>
+  </data>
+  <data name="CastleSiegePendingRewardPlugIn_Description" xml:space="preserve">
+    <value>Trao cho người chơi phần thưởng công thành trước đó chưa trao được.</value>
+  </data>
+  <data name="CastleSiegePendingRewardPlugIn_Name" xml:space="preserve">
+    <value>Công thành: phần thưởng còn chờ</value>
+  </data>
+  <data name="CastleSiegePlugIn_Description" xml:space="preserve">
+    <value>Điều khiển công thành theo lịch trong tuần.</value>
+  </data>
+  <data name="CastleSiegePlugIn_Name" xml:space="preserve">
+    <value>Công thành</value>
+  </data>
+  <data name="CastleSiegeRegistrationGuardsmanTalkPlugIn_Description" xml:space="preserve">
+    <value>Mở cửa sổ để guild đăng ký công thành.</value>
+  </data>
+  <data name="CastleSiegeRegistrationGuardsmanTalkPlugIn_Name" xml:space="preserve">
+    <value>Công thành: đăng ký</value>
+  </data>
+  <data name="ChainLightningSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng lan sang tối đa hai mục tiêu khác ở gần.</value>
+  </data>
+  <data name="ChainLightningSkillPlugIn_Name" xml:space="preserve">
+    <value>Chain Lightning</value>
+  </data>
   <data name="ChangeLanguageChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/language &lt;isoCode&gt;'. Đổi ngôn ngữ của tài khoản.</value>
   </data>
   <data name="ChangeLanguageChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh đổi ngôn ngữ</value>
+  </data>
+  <data name="ChaosCastleStartPlugIn_Description" xml:space="preserve">
+    <value>Mở Hỗn Nguyên Lâu theo lịch.</value>
+  </data>
+  <data name="ChaosCastleStartPlugIn_Name" xml:space="preserve">
+    <value>Hỗn Nguyên Lâu</value>
   </data>
   <data name="CharInfoChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/charinfo &lt;char&gt;'. Gửi lại thông tin về nhân vật cho người yêu cầu.</value>
@@ -105,6 +231,18 @@
   <data name="CrywolfChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat: /crywolf</value>
   </data>
+  <data name="CrywolfPlugIn_Description" xml:space="preserve">
+    <value>Tổ chức trận chiến Crywolf và áp dụng kết quả ở mọi nơi.</value>
+  </data>
+  <data name="CrywolfPlugIn_Name" xml:space="preserve">
+    <value>Crywolf</value>
+  </data>
+  <data name="DevilSquareStartPlugIn_Description" xml:space="preserve">
+    <value>Mở Quảng Trường Quỷ theo lịch.</value>
+  </data>
+  <data name="DevilSquareStartPlugIn_Name" xml:space="preserve">
+    <value>Quảng Trường Quỷ</value>
+  </data>
   <data name="DisconnectChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/disconnect &lt;char&gt;'. Ngắt kết nối một người chơi khỏi game server.</value>
   </data>
@@ -117,11 +255,83 @@
   <data name="DiscordChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh Discord</value>
   </data>
+  <data name="DoppelgangerFeaturePlugIn_Description" xml:space="preserve">
+    <value>Bật sự kiện Doppelganger và chứa cài đặt của nó.</value>
+  </data>
+  <data name="DoppelgangerFeaturePlugIn_Name" xml:space="preserve">
+    <value>Doppelganger</value>
+  </data>
+  <data name="DoppelgangerRewardChestPlugIn_Description" xml:space="preserve">
+    <value>Mở rương của sự kiện Doppelganger cho người chạm vào.</value>
+  </data>
+  <data name="DoppelgangerRewardChestPlugIn_Name" xml:space="preserve">
+    <value>Rương thưởng Doppelganger</value>
+  </data>
+  <data name="DragonRoarSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng đánh thêm tối đa bảy mục tiêu quanh đích.</value>
+  </data>
+  <data name="DragonRoarSkillPlugIn_Name" xml:space="preserve">
+    <value>Dragon Roar</value>
+  </data>
+  <data name="DrainLifeSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng hồi máu cho người chơi, trừ khi đánh trượt.</value>
+  </data>
+  <data name="DrainLifeSkillPlugIn_Name" xml:space="preserve">
+    <value>Drain Life</value>
+  </data>
+  <data name="DuelSpawnGatePlugIn_Description" xml:space="preserve">
+    <value>Cho hai người đấu tay đôi hồi sinh ở cổng của mình.</value>
+  </data>
+  <data name="DuelSpawnGatePlugIn_Name" xml:space="preserve">
+    <value>Cổng xuất hiện khi đấu tay đôi</value>
+  </data>
   <data name="DurabilityDecayPlugIn_Description" xml:space="preserve">
     <value>Nhẫn, dây chuyền và cánh giảm độ bền trong lúc người chơi đeo chúng.</value>
   </data>
   <data name="DurabilityDecayPlugIn_Name" xml:space="preserve">
-    <value>Hao mòn trang sức và cánh</value>
+    <value>Giảm độ bền theo thời gian</value>
+  </data>
+  <data name="EarthShakeSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng đẩy lùi mục tiêu.</value>
+  </data>
+  <data name="EarthShakeSkillPlugIn_Name" xml:space="preserve">
+    <value>Earthshake</value>
+  </data>
+  <data name="EndDuelWhenLeavingDuelMapPlugIn_Description" xml:space="preserve">
+    <value>Kết thúc trận đấu khi một trong hai người rời bản đồ.</value>
+  </data>
+  <data name="EndDuelWhenLeavingDuelMapPlugIn_Name" xml:space="preserve">
+    <value>Kết thúc đấu tay đôi</value>
+  </data>
+  <data name="EvilSpiritAnimationCounterStrategy_Description" xml:space="preserve">
+    <value>Gắn các cú đánh của Evil Spirit với lần dùng kỹ năng.</value>
+  </data>
+  <data name="EvilSpiritAnimationCounterStrategy_Name" xml:space="preserve">
+    <value>Bộ đếm hoạt ảnh Evil Spirit</value>
+  </data>
+  <data name="FireScreamSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng đôi khi phát nổ và gây sát thương quanh mục tiêu.</value>
+  </data>
+  <data name="FireScreamSkillPlugIn_Name" xml:space="preserve">
+    <value>Fire Scream</value>
+  </data>
+  <data name="ForceSkillAction_Description" xml:space="preserve">
+    <value>Đánh mọi mục tiêu từ người chơi đến hết tầm.</value>
+  </data>
+  <data name="ForceSkillAction_Name" xml:space="preserve">
+    <value>Force</value>
+  </data>
+  <data name="ForceWaveStrengSkillAction_Description" xml:space="preserve">
+    <value>Thực hiện Force Wave đã cường hóa.</value>
+  </data>
+  <data name="ForceWaveStrengSkillAction_Name" xml:space="preserve">
+    <value>Force Wave cường hóa</value>
+  </data>
+  <data name="FruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Cộng điểm vào chỉ số, hoặc rút điểm ra để cộng lại.</value>
+  </data>
+  <data name="FruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Trái cây</value>
   </data>
   <data name="GameEventPublisherConfiguration_BossMonsterNumbers_Name" xml:space="preserve">
     <value>Số hiệu của các trùm</value>
@@ -164,6 +374,36 @@
   </data>
   <data name="GameEventPublisherPlugIn_Name" xml:space="preserve">
     <value>Phát sự kiện game</value>
+  </data>
+  <data name="GensBattleZonePlugIn_Description" xml:space="preserve">
+    <value>Chỉ cho thành viên không có tổ đội vào vùng chiến và đếm số mạng hạ gục.</value>
+  </data>
+  <data name="GensBattleZonePlugIn_Name" xml:space="preserve">
+    <value>Gens: vùng chiến</value>
+  </data>
+  <data name="GensFeaturePlugIn_Description" xml:space="preserve">
+    <value>Bật hệ thống gens và chứa cài đặt của nó.</value>
+  </data>
+  <data name="GensFeaturePlugIn_Name" xml:space="preserve">
+    <value>Gens</value>
+  </data>
+  <data name="GensMembershipPlugIn_Description" xml:space="preserve">
+    <value>Tìm gens của người chơi khi vào game và hiển thị cho người khác.</value>
+  </data>
+  <data name="GensMembershipPlugIn_Name" xml:space="preserve">
+    <value>Gens: thành viên</value>
+  </data>
+  <data name="GensRankingPlugIn_Description" xml:space="preserve">
+    <value>Cập nhật bảng xếp hạng gens định kỳ.</value>
+  </data>
+  <data name="GensRankingPlugIn_Name" xml:space="preserve">
+    <value>Gens: bảng xếp hạng</value>
+  </data>
+  <data name="GensRelationshipRulesPlugIn_Description" xml:space="preserve">
+    <value>Tách hai gens trong tổ đội, guild và liên minh.</value>
+  </data>
+  <data name="GensRelationshipRulesPlugIn_Name" xml:space="preserve">
+    <value>Gens: tổ đội và guild</value>
   </data>
   <data name="GetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xem cấp của người chơi. Cách dùng: /getlevel (optional:character)</value>
@@ -213,11 +453,17 @@
   <data name="GoToPlayerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh đến chỗ người chơi</value>
   </data>
+  <data name="GoblinPointsForPlayTimePlugIn_Description" xml:space="preserve">
+    <value>Tặng Goblin Point theo thời gian người chơi ở trong game.</value>
+  </data>
+  <data name="GoblinPointsForPlayTimePlugIn_Name" xml:space="preserve">
+    <value>Goblin Point theo thời gian chơi</value>
+  </data>
   <data name="GoldenInvasionPlugIn_Description" xml:space="preserve">
     <value>Quái vật vàng xuất hiện ở nhiều bản đồ theo lịch.</value>
   </data>
   <data name="GoldenInvasionPlugIn_Name" xml:space="preserve">
-    <value>Rồng vàng xâm lăng</value>
+    <value>Quái Vàng xâm lăng</value>
   </data>
   <data name="GuildBattleSoccerChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/battlesoccer &lt;guildname&gt;'. Gửi lời mời đến Guild Master của guild được chỉ định.</value>
@@ -243,11 +489,23 @@
   <data name="GuildWarChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat chiến tranh guild</value>
   </data>
+  <data name="GuildWarKillScorePlugIn_Description" xml:space="preserve">
+    <value>Đếm số mạng hạ gục trong trận chiến guild.</value>
+  </data>
+  <data name="GuildWarKillScorePlugIn_Name" xml:space="preserve">
+    <value>Điểm hạ gục trong bóng đá guild</value>
+  </data>
   <data name="HappyHourPlugIn_Description" xml:space="preserve">
     <value>Người chơi nhận thêm kinh nghiệm và vật phẩm theo lịch.</value>
   </data>
   <data name="HappyHourPlugIn_Name" xml:space="preserve">
     <value>Giờ vàng</value>
+  </data>
+  <data name="HarmonyJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Thêm một option harmony cho vật phẩm.</value>
+  </data>
+  <data name="HarmonyJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Harmony</value>
   </data>
   <data name="HelpCommand_Description" xml:space="preserve">
     <value>Xử lý lệnh chat /help &lt;command&gt;. Hiển thị thông tin về lệnh được hỏi.</value>
@@ -261,17 +519,77 @@
   <data name="HideChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh ẩn thân</value>
   </data>
+  <data name="HigherRefineStoneConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Nâng option harmony của vật phẩm với tỉ lệ cao hơn.</value>
+  </data>
+  <data name="HigherRefineStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Higher Refine Stone</value>
+  </data>
+  <data name="IllusionTempleAllianceStorageTalkPlugIn_Description" xml:space="preserve">
+    <value>Nhận thánh vật Đền Ảo Ảnh cho phe Liên minh.</value>
+  </data>
+  <data name="IllusionTempleAllianceStorageTalkPlugIn_Name" xml:space="preserve">
+    <value>Kho vật phẩm Liên minh Đền Ảo Ảnh</value>
+  </data>
+  <data name="IllusionTempleIllusionStorageTalkPlugIn_Description" xml:space="preserve">
+    <value>Nhận thánh vật Đền Ảo Ảnh cho phe Ảo Ảnh.</value>
+  </data>
+  <data name="IllusionTempleIllusionStorageTalkPlugIn_Name" xml:space="preserve">
+    <value>Kho vật phẩm Ảo Ảnh Đền Ảo Ảnh</value>
+  </data>
+  <data name="IllusionTempleStartPlugIn_Description" xml:space="preserve">
+    <value>Mở Đền Ảo Ảnh theo lịch.</value>
+  </data>
+  <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
+    <value>Đền Ảo Ảnh</value>
+  </data>
+  <data name="IllusionTempleStoneStatueTalkPlugIn_Description" xml:space="preserve">
+    <value>Trao thánh vật cho người chạm vào tượng đầu tiên.</value>
+  </data>
+  <data name="IllusionTempleStoneStatueTalkPlugIn_Name" xml:space="preserve">
+    <value>Tượng đá Đền Ảo Ảnh</value>
+  </data>
+  <data name="ImperialGuardianFeaturePlugIn_Description" xml:space="preserve">
+    <value>Bật sự kiện Imperial Guardian và chứa cài đặt của nó.</value>
+  </data>
+  <data name="ImperialGuardianFeaturePlugIn_Name" xml:space="preserve">
+    <value>Imperial Guardian</value>
+  </data>
   <data name="InspectInventoryChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xem zen, trang bị đang mặc và vật phẩm trong túi của một người chơi.</value>
   </data>
   <data name="InspectInventoryChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh xem hành trang</value>
   </data>
+  <data name="InventoryExtensionDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Magic Backpack mở rộng túi đồ của nhân vật.</value>
+  </data>
+  <data name="InventoryExtensionDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng tiền mặt: Magic Backpack</value>
+  </data>
+  <data name="ItemBoxDroppedPlugIn_Description" xml:space="preserve">
+    <value>Mở hộp khi người chơi ném xuống đất.</value>
+  </data>
+  <data name="ItemBoxDroppedPlugIn_Name" xml:space="preserve">
+    <value>Hộp vật phẩm</value>
+  </data>
   <data name="ItemChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/item &lt;group&gt; &lt;number&gt; &lt;lvl?&gt; &lt;exc?&gt; &lt;sk?&gt; &lt;lu?&gt; &lt;opt?&gt; &lt;anc?&gt; &lt;ancBonuslvl?&gt;'. Thả một vật phẩm cụ thể cạnh nhân vật.</value>
   </data>
   <data name="ItemChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat vật phẩm</value>
+  </data>
+  <data name="KanturuGatewayPlugIn_Description" xml:space="preserve">
+    <value>Cho cổng vào sự kiện Kanturu trả lời người chơi.</value>
+  </data>
+  <data name="KanturuGatewayPlugIn_Name" xml:space="preserve">
+    <value>Cổng Kanturu</value>
+  </data>
+  <data name="KanturuStartPlugIn_Description" xml:space="preserve">
+    <value>Mở sự kiện Kanturu theo lịch, trừ lúc tháp đang mở.</value>
+  </data>
+  <data name="KanturuStartPlugIn_Name" xml:space="preserve">
+    <value>Kanturu</value>
   </data>
   <data name="KickChatCommandPlugIn_Description" xml:space="preserve">
     <value>Ngắt kết nối một người chơi ngay lập tức.</value>
@@ -285,11 +603,125 @@
   <data name="KillAllMonstersChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat giết mọi quái</value>
   </data>
+  <data name="KundunHealthRefillPlugIn_Description" xml:space="preserve">
+    <value>Cho Kundun hồi máu khi còn sống.</value>
+  </data>
+  <data name="KundunHealthRefillPlugIn_Name" xml:space="preserve">
+    <value>Kundun hồi máu</value>
+  </data>
+  <data name="LargeComplexPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi nhiều máu và SD.</value>
+  </data>
+  <data name="LargeComplexPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình hỗn hợp lớn</value>
+  </data>
+  <data name="LargeHealthPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi nhiều máu.</value>
+  </data>
+  <data name="LargeHealthPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình máu lớn</value>
+  </data>
+  <data name="LargeManaPotionConsumeHandler_Description" xml:space="preserve">
+    <value>Hồi nhiều mana.</value>
+  </data>
+  <data name="LargeManaPotionConsumeHandler_Name" xml:space="preserve">
+    <value>Bình mana lớn</value>
+  </data>
+  <data name="LargeShieldPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi nhiều SD.</value>
+  </data>
+  <data name="LargeShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình SD lớn</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugIn_Description" xml:space="preserve">
+    <value>Dạy nhân vật kỹ năng của lớp khi đủ cấp.</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugIn_Name" xml:space="preserve">
+    <value>Học kỹ năng theo cấp</value>
+  </data>
+  <data name="LearnablesConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Cho nhân vật học kỹ năng từ sách phép hoặc ngọc.</value>
+  </data>
+  <data name="LearnablesConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Sách phép và ngọc kỹ năng</value>
+  </data>
+  <data name="LifeJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Thêm hoặc nâng option thường của vật phẩm. Thất bại thì mất option.</value>
+  </data>
+  <data name="LifeJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Life</value>
+  </data>
   <data name="ListCommand_Description" xml:space="preserve">
     <value>Liệt kê mọi lệnh.</value>
   </data>
   <data name="ListCommand_Name" xml:space="preserve">
     <value>Lệnh liệt kê</value>
+  </data>
+  <data name="LoginTimeoutPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối client đã kết nối lâu mà không đăng nhập.</value>
+  </data>
+  <data name="LoginTimeoutPlugIn_Name" xml:space="preserve">
+    <value>Hết thời gian đăng nhập</value>
+  </data>
+  <data name="LostConnectionDetectionPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối người chơi khi client không còn phản hồi.</value>
+  </data>
+  <data name="LostConnectionDetectionPlugIn_Name" xml:space="preserve">
+    <value>Phát hiện mất kết nối</value>
+  </data>
+  <data name="LostMapDroppedPlugIn_Description" xml:space="preserve">
+    <value>Mở cổng vào Kalima khi người chơi ném Lost Map xuống đất.</value>
+  </data>
+  <data name="LostMapDroppedPlugIn_Name" xml:space="preserve">
+    <value>Lost Map</value>
+  </data>
+  <data name="LowerRefineStoneConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Nâng option harmony của vật phẩm với tỉ lệ thấp hơn.</value>
+  </data>
+  <data name="LowerRefineStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lower Refine Stone</value>
+  </data>
+  <data name="MaximumConnectionsPerIpPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối client nếu có quá nhiều kết nối từ cùng một địa chỉ.</value>
+  </data>
+  <data name="MaximumConnectionsPerIpPlugIn_Name" xml:space="preserve">
+    <value>Số kết nối tối đa mỗi IP</value>
+  </data>
+  <data name="MediumComplexPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi máu và SD.</value>
+  </data>
+  <data name="MediumComplexPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình hỗn hợp vừa</value>
+  </data>
+  <data name="MediumHealthPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi máu.</value>
+  </data>
+  <data name="MediumHealthPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình máu vừa</value>
+  </data>
+  <data name="MediumManaPotionConsumeHandler_Description" xml:space="preserve">
+    <value>Hồi mana.</value>
+  </data>
+  <data name="MediumManaPotionConsumeHandler_Name" xml:space="preserve">
+    <value>Bình mana vừa</value>
+  </data>
+  <data name="MediumShieldPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi SD.</value>
+  </data>
+  <data name="MediumShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình SD vừa</value>
+  </data>
+  <data name="MonsterAmountPlugIn_Description" xml:space="preserve">
+    <value>Chứa cài đặt số lượng quái trên các bản đồ.</value>
+  </data>
+  <data name="MonsterAmountPlugIn_Name" xml:space="preserve">
+    <value>Số lượng quái theo bản đồ</value>
+  </data>
+  <data name="MonsterAttributeScaler_Description" xml:space="preserve">
+    <value>Làm quái mạnh hơn khi xuất hiện trên bản đồ.</value>
+  </data>
+  <data name="MonsterAttributeScaler_Name" xml:space="preserve">
+    <value>Tăng chỉ số quái</value>
   </data>
   <data name="MoveChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/move &lt;target&gt; &lt;mapIdOrName?&gt; &lt;x?&gt; &lt;y?&gt;'. Di chuyển nhân vật đến đích đã chỉ định.</value>
@@ -303,6 +735,18 @@
   <data name="MoveMonsterChatCommand_Name" xml:space="preserve">
     <value>Lệnh chat di chuyển quái điều khiển</value>
   </data>
+  <data name="MuHelperFeaturePlugIn_Description" xml:space="preserve">
+    <value>Cho người chơi dùng trợ thủ của client và trả bằng Zen.</value>
+  </data>
+  <data name="MuHelperFeaturePlugIn_Name" xml:space="preserve">
+    <value>Trợ thủ tự động</value>
+  </data>
+  <data name="MultiShotAnimationCounterStrategy_Description" xml:space="preserve">
+    <value>Gắn các cú đánh của Multi-Shot với lần dùng kỹ năng cuối.</value>
+  </data>
+  <data name="MultiShotAnimationCounterStrategy_Name" xml:space="preserve">
+    <value>Bộ đếm hoạt ảnh Multi-Shot</value>
+  </data>
   <data name="MuteChatCommandPlugIn_Description" xml:space="preserve">
     <value>Cấm một người chơi chat trong số phút đã chỉ định.</value>
   </data>
@@ -314,6 +758,18 @@
   </data>
   <data name="NoticeChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat thông báo</value>
+  </data>
+  <data name="NovaSkillStartPlugin_Description" xml:space="preserve">
+    <value>Bắt đầu tụ lực Nova. Kỹ năng tự phát nổ ở nấc cuối.</value>
+  </data>
+  <data name="NovaSkillStartPlugin_Name" xml:space="preserve">
+    <value>Nova: tụ lực</value>
+  </data>
+  <data name="NovaSkillStopPlugin_Description" xml:space="preserve">
+    <value>Giải phóng Nova đã tụ lực.</value>
+  </data>
+  <data name="NovaSkillStopPlugin_Name" xml:space="preserve">
+    <value>Nova: giải phóng</value>
   </data>
   <data name="NpcChatCommandPlugIn_Description" xml:space="preserve">
     <value>Mở cửa hàng của NPC thương nhân.</value>
@@ -339,6 +795,24 @@
   <data name="OpenWarehouseChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat mở kho đồ</value>
   </data>
+  <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
+    <value>Lưu định kỳ từng người chơi đang trong game.</value>
+  </data>
+  <data name="PeriodicSaveProgressPlugIn_Name" xml:space="preserve">
+    <value>Lưu tiến trình định kỳ</value>
+  </data>
+  <data name="PetExperiencePlugIn_Description" xml:space="preserve">
+    <value>Chia một phần kinh nghiệm khi hạ quái cho ngựa và quạ của người chơi.</value>
+  </data>
+  <data name="PetExperiencePlugIn_Name" xml:space="preserve">
+    <value>Kinh nghiệm thú cưng</value>
+  </data>
+  <data name="PhoenixShotSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng đánh thêm tối đa bảy mục tiêu quanh đích.</value>
+  </data>
+  <data name="PhoenixShotSkillPlugIn_Name" xml:space="preserve">
+    <value>Phoenix Shot</value>
+  </data>
   <data name="PkChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/pk &lt;char&gt; &lt;pk_lvl&gt; &lt;pk_count&gt;'. Đặt cấp sát thủ và số lần giết người chơi của một nhân vật.</value>
   </data>
@@ -351,11 +825,29 @@
   <data name="PkClearChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat xóa PK</value>
   </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugIn_Description" xml:space="preserve">
+    <value>Trừ kinh nghiệm của người chơi bị quái giết, nhưng không bao giờ trừ cấp.</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
+    <value>Mất kinh nghiệm khi chết</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugIn_Description" xml:space="preserve">
+    <value>Trừ zen của người chơi bị quái giết.</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugIn_Name" xml:space="preserve">
+    <value>Mất zen khi chết</value>
+  </data>
   <data name="PlayerShopCurrenciesFeaturePlugIn_Description" xml:space="preserve">
     <value>Người chơi có thể bán bằng ngọc hoặc coin thay cho Zen trong cửa hàng cá nhân.</value>
   </data>
   <data name="PlayerShopCurrenciesFeaturePlugIn_Name" xml:space="preserve">
     <value>Tiền tệ cửa hàng người chơi</value>
+  </data>
+  <data name="PollutionSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng đẩy lùi mục tiêu theo tỉ lệ của người chơi.</value>
+  </data>
+  <data name="PollutionSkillPlugIn_Name" xml:space="preserve">
+    <value>Pollution</value>
   </data>
   <data name="PostChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/post message'. Gửi thông báo hệ thống màu xanh toàn server đến mọi người chơi.</value>
@@ -363,17 +855,41 @@
   <data name="PostChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat post</value>
   </data>
+  <data name="QuestMonsterKillCountPlugIn_Description" xml:space="preserve">
+    <value>Đếm số quái người chơi hạ cho nhiệm vụ.</value>
+  </data>
+  <data name="QuestMonsterKillCountPlugIn_Name" xml:space="preserve">
+    <value>Đếm quái nhiệm vụ đã giết</value>
+  </data>
+  <data name="RageFighterCharacterCardDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Cho tài khoản tạo nhân vật lớp Rage Fighter.</value>
+  </data>
+  <data name="RageFighterCharacterCardDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng tiền mặt: Rage Fighter Character Card</value>
+  </data>
+  <data name="RaklionPlugIn_Description" xml:space="preserve">
+    <value>Điều khiển sự kiện trong ổ trứng Raklion.</value>
+  </data>
+  <data name="RaklionPlugIn_Name" xml:space="preserve">
+    <value>Raklion</value>
+  </data>
   <data name="RedDragonInvasionPlugIn_Description" xml:space="preserve">
     <value>Rồng đỏ xuất hiện ở một bản đồ theo lịch.</value>
   </data>
   <data name="RedDragonInvasionPlugIn_Name" xml:space="preserve">
-    <value>Rồng đỏ xâm lăng</value>
+    <value>Rồng Đỏ xâm lăng</value>
   </data>
   <data name="RemoveNpcChatCommand_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/removenpc &lt;id&gt;'.</value>
   </data>
   <data name="RemoveNpcChatCommand_Name" xml:space="preserve">
     <value>Lệnh chat xóa NPC</value>
+  </data>
+  <data name="RequiemSkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng làm choáng mục tiêu.</value>
+  </data>
+  <data name="RequiemSkillPlugIn_Name" xml:space="preserve">
+    <value>Requiem</value>
   </data>
   <data name="ResetChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/reset'.</value>
@@ -385,7 +901,7 @@
     <value>Nhân vật có thể bắt đầu lại từ cấp thấp và nhận điểm.</value>
   </data>
   <data name="ResetFeaturePlugIn_Name" xml:space="preserve">
-    <value>Reset nhân vật</value>
+    <value>Tính năng reset</value>
   </data>
   <data name="ResetInfoChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/resetinfo'. Cho biết chi phí cần và số điểm nhận được ở lần reset tiếp theo.</value>
@@ -398,6 +914,18 @@
   </data>
   <data name="ResetStatsChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat đặt lại chỉ số</value>
+  </data>
+  <data name="SelfDefensePlugIn_Description" xml:space="preserve">
+    <value>Cho người chơi bị tấn công tự vệ mà không bị phạt.</value>
+  </data>
+  <data name="SelfDefensePlugIn_Name" xml:space="preserve">
+    <value>Tự vệ</value>
+  </data>
+  <data name="ServerAnnouncementsPlugIn_Description" xml:space="preserve">
+    <value>Lần lượt hiện các thông báo cho mọi người chơi trong game.</value>
+  </data>
+  <data name="ServerAnnouncementsPlugIn_Name" xml:space="preserve">
+    <value>Thông báo máy chủ</value>
   </data>
   <data name="SetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Đặt cấp của người chơi. Cách dùng: /setlevel (level) (optional:character)</value>
@@ -441,6 +969,12 @@
   <data name="SetStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat đặt chỉ số</value>
   </data>
+  <data name="ShieldRecoveryHiatusPlugIn_Description" xml:space="preserve">
+    <value>Ngoài vùng an toàn, SD chỉ hồi sau một thời gian không bị đánh.</value>
+  </data>
+  <data name="ShieldRecoveryHiatusPlugIn_Name" xml:space="preserve">
+    <value>Tạm ngưng hồi SD</value>
+  </data>
   <data name="ShopPriceChatCommandPlugIn_Description" xml:space="preserve">
     <value>Đặt giá một vật phẩm trong cửa hàng cá nhân của mình bằng một loại tiền tệ được bật, ví dụ '/shopprice 1 10 bless'. Không có tham số thì liệt kê các giá.</value>
   </data>
@@ -452,6 +986,12 @@
   </data>
   <data name="ShowFireworksEffectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat bắn pháo hoa</value>
+  </data>
+  <data name="ShowMessageToAllWhenPlayerEnteredWorldPlugIn_Description" xml:space="preserve">
+    <value>Báo cho mọi người khi có người vào game.</value>
+  </data>
+  <data name="ShowMessageToAllWhenPlayerEnteredWorldPlugIn_Name" xml:space="preserve">
+    <value>Thông báo cho mọi người khi người chơi vào game</value>
   </data>
   <data name="ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/showids'.</value>
@@ -471,6 +1011,12 @@
   <data name="ShowXmasFireworksEffectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat pháo hoa Giáng sinh</value>
   </data>
+  <data name="SignOfDimensionsStackedPlugIn_Description" xml:space="preserve">
+    <value>Ghép năm Sign of Dimensions thành một Mirror of Dimensions.</value>
+  </data>
+  <data name="SignOfDimensionsStackedPlugIn_Name" xml:space="preserve">
+    <value>Ghép chồng Sign of Dimensions</value>
+  </data>
   <data name="SkinChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/skin &lt;number&gt;'. Biến nhân vật của Game Master thành hình một quái vật.</value>
   </data>
@@ -489,6 +1035,54 @@
   <data name="SlideNoticeChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat thông báo chạy chữ</value>
   </data>
+  <data name="SmallComplexPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi một ít máu và SD.</value>
+  </data>
+  <data name="SmallComplexPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình hỗn hợp nhỏ</value>
+  </data>
+  <data name="SmallHealthPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi một ít máu.</value>
+  </data>
+  <data name="SmallHealthPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình máu nhỏ</value>
+  </data>
+  <data name="SmallManaPotionConsumeHandler_Description" xml:space="preserve">
+    <value>Hồi một ít mana.</value>
+  </data>
+  <data name="SmallManaPotionConsumeHandler_Name" xml:space="preserve">
+    <value>Bình mana nhỏ</value>
+  </data>
+  <data name="SmallShieldPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Hồi một ít SD.</value>
+  </data>
+  <data name="SmallShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Bình SD nhỏ</value>
+  </data>
+  <data name="SoccerSpawnGatePlugIn_Description" xml:space="preserve">
+    <value>Người chết trong trận bóng đá guild hồi sinh lại trên sân.</value>
+  </data>
+  <data name="SoccerSpawnGatePlugIn_Name" xml:space="preserve">
+    <value>Cổng xuất hiện bóng đá</value>
+  </data>
+  <data name="SoulBarrierProficieSkillAction_Description" xml:space="preserve">
+    <value>Tạo Soul Barrier đã tinh thông.</value>
+  </data>
+  <data name="SoulBarrierProficieSkillAction_Name" xml:space="preserve">
+    <value>Soul Barrier tinh thông</value>
+  </data>
+  <data name="SoulBarrierStrengSkillAction_Description" xml:space="preserve">
+    <value>Tạo Soul Barrier cường hóa. Mỗi cú đánh cũng trừ một phần mana.</value>
+  </data>
+  <data name="SoulBarrierStrengSkillAction_Name" xml:space="preserve">
+    <value>Soul Barrier cường hóa</value>
+  </data>
+  <data name="SoulJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Nâng vật phẩm lên tối đa +9. Thất bại thì vật phẩm bị giảm cấp.</value>
+  </data>
+  <data name="SoulJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Soul</value>
+  </data>
   <data name="SpawnMonsterChatCommandPlugIn_Description" xml:space="preserve">
     <value>Tạo quái hoặc boss tại tọa độ của Game Master.</value>
   </data>
@@ -499,7 +1093,7 @@
     <value>Tìm người chơi di chuyển hoặc tấn công nhanh hơn mức có thể. Phần cài đặt quy định cách xử lý.</value>
   </data>
   <data name="SpeedHackDetectPlugIn_Name" xml:space="preserve">
-    <value>Kiểm tra tốc độ</value>
+    <value>Chống hack tốc độ</value>
   </data>
   <data name="StartBloodCastleEventChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/startbc'. Bắt đầu sự kiện Huyết Lâu sớm nhất có thể.</value>
@@ -541,7 +1135,13 @@
     <value>Nhân vật có thể cộng lại điểm chỉ số từ đầu.</value>
   </data>
   <data name="StatResetFeaturePlugIn_Name" xml:space="preserve">
-    <value>Đặt lại chỉ số</value>
+    <value>Tính năng đặt lại chỉ số</value>
+  </data>
+  <data name="SummonPartySkillPlugin_Description" xml:space="preserve">
+    <value>Đưa thành viên tổ đội trên máy chủ này đến bên người chơi sau vài giây.</value>
+  </data>
+  <data name="SummonPartySkillPlugin_Name" xml:space="preserve">
+    <value>Triệu tập tổ đội</value>
   </data>
   <data name="SummonPlayerChatCommandPlugIn_Description" xml:space="preserve">
     <value>Đưa một người chơi đến tọa độ của Game Master.</value>
@@ -549,11 +1149,47 @@
   <data name="SummonPlayerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh gọi người chơi</value>
   </data>
+  <data name="SummonerCharacterCardDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Cho tài khoản tạo nhân vật lớp Summoner.</value>
+  </data>
+  <data name="SummonerCharacterCardDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng tiền mặt: Summoner Character Card</value>
+  </data>
+  <data name="SummoningOrbConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Cho nhân vật học triệu hồi quái. Cấp của ngọc quyết định loại quái.</value>
+  </data>
+  <data name="SummoningOrbConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Ngọc triệu hồi</value>
+  </data>
+  <data name="SuspiciousScrapOfPaperStackedPlugIn_Description" xml:space="preserve">
+    <value>Ghép năm Suspicious Scrap of Paper thành một lệnh.</value>
+  </data>
+  <data name="SuspiciousScrapOfPaperStackedPlugIn_Name" xml:space="preserve">
+    <value>Ghép chồng Suspicious Scrap of Paper</value>
+  </data>
+  <data name="SymbolOfKundunStackedPlugIn_Description" xml:space="preserve">
+    <value>Ghép năm Symbol of Kundun thành một Lost Map.</value>
+  </data>
+  <data name="SymbolOfKundunStackedPlugIn_Name" xml:space="preserve">
+    <value>Ghép chồng Symbol of Kundun</value>
+  </data>
+  <data name="TargetedSkillDefaultPlugin_Description" xml:space="preserve">
+    <value>Thực hiện mọi kỹ năng lên mục tiêu không có plug-in riêng.</value>
+  </data>
+  <data name="TargetedSkillDefaultPlugin_Name" xml:space="preserve">
+    <value>Kỹ năng lên mục tiêu</value>
+  </data>
   <data name="TeleportChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/teleport &lt;x&gt; &lt;y&gt;'. Dịch chuyển Game Master đến tọa độ đã chỉ định.</value>
   </data>
   <data name="TeleportChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat dịch chuyển</value>
+  </data>
+  <data name="TownPortalScrollConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Đưa người chơi về vùng an toàn của bản đồ.</value>
+  </data>
+  <data name="TownPortalScrollConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Town Portal Scroll</value>
   </data>
   <data name="TraceChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/trace &lt;char&gt;'. Đưa Game Master đến vị trí của nhân vật.</value>
@@ -566,6 +1202,18 @@
   </data>
   <data name="TrackChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat gọi người chơi</value>
+  </data>
+  <data name="TwisterAnimationCounterStrategy_Description" xml:space="preserve">
+    <value>Gắn các cú đánh của Twister với lần dùng kỹ năng.</value>
+  </data>
+  <data name="TwisterAnimationCounterStrategy_Name" xml:space="preserve">
+    <value>Bộ đếm hoạt ảnh Twister</value>
+  </data>
+  <data name="TwistingSlashMasterySkillPlugIn_Description" xml:space="preserve">
+    <value>Cho kỹ năng đẩy lùi mục tiêu theo tỉ lệ của người chơi.</value>
+  </data>
+  <data name="TwistingSlashMasterySkillPlugIn_Name" xml:space="preserve">
+    <value>Twisting Slash tinh thông</value>
   </data>
   <data name="UnBanAccChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/unbanacc &lt;acc&gt;'. Mở khóa một tài khoản.</value>
@@ -585,11 +1233,53 @@
   <data name="UnHideChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh hiện thân</value>
   </data>
+  <data name="UnlockDarkLordAtLevel250_Description" xml:space="preserve">
+    <value>Mở khóa lớp Dark Lord cho tài khoản ở cấp 250.</value>
+  </data>
+  <data name="UnlockDarkLordAtLevel250_Name" xml:space="preserve">
+    <value>Mở khóa Dark Lord ở cấp 250</value>
+  </data>
+  <data name="UnlockMagicGladiatorAtLevel220_Description" xml:space="preserve">
+    <value>Mở khóa lớp Magic Gladiator cho tài khoản ở cấp 220.</value>
+  </data>
+  <data name="UnlockMagicGladiatorAtLevel220_Name" xml:space="preserve">
+    <value>Mở khóa Magic Gladiator ở cấp 220</value>
+  </data>
+  <data name="UnlockRageFighterAtLevel150_Description" xml:space="preserve">
+    <value>Mở khóa lớp Rage Fighter cho tài khoản ở cấp 150.</value>
+  </data>
+  <data name="UnlockRageFighterAtLevel150_Name" xml:space="preserve">
+    <value>Mở khóa Rage Fighter ở cấp 150</value>
+  </data>
+  <data name="UnlockSummonerAtLevel1_Description" xml:space="preserve">
+    <value>Mở khóa lớp Summoner cho tài khoản ở cấp 1.</value>
+  </data>
+  <data name="UnlockSummonerAtLevel1_Name" xml:space="preserve">
+    <value>Mở khóa Summoner ở cấp 1</value>
+  </data>
+  <data name="UpdateDuelScorePlugIn_Description" xml:space="preserve">
+    <value>Đếm số mạng hạ gục trong trận đấu tay đôi.</value>
+  </data>
+  <data name="UpdateDuelScorePlugIn_Name" xml:space="preserve">
+    <value>Điểm đấu tay đôi</value>
+  </data>
+  <data name="UpdateIsInSafezoneAfterPlayerMoved_Description" xml:space="preserve">
+    <value>Ghi nhận vị trí của người chơi có an toàn không, vì điều này ảnh hưởng đến tốc độ hồi phục.</value>
+  </data>
+  <data name="UpdateIsInSafezoneAfterPlayerMoved_Name" xml:space="preserve">
+    <value>Cập nhật vùng an toàn sau khi di chuyển</value>
+  </data>
   <data name="UpdatePetCommandManagerOnItemMovePlugIn_Description" xml:space="preserve">
     <value>Cho quạ tinh nhận lệnh trong lúc chúa tể mang nó.</value>
   </data>
   <data name="UpdatePetCommandManagerOnItemMovePlugIn_Name" xml:space="preserve">
-    <value>Lệnh cho quạ tinh</value>
+    <value>Cập nhật lệnh thú cưng khi di chuyển vật phẩm</value>
+  </data>
+  <data name="VaultExtensionDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Chứng nhận này mở rộng kho đồ của tài khoản.</value>
+  </data>
+  <data name="VaultExtensionDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cửa hàng tiền mặt: Vault Expansion Certificate</value>
   </data>
   <data name="WalkMonsterChatCommand_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/walkmonster &lt;id&gt; &lt;x&gt; &lt;y&gt;'. Cho một quái đã tạo trước đó mà GM điều khiển từ xa đi bộ đến vị trí.</value>
@@ -603,11 +1293,17 @@
   <data name="WanderingMerchantsPlugIn_Name" xml:space="preserve">
     <value>Thương nhân lang thang</value>
   </data>
+  <data name="WeatherUpdatePlugIn_Description" xml:space="preserve">
+    <value>Thỉnh thoảng đổi thời tiết của từng bản đồ.</value>
+  </data>
+  <data name="WeatherUpdatePlugIn_Name" xml:space="preserve">
+    <value>Cập nhật thời tiết</value>
+  </data>
   <data name="WhiteWizardInvasionPlugIn_Description" xml:space="preserve">
     <value>Pháp sư trắng dẫn quân đến một bản đồ theo lịch.</value>
   </data>
   <data name="WhiteWizardInvasionPlugIn_Name" xml:space="preserve">
-    <value>Pháp sư trắng xâm lăng</value>
+    <value>Phù Thủy Trắng xâm lăng</value>
   </data>
   <data name="WorldChatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Gửi tin nhắn vào kênh chat thế giới, mọi người chơi trên mọi game server đều đọc được, ví dụ '/world Hello!'. Có thể nối sang Discord.</value>

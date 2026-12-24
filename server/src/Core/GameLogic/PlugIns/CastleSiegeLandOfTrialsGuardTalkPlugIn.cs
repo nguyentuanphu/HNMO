@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets the guard of the hunting zone of the castle tell who may enter, and for how much.</summary>
 [Guid("3E2AD5FD-E5D0-4464-91EE-70DF686BBB6A")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeLandOfTrialsGuardTalkPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeLandOfTrialsGuardTalkPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class CastleSiegeLandOfTrialsGuardTalkPlugIn : NpcTalkPlugInBase
 {
     /// <inheritdoc />

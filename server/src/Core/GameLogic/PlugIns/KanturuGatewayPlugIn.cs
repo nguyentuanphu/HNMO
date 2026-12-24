@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.MiniGames;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets the gateway to the Kanturu event answer.</summary>
 [Guid("B7E4D2A3-1F85-4DAB-9074-19B4708389D5")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.KanturuGatewayPlugIn_Name), Description = nameof(PlugInResources.KanturuGatewayPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class KanturuGatewayPlugIn : NpcTalkPlugInBase
 {
     private static readonly ConditionalWeakTable<NonPlayerCharacter, object> Gateways = [];

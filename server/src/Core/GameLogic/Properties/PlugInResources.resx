@@ -48,6 +48,24 @@
   <data name="AddVitalityStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Add vitality chat command</value>
   </data>
+  <data name="AlcoholConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles the use of ale.</value>
+  </data>
+  <data name="AlcoholConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Ale</value>
+  </data>
+  <data name="AntidoteConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Ends a poisoning, or the slowing down by ice.</value>
+  </data>
+  <data name="AntidoteConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Antidote</value>
+  </data>
+  <data name="AppleConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores a little health.</value>
+  </data>
+  <data name="AppleConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Apple</value>
+  </data>
   <data name="BanAccChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/banacc &lt;acc&gt;'. Bans an account from the game.</value>
   </data>
@@ -67,8 +85,116 @@
   <data name="ChangeLanguageChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/language &lt;isoCode&gt;'. Changes the language of the account.</value>
   </data>
+  <data name="BlessJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Raises an item up to +6, or repairs a pet.</value>
+  </data>
+  <data name="BlessJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Bless</value>
+  </data>
+  <data name="BloodCastleArchangelTalkPlugIn_Description" xml:space="preserve">
+    <value>The archangel in the Blood Castle takes the weapon back.</value>
+  </data>
+  <data name="BloodCastleArchangelTalkPlugIn_Name" xml:space="preserve">
+    <value>Blood Castle Archangel</value>
+  </data>
+  <data name="BloodCastleStartPlugIn_Description" xml:space="preserve">
+    <value>Opens the Blood Castle by a timetable.</value>
+  </data>
+  <data name="BloodCastleStartPlugIn_Name" xml:space="preserve">
+    <value>Blood Castle</value>
+  </data>
+  <data name="BotFeaturePlugIn_Description" xml:space="preserve">
+    <value>Has the settings of the bots, and lets them come and go.</value>
+  </data>
+  <data name="BotFeaturePlugIn_Name" xml:space="preserve">
+    <value>Bots</value>
+  </data>
+  <data name="BotRevengePlugIn_Description" xml:space="preserve">
+    <value>Lets bots go back to where a player has killed them, or keep away from it.</value>
+  </data>
+  <data name="BotRevengePlugIn_Name" xml:space="preserve">
+    <value>Bots: revenge</value>
+  </data>
+  <data name="BotSelfDefensePlugIn_Description" xml:space="preserve">
+    <value>Lets bots strike back at players who attack them.</value>
+  </data>
+  <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
+    <value>Bots: self defense</value>
+  </data>
+  <data name="BotSkillProgressionPlugIn_Description" xml:space="preserve">
+    <value>Lets bots spend their points and learn their skills when they get a level.</value>
+  </data>
+  <data name="BotSkillProgressionPlugIn_Name" xml:space="preserve">
+    <value>Bots: points and skills</value>
+  </data>
+  <data name="CashShopFeaturePlugIn_Description" xml:space="preserve">
+    <value>Switches the cash shop on.</value>
+  </data>
+  <data name="CashShopFeaturePlugIn_Name" xml:space="preserve">
+    <value>Cash shop</value>
+  </data>
+  <data name="CashShopVersionPlugIn_Description" xml:space="preserve">
+    <value>Tells the client which versions of the shop data are current.</value>
+  </data>
+  <data name="CashShopVersionPlugIn_Name" xml:space="preserve">
+    <value>Cash shop version</value>
+  </data>
+  <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Description" xml:space="preserve">
+    <value>Tells who may enter the hunting zone of the castle, and for how much.</value>
+  </data>
+  <data name="CastleSiegeLandOfTrialsGuardTalkPlugIn_Name" xml:space="preserve">
+    <value>Castle siege: guard of the hunting zone</value>
+  </data>
+  <data name="CastleSiegeLeverTalkPlugIn_Description" xml:space="preserve">
+    <value>Opens the dialog of a lever of the castle gates.</value>
+  </data>
+  <data name="CastleSiegeLeverTalkPlugIn_Name" xml:space="preserve">
+    <value>Castle siege: gate lever</value>
+  </data>
+  <data name="CastleSiegeLifeStoneConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Sets up a life stone in the castle siege.</value>
+  </data>
+  <data name="CastleSiegeLifeStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Castle siege: life stone</value>
+  </data>
+  <data name="CastleSiegeMachineTalkPlugIn_Description" xml:space="preserve">
+    <value>Opens the dialog of a siege machine.</value>
+  </data>
+  <data name="CastleSiegeMachineTalkPlugIn_Name" xml:space="preserve">
+    <value>Castle siege: siege machine</value>
+  </data>
+  <data name="CastleSiegePendingRewardPlugIn_Description" xml:space="preserve">
+    <value>Gives players the rewards of the castle siege which couldn't be given before.</value>
+  </data>
+  <data name="CastleSiegePendingRewardPlugIn_Name" xml:space="preserve">
+    <value>Castle siege: pending rewards</value>
+  </data>
+  <data name="CastleSiegePlugIn_Description" xml:space="preserve">
+    <value>Lets the castle siege go through its week.</value>
+  </data>
+  <data name="CastleSiegePlugIn_Name" xml:space="preserve">
+    <value>Castle siege</value>
+  </data>
+  <data name="CastleSiegeRegistrationGuardsmanTalkPlugIn_Description" xml:space="preserve">
+    <value>Opens the window in which guilds register for the castle siege.</value>
+  </data>
+  <data name="CastleSiegeRegistrationGuardsmanTalkPlugIn_Name" xml:space="preserve">
+    <value>Castle siege: registration</value>
+  </data>
+  <data name="ChainLightningSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill jump to up to two others near its target.</value>
+  </data>
+  <data name="ChainLightningSkillPlugIn_Name" xml:space="preserve">
+    <value>Chain Lightning</value>
+  </data>
   <data name="ChangeLanguageChatCommandPlugIn_Name" xml:space="preserve">
     <value>Change language command</value>
+  </data>
+  <data name="ChaosCastleStartPlugIn_Description" xml:space="preserve">
+    <value>Opens the Chaos Castle by a timetable.</value>
+  </data>
+  <data name="ChaosCastleStartPlugIn_Name" xml:space="preserve">
+    <value>Chaos Castle</value>
   </data>
   <data name="CharInfoChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/charinfo &lt;char&gt;'. Returns information about the character back to the requester.</value>
@@ -106,6 +232,18 @@
   <data name="CrywolfChatCommandPlugIn_Name" xml:space="preserve">
     <value>Chat command: /crywolf</value>
   </data>
+  <data name="CrywolfPlugIn_Description" xml:space="preserve">
+    <value>Lets the fight for Crywolf take place, and its result count everywhere.</value>
+  </data>
+  <data name="CrywolfPlugIn_Name" xml:space="preserve">
+    <value>Crywolf</value>
+  </data>
+  <data name="DevilSquareStartPlugIn_Description" xml:space="preserve">
+    <value>Opens the Devil Square by a timetable.</value>
+  </data>
+  <data name="DevilSquareStartPlugIn_Name" xml:space="preserve">
+    <value>Devil Square</value>
+  </data>
   <data name="DisconnectChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/disconnect &lt;char&gt;'. Disconnects a player from the game server.</value>
   </data>
@@ -118,11 +256,83 @@
   <data name="DiscordChatCommandPlugIn_Name" xml:space="preserve">
     <value>Discord command</value>
   </data>
+  <data name="DoppelgangerFeaturePlugIn_Description" xml:space="preserve">
+    <value>Switches the Doppelganger event on, and has its settings.</value>
+  </data>
+  <data name="DoppelgangerFeaturePlugIn_Name" xml:space="preserve">
+    <value>Doppelganger</value>
+  </data>
+  <data name="DoppelgangerRewardChestPlugIn_Description" xml:space="preserve">
+    <value>Opens the chests of the Doppelganger event for whoever talks to them.</value>
+  </data>
+  <data name="DoppelgangerRewardChestPlugIn_Name" xml:space="preserve">
+    <value>Doppelganger reward chests</value>
+  </data>
+  <data name="DragonRoarSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill also hit up to seven others around its target.</value>
+  </data>
+  <data name="DragonRoarSkillPlugIn_Name" xml:space="preserve">
+    <value>Dragon Roar</value>
+  </data>
+  <data name="DrainLifeSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill heal the player, unless it misses.</value>
+  </data>
+  <data name="DrainLifeSkillPlugIn_Name" xml:space="preserve">
+    <value>Drain Life</value>
+  </data>
+  <data name="DuelSpawnGatePlugIn_Description" xml:space="preserve">
+    <value>Lets the two who fight a duel come back at their own gate.</value>
+  </data>
+  <data name="DuelSpawnGatePlugIn_Name" xml:space="preserve">
+    <value>DuelSpawnGatePlugIn</value>
+  </data>
   <data name="DurabilityDecayPlugIn_Description" xml:space="preserve">
     <value>Rings, pendants and wings lose durability while a player wears them.</value>
   </data>
   <data name="DurabilityDecayPlugIn_Name" xml:space="preserve">
-    <value>Wear of jewelry and wings</value>
+    <value>Durability Decay</value>
+  </data>
+  <data name="EarthShakeSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill push its targets away.</value>
+  </data>
+  <data name="EarthShakeSkillPlugIn_Name" xml:space="preserve">
+    <value>Earthshake</value>
+  </data>
+  <data name="EndDuelWhenLeavingDuelMapPlugIn_Description" xml:space="preserve">
+    <value>Ends a duel when one of the two leaves the map.</value>
+  </data>
+  <data name="EndDuelWhenLeavingDuelMapPlugIn_Name" xml:space="preserve">
+    <value>End of a duel</value>
+  </data>
+  <data name="EvilSpiritAnimationCounterStrategy_Description" xml:space="preserve">
+    <value>Assigns the hits of Evil Spirit to the use of the skill.</value>
+  </data>
+  <data name="EvilSpiritAnimationCounterStrategy_Name" xml:space="preserve">
+    <value>Evil Spirit animation counter</value>
+  </data>
+  <data name="FireScreamSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill sometimes explode and hurt others around its target.</value>
+  </data>
+  <data name="FireScreamSkillPlugIn_Name" xml:space="preserve">
+    <value>Fire Scream</value>
+  </data>
+  <data name="ForceSkillAction_Description" xml:space="preserve">
+    <value>Hits everybody between the player and the end of its reach.</value>
+  </data>
+  <data name="ForceSkillAction_Name" xml:space="preserve">
+    <value>Force</value>
+  </data>
+  <data name="ForceWaveStrengSkillAction_Description" xml:space="preserve">
+    <value>Performs the strengthened Force Wave.</value>
+  </data>
+  <data name="ForceWaveStrengSkillAction_Name" xml:space="preserve">
+    <value>Force Wave Strengthener</value>
+  </data>
+  <data name="FruitConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Adds points to a stat, or takes them away so that they can be spent again.</value>
+  </data>
+  <data name="FruitConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Fruits</value>
   </data>
   <data name="GameEventPublisherConfiguration_BossMonsterNumbers_Name" xml:space="preserve">
     <value>Numbers of the bosses</value>
@@ -165,6 +375,36 @@
   </data>
   <data name="GameEventPublisherPlugIn_Name" xml:space="preserve">
     <value>Game Event Publisher</value>
+  </data>
+  <data name="GensBattleZonePlugIn_Description" xml:space="preserve">
+    <value>Lets only members into the battle zone, without a party, and counts their kills there.</value>
+  </data>
+  <data name="GensBattleZonePlugIn_Name" xml:space="preserve">
+    <value>Gens: battle zone</value>
+  </data>
+  <data name="GensFeaturePlugIn_Description" xml:space="preserve">
+    <value>Switches the gens on, and has their settings.</value>
+  </data>
+  <data name="GensFeaturePlugIn_Name" xml:space="preserve">
+    <value>Gens</value>
+  </data>
+  <data name="GensMembershipPlugIn_Description" xml:space="preserve">
+    <value>Finds the gens of a player who comes into the world, and shows it to the others.</value>
+  </data>
+  <data name="GensMembershipPlugIn_Name" xml:space="preserve">
+    <value>Gens: membership</value>
+  </data>
+  <data name="GensRankingPlugIn_Description" xml:space="preserve">
+    <value>Makes the ranking of the gens from time to time.</value>
+  </data>
+  <data name="GensRankingPlugIn_Name" xml:space="preserve">
+    <value>Gens: ranking</value>
+  </data>
+  <data name="GensRelationshipRulesPlugIn_Description" xml:space="preserve">
+    <value>Keeps the two gens apart in parties, guilds and alliances.</value>
+  </data>
+  <data name="GensRelationshipRulesPlugIn_Name" xml:space="preserve">
+    <value>Gens: parties and guilds</value>
   </data>
   <data name="GetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Gets level of a player. Usage: /getlevel (optional:character)</value>
@@ -214,11 +454,17 @@
   <data name="GoToPlayerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Go To Player Command</value>
   </data>
+  <data name="GoblinPointsForPlayTimePlugIn_Description" xml:space="preserve">
+    <value>Gives players Goblin Points for the time which they are in the world.</value>
+  </data>
+  <data name="GoblinPointsForPlayTimePlugIn_Name" xml:space="preserve">
+    <value>Goblin Points for play time</value>
+  </data>
   <data name="GoldenInvasionPlugIn_Description" xml:space="preserve">
     <value>Golden monsters come to several maps by a timetable.</value>
   </data>
   <data name="GoldenInvasionPlugIn_Name" xml:space="preserve">
-    <value>Golden invasion</value>
+    <value>Golden Invasion</value>
   </data>
   <data name="GuildBattleSoccerChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/battlesoccer &lt;guildname&gt;'. Sends a request to the guild master of the requested guild.</value>
@@ -244,11 +490,23 @@
   <data name="GuildWarChatCommandPlugIn_Name" xml:space="preserve">
     <value>Guild war chat command</value>
   </data>
+  <data name="GuildWarKillScorePlugIn_Description" xml:space="preserve">
+    <value>Counts the kills of a war between guilds.</value>
+  </data>
+  <data name="GuildWarKillScorePlugIn_Name" xml:space="preserve">
+    <value>Guild soccer kill score</value>
+  </data>
   <data name="HappyHourPlugIn_Description" xml:space="preserve">
     <value>Players get more experience and items at the times of a timetable.</value>
   </data>
   <data name="HappyHourPlugIn_Name" xml:space="preserve">
-    <value>Happy hour</value>
+    <value>Happy Hour</value>
+  </data>
+  <data name="HarmonyJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Adds a harmony option to an item.</value>
+  </data>
+  <data name="HarmonyJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Harmony</value>
   </data>
   <data name="HelpCommand_Description" xml:space="preserve">
     <value>Handles the /help &lt;command&gt; chat command. Shows information about the requested command.</value>
@@ -262,17 +520,77 @@
   <data name="HideChatCommandPlugIn_Name" xml:space="preserve">
     <value>Hide command</value>
   </data>
+  <data name="HigherRefineStoneConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Raises the harmony option of an item, with a higher chance.</value>
+  </data>
+  <data name="HigherRefineStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Higher Refine Stone</value>
+  </data>
+  <data name="IllusionTempleAllianceStorageTalkPlugIn_Description" xml:space="preserve">
+    <value>Takes the relic of the Illusion Temple for the allied forces.</value>
+  </data>
+  <data name="IllusionTempleAllianceStorageTalkPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple Alliance Item Storage</value>
+  </data>
+  <data name="IllusionTempleIllusionStorageTalkPlugIn_Description" xml:space="preserve">
+    <value>Takes the relic of the Illusion Temple for the forces of the illusion.</value>
+  </data>
+  <data name="IllusionTempleIllusionStorageTalkPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple Illusion Item Storage</value>
+  </data>
+  <data name="IllusionTempleStartPlugIn_Description" xml:space="preserve">
+    <value>Opens the Illusion Temple by a timetable.</value>
+  </data>
+  <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple</value>
+  </data>
+  <data name="IllusionTempleStoneStatueTalkPlugIn_Description" xml:space="preserve">
+    <value>Gives the relic to whoever talks to the statue first.</value>
+  </data>
+  <data name="IllusionTempleStoneStatueTalkPlugIn_Name" xml:space="preserve">
+    <value>Illusion Temple Stone Statue</value>
+  </data>
+  <data name="ImperialGuardianFeaturePlugIn_Description" xml:space="preserve">
+    <value>Switches the event of the Imperial Guardian on, and has its settings.</value>
+  </data>
+  <data name="ImperialGuardianFeaturePlugIn_Name" xml:space="preserve">
+    <value>Imperial Guardian</value>
+  </data>
   <data name="InspectInventoryChatCommandPlugIn_Description" xml:space="preserve">
     <value>Inspects a target player's Zen, equipped gear, and inventory items.</value>
   </data>
   <data name="InspectInventoryChatCommandPlugIn_Name" xml:space="preserve">
     <value>Inspect Inventory Command</value>
   </data>
+  <data name="InventoryExtensionDeliveryPlugIn_Description" xml:space="preserve">
+    <value>The Magic Backpack gives a character more room.</value>
+  </data>
+  <data name="InventoryExtensionDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash shop: Magic Backpack</value>
+  </data>
+  <data name="ItemBoxDroppedPlugIn_Description" xml:space="preserve">
+    <value>Opens a box which a player throws on the ground.</value>
+  </data>
+  <data name="ItemBoxDroppedPlugIn_Name" xml:space="preserve">
+    <value>Item boxes</value>
+  </data>
   <data name="ItemChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/item &lt;group&gt; &lt;number&gt; &lt;lvl?&gt; &lt;exc?&gt; &lt;sk?&gt; &lt;lu?&gt; &lt;opt?&gt; &lt;anc?&gt; &lt;ancBonuslvl?&gt;'. Drops a specific item next to the character.</value>
   </data>
   <data name="ItemChatCommandPlugIn_Name" xml:space="preserve">
     <value>Item chat command</value>
+  </data>
+  <data name="KanturuGatewayPlugIn_Description" xml:space="preserve">
+    <value>Lets the gateway to the Kanturu event answer.</value>
+  </data>
+  <data name="KanturuGatewayPlugIn_Name" xml:space="preserve">
+    <value>KanturuGatewayPlugIn</value>
+  </data>
+  <data name="KanturuStartPlugIn_Description" xml:space="preserve">
+    <value>Opens the Kanturu event by a timetable, except while the tower is open.</value>
+  </data>
+  <data name="KanturuStartPlugIn_Name" xml:space="preserve">
+    <value>Kanturu</value>
   </data>
   <data name="KickChatCommandPlugIn_Description" xml:space="preserve">
     <value>Disconnects a target player immediately.</value>
@@ -286,11 +604,125 @@
   <data name="KillAllMonstersChatCommandPlugIn_Name" xml:space="preserve">
     <value>Kill all monsters chat command</value>
   </data>
+  <data name="KundunHealthRefillPlugIn_Description" xml:space="preserve">
+    <value>Lets Kundun recover while it lives.</value>
+  </data>
+  <data name="KundunHealthRefillPlugIn_Name" xml:space="preserve">
+    <value>Kundun health refill</value>
+  </data>
+  <data name="LargeComplexPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores much health and shield.</value>
+  </data>
+  <data name="LargeComplexPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Large Complex Potion</value>
+  </data>
+  <data name="LargeHealthPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores much health.</value>
+  </data>
+  <data name="LargeHealthPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Large Healing Potion</value>
+  </data>
+  <data name="LargeManaPotionConsumeHandler_Description" xml:space="preserve">
+    <value>Restores much mana.</value>
+  </data>
+  <data name="LargeManaPotionConsumeHandler_Name" xml:space="preserve">
+    <value>Large Mana Potion</value>
+  </data>
+  <data name="LargeShieldPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores much shield.</value>
+  </data>
+  <data name="LargeShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Large Shield Potion</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugIn_Description" xml:space="preserve">
+    <value>Teaches a character the skills of its class when it has the level.</value>
+  </data>
+  <data name="LearnSkillsByLevelPlugIn_Name" xml:space="preserve">
+    <value>Learn skills by level</value>
+  </data>
+  <data name="LearnablesConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Lets a character learn the skill of a scroll or an orb.</value>
+  </data>
+  <data name="LearnablesConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Scrolls and orbs</value>
+  </data>
+  <data name="LifeJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Adds the normal option to an item or raises it. After a failure the option is lost.</value>
+  </data>
+  <data name="LifeJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Life</value>
+  </data>
   <data name="ListCommand_Description" xml:space="preserve">
     <value>Lists all the commands.</value>
   </data>
   <data name="ListCommand_Name" xml:space="preserve">
     <value>List command</value>
+  </data>
+  <data name="LoginTimeoutPlugIn_Description" xml:space="preserve">
+    <value>Disconnects clients which are connected for a long time and don't log in.</value>
+  </data>
+  <data name="LoginTimeoutPlugIn_Name" xml:space="preserve">
+    <value>Login Timeout</value>
+  </data>
+  <data name="LostConnectionDetectionPlugIn_Description" xml:space="preserve">
+    <value>Disconnects players whose client doesn't report any more.</value>
+  </data>
+  <data name="LostConnectionDetectionPlugIn_Name" xml:space="preserve">
+    <value>Lost connection detection</value>
+  </data>
+  <data name="LostMapDroppedPlugIn_Description" xml:space="preserve">
+    <value>Opens a gate to Kalima when a player throws a Lost Map on the ground.</value>
+  </data>
+  <data name="LostMapDroppedPlugIn_Name" xml:space="preserve">
+    <value>Lost Map</value>
+  </data>
+  <data name="LowerRefineStoneConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Raises the harmony option of an item, with a lower chance.</value>
+  </data>
+  <data name="LowerRefineStoneConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Lower Refine Stone</value>
+  </data>
+  <data name="MaximumConnectionsPerIpPlugIn_Description" xml:space="preserve">
+    <value>Disconnects a client if there are too many from the same address.</value>
+  </data>
+  <data name="MaximumConnectionsPerIpPlugIn_Name" xml:space="preserve">
+    <value>Maximum Connections Per IP</value>
+  </data>
+  <data name="MediumComplexPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores health and shield.</value>
+  </data>
+  <data name="MediumComplexPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Medium Complex Potion</value>
+  </data>
+  <data name="MediumHealthPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores health.</value>
+  </data>
+  <data name="MediumHealthPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Medium Healing Potion</value>
+  </data>
+  <data name="MediumManaPotionConsumeHandler_Description" xml:space="preserve">
+    <value>Restores mana.</value>
+  </data>
+  <data name="MediumManaPotionConsumeHandler_Name" xml:space="preserve">
+    <value>Medium Mana Potion</value>
+  </data>
+  <data name="MediumShieldPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores shield.</value>
+  </data>
+  <data name="MediumShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Medium Shield Potion</value>
+  </data>
+  <data name="MonsterAmountPlugIn_Description" xml:space="preserve">
+    <value>Has the settings for the number of monsters on the maps.</value>
+  </data>
+  <data name="MonsterAmountPlugIn_Name" xml:space="preserve">
+    <value>Monster amount per map</value>
+  </data>
+  <data name="MonsterAttributeScaler_Description" xml:space="preserve">
+    <value>Makes the monsters stronger when they come to their map.</value>
+  </data>
+  <data name="MonsterAttributeScaler_Name" xml:space="preserve">
+    <value>Monster Attribute Scaler</value>
   </data>
   <data name="MoveChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/move &lt;target&gt; &lt;mapIdOrName?&gt; &lt;x?&gt; &lt;y?&gt;'. Moves the character to the specified destination.</value>
@@ -304,6 +736,18 @@
   <data name="MoveMonsterChatCommand_Name" xml:space="preserve">
     <value>Move remote monster chat command</value>
   </data>
+  <data name="MuHelperFeaturePlugIn_Description" xml:space="preserve">
+    <value>Lets players use the helper of the client, for Zen.</value>
+  </data>
+  <data name="MuHelperFeaturePlugIn_Name" xml:space="preserve">
+    <value>Helper</value>
+  </data>
+  <data name="MultiShotAnimationCounterStrategy_Description" xml:space="preserve">
+    <value>Assigns the hits of Multi-Shot to the last use of the skill.</value>
+  </data>
+  <data name="MultiShotAnimationCounterStrategy_Name" xml:space="preserve">
+    <value>Multi-Shot animation counter</value>
+  </data>
   <data name="MuteChatCommandPlugIn_Description" xml:space="preserve">
     <value>Mutes a target player's chat for the specified minutes.</value>
   </data>
@@ -315,6 +759,18 @@
   </data>
   <data name="NoticeChatCommandPlugIn_Name" xml:space="preserve">
     <value>Notice chat command</value>
+  </data>
+  <data name="NovaSkillStartPlugin_Description" xml:space="preserve">
+    <value>Begins to charge Nova. It goes off by itself at the last stage.</value>
+  </data>
+  <data name="NovaSkillStartPlugin_Name" xml:space="preserve">
+    <value>Nova: charge</value>
+  </data>
+  <data name="NovaSkillStopPlugin_Description" xml:space="preserve">
+    <value>Releases a charged Nova.</value>
+  </data>
+  <data name="NovaSkillStopPlugin_Name" xml:space="preserve">
+    <value>Nova: release</value>
   </data>
   <data name="NpcChatCommandPlugIn_Description" xml:space="preserve">
     <value>Opens the merchant NPC store.</value>
@@ -340,6 +796,24 @@
   <data name="OpenWarehouseChatCommandPlugIn_Name" xml:space="preserve">
     <value>Open Warehouse chat command</value>
   </data>
+  <data name="PeriodicSaveProgressPlugIn_Description" xml:space="preserve">
+    <value>Saves each player in the world now and then.</value>
+  </data>
+  <data name="PeriodicSaveProgressPlugIn_Name" xml:space="preserve">
+    <value>Periodic Save Progress</value>
+  </data>
+  <data name="PetExperiencePlugIn_Description" xml:space="preserve">
+    <value>Gives the horse and the raven of a player a share of the experience for a kill.</value>
+  </data>
+  <data name="PetExperiencePlugIn_Name" xml:space="preserve">
+    <value>PetExperiencePlugIn</value>
+  </data>
+  <data name="PhoenixShotSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill also hit up to seven others around its target.</value>
+  </data>
+  <data name="PhoenixShotSkillPlugIn_Name" xml:space="preserve">
+    <value>Phoenix Shot</value>
+  </data>
   <data name="PkChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/pk &lt;char&gt; &lt;pk_lvl&gt; &lt;pk_count&gt;'. Sets player kill level and count of a character.</value>
   </data>
@@ -352,11 +826,29 @@
   <data name="PkClearChatCommandPlugIn_Name" xml:space="preserve">
     <value>PK clear chat command</value>
   </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugIn_Description" xml:space="preserve">
+    <value>Takes experience from a player who was killed by a monster, but never a level.</value>
+  </data>
+  <data name="PlayerLosesExperienceAfterDeathPlugIn_Name" xml:space="preserve">
+    <value>Player exp loss after death</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugIn_Description" xml:space="preserve">
+    <value>Takes money from a player who was killed by a monster.</value>
+  </data>
+  <data name="PlayerLosesMoneyAfterDeathPlugIn_Name" xml:space="preserve">
+    <value>Player money loss after death</value>
+  </data>
   <data name="PlayerShopCurrenciesFeaturePlugIn_Description" xml:space="preserve">
     <value>Players can ask for jewels or coins instead of Zen in their personal stores.</value>
   </data>
   <data name="PlayerShopCurrenciesFeaturePlugIn_Name" xml:space="preserve">
     <value>Player shop currencies</value>
+  </data>
+  <data name="PollutionSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill push its targets away, by the chance of the player.</value>
+  </data>
+  <data name="PollutionSkillPlugIn_Name" xml:space="preserve">
+    <value>Pollution</value>
   </data>
   <data name="PostChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/post message'. Sends a global blue system message to all players of the game.</value>
@@ -364,17 +856,41 @@
   <data name="PostChatCommandPlugIn_Name" xml:space="preserve">
     <value>Post chat command</value>
   </data>
+  <data name="QuestMonsterKillCountPlugIn_Description" xml:space="preserve">
+    <value>Counts the monsters which a player kills for its quests.</value>
+  </data>
+  <data name="QuestMonsterKillCountPlugIn_Name" xml:space="preserve">
+    <value>Count killed quest monsters</value>
+  </data>
+  <data name="RageFighterCharacterCardDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Lets an account create characters of the class Rage Fighter.</value>
+  </data>
+  <data name="RageFighterCharacterCardDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash shop: Rage Fighter Character Card</value>
+  </data>
+  <data name="RaklionPlugIn_Description" xml:space="preserve">
+    <value>Lets the event in the hatchery of Raklion go on.</value>
+  </data>
+  <data name="RaklionPlugIn_Name" xml:space="preserve">
+    <value>Raklion</value>
+  </data>
   <data name="RedDragonInvasionPlugIn_Description" xml:space="preserve">
     <value>Red dragons come to one map by a timetable.</value>
   </data>
   <data name="RedDragonInvasionPlugIn_Name" xml:space="preserve">
-    <value>Red dragon invasion</value>
+    <value>Red Dragon Invasion</value>
   </data>
   <data name="RemoveNpcChatCommand_Description" xml:space="preserve">
     <value>Handles the chat command '/removenpc &lt;id&gt;'.</value>
   </data>
   <data name="RemoveNpcChatCommand_Name" xml:space="preserve">
     <value>Remove npc chat command</value>
+  </data>
+  <data name="RequiemSkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill stun its targets.</value>
+  </data>
+  <data name="RequiemSkillPlugIn_Name" xml:space="preserve">
+    <value>Requiem</value>
   </data>
   <data name="ResetChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/reset'.</value>
@@ -386,7 +902,7 @@
     <value>Characters can begin again at a low level, and get points for it.</value>
   </data>
   <data name="ResetFeaturePlugIn_Name" xml:space="preserve">
-    <value>Resets</value>
+    <value>Reset Feature</value>
   </data>
   <data name="ResetInfoChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/resetinfo'. Shows the required costs and the granted points for the next reset.</value>
@@ -399,6 +915,18 @@
   </data>
   <data name="ResetStatsChatCommandPlugIn_Name" xml:space="preserve">
     <value>Reset Stats chat command</value>
+  </data>
+  <data name="SelfDefensePlugIn_Description" xml:space="preserve">
+    <value>Lets a player who was attacked by another one defend itself without a penalty.</value>
+  </data>
+  <data name="SelfDefensePlugIn_Name" xml:space="preserve">
+    <value>Self Defense</value>
+  </data>
+  <data name="ServerAnnouncementsPlugIn_Description" xml:space="preserve">
+    <value>Shows messages to all players in the world, one after the other.</value>
+  </data>
+  <data name="ServerAnnouncementsPlugIn_Name" xml:space="preserve">
+    <value>Server announcements</value>
   </data>
   <data name="SetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Sets level of a player. Usage: /setlevel (level) (optional:character)</value>
@@ -442,6 +970,12 @@
   <data name="SetStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Set Stat chat command</value>
   </data>
+  <data name="ShieldRecoveryHiatusPlugIn_Description" xml:space="preserve">
+    <value>Lets the shield recover outside of safe places only after a time without hits.</value>
+  </data>
+  <data name="ShieldRecoveryHiatusPlugIn_Name" xml:space="preserve">
+    <value>Shield Recovery Hiatus</value>
+  </data>
   <data name="ShopPriceChatCommandPlugIn_Description" xml:space="preserve">
     <value>Sets the price of an item of the own personal store in one of the enabled currencies, e.g. '/shopprice 1 10 bless'. Without arguments, it lists the prices.</value>
   </data>
@@ -453,6 +987,12 @@
   </data>
   <data name="ShowFireworksEffectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Show fireworks effect chat command</value>
+  </data>
+  <data name="ShowMessageToAllWhenPlayerEnteredWorldPlugIn_Description" xml:space="preserve">
+    <value>Tells all players when somebody comes into the world.</value>
+  </data>
+  <data name="ShowMessageToAllWhenPlayerEnteredWorldPlugIn_Name" xml:space="preserve">
+    <value>Show Message To All When Player Entered World</value>
   </data>
   <data name="ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Description" xml:space="preserve">
     <value>Handles the chat command '/showids'.</value>
@@ -472,6 +1012,12 @@
   <data name="ShowXmasFireworksEffectChatCommandPlugIn_Name" xml:space="preserve">
     <value>Show xmas fireworks effect chat command</value>
   </data>
+  <data name="SignOfDimensionsStackedPlugIn_Description" xml:space="preserve">
+    <value>Makes a Mirror of Dimensions of five Signs of Dimensions.</value>
+  </data>
+  <data name="SignOfDimensionsStackedPlugIn_Name" xml:space="preserve">
+    <value>Sign of dimensions stack transformation</value>
+  </data>
   <data name="SkinChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/skin &lt;number&gt;'. Applies a monster skin to the game masters character.</value>
   </data>
@@ -490,6 +1036,54 @@
   <data name="SlideNoticeChatCommandPlugIn_Name" xml:space="preserve">
     <value>Slide notice chat command</value>
   </data>
+  <data name="SmallComplexPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores a little health and shield.</value>
+  </data>
+  <data name="SmallComplexPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Small Complex Potion</value>
+  </data>
+  <data name="SmallHealthPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores a little health.</value>
+  </data>
+  <data name="SmallHealthPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Small Healing Potion</value>
+  </data>
+  <data name="SmallManaPotionConsumeHandler_Description" xml:space="preserve">
+    <value>Restores a little mana.</value>
+  </data>
+  <data name="SmallManaPotionConsumeHandler_Name" xml:space="preserve">
+    <value>Small Mana Potion</value>
+  </data>
+  <data name="SmallShieldPotionConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Restores a little shield.</value>
+  </data>
+  <data name="SmallShieldPotionConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Small Shield Potion</value>
+  </data>
+  <data name="SoccerSpawnGatePlugIn_Description" xml:space="preserve">
+    <value>Whoever dies during a soccer match between guilds comes back to the ground.</value>
+  </data>
+  <data name="SoccerSpawnGatePlugIn_Name" xml:space="preserve">
+    <value>SoccerSpawnGatePlugIn</value>
+  </data>
+  <data name="SoulBarrierProficieSkillAction_Description" xml:space="preserve">
+    <value>Gives a mastered soul barrier.</value>
+  </data>
+  <data name="SoulBarrierProficieSkillAction_Name" xml:space="preserve">
+    <value>Soul Barrier Mastery</value>
+  </data>
+  <data name="SoulBarrierStrengSkillAction_Description" xml:space="preserve">
+    <value>Gives a strengthened soul barrier. It also takes a part of the mana with each hit.</value>
+  </data>
+  <data name="SoulBarrierStrengSkillAction_Name" xml:space="preserve">
+    <value>Soul Barrier Strengthener</value>
+  </data>
+  <data name="SoulJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Raises an item up to +9. After a failure the item loses levels.</value>
+  </data>
+  <data name="SoulJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Jewel of Soul</value>
+  </data>
   <data name="SpawnMonsterChatCommandPlugIn_Description" xml:space="preserve">
     <value>Spawns a monster or boss at the Game Master's coordinates.</value>
   </data>
@@ -500,7 +1094,7 @@
     <value>Finds players who walk or attack faster than they can. The settings say what happens to them.</value>
   </data>
   <data name="SpeedHackDetectPlugIn_Name" xml:space="preserve">
-    <value>Speed check</value>
+    <value>Speedhack Anti-Cheat</value>
   </data>
   <data name="StartBloodCastleEventChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/startbc'. Starts the blood castle event at the next possible time.</value>
@@ -542,7 +1136,13 @@
     <value>Characters can spend their points anew.</value>
   </data>
   <data name="StatResetFeaturePlugIn_Name" xml:space="preserve">
-    <value>Reset of stats</value>
+    <value>Stat Reset Feature</value>
+  </data>
+  <data name="SummonPartySkillPlugin_Description" xml:space="preserve">
+    <value>Brings the party members of this server to the player after some seconds.</value>
+  </data>
+  <data name="SummonPartySkillPlugin_Name" xml:space="preserve">
+    <value>Summon Party</value>
   </data>
   <data name="SummonPlayerChatCommandPlugIn_Description" xml:space="preserve">
     <value>Brings a target player to the Game Master's coordinates.</value>
@@ -550,11 +1150,47 @@
   <data name="SummonPlayerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Summon Player Command</value>
   </data>
+  <data name="SummonerCharacterCardDeliveryPlugIn_Description" xml:space="preserve">
+    <value>Lets an account create characters of the class Summoner.</value>
+  </data>
+  <data name="SummonerCharacterCardDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash shop: Summoner Character Card</value>
+  </data>
+  <data name="SummoningOrbConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Lets a character learn to summon a monster. The level of the orb says which one.</value>
+  </data>
+  <data name="SummoningOrbConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Summoning orb</value>
+  </data>
+  <data name="SuspiciousScrapOfPaperStackedPlugIn_Description" xml:space="preserve">
+    <value>Makes an order of five Suspicious Scraps of Paper.</value>
+  </data>
+  <data name="SuspiciousScrapOfPaperStackedPlugIn_Name" xml:space="preserve">
+    <value>Suspicious scrap of paper stack transformation</value>
+  </data>
+  <data name="SymbolOfKundunStackedPlugIn_Description" xml:space="preserve">
+    <value>Makes a Lost Map of five Symbols of Kundun.</value>
+  </data>
+  <data name="SymbolOfKundunStackedPlugIn_Name" xml:space="preserve">
+    <value>SymbolOfKundunStackedPlugIn</value>
+  </data>
+  <data name="TargetedSkillDefaultPlugin_Description" xml:space="preserve">
+    <value>Performs every skill on a target which has no plug-in of its own.</value>
+  </data>
+  <data name="TargetedSkillDefaultPlugin_Name" xml:space="preserve">
+    <value>Skills on a target</value>
+  </data>
   <data name="TeleportChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/teleport &lt;x&gt; &lt;y&gt;'. Teleports the game master to the specified coordinates.</value>
   </data>
   <data name="TeleportChatCommandPlugIn_Name" xml:space="preserve">
     <value>Teleport chat command</value>
+  </data>
+  <data name="TownPortalScrollConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Brings the player to the safe zone of the map.</value>
+  </data>
+  <data name="TownPortalScrollConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Town Portal Scroll</value>
   </data>
   <data name="TraceChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/trace &lt;char&gt;'. Moves the game master to the character's location.</value>
@@ -567,6 +1203,18 @@
   </data>
   <data name="TrackChatCommandPlugIn_Name" xml:space="preserve">
     <value>Track chat command</value>
+  </data>
+  <data name="TwisterAnimationCounterStrategy_Description" xml:space="preserve">
+    <value>Assigns the hits of Twister to the use of the skill.</value>
+  </data>
+  <data name="TwisterAnimationCounterStrategy_Name" xml:space="preserve">
+    <value>Twister animation counter</value>
+  </data>
+  <data name="TwistingSlashMasterySkillPlugIn_Description" xml:space="preserve">
+    <value>Lets the skill push its targets away, by the chance of the player.</value>
+  </data>
+  <data name="TwistingSlashMasterySkillPlugIn_Name" xml:space="preserve">
+    <value>Twisting Slash Mastery</value>
   </data>
   <data name="UnBanAccChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/unbanacc &lt;acc&gt;'. Unbans an account from the game.</value>
@@ -586,11 +1234,53 @@
   <data name="UnHideChatCommandPlugIn_Name" xml:space="preserve">
     <value>Hide command</value>
   </data>
+  <data name="UnlockDarkLordAtLevel250_Description" xml:space="preserve">
+    <value>Unlocks the class Dark Lord for the account at level 250.</value>
+  </data>
+  <data name="UnlockDarkLordAtLevel250_Name" xml:space="preserve">
+    <value>UnlockDarkLordAtLevel250</value>
+  </data>
+  <data name="UnlockMagicGladiatorAtLevel220_Description" xml:space="preserve">
+    <value>Unlocks the class Magic Gladiator for the account at level 220.</value>
+  </data>
+  <data name="UnlockMagicGladiatorAtLevel220_Name" xml:space="preserve">
+    <value>UnlockMagicGladiatorAtLevel220</value>
+  </data>
+  <data name="UnlockRageFighterAtLevel150_Description" xml:space="preserve">
+    <value>Unlocks the class Rage Fighter for the account at level 150.</value>
+  </data>
+  <data name="UnlockRageFighterAtLevel150_Name" xml:space="preserve">
+    <value>UnlockRageFighterAtLevel150</value>
+  </data>
+  <data name="UnlockSummonerAtLevel1_Description" xml:space="preserve">
+    <value>Unlocks the class Summoner for the account at level 1.</value>
+  </data>
+  <data name="UnlockSummonerAtLevel1_Name" xml:space="preserve">
+    <value>UnlockSummonerAtLevel1</value>
+  </data>
+  <data name="UpdateDuelScorePlugIn_Description" xml:space="preserve">
+    <value>Counts the kills of a duel.</value>
+  </data>
+  <data name="UpdateDuelScorePlugIn_Name" xml:space="preserve">
+    <value>Duel score</value>
+  </data>
+  <data name="UpdateIsInSafezoneAfterPlayerMoved_Description" xml:space="preserve">
+    <value>Notes whether the place of a player is safe, which changes how it recovers.</value>
+  </data>
+  <data name="UpdateIsInSafezoneAfterPlayerMoved_Name" xml:space="preserve">
+    <value>UpdateIsInSafezoneAfterPlayerMoved</value>
+  </data>
   <data name="UpdatePetCommandManagerOnItemMovePlugIn_Description" xml:space="preserve">
     <value>Lets the dark raven take orders while a dark lord wears it.</value>
   </data>
   <data name="UpdatePetCommandManagerOnItemMovePlugIn_Name" xml:space="preserve">
-    <value>Orders to the dark raven</value>
+    <value>Update Pet Command Manager On Item Move</value>
+  </data>
+  <data name="VaultExtensionDeliveryPlugIn_Description" xml:space="preserve">
+    <value>The certificate gives the vault of an account more room.</value>
+  </data>
+  <data name="VaultExtensionDeliveryPlugIn_Name" xml:space="preserve">
+    <value>Cash shop: Vault Expansion Certificate</value>
   </data>
   <data name="WalkMonsterChatCommand_Description" xml:space="preserve">
     <value>Handles the chat command '/walkmonster &lt;id&gt; &lt;x&gt; &lt;y&gt;'. Walks a previously created monster which can be remote controlled by the GM.</value>
@@ -602,13 +1292,19 @@
     <value>Lets merchants move from place to place after some hours.</value>
   </data>
   <data name="WanderingMerchantsPlugIn_Name" xml:space="preserve">
-    <value>Wandering merchants</value>
+    <value>Wandering Merchants</value>
+  </data>
+  <data name="WeatherUpdatePlugIn_Description" xml:space="preserve">
+    <value>Changes the weather of each map now and then.</value>
+  </data>
+  <data name="WeatherUpdatePlugIn_Name" xml:space="preserve">
+    <value>Weather Update</value>
   </data>
   <data name="WhiteWizardInvasionPlugIn_Description" xml:space="preserve">
     <value>A white wizard comes to one map with an army by a timetable.</value>
   </data>
   <data name="WhiteWizardInvasionPlugIn_Name" xml:space="preserve">
-    <value>White wizard invasion</value>
+    <value>White Wizard Invasion</value>
   </data>
   <data name="WorldChatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Sends a message to the world chat, which all players of all game servers can read, e.g. '/world Hello!'. It can be bridged to Discord.</value>

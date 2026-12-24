@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Disconnects players whose client does not report any more.</summary>
 /// <remarks>Unconfirmed: it is only for players who are logged in, and neither for bots nor for those who play on without a client.</remarks>
 [Guid("18632228-3E40-4C75-839D-AF7843089E82")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LostConnectionDetectionPlugIn_Name), Description = nameof(PlugInResources.LostConnectionDetectionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class LostConnectionDetectionPlugIn : PlayerTaskPlugInBase, ISupportCustomConfiguration<LostConnectionDetectionConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

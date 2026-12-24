@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Disconnects clients which are connected for a long time and do not log in.</summary>
 /// <remarks>Unconfirmed: the time begins with the first second of the connection, not with the last try to log in.</remarks>
 [Guid("7CCAB352-EB98-48E4-A6D1-751F3E45EBFD")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LoginTimeoutPlugIn_Name), Description = nameof(PlugInResources.LoginTimeoutPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class LoginTimeoutPlugIn : PlayerTaskPlugInBase, ISupportCustomConfiguration<LoginTimeoutPlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
     private readonly PlayerTimes _times = new();

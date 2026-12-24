@@ -4,11 +4,14 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Performs the strengthened Force Wave. The player must have learned Force Wave.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ForceWaveStrengSkillAction_Name), Description = nameof(PlugInResources.ForceWaveStrengSkillAction_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9072ce9c-1482-4838-ba0a-4c312062e090")]
 public class ForceWaveStrengSkillAction : ForceSkillAction
 {

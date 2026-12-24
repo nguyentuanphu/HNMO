@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -17,6 +18,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Gives players Goblin Points for the time which they are in the world. It begins anew when they leave it, or below the lowest level.</summary>
 [Guid("29A6D015-A94B-4F96-A638-6134DDC9ED0C")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GoblinPointsForPlayTimePlugIn_Name), Description = nameof(PlugInResources.GoblinPointsForPlayTimePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<GoblinPointsForPlayTimeConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);

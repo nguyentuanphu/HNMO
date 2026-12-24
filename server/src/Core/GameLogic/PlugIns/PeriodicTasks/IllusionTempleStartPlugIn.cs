@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Opens the Illusion Temple by a timetable.</summary>
 [Guid("3AD96A70-ED24-4979-80B8-169E464E545F")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.IllusionTempleStartPlugIn_Name), Description = nameof(PlugInResources.IllusionTempleStartPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class IllusionTempleStartPlugIn : MiniGameStartBasePlugIn<IllusionTempleStartConfiguration, IllusionTempleGameServerState>
 {
     /// <inheritdoc />

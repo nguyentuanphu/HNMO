@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -12,11 +13,13 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets the castle siege go through its week. The arena and the classic realm don't have it.</summary>
 /// <remarks>Missing: the identifier of the original plug-in, so this one is new. The specifications don't name it.</remarks>
 [Guid("B7F62FA9-59E6-49E9-B499-0358A14957CF")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegePlugIn_Name), Description = nameof(PlugInResources.CastleSiegePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IPlayerSpawnGateSelectionPlugIn
 {
     // Another instance of the same plug-in goes on with the same siege.

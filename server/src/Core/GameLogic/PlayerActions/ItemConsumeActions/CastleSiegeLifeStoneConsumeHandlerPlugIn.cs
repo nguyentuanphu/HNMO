@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Sets up a life stone in the castle siege.</summary>
 [Guid("DBF4B0D3-1A6B-4A7B-8D2E-A4440F0E7B79")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegeLifeStoneConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.CastleSiegeLifeStoneConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public sealed class CastleSiegeLifeStoneConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 {
     private const byte LifeStoneLevel = 1;

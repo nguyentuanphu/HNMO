@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Takes experience from a player who was killed by a monster, but never a level.</summary>
 /// <remarks>During the fight for the fortress of Crywolf nobody loses any there. The client learns the new value with the return.</remarks>
 [Guid("CA9EACAC-1BD4-44BA-9187-C9F2CEF4E254")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PlayerLosesExperienceAfterDeathPlugIn_Name), Description = nameof(PlugInResources.PlayerLosesExperienceAfterDeathPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class PlayerLosesExperienceAfterDeathPlugIn : IAttackableGotKilledPlugIn, ISupportCustomConfiguration<PlayerLosesExperienceAfterDeathPlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

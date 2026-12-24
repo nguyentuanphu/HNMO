@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlayerActions.Duel;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Counts the kills of a duel.</summary>
 [Guid("C5CAC184-F8A9-41A0-A34E-04A07DB81F5E")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UpdateDuelScorePlugIn_Name), Description = nameof(PlugInResources.UpdateDuelScorePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class UpdateDuelScorePlugIn : IAttackableGotKilledPlugIn
 {
     /// <inheritdoc />

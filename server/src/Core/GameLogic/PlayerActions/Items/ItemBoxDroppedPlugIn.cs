@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
@@ -23,6 +24,7 @@ using HNMO.Pathfinding;
 /// </remarks>
 [Guid("3D15D55D-EEFE-4B5F-89B1-6934AB3F0BEE")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemBoxDroppedPlugIn_Name), Description = nameof(PlugInResources.ItemBoxDroppedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
 {
     private readonly DropGeneratorSource _generators = new();

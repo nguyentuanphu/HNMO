@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Finds the gens of a player who comes into the world, and shows it to the others.</summary>
 [Guid("8F4E1A62-0B7C-4D39-A5E8-2C6D9B3F7E14")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GensMembershipPlugIn_Name), Description = nameof(PlugInResources.GensMembershipPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GensMembershipPlugIn : IPlayerStateChangedPlugIn, IObjectAddedToMapPlugIn
 {
     /// <inheritdoc />

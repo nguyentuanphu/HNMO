@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Raklion;
 
 /// <summary>Lets the event in the hatchery of Raklion go on, as long as this map exists. The classic realm doesn't have it.</summary>
 /// <remarks>Missing: a way to Raklion with an NPC or with the marriage. Whoever makes them has to ask <see cref="IWarpGateEnteringPlugIn"/> first.</remarks>
 [Guid("C5A1E7D3-8B24-4F69-9E0A-6D3B2F7C4E18")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.RaklionPlugIn_Name), Description = nameof(PlugInResources.RaklionPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class RaklionPlugIn : IPeriodicTaskPlugIn, IWarpGateEnteringPlugIn, IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn,
     ISupportCustomConfiguration<RaklionEventDefinition>, ISupportDefaultCustomConfiguration
 {

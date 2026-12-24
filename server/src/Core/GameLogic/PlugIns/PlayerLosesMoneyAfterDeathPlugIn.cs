@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Takes money from a player who was killed by a monster.</summary>
 [Guid("E3A4D8DD-C017-4A44-853B-569B1F12C350")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PlayerLosesMoneyAfterDeathPlugIn_Name), Description = nameof(PlugInResources.PlayerLosesMoneyAfterDeathPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class PlayerLosesMoneyAfterDeathPlugIn : IAttackableGotKilledPlugIn, ISupportCustomConfiguration<PlayerLosesMoneyAfterDeathPlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

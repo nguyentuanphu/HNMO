@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns;
 
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -20,6 +21,7 @@ using HNMO.Interfaces;
 /// </remarks>
 [Guid("F2A6C83D-1B79-4E54-9C0E-7D5B3A8F1E29")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GensRelationshipRulesPlugIn_Name), Description = nameof(PlugInResources.GensRelationshipRulesPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GensRelationshipRulesPlugIn : IPartyRequestingPlugIn, IGuildCreatingPlugIn, IGuildJoinRequestingPlugIn, IGuildRelationshipChangingPlugIn
 {
     /// <inheritdoc />

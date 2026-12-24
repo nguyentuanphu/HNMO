@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.MuHelper;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets players use the helper of the client, for Zen.</summary>
 /// <remarks>The data of Classic switches it off by its settings, and sets the highest level to 350 there.</remarks>
 [Guid("E90A72C3-0459-4323-B6D3-171F88D35542")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.MuHelperFeaturePlugIn_Name), Description = nameof(PlugInResources.MuHelperFeaturePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class MuHelperFeaturePlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MuHelperConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

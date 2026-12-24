@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -13,10 +14,12 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets the fight for Crywolf take place, and its result count everywhere. The classic realm doesn't have it.</summary>
 [Guid("3E8B5C27-9D41-4A6F-B2C8-7F1D6E0A9B34")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CrywolfPlugIn_Name), Description = nameof(PlugInResources.CrywolfPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class CrywolfPlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IPlayerTalkToNpcPlugIn, IMonsterItemDropPlugIn, IExperienceCalculationPlugIn,
     ISupportCustomConfiguration<CrywolfEventDefinition>, ISupportDefaultCustomConfiguration
 {

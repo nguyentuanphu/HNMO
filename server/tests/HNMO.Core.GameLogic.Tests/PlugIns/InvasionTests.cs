@@ -90,7 +90,7 @@ internal sealed class InvasionTests : GameContextTestBase
         Assert.That(this.CountMonsters(), Is.EqualTo(new[] { "0:43x20", "2:53x10", "2:54x20", "3:78x20", "3:79x10", "7:80x10", "7:81x20", "8:82x10", "8:83x20" }));
         Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { "GoldenDragonInvasion on" }));
         Assert.That(this.TakeMessages(others), Is.EqualTo(new[] { "GoldenCenter: An invasion begins in Noria!" }));
-        Assert.That(this._recorder.Take(), Is.EqualTo("started Golden invasion Noria"));
+        Assert.That(this._recorder.Take(), Is.EqualTo("started Golden Invasion Noria"));
         Assert.That(this.Game.Maps.SelectMany(x => x.GetObjects().OfType<Monster>()).Select(x => (x.CurrentMap, x.Position)).Distinct().Count(), Is.GreaterThan(130));
 
         // Whoever comes later sees it as well.
@@ -102,7 +102,7 @@ internal sealed class InvasionTests : GameContextTestBase
         Assert.That(this.CountMonsters(), Is.Empty);
         Assert.That(this.TakeMessages(views), Is.EqualTo(new[] { "GoldenDragonInvasion off" }));
         Assert.That(this.TakeMessages(others), Is.Empty);
-        Assert.That(this._recorder.Take(), Is.EqualTo("ended Golden invasion"));
+        Assert.That(this._recorder.Take(), Is.EqualTo("ended Golden Invasion"));
     }
 
     /// <summary>The white wizard and his army come to the same map, and everybody hears who has killed him. The clients show nothing.</summary>
@@ -151,10 +151,10 @@ internal sealed class InvasionTests : GameContextTestBase
         await this.RunAsync(plugIn).ConfigureAwait(false);
         Assert.That(string.Join('|', this.CountMonsters()), Is.EqualTo(expected));
         Assert.That(string.Join('|', random.MapDraws), Is.EqualTo(draws));
-        Assert.That(this._recorder.Take(), expected.Length == 0 ? Is.Empty : Does.StartWith("started White wizard invasion"));
+        Assert.That(this._recorder.Take(), expected.Length == 0 ? Is.Empty : Does.StartWith("started White Wizard Invasion"));
         this.World.Clock.Advance(30 * 60 * 1000);
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
-        Assert.That(this._recorder.Take(), Is.EqualTo(expected.Length == 0 ? string.Empty : "ended White wizard invasion"));
+        Assert.That(this._recorder.Take(), Is.EqualTo(expected.Length == 0 ? string.Empty : "ended White Wizard Invasion"));
     }
 
     /// <summary>Which map everybody hears of, if the announced monster is missing.</summary>

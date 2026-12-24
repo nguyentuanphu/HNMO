@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Opens the Blood Castle by a timetable.</summary>
 [Guid("95E68C14-AD87-4B3C-AF46-45B8F1C3BC2A")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.BloodCastleStartPlugIn_Name), Description = nameof(PlugInResources.BloodCastleStartPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class BloodCastleStartPlugIn : MiniGameStartBasePlugIn<BloodCastleStartConfiguration, BloodCastleGameServerState>
 {
     /// <inheritdoc />

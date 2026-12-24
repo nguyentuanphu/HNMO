@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -13,6 +14,7 @@ using HNMO.GameLogic.Skills;
 /// <summary>Brings the party members of this server to the player, after some seconds in which nothing may disturb it.</summary>
 /// <remarks>Unconfirmed: a member who is dead, trades, duels or may not enter the map stays where it is, without a message; the costs aren't given back.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SummonPartySkillPlugin_Name), Description = nameof(PlugInResources.SummonPartySkillPlugin_Description), ResourceType = typeof(PlugInResources))]
 [Guid("44e34497-c9e1-4c15-9388-589dfa3fa820")]
 public class SummonPartySkillPlugin : TargetedSkillPluginBase
 {

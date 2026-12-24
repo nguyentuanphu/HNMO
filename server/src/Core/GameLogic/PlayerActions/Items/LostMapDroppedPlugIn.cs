@@ -4,11 +4,13 @@
 
 namespace HNMO.GameLogic.PlayerActions.Items;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Pathfinding;
 
@@ -16,6 +18,7 @@ using HNMO.Pathfinding;
 /// <remarks>Unconfirmed: of several maps in one slot only one is used, and then the client is told that nothing was dropped.</remarks>
 [Guid("F6DB10E0-AE7F-4BC6-914F-B858763C5CF7")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LostMapDroppedPlugIn_Name), Description = nameof(PlugInResources.LostMapDroppedPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public sealed class LostMapDroppedPlugIn : IItemDropPlugIn
 {
     private const byte LostMapGroup = 14;

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -13,6 +14,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Lets only members into the battle zone of the gens, without a party, and counts their kills there.</summary>
 [Guid("A7C2E915-3B48-4F6D-8E21-6D9B0F4C5A83")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GensBattleZonePlugIn_Name), Description = nameof(PlugInResources.GensBattleZonePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GensBattleZonePlugIn : IWarpGateEnteringPlugIn, IObjectAddedToMapPlugIn, IAttackableGotKilledPlugIn
 {
     /// <inheritdoc />

@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
 
 /// <summary>Lets a Pollution push its targets away, by the chance of the player.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PollutionSkillPlugIn_Name), Description = nameof(PlugInResources.PollutionSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("97BE0BFD-C55C-4E68-9B2D-12156825481A")]
 public class PollutionSkillPlugIn : IAreaSkillPlugIn
 {

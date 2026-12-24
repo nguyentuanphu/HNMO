@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Uses a Jewel of Life. It adds the normal option or raises it. After a failure the option is lost.</summary>
 [Guid("8AC6592D-D51C-47C9-B491-4778C615691D")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LifeJewelConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.LifeJewelConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class LifeJewelConsumeHandlerPlugIn : ItemUpgradeConsumeHandlerPlugIn
 {
     /// <summary>Initializes a new instance of the <see cref="LifeJewelConsumeHandlerPlugIn"/> class.</summary>

@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Teaches a character the skills of its class when it has the level.</summary>
 /// <remarks>Unconfirmed: a character which has the level already learns them when it comes into the world. Only skills of its own class count.</remarks>
 [Guid("C4E2A9B1-7D35-4F60-8A1C-5B93E07D2F16")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.LearnSkillsByLevelPlugIn_Name), Description = nameof(PlugInResources.LearnSkillsByLevelPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class LearnSkillsByLevelPlugIn : ICharacterLevelUpPlugIn, IPlayerStateChangedPlugIn, ISupportCustomConfiguration<LearnSkillsByLevelPlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

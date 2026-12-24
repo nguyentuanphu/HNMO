@@ -4,9 +4,11 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Disconnects a client if there are too many from the same address.</summary>
@@ -16,6 +18,7 @@ using Microsoft.Extensions.Logging;
 /// </remarks>
 [Guid("2C779F5E-379E-4CE0-BFCC-CA6455D757B3")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.MaximumConnectionsPerIpPlugIn_Name), Description = nameof(PlugInResources.MaximumConnectionsPerIpPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class MaximumConnectionsPerIpPlugIn : IPlayerStateChangedPlugIn, ISupportCustomConfiguration<MaximumConnectionsPerIpPlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

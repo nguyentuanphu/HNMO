@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Performs Force, which hits everybody between the player and the end of its reach.</summary>
 /// <remarks>Unconfirmed: a skill without settings for its cone only hits the named target.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ForceSkillAction_Name), Description = nameof(PlugInResources.ForceSkillAction_Description), ResourceType = typeof(PlugInResources))]
 [Guid("552e4e3d-8215-44f4-bee3-b006da049eb2")]
 public class ForceSkillAction : TargetedSkillDefaultPlugin
 {

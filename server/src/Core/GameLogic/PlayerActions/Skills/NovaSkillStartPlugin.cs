@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 using HNMO.GameLogic.Views.World;
 
 /// <summary>Begins to charge Nova. It goes off by itself at the last stage.</summary>
 /// <remarks>Unconfirmed: the number 58 of the start; each of the twelve stages takes a twelfth of the costs, and Nova goes off when the next one can't be paid; the bonus of the stage is added to the damage of the skill; whoever dies or leaves the map meanwhile doesn't release it.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.NovaSkillStartPlugin_Name), Description = nameof(PlugInResources.NovaSkillStartPlugin_Description), ResourceType = typeof(PlugInResources))]
 [Guid("e966e7eb-58b8-4356-8725-5da9f43c1fa4")]
 public class NovaSkillStartPlugin : TargetedSkillPluginBase
 {

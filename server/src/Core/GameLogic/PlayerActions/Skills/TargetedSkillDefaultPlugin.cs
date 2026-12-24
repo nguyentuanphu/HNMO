@@ -4,12 +4,14 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 
 /// <summary>Performs every skill on a target which has no plug-in of its own: attacks, effects, healing and summoned monsters.</summary>
@@ -19,6 +21,7 @@ using HNMO.GameLogic.Skills;
 /// itself, its party or players is friendly, and works in the safe zone, too.
 /// </remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.TargetedSkillDefaultPlugin_Name), Description = nameof(PlugInResources.TargetedSkillDefaultPlugin_Description), ResourceType = typeof(PlugInResources))]
 [Guid("eb2949fb-5ed2-407e-a4e8-e3015ed5692b")]
 public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
 {

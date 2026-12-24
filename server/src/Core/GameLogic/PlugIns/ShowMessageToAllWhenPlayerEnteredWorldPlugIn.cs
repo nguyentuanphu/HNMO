@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
@@ -14,6 +15,7 @@ using HNMO.Interfaces;
 /// <remarks>Unconfirmed: the message is blue, the player reads it too, and bots come without one.</remarks>
 [Guid("12784A17-1085-408E-99CE-5233FDA2B177")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowMessageToAllWhenPlayerEnteredWorldPlugIn_Name), Description = nameof(PlugInResources.ShowMessageToAllWhenPlayerEnteredWorldPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class ShowMessageToAllWhenPlayerEnteredWorldPlugIn : IPlayerStateChangedPlugIn
 {
     /// <inheritdoc />

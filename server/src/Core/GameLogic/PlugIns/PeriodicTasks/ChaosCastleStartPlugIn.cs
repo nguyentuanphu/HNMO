@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Opens the Chaos Castle by a timetable.</summary>
 [Guid("3AD96A70-ED24-4979-80B8-169E461E548F")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChaosCastleStartPlugIn_Name), Description = nameof(PlugInResources.ChaosCastleStartPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class ChaosCastleStartPlugIn : MiniGameStartBasePlugIn<ChaosCastleStartConfiguration, ChaosCastleGameServerState>
 {
     /// <inheritdoc />

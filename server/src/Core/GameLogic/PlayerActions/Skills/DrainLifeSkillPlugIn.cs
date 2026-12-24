@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
 
 /// <summary>Lets a Drain Life heal the player, unless it misses.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DrainLifeSkillPlugIn_Name), Description = nameof(PlugInResources.DrainLifeSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("9A5A5671-3A8C-4C01-984F-1A8F8E0E7BDA")]
 public class DrainLifeSkillPlugIn : IAreaSkillPlugIn
 {

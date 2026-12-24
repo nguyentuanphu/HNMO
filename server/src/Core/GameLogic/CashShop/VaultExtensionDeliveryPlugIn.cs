@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Views.CashShop;
 /// <summary>A certificate gives the vault of an account more room, from its next opening on.</summary>
 [Guid("1F7F1A32-63DE-429D-96A5-2EEB1B0F2B5B")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.VaultExtensionDeliveryPlugIn_Name), Description = nameof(PlugInResources.VaultExtensionDeliveryPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class VaultExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn
 {
     /// <inheritdoc />

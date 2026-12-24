@@ -4,10 +4,12 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
@@ -15,6 +17,7 @@ using HNMO.Pathfinding;
 /// <summary>Lets a Chain Lightning jump to up to two others near its target.</summary>
 /// <remarks>Unconfirmed: who is dead or out of reach when the lightning comes isn't hit.</remarks>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ChainLightningSkillPlugIn_Name), Description = nameof(PlugInResources.ChainLightningSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("298C5FF8-03A2-476B-B064-A59E73DFCEB9")]
 public class ChainLightningSkillPlugIn : IAreaSkillPlugIn
 {

@@ -4,10 +4,12 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -16,6 +18,7 @@ using Microsoft.Extensions.Logging;
 /// <remarks>Missing: the identifier of the original plug-in, so this one is new. It runs in all realms, as before.</remarks>
 [Guid("EA4DB403-84F2-4E31-B4D4-441B3EADFCB6")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CastleSiegePendingRewardPlugIn_Name), Description = nameof(PlugInResources.CastleSiegePendingRewardPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
 {
     /// <inheritdoc />

@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 
 /// <summary>Gives a strengthened soul barrier. It also takes a part of the mana with each hit.</summary>
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SoulBarrierStrengSkillAction_Name), Description = nameof(PlugInResources.SoulBarrierStrengSkillAction_Description), ResourceType = typeof(PlugInResources))]
 [Guid("05fdea2a-ac92-4b2c-8305-001e97ec26a8")]
 public class SoulBarrierStrengSkillAction : TargetedSkillDefaultPlugin
 {

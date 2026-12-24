@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
 
 /// <summary>The archangel in the blood castle takes the weapon back.</summary>
 [Guid("93AC4541-4BB7-4833-A7B0-902AB9D87089")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.BloodCastleArchangelTalkPlugIn_Name), Description = nameof(PlugInResources.BloodCastleArchangelTalkPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class BloodCastleArchangelTalkPlugIn : NpcTalkPlugInBase
 {
     /// <inheritdoc />

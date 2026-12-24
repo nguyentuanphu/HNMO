@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Shows messages to all players in the world, one after the other.</summary>
 /// <remarks>Each time one message comes, the first one at once.</remarks>
 [Guid("2D6C9E4A-7B3E-4F8C-9E1D-8A4B6F0C2E7D")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ServerAnnouncementsPlugIn_Name), Description = nameof(PlugInResources.ServerAnnouncementsPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class ServerAnnouncementsPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<ServerAnnouncementsConfiguration>, ISupportDefaultCustomConfiguration
 {
     private static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(10);

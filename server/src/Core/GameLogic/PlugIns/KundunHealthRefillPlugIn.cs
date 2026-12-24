@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Lets Kundun recover while it lives.</summary>
 /// <remarks>It gets the health of each second and in addition that of each interval. The intervals begin with the first call, and don't begin again when it returns.</remarks>
 [Guid("C0A28D0E-E3A3-4A7C-AF10-500F46982379")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.KundunHealthRefillPlugIn_Name), Description = nameof(PlugInResources.KundunHealthRefillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class KundunHealthRefillPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<KundunHealthRefillConfiguration>, ISupportDefaultCustomConfiguration
 {
     private readonly ConditionalWeakTable<GameContext, StrongBox<DateTime>> _nextIntervals = [];

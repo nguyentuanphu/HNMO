@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
@@ -11,11 +12,13 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Items;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Pet;
 
 /// <summary>Gives the horse and the raven of a player a share of the experience for a kill.</summary>
 [Guid("6B9A0A0E-5C6A-4E8F-A4E1-3C7B8B9A2D51")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PetExperiencePlugIn_Name), Description = nameof(PlugInResources.PetExperiencePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class PetExperiencePlugIn : IPlayerGainedExperiencePlugIn
 {
     /// <inheritdoc />

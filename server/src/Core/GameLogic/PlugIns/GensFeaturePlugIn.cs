@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Switches the gens on, and has their settings.</summary>
 [Guid("3C2B9D57-6E1A-4F84-9B0D-7A5E2C8F1D46")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GensFeaturePlugIn_Name), Description = nameof(PlugInResources.GensFeaturePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GensFeaturePlugIn : IFeaturePlugIn, ISupportCustomConfiguration<GensConfiguration>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

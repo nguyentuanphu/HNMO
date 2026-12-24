@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Opens the chests of the Doppelganger event for whoever talks to them.</summary>
 [Guid("3E9A6C51-7B28-4F0D-A1C4-58D2E96B7F30")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DoppelgangerRewardChestPlugIn_Name), Description = nameof(PlugInResources.DoppelgangerRewardChestPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class DoppelgangerRewardChestPlugIn : IPlayerTalkToNpcPlugIn
 {
     /// <inheritdoc />

@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.CashShop;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Switches the cash shop on. The setup of the classic realm switches it off.</summary>
 [Guid("8F5E4988-DB22-4313-BDBD-09A680AD92F8")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CashShopFeaturePlugIn_Name), Description = nameof(PlugInResources.CashShopFeaturePlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class CashShopFeaturePlugIn : IFeaturePlugIn, ISupportCustomConfiguration<CashShopSettings>, ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />

@@ -4,17 +4,20 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Gens;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Makes the ranking of the gens from time to time.</summary>
 /// <remarks>The first one is made as soon as a game runs.</remarks>
 [Guid("D3F86B2A-9C17-4E05-A4B9-8E1C7D2F6053")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GensRankingPlugIn_Name), Description = nameof(PlugInResources.GensRankingPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class GensRankingPlugIn : IPeriodicTaskPlugIn
 {
     private readonly ConditionalWeakTable<IGameContext, IReadOnlyDictionary<Guid, (GensType Gens, int Position)>> _applied = [];

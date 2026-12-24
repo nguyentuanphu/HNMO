@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
@@ -12,6 +13,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Consumption;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 
 /// <summary>Uses a fruit. It adds points to a stat, or takes them away so that the player can spend them again.</summary>
@@ -21,6 +23,7 @@ using HNMO.GameLogic.Views.Character;
 /// </remarks>
 [Guid("151E4292-96FE-4FF5-A51B-060B510D3DF8")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.FruitConsumeHandlerPlugIn_Name), Description = nameof(PlugInResources.FruitConsumeHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 {
     private static readonly AttributeDefinition[] StatsOfLevels = [Stats.BaseEnergy, Stats.BaseVitality, Stats.BaseAgility, Stats.BaseStrength, Stats.BaseLeadership];
