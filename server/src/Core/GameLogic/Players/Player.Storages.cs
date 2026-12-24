@@ -113,6 +113,10 @@ public partial class Player
         this.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(item, false));
     }
 
+    /// <summary>Calculates again what a worn item gives, after a change of the item.</summary>
+    /// <param name="item">The item.</param>
+    internal void RefreshPowerUps(Item item) => this._loaded?.Attributes.Refresh(item);
+
     /// <summary>Begins a dialog. The state is already the right one.</summary>
     /// <param name="npc">The NPC.</param>
     /// <returns><c>false</c> if the player has left the world meanwhile.</returns>

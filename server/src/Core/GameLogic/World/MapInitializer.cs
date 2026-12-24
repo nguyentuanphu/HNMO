@@ -67,7 +67,8 @@ public sealed class MapInitializer : IMapInitializer
             return;
         }
 
-        for (var i = 0; i < spawnArea.Quantity; i++)
+        var quantity = this.GetQuantity(map, spawnArea, definition);
+        for (var i = 0; i < quantity; i++)
         {
             if (this._gameContext.IsEnded)
             {
@@ -106,6 +107,13 @@ public sealed class MapInitializer : IMapInitializer
     }
 
     private static string? GetIntelligenceName(MonsterDefinition definition) => definition.IntelligenceTypeName?.Split(',')[0].Split('.')[^1].Trim();
+
+    private int GetQuantity(GameMap map, MonsterSpawnArea area, MonsterDefinition definition)
+        => area.SpawnTrigger == SpawnTrigger.Automatic
+            && definition.ObjectKind == NpcObjectKind.Monster
+            && new FeaturePlugInContainer(this._gameContext.PlugInManager).GetPlugIn<MonsterAmountPlugIn>()?.Configuration is { } settings
+            ? settings.GetQuantity(map.Definition.Number, area.Quantity)
+            : area.Quantity;
 
     private void LogUnknown(string name, MonsterDefinition definition)
         => this._logger.LogWarning("The behaviour {Name} of monster {Monster} is unknown.", name, definition.Number);
