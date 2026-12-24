@@ -17,6 +17,9 @@ using System.Net.Sockets;
 /// </summary>
 public static class HostSettingsValidator
 {
+    /// <summary>The fixed port of the server list for the old game program of Season 6.3, whatever the host sets.</summary>
+    public const int OldClientServerListPort = 44405;
+
     // The ports the installed game servers and the chat server of Season 6.3 listen on; the other seasons add their offset.
     private const int FirstGameServerPort = 45901;
     private const int LastGameServerPort = 45906;
@@ -66,6 +69,11 @@ public static class HostSettingsValidator
         if (managementPort is < 1 or > 65535)
         {
             return null;
+        }
+
+        if (managementPort == OldClientServerListPort)
+        {
+            return ("server list for the old Season 6.3 game program", "danh sách máy chủ cho bản game Season 6.3 cũ");
         }
 
         foreach (var season in HnmoSeasonInstance.AllSeasons)

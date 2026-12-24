@@ -556,6 +556,7 @@ public class HostSettingsTests
 
     /// <summary>The management port can't be one that a season uses, on or off, separate or with the Shared Host.</summary>
     /// <param name="port">A port of a season with the default base ports.</param>
+    [TestCase(44405)]
     [TestCase(8096)]
     [TestCase(8099)]
     [TestCase(44506)]
