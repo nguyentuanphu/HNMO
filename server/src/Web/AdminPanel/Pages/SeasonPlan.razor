@@ -11,9 +11,9 @@
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextSeasonPlan">
     <ul class="mb-0 mt-1">
-        <li>@L("Feature is OFF by default. Enable to lock chaos mixes, Harmony, and Master XP until their stage opens.", "Mặc định TẮT. Khi bật, các tính năng ép đồ, Đá Tạo Hóa và cấp Master sẽ tạm khóa cho tới khi giai đoạn mở.")</li>
-        <li>@L("Each stage unlocks when its UTC/Sydney scheduled date arrives, its required World Boss is defeated, or N players reach the target level.", "Mỗi giai đoạn tự mở khi đến ngày hẹn (Sydney), hạ đủ Boss thế giới, hoặc có đủ N người chơi đạt cấp.")</li>
-        <li>@L("Players see the timeline in-game via F8 and on home.html#season-plan.", "Người chơi xem lộ trình trong game qua phím F8 và trên trang chủ.")</li>
+        <li>@L("The world grows step by step: what a stage opens stays closed for everybody until that stage begins.", "Thế giới mở dần theo từng giai đoạn: nội dung của một giai đoạn bị khóa với mọi người cho đến khi giai đoạn đó bắt đầu.")</li>
+        <li>@L("A stage begins on its date, after a world boss was defeated, or when enough players reach a level, whichever comes first. You can also open it by hand.", "Giai đoạn bắt đầu khi đến ngày hẹn, khi boss thế giới bị hạ, hoặc khi đủ người chơi đạt cấp, tùy điều nào đến trước. Bạn cũng có thể tự mở.")</li>
+        <li>@L("Players see the plan with the F8 key and on the website. It is off until you switch it on and save.", "Người chơi xem lộ trình bằng phím F8 và trên website. Tính năng tắt cho đến khi bạn bật và lưu.")</li>
     </ul>
 </PageHelp>
 
@@ -27,70 +27,88 @@ else if (this._configuration is not { } c)
 }
 else
 {
-    <section class="card mb-3" id="sp-settings">
-        <div class="card-body">
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="sp-active" @bind="this._isActive" />
-                <label class="form-check-label" for="sp-active">@L("Enable Season Plan", "Bật Lộ trình mùa giải")</label>
-            </div>
-            <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" id="sp-announce" @bind="c.AnnounceInGame" />
-                <label class="form-check-label" for="sp-announce">@L("Announce stage unlocks in-game", "Thông báo trong game khi mở giai đoạn mới")</label>
-            </div>
-            <div class="row g-2 mb-3">
-                <div class="col-sm-3">
-                    <label class="form-label" for="sp-tz">@L("Time zone", "Múi giờ")</label>
-                    <input class="form-control" id="sp-tz" @bind="c.TimeZone" />
-                </div>
-                <div class="col-sm-4">
-                    <label class="form-label" for="sp-file">@L("State key", "Khóa lưu trữ")</label>
-                    <input class="form-control" id="sp-file" @bind="c.FileName" />
-                </div>
-            </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-            <h2 class="h5">@L("Progression stages", "Các giai đoạn mùa giải")</h2>
-            @foreach (var row in this._rows)
-            {
-                var st = row.Stage;
-                var unlocked = this._unlocked.TryGetValue(st.Id, out var at);
-                <div class="border rounded p-3 mb-2 @(unlocked ? "border-success" : "border-secondary")">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <strong>@st.NameEn</strong>
-                        <div class="d-flex align-items-center gap-2">
-                            @if (unlocked)
+    <EventCard Id="sp" Title="@L("Season plan", "Lộ trình mùa giải")" About="@L("New things open one after another.", "Nội dung mới mở dần theo thời gian.")" @bind-IsOn="this._isActive" Summary="@this.Summary()">
+        <ChildContent>
+            <div class="event-fields">
+                <ZoneField Id="sp-tz" Hint="@L("The dates of the stages are written in this time zone. The moment they begin stays the same when you choose another one.", "Ngày của các giai đoạn được ghi theo múi giờ này. Khi chọn múi giờ khác, thời điểm bắt đầu vẫn giữ nguyên.")" @bind-Value="c.TimeZone" />
+                <div>
+                    <label class="form-label" for="sp-file" title="@L("The server keeps the open stages under this name. Leave it as it is.", "Máy chủ lưu các giai đoạn đã mở theo tên này. Hãy giữ nguyên.")">@L("File of the plan", "Tệp dữ liệu lộ trình")</label>
+                    <input class="form-control form-control-sm" id="sp-file" @bind="c.FileName" />
+                </div>
+                <div class="event-fields__all"><label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="sp-announce" @bind="c.AnnounceInGame" /><span class="form-check-label">@L("Tell all players in the game when a stage begins", "Báo cho mọi người chơi trong game khi giai đoạn mới bắt đầu")</span></label></div>
+            </div>
+        </ChildContent>
+    </EventCard>
+
+    <h2 class="h5 mt-4">@L("Stages", "Các giai đoạn")</h2>
+    <p class="text-muted small">@L("Click a stage to change it. Opening or closing one with its button works at once.", "Bấm vào giai đoạn để sửa. Nút mở hoặc khóa có hiệu lực ngay.")</p>
+    <div class="edit-rows" id="sp-stages">
+        @for (var i = 0; i < c.Stages.Count; i++)
+        {
+            var idx = i;
+            var st = c.Stages[idx];
+            var isOpen = this._unlocked.TryGetValue(st.Id, out var at);
+            <EditRow @key="st" CssClass="sp-stage" Number="@(idx + 1)" IsOpen="@(st == this._new)" Title="@L(st.NameEn, st.NameVi)" Detail="@this.Rules(st)">
+                <Buttons>
+                    @if (isOpen)
+                    {
+                        <span class="badge bg-success">@string.Format(L("Open since {0}", "Đã mở từ {0}"), this.LocalTime(at))</span>
+                        <button type="button" class="btn btn-sm btn-outline-warning" id="@($"sp-{idx}-lock")" @onclick="() => this.ToggleUnlock(st.Id, false)" title="@L("Closes the stage again. When its date has passed or another condition is met, it opens by itself again.", "Khóa lại giai đoạn. Nếu đã qua ngày hẹn hoặc đã đủ điều kiện khác, giai đoạn sẽ tự mở lại.")">@L("Close", "Khóa lại")</button>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">@L("Closed", "Đang khóa")</span>
+                        <button type="button" class="btn btn-sm btn-outline-success" id="@($"sp-{idx}-unlock")" @onclick="() => this.ToggleUnlock(st.Id, true)" title="@L("Begins this stage now, without waiting for its conditions.", "Bắt đầu giai đoạn này ngay, không chờ điều kiện.")">@L("Open now", "Mở ngay")</button>
+                    }
+                </Buttons>
+                <ChildContent>
+                    <div class="event-fields">
+                        <div><label class="form-label" for="@($"sp-{idx}-en")">@L("Name in English", "Tên tiếng Anh")</label><input class="form-control form-control-sm" id="@($"sp-{idx}-en")" maxlength="80" @bind="st.NameEn" /></div>
+                        <div><label class="form-label" for="@($"sp-{idx}-vi")">@L("Name in Vietnamese", "Tên tiếng Việt")</label><input class="form-control form-control-sm" id="@($"sp-{idx}-vi")" maxlength="80" @bind="st.NameVi" /></div>
+                        <div class="event-fields__all"><label class="form-label" for="@($"sp-{idx}-den")">@L("What players read about it, in English", "Phần giới thiệu tiếng Anh cho người chơi")</label><textarea class="form-control form-control-sm" rows="2" id="@($"sp-{idx}-den")" maxlength="240" @bind="st.DescriptionEn"></textarea></div>
+                        <div class="event-fields__all"><label class="form-label" for="@($"sp-{idx}-dvi")">@L("What players read about it, in Vietnamese", "Phần giới thiệu tiếng Việt cho người chơi")</label><textarea class="form-control form-control-sm" rows="2" id="@($"sp-{idx}-dvi")" maxlength="240" @bind="st.DescriptionVi"></textarea></div>
+
+                        <h3 class="event-fields__all h6 mb-0">@L("What it opens", "Mở những gì")</h3>
+                        <div class="event-fields__all d-flex flex-wrap gap-4">
+                            @foreach (var gate in Enum.GetValues<SeasonFeatureGate>())
                             {
-                                <span class="badge bg-success">@L($"Unlocked {SydneyTime(at)}", $"Đã mở {SydneyTime(at)}")</span>
-                                <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => this.ToggleUnlockAsync(st.Id, false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Lock", "Khóa lại")</button>
+                                <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"sp-{idx}-{gate}")" checked="@st.Unlocks.Contains(gate)" @onchange="args => ChangeGate(st, gate, args.Value is true)" /><span class="form-check-label">@GateName(gate)</span></label>
                             }
-                            else
-                            {
-                                <span class="badge bg-secondary">@L("Locked", "Đang khóa")</span>
-                                <button type="button" class="btn btn-sm btn-outline-success" @onclick="() => this.ToggleUnlockAsync(st.Id, true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAction">@L("Unlock now", "Mở ngay")</button>
-                            }
-                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => this._rows.Remove(row)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">×</button>
+                        </div>
+                        <AmountField Id="@($"sp-{idx}-box")" TValue="int" Label="@L("Boxes from leftovers up to level", "Hộp ghép từ đồ thừa đến cấp")" Hint="@L("0: this stage changes nothing about the boxes.", "0: giai đoạn này không thay đổi gì về hộp.")" Min="0" Max="15" @bind-Value="st.MaxBoxLevel" />
+
+                        <h3 class="event-fields__all h6 mb-0">@L("When it begins (the first of these which happens)", "Khi nào bắt đầu (điều nào đến trước)")</h3>
+                        <div><label class="form-label" for="@($"sp-{idx}-date")">@L("On this date", "Vào ngày")</label><input class="form-control form-control-sm" type="datetime-local" id="@($"sp-{idx}-date")" value="@this.DateValue(st)" @onchange="args => this.ChangeDate(st, args.Value?.ToString())" /></div>
+                        <div>
+                            <label class="form-label" for="@($"sp-{idx}-boss")">@L("After this world boss is defeated", "Sau khi hạ boss thế giới")</label>
+                            <select class="form-select form-select-sm" id="@($"sp-{idx}-boss")" @bind="st.RequiredBossId">
+                                <option value="">@L("No boss", "Không cần boss")</option>
+                                @if (!string.IsNullOrEmpty(st.RequiredBossId) && !this._bosses.Any(boss => boss.Id == st.RequiredBossId))
+                                {
+                                    <option value="@st.RequiredBossId">@this.BossName(st.RequiredBossId)</option>
+                                }
+                                @foreach (var boss in this._bosses)
+                                {
+                                    <option value="@boss.Id">@L(boss.NameEn, boss.NameVi)</option>
+                                }
+                            </select>
+                        </div>
+                        <AmountField Id="@($"sp-{idx}-kills")" TValue="int" Label="@L("How often it has to be defeated", "Số lần phải hạ boss")" Unit="@L("times", "lần")" Min="0" Max="1000" Disabled="@string.IsNullOrWhiteSpace(st.RequiredBossId)" @bind-Value="st.RequiredBossKills" />
+                        <AmountField Id="@($"sp-{idx}-players")" TValue="int" Label="@L("When this many players", "Khi có số người chơi")" Hint="@L("0: this doesn't count.", "0: không tính điều kiện này.")" Unit="@L("players", "người")" Min="0" Max="10000" @bind-Value="st.RequiredPlayersCount" />
+                        <AmountField Id="@($"sp-{idx}-level")" TValue="int" Label="@L("have reached level", "đã đạt cấp")" Hint="@L("0: this doesn't count.", "0: không tính điều kiện này.")" Min="0" Max="1000" @bind-Value="st.RequiredPlayerLevel" />
+
+                        <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                            <label class="small text-muted" title="@L("The server remembers an open stage by this name. A new name closes it again.", "Máy chủ nhớ giai đoạn đã mở theo tên này. Đổi tên thì giai đoạn bị khóa lại.")">@L("Inner name (each stage needs its own)", "Tên nội bộ (mỗi giai đoạn một tên)")<input class="form-control form-control-sm" id="@($"sp-{idx}-id")" maxlength="32" @bind="st.Id" /></label>
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="@($"sp-{idx}-remove")" title="@L("What only this stage opens is then open for everybody. Nothing is stored until you save.", "Nội dung chỉ do giai đoạn này mở sẽ mở cho mọi người. Chưa lưu cho đến khi bạn bấm Lưu.")" @onclick="() => c.Stages.Remove(st)">@L("Remove this stage", "Xóa giai đoạn này")</button>
                         </div>
                     </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-sm-2"><label class="form-label small">ID</label><input class="form-control form-control-sm" @bind="st.Id" /></div>
-                        <div class="col-sm-3"><label class="form-label small">@L("Name (EN)", "Tên (EN)")</label><input class="form-control form-control-sm" @bind="st.NameEn" /></div>
-                        <div class="col-sm-3"><label class="form-label small">@L("Name (VI)", "Tên (VI)")</label><input class="form-control form-control-sm" @bind="st.NameVi" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Unlock date (UTC yyyy-MM-dd HH:mm)", "Ngày mở (UTC)")</label><input class="form-control form-control-sm" @bind="row.DateText" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Max box level", "Cấp hộp tối đa")</label><input class="form-control form-control-sm" type="number" min="0" max="15" @bind="st.MaxBoxLevel" /></div>
-                    </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-sm-3"><label class="form-label small">@L("Required boss ID", "ID Boss yêu cầu")</label><input class="form-control form-control-sm" @bind="st.RequiredBossId" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Boss kills", "Số lần hạ Boss")</label><input class="form-control form-control-sm" type="number" min="0" @bind="st.RequiredBossKills" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Target level", "Mốc cấp độ")</label><input class="form-control form-control-sm" type="number" min="0" @bind="st.RequiredPlayerLevel" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Players at level", "Số người đạt cấp")</label><input class="form-control form-control-sm" type="number" min="0" @bind="st.RequiredPlayersCount" /></div>
-                        <div class="col-sm-3"><label class="form-label small">@L("Feature gates (comma-sep)", "Tính năng mở")</label><input class="form-control form-control-sm" @bind="row.GatesText" /></div>
-                    </div>
-                </div>
-            }
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary mt-2 mb-3" id="sp-add" @onclick="this.AddStage" title="@L("Adds a stage at the end.", "Thêm một giai đoạn vào cuối.")">+ @L("Add a stage", "Thêm giai đoạn")</button>
 
-            <div class="d-flex gap-2 mt-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="this.AddStage" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd">@L("+ Add stage", "+ Thêm giai đoạn")</button>
-                <button type="button" class="btn btn-primary" id="sp-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
-            </div>
-        </div>
-    </section>
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.SeasonPlan.SeasonPlanPlugIn)]" Id="sp-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 }

@@ -703,20 +703,7 @@ public static class AttackableExtensions
             return 0;
         }
 
-        var targetLevel = killedObject.Attributes[Stats.Level];
-        var tempExperience = (targetLevel + 25) * targetLevel / 3.0;
-
-        if (killerLevel > targetLevel + 10)
-        {
-            tempExperience *= (targetLevel + 10) / killerLevel;
-        }
-
-        if (killedObject.Attributes[Stats.Level] >= 65)
-        {
-            tempExperience += (targetLevel - 64) * (targetLevel / 4);
-        }
-
-        return Math.Max(tempExperience, 0) * 1.25;
+        return KillExperience.CalculateBase(killedObject.Attributes[Stats.Level], killerLevel);
     }
 
     /// <summary>

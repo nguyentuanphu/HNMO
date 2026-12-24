@@ -23,7 +23,6 @@ const VENDORED_SERVER_JS = new Set([
 
 const GENERATED_SERVER_JS = new Map([
   ['server/src/Web/AdminPanel/wwwroot/js/world-editor.js', { source: 'client/web/src/worldEditor.ts', required: true }],
-  ['server/src/Web/AdminPanel/wwwroot/js/cash-shop-catalog.js', { source: 'server/src/Web/AdminPanel/Scripts/cashShopCatalog.ts', required: false }],
 ]);
 
 const TYPED_JS_CONFIGS = new Set([
@@ -53,6 +52,12 @@ const MIGRATED_PAIRS = [
   {
     ts: 'server/src/Web/AdminPanel/Pages/LogFiles.razor.ts',
     js: 'server/src/Web/AdminPanel/Pages/LogFiles.razor.js',
+    config: 'server/src/Web/tsconfig.razor.json',
+    kind: 'razor',
+  },
+  {
+    ts: 'server/src/Web/Shared/Components/EasyForm/MapPlaceField.razor.ts',
+    js: 'server/src/Web/Shared/Components/EasyForm/MapPlaceField.razor.js',
     config: 'server/src/Web/tsconfig.razor.json',
     kind: 'razor',
   },
@@ -417,6 +422,36 @@ test('PacketGrid.razor.js, LogFiles.razor.js, and ThemeSelector.razor.js track s
       assert.equal(theme.current(), 'dark');
     },
   );
+});
+
+test('MapPlaceField.razor.js finds the field under the pointer and keeps the keys of the map', async () => {
+  const mapPlace = await importServerJs('server/src/Web/Shared/Components/EasyForm/MapPlaceField.razor.js');
+  const map = { getBoundingClientRect: () => ({ left: 10, top: 20, width: 512, height: 512 }) };
+
+  // The first number is the row, the second one the column.
+  assert.deepEqual(mapPlace.fieldAt(map, 10, 20), [0, 0]);
+  assert.deepEqual(mapPlace.fieldAt(map, 10 + 245, 20 + 271), [135, 122]);
+  assert.deepEqual(mapPlace.fieldAt(map, 9999, -5), [0, 255]);
+  assert.equal(mapPlace.fieldAt(null, 1, 1), null);
+
+  const dialog = createEventTargetStub();
+  mapPlace.keepKeys(dialog);
+  const press = (key, tagName, isMap) => {
+    const calls = [];
+    const target = { tagName, classList: { contains: () => isMap }, blur: () => calls.push('blur'), focus: () => calls.push('focus') };
+    dialog.dispatchEvent({ type: 'keydown', key, target, preventDefault: () => calls.push('prevented') });
+    return calls;
+  };
+  assert.deepEqual(press('ArrowUp', 'DIV', true), ['prevented']);
+  assert.deepEqual(press('Tab', 'DIV', true), []);
+  assert.deepEqual(press('ArrowUp', 'INPUT', false), []);
+  assert.deepEqual(press('Enter', 'INPUT', false), ['prevented', 'blur', 'focus']);
+  assert.deepEqual(press('Enter', 'BUTTON', false), []);
+
+  let options;
+  mapPlace.showMark({ scrollIntoView: (value) => { options = value; } });
+  assert.deepEqual(options, { block: 'nearest', inline: 'nearest' });
+  mapPlace.showMark(null);
 });
 
 test('ItemStorageField.razor.js, MapEditor.razor.js, and TerrainEditor.razor.js handle edge scroll, zoom, and painting', async () => {

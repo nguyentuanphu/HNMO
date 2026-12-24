@@ -114,10 +114,9 @@ else
                 </div>
             </div>
 
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-primary" id="cu-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
+            <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.CatchupCap.CatchupCapPlugIn)]" Id="cu-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
                 <button type="button" class="btn btn-outline-danger" @onclick="this.ResetTriggersAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">@L("Reset trigger history", "Xóa dấu mốc mở khóa")</button>
-            </div>
+            </SaveBar>
         </div>
     </section>
 }

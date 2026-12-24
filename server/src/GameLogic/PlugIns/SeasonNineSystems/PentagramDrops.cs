@@ -14,31 +14,39 @@ public static class PentagramDrops
     /// <param name="configuration">The configuration.</param>
     /// <returns>The dropped item, or <c>null</c>.</returns>
     public static TemporaryItem? Roll(IGameContext gameContext, SeasonNineSystemsConfiguration configuration)
+        => Roll(gameContext, configuration, PentagramActions.NextRandom);
+
+    /// <summary>Rolls the drop of one killed monster with a random number source.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="nextRandom">The random number source: a value in [0, max).</param>
+    /// <returns>The dropped item, or <c>null</c>.</returns>
+    public static TemporaryItem? Roll(IGameContext gameContext, SeasonNineSystemsConfiguration configuration, Func<int, int> nextRandom)
     {
-        if (configuration.PentagramDropChance > 0 && PentagramActions.NextRandom(10000) < configuration.PentagramDropChance)
+        if (configuration.PentagramDropChance > 0 && nextRandom(10000) < configuration.PentagramDropChance)
         {
             var pentagrams = gameContext.Configuration.Items.Where(Pentagram.IsPentagram).ToList();
             if (pentagrams.Count > 0)
             {
                 return new TemporaryItem
                 {
-                    Definition = pentagrams[PentagramActions.NextRandom(pentagrams.Count)],
+                    Definition = pentagrams[nextRandom(pentagrams.Count)],
                     Durability = 1,
-                    PentagramElement = (byte)(1 + PentagramActions.NextRandom(5)),
+                    PentagramElement = (byte)(1 + nextRandom(5)),
                 };
             }
         }
 
-        if (configuration.ErrtelDropChance > 0 && PentagramActions.NextRandom(10000) < configuration.ErrtelDropChance)
+        if (configuration.ErrtelDropChance > 0 && nextRandom(10000) < configuration.ErrtelDropChance)
         {
-            var number = ErrtelNumbers[PentagramActions.NextRandom(ErrtelNumbers.Length)];
+            var number = ErrtelNumbers[nextRandom(ErrtelNumbers.Length)];
             var definition = gameContext.Configuration.Items.FirstOrDefault(d => d.Group == 12 && d.Number == number);
             var firstRank = PentagramData.Options(configuration).Where(o => o.ErrtelNumber == number && o.Rank == 1).ToList();
             if (definition is not null && firstRank.Count > 0)
             {
                 var item = new TemporaryItem { Definition = definition, Durability = 1 };
-                var element = (PentagramElement)(1 + PentagramActions.NextRandom(5));
-                Pentagram.WriteErrtel(item, new ErrtelInfo(number, element, [(firstRank[PentagramActions.NextRandom(firstRank.Count)].Index, 0)]));
+                var element = (PentagramElement)(1 + nextRandom(5));
+                Pentagram.WriteErrtel(item, new ErrtelInfo(number, element, [(firstRank[nextRandom(firstRank.Count)].Index, 0)]));
                 return item;
             }
         }

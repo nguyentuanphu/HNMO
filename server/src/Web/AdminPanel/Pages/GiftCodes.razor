@@ -64,6 +64,9 @@ else
             </div>
             <p class="form-text">@Resources.GiftCodesSettingsHint</p>
             <button title="@HelpResources.PageHelpHintSave" type="button" class="btn btn-primary" id="gift-codes-save-settings" disabled="@this._isSaving" @onclick="this.SaveSettingsAsync">@Resources.Save</button>
+            <div class="mt-3">
+                <SettingsTools DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.GiftCodes.GiftCodesPlugIn)]" />
+            </div>
         </div>
     </section>
 

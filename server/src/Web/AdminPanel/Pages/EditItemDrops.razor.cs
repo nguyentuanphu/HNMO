@@ -11,6 +11,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared;
 using HNMO.Web.Shared.Components.Modal;
@@ -596,14 +597,35 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
         public double TotalChance { get; }
 
         /// <summary>
-        /// Gets the chance that nothing drops in a drop roll.
+        /// Gets the result for the player in one sentence.
         /// </summary>
-        public double NoDropChance => Math.Max(0, 1.0 - this.TotalChance);
+        public string Sentence
+        {
+            get
+            {
+                var most = this.Monster.NumberOfMaximumItemDrops;
+                if (most <= 0 || this.Groups.Count == 0)
+                {
+                    return EventText.L("Drops nothing.", "Không rơi gì.");
+                }
 
-        /// <summary>
-        /// Gets the tooltip text which lists the groups with their chance.
-        /// </summary>
-        public string GroupsTooltip => string.Join(Environment.NewLine, this.Groups.Select(g => $"{g.Chance:P2} {g.Description}"));
+                // Groups with 100% come first and use up the drops; the others share what is left.
+                var sure = Math.Min(most, this.GuaranteedDrops);
+                var rolls = this.TotalChance > 0 ? most - sure : 0;
+                var parts = new List<string>();
+                if (sure > 0)
+                {
+                    parts.Add(string.Format(EventText.L("{0} sure drop(s)", "{0} lượt chắc chắn rơi"), sure));
+                }
+
+                if (rolls > 0)
+                {
+                    parts.Add(string.Format(EventText.L("{0} drop(s) with a chance of {1:0.##}% each", "{0} lượt rơi, mỗi lượt có tỉ lệ {1:0.##}%"), rolls, Math.Min(1, this.TotalChance) * 100));
+                }
+
+                return string.Format(EventText.L("For each kill: {0}.", "Mỗi lần giết: {0}."), EventText.And(parts));
+            }
+        }
 
         private bool IsRelevant(DropItemGroup group)
         {

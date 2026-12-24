@@ -1,0 +1,93 @@
+@* A gift letter as the player finds it in the mailbox. The layout and the words follow client/web/src/accountGiftBox.ts
+   and client/web/src/giftBoxTexts.ts, which the website and the web game share; PlayerTextsTests checks them. The limits
+   are the ones of GiftBoxStateWriter. *@
+@using HNMO.DataModel.Configuration.Items
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@{
+    var isArena = AdminPanelSeason.Of(this.Services) == HnmoSeasonInstance.Arena;
+    var isOver = this.Draft?.ExpiresAtUtc is { } deadline && deadline <= DateTime.UtcNow;
+}
+<PlayerPreview Id="gift-box-preview" HiddenReason="_ => this.WhyHidden(isOver)" NothingReason="this.WhyNothing"
+               Note="@(isArena
+                   ? EventText.L("In the Arena players open the mailbox on the website, not in the game. The colours can differ a little.", "Ở Đấu trường, người chơi mở hộp thư trên website, không phải trong game. Màu sắc có thể hơi khác.")
+                   : EventText.L("The mailbox on the website and the one in the web game have their own colours.", "Hộp thư trên website và trong game trên web có màu riêng."))">
+    @if (this.Draft is { } letter)
+    {
+        var zone = HostSettings.CurrentTimeZone();
+        var title = Cut(context.L(letter.TitleEn, letter.TitleVi), 100);
+        var sent = PlayerTexts.MailTime(DateTime.UtcNow, zone, context);
+        <div class="pp-box" lang="@context.Culture.Name">
+            <p class="pp-title">@context.L("Mailbox / Gift Box", "Hộp thư / Quà tặng")</p>
+            <p id="gift-box-preview-row"><strong>@title</strong> <span class="pp-badge">@(isOver ? context.L("Expired", "Hết hạn") : context.L("Ready to claim", "Chờ nhận"))</span><br /><span class="pp-muted">@sent</span></p>
+            <p class="pp-title" id="gift-box-preview-title">@title</p>
+            <p class="pp-muted" id="gift-box-preview-times">@context.L("Sent", "Ngày gửi"): @sent | @context.L("Expires", "Hết hạn"): @PlayerTexts.MailTime(letter.ExpiresAtUtc, zone, context)</p>
+            <p class="pp-wrapped" id="gift-box-preview-message">@Cut(context.L(letter.MessageEn, letter.MessageVi), 2000)</p>
+            <ul class="pp-list" id="gift-box-preview-rewards">
+                @if (letter.Reward.Coins > 0)
+                {
+                    <li>@context.L("Coins", "Xu"): @PlayerTexts.Number(letter.Reward.Coins, context) @letter.Reward.CoinType</li>
+                }
+                @if (letter.Reward.Zen > 0)
+                {
+                    <li>Zen: @PlayerTexts.Number(letter.Reward.Zen, context)</li>
+                }
+                @foreach (var item in letter.Reward.Items.Where(item => item.Count > 0))
+                {
+                    <li><GamePicture Kind="GamePictureKind.Item" Group="item.Group" Number="item.Number" Size="32" /> @PlayerTexts.MailItem(item, Cut(PlayerTexts.ItemName(this.Items, item.Group, item.Number, context) ?? $"{item.Group}:{item.Number}", 60))</li>
+                }
+            </ul>
+            @if (!isOver)
+            {
+                <span class="pp-button" id="gift-box-preview-collect">@context.L("Collect Reward", "Nhận quà")</span>
+            }
+        </div>
+        @if (letter.Reward.Items.Any(item => item.Count > 0))
+        {
+            <p class="small text-muted mt-2 mb-0">@EventText.L("The item pictures are only for you; the letter lists the names.", "Hình vật phẩm chỉ để bạn dễ nhận ra; trong thư chỉ có tên.")</p>
+        }
+    }
+</PlayerPreview>
+
+@code {
+    /// <summary>Gets or sets the letter as it is in the fields now; <c>null</c>, when its deadline is no possible time.</summary>
+    [Parameter]
+    [EditorRequired]
+    public GiftBoxSendDraft? Draft { get; set; }
+
+    /// <summary>Gets or sets the items of the season; they give the names.</summary>
+    [Parameter]
+    public IReadOnlyList<ItemDefinition> Items { get; set; } = [];
+
+    private static string Cut(string text, int length) => text.Length > length ? text[..length] : text;
+
+    private string? WhyNothing(PlayerPreviewView view) => this.Draft switch
+    {
+        null => EventText.L("The deadline doesn't exist. Choose another time.", "Hạn chót này không tồn tại. Hãy chọn giờ khác."),
+        { TitleEn: "", TitleVi: "", MessageEn: "", MessageVi: "", Reward.IsEmpty: true } => EventText.L("Players don't see anything yet, because the letter is empty.", "Người chơi chưa thấy gì vì thư còn trống."),
+        _ => null,
+    };
+
+    // The same conditions as in GiftBoxAdminOperations.
+    private string? WhyHidden(bool isOver)
+    {
+        if (this.Draft is not { } letter)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(letter.TitleEn) || string.IsNullOrWhiteSpace(letter.TitleVi) || string.IsNullOrWhiteSpace(letter.MessageEn) || string.IsNullOrWhiteSpace(letter.MessageVi))
+        {
+            return EventText.L("It can't be sent yet: the title and the message are needed in both languages.", "Chưa gửi được: cần tiêu đề và lời nhắn bằng cả hai ngôn ngữ.");
+        }
+
+        if (letter.Reward.IsEmpty)
+        {
+            return EventText.L("It can't be sent yet, because there is no gift in it.", "Chưa gửi được vì chưa có quà.");
+        }
+
+        return isOver ? EventText.L("Players can't collect it, because the deadline is over.", "Người chơi không nhận được vì đã quá hạn chót.") : null;
+    }
+}

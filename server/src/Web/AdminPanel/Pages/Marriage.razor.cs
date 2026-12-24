@@ -6,12 +6,15 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Marriage;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.Shared.Components.GamePictures;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -26,6 +29,10 @@ public partial class Marriage
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isActive;
+    private GameWords _words = new(null);
+
+    [Inject]
+    private IDataSource<GameConfiguration> ConfigurationSource { get; set; } = null!;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -54,6 +61,41 @@ public partial class Marriage
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentUICulture);
     }
 
+    private static string TitleHint => L("The game puts the name of the husband or wife where {spouse} stands.", "Trò chơi thay {spouse} bằng tên của vợ hoặc chồng.");
+
+    private static string BonusSummary(MarriageConfiguration c)
+    {
+        var bonus = new List<string>();
+        if (c.CoupleExpBonusPercent > 0)
+        {
+            bonus.Add(string.Format(L("{0}% more EXP", "thêm {0}% EXP"), c.CoupleExpBonusPercent));
+        }
+
+        if (c.CoupleDefenseBonus > 0)
+        {
+            bonus.Add(string.Format(L("{0} defense", "{0} phòng thủ"), c.CoupleDefenseBonus));
+        }
+
+        return bonus.Count == 0
+            ? L("A couple which hunts in one party gets nothing extra.", "Cặp đôi đi săn chung tổ đội không được thêm gì.")
+            : string.Format(L("A couple which hunts in one party gets {0}.", "Cặp đôi đi săn chung tổ đội được {0}."), EventText.And(bonus));
+    }
+
+    private static string DivorceSummary(MarriageConfiguration c) =>
+        string.Format(
+            L("A divorce {0}. {1}", "Ly hôn {0}. {1}"),
+            c.DivorceZenFee > 0 ? string.Format(L("costs {0} Zen", "tốn {0} Zen"), EventText.Amount(c.DivorceZenFee)) : L("is free", "miễn phí"),
+            c.RemarryCooldownHours > 0
+                ? string.Format(L("After it a player waits {0} hour(s) before marrying again.", "Sau đó phải chờ {0} giờ mới được kết hôn lại."), c.RemarryCooldownHours)
+                : L("A player can marry again at once.", "Có thể kết hôn lại ngay."));
+
+    private string WeddingSummary(MarriageConfiguration c) =>
+        string.Format(
+            L("Two players from level {0} can marry{1}. {2}", "Hai người chơi từ cấp {0} có thể kết hôn{1}. {2}"),
+            c.MinimumLevel,
+            c.RequireCeremonyLocation ? string.Format(L(" in {0} near {1}, {2}", " tại {0}, gần tọa độ {1}, {2}"), this._words.Name(GamePictureKind.Map, 0, c.CeremonyMapNumber), c.CeremonyX, c.CeremonyY) : L(" anywhere", " ở bất kỳ đâu"),
+            c.CeremonyZenCost > 0 ? string.Format(L("The wedding costs {0} Zen.", "Lễ cưới tốn {0} Zen."), EventText.Amount(c.CeremonyZenCost)) : L("The wedding is free.", "Lễ cưới miễn phí."));
+
     private async Task LoadAsync()
     {
         this._isLoading = true;
@@ -64,6 +106,7 @@ public partial class Marriage
                 typeof(MarriagePlugIn),
                 default).ConfigureAwait(true);
             this._isActive = isActive;
+            this._words = new GameWords(await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true));
             var cfg = saved ?? new MarriageConfiguration();
             this._configuration = JsonSerializer.Deserialize<MarriageConfiguration>(JsonSerializer.Serialize(cfg)) ?? new MarriageConfiguration();
             this._couples = new MarriageEngine(this._configuration, MarriageStore.Open(this._configuration.FileName), isActive).AllCouples();

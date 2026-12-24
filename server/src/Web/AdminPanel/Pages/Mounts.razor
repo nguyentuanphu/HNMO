@@ -11,12 +11,11 @@
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMounts">
     <ul class="mb-0 mt-1">
-        <li>@L("Feature is OFF by default. Enable to let Golden Boss kills drop Mount Shards and open the Shift+U Mount Chain window.", "Mặc định TẮT. Khi bật, tiêu diệt Boss Hoàng Kim sẽ rơi Mảnh Thú Cưỡi và mở bảng Shift+U.")</li>
-        <li>@L("Duplicate mount items in the bag are used as upgrade material for the next tier or salvaged into shards.", "Thú cưỡi trùng trong túi có thể dùng ép lên bậc tiếp theo hoặc tách thành mảnh.")</li>
-        <li>@L("Aura stats stay modest and PvE-oriented (PvE defence against monsters only, bonus EXP, Zen drop rate). Account collection is shown on home.html#mounts and the standalone account mountWidget.", "Chỉ số cộng thêm nhẹ nhàng (thủ PvE, %EXP, %Zen rơi) và bộ sưu tập hiển thị trên trang chủ / widget tài khoản.")</li>
+        <li>@L("Players collect shards from golden bosses and make mounts in the window Shift+U.", "Người chơi nhặt mảnh từ Boss Hoàng Kim và ghép thú cưỡi trong bảng Shift+U.")</li>
+        <li>@L("A mount a player has twice can go into the next mount or be broken into shards.", "Thú cưỡi trùng có thể dùng để ghép bậc sau hoặc tách thành mảnh.")</li>
+        <li>@L("The bonus counts only against monsters, and not in the Arena.", "Chỉ số thêm chỉ có tác dụng với quái và không áp dụng trong Đấu trường.")</li>
     </ul>
 </PageHelp>
-<p class="text-muted">@L("Configure progressive mount crafting & duplicate-mount upgrades (Uniria -> Dinorant -> Fenrir -> Golden Fenrir -> Royal Steed), Golden Boss Mount Shard drops, and modest PvE aura bonuses (Shift+U). The aura does not work in the Arena.", "Cấu hình chuỗi nâng cấp thú cưỡi từ Kỳ Lân -> Quái Điểu -> Sói Tinh -> Sói Hoàng Kim -> Chiến Mã, tỷ lệ rơi mảnh từ Boss Hoàng Kim và hiệu ứng PvE nhẹ (Shift+U). Không áp dụng trong Đấu trường.")</p>
 
 @if (this._isLoading)
 {
@@ -28,56 +27,79 @@ else if (this._configuration is not { } c)
 }
 else
 {
-    <section class="card mb-3" id="mounts-settings">
-        <div class="card-body">
-            <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" id="mc-active" @bind="this._isActive" />
-                <label class="form-check-label" for="mc-active">@L("Enable Mount Chain", "Bật Chuỗi thú cưỡi")</label>
-            </div>
-            <div class="row g-2 mb-3">
-                <div class="col-sm-3">
-                    <label class="form-label" for="mc-chance" title="@L("Chance a Golden Boss kill grants shards", "Tỉ lệ rơi mảnh khi hạ Boss Hoàng Kim")">@L("Golden boss drop %", "Tỉ lệ rơi Boss Vàng %")</label>
-                    <input class="form-control" id="mc-chance" type="number" min="1" max="100" @bind="c.GoldenDropChancePercent" />
-                </div>
-                <div class="col-sm-3">
-                    <label class="form-label" for="mc-shards" title="@L("Shards awarded per Golden Boss kill", "Số mảnh nhận mỗi lần hạ Boss Vàng")">@L("Shards / Golden kill", "Mảnh / Boss Vàng")</label>
-                    <input class="form-control" id="mc-shards" type="number" min="1" max="50" @bind="c.ShardsPerGoldenBoss" />
-                </div>
-                <div class="col-sm-4">
-                    <label class="form-label" for="mc-file">@L("State key", "Khóa lưu trữ")</label>
-                    <input class="form-control" id="mc-file" @bind="c.FileName" />
-                </div>
-            </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-            <h2 class="h5">@L("Mount chain tiers", "Các bậc thú cưỡi")</h2>
-            @foreach (var tier in c.Tiers)
-            {
-                <div class="border rounded p-2 mb-2">
-                    <div class="row g-2 align-items-end">
-                        <div class="col-sm-2"><label class="form-label small">ID</label><input class="form-control form-control-sm" @bind="tier.Id" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Name (EN)", "Tên (EN)")</label><input class="form-control form-control-sm" @bind="tier.NameEn" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Name (VI)", "Tên (VI)")</label><input class="form-control form-control-sm" @bind="tier.NameVi" /></div>
-                        <div class="col-sm-1"><label class="form-label small">@L("Shards", "Mảnh")</label><input class="form-control form-control-sm" type="number" min="0" @bind="tier.ShardsRequired" /></div>
-                        <div class="col-sm-2"><label class="form-label small">@L("Prev tier ID", "Bậc trước")</label><input class="form-control form-control-sm" @bind="tier.PreviousTierId" /></div>
-                        <div class="col-sm-1"><label class="form-label small">@L("Prev qty", "SL cũ")</label><input class="form-control form-control-sm" type="number" min="0" @bind="tier.PreviousMountsRequired" /></div>
-                        <div class="col-sm-1"><label class="form-label small">@L("PvE def (monsters only, not PvP)", "Thủ PvE (chỉ quái, không PvP)")</label><input class="form-control form-control-sm" type="number" min="0" @bind="tier.PveDefenseBonus" /></div>
-                        <div class="col-sm-1 text-end">
-                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.Tiers.Remove(tier)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">×</button>
+    <EventCard Id="mc" Title="@L("Mount chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)")" About="@L("Players make better and better mounts.", "Người chơi ghép thú cưỡi ngày càng tốt hơn.")" @bind-IsOn="this._isActive" Summary="@this.Summary(c)">
+        <ChildContent>
+            <div class="event-fields">
+                <AmountField Id="mc-chance" TValue="int" Label="@L("A golden boss drops shards in", "Boss Hoàng Kim rơi mảnh với tỷ lệ")" Unit="%" Min="1" Max="100" @bind-Value="c.GoldenDropChancePercent" />
+                <AmountField Id="mc-shards" TValue="int" Label="@L("Shards from one boss", "Số mảnh mỗi boss")" Unit="@L("shards", "mảnh")" Min="1" Max="50" @bind-Value="c.ShardsPerGoldenBoss" />
+                <div>
+                    <label class="form-label" for="mc-file" title="@L("The server keeps the players' shards and mounts under this name. Leave it as it is.", "Máy chủ lưu mảnh và thú cưỡi của người chơi theo tên này. Hãy giữ nguyên.")">@L("File of the collection", "Tệp bộ sưu tập")</label>
+                    <input class="form-control form-control-sm" id="mc-file" @bind="c.FileName" />
+                </div>
+                <div class="event-fields__all"><ObjectsField Id="mc-bosses" Kind="GamePictureKind.Monster" Label="@L("Monsters which drop shards", "Quái rơi mảnh")" AddText="@L("Add a monster", "Thêm quái")" Objects="c.GoldenMonsterNumbers.Select(number => (0, number)).ToList()" OnAdd="@(monster => { if (!c.GoldenMonsterNumbers.Contains(monster.Number)) { c.GoldenMonsterNumbers.Add(monster.Number); } })" OnRemove="monster => c.GoldenMonsterNumbers.Remove(monster.Number)" /></div>
+            </div>
+        </ChildContent>
+    </EventCard>
+
+    <h2 class="h5 mt-4">@L("The mounts", "Các thú cưỡi")</h2>
+    <p class="text-muted small">@L("Click a mount to change it.", "Bấm vào từng thú cưỡi để sửa.")</p>
+    <div class="edit-rows" id="mc-tiers">
+        @for (var i = 0; i < c.Tiers.Count; i++)
+        {
+            var idx = i;
+            var tier = c.Tiers[idx];
+            <EditRow CssClass="mc-tier" Number="@(idx + 1)" @key="tier" IsOpen="@(tier == this._new)" Title="@TierSentence(c, tier)" Detail="@BonusSentence(tier)">
+                <Picture><GamePicture Kind="GamePictureKind.Item" Group="tier.ItemGroup" Number="tier.ItemNumber" Size="56" KeepSpace="true" /></Picture>
+                <ChildContent>
+                    <div class="event-fields">
+                        <div class="event-fields__wide"><LookupNumberField Id="@($"mc-{idx}-item")" Kind="GamePictureKind.Item" Label="@L("The player gets", "Người chơi nhận")" PictureSize="64" Group="tier.ItemGroup" Number="tier.ItemNumber" Chosen="choice => (tier.ItemGroup, tier.ItemNumber) = ((byte)choice.Group, (short)choice.Number)" /></div>
+                        <ItemLevelField Id="@($"mc-{idx}-level")" Group="tier.ItemGroup" Number="tier.ItemNumber" Value="tier.ItemLevel" ValueChanged="level => tier.ItemLevel = (byte)level" />
+                        <div><label class="form-label" for="@($"mc-{idx}-en")">@L("Name in English", "Tên tiếng Anh")</label><input class="form-control form-control-sm" id="@($"mc-{idx}-en")" maxlength="64" @bind="tier.NameEn" /></div>
+                        <div><label class="form-label" for="@($"mc-{idx}-vi")">@L("Name in Vietnamese", "Tên tiếng Việt")</label><input class="form-control form-control-sm" id="@($"mc-{idx}-vi")" maxlength="64" @bind="tier.NameVi" /></div>
+
+                        <h3 class="event-fields__all h6 mb-0">@L("What it costs", "Cần những gì")</h3>
+                        <AmountField Id="@($"mc-{idx}-shards")" TValue="int" Label="@L("Shards", "Số mảnh")" Unit="@L("shards", "mảnh")" Min="0" Max="10000" @bind-Value="tier.ShardsRequired" />
+                        <AmountField Id="@($"mc-{idx}-zen")" TValue="int" Label="@L("Zen", "Zen")" Unit="Zen" Min="0" Max="2_000_000_000" @bind-Value="tier.ZenCost" />
+                        <div>
+                            <label class="form-label" for="@($"mc-{idx}-prev")">@L("Mount to give", "Thú cưỡi phải đưa")</label>
+                            <select id="@($"mc-{idx}-prev")" class="form-select form-select-sm" @bind="tier.PreviousTierId">
+                                <option value="">@L("None", "Không cần")</option>
+                                @if (!string.IsNullOrEmpty(tier.PreviousTierId) && c.Tiers.All(other => other.Id != tier.PreviousTierId))
+                                {
+                                    <option value="@tier.PreviousTierId">@string.Format(L("Unknown: {0}", "Không rõ: {0}"), tier.PreviousTierId)</option>
+                                }
+                                @foreach (var other in c.Tiers.Where(other => other != tier && !string.IsNullOrEmpty(other.Id)))
+                                {
+                                    <option value="@other.Id">@L(other.NameEn, other.NameVi)</option>
+                                }
+                            </select>
+                        </div>
+                        <AmountField Id="@($"mc-{idx}-count")" TValue="int" Label="@L("How many of them", "Số lượng")" Min="0" Max="10" @bind-Value="tier.PreviousMountsRequired" />
+
+                        <h3 class="event-fields__all h6 mb-0">@L("What it does", "Tác dụng")</h3>
+                        <AmountField Id="@($"mc-{idx}-def")" TValue="int" Label="@L("More defense against monsters", "Thêm phòng thủ với quái")" Unit="+" Min="0" Max="500" @bind-Value="tier.PveDefenseBonus" />
+                        <AmountField Id="@($"mc-{idx}-exp")" TValue="int" Label="@L("More EXP", "Thêm EXP")" Unit="%" Min="0" Max="50" @bind-Value="tier.BonusExpPercent" />
+                        <AmountField Id="@($"mc-{idx}-zenbonus")" TValue="int" Label="@L("More Zen from monsters", "Thêm Zen từ quái")" Unit="%" Min="0" Max="100" @bind-Value="tier.BonusZenPercent" />
+                        <AmountField Id="@($"mc-{idx}-salvage")" TValue="int" Label="@L("Broken up it gives", "Khi tách nhận")" Unit="@L("shards", "mảnh")" Min="1" Max="500" @bind-Value="tier.ShardsOnSalvage" />
+                        <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                            <label class="small text-muted" title="@L("The mounts of the players are kept under this name. Don't change it later.", "Thú cưỡi của người chơi được lưu theo tên này. Đừng đổi về sau.")">@L("Inner name (don't change it later)", "Tên nội bộ (đừng đổi về sau)")<input class="form-control form-control-sm" id="@($"mc-{idx}-id")" maxlength="32" @bind="tier.Id" /></label>
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.Tiers.Remove(tier)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">@L("Remove this mount", "Xóa thú cưỡi này")</button>
                         </div>
                     </div>
-                </div>
-            }
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="this.AddTier" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd">@L("+ Add tier", "+ Thêm bậc")</button>
-                <button type="button" class="btn btn-primary" id="mc-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
-            </div>
-        </div>
-    </section>
+                </ChildContent>
+            </EditRow>
+        }
+    </div>
+    <div class="mt-2 mb-3"><LookupNumberField Id="mc-add" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add a mount", "Thêm thú cưỡi"))" Hint="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd" Chosen="this.AddTier" /></div>
+
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.MountChain.MountChainPlugIn)]" Id="mc-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
     <section class="card" id="mounts-summary">
         <div class="card-body">
-            <h2 class="h5">@L("Live collection summary", "Thống kê bộ sưu tập")</h2>
-            <p class="mb-0">@L($"Accounts with unlocked mounts: {this._collectorsCount}", $"Số tài khoản đã mở khóa thú cưỡi: {this._collectorsCount}")</p>
+            <h2 class="h5">@L("The players' collection", "Bộ sưu tập của người chơi")</h2>
+            <p class="mb-0">@L($"Accounts with at least one mount: {this._collectorsCount}", $"Số tài khoản có ít nhất một thú cưỡi: {this._collectorsCount}")</p>
         </div>
     </section>
 }

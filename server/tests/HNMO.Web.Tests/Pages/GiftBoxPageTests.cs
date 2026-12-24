@@ -131,6 +131,27 @@ public class GiftBoxPageTests
         Assert.That(this._activities, Has.Count.EqualTo(2));
     }
 
+    /// <summary>The preview follows every keystroke; nothing is sent by it.</summary>
+    [Test]
+    public void ThePreviewFollowsTheFields()
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var page = this._context.Render<GiftBox>();
+        page.WaitForAssertion(() => Assert.That(page.Find("#gift-box-preview-hidden").TextContent, Does.Contain("letter is empty")));
+
+        page.Find("#gb-title-en").Input("Typed now");
+        page.Find("#gb-coins").Input("25");
+        Assert.That(page.Find("#gift-box-preview-title").TextContent, Is.EqualTo("Typed now"));
+        Assert.That(page.Find("#gift-box-preview-rewards").TextContent, Does.Contain("Coins: 25"));
+        Assert.That(page.Find("#gift-box-preview-hidden").TextContent, Does.Contain("both languages"));
+
+        page.Find("#gb-title-vi").Input("Vừa nhập");
+        page.Find("#gb-msg-en").Input("Text");
+        page.Find("#gb-msg-vi").Input("Lời nhắn");
+        Assert.That(page.FindAll("#gift-box-preview-hidden"), Is.Empty);
+        Assert.That(new GiftBoxDispatch(this._rows).Read(this._account.GetId()), Is.Empty);
+    }
+
     /// <summary>The route requires administrator access.</summary>
     [Test]
     public void RequiresAdministrator()

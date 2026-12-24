@@ -24,6 +24,12 @@ public class CashShopActions
     private static readonly ConditionalWeakTable<Player, HashSet<Guid>> UsedStorageItems = new();
 
     /// <summary>
+    /// The catalog at the moment when the player opened the cash shop, by player. The message handlers have
+    /// separate instances of this class, so it's shared by all of them.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Player, CashShopShownCatalog> ShownCatalogs = new();
+
+    /// <summary>
     /// The result of a purchase, which is either a buy or a gift.
     /// </summary>
     private enum PurchaseResult
@@ -57,6 +63,11 @@ public class CashShopActions
         }
 
         var isAllowed = IsAllowedToUse(player);
+        if (isAllowed && player.GameContext.Configuration.CashShopConfiguration is { } configuration)
+        {
+            ShownCatalogs.AddOrUpdate(player, new CashShopShownCatalog(configuration));
+        }
+
         player.IsCashShopOpen = isAllowed;
         await player.InvokeViewPlugInAsync<ICashShopViewPlugIn>(p => p.ShowOpenResultAsync(isAllowed)).ConfigureAwait(false);
     }
@@ -91,12 +102,14 @@ public class CashShopActions
     /// </summary>
     /// <remarks>
     /// Only packages whose products <see cref="CashShopProductDelivery.CanDeliver">can be delivered</see> can be bought.
+    /// A package which was changed after the player opened the cash shop can't be bought until it's opened again.
     /// </remarks>
     /// <param name="player">The player.</param>
     /// <param name="packageSequence">The package sequence number of the script.</param>
     /// <param name="priceSequence">The price sequence number of the chosen price option; 0, if the package has only one.</param>
     /// <param name="coinType">The coin type with which the player wants to pay; <c>null</c>, if the client sent an unknown one.</param>
-    public async ValueTask BuyAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType)
+    /// <param name="shownItemCode">The code of the item which the client showed; <c>null</c>, if it's not known.</param>
+    public async ValueTask BuyAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, int? shownItemCode = null)
     {
         if (await PlugIns.Arena.ArenaRules.RefuseAsync(player, PlugIns.Arena.ArenaRules.Action.CashShop).ConfigureAwait(false))
         {
@@ -110,7 +123,7 @@ public class CashShopActions
             return;
         }
 
-        var result = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, account.GetId(), null, null).ConfigureAwait(false) switch
+        var result = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, shownItemCode, account.GetId(), null, null).ConfigureAwait(false) switch
         {
             PurchaseResult.Success => CashShopBuyResult.Success,
             PurchaseResult.NotEnoughCoins => CashShopBuyResult.NotEnoughCoins,
@@ -145,7 +158,8 @@ public class CashShopActions
     /// <param name="coinType">The coin type with which the player wants to pay; <c>null</c>, if the client sent an unknown one.</param>
     /// <param name="recipientName">The name of the character which receives the gift.</param>
     /// <param name="message">The message of the gift.</param>
-    public async ValueTask GiftAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, string recipientName, string message)
+    /// <param name="shownItemCode">The code of the item which the client showed; <c>null</c>, if it's not known.</param>
+    public async ValueTask GiftAsync(Player player, int packageSequence, int priceSequence, CashShopCoinType? coinType, string recipientName, string message, int? shownItemCode = null)
     {
         if (await PlugIns.Arena.ArenaRules.RefuseAsync(player, PlugIns.Arena.ArenaRules.Action.CashShop).ConfigureAwait(false))
         {
@@ -181,7 +195,7 @@ public class CashShopActions
         }
         else
         {
-            result = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, accountId, recipientName, item =>
+            result = await PurchaseAsync(player, account, configuration, packageSequence, priceSequence, coinType, shownItemCode, accountId, recipientName, item =>
             {
                 item.IsGift = true;
                 item.GiftSenderName = character.Name;
@@ -225,7 +239,7 @@ public class CashShopActions
 
         if (!IsOpenAndAllowed(player)
             || player.Account is not { } account
-            || player.GameContext.Configuration.CashShopConfiguration is not { } configuration)
+            || player.GameContext.Configuration.CashShopConfiguration is null)
         {
             return;
         }
@@ -243,9 +257,7 @@ public class CashShopActions
                 return CashShopUseResult.ItemNotFound;
             }
 
-            var product = configuration.Packages
-                .SelectMany(package => package.Products)
-                .FirstOrDefault(p => p.PriceSequence == storageItem.PriceSequence && p.ProductSequence == storageItem.ProductSequence);
+            var product = CashShopBoughtProduct.GetProduct(storageItem, player.GameContext.Configuration);
             delivery = product is null ? null : CashShopProductDelivery.GetDelivery(player.GameContext, product);
             if (delivery is null)
             {
@@ -318,19 +330,26 @@ public class CashShopActions
     /// <summary>
     /// Buys a package: takes its price from the coins of the account and creates the storage items of its products.
     /// </summary>
-    private static async ValueTask<PurchaseResult> PurchaseAsync(Player player, Account account, CashShopConfiguration configuration, int packageSequence, int priceSequence, CashShopCoinType? coinType, Guid storageAccountId, string? giftRecipientName, Action<CashShopStorageItem>? initializeGift)
+    private static async ValueTask<PurchaseResult> PurchaseAsync(Player player, Account account, CashShopConfiguration configuration, int packageSequence, int priceSequence, CashShopCoinType? coinType, int? shownItemCode, Guid storageAccountId, string? giftRecipientName, Action<CashShopStorageItem>? initializeGift)
     {
         CashShopPackage? boughtPackage = null;
         IReadOnlyCollection<CashShopProduct> boughtProducts = [];
         var paidPrice = 0;
         var result = await player.RunPersistenceExclusiveAsync(async () =>
         {
-            var package = configuration.Packages.FirstOrDefault(p => p.PackageSequence == packageSequence);
-            if (package is null)
+            var packages = configuration.Packages.Where(p => p.PackageSequence == packageSequence).Take(2).ToList();
+            if (packages.Count == 0)
             {
                 return PurchaseResult.PackageNotFound;
             }
 
+            if (packages.Count > 1)
+            {
+                player.Logger.LogWarning("Cash shop: the number {packageSequence} belongs to several packages, so none of them can be bought.", packageSequence);
+                return PurchaseResult.NotForSale;
+            }
+
+            var package = packages[0];
             if (coinType != package.CoinType)
             {
                 return PurchaseResult.WrongCoinType;
@@ -343,6 +362,12 @@ public class CashShopActions
 
             if (!package.IsForSale || products.Any(product => !CashShopProductDelivery.CanDeliver(player.GameContext, product)))
             {
+                return PurchaseResult.NotForSale;
+            }
+
+            if (!IsShownItem(package, products, shownItemCode))
+            {
+                player.Logger.LogWarning("Cash shop: the client of {player} showed another item than the package {packageSequence} contains, so it can't be bought.", player, packageSequence);
                 return PurchaseResult.NotForSale;
             }
 
@@ -371,7 +396,19 @@ public class CashShopActions
             }
 
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            if (!account.TrySubtractCashShopCoins(package.CoinType, price))
+
+            // The price and the products are read again, because they may have changed during the calls above.
+            // Nothing is awaited between this check and the save.
+            if (!ShownCatalogs.TryGetValue(player, out var shownCatalog)
+                || !shownCatalog.IsUnchanged(package)
+                || !TryGetProducts(package, priceSequence, out products, out price))
+            {
+                player.Logger.LogInformation("Cash shop: the package {packageSequence} was changed after {player} opened the shop, so the purchase is refused.", packageSequence, player);
+                return PurchaseResult.NotForSale;
+            }
+
+            var paidCoinType = package.CoinType;
+            if (!account.TrySubtractCashShopCoins(paidCoinType, price))
             {
                 return PurchaseResult.NotEnoughCoins;
             }
@@ -385,6 +422,7 @@ public class CashShopActions
                 storageItem.ProductSequence = product.ProductSequence;
                 storageItem.PriceSequence = product.PriceSequence;
                 storageItem.AddedAt = DateTime.UtcNow;
+                CashShopBoughtProduct.Attach(storageItem, product);
                 storageItems.Add(storageItem);
             }
 
@@ -405,7 +443,7 @@ public class CashShopActions
             if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
                     player.PersistenceContext,
                     account,
-                    package.CoinType,
+                    paidCoinType,
                     price,
                     CashShopBalanceReason.CashShopPurchase,
                     "Cash shop",
@@ -413,7 +451,7 @@ public class CashShopActions
                     giftRecipientName,
                     player.Logger))
             {
-                player.Logger.LogError("Cash shop: couldn't restore {price} {coinType} directly to {player}; queued as a pending grant.", price, package.CoinType, player);
+                player.Logger.LogError("Cash shop: couldn't restore {price} {coinType} directly to {player}; queued as a pending grant.", price, paidCoinType, player);
             }
             await player.PersistenceContext.DeleteAsync(receipt).ConfigureAwait(false);
             foreach (var storageItem in storageItems)
@@ -497,6 +535,18 @@ public class CashShopActions
         }
     }
 
+    /// <summary>
+    /// Determines whether the client showed the item which the purchase contains. The client reads the catalog
+    /// from its own files, so they can differ. For a bundle, it doesn't send an item of the bundle.
+    /// </summary>
+    private static bool IsShownItem(CashShopPackage package, IReadOnlyCollection<CashShopProduct> products, int? shownItemCode)
+    {
+        const int itemsPerGroup = 512;
+        return shownItemCode is null
+               || package.IsBundle
+               || products.All(product => product.ItemDefinition is { } item && (item.Group * itemsPerGroup) + item.Number == shownItemCode);
+    }
+
     private static bool TryGetProducts(CashShopPackage package, int priceSequence, out IReadOnlyCollection<CashShopProduct> products, out int price)
     {
         if (package.IsBundle)
@@ -507,9 +557,11 @@ public class CashShopActions
         }
 
         // The client sends 0, when the package has only one price option.
-        var product = priceSequence == 0 && package.Products.Count == 1
-            ? package.Products.First()
-            : package.Products.FirstOrDefault(p => p.PriceSequence == priceSequence);
+        // A number which belongs to several options doesn't tell which one was chosen.
+        var matches = priceSequence == 0 && package.Products.Count == 1
+            ? package.Products.ToList()
+            : package.Products.Where(p => p.PriceSequence == priceSequence).Take(2).ToList();
+        var product = matches.Count == 1 ? matches[0] : null;
         products = product is null ? [] : [product];
         price = product?.Price ?? 0;
         return product is not null;

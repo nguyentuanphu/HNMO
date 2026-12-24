@@ -57,8 +57,13 @@
 }
 
 .cashshop-search-input {
-    min-width: 240px;
+    flex: 1 1 15rem;
+    min-width: 0;
     max-width: 300px;
+}
+
+.cashshop-coin-filter {
+    flex-wrap: wrap;
 }
 
 .cashshop-summary-pill {
@@ -74,92 +79,40 @@
     font-weight: 600;
 }
 
-.cashshop-card-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 1rem;
+.cashshop-card .edit-row__text {
+    cursor: pointer;
 }
 
-.cashshop-card {
-    background: var(--hn-surface, #fff);
-    border: 1px solid var(--hn-border, #e2e5eb);
-    border-radius: 12px;
-    padding: 0.9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
-    box-shadow: var(--hn-shadow-sm, 0 1px 2px rgba(16, 24, 40, 0.06));
+.cashshop-card .edit-row__head,
+.cashshop-product-row .edit-row__head {
+    align-items: flex-start;
+    cursor: default;
 }
 
-.cashshop-card:hover {
-    border-color: var(--hn-brand, #4f63e6);
+.cashshop-card .edit-row__buttons,
+.cashshop-product-row .edit-row__buttons {
+    flex-shrink: 0;
+    max-width: 100%;
 }
 
 .cashshop-card--hidden {
     opacity: 0.82;
 }
 
-.cashshop-card.is-dragging,
-.cashshop-product-row.is-dragging {
-    opacity: 0.48;
-}
-
-.cashshop-card.is-drop-target,
-.cashshop-product-row.is-drop-target {
-    border-color: var(--hn-brand, #4f63e6);
-    box-shadow: 0 0 0 3px rgba(var(--hn-brand-rgb, 79, 99, 230), 0.25);
-}
-
-.cashshop-card-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.cashshop-card-seq-group,
 .cashshop-card-flags {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
-}
-
-.cashshop-drag-handle {
-    cursor: grab;
-    user-select: none;
-    color: var(--hn-text-muted, #5d6676);
-    font-weight: 700;
-    padding: 0.1rem 0.35rem;
-    border-radius: 6px;
-    border: 1px dashed var(--hn-border-strong, #cfd4dd);
-}
-
-.cashshop-drag-handle:active {
-    cursor: grabbing;
-}
-
-.cashshop-seq-pill {
-    font-family: var(--hn-font-mono, monospace);
-}
-
-.cashshop-card-body {
-    display: flex;
-    gap: 0.9rem;
-    align-items: flex-start;
-    flex: 1 1 auto;
-    min-width: 0;
+    margin-top: 0.3rem;
 }
 
 .cashshop-card-icon-wrap {
-    position: relative;
-    width: 80px;
-    height: 80px;
-    min-width: 80px;
-    min-height: 80px;
-    padding: 6px;
-    border-radius: 10px;
+    width: 64px;
+    height: 64px;
+    flex: 0 0 64px;
+    padding: 4px;
+    border-radius: 8px;
     border: 1px solid var(--hn-item-frame-border, #c5cedf);
     background: var(--hn-item-frame-bg, #eef2f8);
     box-shadow: var(--hn-item-frame-shadow, none);
@@ -169,56 +122,42 @@
 }
 
 .cashshop-card-icon {
-    width: 66px;
-    height: 66px;
-    min-width: 64px;
-    min-height: 64px;
+    width: 54px;
+    height: 54px;
     object-fit: contain;
 }
 
-.cashshop-card-icon-empty,
-.cashshop-product-icon-empty {
+.cashshop-card-icon-empty {
     font-size: 1.75rem;
     color: var(--hn-text-muted, #5d6676);
 }
 
-.cashshop-count-badge {
-    position: absolute;
-    right: -6px;
-    bottom: -6px;
-    font-size: 0.7rem;
-}
-
-.cashshop-card-info {
-    flex: 1 1 auto;
+.cashshop-editor-title {
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
-.cashshop-card-title {
-    font-size: 1rem;
-    font-weight: 700;
-    margin: 0;
-    line-height: 1.25;
-    color: var(--hn-text, #1b2130);
-    word-break: break-word;
+.cashshop-sentence {
+    margin-bottom: 1rem;
+    padding: 0.6rem 0.8rem;
+    border-left: 3px solid var(--omu-link, #3b6fd4);
+    border-radius: 4px;
+    background: var(--omu-surface-2, #f5f7fa);
+    overflow-wrap: anywhere;
 }
 
-.cashshop-card-subtitle {
-    font-size: 0.78rem;
+.cashshop-switches {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.6rem 1rem;
+}
+
+.cashshop-switches small {
+    display: block;
     color: var(--hn-text-muted, #5d6676);
-    margin-top: 0.15rem;
-    word-break: break-word;
-}
-
-.cashshop-card-pricing {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
 }
 
 .cashshop-price-value {
-    font-size: 1.05rem;
     font-weight: 700;
     color: var(--hn-text, #1b2130);
 }
@@ -241,27 +180,8 @@
     border: 1px solid rgba(31, 157, 85, 0.35);
 }
 
-.cashshop-card-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    font-size: 0.78rem;
-    color: var(--hn-text-muted, #5d6676);
-}
-
-.cashshop-card-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    padding-top: 0.55rem;
-    border-top: 1px solid var(--hn-border, #e2e5eb);
-}
-
 .cashshop-confirm-bar {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
 }
@@ -296,29 +216,6 @@
     grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.9fr);
     gap: 1.25rem;
     align-items: start;
-}
-
-.cashshop-product-icon-wrap {
-    width: 64px;
-    height: 64px;
-    min-width: 64px;
-    min-height: 64px;
-    padding: 4px;
-    border-radius: 8px;
-    border: 1px solid var(--hn-item-frame-border, #c5cedf);
-    background: var(--hn-item-frame-bg, #eef2f8);
-    box-shadow: var(--hn-item-frame-shadow, none);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.cashshop-product-icon {
-    width: 54px;
-    height: 54px;
-    min-width: 48px;
-    min-height: 48px;
-    object-fit: contain;
 }
 
 @media (max-width: 1100px) {
