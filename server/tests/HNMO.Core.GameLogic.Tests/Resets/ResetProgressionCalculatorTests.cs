@@ -106,6 +106,8 @@ internal sealed class ResetProgressionCalculatorTests
     [Test]
     public void LateTier()
     {
+        var second = new ResetConfiguration { PointsPerReset = 7, PointsTiers = [new() { MinimumResetCount = 2, PointsGranted = 10 }] };
+        Assert.That(ResetProgressionCalculator.GetTotalPointsAfterReset(second, 3, 0), Is.EqualTo(27));
         var configuration = new ResetConfiguration { PointsPerReset = 7, PointsTiers = [new() { MinimumResetCount = 3, PointsGranted = 10 }, new() { MinimumResetCount = 5, PointsGranted = -10 }] };
         Assert.That(Enumerable.Range(1, 6).Select(x => ResetProgressionCalculator.GetTotalPointsAfterReset(configuration, x, 0)), Is.EqualTo(new[] { 7, 14, 24, 34, 34, 34 }));
     }

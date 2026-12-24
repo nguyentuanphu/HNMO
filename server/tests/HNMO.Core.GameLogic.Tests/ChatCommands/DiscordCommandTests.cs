@@ -120,6 +120,50 @@ internal sealed class DiscordCommandTests : ChatCommandTestBase
         }
     }
 
+    /// <summary>With 256 players, those who waited long enough are forgotten already. One without an account has its own time.</summary>
+    [Test]
+    public void Forgetting()
+    {
+        var action = new DiscordIntegrationAction();
+        this.World.Clock.Advance(3_600_000);
+        var starts = (Dictionary<Guid, long>)typeof(DiscordIntegrationAction).GetField("Starts", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        lock (starts)
+        {
+            starts.Clear();
+            for (var i = 0; i < 256; i++)
+            {
+                starts.Add(Guid.NewGuid(), 0);
+            }
+
+            Assert.That(action.TryStartLinkCode(this.Bob), Is.True);
+            Assert.That(starts, Has.Count.EqualTo(1));
+            starts.Clear();
+        }
+
+        this.Bob.Account = null;
+        Assert.That((action.TryStartLinkCode(this.Bob), action.TryStartLinkCode(this.Bob), starts.Count), Is.EqualTo((true, false, 0)));
+        this.World.Clock.Advance(30_000);
+        Assert.That(action.TryStartLinkCode(this.Bob), Is.True);
+    }
+
+    /// <summary>What changes about a link is stored at once.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StoredAsync()
+    {
+        await this.Service.CompleteLinkAsync("discord", await this.GetCodeAsync(this.Bob).ConfigureAwait(false), "77", "bobby").ConfigureAwait(false);
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner, provider.HasTypedContexts) = (provider, this.World.PersistenceContextProvider, true);
+        this.World.PersistenceContextProvider = proxy;
+        foreach (var message in new[] { "/discord notify login", "/discord unlink" })
+        {
+            provider.Log.Clear();
+            await this.WriteAsync(this.Bob, message).ConfigureAwait(false);
+            Assert.That(provider.Log.Count(x => x == nameof(IContext.SaveChangesAsync)), Is.EqualTo(1), message);
+        }
+    }
+
     /// <summary>Each kind of notifications is switched by itself.</summary>
     /// <returns>The task.</returns>
     [Test]

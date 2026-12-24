@@ -6,8 +6,10 @@ namespace HNMO.GameLogic;
 
 using System.Threading;
 using HNMO.AttributeSystem;
+using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Items;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Skills;
 using HNMO.GameLogic.Views.Character;
@@ -371,6 +373,10 @@ internal sealed class PlayerFight : IDisposable
         {
             old = item.Durability;
             item.Durability = Math.Max(0, old - loss);
+            if (old > 0 && item.Durability <= 0 && item.IsTrainablePet())
+            {
+                item.PetExperience = PetLevels.GetExperienceWithoutDurability(item);
+            }
         }
 
         if ((int)old != (int)item.Durability)

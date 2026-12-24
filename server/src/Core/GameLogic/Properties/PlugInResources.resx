@@ -538,6 +538,12 @@
   <data name="UnHideChatCommandPlugIn_Name" xml:space="preserve">
     <value>Hide command</value>
   </data>
+  <data name="UpdatePetCommandManagerOnItemMovePlugIn_Description" xml:space="preserve">
+    <value>Lets the dark raven take orders while a dark lord wears it.</value>
+  </data>
+  <data name="UpdatePetCommandManagerOnItemMovePlugIn_Name" xml:space="preserve">
+    <value>Orders to the dark raven</value>
+  </data>
   <data name="WalkMonsterChatCommand_Description" xml:space="preserve">
     <value>Handles the chat command '/walkmonster &lt;id&gt; &lt;x&gt; &lt;y&gt;'. Walks a previously created monster which can be remote controlled by the GM.</value>
   </data>

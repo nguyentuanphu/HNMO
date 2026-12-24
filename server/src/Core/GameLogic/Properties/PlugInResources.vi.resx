@@ -537,6 +537,12 @@
   <data name="UnHideChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh hiện thân</value>
   </data>
+  <data name="UpdatePetCommandManagerOnItemMovePlugIn_Description" xml:space="preserve">
+    <value>Cho quạ tinh nhận lệnh trong lúc chúa tể mang nó.</value>
+  </data>
+  <data name="UpdatePetCommandManagerOnItemMovePlugIn_Name" xml:space="preserve">
+    <value>Lệnh cho quạ tinh</value>
+  </data>
   <data name="WalkMonsterChatCommand_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/walkmonster &lt;id&gt; &lt;x&gt; &lt;y&gt;'. Cho một quái đã tạo trước đó mà GM điều khiển từ xa đi bộ đến vị trí.</value>
   </data>

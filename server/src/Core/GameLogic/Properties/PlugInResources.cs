@@ -550,6 +550,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>UnHideChatCommandPlugIn_Name</c>.</summary>
     public static string UnHideChatCommandPlugIn_Name => GetText(nameof(UnHideChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>UpdatePetCommandManagerOnItemMovePlugIn_Description</c>.</summary>
+    public static string UpdatePetCommandManagerOnItemMovePlugIn_Description => GetText(nameof(UpdatePetCommandManagerOnItemMovePlugIn_Description));
+
+    /// <summary>Gets the text <c>UpdatePetCommandManagerOnItemMovePlugIn_Name</c>.</summary>
+    public static string UpdatePetCommandManagerOnItemMovePlugIn_Name => GetText(nameof(UpdatePetCommandManagerOnItemMovePlugIn_Name));
+
     /// <summary>Gets the text <c>WalkMonsterChatCommand_Description</c>.</summary>
     public static string WalkMonsterChatCommand_Description => GetText(nameof(WalkMonsterChatCommand_Description));
 

@@ -30,6 +30,12 @@ public static class PetLevels
     /// <returns>The leadership.</returns>
     public static int GetNeededLeadership(int level) => 185 + (15 * level);
 
+    /// <summary>Gets the experience which is left when the durability of a pet is used up: a tenth is lost, but no level.</summary>
+    /// <param name="pet">The pet.</param>
+    /// <returns>The experience. As on the old server it's -1 for a pet of level 0.</returns>
+    public static int GetExperienceWithoutDurability(Item pet)
+        => unchecked((int)Math.Max((long)(pet.PetExperience * 0.9), GetNeededExperience(pet.Definition!, pet.Level)));
+
     /// <summary>Gets what each pet gets for a kill: a fifth, or a tenth for each of two.</summary>
     /// <param name="experience">The experience of the player.</param>
     /// <param name="count">The number of pets which can learn.</param>

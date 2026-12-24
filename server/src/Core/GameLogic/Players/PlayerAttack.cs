@@ -9,12 +9,13 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Pet;
 
 /// <summary>The attacks of a character in the world, and what they cost its weapons and ammunition.</summary>
 /// <remarks>
 /// Unconfirmed: a weapon wears off and ammunition is used after the target has got the hit, also by a miss; the durability of the
 /// worn ammunition is its amount, and what is used up stays there without any amount.
-/// Not here yet: the wear of a pet, which comes with the attacks of the pet, the pentagrams, and the settings of the host which change damage.
+/// Not here yet: the pentagrams, and the settings of the host which change damage.
 /// </remarks>
 internal sealed class PlayerAttack : IDisposable
 {
@@ -76,6 +77,7 @@ internal sealed class PlayerAttack : IDisposable
             hit = hit with { Hit = new(0, 0, hit.Hit.Attributes) };
         }
 
+        (this._player.PetCommandManager as RavenCommandManager)?.OnOwnerAttacked(target);
         await target.TakeHitAsync(hit, this._player).ConfigureAwait(false);
         this.UseAmmunition(hit.Hit.Attributes);
         this.WearOff(hit.Hit.PetDamage);

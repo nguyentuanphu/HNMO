@@ -11,7 +11,8 @@ public static class ItemWear
 {
     private const double DamagePerDurability = 69;
     private const double HitsPerDurability = 564;
-    private const double DamagePerPetDurability = 100;
+    private const double PetHits = 800;
+    private const double PetWearPerDamage = 0.02;
 
     /// <summary>Gets the ammunition which is left after an attack. Reflected damage uses none.</summary>
     /// <param name="attacker">The attributes of the attacker.</param>
@@ -46,8 +47,12 @@ public static class ItemWear
 
     /// <summary>Gets how much durability the attacking pet loses.</summary>
     /// <param name="petDamage">The damage from <see cref="HitInfo.PetDamage"/>.</param>
+    /// <param name="hitsPerDurability">The setting of the server; without one it's the usual number.</param>
+    /// <param name="durationIncrease">How much longer the pets of the owner last.</param>
     /// <returns>The loss, to be added to the losses before.</returns>
-    public static double GetPetLoss(int petDamage) => petDamage / DamagePerPetDurability;
+    /// <remarks>The specifications differ: the one of the fights says a hundredth of the damage. Here the vector of the pets counts, which knows the longer duration.</remarks>
+    public static double GetPetLoss(int petDamage, double hitsPerDurability, float durationIncrease)
+        => petDamage * PetWearPerDamage / (((hitsPerDurability > 0 ? hitsPerDurability : HitsPerDurability) * (PetHits / HitsPerDurability)) + Math.Max(0, durationIncrease));
 
     /// <summary>Gets how much durability an armor part loses by a hit.</summary>
     /// <param name="reductionFactor">The value of <see cref="CombatAttribute.DurabilityReductionFactor"/>.</param>

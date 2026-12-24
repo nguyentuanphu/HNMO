@@ -367,6 +367,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             return false;
         }
 
+        RavenCommandManager.Update(this);
+
         // The client is told only one map, so it's decided before the first view.
         await this.RunLoggedAsync(async () => await this.GameContext.MiniGames.TryRejoinAsync(this).ConfigureAwait(false)).ConfigureAwait(false);
 
@@ -1510,6 +1512,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             // Whoever has begun to change the money ends before the save.
         }
 
+        this.PetCommandManager?.Stop();
+        this.PetCommandManager = null;
         loaded.Skills.Dispose();
         loaded.Attack.Dispose();
         loaded.Fight.Dispose();

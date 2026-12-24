@@ -7,7 +7,6 @@ namespace HNMO.GameLogic.Pet;
 using HNMO.GameLogic.PlayerActions.Items;
 
 /// <summary>Leads the pet of a player which can attack.</summary>
-/// <remarks>Missing: the one for the dark raven belongs to the plug-ins. Without it, orders to a raven do nothing.</remarks>
 public interface IPetCommandManager
 {
     /// <summary>Gets what the pet does.</summary>

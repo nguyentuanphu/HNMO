@@ -14,6 +14,7 @@ using HNMO.GameLogic.Resets;
 using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.ChatCommands;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for the commands about resets.</summary>
@@ -200,6 +201,42 @@ internal sealed class ResetCommandTests : ChatCommandTestBase
         player.Attributes![Stats.Level] = 400;
         await this.WriteAsync(player, "/reset").ConfigureAwait(false);
         Assert.That((player.Attributes[Stats.Resets], character.Attributes.Single(x => x.Definition == Stats.Resets).Value), Is.EqualTo((1f, 1f)));
+    }
+
+    /// <summary>Everything is stored at once. Stats which weren't raised give no points, and without a price nobody needs money.</summary>
+    /// <param name="message">The command.</param>
+    /// <param name="expected">The state after it.</param>
+    /// <returns>The task.</returns>
+    [TestCase("/reset", "level 1, 0 exp, 3 resets, 1500 points, 10 str, 20 ene, 0 zen")]
+    [TestCase("/resetstats", "level 400, 5 exp, 2 resets, 110 points, 10 str, 20 ene, 0 zen")]
+    public async Task StoredAsync(string message, string expected)
+    {
+        this.UseSettings(new() { RequiredMoney = 0, MoveHome = false });
+        this._stats.Configuration = new() { RequiredLevel = 1, RequiredMoney = 0, MoveHome = false };
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
+        this.World.PersistenceContextProvider = proxy;
+        await this.Bob.DisposeAsync().ConfigureAwait(false);
+        var character = this.World.Character(5, 100);
+        this.Prepare(character);
+        character.Inventory!.Money = 0;
+        character.Attributes.Single(x => x.Definition == Stats.BaseStrength).Value = 10;
+        var (player, _) = await this.World.EnterAsync(character).ConfigureAwait(false);
+        await using var leaving = player.ConfigureAwait(false);
+        provider.Log.Clear();
+        await this.WriteAsync(player, message).ConfigureAwait(false);
+        Assert.That(Describe(player), Is.EqualTo(expected));
+        Assert.That(provider.Log.Count(x => x == nameof(IContext.SaveChangesAsync)), Is.EqualTo(1));
+    }
+
+    /// <summary>Without settings a game master can set any number.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoSettingsAsync()
+    {
+        this.UseSettings(null);
+        Assert.That(await this.WriteAsync(this.Admin, "/setresets 9 Bob").ConfigureAwait(false), Is.EqualTo("BlueNormal: The number of resets is now 9."));
     }
 
     /// <summary>Without the feature or its settings, the player is told so.</summary>
