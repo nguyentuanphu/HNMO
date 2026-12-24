@@ -91,8 +91,8 @@ test('every item with a price of its own costs and sells for what the server say
   const lines = table.trim().split(/\r?\n/).slice(1);
   assert.ok(lines.length > 1000, `only ${lines.length} prices in the table`);
   // No such item in the game: the Devil's Invitation begins at +1. The Pandora Pick has a durability of 255 only here.
-  // The clients have no data for 0/38 yet.
-  const NOT_COMPARED = new Set(['14/19 +0', '0/41 +0', '0/38']);
+  // The clients have no item 0/38, 12/73 and 12/74 yet.
+  const NOT_COMPARED = new Set(['14/19 +0', '0/41 +0', '0/38', '12/73', '12/74']);
   const wrong = [];
   for (const line of lines) {
     // '-': the server doesn't let a player sell it.

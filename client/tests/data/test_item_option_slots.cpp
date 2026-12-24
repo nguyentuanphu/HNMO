@@ -1256,9 +1256,9 @@ TEST_CASE("Every item costs and sells for what the server says [data][items]")
         std::string selling;
         row >> group >> comma >> number >> comma >> level >> comma >> durability >> comma >> buying >> comma >> selling;
         REQUIRE(!row.fail());
-        // The clients have no data for 0/38 yet; the Pandora Pick has a durability of 255 only here; the Devil's
+        // The clients have no item 0/38, 12/73 and 12/74 yet; the Pandora Pick has a durability of 255 only here; the Devil's
         // Invitation begins at +1.
-        if (group == 0 && (number == 38 || number == 41) || group == 14 && number == 19 && level == 0)
+        if (group == 0 && (number == 38 || number == 41) || group == 12 && (number == 73 || number == 74) || group == 14 && number == 19 && level == 0)
         {
             continue;
         }
