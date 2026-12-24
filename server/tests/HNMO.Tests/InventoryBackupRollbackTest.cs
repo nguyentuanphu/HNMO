@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.Threading;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
@@ -170,36 +171,46 @@ public class InventoryBackupRollbackTest
         Assert.That(player.Money, Is.EqualTo(money + 500));
     }
 
-    /// <summary>The backup of the player who asked for the trade waits for a change of that player which is still running.</summary>
+    /// <summary>
+    /// The backups of both traders are made while nothing else can change their bag or money: the lock of each is held
+    /// when its bag and money are read for the backup.
+    /// </summary>
     [Test]
-    public async ValueTask TheBackupWaitsForARunningChangeAsync()
+    public async ValueTask TheBackupIsMadeUnderTheTradersOwnLockAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var partner = await PlayerTestHelper.CreatePlayerAsync(player.GameContext).ConfigureAwait(false);
         player.Position = new Point(10, 10);
         partner.Position = new Point(11, 10);
-        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
-        player.Money = 1_000;
         Assert.That(await new TradeRequestAction().RequestTradeAsync(player, partner).ConfigureAwait(false), Is.True);
+        var playerLock = ObserveLock(player);
+        var partnerLock = ObserveLock(partner);
 
-        var isHeld = new TaskCompletionSource();
-        var goOn = new TaskCompletionSource();
-        var change = Task.Run(() => player.RunPersistenceExclusiveAsync(async () =>
+        await new TradeAcceptAction().HandleTradeAcceptAsync(partner, true).ConfigureAwait(false);
+
+        Assert.That(player.BackupInventory, Is.Not.Null, "test setup");
+        Assert.That(playerLock(), Is.True);
+        Assert.That(partnerLock(), Is.True);
+    }
+
+    /// <summary>Tells if the player's lock was held at the last read of the bag's money before the backup existed.</summary>
+    private static Func<bool?> ObserveLock(Player player)
+    {
+        bool? isHeld = null;
+        var storage = player.SelectedCharacter!.Inventory!;
+        var money = storage.Money;
+        Moq.Mock.Get(storage).SetupGet(s => s.Money).Returns(() =>
         {
-            isHeld.SetResult();
-            await goOn.Task.ConfigureAwait(false);
-            player.Money = 400;
-        }).AsTask());
-        await isHeld.Task.ConfigureAwait(false);
-        var accept = Task.Run(() => new TradeAcceptAction().HandleTradeAcceptAsync(partner, true).AsTask());
-        await Task.Delay(300).ConfigureAwait(false);
-        Assert.That(player.BackupInventory, Is.Null);
+            if (player.BackupInventory is null)
+            {
+                using var patience = new CancellationTokenSource(100);
+                var other = DetachedTask.Run(() => player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(true), patience.Token).AsTask());
+                isHeld = !Task.WhenAny(other).ContinueWith(_ => other.IsCompletedSuccessfully, TaskScheduler.Default).GetAwaiter().GetResult();
+            }
 
-        goOn.SetResult();
-        await change.ConfigureAwait(false);
-        await accept.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-        Assert.That(player.BackupInventory!.Money, Is.EqualTo(400));
-        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
+            return money;
+        });
+        return () => isHeld;
     }
 
     private static async ValueTask<(Player Player, Player Partner)> OpenTradeAsync()
