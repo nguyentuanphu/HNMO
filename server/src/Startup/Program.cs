@@ -1558,11 +1558,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         try
         {
-            var plugin = (ISupportDefaultCustomConfiguration)Activator.CreateInstance(plugInType)!;
-            var defaultConfig = plugin is HNMO.GameLogic.PlugIns.NpcTalkPlugInBase npcTalk && gameConfiguration is not null
-                ? npcTalk.CreateDefaultConfig(gameConfiguration)
-                : plugin.CreateDefaultConfig();
-            plugInConfiguration.SetConfiguration(defaultConfig, referenceHandler);
+            MissingPlugInSettings.SetDefault(plugInType, plugInConfiguration, gameConfiguration, referenceHandler);
         }
         catch (Exception ex)
         {

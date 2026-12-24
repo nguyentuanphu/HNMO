@@ -5,9 +5,13 @@
 namespace HNMO.Tests;
 
 using System.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.Persistence;
+using HNMO.Persistence.Initialization;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
+using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Startup;
 using Moq;
@@ -57,5 +61,61 @@ public class MissingPlugInSettingsTests
     {
         var provider = new Mock<IPersistenceContextProvider>(MockBehavior.Strict);
         MissingPlugInSettings.Fill([new PlugInConfiguration { TypeId = Guid.NewGuid() }], new Dictionary<Guid, Type>(), new Mock<IContext>(MockBehavior.Strict).Object, provider.Object, (_, _, _) => Assert.Fail("No defaults are needed."));
+    }
+
+    /// <summary>
+    /// Every plug-in with default settings gets them in every season, when its row in the database is empty, and can read them again.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task EveryPlugInWithDefaultsStartsWithAnEmptyRowAsync(string season)
+    {
+        _ = typeof(HNMO.GameServer.GameServer).Assembly; // loads it, so that its plug-ins are found
+        var provider = new InMemoryPersistenceContextProvider();
+        DataInitializationBase initialization = season == "classic"
+            ? new HNMO.Persistence.Initialization.Version097d.DataInitialization(provider, new NullLoggerFactory())
+            : new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory());
+        await initialization.CreateInitialDataAsync(0, false).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var game = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        if (season == "s9")
+        {
+            await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(context, game).ConfigureAwait(false);
+        }
+
+        var dataSource = new GameConfigurationDataSource(new NullLogger<GameConfigurationDataSource>(), provider);
+        await dataSource.GetOwnerAsync(game.GetId()).ConfigureAwait(false);
+        var referenceHandler = new ByDataSourceReferenceHandler(dataSource);
+        var manager = new PlugInManager(null, new NullLoggerFactory(), null, referenceHandler);
+        manager.DiscoverAndRegisterPlugIns();
+        var types = manager.KnownPlugInTypes.Where(t => t.IsAssignableTo(typeof(ISupportDefaultCustomConfiguration))).ToDictionary(t => t.GUID);
+        var rows = types.Keys.Select(id => new PlugInConfiguration { TypeId = id }).ToList();
+        var failed = new List<string>();
+
+        MissingPlugInSettings.Fill(rows, types, new Mock<IContext>().Object, provider, (type, row, configuration) =>
+        {
+            try
+            {
+                MissingPlugInSettings.SetDefault(type, row, configuration, referenceHandler);
+                var settingsType = type.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ISupportCustomConfiguration<>))?.GetGenericArguments()[0];
+                if (settingsType is null || row.GetConfiguration(settingsType, referenceHandler) is null)
+                {
+                    failed.Add($"{type.Name}: its settings can't be read again");
+                }
+            }
+            catch (Exception ex)
+            {
+                failed.Add($"{type.Name}: {ex.GetType().Name} {ex.Message}");
+            }
+        });
+
+        TestContext.Out.WriteLine($"{season}: {rows.Count} plug-ins with default settings");
+        Assert.That(rows, Has.Count.GreaterThan(100));
+        Assert.That(failed, Is.Empty, string.Join(Environment.NewLine, failed));
+        Assert.That(rows.Where(r => string.IsNullOrWhiteSpace(r.CustomConfiguration)), Is.Empty);
     }
 }

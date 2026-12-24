@@ -4,7 +4,9 @@
 
 namespace HNMO.Startup;
 
+using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using Nito.AsyncEx.Synchronous;
@@ -40,5 +42,21 @@ internal static class MissingPlugInSettings
         var gameConfiguration = gameConfigurationContext.GetAsync<GameConfiguration>().AsTask().WaitAndUnwrapException().FirstOrDefault();
         missing.ForEach(c => createDefault(typesWithDefaults[c.TypeId], c, gameConfiguration));
         _ = settingsContext.SaveChangesAsync().AsTask().WaitAndUnwrapException();
+    }
+
+    /// <summary>
+    /// Writes the default settings of a plug-in into its configuration.
+    /// </summary>
+    /// <param name="plugInType">The type of the plug-in, which implements <see cref="ISupportDefaultCustomConfiguration"/>.</param>
+    /// <param name="configuration">The configuration of the plug-in.</param>
+    /// <param name="gameConfiguration">The game configuration; null, when there is none yet.</param>
+    /// <param name="referenceHandler">The reference handler for objects of the game configuration.</param>
+    public static void SetDefault(Type plugInType, PlugInConfiguration configuration, GameConfiguration? gameConfiguration, ReferenceHandler referenceHandler)
+    {
+        var plugIn = (ISupportDefaultCustomConfiguration)Activator.CreateInstance(plugInType)!;
+        var defaults = plugIn is NpcTalkPlugInBase npcTalk && gameConfiguration is not null
+            ? npcTalk.CreateDefaultConfig(gameConfiguration)
+            : plugIn.CreateDefaultConfig();
+        configuration.SetConfiguration(defaults, referenceHandler);
     }
 }
