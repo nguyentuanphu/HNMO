@@ -32,9 +32,25 @@ public class FinishedQuestsTest
 
     private const short EpisodeOneGroup = 1;
 
-    private IGameContext _gameContext = null!;
+    private GameContext _gameContext = null!;
 
     private GameConfiguration _game = null!;
+
+    /// <summary>
+    /// Ends the timers of the context. Otherwise they keep the game data and all players of every test in memory.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [TearDown]
+    public async Task DisposeGameAsync()
+    {
+        if (this._gameContext is { } gameContext)
+        {
+            await gameContext.DisposeAsync().ConfigureAwait(false);
+        }
+
+        this._gameContext = null!;
+        this._game = null!;
+    }
 
     /// <summary>
     /// Every class finishes all of its quests. Afterwards none of those which can be done only once can be started
@@ -187,7 +203,8 @@ public class FinishedQuestsTest
         {
             foreach (var npc in this._game.Monsters.Where(m => m.Quests.Count > 0))
             {
-                var player = await this.CreatePlayerAsync((CharacterClassNumber)characterClass.Number, npc.Number, 1).ConfigureAwait(false);
+                // Players who stay on the map see each other, and every one of them remembers it.
+                await using var player = await this.CreatePlayerAsync((CharacterClassNumber)characterClass.Number, npc.Number, 1).ConfigureAwait(false);
                 var finished = new List<QuestDefinition>();
                 foreach (var quest in npc.Quests.OrderBy(q => q.Group).ThenBy(q => q.Number).Where(filter ?? (_ => true)))
                 {
