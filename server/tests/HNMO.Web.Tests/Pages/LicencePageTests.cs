@@ -195,7 +195,7 @@ public sealed class LicencePageTests
     [TestCase("The license of A is for another computer (this one is m): up to 10 players at once.", "another computer")]
     [TestCase("The license of A doesn't include this season (s9): up to 10 players at once.", "doesn't cover this season")]
     [TestCase("The license's signature is not valid: up to 10 players at once.", "isn't genuine")]
-    [TestCase("The HNMO developer withdrew this licence: up to 10 players at once.", "ended this plan")]
+    [TestCase("The HNMO developer withdrew this licence: up to 10 players at once.", "withdrew this plan")]
     [TestCase("The license allows no players; ignored.", "allows no players")]
     [TestCase("License file found (restart to apply).", "restart HNMO")]
     [TestCase("Licensed to A: up to 50 players at once.", "doesn't raise the limits")]
@@ -204,7 +204,7 @@ public sealed class LicencePageTests
     {
         var (en, vi) = ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true));
         Assert.That(en, Does.Contain(expectedEn).And.Contain("Community plan"));
-        Assert.That(vi, Does.Contain("gói Cộng đồng").And.Not.Contain("giấy phép"));
+        Assert.That(vi, Does.Contain("gói Cộng đồng").And.Not.Contain("giấy phép").And.Not.Contain("đã dừng gói này"));
         Assert.That(en + vi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("expired"));
         Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Community plan"));
     }
@@ -298,6 +298,38 @@ public sealed class LicencePageTests
         DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = "needs-review");
         var again = this._context.Render<Licence>();
         again.WaitForAssertion(() => Assert.That(again.Find("#licence-purchase-status").TextContent, Does.Contain("payment was received").And.Contain("refunded by hand")));
+    }
+
+    /// <summary>MainLayout suppresses duplicate heartbeat banner on /server-plan (L4).</summary>
+    [Test]
+    public void HeartbeatBannerCopyAlignedAndNoStoppedWording()
+    {
+        var hub = new DeveloperHubState
+        {
+            HeartbeatStatus = "concurrent-flagged",
+            HeartbeatConcurrentFlag = true,
+        };
+        var alert = ServerPlanText.HeartbeatAlert(hub);
+        Assert.That(alert, Is.Not.Null);
+        Assert.That(alert!.Value.En, Does.Contain("Second-computer add-on"));
+        Assert.That(alert.Value.Vi, Does.Contain("mua thêm gói Máy thứ hai"));
+
+        var layoutText = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Components/Layout/MainLayout.razor"));
+        Assert.That(layoutText, Does.Contain("!this.IsServerPlanRoute && ServerPlanText.HeartbeatAlert"));
+    }
+
+    private static string FindRepositoryFile(string relativePath)
+    {
+        for (var dir = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, relativePath);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new FileNotFoundException(relativePath);
     }
 
     private static void AssertNoOldWords(string markup, string language, string when)
@@ -852,6 +884,205 @@ public sealed class LicencePageTests
             """{"enforceFeatureGates":true,"featurePolicy":"legacy-invalid","packages":[{"id":"addon-with-features","kind":"addon","addon":"feature","features":["scale-bots"]}]}""");
         Assert.That(nonObjectPolicySnap.EnforceFeatureGates, Is.False, "non-object featurePolicy must not fall back to top-level enforceFeatureGates");
         Assert.That(nonObjectPolicySnap.ShouldShowAddon(withFeaturesPkg), Is.False);
+    }
+
+    /// <summary>Heartbeat alerts render plainly in EN and VI without ban or stop threats (1.0.9 Task L2).</summary>
+    /// <param name="language">en or vi.</param>
+    /// <param name="status">Heartbeat status.</param>
+    /// <param name="expectedText">Expected localized substring.</param>
+    [TestCase("en", "concurrent-flagged", "Nothing has been stopped")]
+    [TestCase("vi", "concurrent-flagged", "Không có gì bị dừng")]
+    [TestCase("en", "withdrawn-extras", "Community plan's 10-player limit")]
+    [TestCase("vi", "withdrawn-extras", "10 người chơi của gói Cộng đồng")]
+    public void HeartbeatAlertRendersLocalizedWithoutAutoBanLanguage(string language, string status, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        DeveloperHub.ChangeState(s =>
+        {
+            s.HeartbeatStatus = status;
+            s.HeartbeatConcurrentFlag = status == "concurrent-flagged";
+            s.HeartbeatNoticeEn = null;
+            s.HeartbeatNoticeVi = null;
+        });
+
+        var page = this._context.Render<Licence>();
+        var alert = page.Find("#server-plan-heartbeat-alert").TextContent;
+        Assert.That(alert, Does.Contain(expectedText));
+        Assert.That(alert, Does.Not.Contain("banned").IgnoreCase);
+    }
+
+    /// <summary>A notice for another plan than the one in use isn't shown, nor one on a server without a plan.</summary>
+    [Test]
+    public void HeartbeatAlertBelongsToThePlanInUse()
+    {
+        var previous = DeveloperHub.LicenceFile;
+        try
+        {
+            var hub = new DeveloperHubState { HeartbeatStatus = "withdrawn-extras", HeartbeatWithdrawnExtras = true, HeartbeatLicenceId = "plan-old" };
+            DeveloperHub.LicenceFile = null;
+            Assert.That(ServerPlanText.HeartbeatAlert(hub), Is.Null);
+
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-old"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            Assert.That(ServerPlanText.HeartbeatAlert(hub), Is.Not.Null);
+
+            hub.HeartbeatLicenceId = "plan-other";
+            Assert.That(ServerPlanText.HeartbeatAlert(hub), Is.Null);
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = previous;
+        }
+    }
+
+    /// <summary>Once the plan couldn't be confirmed for the hub-offline days, the host is told so; the notice ends with the reason.</summary>
+    [Test]
+    public void HostIsToldWhenThePlanWaitsForConfirmation()
+    {
+        try
+        {
+            LicensedPlayerLimit.ConfigureBuildIntegrity(
+                () => IntegrityStatus.Ok,
+                (_, _) => new PlayerLicense(true, 50, "Test Host", DateOnly.MaxValue, "ok"));
+            LicensedPlayerLimit.ApplyLicence([1, 2, 3]);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = DateTime.UtcNow.AddDays(-DeveloperHub.HubOfflineGraceDays));
+            LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            var alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("Nothing has been stopped").And.Contain("Community plan").And.Contain("14 days").And.Not.Contain("hub").IgnoreCase);
+            Assert.That(alert?.Vi, Does.Contain("Không có gì bị dừng").And.Contain("gói Cộng đồng").And.Contain("14 ngày"));
+
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = null);
+            LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+        }
+        finally
+        {
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
+    /// <summary>After a reinstalled system the page says what to do and has the button to the hub, while the plan is on and after the days.</summary>
+    /// <param name="language">en or vi.</param>
+    /// <param name="isPlanOn">Whether the 14 days still run.</param>
+    /// <param name="expected">Text the notice must have.</param>
+    [TestCase("en", true, "The plan stays on until")]
+    [TestCase("vi", true, "Gói vẫn bật đến ngày")]
+    [TestCase("en", false, "The plan then comes back by itself")]
+    [TestCase("vi", false, "Sau đó gói tự trở lại")]
+    public void ReinstalledComputer_ShowsNoticeAndHubButton(string language, bool isPlanOn, string expected)
+    {
+        var (previousFile, previousHub) = (DeveloperHub.LicenceFile, Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB"));
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+
+            // No request is sent: the page only shows the address.
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "https://hub.invalid");
+            LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => new PlayerLicense(isPlanOn, isPlanOn ? 50 : 10, "Test Host", DateOnly.MaxValue, "ok"));
+            LicensedPlayerLimit.ApplyLicence([1, 2, 3]);
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-moved"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            DeveloperHub.ChangeState(s => (s.HeartbeatLicenceId, s.HeartbeatStatus) = ("plan-moved", DeveloperHub.ConfirmComputerStatus));
+
+            var page = this._context.Render<Licence>();
+            Assert.That(page.Find("#server-plan-heartbeat-alert").TextContent, Does.Contain(expected).And.Contain("Hub").And.Contain("Google").And.Contain("90"));
+            var button = page.Find("#server-plan-confirm-computer");
+            Assert.That(button.GetAttribute("href"), Is.EqualTo("https://hub.invalid/account?confirm=computer"));
+
+            DeveloperHub.ChangeState(s => s.HeartbeatStatus = "active");
+            Assert.That(this._context.Render<Licence>().FindAll("#server-plan-confirm-computer"), Is.Empty);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", previousHub);
+            DeveloperHub.LicenceFile = previousFile;
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
+    /// <summary>The notice and the button are there as soon as the plan is used on the reinstalled computer, before the hub said anything about it.</summary>
+    [Test]
+    public void ReinstalledComputer_BeforeTheHubAnswered_ShowsNoticeAndHubButton()
+    {
+        var previous = (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests);
+        var previousHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "https://hub.invalid");
+            LicenceHighWaterStore.StoreDirectoryOverrideForTests = Path.Combine(this._dir.FullName, "hw-new");
+            LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => new PlayerLicense(true, 50, "Test Host", DateOnly.MaxValue, "ok"));
+            LicensedPlayerLimit.ApplyLicence([1, 2, 3]);
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-first-day","machine":"0f0f0f0f0f0f0f0f"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            DeveloperHub.ChangeState(s => (s.HeartbeatLicenceId, s.HeartbeatStatus, s.PlanConfirmedHubUtc, s.PlanConfirmedMachine) = ("plan-first-day", "active", DateTime.UtcNow.AddDays(-1), "0f0f0f0f0f0f0f0f"));
+            Assert.That(this._context.Render<Licence>().FindAll("#server-plan-confirm-computer"), Is.Empty);
+
+            Assert.That(DeveloperHub.NewComputerSince(DeveloperHub.LicenceFile, DateTime.UtcNow), Is.Not.Null);
+            var page = this._context.Render<Licence>();
+            Assert.That(page.Find("#server-plan-heartbeat-alert").TextContent, Does.Contain("The plan stays on until").And.Contain("Confirm this computer"));
+            Assert.That(page.Find("#server-plan-confirm-computer").GetAttribute("href"), Is.EqualTo("https://hub.invalid/account?confirm=computer"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", previousHub);
+            (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests) = previous;
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
+    /// <summary>While the plan is in doubt it stays on and the host is told, in both languages; a short outage isn't mentioned.</summary>
+    [Test]
+    public void HostIsToldWhileThePlanIsInDoubt()
+    {
+        var previous = (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests);
+        try
+        {
+            var now = DateTime.UtcNow;
+            LicensedPlayerLimit.ConfigureBuildIntegrity(
+                () => IntegrityStatus.Ok,
+                (bytes, _) => bytes is { Length: > 0 }
+                    ? new PlayerLicense(true, 50, "Test Host", DateOnly.MaxValue, "ok")
+                    : new PlayerLicense(false, 10, "Nobody", null, "none"));
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = now.AddMinutes(-30));
+            Assert.That(LicensedPlayerLimit.ApplyLicence([1, 2, 3]), Is.EqualTo(50));
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = now.AddDays(-3));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(now), Is.EqualTo(50));
+            var until = now.AddDays(-3 + DeveloperHub.HubOfflineGraceDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("The plan stays on").And.Contain(until).And.Contain("date and time").And.Not.Contain("hub").IgnoreCase);
+            Assert.That(alert?.Vi, Does.Contain("Gói vẫn đang bật").And.Contain(until).And.Contain("ngày giờ"));
+
+            // A saved confirmation that can't be read.
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = null);
+            LicenceHighWaterStore.StoreDirectoryOverrideForTests = Path.Combine(this._dir.FullName, "hw");
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-doubt"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            Assert.That(LicenceHighWaterStore.TryAdvance("plan-doubt", DeveloperHub.MachineId, DateTimeOffset.UtcNow), Is.True);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+            File.WriteAllText(Directory.GetFiles(LicenceHighWaterStore.StoreDirectoryOverrideForTests).Single(f => Path.GetExtension(f) is ".json" or ".bin"), "{");
+            LicenceHighWaterStore.ClearReadCache();
+            alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("The plan stays on"));
+            Assert.That(alert?.Vi, Does.Contain("Gói vẫn đang bật"));
+
+            // A server without a plan is told nothing.
+            DeveloperHub.LicenceFile = null;
+            LicensedPlayerLimit.ApplyLicence(null);
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = now.AddDays(-3));
+            Assert.That(LicensedPlayerLimit.HasVerifiedEntitlement, Is.False);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+        }
+        finally
+        {
+            (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests) = previous;
+            LicensedPlayerLimit.ResetVerification();
+        }
     }
 
     /// <summary>i433: a plan is asked for with the account only. There is no file to upload, text to paste, path or form in any language, linked or not.</summary>

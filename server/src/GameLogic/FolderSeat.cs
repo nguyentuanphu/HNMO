@@ -18,15 +18,18 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public static class FolderSeat
 {
+    private const int FallbackSlotAttempts = 10;
     private static readonly Lock Sync = new();
     private static FolderSeats? _seats;
     private static ILogger? _logger;
     private static Timer? _timer;
     private static FolderSeatStatus _status = FolderSeatStatus.Off;
     private static bool _directoryFailed;
+    private static IDisposable? _fallbackSlotLock;
+    private static int _fallbackSlotIndex = -1;
+    private static FolderSeats? _fallbackSeats;
     private static bool _developerMachineLogged;
     private static bool _subscribedToPolicyChanges;
-    private static FileStream? _fallbackSlotLock;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
     internal static string? FallbackDirectoryOverrideForTests { get; set; }
@@ -173,9 +176,9 @@ public static class FolderSeat
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // When the primary seats directory cannot be written, enforce exclusive fallback slot locks:
-                // the first folder acquires a slot and starts cleanly; additional folders fail closed.
-                var hasFallbackSeat = TryAcquireOrKeepFallbackSlot(seats.MachineId, allowed);
+                // When the primary seats directory cannot be written, a fallback slot decides: the first folder acquires it
+                // for all of its realms and starts cleanly; additional folders fail closed.
+                var hasFallbackSeat = TryAcquireOrKeepFallbackSlot(seats, allowed);
                 if (!_directoryFailed)
                 {
                     if (hasFallbackSeat)
@@ -213,45 +216,229 @@ public static class FolderSeat
         }
     }
 
-    private static bool TryAcquireOrKeepFallbackSlot(string machineId, int allowed)
+    /// <summary>The name of a computer-wide fallback slot.</summary>
+    /// <param name="machineId">This computer's id.</param>
+    /// <param name="index">The slot, from 0.</param>
+    /// <returns>The name.</returns>
+    internal static string SlotNameOf(string machineId, int index) => $"hnmo-seat-{machineId}-{index}";
+
+    private static bool TryAcquireOrKeepFallbackSlot(FolderSeats seats, int allowed)
     {
+        var slots = Math.Max(1, allowed);
         if (_fallbackSlotLock is not null)
         {
-            return true;
+            if (_fallbackSlotIndex >= 0 && _fallbackSlotIndex < slots)
+            {
+                JoinLowerSlot(seats);
+                return true;
+            }
+
+            // Allowed shrunk below the held slot index; release and re-acquire within [0, slots).
+            ReleaseFallbackLock();
         }
 
-        var dir = FallbackDirectoryOverrideForTests ?? Path.Combine(Path.GetTempPath(), "hnmo-seats-fallback");
+        if (FallbackDirectoryOverrideForTests is null)
+        {
+            // Asked of the system itself first: it needs no writable folder, so only another folder that really runs blocks this one.
+            for (var attempt = 1; ; attempt++)
+            {
+                var outcome = TrySlots(seats, slots, isLastAttempt: attempt == FallbackSlotAttempts);
+                if (outcome == ComputerWideSlot.Outcome.Taken)
+                {
+                    JoinLowerSlot(seats);
+                    return true;
+                }
+
+                if (outcome == ComputerWideSlot.Outcome.Unavailable)
+                {
+                    break;
+                }
+
+                if (attempt == FallbackSlotAttempts)
+                {
+                    return false;
+                }
+
+                // The realms of a folder start together: the one that is taking the slot right now may be this folder's.
+                Thread.Sleep(20);
+            }
+        }
+
+        var dir = FallbackDirectoryOverrideForTests ?? ResolveFallbackDirectory();
+        if (string.IsNullOrWhiteSpace(dir) || !TryEnsureFallbackDirectory(dir))
+        {
+            return false;
+        }
+
         try
         {
-            Directory.CreateDirectory(dir);
+            _fallbackSeats ??= new FolderSeats(dir, seats.MachineId, seats.FolderCode, seats.FolderPath, legacyFolderCode: seats.LegacyFolderCode);
+            return _fallbackSeats.Refresh(slots).HasSeat;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+    }
 
-        var slots = Math.Max(1, allowed);
+    /// <summary>
+    /// Joins the slot this folder's other realms hold, or takes a free one. A slot that is held without being known as another
+    /// folder's may be the one a realm of this folder is just taking: only the last attempt goes on to the next slot then.
+    /// </summary>
+    private static ComputerWideSlot.Outcome TrySlots(FolderSeats seats, int slots, bool isLastAttempt)
+    {
         for (var i = 0; i < slots; i++)
         {
-            var path = Path.Combine(dir, $"{machineId}.slot-{i}.lock");
-            try
+            if (ComputerWideSlot.TryShare(SlotNameOf(seats.MachineId, i), seats.FolderCode, out var shared))
             {
-                _fallbackSlotLock = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Slot already held by another folder (or inaccessible); try next slot up to allowed.
+                (_fallbackSlotLock, _fallbackSlotIndex) = (shared, i);
+                return ComputerWideSlot.Outcome.Taken;
             }
         }
 
-        return false;
+        var result = ComputerWideSlot.Outcome.Unavailable;
+        for (var i = 0; i < slots; i++)
+        {
+            var outcome = ComputerWideSlot.TryTake(SlotNameOf(seats.MachineId, i), seats.FolderCode, out var slot);
+            if (outcome == ComputerWideSlot.Outcome.Taken)
+            {
+                (_fallbackSlotLock, _fallbackSlotIndex) = (slot, i);
+                return outcome;
+            }
+
+            if (outcome == ComputerWideSlot.Outcome.HeldElsewhere)
+            {
+                result = outcome;
+                if (!isLastAttempt && !ComputerWideSlot.IsAnotherFolders(SlotNameOf(seats.MachineId, i), seats.FolderCode))
+                {
+                    break;
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>A folder needs one slot: when its other realms hold a lower one, this realm joins it and gives its own back.</summary>
+    private static void JoinLowerSlot(FolderSeats seats)
+    {
+        for (var i = 0; i < _fallbackSlotIndex; i++)
+        {
+            if (ComputerWideSlot.TryShare(SlotNameOf(seats.MachineId, i), seats.FolderCode, out var shared))
+            {
+                _fallbackSlotLock?.Dispose();
+                (_fallbackSlotLock, _fallbackSlotIndex) = (shared, i);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resolves the machine-wide fallback seat directory (never <see cref="Path.GetTempPath"/>, <c>$TMPDIR</c>, <c>/var/tmp</c>, or <c>$HOME</c>).
+    /// Returns <see langword="null"/> when no safe machine-wide directory is writable so callers fail closed.
+    /// </summary>
+    /// <returns>Machine-wide fallback directory path, or <see langword="null"/>.</returns>
+    internal static string? ResolveFallbackDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            return string.IsNullOrWhiteSpace(programData) ? null : Path.Combine(programData, "HNMO", "seats-fallback");
+        }
+
+        const string systemFallback = "/var/lib/hnmo/seats-fallback";
+        return TryEnsureWritableFallbackDirectory(systemFallback) ? systemFallback : null;
+    }
+
+    private static bool TryEnsureFallbackDirectory(string dir)
+    {
+        try
+        {
+            if (IsSymlink(dir))
+            {
+                return false;
+            }
+
+            var existed = Directory.Exists(dir);
+            Directory.CreateDirectory(dir);
+            if (!existed && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()))
+            {
+                File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            return !IsSymlink(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryEnsureWritableFallbackDirectory(string dir)
+    {
+        if (!TryEnsureFallbackDirectory(dir))
+        {
+            return false;
+        }
+
+        var probePath = Path.Combine(dir, $".write-probe-{Guid.NewGuid():N}");
+        try
+        {
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            {
+                var opts = new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew,
+                    Access = FileAccess.Write,
+                    Share = FileShare.None,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                };
+                using var fs = new FileStream(probePath, opts);
+            }
+            else
+            {
+                using var fs = new FileStream(probePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(probePath))
+                {
+                    File.Delete(probePath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static bool IsSymlink(string path)
+    {
+        try
+        {
+            return new FileInfo(path).LinkTarget is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
+        }
     }
 
     private static void ReleaseFallbackLock()
     {
         _fallbackSlotLock?.Dispose();
         _fallbackSlotLock = null;
+        _fallbackSlotIndex = -1;
+        _fallbackSeats?.Release();
+        _fallbackSeats = null;
     }
 
     private static void Report(FolderSeatStatus previous, FolderSeatStatus now, FolderSeats seats)

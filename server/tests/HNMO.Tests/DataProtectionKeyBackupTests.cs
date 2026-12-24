@@ -18,6 +18,7 @@ public class DataProtectionKeyBackupTests
     private const string KeyA = "<?xml version=\"1.0\" encoding=\"utf-8\"?><key id=\"a\" version=\"1\"><secret>aaaa</secret></key>";
     private const string KeyB = "<?xml version=\"1.0\" encoding=\"utf-8\"?><key id=\"b\" version=\"1\"><secret>bbbb</secret></key>";
     private const string OldInstallId = "0123456789abcdef0123456789abcdef";
+    private const string DamagedHubState = HubFolderLimits.StateFileName + ".damaged";
     private const string NewInstallId = "fedcba9876543210fedcba9876543210";
 
     private string _root = string.Empty;
@@ -277,6 +278,35 @@ public class DataProtectionKeyBackupTests
         Assert.That(File.ReadAllText(Path.Combine(target, HubFolderLimits.StateFileName)), Does.Contain("this server"), "this folder's hub state stays");
         Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"));
         Assert.That(File.ReadAllText(Path.Combine(target, ControlOperations.RestoreLogRelativePath)), Does.Contain("keep this folder's install id"));
+    }
+
+    /// <summary>The copy a server keeps of its damaged hub state is in no backup.</summary>
+    [Test]
+    public void ADamagedHubStateCopyIsInNoBackup()
+    {
+        var save = this.SaveWithInstallId("old", OldInstallId);
+        File.WriteAllText(Path.Combine(save, DamagedHubState), "old server");
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{}");
+        var backup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
+        using var zip = ZipFile.OpenRead(Path.Combine(save, "backups", backup.FileName));
+        var names = zip.Entries.Select(e => e.FullName).ToList();
+        Assert.That(names, Has.Some.EndsWith("hnmo-state.json"));
+        Assert.That(names, Has.None.EndsWith(".damaged"));
+    }
+
+    /// <summary>A restore that keeps this folder's identity never writes the other server's damaged hub state, which an older backup can hold.</summary>
+    [Test]
+    public void KeepingThisFoldersInstallIdBringsNoDamagedHubState()
+    {
+        var target = this.SaveWithInstallId("this", NewInstallId);
+        var backup = CraftBackup(target, ("save/install-id", OldInstallId), ("save/" + DamagedHubState, "old server"), ("save/hnmo-state.json", "{\"old\":true}"));
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.KeepThisFolder, encryptionKey: null, allowLegacyUnverified: true);
+        Assert.That(File.Exists(Path.Combine(target, DamagedHubState)), Is.False);
+        Assert.That(File.ReadAllText(Path.Combine(target, "hnmo-state.json")), Is.EqualTo("{\"old\":true}"), "the data comes");
+
+        File.WriteAllText(Path.Combine(target, DamagedHubState), "this server");
+        ControlOperations.RestoreBackupZip(target, backup, InstallIdChoice.KeepThisFolder, encryptionKey: null, allowLegacyUnverified: true);
+        Assert.That(File.ReadAllText(Path.Combine(target, DamagedHubState)), Is.EqualTo("this server"));
     }
 
     /// <summary>A new folder without an install id yet counts as another folder: the host chooses there too.</summary>

@@ -895,28 +895,12 @@ public static partial class DeveloperHub
     /// <param name="licenceFile">The licence file's text.</param>
     /// <returns>The revision, or null.</returns>
     public static int? LicenceRevisionOf(string? licenceFile)
-    {
-        if (string.IsNullOrWhiteSpace(licenceFile))
-        {
-            return null;
-        }
-
-        try
-        {
-            using var file = JsonDocument.Parse(licenceFile);
-            var payload = Convert.FromBase64String(file.RootElement.GetProperty("payload").GetString() ?? string.Empty);
-            using var body = JsonDocument.Parse(payload);
-            return body.RootElement.TryGetProperty("revision", out var revision) && revision.ValueKind == JsonValueKind.Number && revision.TryGetInt32(out var n) ? n : null;
-        }
-        catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
+        => LicenceValueOf(licenceFile, "revision") is { ValueKind: JsonValueKind.Number } revision && revision.TryGetInt32(out var n) ? n : null;
 
     /// <summary>
     /// Whether a licence the hub sent may replace the one in use: another licence id may (a new plan, a move); the same id only with a
-    /// higher revision, so an old answer never brings back older folders or players.
+    /// higher revision, so an old answer never brings back older folders or players. At the same revision, one for this computer
+    /// replaces one for another computer (the host confirmed this one), unless the licence was withdrawn.
     /// </summary>
     /// <param name="current">The licence file in use, if any.</param>
     /// <param name="candidate">The licence file the hub sent.</param>
@@ -929,7 +913,13 @@ public static partial class DeveloperHub
             return true;
         }
 
-        return (LicenceRevisionOf(candidate) ?? 0) > (LicenceRevisionOf(current) ?? 0);
+        var (newRevision, revision) = (LicenceRevisionOf(candidate) ?? 0, LicenceRevisionOf(current) ?? 0);
+        return newRevision > revision
+            || (newRevision == revision
+                && LicenceMachineOf(current) is not null
+                && !IsBoundTo(current, CurrentMachine)
+                && IsBoundTo(candidate, CurrentMachine)
+                && !IsWithdrawn(candidate));
     }
 
     /// <summary>The licence of the awaited purchase is installed: the waiting ends.</summary>
@@ -1102,6 +1092,33 @@ public static partial class DeveloperHub
             _packagesForcedUtc = default;
             _lastFailure = null;
             _packagesFailedUtc = default;
+        }
+    }
+
+    /// <summary>The id of the computer a licence file is bound to; null for one without.</summary>
+    private static string? LicenceMachineOf(string? licenceFile)
+        => LicenceValueOf(licenceFile, "machine") is { ValueKind: JsonValueKind.String } machine && machine.GetString()?.Trim() is { Length: > 0 } id ? id : null;
+
+    private static bool IsBoundTo(string? licenceFile, string machine)
+        => string.Equals(LicenceMachineOf(licenceFile), machine, StringComparison.OrdinalIgnoreCase);
+
+    private static JsonElement? LicenceValueOf(string? licenceFile, string name)
+    {
+        if (string.IsNullOrWhiteSpace(licenceFile))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var file = JsonDocument.Parse(licenceFile);
+            var payload = Convert.FromBase64String(file.RootElement.GetProperty("payload").GetString() ?? string.Empty);
+            using var body = JsonDocument.Parse(payload);
+            return body.RootElement.TryGetProperty(name, out var value) ? value.Clone() : null;
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
+        {
+            return null;
         }
     }
 }
