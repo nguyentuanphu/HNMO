@@ -169,7 +169,7 @@ export class LuckyNumberWindow {
       el('div', L(`Range: ${s.minNumber}–${s.maxNumber} · Odds: ${s.odds.exactPercent}% exact`, `Khoảng số: ${s.minNumber}–${s.maxNumber} · Tỷ lệ trúng đúng: ${s.odds.exactPercent}%`) + (s.prizes.lastDigit.enabled ? L(` · ${s.odds.lastDigitPercent}% last digit`, ` · ${s.odds.lastDigitPercent}% số cuối`) : ''), 'hnmo-muted'),
       el('div', L(`Exact prize: ${prizeText(s.prizes.exact)}`, `Giải chính: ${prizeText(s.prizes.exact)}`)),
     );
-    if (s.prizes.lastDigit.enabled) {
+    if (s.prizes.lastDigit.enabled && prizeText(s.prizes.lastDigit) !== '-') {
       summary.append(el('div', L(`Last-digit prize: ${prizeText(s.prizes.lastDigit)}`, `Giải số cuối: ${prizeText(s.prizes.lastDigit)}`), 'hnmo-muted'));
     }
     body.append(summary);

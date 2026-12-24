@@ -61,6 +61,8 @@ public sealed class MarriageEngineTest
         Assert.That(engine.Propose("Romeo", "accR", 150, "Romeo", 150, now), Is.EqualTo(MarriageActionResult.InvalidTarget));
         Assert.That(engine.Propose("Romeo", "accR", 150, "Juliet", 150, now), Is.EqualTo(MarriageActionResult.Success));
 
+        DesktopAnswerFiles.Check("marriage-proposal", MarriageStateWriter.WritePlayerState(engine, "Juliet", false, now));
+
         // Away from Devias Church fails ceremony check:
         Assert.That(engine.IsAtCeremonySpot(0, 130, 130), Is.False);
         Assert.That(engine.IsAtCeremonySpot(2, 212, 24), Is.True);
@@ -79,6 +81,8 @@ public sealed class MarriageEngineTest
         var reopened = new MarriageEngine(cfg, MarriageStore.Open(this._stateFile), enabled: true);
         Assert.That(reopened.GetSpouseName("Romeo"), Is.EqualTo("Juliet"));
         Assert.That(reopened.GetCoupleOf("Romeo")!.CustomTitle, Is.EqualTo("Eternal Flame"));
+
+        DesktopAnswerFiles.Check("marriage", MarriageStateWriter.WritePlayerState(reopened, "Romeo", true, now.AddHours(1), "Ok", "Title saved.", "Đã lưu danh hiệu."), reopened.GetCoupleOf("Romeo")!.Id.ToString());
 
         // Divorce applies 24h cooldown:
         Assert.That(reopened.Divorce("Romeo", now.AddHours(1), out var ex), Is.EqualTo(MarriageActionResult.Success));

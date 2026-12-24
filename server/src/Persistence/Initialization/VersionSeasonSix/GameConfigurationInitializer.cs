@@ -135,6 +135,8 @@ public class GameConfigurationInitializer : GameConfigurationInitializerBase
         new ItemRules(this.Context, this.GameConfiguration).Initialize();
         new CashShopInitializer(this.Context, this.GameConfiguration).Initialize();
         new ItemPriceDefinitions(this.Context, this.GameConfiguration).Initialize();
+        Updates.ClientItemPricesUpdatePlugIn.Apply(this.Context, this.GameConfiguration);
+        Updates.SocketItemDropsUpdatePlugIn.Apply(this.Context, this.GameConfiguration);
     }
 
     /// <summary>

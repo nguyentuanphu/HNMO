@@ -336,7 +336,7 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         var specification = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
         if (!GameMasterItemFactory.IsValid(definition, specification))
         {
-            specification = new ItemSpecification(entry.Group, entry.Number, level, entry.Skill && definition.Skill is not null);
+            specification = GameMasterItemFactory.KeepValidParts(definition, specification);
         }
 
         var temporary = GameMasterItemFactory.CreateItem(definition, specification);

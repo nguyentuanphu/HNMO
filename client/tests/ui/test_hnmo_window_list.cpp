@@ -1,0 +1,194 @@
+// Every HNMO window opens from the window menu (U), or the list says why it doesn't yet.
+
+#include "App/stdafx.h"
+
+#include <doctest.h>
+
+#include "RmlLayoutFixture.h"
+#include "ServerAnswer.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "UI/Dialogs/WindowMenuRmlModel.h"
+#include "UI/Hnmo/HnmoWindowList.h"
+#include "json.hpp"
+
+#include <RmlUi/Core.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace
+{
+using GameLogic::SeasonNine::RealmKey;
+using mu::ui::hnmo::HnmoWindow;
+using mu::ui::hnmo::HnmoWindows;
+using mu::ui::hnmo::Offers;
+
+bool Settings(const std::string& json)
+{
+    const auto packet = UI::Tests::AnswerPacket(0x59, json);
+    return GameLogic::SeasonNine::ClientState().HandlePacket(packet.data(), static_cast<int32_t>(packet.size()));
+}
+
+std::set<std::string> Offered(RealmKey realm)
+{
+    std::set<std::string> names;
+    for (const HnmoWindow& window : HnmoWindows())
+        if (Offers(window, realm, false))
+            names.insert(window.name);
+    return names;
+}
+} // namespace
+
+TEST_CASE("every HNMO window document has an opener in the window menu [ui][hnmo]")
+{
+    std::set<std::string> documents;
+    for (const auto& file : std::filesystem::directory_iterator(MU_RMLUI_DIR))
+    {
+        if (file.path().extension() != ".rml")
+            continue;
+        std::ifstream stream(file.path(), std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(stream), {}};
+        if (text.find("template=\"hnmo_window\"") != std::string::npos)
+            documents.insert(file.path().stem().string());
+    }
+    CHECK(documents.size() >= 24);
+
+    std::set<std::string> listed;
+    std::set<std::string> names;
+    for (const HnmoWindow& window : HnmoWindows())
+    {
+        CAPTURE(window.name);
+        CHECK(listed.insert(window.document).second);
+        CHECK(names.insert(window.name).second);
+        CHECK(std::string(window.en) != "");
+        CHECK(std::string(window.vi) != "");
+        CHECK(window.open != nullptr);
+        CHECK(window.close != nullptr);
+        CHECK(window.isOpen != nullptr);
+    }
+    CHECK(listed == documents);
+}
+
+TEST_CASE("only these HNMO windows wait, each with its reason [ui][hnmo]")
+{
+    std::set<std::string> waiting;
+    for (const HnmoWindow& window : HnmoWindows())
+    {
+        if (window.closed == nullptr)
+            continue;
+        waiting.insert(window.name);
+        CHECK(std::string(window.closed).size() > 20);
+    }
+    CHECK(waiting == std::set<std::string>{"escrow", "jewelBank", "leftovers", "market", "mountChain", "settings"});
+}
+
+TEST_CASE("each realm offers its own HNMO windows [ui][hnmo]")
+{
+    const std::set<std::string> all{"missions", "giftBox", "community", "guildLevels", "partyOptions", "marriage",
+                                    "giftCodes", "vip", "timetable", "worldBosses", "luckyNumber", "topRaces",
+                                    "seasonPlan", "arena", "news", "guide", "onboarding", "bugReport"};
+    CHECK(Offered(RealmKey::SeasonSix) == all);
+    CHECK(Offered(RealmKey::SeasonNine) == all);
+    std::set<std::string> classic = all;
+    for (const char* name : {"marriage", "vip", "seasonPlan"})
+        classic.erase(name);
+    CHECK(Offered(RealmKey::Classic) == classic);
+    CHECK(Offered(RealmKey::Arena) == std::set<std::string>{"arena", "guide", "bugReport"});
+    for (const HnmoWindow& window : HnmoWindows())
+        CHECK_FALSE(Offers(window, RealmKey::SeasonSix, true));
+}
+
+TEST_CASE("the windows the server names as off are left out [ui][hnmo]")
+{
+    auto& state = GameLogic::SeasonNine::ClientState();
+    state.Reset();
+    CHECK_FALSE(state.HnmoWindowOff("missions"));
+
+    const auto answer = nlohmann::json::parse(UI::Tests::Answer("client-settings"));
+    REQUIRE(answer["windowsOff"].is_array());
+    REQUIRE_FALSE(answer["windowsOff"].empty());
+    REQUIRE(Settings(answer.dump()));
+    std::set<std::string> known;
+    for (const HnmoWindow& window : HnmoWindows())
+        known.insert(window.name);
+    for (const auto& name : answer["windowsOff"])
+    {
+        CAPTURE(name);
+        CHECK(known.contains(name.get<std::string>()));
+        CHECK(state.HnmoWindowOff(name.get<std::string>()));
+    }
+    CHECK_FALSE(state.HnmoWindowOff("guide"));
+
+    // An older server doesn't send the list.
+    REQUIRE(Settings(R"({"season":"s6","isClassic":false})"));
+    CHECK_FALSE(state.HnmoWindowOff("missions"));
+    state.Reset();
+}
+
+TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [ui][hnmo]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({640, 480}, 100);
+    std::vector<mu::ui::window::WindowMenuRowEntry> left;
+    std::vector<mu::ui::window::WindowMenuRowEntry> right;
+    for (const HnmoWindow& window : HnmoWindows())
+        (left.size() <= right.size() ? left : right).push_back({window.vi, 200});
+
+    std::vector<mu::ui::window::WindowMenuRowEntry> rows{{"System (Esc)", 0}};
+    std::vector<mu::ui::window::WindowMenuRowEntry> none;
+    float textPx = 11.f;
+    bool compact = false;
+    int chosen = -1;
+    auto c = fixture.context->CreateDataModel("window_menu");
+    auto row = c.RegisterStruct<mu::ui::window::WindowMenuRowEntry>();
+    row.RegisterMember("label", &mu::ui::window::WindowMenuRowEntry::label);
+    row.RegisterMember("index", &mu::ui::window::WindowMenuRowEntry::index);
+    c.RegisterArray<std::vector<mu::ui::window::WindowMenuRowEntry>>();
+    c.Bind("text_px", &textPx);
+    c.Bind("compact", &compact);
+    c.Bind("rows", &rows);
+    c.Bind("s9_rows", &none);
+    c.Bind("hnmo_left", &left);
+    c.Bind("hnmo_right", &right);
+    c.BindEventCallback("windowmenu_select", [&](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+                        { chosen = arguments.at(0).Get<int>(-1); });
+
+    for (const std::string theme : {"classic", "legacy", "modern"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.LoadMarkup(UI::Tests::AssetMarkup(theme, "window_menu", true));
+        REQUIRE(document);
+        fixture.Refresh();
+        fixture.Refresh();
+        Rml::ElementList boxes;
+        document->QuerySelectorAll(boxes, ".hnmo-box");
+        REQUIRE(boxes.size() == 2);
+        auto* panel = document->GetElementById("panel");
+        const float panelLeft = panel->GetAbsoluteOffset(Rml::BoxArea::Border).x;
+        for (auto* box : boxes)
+        {
+            const auto at = box->GetAbsoluteOffset(Rml::BoxArea::Border);
+            const auto size = box->GetBox().GetSize(Rml::BoxArea::Border);
+            CHECK(size.x == doctest::Approx(112.f));
+            CHECK(size.y >= 12 * 20.f);
+            CHECK(at.y >= 0.f);
+            CHECK(at.y + size.y == doctest::Approx(430.f));
+            CHECK(at.x + size.x <= panelLeft + 0.5f);
+        }
+        Rml::ElementList buttons;
+        boxes[1]->QuerySelectorAll(buttons, ".menu-row");
+        REQUIRE(buttons.size() >= 12);
+        chosen = -1;
+        buttons[0]->Click();
+        fixture.Refresh();
+        CHECK(chosen == 200);
+        document->Close();
+        fixture.Refresh();
+    }
+    fixture.context->RemoveDataModel("window_menu");
+}

@@ -77,6 +77,8 @@ public class SeasonPlanEngineTest
         Assert.That(engine.IsFeatureUnlocked(SeasonFeatureGate.Wing2, day0), Is.True);
         Assert.That(engine.GetCurrentMaxBoxLevel(day0), Is.EqualTo(4));
 
+        DesktopAnswerFiles.Check("season-plan", SeasonPlanStateWriter.WritePublic(engine, day0));
+
         // Scheduled date day0+14 unlocks s4 (Wing3)
         Assert.That(engine.IsFeatureUnlocked(SeasonFeatureGate.Wing3, day0.AddDays(13)), Is.False);
         Assert.That(engine.IsFeatureUnlocked(SeasonFeatureGate.Wing3, day0.AddDays(14)), Is.True);

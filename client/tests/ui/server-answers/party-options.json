@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "enabled": true,
+  "allowPasswordJoin": true,
+  "allowAutoSpotParty": true,
+  "huntingSpots": [
+    "Lorencia",
+    "Devias",
+    "LostTower 7",
+    "Atlans 3",
+    "Tarkan 2",
+    "Icarus",
+    "Kanturu 3"
+  ],
+  "hasParty": false,
+  "isLeader": true,
+  "ownAd": null,
+  "notice": {
+    "status": "ok",
+    "messageEn": "Party advertised.",
+    "messageVi": "\u0110\u00E3 \u0111\u0103ng tin t\u00ECm nh\u00F3m."
+  },
+  "ads": [
+    {
+      "leaderName": "Knight1",
+      "mapName": "LostTower",
+      "spotName": "LostTower 7",
+      "minLevel": 1,
+      "maxLevel": 0,
+      "hasPassword": true,
+      "memberCount": 2,
+      "maxSize": 5,
+      "canJoin": false
+    },
+    {
+      "leaderName": "ElfOpen",
+      "mapName": "Devias",
+      "spotName": "Devias 3",
+      "minLevel": 1,
+      "maxLevel": 0,
+      "hasPassword": false,
+      "memberCount": 3,
+      "maxSize": 5,
+      "canJoin": true
+    }
+  ]
+}

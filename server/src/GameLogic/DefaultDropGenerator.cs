@@ -480,11 +480,6 @@ public partial class DefaultDropGenerator : IDropGenerator
             return null;
         }
 
-        if (item.Durability == 0)
-        {
-            item.Durability = item.GetMaximumDurabilityOfOnePiece();
-        }
-
         if (selectedGroup is ItemDropItemGroup itemDropItemGroup)
         {
             item.Level = (byte)this._randomizer.NextInt(itemDropItemGroup.MinimumLevel, itemDropItemGroup.MaximumLevel + 1);
@@ -499,6 +494,12 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
 
         item.Level = Math.Min(item.Level, item.Definition!.MaximumItemLevel);
+
+        // The level raises the maximum, so the durability comes last. Otherwise, the item drops already worn.
+        if (item.IsWearable() || item.Durability == 0)
+        {
+            item.Durability = item.GetMaximumDurabilityOfOnePiece();
+        }
 
         return item;
     }
