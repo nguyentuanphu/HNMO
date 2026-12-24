@@ -2269,6 +2269,12 @@
   </data>
   <data name="VipPlugIn_Name" xml:space="preserve"><value>VIP memberships</value></data>
   <data name="VipPlugIn_Description" xml:space="preserve"><value>Optional paid VIP time, experience and zen bonuses, and daily coins. Disabled until the host enables it.</value></data>
+  <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
+    <value>Unpaid coins</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
+    <value>Tries again to give coins which could not be saved, e.g. because the database was away. Keep it on: while it is off, such coins wait.</value>
+  </data>
   <data name="GiftBoxNoticePlugIn_Name" xml:space="preserve">
     <value>Gift box notices</value>
   </data>

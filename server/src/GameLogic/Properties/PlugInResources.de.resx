@@ -2205,4 +2205,10 @@
   <data name="SpellOfPursuitSkillPlugIn_Description" xml:space="preserve">
     <value>Teleportiert den Zaubernden neben das Ziel, wenn Season-9-Systeme und -Fertigkeiten aktiv sind.</value>
   </data>
+  <data name="UnpaidCoinGrantsPlugIn_Name" xml:space="preserve">
+    <value>Ausstehende Coins</value>
+  </data>
+  <data name="UnpaidCoinGrantsPlugIn_Description" xml:space="preserve">
+    <value>Versucht erneut, Coins gutzuschreiben, die nicht gespeichert werden konnten, z. B. weil die Datenbank nicht erreichbar war. Eingeschaltet lassen: Solange es aus ist, warten solche Coins.</value>
+  </data>
 </root>

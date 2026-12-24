@@ -6233,6 +6233,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized VIP plug-in text.</summary>
         public static string VipPlugIn_Description => ResourceManager.GetString("VipPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized unpaid coins plug-in text.</summary>
+        public static string UnpaidCoinGrantsPlugIn_Name => ResourceManager.GetString("UnpaidCoinGrantsPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized unpaid coins plug-in text.</summary>
+        public static string UnpaidCoinGrantsPlugIn_Description => ResourceManager.GetString("UnpaidCoinGrantsPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized gift box notice plug-in text.</summary>
         public static string GiftBoxNoticePlugIn_Name => ResourceManager.GetString("GiftBoxNoticePlugIn_Name", resourceCulture)!;
 

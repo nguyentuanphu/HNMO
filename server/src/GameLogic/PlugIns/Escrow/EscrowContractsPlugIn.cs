@@ -2002,6 +2002,16 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
+        // The contract is completed, so the seller's coins are owed from here on: written down before anything can stop.
+        var sellerPayout = completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
+                           && completed.NetSellerProceeds > 0
+            ? new CoinGrant(completed.SellerLogin, MapCoinType(completed.PriceCurrency), (int)Math.Min(int.MaxValue, completed.NetSellerProceeds), $"Escrow {completed.ContractId} payout", $"escrow:{completed.ContractId}")
+            : null;
+        if (sellerPayout is not null)
+        {
+            MissionCoinGranter.Owe(sellerPayout, GrantedBy, player.Logger);
+        }
+
         if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
             && completed.BuyerTotalDebit > 0)
         {
@@ -2016,14 +2026,9 @@ public sealed class EscrowContractsPlugIn :
         }
 
         // Payout seller coins immediately via MissionCoinGranter (works online/offline idempotently).
-        if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
-            && completed.NetSellerProceeds > 0)
+        if (sellerPayout is not null)
         {
-            var coinType = MapCoinType(completed.PriceCurrency);
-            await MissionCoinGranter.GrantAsync(
-                player.GameContext,
-                new CoinGrant(completed.SellerLogin, coinType, (int)Math.Min(int.MaxValue, completed.NetSellerProceeds), $"Escrow {completed.ContractId} payout", $"escrow:{completed.ContractId}"),
-                GrantedBy).ConfigureAwait(false);
+            await MissionCoinGranter.GrantAsync(player.GameContext, sellerPayout, GrantedBy).ConfigureAwait(false);
         }
 
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
