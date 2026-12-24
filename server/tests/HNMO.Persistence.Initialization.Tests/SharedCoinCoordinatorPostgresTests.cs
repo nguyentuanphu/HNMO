@@ -982,13 +982,16 @@ internal class SharedCoinCoordinatorPostgresTests
             Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(8)), "gave up instead of waiting without end");
 
             // The game's own save of the account (Entity Framework) gives up the same way.
-            watch.Restart();
             using (ConnectionConfigurator.UseTemporarily(this._canonicalSettings!))
             using (var context = this._canonicalProvider.CreateNewPlayerContext(this._canonicalConfig))
             {
                 var account = (await context.GetAccountByLoginNameAsync(Login).ConfigureAwait(false))!;
                 account.WCoinC += 5;
+
+                // Only the save itself: loading the first account of a process takes seconds on a busy computer.
+                watch.Restart();
                 var error = Assert.CatchAsync(async () => await context.SaveChangesAsync().ConfigureAwait(false));
+                watch.Stop();
                 Assert.That(ConnectionConfigurator.IsLockTimeout(error), Is.True, error?.ToString());
             }
 

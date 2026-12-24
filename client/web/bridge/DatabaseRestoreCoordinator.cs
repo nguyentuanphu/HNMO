@@ -265,7 +265,8 @@ internal static class DatabaseRestoreCoordinator
                 }
 
                 // Before the rescue copies, so that they hold the settled coins too.
-                if (await OpenCoinChanges.SettleAsync(databaseHost, databasePort, databaseUsername, databasePassword, existingSet, cancellationToken).ConfigureAwait(false) is var settled and > 0)
+                if (await HasOpenCoinChangesAsync(psql, databasePort, databasePassword, existingSet, cancellationToken, databaseHost, databaseUsername).ConfigureAwait(false)
+                    && await OpenCoinChanges.SettleAsync(databaseHost, databasePort, databaseUsername, databasePassword, existingSet, cancellationToken).ConfigureAwait(false) is var settled and > 0)
                 {
                     logger?.LogInformation("Restore: settled {Count} open coin change(s) first.", settled);
                 }
@@ -432,6 +433,36 @@ internal static class DatabaseRestoreCoordinator
 
                 ControlOperations.PruneAndListPendingRestoreSnapshots(fullSaveDir, activeRunId: null, pruneTempStreams: false);
             }
+        }
+    }
+
+    private static async Task<bool> HasOpenCoinChangesAsync(string psql, int port, string password, HashSet<string> existingDatabases, CancellationToken cancellationToken, string host, string username)
+    {
+        if (!existingDatabases.Contains(MainDatabaseName))
+        {
+            return false;
+        }
+
+        // Only a clear "0" means none. After an error, no answer in time or anything else, the settling itself decides over its
+        // own connection; it refuses the restore when the database gives no answer.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            var answer = await RunPsqlAsync(
+                psql,
+                port,
+                password,
+                MainDatabaseName,
+                ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT count(*) FROM pg_prepared_xacts WHERE database = current_database();"],
+                limit.Token,
+                host,
+                username).ConfigureAwait(false);
+            return answer.Trim() != "0";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return true;
         }
     }
 
@@ -776,7 +807,25 @@ internal static class DatabaseRestoreCoordinator
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
         var output = proc.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = proc.StandardError.ReadToEndAsync(cancellationToken);
-        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Nobody waits for it anymore.
+            try
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It has just ended.
+            }
+
+            throw;
+        }
+
         if (proc.ExitCode != 0)
         {
             throw new InvalidOperationException($"psql failed: {await error.ConfigureAwait(false)}{await output.ConfigureAwait(false)}");

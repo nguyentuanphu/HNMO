@@ -1301,6 +1301,49 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
+    /// <summary>
+    /// A restore needs to know whether a coin change between the databases is still open. Without a clear "none" it asks the
+    /// database directly, and without an answer there it is refused before anything is replaced.
+    /// </summary>
+    /// <param name="openCoinChanges">What psql answers.</param>
+    [TestCase("error")]
+    [TestCase("silent")]
+    [TestCase("")]
+    [TestCase("1")]
+    public async Task RestoreIsRefusedWithoutAClearAnswerAboutOpenCoinChangesAsync(string openCoinChanges)
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null, openCoinChanges: openCoinChanges);
+        try
+        {
+            var state = Path.Combine(env.SaveDir, "hnmo-state.json");
+            File.WriteAllText(state, "{\"state\":\"backup\"}");
+            var dumpFile = Path.Combine(env.TempWorkDir, "backup.sql");
+            File.WriteAllText(dumpFile, "-- HNMO_DB_BEGIN hnmo\n-- NEVER_RESTORED\n-- HNMO_DB_END hnmo\n");
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
+            File.WriteAllText(state, "{\"state\":\"live\"}");
+
+            string message = string.Empty;
+            try
+            {
+                var outcome = await env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true);
+                Assert.That(outcome.Ok, Is.False);
+                message = outcome.Error ?? string.Empty;
+            }
+            catch (InvalidOperationException ex)
+            {
+                message = ex.Message;
+            }
+
+            Assert.That(message, Does.Contain("nothing was restored").And.Contain("chưa khôi phục gì"));
+            Assert.That(File.ReadAllText(state), Is.EqualTo("{\"state\":\"live\"}"));
+            Assert.That(TryReadSharedText(env.PsqlLogPath), Does.Contain("pg_prepared_xacts").And.Not.Contain("NEVER_RESTORED"));
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
     [Test]
     public async Task ShouldFix3_StartupDetectsCrashSnapshots_SupportsRollbackDiscardAndPrune_Async()
     {
@@ -1871,7 +1914,8 @@ public sealed class BridgeAuditFixesTests
         bool createDbVersion = true,
         string? failDumpFlagPath = null,
         string? initdbStartedFlagPath = null,
-        string? initdbReleaseFlagPath = null)
+        string? initdbReleaseFlagPath = null,
+        string openCoinChanges = "0")
     {
         var work = Path.Combine(Path.GetTempPath(), "hnmo-pgstub-" + Guid.NewGuid().ToString("N"));
         var root = Path.Combine(work, "hnmo");
@@ -2027,6 +2071,16 @@ public sealed class BridgeAuditFixesTests
 
                     if (cmd != null && cmd.IndexOf("SHOW max_connections", StringComparison.OrdinalIgnoreCase) >= 0) {
                         Console.WriteLine("300");
+                        return 0;
+                    }
+                    if (cmd != null && cmd.IndexOf("FROM pg_prepared_xacts", StringComparison.OrdinalIgnoreCase) >= 0) {
+                        string openCoinChanges = "{{openCoinChanges}}";
+                        if (openCoinChanges == "error") {
+                            Console.Error.WriteLine("simulated error of the database");
+                            return 2;
+                        }
+                        if (openCoinChanges == "silent") Thread.Sleep(60000);
+                        Console.WriteLine(openCoinChanges);
                         return 0;
                     }
                     if (cmd != null && cmd.IndexOf("SELECT datname FROM pg_database", StringComparison.OrdinalIgnoreCase) >= 0) {
