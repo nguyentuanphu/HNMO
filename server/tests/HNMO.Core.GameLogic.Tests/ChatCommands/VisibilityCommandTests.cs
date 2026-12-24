@@ -20,6 +20,7 @@ internal sealed class VisibilityCommandTests : ChatCommandTestBase
         this.AddCommands();
         Assert.That(await this.WriteAsync(this.Admin, "/hide").ConfigureAwait(false), Is.Empty);
         Assert.That((this.Admin.IsInvisible, All(this.Bob), All(this.Admin)), Is.EqualTo((true, "1 gone", string.Empty)));
+        Assert.That(this.Admin.Attributes![Stats.IsInvisible], Is.EqualTo(1));
         await this.WriteAsync(this.Admin, "/hide").ConfigureAwait(false);
         Assert.That(All(this.Bob), Is.Empty);
 
@@ -70,6 +71,11 @@ internal sealed class VisibilityCommandTests : ChatCommandTestBase
             await this.WriteAsync(this.Admin, message).ConfigureAwait(false);
             Assert.That((this.Admin.Attributes![Stats.TransformationSkin], All(this.Bob)), Is.EqualTo(((float)skin, "1 gone|other here")), message);
         }
+
+        await this.Admin.WarpToAsync(PlayerWorld.Gate(this.World.SecondMap, 100, 100, 100, 100)).ConfigureAwait(false);
+        Assert.That(this.Admin.CurrentMap, Is.Null);
+        await this.WriteAsync(this.Admin, "/skin 9").ConfigureAwait(false);
+        Assert.That(this.Admin.Attributes![Stats.TransformationSkin], Is.EqualTo(9), "It counts between two maps as well.");
     }
 
     private static string All(Player player) => string.Join('|', ((PlayerViews)player.ViewPlugIns).TakeLog());

@@ -160,6 +160,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>GetMoneyChatCommandPlugIn_Name</c>.</summary>
     public static string GetMoneyChatCommandPlugIn_Name => GetText(nameof(GetMoneyChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>GetResetsChatCommandPlugIn_Description</c>.</summary>
+    public static string GetResetsChatCommandPlugIn_Description => GetText(nameof(GetResetsChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>GetResetsChatCommandPlugIn_Name</c>.</summary>
+    public static string GetResetsChatCommandPlugIn_Name => GetText(nameof(GetResetsChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>GetStatChatCommandPlugIn_Description</c>.</summary>
     public static string GetStatChatCommandPlugIn_Description => GetText(nameof(GetStatChatCommandPlugIn_Description));
 
@@ -322,6 +328,30 @@ public class PlugInResources
     /// <summary>Gets the text <c>RemoveNpcChatCommand_Name</c>.</summary>
     public static string RemoveNpcChatCommand_Name => GetText(nameof(RemoveNpcChatCommand_Name));
 
+    /// <summary>Gets the text <c>ResetChatCommandPlugIn_Description</c>.</summary>
+    public static string ResetChatCommandPlugIn_Description => GetText(nameof(ResetChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetChatCommandPlugIn_Name</c>.</summary>
+    public static string ResetChatCommandPlugIn_Name => GetText(nameof(ResetChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetFeaturePlugIn_Description</c>.</summary>
+    public static string ResetFeaturePlugIn_Description => GetText(nameof(ResetFeaturePlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetFeaturePlugIn_Name</c>.</summary>
+    public static string ResetFeaturePlugIn_Name => GetText(nameof(ResetFeaturePlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetInfoChatCommandPlugIn_Description</c>.</summary>
+    public static string ResetInfoChatCommandPlugIn_Description => GetText(nameof(ResetInfoChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetInfoChatCommandPlugIn_Name</c>.</summary>
+    public static string ResetInfoChatCommandPlugIn_Name => GetText(nameof(ResetInfoChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>ResetStatsChatCommandPlugIn_Description</c>.</summary>
+    public static string ResetStatsChatCommandPlugIn_Description => GetText(nameof(ResetStatsChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ResetStatsChatCommandPlugIn_Name</c>.</summary>
+    public static string ResetStatsChatCommandPlugIn_Name => GetText(nameof(ResetStatsChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>SetLevelChatCommandPlugIn_Description</c>.</summary>
     public static string SetLevelChatCommandPlugIn_Description => GetText(nameof(SetLevelChatCommandPlugIn_Description));
 
@@ -351,6 +381,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>SetMoneyChatCommandPlugIn_Name</c>.</summary>
     public static string SetMoneyChatCommandPlugIn_Name => GetText(nameof(SetMoneyChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>SetResetsChatCommandPlugIn_Description</c>.</summary>
+    public static string SetResetsChatCommandPlugIn_Description => GetText(nameof(SetResetsChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>SetResetsChatCommandPlugIn_Name</c>.</summary>
+    public static string SetResetsChatCommandPlugIn_Name => GetText(nameof(SetResetsChatCommandPlugIn_Name));
 
     /// <summary>Gets the text <c>SetStatChatCommandPlugIn_Description</c>.</summary>
     public static string SetStatChatCommandPlugIn_Description => GetText(nameof(SetStatChatCommandPlugIn_Description));
@@ -435,6 +471,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>StartKanturuEventChatCommandPlugIn_Name</c>.</summary>
     public static string StartKanturuEventChatCommandPlugIn_Name => GetText(nameof(StartKanturuEventChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>StatResetFeaturePlugIn_Description</c>.</summary>
+    public static string StatResetFeaturePlugIn_Description => GetText(nameof(StatResetFeaturePlugIn_Description));
+
+    /// <summary>Gets the text <c>StatResetFeaturePlugIn_Name</c>.</summary>
+    public static string StatResetFeaturePlugIn_Name => GetText(nameof(StatResetFeaturePlugIn_Name));
 
     /// <summary>Gets the text <c>SummonPlayerChatCommandPlugIn_Description</c>.</summary>
     public static string SummonPlayerChatCommandPlugIn_Description => GetText(nameof(SummonPlayerChatCommandPlugIn_Description));

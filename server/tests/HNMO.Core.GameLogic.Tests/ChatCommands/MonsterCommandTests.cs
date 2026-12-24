@@ -111,10 +111,13 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
     private async Task WalkAsync(Monster monster, byte x, byte y)
     {
         await this.WriteAsync(this.Admin, $"/walkmonster {x} {y} {monster.Id}").ConfigureAwait(false);
+        var target = monster.WalkTarget;
         for (var i = 0; i < 40 && monster.IsWalking; i++)
         {
             this.World.Clock.Advance(TimeSpan.FromHours(2).TotalMilliseconds);
             await Task.Delay(5).ConfigureAwait(false);
         }
+
+        Assert.That(monster.Position, Is.EqualTo(target));
     }
 }

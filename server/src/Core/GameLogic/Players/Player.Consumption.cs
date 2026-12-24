@@ -28,6 +28,12 @@ public partial class Player
             && await this.WarpToAsync(gate).ConfigureAwait(false);
     }
 
+    /// <summary>Goes to the map where the characters of this class begin.</summary>
+    /// <returns><c>false</c> if that's not possible now, or if there is none.</returns>
+    internal async ValueTask<bool> WarpHomeAsync()
+        => this.SelectedCharacter?.CharacterClass?.HomeMap?.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random) is { } gate
+            && await this.WarpToAsync(gate).ConfigureAwait(false);
+
     /// <summary>Begins the time in which the player can't use another potion.</summary>
     /// <param name="time">The time.</param>
     /// <returns><c>false</c> if the time after the last potion isn't over.</returns>

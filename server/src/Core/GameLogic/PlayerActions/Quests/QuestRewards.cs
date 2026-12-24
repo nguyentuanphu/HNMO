@@ -50,6 +50,27 @@ internal static class QuestRewards
     public static IEnumerable<Item> GetItems(this QuestReward reward)
         => reward is { RewardType: QuestRewardType.Item, ItemReward: { Definition: not null } item } ? Enumerable.Repeat(item, Math.Max(1, reward.Value)) : [];
 
+    /// <summary>Raises a stored value of a character. A new one is made if there is none.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="character">Its character.</param>
+    /// <param name="attribute">The attribute.</param>
+    /// <param name="value">What is added.</param>
+    internal static void Raise(Player player, Character character, AttributeDefinition attribute, int value)
+    {
+        if (character.Attributes.FirstOrDefault(x => x.Definition == attribute) is not { } stat)
+        {
+            stat = player.PersistenceContext.CreateNew<StatAttribute>(attribute, 0f);
+            character.Attributes.Add(stat);
+        }
+
+        stat.Value += value;
+        if (player.Attributes!.GetOrCreateAttribute(attribute) != stat)
+        {
+            // A new value isn't known in the world yet.
+            player.Attributes.AddElement(new SimpleElement(value, AggregateType.AddRaw), attribute);
+        }
+    }
+
     private static async ValueTask GiveAsync(Player player, QuestDefinition quest, QuestReward reward)
     {
         var character = player.SelectedCharacter!;
@@ -115,22 +136,6 @@ internal static class QuestRewards
         foreach (var stat in next.StatAttributes.Where(x => x.Attribute is not null && character.Attributes.All(known => known.Definition != x.Attribute)).ToList())
         {
             character.Attributes.Add(player.PersistenceContext.CreateNew<StatAttribute>(stat.Attribute!, stat.BaseValue));
-        }
-    }
-
-    private static void Raise(Player player, Character character, AttributeDefinition attribute, int value)
-    {
-        if (character.Attributes.FirstOrDefault(x => x.Definition == attribute) is not { } stat)
-        {
-            stat = player.PersistenceContext.CreateNew<StatAttribute>(attribute, 0f);
-            character.Attributes.Add(stat);
-        }
-
-        stat.Value += value;
-        if (player.Attributes!.GetOrCreateAttribute(attribute) != stat)
-        {
-            // A new value isn't known in the world yet.
-            player.Attributes.AddElement(new SimpleElement(value, AggregateType.AddRaw), attribute);
         }
     }
 }

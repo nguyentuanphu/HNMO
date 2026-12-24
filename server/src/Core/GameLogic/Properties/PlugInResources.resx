@@ -148,6 +148,12 @@
   <data name="GetMoneyChatCommandPlugIn_Name" xml:space="preserve">
     <value>Get money command</value>
   </data>
+  <data name="GetResetsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Gets resets of a player. Usage: /getresets (optional:character)</value>
+  </data>
+  <data name="GetResetsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Get resets command</value>
+  </data>
   <data name="GetStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Get stat points. Usage: /get (ene|agi|vit|str|cmd) (optional:character)</value>
   </data>
@@ -310,6 +316,30 @@
   <data name="RemoveNpcChatCommand_Name" xml:space="preserve">
     <value>Remove npc chat command</value>
   </data>
+  <data name="ResetChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Handles the chat command '/reset'.</value>
+  </data>
+  <data name="ResetChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Reset chat command</value>
+  </data>
+  <data name="ResetFeaturePlugIn_Description" xml:space="preserve">
+    <value>Characters can begin again at a low level, and get points for it.</value>
+  </data>
+  <data name="ResetFeaturePlugIn_Name" xml:space="preserve">
+    <value>Resets</value>
+  </data>
+  <data name="ResetInfoChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Handles the chat command '/resetinfo'. Shows the required costs and the granted points for the next reset.</value>
+  </data>
+  <data name="ResetInfoChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Reset info chat command</value>
+  </data>
+  <data name="ResetStatsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Handles the chat command '/resetstats'.</value>
+  </data>
+  <data name="ResetStatsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Reset Stats chat command</value>
+  </data>
   <data name="SetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Sets level of a player. Usage: /setlevel (level) (optional:character)</value>
   </data>
@@ -339,6 +369,12 @@
   </data>
   <data name="SetMoneyChatCommandPlugIn_Name" xml:space="preserve">
     <value>Set money command</value>
+  </data>
+  <data name="SetResetsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Sets resets of a player. Usage: /setresets (resets) (optional:character)</value>
+  </data>
+  <data name="SetResetsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Set resets command</value>
   </data>
   <data name="SetStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Set stat points. Usage: /set (ene|agi|vit|str|cmd) (amount) (optional:character)</value>
@@ -423,6 +459,12 @@
   </data>
   <data name="StartKanturuEventChatCommandPlugIn_Name" xml:space="preserve">
     <value>Start Kanturu Event Chat Command</value>
+  </data>
+  <data name="StatResetFeaturePlugIn_Description" xml:space="preserve">
+    <value>Characters can spend their points anew.</value>
+  </data>
+  <data name="StatResetFeaturePlugIn_Name" xml:space="preserve">
+    <value>Reset of stats</value>
   </data>
   <data name="SummonPlayerChatCommandPlugIn_Description" xml:space="preserve">
     <value>Brings a target player to the Game Master's coordinates.</value>

@@ -97,6 +97,9 @@ public interface IGameContext
     /// <summary>Gets the rules for logins.</summary>
     ILoginRules LoginRules { get; }
 
+    /// <summary>Gets the resets of HNMO itself.</summary>
+    IResetRules ResetRules => GameLogic.ResetRules.Instance;
+
     /// <summary>Gets what knows the blocked accounts.</summary>
     IAccountBlocks AccountBlocks => GameLogic.AccountBlocks.Instance;
 

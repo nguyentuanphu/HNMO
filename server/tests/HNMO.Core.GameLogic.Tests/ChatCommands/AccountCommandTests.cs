@@ -7,6 +7,8 @@ namespace HNMO.GameLogic.Tests.ChatCommands;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Tests.Actions;
+using HNMO.Persistence;
 
 /// <summary>Tests for the commands which change accounts, and which tell something about characters.</summary>
 [TestFixture]
@@ -121,8 +123,13 @@ internal sealed class AccountCommandTests : ChatCommandTestBase
             await context.SaveChangesAsync().ConfigureAwait(false);
         }
 
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
+        this.World.PersistenceContextProvider = proxy;
         Assert.That(await this.WriteAsync(this.Admin, message).ConfigureAwait(false), Is.EqualTo($"BlueNormal: {expected}"));
         Assert.That((await this.ReadGhostAsync().ConfigureAwait(false)).State, Is.EqualTo(state));
+        Assert.That(provider.Log.Contains(nameof(IContext.SaveChangesAsync)), Is.EqualTo(old != state));
     }
 
     /// <summary>Somebody can't chat for a while, and then again.</summary>

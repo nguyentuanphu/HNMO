@@ -147,6 +147,12 @@
   <data name="GetMoneyChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh xem zen</value>
   </data>
+  <data name="GetResetsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem số lần reset của người chơi. Cách dùng: /getresets (optional:character)</value>
+  </data>
+  <data name="GetResetsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xem số lần reset</value>
+  </data>
   <data name="GetStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xem điểm chỉ số. Cách dùng: /get (ene|agi|vit|str|cmd) (optional:character)</value>
   </data>
@@ -309,6 +315,30 @@
   <data name="RemoveNpcChatCommand_Name" xml:space="preserve">
     <value>Lệnh chat xóa NPC</value>
   </data>
+  <data name="ResetChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/reset'.</value>
+  </data>
+  <data name="ResetChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat reset</value>
+  </data>
+  <data name="ResetFeaturePlugIn_Description" xml:space="preserve">
+    <value>Nhân vật có thể bắt đầu lại từ cấp thấp và nhận điểm.</value>
+  </data>
+  <data name="ResetFeaturePlugIn_Name" xml:space="preserve">
+    <value>Reset nhân vật</value>
+  </data>
+  <data name="ResetInfoChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/resetinfo'. Cho biết chi phí cần và số điểm nhận được ở lần reset tiếp theo.</value>
+  </data>
+  <data name="ResetInfoChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat thông tin reset</value>
+  </data>
+  <data name="ResetStatsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/resetstats'.</value>
+  </data>
+  <data name="ResetStatsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat đặt lại chỉ số</value>
+  </data>
   <data name="SetLevelChatCommandPlugIn_Description" xml:space="preserve">
     <value>Đặt cấp của người chơi. Cách dùng: /setlevel (level) (optional:character)</value>
   </data>
@@ -338,6 +368,12 @@
   </data>
   <data name="SetMoneyChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh đặt zen</value>
+  </data>
+  <data name="SetResetsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt số lần reset của người chơi. Cách dùng: /setresets (resets) (optional:character)</value>
+  </data>
+  <data name="SetResetsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đặt số lần reset</value>
   </data>
   <data name="SetStatChatCommandPlugIn_Description" xml:space="preserve">
     <value>Đặt điểm chỉ số. Cách dùng: /set (ene|agi|vit|str|cmd) (amount) (optional:character)</value>
@@ -422,6 +458,12 @@
   </data>
   <data name="StartKanturuEventChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat bắt đầu Kanturu</value>
+  </data>
+  <data name="StatResetFeaturePlugIn_Description" xml:space="preserve">
+    <value>Nhân vật có thể cộng lại điểm chỉ số từ đầu.</value>
+  </data>
+  <data name="StatResetFeaturePlugIn_Name" xml:space="preserve">
+    <value>Đặt lại chỉ số</value>
   </data>
   <data name="SummonPlayerChatCommandPlugIn_Description" xml:space="preserve">
     <value>Đưa một người chơi đến tọa độ của Game Master.</value>

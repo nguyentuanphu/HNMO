@@ -697,6 +697,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns>The task.</returns>
     internal ValueTask SetLevelAsync(int level, bool isMaster) => this._loaded?.Progress.SetLevelAsync(level, isMaster) ?? default;
 
+    /// <summary>Fills up health and the like.</summary>
+    internal void FillUp() => this._loaded?.Fight.FillUp();
+
     /// <summary>Takes shares of the money.</summary>
     /// <param name="carriedPercentage">The percentage of the money which the character carries.</param>
     /// <param name="vaultPercentage">The percentage of the money in the vault.</param>
