@@ -2383,7 +2383,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2417,7 +2416,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2451,7 +2449,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2485,7 +2482,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2519,7 +2515,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2553,7 +2548,6 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 1,
       "buyPrice": 1050000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2587,7 +2581,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2621,7 +2615,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2655,7 +2649,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2689,7 +2683,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2723,7 +2717,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2757,7 +2751,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 2,
+      "level": 1,
       "buyPrice": 1125000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2791,7 +2785,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2825,7 +2819,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2859,7 +2853,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2893,7 +2887,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2927,7 +2921,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2961,7 +2955,7 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "level": 3,
+      "level": 2,
       "buyPrice": 1200000,
       "classRequirements": {
         "darkWizard": 1,
@@ -2995,7 +2989,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 119,
@@ -3019,7 +3014,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 120,
@@ -3043,7 +3039,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 121,
@@ -3067,7 +3064,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 122,
@@ -3091,7 +3089,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 123,
@@ -3115,7 +3114,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 3,
+      "buyPrice": 1275000
     },
     {
       "number": 124,
@@ -3139,7 +3139,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 125,
@@ -3163,7 +3164,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 126,
@@ -3187,7 +3189,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 127,
@@ -3211,7 +3214,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 128,
@@ -3235,7 +3239,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 129,
@@ -3259,7 +3264,8 @@
       "groundLabels": [{"style": "seedsAndSpheres"}],
       "width": 1,
       "height": 1,
-      "slot": "mainHand"
+      "level": 4,
+      "buyPrice": 1350000
     },
     {
       "number": 130,

@@ -11,6 +11,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
@@ -819,7 +820,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
 
         if (context.SentReadyCountdownMinutes.Add(remainingMinutes))
         {
-            await context.SendNotificationToAllServersAsync($"Castle Siege starts in {remainingMinutes} minute(s).").ConfigureAwait(false);
+            await context.SendNotificationToAllServersAsync(nameof(PlayerMessage.CastleSiegeStartsInMinutes), remainingMinutes).ConfigureAwait(false);
         }
     }
 
@@ -827,10 +828,10 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     {
         var message = context.CurrentState switch
         {
-            CastleSiegeState.RegisterGuild => "Castle Siege guild registration is open.",
-            CastleSiegeState.RegisterMark => "Castle Siege mark registration is open.",
-            CastleSiegeState.Idle3 or CastleSiegeState.Notify => "Castle Siege preparations are in progress.",
-            CastleSiegeState.Start => "Castle Siege is in progress.",
+            CastleSiegeState.RegisterGuild => nameof(PlayerMessage.CastleSiegeGuildRegistrationOpen),
+            CastleSiegeState.RegisterMark => nameof(PlayerMessage.CastleSiegeMarkRegistrationOpen),
+            CastleSiegeState.Idle3 or CastleSiegeState.Notify => nameof(PlayerMessage.CastleSiegePreparations),
+            CastleSiegeState.Start => nameof(PlayerMessage.CastleSiegeInProgress),
             _ => string.Empty,
         };
 

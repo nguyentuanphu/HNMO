@@ -940,4 +940,8 @@
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa tên tiếng Việt</value></data>
   <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Đổi tên tiếng Việt của vật phẩm, quái vật, bản đồ và dữ liệu khác sang tên đã sửa. Tên do bạn tự đổi được giữ nguyên.</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Bộ trang bị, thưởng nhiệm vụ và ghép đồ theo dữ liệu gốc</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Sửa bộ thần Karis và Berserker, thêm chỉ số bộ cho giáp may mắn, sửa phần thưởng nhiệm vụ, số hiển thị của tám kỹ năng Master, vị trí của một kỹ năng Master và tỉ lệ dòng hoàn hảo của cánh cấp 3 (trừ Season 9). Giá trị chủ máy đã đổi được giữ nguyên.</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: bộ thần 50 đến 63</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 14 bộ thần của Season 9 và ngừng rơi hai món không dùng đến (Gem of Secret và Blind Parchment).</value></data>
 </root>

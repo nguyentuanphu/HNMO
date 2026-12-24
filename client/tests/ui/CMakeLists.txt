@@ -141,6 +141,7 @@ mu_add_test(
 mu_add_test(
     NAME socket_list_selection_tests
     SOURCES
+        test_mix_server_preview.cpp
         test_socket_list_selection.cpp
         ${CMAKE_SOURCE_DIR}/src/source/UI/Inventory/SocketListSelection.cpp
 )

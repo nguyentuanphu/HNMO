@@ -3,6 +3,11 @@
 
 #pragma once
 
+#include "GameLogic/Items/MixServerPreview.h"
+
+#include <optional>
+#include <vector>
+
 namespace SEASON3A
 {
     class CMixItem
@@ -310,13 +315,26 @@ namespace SEASON3A
         {
             return m_MixRecipe[GetMixInventoryType()].GetCurRecipe();
         }
+        // The server's values, when it sent them for the items in the window; else the calculated ones.
+        void SetServerPreview(int iMixID, int iSuccessRate, DWORD dwPrice)
+        {
+            m_ServerPreview.Set(m_GridItems, iMixID, {iSuccessRate, dwPrice});
+        }
+        std::optional<GameLogic::Items::MixServerPreview::Values> GetServerPreview()
+        {
+            if (!IsReadyToMix())
+                return std::nullopt;
+            return m_ServerPreview.Find(m_GridItems, GetCurMixID());
+        }
         int GetSuccessRate()
         {
-            return m_MixRecipe[GetMixInventoryType()].GetSuccessRate();
+            const auto server = GetServerPreview();
+            return server ? server->successRate : m_MixRecipe[GetMixInventoryType()].GetSuccessRate();
         }
         int GetReqiredZen()
         {
-            return m_MixRecipe[GetMixInventoryType()].GetReqiredZen();
+            const auto server = GetServerPreview();
+            return server ? static_cast<int>(server->price) : m_MixRecipe[GetMixInventoryType()].GetReqiredZen();
         }
         int GetCurMixID()
         {
@@ -380,6 +398,8 @@ namespace SEASON3A
     protected:
         CMixRecipes m_MixRecipe[MAX_MIX_TYPES];
         CMixItemInventory m_MixItemInventory;
+        std::vector<GameLogic::Items::MixServerPreview::Item> m_GridItems;
+        GameLogic::Items::MixServerPreview m_ServerPreview;
         int m_iMixType;
         int m_iMixSubType;
         BOOL m_bIsMixInit;

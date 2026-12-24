@@ -126,4 +126,79 @@
   <data name="Chamer" xml:space="preserve">
     <value>Chamer</value>
   </data>
+  <data name="Moros" xml:space="preserve">
+    <value>Moros</value>
+  </data>
+  <data name="Dione" xml:space="preserve">
+    <value>Dione</value>
+  </data>
+  <data name="Hades" xml:space="preserve">
+    <value>Hades</value>
+  </data>
+  <data name="Ophion" xml:space="preserve">
+    <value>Ophion</value>
+  </data>
+  <data name="Meter" xml:space="preserve">
+    <value>Meter</value>
+  </data>
+  <data name="Hegaton" xml:space="preserve">
+    <value>Hegaton</value>
+  </data>
+  <data name="Castol" xml:space="preserve">
+    <value>Castol</value>
+  </data>
+  <data name="Taros" xml:space="preserve">
+    <value>Taros</value>
+  </data>
+  <data name="Nemesis" xml:space="preserve">
+    <value>Nemesis</value>
+  </data>
+  <data name="Amis" xml:space="preserve">
+    <value>Amis</value>
+  </data>
+  <data name="Trite" xml:space="preserve">
+    <value>Trite</value>
+  </data>
+  <data name="Mahes" xml:space="preserve">
+    <value>Mahes</value>
+  </data>
+  <data name="Bes" xml:space="preserve">
+    <value>Bes</value>
+  </data>
+  <data name="Serket" xml:space="preserve">
+    <value>Serket</value>
+  </data>
+  <data name="Apis" xml:space="preserve">
+    <value>Apis</value>
+  </data>
+  <data name="Khons" xml:space="preserve">
+    <value>Khons</value>
+  </data>
+  <data name="Hapy" xml:space="preserve">
+    <value>Hapy</value>
+  </data>
+  <data name="Horus" xml:space="preserve">
+    <value>Horus</value>
+  </data>
+  <data name="Bragi" xml:space="preserve">
+    <value>Bragi</value>
+  </data>
+  <data name="Alvis" xml:space="preserve">
+    <value>Alvis</value>
+  </data>
+  <data name="Frigg" xml:space="preserve">
+    <value>Frigg</value>
+  </data>
+  <data name="Tyr" xml:space="preserve">
+    <value>Tyr</value>
+  </data>
+  <data name="Surt" xml:space="preserve">
+    <value>Surt</value>
+  </data>
+  <data name="Elune" xml:space="preserve">
+    <value>Elune</value>
+  </data>
+  <data name="Magni" xml:space="preserve">
+    <value>Magni</value>
+  </data>
 </root>

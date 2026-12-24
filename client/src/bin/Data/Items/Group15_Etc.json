@@ -280,7 +280,7 @@
       "level": 9,
       "damageMin": 9,
       "damageMax": 13,
-      "buyPrice": 1150,
+      "buyPrice": 1100,
       "repairable": false,
       "requirements": {
         "energy": 56

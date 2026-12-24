@@ -176,8 +176,12 @@ void ComputeRequirements(const ITEM_ATTRIBUTE& attribute, const ItemStatInput& i
         *requirements[stat] = ComputeStatRequirement(terms.Get(requirement), GetRequirementBase(attribute, requirement),
                                                      dropLevel, levelRequirementBasis, input.level);
     }
-    values.requireStrength =
-        LimitToItemValue(values.requireStrength + WideValue{terms.strengthPerOptionLevel} * input.optionLevel);
+    // As on the server, an item without a strength requirement gets none from its option.
+    if (values.requireStrength > 0)
+    {
+        values.requireStrength =
+            LimitToItemValue(values.requireStrength + WideValue{terms.strengthPerOptionLevel} * input.optionLevel);
+    }
 }
 } // namespace
 

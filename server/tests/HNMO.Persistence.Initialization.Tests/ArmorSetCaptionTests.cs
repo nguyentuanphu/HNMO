@@ -29,7 +29,11 @@ internal class ArmorSetCaptionTests
         await new VersionSeasonSix.DataInitialization(otherProvider, NullLoggerFactory.Instance).CreateInitialDataAsync(1, false).ConfigureAwait(false);
         using var otherContext = otherProvider.CreateNewContext();
         var existing = (await otherContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-        var sets = existing.ItemSetGroups.Where(set => set.AlwaysApplies).ToArray();
+
+        // The sets of the lucky armors always apply as well, but their names are those of ancient sets.
+        var sets = existing.ItemSetGroups
+            .Where(set => set.AlwaysApplies && set.Options?.PossibleOptions.Any(o => o.OptionType == ItemOptionTypes.AncientOption) != true)
+            .ToArray();
         var chinese = CultureInfo.GetCultureInfo("zh-CN");
         Assert.That(sets, Has.Length.EqualTo(399));
         Assert.That(sets.All(set => set.Name.SourceKey?.StartsWith("ArmorSetNames/", StringComparison.Ordinal) == true), Is.True);
