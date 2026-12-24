@@ -45,6 +45,7 @@ public partial class ResetsRelife : ComponentBase
     private int _vipValue = 1;
     private int _vipDays = 30;
     private string? _vipMessage;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -377,6 +378,7 @@ public partial class ResetsRelife : ComponentBase
         try
         {
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(this.PersistenceContextProvider, typeof(ResetOptionsPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -426,25 +428,7 @@ public partial class ResetsRelife : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(ResetOptionsPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(this.PersistenceContextProvider, typeof(ResetOptionsPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the reset options, active: {Active}.", this._isActive);
             this.ToastService.ShowSuccess(T("The reset options were saved.", "Đã lưu cài đặt reset."));

@@ -55,6 +55,7 @@ public partial class EscrowContracts : ComponentBase
     private long _tcTopUpUnits = 10;
     private string _tcTopUpRef = string.Empty;
     private bool _banLosingAccount;
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -541,6 +542,8 @@ public partial class EscrowContracts : ComponentBase
             {
                 this._configuration.Enabled = false;
             }
+
+            this._edit = PlugInSettingsEdit.Of(typeof(EscrowContractsPlugIn), saved, this._configuration.Enabled, this._configuration);
             this._bannedItemsText = string.Join(", ", this._configuration.BannedItems ?? []);
 
             var engine = this.ResolveEngine();
@@ -631,28 +634,7 @@ public partial class EscrowContracts : ComponentBase
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(EscrowContractsPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<EscrowConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(EscrowContractsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != cfg.Enabled)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, cfg.Enabled, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, cfg.Enabled, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, cfg.Enabled).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved escrow settings.", "Đã lưu cấu hình hợp đồng ký gửi."));
             await this.LoadAsync().ConfigureAwait(true);

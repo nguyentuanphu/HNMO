@@ -27,6 +27,11 @@ public partial class GameplayRules : ComponentBase
     private bool _monsterAiActive = true;
     private GuildLimitsConfiguration _guildLimitsConfig = new();
     private bool _guildLimitsActive = true;
+    private PlugInSettingsEdit? _mapEdit;
+    private PlugInSettingsEdit? _bonusEdit;
+    private PlugInSettingsEdit? _combatEdit;
+    private PlugInSettingsEdit? _monsterAiEdit;
+    private PlugInSettingsEdit? _guildLimitsEdit;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -73,11 +78,15 @@ public partial class GameplayRules : ComponentBase
                 this._mapConfig.Enabled = false;
             }
 
+            this._mapEdit = PlugInSettingsEdit.Of(typeof(MapRulesPlugIn), mapSaved, this._mapConfig.Enabled, this._mapConfig);
+
             this._bonusConfig = CloneConfig(bonusSaved ?? new BonusEventsConfiguration());
             if (bonusExists && !bonusActive)
             {
                 this._bonusConfig.Enabled = false;
             }
+
+            this._bonusEdit = PlugInSettingsEdit.Of(typeof(BonusEventsPlugIn), bonusSaved, this._bonusConfig.Enabled, this._bonusConfig);
 
             this._combatConfig = CloneConfig(combatSaved ?? new CombatLimitsConfiguration());
             if (combatExists && !combatActive)
@@ -85,11 +94,15 @@ public partial class GameplayRules : ComponentBase
                 this._combatConfig.Enabled = false;
             }
 
+            this._combatEdit = PlugInSettingsEdit.Of(typeof(CombatLimitsPlugIn), combatSaved, this._combatConfig.Enabled, this._combatConfig);
+
             this._monsterAiConfig = CloneConfig(monsterAiSaved ?? new MonsterAiConfiguration());
             this._monsterAiActive = !monsterAiExists || monsterAiActive;
+            this._monsterAiEdit = PlugInSettingsEdit.Of(typeof(MonsterAiPlugIn), monsterAiSaved, this._monsterAiActive, this._monsterAiConfig);
 
             this._guildLimitsConfig = CloneConfig(guildSaved ?? new GuildLimitsConfiguration());
             this._guildLimitsActive = !guildExists || guildActive;
+            this._guildLimitsEdit = PlugInSettingsEdit.Of(typeof(GuildLimitsPlugIn), guildSaved, this._guildLimitsActive, this._guildLimitsConfig);
         }
         catch (Exception ex)
         {
@@ -128,46 +141,26 @@ public partial class GameplayRules : ComponentBase
     }
 
     private Task SaveMapRulesAsync() =>
-        this.SavePlugInAsync(typeof(MapRulesPlugIn), this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
+        this.SavePlugInAsync(this._mapEdit, this._mapConfig, this._mapConfig.Enabled, L("Saved per-map rules.", "Đã lưu luật bản đồ."));
 
     private Task SaveBonusEventsAsync() =>
-        this.SavePlugInAsync(typeof(BonusEventsPlugIn), this._bonusConfig, this._bonusConfig.Enabled, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));
+        this.SavePlugInAsync(this._bonusEdit, this._bonusConfig, this._bonusConfig.Enabled, L("Saved bonus event schedule.", "Đã lưu lịch Giờ vàng."));
 
     private Task SaveCombatLimitsAsync() =>
-        this.SavePlugInAsync(typeof(CombatLimitsPlugIn), this._combatConfig, this._combatConfig.Enabled, L("Saved combat damage limits.", "Đã lưu giới hạn chiến đấu."));
+        this.SavePlugInAsync(this._combatEdit, this._combatConfig, this._combatConfig.Enabled, L("Saved combat damage limits.", "Đã lưu giới hạn chiến đấu."));
 
     private Task SaveMonsterAiAsync() =>
-        this.SavePlugInAsync(typeof(MonsterAiPlugIn), this._monsterAiConfig, this._monsterAiActive, L("Saved monster AI rules.", "Đã lưu quy tắc AI quái vật."));
+        this.SavePlugInAsync(this._monsterAiEdit, this._monsterAiConfig, this._monsterAiActive, L("Saved monster AI rules.", "Đã lưu quy tắc AI quái vật."));
 
     private Task SaveGuildLimitsAsync() =>
-        this.SavePlugInAsync(typeof(GuildLimitsPlugIn), this._guildLimitsConfig, this._guildLimitsActive, L("Saved guild limits.", "Đã lưu giới hạn bang hội."));
+        this.SavePlugInAsync(this._guildLimitsEdit, this._guildLimitsConfig, this._guildLimitsActive, L("Saved guild limits.", "Đã lưu giới hạn bang hội."));
 
-    private async Task SavePlugInAsync<T>(Type plugInType, T cfg, bool isActive, string successMessage)
-        where T : class
+    private async Task SavePlugInAsync(PlugInSettingsEdit? edit, object cfg, bool isActive, string successMessage)
     {
         this._isSaving = true;
         try
         {
-            var plugInTypeId = plugInType.GUID;
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(plugInTypeId, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<T>(this.PersistenceContextProvider, plugInType, default).ConfigureAwait(true);
-            if (active != isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(plugInTypeId, isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
-
+            await edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, isActive).ConfigureAwait(true);
             this.ToastService.ShowSuccess(successMessage);
             await this.LoadAsync().ConfigureAwait(true);
         }

@@ -32,6 +32,7 @@ public partial class BankTopUps
     private BankTopUpConfiguration? _config;
     private List<BankTopUpPending> _topUps = [];
     private List<BankTopUpParkedTransfer> _parked = [];
+    private PlugInSettingsEdit? _edit;
     private bool _active;
     private bool _loading = true;
     private bool _saving;
@@ -91,7 +92,15 @@ public partial class BankTopUps
     protected override async Task OnInitializedAsync()
     {
         this._isAdministrator = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
+        await this.LoadSettingsAsync().ConfigureAwait(true);
+        this.Reload();
+        this._loading = false;
+    }
+
+    private async Task LoadSettingsAsync()
+    {
         var (_, active, saved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
+        this._edit = PlugInSettingsEdit.Of(typeof(BankTopUpPlugIn), saved, active);
         this._config = saved ?? new BankTopUpConfiguration();
         this._hasCassoToken = !string.IsNullOrWhiteSpace(this._config.CassoSecureToken);
         this._hasSepayKey = !string.IsNullOrWhiteSpace(this._config.SepayApiKey);
@@ -104,8 +113,6 @@ public partial class BankTopUps
         this._config.MigrateLegacyAccounts();
         this._active = active;
         this.UpdatePreview();
-        this.Reload();
-        this._loading = false;
     }
 
     private static string L(string en, string vi) =>
@@ -258,7 +265,6 @@ public partial class BankTopUps
         this._saving = true;
         try
         {
-            var id = typeof(BankTopUpPlugIn).GUID;
             var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
             var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
             var toStore = System.Text.Json.JsonSerializer.Deserialize<BankTopUpConfiguration>(System.Text.Json.JsonSerializer.Serialize(this._config)) ?? new BankTopUpConfiguration();
@@ -272,14 +278,7 @@ public partial class BankTopUps
                 : (this._removeSepayKey
                     ? string.Empty
                     : HNMO.Interfaces.WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.SepayApiKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, protector));
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(toStore, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, toStore, this._active).ConfigureAwait(true);
 
             this._hasCassoToken = !string.IsNullOrWhiteSpace(toStore.CassoSecureToken);
             this._hasSepayKey = !string.IsNullOrWhiteSpace(toStore.SepayApiKey);
@@ -288,18 +287,16 @@ public partial class BankTopUps
             this._removeCassoToken = false;
             this._removeSepayKey = false;
 
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
-            if (active != this._active)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._active, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._active, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
-
             this.UpdatePreview();
             this.ToastService.ShowSuccess(L("Saved.", "Đã lưu."));
+            if (hasOtherChanges)
+            {
+                await this.LoadSettingsAsync().ConfigureAwait(true);
+            }
+        }
+        catch (AdminOperationException ex)
+        {
+            this._errors.Add(ex.Message);
         }
         catch (Exception ex)
         {

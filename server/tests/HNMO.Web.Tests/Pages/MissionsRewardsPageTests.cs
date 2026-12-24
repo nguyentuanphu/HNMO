@@ -108,6 +108,24 @@ public sealed class MissionsRewardsPageTests
         Assert.That(saved.LoginCalendar.CoinsOf(14), Is.EqualTo(saved.LoginCalendar.DefaultCoins), "Day 14 was taken out.");
     }
 
+    /// <summary>A mission changed elsewhere stays when the daily cap is changed here; the same mission isn't overwritten.</summary>
+    [Test]
+    public void AMissionChangedElsewhereStays()
+    {
+        var settings = new MissionsConfiguration();
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(settings);
+        var cut = this._context.Render<MissionsRewards>();
+        cut.WaitForState(() => cut.FindAll(".mission").Count == 9, LoadTimeout);
+        settings.Missions.First().MonsterNumber = 9999;
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(settings);
+
+        cut.Find("#missions-cap").Change("251");
+        cut.Find("#missions-save").Click();
+        settings.EarnedDailyCap = 251;
+        cut.WaitForState(() => this._plugin.CustomConfiguration!.Contains("251", StringComparison.Ordinal), LoadTimeout);
+        Assert.That(JsonSerializer.Serialize(JsonSerializer.Deserialize<MissionsConfiguration>(this._plugin.CustomConfiguration!)), Is.EqualTo(JsonSerializer.Serialize(settings)));
+    }
+
     /// <summary>
     /// Saving without another change keeps every value, also the names of things this season doesn't have.
     /// </summary>

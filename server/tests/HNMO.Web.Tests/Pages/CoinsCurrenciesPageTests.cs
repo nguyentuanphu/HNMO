@@ -92,6 +92,29 @@ public class CoinsCurrenciesPageTests
         });
     }
 
+    /// <summary>An item is added to the prices while the limit and the points are changed elsewhere: all of it is kept.</summary>
+    [Test]
+    public void WhatWasChangedElsewhereStays()
+    {
+        using var page = CreatePage("en", out var shop, out var source);
+        var cut = page.Render<CoinsCurrencies>("#coins-player-shop-items");
+        var elsewhere = shop.GetConfiguration<PlayerShopCurrenciesConfiguration>(new ByDataSourceReferenceHandler(source))!;
+        elsewhere.MaximumItemAmount = 321;
+        shop.SetConfiguration(elsewhere, new ByDataSourceReferenceHandler(source));
+        page.ChangeElsewhere(c => c.Points = 77);
+
+        page.Choose(cut, "coins-player-shop-items-add", "Jewel of Soul");
+        page.Save(cut, "#coins-save");
+
+        var saved = shop.GetConfiguration<PlayerShopCurrenciesConfiguration>(new ByDataSourceReferenceHandler(source))!;
+        Assert.That(saved.PriceItems.Select(item => item.Number), Is.EqualTo(new[] { 13, 14 }));
+        Assert.That((saved.MaximumItemAmount, page.Saved.Points), Is.EqualTo((321, 77)));
+
+        page.ChangeElsewhere(c => c.Points = 78);
+        cut.Find("#coins-goblin-points-amount").Change("25");
+        page.SaveRefused(cut, "#coins-save", "Goblin Points for play time: Not saved.");
+    }
+
     /// <summary>The save button of the page saves the welcome coins, too, and keeps the other settings of the host.</summary>
     [Test]
     public void ThePageSavesTheWelcomeCoins()

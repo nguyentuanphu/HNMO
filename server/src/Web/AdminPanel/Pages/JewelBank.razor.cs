@@ -26,6 +26,7 @@ public partial class JewelBank : ComponentBase
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
     private JewelBankConfiguration? _configuration;
     private JewelBankEntryConfig? _newJewel;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -163,6 +164,7 @@ public partial class JewelBank : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(JewelBankPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(JewelBankPlugIn), saved, isActive);
 
             this._isActive = isActive;
             var cfg = saved ?? new JewelBankConfiguration();
@@ -256,25 +258,7 @@ public partial class JewelBank : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(JewelBankPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<JewelBankConfiguration>(this.PersistenceContextProvider, typeof(JewelBankPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Jewel Bank settings.", "Đã lưu cài đặt Ngân hàng ngọc."));
             await this.LoadAsync().ConfigureAwait(true);

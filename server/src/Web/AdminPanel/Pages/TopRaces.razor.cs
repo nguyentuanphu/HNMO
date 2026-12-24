@@ -37,6 +37,7 @@ public partial class TopRaces : ComponentBase
     private GameWords _words = new(null);
     private TopRacesConfiguration? _configuration;
     private TopRaceEngine? _engine;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -324,6 +325,7 @@ public partial class TopRaces : ComponentBase
             // Straight from the database: the panel's cached game configuration can miss the row the game
             // server added when it first started.
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<TopRacesConfiguration>(this.PersistenceContextProvider, typeof(TopRacesPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(TopRacesPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -400,25 +402,7 @@ public partial class TopRaces : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(TopRacesPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<TopRacesConfiguration>(this.PersistenceContextProvider, typeof(TopRacesPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the top races configuration: {Races} races, active: {Active}.", configuration.Races.Count, this._isActive);
             this.ToastService.ShowSuccess(Resources.TopRacesSaved);

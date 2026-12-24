@@ -39,6 +39,7 @@ public partial class S9Events : ComponentBase
     private EventSwitch _ccs = null!;
     private EventSwitch _square = null!;
     private EventSwitch _uruk = null!;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -186,6 +187,7 @@ public partial class S9Events : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(SeasonNineEventsPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(SeasonNineEventsPlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new SeasonNineEventsConfiguration();
             this._configuration = JsonSerializer.Deserialize<SeasonNineEventsConfiguration>(JsonSerializer.Serialize(cfg))
@@ -257,36 +259,19 @@ public partial class S9Events : ComponentBase
         try
         {
             this._switches.Apply();
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(SeasonNineEventsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<SeasonNineEventsConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(SeasonNineEventsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this._switches.Saved();
             this._statusMessage = L("Season 9 event settings saved.", "Đã lưu cấu hình sự kiện Season 9.");
             this.ToastService.ShowSuccess(this._statusMessage);
+            if (hasOtherChanges)
+            {
+                await this.LoadAsync().ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
+            this._switches.TakeBack();
             this.Logger.LogError(ex, "Error saving Season 9 event settings.");
             this._statusIsError = true;
             this._statusMessage = ex.Message;

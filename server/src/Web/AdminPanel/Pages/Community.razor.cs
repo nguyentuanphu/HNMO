@@ -35,6 +35,7 @@ public partial class Community : ComponentBase
     private CommunityEngine? _engine;
     private string _dropItemsText = string.Empty;
     private string _dropMapsText = string.Empty;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -343,6 +344,7 @@ public partial class Community : ComponentBase
             // Straight from the database: the panel's cached game configuration can miss the row the game
             // server added when it first started.
             var (exists, isActive, saved) = await PlugInSettings.ReadStoredAsync<CommunityConfiguration>(this.PersistenceContextProvider, typeof(CommunityPlugIn), default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(CommunityPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -445,25 +447,7 @@ public partial class Community : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(CommunityPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<CommunityConfiguration>(this.PersistenceContextProvider, typeof(CommunityPlugIn), default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, configuration, this._isActive).ConfigureAwait(true);
 
             this.Logger.LogInformation("Saved the community configuration: {Events} events, active: {Active}.", configuration.Events.Count, this._isActive);
             this.ToastService.ShowSuccess(Resources.CommunitySaved);

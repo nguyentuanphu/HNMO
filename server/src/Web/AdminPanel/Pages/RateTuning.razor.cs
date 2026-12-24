@@ -21,6 +21,7 @@ using Microsoft.Extensions.Logging;
 public partial class RateTuning : ComponentBase
 {
     private RateTuningConfiguration? _configuration;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -68,6 +69,7 @@ public partial class RateTuning : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(RateTuningPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new RateTuningConfiguration();
             var clone = JsonSerializer.Deserialize<RateTuningConfiguration>(JsonSerializer.Serialize(cfg))
@@ -116,32 +118,14 @@ public partial class RateTuning : ComponentBase
                 entry.PvmDamagePercent = Math.Clamp(entry.PvmDamagePercent, 10, 500);
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(RateTuningPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(RateTuningPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this._statusMessage = this.L("Rate tuning settings saved.", "Đã lưu cài đặt tỉ lệ & cân bằng.");
             this.ToastService.ShowSuccess(this._statusMessage);
+            if (hasOtherChanges)
+            {
+                await this.LoadAsync().ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {

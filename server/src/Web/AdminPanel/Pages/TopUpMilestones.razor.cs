@@ -31,6 +31,7 @@ public partial class TopUpMilestones : ComponentBase
     private TopUpMilestonesConfiguration? _configuration;
     private TopUpMilestoneStore? _store;
     private GameWords _words = new(null);
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -216,6 +217,7 @@ public partial class TopUpMilestones : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(TopUpMilestonesPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(TopUpMilestonesPlugIn), saved, isActive);
             if (!exists)
             {
                 this._configuration = null;
@@ -310,32 +312,19 @@ public partial class TopUpMilestones : ComponentBase
         this._isSaving = true;
         try
         {
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(this._configuration, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(TopUpMilestonesPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<TopUpMilestonesConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(TopUpMilestonesPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isActive).ConfigureAwait(true);
 
             this._store = TopUpMilestoneStore.Open(this._configuration.FileName);
             this.RefreshAccounts();
             this.ToastService.ShowSuccess(L("Top-up milestone settings saved.", "Đã lưu cài đặt thưởng mốc nạp.", "Aufladestufen gespeichert.", "已保存充值里程碑设置。"));
+            if (hasOtherChanges)
+            {
+                await this.LoadAsync().ConfigureAwait(true);
+            }
+        }
+        catch (AdminOperationException ex)
+        {
+            this._errors.Add(ex.Message);
         }
         catch (Exception ex)
         {

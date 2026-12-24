@@ -9,6 +9,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.Persistence;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
@@ -168,13 +169,6 @@ public partial class CoinsCurrencies : ComponentBase
         }
     }
 
-    private string Serialize(object settings)
-    {
-        var serialized = new PlugInConfiguration();
-        serialized.SetConfiguration(settings, new ByDataSourceReferenceHandler(this.GameConfigurationSource));
-        return serialized.CustomConfiguration ?? "{}";
-    }
-
     private async Task LoadSettingsAsync<T>(StoredSettings<T> stored)
         where T : class, new()
     {
@@ -199,8 +193,14 @@ public partial class CoinsCurrencies : ComponentBase
             }
 
             var settings = persisted.GetConfiguration<T>(new ByDataSourceReferenceHandler(this.GameConfigurationSource)) ?? new T();
-            stored.SavedJson = this.Serialize(settings);
-            stored.IsOn = stored.WasOn = persisted.IsActive;
+            stored.Edit = new PlugInSettingsEdit(
+                stored.PlugInType,
+                settings,
+                entry => entry.GetConfiguration<T>(new ByDataSourceReferenceHandler(this.GameConfigurationSource)),
+                !string.IsNullOrWhiteSpace(persisted.CustomConfiguration),
+                persisted.IsActive,
+                new ByDataSourceReferenceHandler(this.GameConfigurationSource));
+            stored.IsOn = persisted.IsActive;
             stored.Settings = settings;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -254,30 +254,9 @@ public partial class CoinsCurrencies : ComponentBase
 
         try
         {
-            var id = stored.PlugInType.GUID;
-            var json = this.Serialize(settings);
-            var isChanged = json != stored.SavedJson;
-            if (isChanged)
+            if (stored.Edit!.IsChanged(settings, stored.IsOn))
             {
-                var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, settings, json, false, null, default).ConfigureAwait(true);
-                if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-                {
-                    await this.PluginOperations.ReplaceFromPanelAsync(id, settings, json, true, token, default).ConfigureAwait(true);
-                }
-            }
-
-            var isSwitched = stored.IsOn != stored.WasOn;
-            if (isSwitched)
-            {
-                var preview = await this.PluginOperations.SetActiveAsync(id, stored.IsOn, false, null, default).ConfigureAwait(true);
-                if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, stored.IsOn, true, token, default).ConfigureAwait(true);
-                }
-            }
-
-            if (isChanged || isSwitched)
-            {
+                await stored.Edit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, settings, stored.IsOn).ConfigureAwait(true);
                 await this.LoadSettingsAsync(stored).ConfigureAwait(true);
             }
 
@@ -309,10 +288,7 @@ public partial class CoinsCurrencies : ComponentBase
         /// <summary>Gets or sets a value indicating whether the switch on the page is on.</summary>
         public bool IsOn { get; set; }
 
-        /// <summary>Gets or sets a value indicating whether the plug-in was on when it was loaded.</summary>
-        public bool WasOn { get; set; }
-
-        /// <summary>Gets or sets the settings as they were loaded.</summary>
-        public string? SavedJson { get; set; }
+        /// <summary>Gets or sets what was read, for saving only the changes.</summary>
+        public PlugInSettingsEdit? Edit { get; set; }
     }
 }

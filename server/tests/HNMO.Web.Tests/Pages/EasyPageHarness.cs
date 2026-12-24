@@ -166,6 +166,31 @@ internal sealed class EasyPageHarness<TPoint, TPlugIn, TConfiguration> : IDispos
         Assert.That(this.Toasts.Invocations.Select(i => $"{i.Method.Name}: {i.Arguments[0]}"), Has.None.StartWith(nameof(IToastService.ShowError)));
     }
 
+    /// <summary>Changes the stored settings, as another page or person does while this page is open.</summary>
+    /// <param name="change">The change.</param>
+    public void ChangeElsewhere(Action<TConfiguration> change)
+    {
+        var settings = this.Saved;
+        change(settings);
+        this.PlugIn.SetConfiguration(settings, null);
+    }
+
+    /// <summary>Tries to save, and checks that it is refused and nothing is written.</summary>
+    /// <typeparam name="TPage">The page.</typeparam>
+    /// <param name="cut">The page.</param>
+    /// <param name="saveButton">The selector of the save button.</param>
+    /// <param name="message">The start of the message.</param>
+    public void SaveRefused<TPage>(IRenderedComponent<TPage> cut, string saveButton, string message)
+        where TPage : class, IComponent
+    {
+        var before = this.PlugIn.CustomConfiguration;
+        this.Toasts.Invocations.Clear();
+        cut.Find(saveButton).Click();
+        cut.WaitForState(() => this.Toasts.Invocations.Count > 0, TimeSpan.FromSeconds(10));
+        Assert.That(this.Toasts.Invocations.Select(i => $"{i.Method.Name}: {i.Arguments[0]}"), Has.One.Items.And.All.StartsWith($"{nameof(IToastService.ShowError)}: {message}"));
+        Assert.That(this.PlugIn.CustomConfiguration, Is.EqualTo(before));
+    }
+
     /// <summary>Adds an item to the game.</summary>
     /// <param name="context">The context.</param>
     /// <param name="group">The group.</param>

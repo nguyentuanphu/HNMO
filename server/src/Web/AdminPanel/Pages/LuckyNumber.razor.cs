@@ -26,6 +26,7 @@ public partial class LuckyNumber
 {
     private LuckyNumberConfiguration _configuration = new();
     private List<LuckyNumberRound> _rounds = [];
+    private PlugInSettingsEdit? _edit;
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isActive;
@@ -103,6 +104,7 @@ public partial class LuckyNumber
                 this.PersistenceContextProvider,
                 typeof(LuckyNumberPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(LuckyNumberPlugIn), saved, isActive);
             this._isActive = isActive;
             this._words = new GameWords(this.ConfigurationSource is { } source ? await source.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true) : null);
             var cfg = saved ?? new LuckyNumberConfiguration();
@@ -129,21 +131,7 @@ public partial class LuckyNumber
         this._isSaving = true;
         try
         {
-            var holder = new PlugInConfiguration();
-            holder.SetConfiguration(this._configuration, null);
-            var json = holder.CustomConfiguration ?? "{}";
-            var id = typeof(LuckyNumberPlugIn).GUID;
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-            if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-            {
-                await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-            }
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(L("Saved Daily Lucky Number settings.", "Đã lưu cài đặt Con số may mắn."));
             await this.LoadAsync().ConfigureAwait(true);
