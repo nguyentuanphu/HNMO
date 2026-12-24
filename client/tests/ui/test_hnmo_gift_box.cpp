@@ -121,7 +121,7 @@ TEST_CASE("the gift box shows the server's letters, the chosen one and its gifts
     CHECK(box.Model().detailMessage == "Thank you.\nSee you.");
     CHECK(box.Model().canClaim);
     REQUIRE(box.Model().rewards.size() == 3);
-    CHECK(box.Model().rewards[0].line == "1,500 W Coin (C)");
+    CHECK(box.Model().rewards[0].line == "1,500 Goblin Points");
     CHECK(box.Model().rewards[1].line == "2,000,000 Zen");
     CHECK(box.Model().rewards[2].line == "Short Sword +7 + Luck + Option 2 x2");
 }
