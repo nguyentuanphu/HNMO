@@ -11,18 +11,11 @@
 <h1>@Resources.VipManagerTitle</h1>
 <PaymentsBetaNotice />
 <PageHelp Text="@Resources.VipManagerHelp" />
-<div class="alert alert-info py-2 mb-3" id="vip-scope-clarity" role="status">
-    @if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
-    {
-        @this.Name("Packages saved here apply to every season. ", "Các gói lưu ở đây áp dụng cho mọi mùa. ")
-    }
-    else
-    {
-        @this.Name("Packages saved here apply to this season's realm database. ", "Các gói lưu ở đây áp dụng cho cơ sở dữ liệu của mùa (season) hiện tại. ")
-    }
-    @this.Name(
-        "Players buy VIP with coins (W Coin C, W Coin P, or Goblin Points) on the website Account page (/account.html#vip, offline) or in-game (Alt+U on Web). Buying the same level extends expiry; changing levels requires expiry or admin removal first. Classic 0.97d notes: in-game Web VIP starts hidden/disabled until saved & enabled here; native 0.97d Desktop clients purchase on /account.html#vip while offline; and daily free coins do not apply when the Cash Shop is turned off.",
-        "Người chơi mua VIP bằng coin (W Coin C, W Coin P hoặc Goblin Points) tại trang Tài khoản trên website (/account.html#vip, khi offline) hoặc trong game (Alt+U bản Web). Mua cùng hạng sẽ cộng dồn hạn sử dụng; đổi hạng cần hết hạn hoặc Admin gỡ trước. Lưu ý Classic 0.97d: VIP trong game bản Web mặc định ẩn/tắt cho tới khi lưu & bật tại đây; bản Desktop 0.97d mua tại /account.html#vip khi offline; và coin miễn phí hằng ngày không áp dụng khi tắt Cash Shop.")
+<div class="mb-3" id="vip-scope-clarity">
+    <p class="mb-1">@this.Name("Players buy VIP with coins: on the website in their account (/account.html#vip, while they are not in the game) or in the web game with Alt+U. Buying the same level again adds days. For another level, the old one has to end first, or you remove it.", "Người chơi mua VIP bằng coin: trên website trong trang tài khoản (/account.html#vip, khi không ở trong game) hoặc trong game bản web bằng Alt+U. Mua lại cùng hạng sẽ cộng thêm ngày. Muốn đổi hạng thì hạng cũ phải hết hạn, hoặc bạn gỡ nó.")</p>
+    <p class="mb-0 small text-muted">@(HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()
+        ? this.Name("What you save here counts for every season.", "Những gì bạn lưu ở đây áp dụng cho mọi mùa.")
+        : this.Name("What you save here counts for this season only.", "Những gì bạn lưu ở đây chỉ áp dụng cho mùa này.")) @this.Name("Classic 0.97d: VIP is hidden in the web game until you switch it on here; players of the Desktop game buy it on the website; without the Cash Shop there are no daily free coins.", "Classic 0.97d: VIP bị ẩn trong game bản web cho đến khi bạn bật ở đây; người chơi bản Desktop mua trên website; khi tắt Cash Shop thì không có coin miễn phí hằng ngày.")</p>
 </div>
 @if (this._message is { } message) { <p id="vip-status-message" class="alert @(this._messageIsWarning ? "alert-warning" : "alert-info")" role="status">@message</p> }
 @if (this._loading && this._snapshot is null)
@@ -46,19 +39,20 @@ else if (this._snapshot is { } snapshot)
     <fieldset disabled="@this._busy">
     <div class="form-check"><input id="vip-enabled" class="form-check-input" type="checkbox" title="@Resources.VipManagerEnabledHint" @bind="this._configuration.Enabled" /><label class="form-check-label" for="vip-enabled">@Resources.VipManagerEnabled</label></div>
     <div class="form-check mb-3"><input id="vip-badge" class="form-check-input" type="checkbox" title="@Resources.VipManagerChatBadgeHint" @bind="this._configuration.ShowChatBadge" /><label class="form-check-label" for="vip-badge">@Resources.VipManagerChatBadge</label></div>
+    <p class="text-muted small">@this.Name("Click a level to change it.", "Bấm vào hạng để sửa.")</p>
+    <div class="edit-rows mb-3" id="vip-levels">
     @foreach (var level in this._configuration.Levels)
     {
-        <div class="card card-body mb-3">
-            <div class="row g-2">
-                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerLevelId<input class="form-control" type="number" min="1" max="1000" title="@Resources.VipManagerLevelIdHint" @bind="level.Id" /></label></div>
-                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerNameEn<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameEn" /></label></div>
-                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerNameVi<input class="form-control" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameVi" /></label></div>
-            </div>
-            <div class="row g-2 mt-1">
-                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerExperience<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerExperienceHint" @bind="level.ExperiencePercent" /></label></div>
-                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerZen<input class="form-control" type="number" min="0" max="10000" title="@Resources.VipManagerZenHint" @bind="level.ZenPercent" /></label></div>
-                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerDaily<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerDailyHint" @bind="level.DailyCoins" /></label></div>
-                <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" @bind="level.DailyCoinType">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
+        <EditRow @key="level" CssClass="vip-level" IsOpen="@(level == this._newLevel)" Title="@this.Name(level.NameEn, level.NameVi)" Detail="@this.LevelText(level)">
+        <div class="card card-body border-0 p-0">
+            <div class="event-fields">
+                <label>@Resources.VipManagerNameEn<input class="form-control form-control-sm" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameEn" /></label>
+                <label>@Resources.VipManagerNameVi<input class="form-control form-control-sm" maxlength="60" title="@Resources.VipManagerNameHint" @bind="level.NameVi" /></label>
+                <label>@Resources.VipManagerExperience<input class="form-control form-control-sm" type="number" min="0" max="10000" title="@Resources.VipManagerExperienceHint" @bind="level.ExperiencePercent" /></label>
+                <label>@Resources.VipManagerZen<input class="form-control form-control-sm" type="number" min="0" max="10000" title="@Resources.VipManagerZenHint" @bind="level.ZenPercent" /></label>
+                <label>@Resources.VipManagerDaily<input class="form-control form-control-sm" type="number" min="0" max="2147483647" title="@Resources.VipManagerDailyHint" @bind="level.DailyCoins" /></label>
+                <label>@Resources.VipManagerCurrency<select class="form-select form-select-sm" title="@Resources.VipManagerCurrencyHint" @bind="level.DailyCoinType">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label>
+                <label>@Resources.VipManagerLevelId<input class="form-control form-control-sm" type="number" min="1" max="1000" title="@Resources.VipManagerLevelIdHint" @bind="level.Id" /></label>
             </div>
             <h3 class="h6 mt-3">@Resources.VipManagerOffers</h3>
             @for (var index = 0; index < level.Offers.Count; index++)
@@ -78,10 +72,15 @@ else if (this._snapshot is { } snapshot)
             }
             <div><button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddOfferHint" disabled="@(level.Offers.Count >= 4)" @onclick="() => this.AddOffer(level)">@Resources.VipManagerAddOffer</button><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveLevelHint" @onclick="() => this.RemoveLevel(level)">@Resources.VipManagerRemoveLevel</button></div>
         </div>
+        </EditRow>
     }
+    </div>
     <button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddLevelHint" disabled="@(this._configuration.Levels.Count >= 12)" @onclick="this.AddLevel">@Resources.VipManagerAddLevel</button>
     <button id="vip-save" class="btn btn-primary" title="@Resources.VipManagerSaveHint" @onclick="this.SaveAsync">@Resources.VipManagerSave</button>
     </fieldset>
+    <div class="mt-3">
+        <SettingsTools DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Vip.VipPlugIn)]" />
+    </div>
     <hr />
 
     @if (snapshot.IsPerSeason)
@@ -142,7 +141,7 @@ else if (this._snapshot is { } snapshot)
     {
     <section class="mt-3" id="vip-audit-section">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h5 mb-0">@this.Name("VIP Purchase & Change Audit", "Nhật ký Mua & Thay đổi VIP") @this.Name($"({this.FilteredAudit.Count} / {MaxAuditEntriesShown} max)", $"({this.FilteredAudit.Count} / tối đa {MaxAuditEntriesShown})")</h2>
+            <h2 class="h5 mb-0">@this.Name("Purchases and changes", "Lịch sử mua và thay đổi") @this.Name($"({this.FilteredAudit.Count} / {MaxAuditEntriesShown} max)", $"({this.FilteredAudit.Count} / tối đa {MaxAuditEntriesShown})")</h2>
             <input id="vip-audit-filter" class="form-control form-control-sm w-auto" maxlength="40" title="@this.Name("Filter VIP audit history by account, action, actor, or reason", "Lọc nhật ký VIP theo tài khoản, thao tác, người thực hiện hoặc lý do")" placeholder="@this.Name("Filter audit...", "Lọc nhật ký...")" @bind="this._auditFilter" @bind:event="oninput" @bind:after="() => this._auditPage = 0" />
         </div>
         @if (this.PagedAudit.Count == 0)
@@ -155,10 +154,10 @@ else if (this._snapshot is { } snapshot)
                 <table class="table table-sm align-middle mb-2" id="vip-audit-table">
                     <thead>
                         <tr>
-                            <th>@Resources.VipManagerUntil</th>
+                            <th>@this.Name("When", "Thời gian")</th>
                             <th>@Resources.VipManagerAccount</th>
-                            <th>@this.Name("Action", "Thao tác")</th>
-                            <th>@this.Name("Actor", "Người thực hiện")</th>
+                            <th>@this.Name("What", "Thao tác")</th>
+                            <th>@this.Name("Who", "Người thực hiện")</th>
                             <th>@Resources.VipManagerReason</th>
                         </tr>
                     </thead>
@@ -168,7 +167,7 @@ else if (this._snapshot is { } snapshot)
                             <tr>
                                 <td class="small text-nowrap">@this.Sydney(entry.AtUtc)</td>
                                 <td>@entry.LoginName</td>
-                                <td><span class="badge bg-secondary">@entry.Action</span></td>
+                                <td><span class="badge bg-secondary">@this.ActionName(entry.Action)</span></td>
                                 <td class="small">@entry.Actor</td>
                                 <td class="small">@entry.Reason</td>
                             </tr>

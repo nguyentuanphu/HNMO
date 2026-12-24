@@ -1,0 +1,212 @@
+@* What a new player sees of the guide and the starter kit: the chat line of the kit, the guide window and the section on
+   the website. Which steps and items count comes from OnboardingConfiguration and OnboardingEngine, which the game
+   server uses too. The texts follow client/web/src/ui/onboardingWindow.ts (fill, tellKit) and
+   client/web/src/website.ts (renderOnboarding); PlayerTextsTests checks these files. *@
+@using System.Globalization
+@using HNMO.DataModel.Configuration
+@using HNMO.GameLogic.PlugIns.Missions
+@using HNMO.GameLogic.PlugIns.Onboarding
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@{
+    var kit = this.Configuration.StarterKit;
+    var steps = this.Configuration.GuideEnabled ? this.Configuration.EnabledSteps().ToList() : [];
+    var isArena = AdminPanelSeason.Of(this.Services) == HnmoSeasonInstance.Arena;
+}
+<PlayerPreview Id="newcomer-preview" HiddenReason="@(_ => this.Configuration.GuideEnabled || kit.Enabled ? null : EventText.L("Players don't see a guide or a starter kit now, because both are off.", "Người chơi hiện không thấy hướng dẫn hay quà tân thủ vì cả hai đang tắt."))"
+               Note="@EventText.L("Players see no coins in the game while the cash shop is off. The game can name an item a little differently.", "Khi cửa hàng xu tắt, người chơi không thấy xu trong game. Tên vật phẩm trong game có thể hơi khác.")">
+    @{
+        string NameOf(int group, int number) => PlayerTexts.ItemName(this.GameConfiguration?.Items, group, number, context) ?? $"{group}/{number}";
+        string RewardOf(MissionReward reward, string zenWord = "Zen") => PlayerTexts.Reward(reward.Zen, reward.Coins, reward.CoinType, reward.Items, NameOf, context, zenWord);
+        string Pick(string en, string vi) => context.IsVietnamese && vi.Length > 0 ? vi : en;
+    }
+    <h3 class="pp-place">@EventText.L("In the chat, when the character comes in", "Trong khung chat, khi nhân vật vào game")</h3>
+    @{
+        var chat = this.KitInChat(kit, NameOf, context);
+    }
+    @if (!kit.Enabled)
+    {
+        <p class="small" id="newcomer-preview-kit-off">@EventText.L("Players don't see this, because the starter kit is off.", "Người chơi không thấy phần này vì quà tân thủ đang tắt.")</p>
+    }
+    else if (chat.Length == 0)
+    {
+        <p class="small" id="newcomer-preview-kit-empty">@EventText.L("Players don't see this, because the starter kit of this class is empty.", "Người chơi không thấy phần này vì quà tân thủ của lớp này trống.")</p>
+    }
+    else
+    {
+        <p class="pp-box" id="newcomer-preview-chat" lang="@context.Culture.Name">@context.L($"Welcome! Your starter kit: {chat}.", $"Chào mừng! Quà tân thủ của bạn: {chat}.")</p>
+        <p class="small text-muted mb-0">@string.Format(EventText.L("For the class {0}, chosen under “What a new character gets”.", "Cho lớp {0}, chọn ở mục “Nhân vật mới nhận được”."), this.ClassName(this.ClassNumber, CultureInfo.CurrentUICulture))</p>
+    }
+
+    <h3 class="pp-place">@EventText.L("The guide window in the game", "Cửa sổ hướng dẫn trong game")</h3>
+    @if (isArena)
+    {
+        <p class="small" id="newcomer-preview-guide-arena">@EventText.L("Players don't see this window, because the Arena has no guide in the game.", "Người chơi không thấy cửa sổ này vì Đấu trường không có hướng dẫn trong game.")</p>
+    }
+    else if (!this.Configuration.GuideEnabled)
+    {
+        <p class="small" id="newcomer-preview-guide-off">@EventText.L("The guide is off. Who opens the window reads:", "Hướng dẫn đang tắt. Ai mở cửa sổ sẽ đọc thấy:")</p>
+        <p class="pp-box" lang="@context.Culture.Name">@context.L("The new-player guide is switched off right now.", "Hướng dẫn tân thủ hiện đang tắt.")</p>
+    }
+    else if (steps.Count == 0)
+    {
+        <p class="small" id="newcomer-preview-guide-empty">@EventText.L("Players see no guide, because no step is on.", "Người chơi không thấy hướng dẫn vì chưa bật bước nào.")</p>
+    }
+    else
+    {
+        var current = steps[0];
+        var hint = Pick(current.HintEn, current.HintVi);
+        var reward = RewardOf(current.Reward, context.L("zen", "Zen"));
+        var final = RewardOf(this.Configuration.FinalReward, context.L("zen", "Zen"));
+        <div class="pp-box" id="newcomer-preview-guide" lang="@context.Culture.Name">
+            <p class="pp-title">@context.L("New-player guide", "Hướng dẫn tân thủ")</p>
+            <p class="pp-muted">@context.L($"Step 1 of {steps.Count}", $"Bước 1 / {steps.Count}")</p>
+            <p><strong>@Pick(current.TitleEn, current.TitleVi)</strong></p>
+            <p>@hint</p>
+            <p>@(HasCount(current.Kind) ? $"0 / {Math.Max(1, current.Target)}" : context.L("Not yet", "Chưa xong"))</p>
+            @if (reward.Length > 0)
+            {
+                <p>@context.L("Reward", "Phần thưởng"): @reward</p>
+            }
+            <p><strong>@context.L("All steps", "Tất cả các bước")</strong></p>
+            <ul class="pp-plain">
+                @foreach (var step in steps)
+                {
+                    <li>@(step == current ? "▸" : "·") @Pick(step.TitleEn, step.TitleVi)@(step.Optional ? context.L(" (optional)", " (không bắt buộc)") : string.Empty)</li>
+                }
+            </ul>
+            @if (final.Length > 0)
+            {
+                <p>@context.L("When every step is done", "Khi xong mọi bước"): @final</p>
+            }
+            <div>
+                @if (current.Optional)
+                {
+                    <span class="pp-button">@context.L("Skip step", "Bỏ bước")</span>
+                }
+                <span class="pp-button">@context.L("Skip guide", "Bỏ qua")</span>
+                <span class="pp-button">@context.L("Close", "Đóng")</span>
+            </div>
+        </div>
+    }
+
+    <h3 class="pp-place">@EventText.L("On the website", "Trên website")</h3>
+    <div class="pp-box" id="newcomer-preview-website" lang="@context.Culture.Name">
+        <p class="pp-title">@context.L("Your first half hour", "Nửa giờ đầu tiên")</p>
+        @if (!this.Configuration.GuideEnabled && !kit.Enabled)
+        {
+            <p>@context.L("The new-player guide and starter kit are switched off on this server.", "Máy chủ này đang tắt hướng dẫn tân thủ và quà tân thủ.")</p>
+        }
+        @if (kit.Enabled)
+        {
+            var money = PlayerTexts.Reward(kit.ZenEnabled ? kit.Zen : 0, kit.CoinsEnabled ? kit.Coins : 0, kit.CoinType, [], NameOf, context);
+            <p><strong>@context.L("Starter kit", "Quà tân thủ")</strong></p>
+            <p>@(kit.PerAccount ? context.L("Once per account, for its first new character.", "Một lần mỗi tài khoản, cho nhân vật mới đầu tiên.") : context.L("For every new character.", "Cho mỗi nhân vật mới."))</p>
+            @foreach (var items in kit.Items.Where(item => kit.ItemsEnabled && item.Count > 0).GroupBy(item => Math.Max(-1, (int)item.ClassNumber)))
+            {
+                <p>@(items.Key < 0 ? context.L("Every class", "Mọi lớp") : this.ClassName(items.Key, context.Culture)): @string.Join(" · ", items.Select(item => PlayerTexts.KitItemOnWebsite(item, NameOf(item.Group, item.Number), context)))</p>
+            }
+            @if (money.Length > 0)
+            {
+                <p>@(kit.MoneyPerAccount && !kit.PerAccount ? context.L($"{money}: once per account, for its first new character.", $"{money}: một lần mỗi tài khoản, cho nhân vật mới đầu tiên.") : money)</p>
+            }
+            @if (kit.PointsEnabled && kit.LevelUpPoints > 0)
+            {
+                <p>@context.L($"{kit.LevelUpPoints} extra stat points", $"{kit.LevelUpPoints} điểm cộng thêm")</p>
+            }
+            @if (kit.ExperienceBuff is { Enabled: true, Minutes: > 0 } buff)
+            {
+                <p>@(PlayerTexts.ItemName(this.GameConfiguration?.Items, buff.ItemGroup, buff.ItemNumber, context) is { } buffName ? context.L($"{buffName} for {buff.Minutes} minutes", $"{buffName} trong {buff.Minutes} phút") : context.L($"An EXP buff for {buff.Minutes} minutes", $"Bùa tăng kinh nghiệm trong {buff.Minutes} phút"))</p>
+            }
+        }
+        @if (steps.Count > 0)
+        {
+            <p><strong>@context.L("Guide steps", "Các bước hướng dẫn")</strong></p>
+            @for (var i = 0; i < steps.Count; i++)
+            {
+                var step = steps[i];
+                var tip = Pick(step.HintEn, step.HintVi);
+                var gift = RewardOf(step.Reward);
+                <div class="newcomer-preview__step">
+                    <p><strong>@($"{i + 1}. {Pick(step.TitleEn, step.TitleVi)}")@(step.Optional ? context.L(" (optional)", " (không bắt buộc)") : string.Empty)</strong></p>
+                    @if (tip.Length > 0)
+                    {
+                        <p>@tip</p>
+                    }
+                    @if (gift.Length > 0)
+                    {
+                        <p>@context.L("Reward", "Phần thưởng"): @gift</p>
+                    }
+                </div>
+            }
+        }
+        @if (this.Configuration.GuideEnabled || kit.Enabled)
+        {
+            var last = RewardOf(this.Configuration.FinalReward);
+            <p class="pp-muted">
+                @if (steps.Count > 0 && last.Length > 0)
+                {
+                    <text>@context.L("When every step is done", "Khi xong mọi bước"): @(last + ". ")</text>
+                }
+                @if (this.Configuration.NewCharacterMaxLevel != 0)
+                {
+                    <text>@context.L($"Characters up to level {this.Configuration.NewCharacterMaxLevel} count as new too.", $"Nhân vật tới cấp {this.Configuration.NewCharacterMaxLevel} cũng được tính là mới.")</text>
+                }
+            </p>
+        }
+    </div>
+</PlayerPreview>
+
+@code {
+    /// <summary>Gets or sets the settings as they are in the fields now.</summary>
+    [Parameter]
+    [EditorRequired]
+    public OnboardingConfiguration Configuration { get; set; } = new();
+
+    /// <summary>Gets or sets the game data of the season; it gives the names of items and classes.</summary>
+    [Parameter]
+    public GameConfiguration? GameConfiguration { get; set; }
+
+    /// <summary>Gets or sets the class whose kit is shown in the chat.</summary>
+    [Parameter]
+    public int ClassNumber { get; set; }
+
+    private static bool HasCount(OnboardingStepKind kind) =>
+        kind is OnboardingStepKind.KillMonsters or OnboardingStepKind.UseItem or OnboardingStepKind.UseSkill
+            or OnboardingStepKind.LearnSkill or OnboardingStepKind.AddStatPoints or OnboardingStepKind.ReachLevel;
+
+    private string ClassName(int number, CultureInfo culture) =>
+        this.GameConfiguration?.CharacterClasses.FirstOrDefault(item => item.Number == number)?.Name.GetTranslation(culture) ?? $"#{number}";
+
+    private string KitInChat(StarterKitConfiguration kit, Func<int, int, string> nameOf, PlayerPreviewView view)
+    {
+        var parts = new List<string>();
+        if (kit.ItemsEnabled && OnboardingEngine.KitItemsOf(kit, this.ClassNumber) is { Count: > 0 } items)
+        {
+            parts.Add(string.Join(", ", items.Select(item => PlayerTexts.KitItemInChat(item, nameOf(item.Group, item.Number)))));
+        }
+
+        if (kit.ZenEnabled && kit.Zen > 0)
+        {
+            parts.Add($"{PlayerTexts.Number(kit.Zen, view)} {view.L("zen", "Zen")}");
+        }
+
+        if (kit.CoinsEnabled && kit.Coins > 0)
+        {
+            parts.Add($"{kit.Coins} {PlayerTexts.CoinName(kit.CoinType)}");
+        }
+
+        if (kit.PointsEnabled && kit.LevelUpPoints > 0)
+        {
+            parts.Add(view.L($"{kit.LevelUpPoints} stat points", $"{kit.LevelUpPoints} điểm cộng"));
+        }
+
+        if (kit.ExperienceBuff is { Enabled: true, Minutes: > 0 } buff)
+        {
+            parts.Add(view.L($"an EXP buff for {buff.Minutes} minutes", $"bùa tăng kinh nghiệm trong {buff.Minutes} phút"));
+        }
+
+        return string.Join(" · ", parts);
+    }
+}

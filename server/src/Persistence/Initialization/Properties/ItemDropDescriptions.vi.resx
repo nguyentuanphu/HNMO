@@ -38,9 +38,9 @@
   <data name="BlueRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Tiền</value></data>
   <data name="BlueRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Tuyệt Vời</value></data>
   <data name="BlueRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Thông Thường</value></data>
-  <data name="GreenRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Tiền</value></data>
-  <data name="GreenRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Tuyệt Vời</value></data>
-  <data name="GreenRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh - Vật Phẩm Thông Thường</value></data>
+  <data name="GreenRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Tiền</value></data>
+  <data name="GreenRibbonBoxExcellentItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Vật Phẩm Tuyệt Vời</value></data>
+  <data name="GreenRibbonBoxNormalItems" xml:space="preserve"><value>Hộp Ruy Băng Xanh Lá - Vật Phẩm Thông Thường</value></data>
   <data name="RedRibbonBoxMoney" xml:space="preserve"><value>Hộp Ruy Băng Đỏ - Tiền</value></data>
   <data name="DeepBlueCandyBoxMoney" xml:space="preserve"><value>Hộp Kẹo Xanh Đậm - Tiền</value></data>
   <data name="DeepBlueCandyBoxNormalItems" xml:space="preserve"><value>Hộp Kẹo Xanh Đậm - Vật Phẩm Thông Thường</value></data>

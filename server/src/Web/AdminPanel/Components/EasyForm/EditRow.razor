@@ -1,0 +1,65 @@
+@* One entry of a list as a line which explains itself; it opens to edit. Fits a phone without scrolling sideways. *@
+<details class="edit-row @(this.IsOn ? null : "edit-row--off") @this.CssClass" open="@this.IsOpen" @ontoggle="() => this._wasOpened = true" @attributes="this.Attributes">
+    <summary class="edit-row__head" title="@EventText.L("Open to change it", "Mở để sửa")">
+        @if (this.Number is { } number) { <span class="edit-row__number">@number</span> }
+        <span class="edit-row__picture">@this.Picture</span>
+        <span class="edit-row__text">
+            <strong>@(this.IsOn ? null : EventText.L("Off. ", "Đang tắt. "))@this.Title</strong>
+            @if (!string.IsNullOrEmpty(this.Detail)) { <small>@this.Detail</small> }
+        </span>
+        @if (this.Buttons is not null)
+        {
+            @* No preventDefault: it would undo the click on a switch. A click on a control never opens the line by itself. *@
+            <span class="edit-row__buttons" @onclick:stopPropagation="true">@this.Buttons</span>
+        }
+    </summary>
+    <div class="edit-row__body">@if (!this.IsLazy || this._wasOpened || this.IsOpen) { @this.ChildContent }</div>
+</details>
+
+@code {
+    private bool _wasOpened;
+
+    /// <summary>Gets or sets a value indicating whether the fields are built only when the line is opened, for long lists.</summary>
+    [Parameter]
+    public bool IsLazy { get; set; }
+
+    /// <summary>Gets or sets the place in the list.</summary>
+    [Parameter]
+    public int? Number { get; set; }
+
+    /// <summary>Gets or sets the picture.</summary>
+    [Parameter]
+    public RenderFragment? Picture { get; set; }
+
+    /// <summary>Gets or sets what the entry is, in one sentence.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>Gets or sets a second line.</summary>
+    [Parameter]
+    public string? Detail { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the entry is on.</summary>
+    [Parameter]
+    public bool IsOn { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the entry starts open.</summary>
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    /// <summary>Gets or sets further classes.</summary>
+    [Parameter]
+    public string? CssClass { get; set; }
+
+    /// <summary>Gets or sets the buttons at the end of the line.</summary>
+    [Parameter]
+    public RenderFragment? Buttons { get; set; }
+
+    /// <summary>Gets or sets the fields.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Gets or sets further attributes.</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+}

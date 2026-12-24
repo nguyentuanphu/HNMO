@@ -1,0 +1,120 @@
+@* A week of events with pictures. A time is changed by dragging, with the fields below the hour, or with the arrow keys. *@
+@using System.Globalization
+<div class="week-calendar">
+    <div class="week-calendar__bar">
+        <div class="btn-group" role="group" aria-label="@EventText.L("Week", "Tuần")">
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("The week before", "Tuần trước")" aria-label="@EventText.L("The week before", "Tuần trước")" @onclick="() => this._week--">&lsaquo;</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("Go to the week of today", "Về tuần có hôm nay")" @onclick="() => this._week = 0">@EventText.L("This week", "Tuần này")</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("The week after", "Tuần sau")" aria-label="@EventText.L("The week after", "Tuần sau")" @onclick="() => this._week++">&rsaquo;</button>
+        </div>
+        <div class="week-calendar__only">
+            <label class="visually-hidden" for="week-only">@EventText.L("Show", "Hiện")</label>
+            <select id="week-only" class="form-select form-select-sm" @bind="this._onlyId" title="@EventText.L("Show all events or only one", "Hiện tất cả hoặc chỉ một sự kiện")">
+                <option value="">@EventText.L("All events", "Tất cả sự kiện")</option>
+                @foreach (var item in this.Events.Where(item => item.Switch.IsOn))
+                {
+                    <option value="@item.Id">@item.Title</option>
+                }
+            </select>
+        </div>
+        @if (this._undo is not null)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("Put the time back which was moved last", "Trả lại giờ vừa dời")" @onclick="this.UndoAsync">@EventText.L("Undo the move", "Hoàn tác")</button>
+        }
+    </div>
+    <p class="week-calendar__message" role="status">@(this._message ?? EventText.L("Drag a picture to another hour, or click it to set the exact time.", "Kéo hình sang giờ khác, hoặc bấm vào hình để đặt giờ chính xác."))</p>
+
+    @{
+        var clashes = this.Clashes();
+    }
+    @if (clashes.Count > 0)
+    {
+        <details class="week-calendar__clashes">
+            <summary title="@EventText.L("Players can only be in one of them", "Người chơi chỉ tham gia được một")">@string.Format(EventText.L("{0} times of the day with more than one event", "{0} khung giờ có nhiều sự kiện cùng lúc"), clashes.Count)</summary>
+            <ul>
+                @foreach (var (time, events) in clashes)
+                {
+                    <li>@string.Format(EventText.L("{0} start together at {1}.", "{0} cùng bắt đầu lúc {1}."), EventText.And(events.Select(item => item.Title).ToList()), time.ToString("HH:mm", CultureInfo.InvariantCulture))</li>
+                }
+            </ul>
+        </details>
+    }
+
+    <div class="week-calendar__days" role="group" aria-label="@EventText.L("Day", "Ngày")">
+        @for (var i = 0; i < 7; i++)
+        {
+            var day = i;
+            <button type="button" class="week-calendar__tab @(day == this._day ? "week-calendar__tab--on" : null)" aria-pressed="@(day == this._day ? "true" : "false")" title="@this.DayTitle(day)" @onclick="() => this._day = day">@EventText.DayName(EventText.Week[day], true)</button>
+        }
+    </div>
+
+    <table class="week-calendar__table" data-phone="off">
+        <thead>
+            <tr>
+                <th scope="col">@EventText.L("Hour", "Giờ")</th>
+                @for (var i = 0; i < 7; i++)
+                {
+                    <th scope="col" class="@this.DayClass(i)">@this.DayTitle(i)</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @for (var h = 0; h < 24; h++)
+            {
+                var hour = h;
+                <tr>
+                    <th scope="row">@hour.ToString("00", CultureInfo.InvariantCulture):00</th>
+                    @for (var i = 0; i < 7; i++)
+                    {
+                        var day = i;
+                        <td class="@this.DayClass(day)" @ondragover:preventDefault="true" @ondrop="() => this.DropAsync(hour)" @ondrop:preventDefault="true">
+                            @foreach (var (item, text, time) in this.At(day, hour))
+                            {
+                                var chip = new Chip(item.Id, text, day);
+                                <button type="button" @key="chip" @ref="this._chips[chip]" draggable="@(item.FixedReason is null ? "true" : "false")"
+                                        class="week-chip @(this.IsSelected(item, text) ? "week-chip--on" : null) @(clashes.ContainsKey(time) ? "week-chip--clash" : null)"
+                                        title="@this.ChipTitle(item, text, clashes.ContainsKey(time))" aria-label="@this.ChipTitle(item, text, clashes.ContainsKey(time))"
+                                        @ondragstart="() => this._dragged = (item, text)" @ondragend="() => this._dragged = null"
+                                        @onclick="() => this.Select(chip)" @onkeydown="args => this.KeyAsync(args, item, chip)">
+                                    <GamePicture Kind="item.Picture.Kind" Group="item.Picture.Group" Number="item.Picture.Number" Size="26" KeepSpace="true" />
+                                    <span>@text</span>
+                                </button>
+                            }
+                        </td>
+                    }
+                </tr>
+                @if (this.Selected is { } selected && selected.Time.Hour == hour)
+                {
+                    <tr class="week-calendar__edit">
+                        <td colspan="8">
+                            <div class="week-editor">
+                                <GamePicture Kind="selected.Item.Picture.Kind" Group="selected.Item.Picture.Group" Number="selected.Item.Picture.Number" Size="48" KeepSpace="true" />
+                                <div class="week-editor__text">
+                                    <strong>@selected.Item.Title</strong>
+                                    <small>@selected.Item.When</small>
+                                </div>
+                                @if (selected.Item.FixedReason is { } reason)
+                                {
+                                    <span>@reason</span>
+                                }
+                                else
+                                {
+                                    <div class="week-editor__buttons">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("15 minutes earlier", "Sớm hơn 15 phút")" @onclick="() => this.ShiftAsync(-15)">&minus;15</button>
+                                        <input type="time" class="form-control form-control-sm" value="@selected.Text" @onchange="this.TypeAsync" aria-label="@EventText.L("Starts at", "Bắt đầu lúc")" title="@EventText.L("Starts at", "Bắt đầu lúc")" />
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("15 minutes later", "Trễ hơn 15 phút")" @onclick="() => this.ShiftAsync(15)">+15</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" title="@EventText.L("The event no longer starts at this time", "Sự kiện không còn bắt đầu lúc này")" @onclick="this.RemoveAsync">@EventText.L("Remove this time", "Bỏ giờ này")</button>
+                                    </div>
+                                }
+                                <div class="week-editor__buttons">
+                                    @if (selected.Item.Page is { } link) { <a class="btn btn-sm btn-outline-secondary" href="@link">@EventText.L("All settings", "Mọi cài đặt")</a> }
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="@EventText.L("Close these fields; the time stays", "Đóng ô này; giờ vẫn giữ")" @onclick="() => this._selected = null">@EventText.L("Close", "Đóng")</button>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+</div>

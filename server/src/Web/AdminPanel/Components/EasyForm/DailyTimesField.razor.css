@@ -1,0 +1,4 @@
+.daily-times__list { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.daily-times__item { display: inline-flex; align-items: center; border: 1px solid var(--omu-border, #c5cedf); border-radius: 8px; background: var(--omu-surface-2, transparent); }
+.daily-times__item input { width: 7.4rem; border: 0; background: transparent; }
+.daily-times__remove { padding: .2rem .6rem; font-size: 1.1rem; line-height: 1; text-decoration: none; color: inherit; }

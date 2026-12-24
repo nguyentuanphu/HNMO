@@ -14,7 +14,8 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 internal static class SteadyPageEvents
 {
-    private const int Attempts = 25;
+    /// <summary>Long enough for a busy computer; a steady page needs one try.</summary>
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
 
     /// <summary>Changes the value of an element and waits for its handler.</summary>
     /// <typeparam name="TComponent">The type of the page.</typeparam>
@@ -37,14 +38,15 @@ internal static class SteadyPageEvents
 
     private static async Task WhenSteadyAsync(Func<Task> action)
     {
-        for (var attempt = 1; ; attempt++)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
             try
             {
                 await action().ConfigureAwait(false);
                 return;
             }
-            catch (UnknownEventHandlerIdException) when (attempt < Attempts)
+            catch (UnknownEventHandlerIdException) when (watch.Elapsed < Limit)
             {
                 await Task.Delay(20).ConfigureAwait(false);
             }

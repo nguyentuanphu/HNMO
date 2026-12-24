@@ -5,6 +5,8 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
@@ -20,6 +22,11 @@ using HNMO.Web.AdminPanel.Operations;
     /// </summary>
     internal static class PlugInSettings
     {
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter(), new HNMO.Interfaces.LocalizedStringJsonConverter() },
+    };
 
     /// <summary>
     /// Gets the saved configuration of a plug-in; <c>null</c> when it's deactivated or has none.
@@ -144,4 +151,146 @@ using HNMO.Web.AdminPanel.Operations;
         CancellationToken cancellationToken)
         where T : class
         => SharedPlugInSettingsAccess.ReadStoredAsync<T>(contextProvider, plugInType, sharedStore, cancellationToken);
+
+    /// <summary>Reads a plug-in's row straight from the database, or from the shared settings: neither has a cache.</summary>
+    /// <param name="contextProvider">The persistence context provider.</param>
+    /// <param name="plugInType">The plug-in type.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The row; <see langword="null"/>, when there is none.</returns>
+    public static async Task<PlugInConfiguration?> ReadRowAsync(IPersistenceContextProvider contextProvider, Type plugInType, CancellationToken cancellationToken)
+    {
+        var row = await SharedPlugInSettingsAccess.ReadRawAsync(contextProvider, plugInType.GUID, null, cancellationToken).ConfigureAwait(false);
+        var isActive = row.IsActive;
+        var text = row.CustomConfiguration;
+        if (string.IsNullOrWhiteSpace(text) && SharedPlugInSettingsCatalog.IsShared(plugInType.GUID) && HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            // The Shared Host shows the default settings before the first save (ReadStoredAsync), so this save compares with them.
+            isActive = row.Exists ? isActive : !typeof(IDisabledByDefault).IsAssignableFrom(plugInType);
+            var defaults = new PlugInConfiguration();
+            if (typeof(ISupportDefaultCustomConfiguration).IsAssignableFrom(plugInType)
+                && (Activator.CreateInstance(plugInType) as ISupportDefaultCustomConfiguration)?.CreateDefaultConfig() is { } settings)
+            {
+                defaults.SetConfiguration(settings, null);
+            }
+
+            return new PlugInConfiguration { TypeId = plugInType.GUID, IsActive = isActive, CustomConfiguration = defaults.CustomConfiguration };
+        }
+
+        return row.Exists ? new PlugInConfiguration { TypeId = plugInType.GUID, IsActive = isActive, CustomConfiguration = text } : null;
+    }
+
+    /// <summary>Tells whether two values are the same; a list without entries is the same as none.</summary>
+    /// <param name="left">The one value.</param>
+    /// <param name="right">The other value.</param>
+    /// <returns><see langword="true"/>, if so.</returns>
+    public static bool IsSame(JsonNode? left, JsonNode? right) =>
+        JsonNode.DeepEquals(left, right) || (left is null or JsonArray { Count: 0 } && right is null or JsonArray { Count: 0 });
+
+    /// <summary>
+    /// Reads stored settings. References to game data, such as the monsters of an event, are dropped: never save the result as a
+    /// whole when the settings can hold them, but write the changed values into the stored text with <see cref="WriteChanges"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the settings.</typeparam>
+    /// <param name="stored">The stored text.</param>
+    /// <returns>The settings; <see langword="null"/>, when none were saved.</returns>
+    public static T? Parse<T>(string? stored)
+        where T : class =>
+        string.IsNullOrWhiteSpace(stored) ? null : JsonSerializer.Deserialize<T>(WithoutReferences(JsonNode.Parse(stored)), Options);
+
+    /// <summary>Writes only the values which differ into the stored settings; everything else stays as it was stored.</summary>
+    /// <param name="stored">The stored settings.</param>
+    /// <param name="before">The settings as they were read.</param>
+    /// <param name="after">The settings as they are now.</param>
+    public static void WriteChanges(JsonObject stored, JsonObject before, JsonObject after)
+    {
+        foreach (var (removed, _) in before.Where(entry => !after.ContainsKey(entry.Key)))
+        {
+            stored.Remove(StoredKey(stored, removed));
+        }
+
+        foreach (var (name, value) in after)
+        {
+            var old = before[name];
+            var key = StoredKey(stored, name);
+            if (IsSame(old, value))
+            {
+                continue;
+            }
+
+            if (value is JsonObject changed && old is JsonObject previous && stored[key] is JsonObject target && !target.ContainsKey("$ref") && target.ContainsKey("$values") == changed.ContainsKey("$values"))
+            {
+                WriteChanges(target, previous, changed);
+            }
+            else if (value is JsonArray items && old is JsonArray oldItems && Items(stored[key]) is { } targets
+                     && items.Count == oldItems.Count && items.Count == targets.Count && items.All(item => item is JsonObject))
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (JsonNode.DeepEquals(oldItems[i], items[i]))
+                    {
+                        continue;
+                    }
+
+                    if (targets[i] is JsonObject element && !element.ContainsKey("$ref") && oldItems[i] is JsonObject oldElement)
+                    {
+                        WriteChanges(element, oldElement, (JsonObject)items[i]!);
+                    }
+                    else
+                    {
+                        targets[i] = items[i]!.DeepClone();
+                    }
+                }
+            }
+            else if (value is JsonArray && stored[key] is JsonObject list && list["$values"] is JsonArray)
+            {
+                list["$values"] = value.DeepClone();
+            }
+            else
+            {
+                stored[key] = value?.DeepClone();
+            }
+        }
+    }
+
+    // The settings are read without regard to upper and lower case.
+    private static string StoredKey(JsonObject stored, string key) =>
+        stored.ContainsKey(key) ? key : stored.FirstOrDefault(entry => string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase)).Key ?? key;
+
+    private static JsonArray? Items(JsonNode? node) => node as JsonArray ?? (node as JsonObject)?["$values"] as JsonArray;
+
+    /// <summary>
+    /// Drops the reference markers the admin panel's editor saves ("$id", "$ref", and lists as "$values"),
+    /// so the plain settings can be read.
+    /// </summary>
+    private static JsonNode? WithoutReferences(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject obj when obj["$values"] is JsonArray values:
+                return WithoutReferences(values.DeepClone());
+            case JsonObject obj:
+                var result = new JsonObject();
+                foreach (var (key, value) in obj)
+                {
+                    if (key is "$id" or "$ref")
+                    {
+                        continue;
+                    }
+
+                    result[key] = WithoutReferences(value?.DeepClone());
+                }
+
+                return result;
+            case JsonArray array:
+                var list = new JsonArray();
+                foreach (var item in array)
+                {
+                    list.Add(WithoutReferences(item?.DeepClone()));
+                }
+
+                return list;
+            default:
+                return node;
+        }
+    }
 }

@@ -199,6 +199,14 @@ public class CastleSiegeRegistrationTests
         Assert.That(fixture.Player.Inventory.GetItem(itemSlot), Is.SameAs(item));
 
         item.Level = fixture.CastleSiegeConfiguration.SignOfLordItemLevel;
+
+        // Not while the bag has a backup (an open trade or crafting dialog).
+        fixture.Player.BackupInventory = new BackupItemStorage(fixture.Player.Inventory.ItemStorage);
+        await action.RegisterMarkAsync(fixture.Player, fixture.Context, itemSlot).ConfigureAwait(false);
+        Assert.That(fixture.Player.Inventory.GetItem(itemSlot), Is.SameAs(item));
+        Assert.That(fixture.Context.RegisteredGuilds[fixture.PersistentGuildId].Marks, Is.Zero);
+        fixture.Player.BackupInventory = null;
+
         await action.RegisterMarkAsync(fixture.Player, fixture.Context, itemSlot).ConfigureAwait(false);
         Mock.Get(markView).Verify(
             plugIn => plugIn.ShowMarkRegistrationResultAsync(CastleSiegeMarkRegistrationResult.Success, GuildName, 1),

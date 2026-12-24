@@ -1,0 +1,49 @@
+@using HNMO.Web.AdminPanel.Operations
+@using Microsoft.Extensions.DependencyInjection
+@* The save button of a page with several cards. It stands above and below the cards and never covers a field. *@
+<div class="event-save mb-3">
+    <button type="button" id="@this.Id" class="btn btn-primary" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave" disabled="@this.IsSaving" @onclick="this.SaveAsync">
+        @(this.IsSaving ? EventText.L("Saving...", "Đang lưu...") : EventText.L("Save", "Lưu"))
+    </button>
+    @this.ChildContent
+    <span class="text-muted">@EventText.L("Saves everything on this page. Changes work at once, without a restart.", "Lưu mọi thứ trên trang này. Thay đổi có hiệu lực ngay, không cần khởi động lại.")</span>
+</div>
+@if (this.DefaultsOf is { } defaults)
+{
+    <SettingsTools DefaultsOf="defaults" />
+}
+
+@code {
+    /// <summary>Gets or sets the id of the button.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets further buttons.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether it's saving right now.</summary>
+    [Parameter]
+    public bool IsSaving { get; set; }
+
+    /// <summary>Gets or sets the callback which saves.</summary>
+    [Parameter]
+    public EventCallback OnSave { get; set; }
+
+    /// <summary>Gets or sets the plug-ins of the page which can go back to default. Set it on one bar of the page (it may be empty): this bar then also offers to undo the last save.</summary>
+    [Parameter]
+    public IReadOnlyList<Type>? DefaultsOf { get; set; }
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    private async Task SaveAsync()
+    {
+        // Whatever the page writes from here on belongs to this one save, which can be undone.
+        using var save = this.Services.GetService<PanelSaveHistory>()?.Begin(SettingsTools.PageOf(this.Navigation));
+        await this.OnSave.InvokeAsync().ConfigureAwait(true);
+    }
+}
