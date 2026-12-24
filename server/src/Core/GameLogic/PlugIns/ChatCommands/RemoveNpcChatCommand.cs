@@ -29,7 +29,7 @@ public class RemoveNpcChatCommand : ChatCommandPlugInBase<IdCommandArgs>
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, IdCommandArgs arguments)
     {
-        if (player.CurrentMap is { } map && map.GetObject(arguments.Id) is NonPlayerCharacter npc)
+        if (player.CurrentMap is { } map && GameMasterMonsters.FindInSight<NonPlayerCharacter>(player, arguments.Id) is { } npc)
         {
             await map.RemoveAsync(npc).ConfigureAwait(false);
             (npc as IDisposable)?.Dispose();

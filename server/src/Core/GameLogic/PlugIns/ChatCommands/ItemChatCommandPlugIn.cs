@@ -9,9 +9,10 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.Inventory;
 
-/// <summary>Lets an item appear next to a game master.</summary>
-/// <remarks>Unconfirmed: that only the game master can take the item at first. Missing: what the reason is for, the daily limit and bound items of game masters without all rights.</remarks>
+/// <summary>Puts a new item into the bag of a game master.</summary>
+/// <remarks>Unconfirmed: the text if there is no room.</remarks>
 [Guid("ABFE2440-E765-4F17-A588-BD9AE3799887")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(ItemChatCommandArgs))]
@@ -28,17 +29,42 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, ItemChatCommandArgs arguments)
     {
-        if (player.CurrentMap is not { } map || GameMasterItems.Create(player, arguments) is not { } item)
+        if (GameMasterItems.Create(player, arguments) is not { } item
+            || !await player.GameContext.ChatRules.MayCreateItemAsync(player, item, arguments.Reason).ConfigureAwait(false))
         {
             return;
         }
 
-        var context = player.GameContext;
-        var drop = new DroppedItem(item, map.Terrain.GetRandomCoordinate(player.Position, 1), map, context.Configuration.ItemDropDuration, [player], context.Clock);
-        if (await map.TryAddDropAsync(drop).ConfigureAwait(false))
+        await player.RunPersistenceExclusiveAsync(async () =>
         {
+            if (await TryKeepAsync(player, item).ConfigureAwait(false) is not { } stored)
+            {
+                player.ShowMessage(() => PlayerMessage.InventoryFull);
+                return;
+            }
+
+            player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(stored));
+            await player.GameContext.ChatRules.NoteCreatedItemAsync(player, stored, arguments.Reason).ConfigureAwait(false);
             var description = item.ToString();
             Show(player, () => PlayerMessage.ItemCreatedResult, this.Key, description[(description.IndexOf(':', StringComparison.Ordinal) + 2)..]);
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>Stores an item. Nothing stays behind if its place was taken meanwhile.</summary>
+    private static async ValueTask<Item?> TryKeepAsync(Player player, TemporaryItem values)
+    {
+        if (player.Inventory is not { } inventory || inventory.CheckInvSpace(values) is null)
+        {
+            return null;
         }
+
+        var item = player.CreateStoredItem(values);
+        if (await inventory.AddItemAsync(item).ConfigureAwait(false))
+        {
+            return item;
+        }
+
+        await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+        return null;
     }
 }

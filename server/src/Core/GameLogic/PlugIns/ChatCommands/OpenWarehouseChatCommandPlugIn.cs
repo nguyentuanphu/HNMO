@@ -44,7 +44,11 @@ public class OpenWarehouseChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCom
             return CommandConditions.OpenWindowAsync(player, keeper);
         }
 
-        player.ShowMessage(() => PlayerMessage.NoWarehouseNpcFound);
+        if (CommandConditions.IsGameMaster(player))
+        {
+            player.ShowMessage(() => PlayerMessage.NoWarehouseNpcFound);
+        }
+
         return default;
     }
 }

@@ -46,20 +46,32 @@ internal sealed class MessageCommandTests : ChatCommandTestBase
         Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo($"money 300|{shown}"));
         Assert.That(Log(this.Admin), Is.EqualTo(shown));
         this.World.Clock.Advance(4999);
-        Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo("BlueNormal: Please wait 1 seconds before your next message."));
+        Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo("BlueNormal: Wait 1 more seconds to /post."));
         this.World.Clock.Advance(1);
         Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo($"money 100|{shown}"));
         this.World.Clock.Advance(5000);
-        Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo("BlueNormal: You don't have enough Zen to go on."));
+        Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo("BlueNormal: /post costs 200 zen."));
         this.Bob.TryAddMoney(300);
-        this._post.Configuration.MinimumLevel = 51;
         Log(this.Bob);
         Log(this.Admin);
-        Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo("BlueNormal: You need at least level 51 for this command."));
-        this._post.Configuration.MinimumLevel = 50;
         this.Bob.Account!.ChatBanUntil = this.World.Clock.UtcNow.AddSeconds(10);
         Assert.That(await this.WriteAsync(this.Bob, "/post Hello all").ConfigureAwait(false), Is.EqualTo("BlueNormal: You can chat again in 10 seconds."));
         Assert.That((this.Bob.Money, Log(this.Admin)), Is.EqualTo((400, string.Empty)));
+    }
+
+    /// <summary>Without a price and a pause everybody can post at any time.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FreePostAsync()
+    {
+        this._post.Configuration = new() { RequiredZen = 0, CooldownSeconds = 0 };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(this._post);
+        foreach (var text in new[] { "One", "Two" })
+        {
+            Assert.That(await this.WriteAsync(this.Bob, $"/post {text}").ConfigureAwait(false), Is.EqualTo($"BlueNormal: [POST] Bob: {text}"));
+        }
+
+        Assert.That(await this.WriteAsync(this.Bob, "/post").ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>What isn't allowed in the chat isn't posted, and costs nothing.</summary>
@@ -80,7 +92,7 @@ internal sealed class MessageCommandTests : ChatCommandTestBase
     public void DefaultSettings()
     {
         var settings = (PostChatCommandConfiguration)this._post.CreateDefaultConfig();
-        Assert.That((settings.MinimumLevel, settings.RequiredZen, settings.CooldownSeconds, settings.Prefix), Is.EqualTo((50, 100_000, 5, "[POST]")));
+        Assert.That((settings.RequiredZen, settings.CooldownSeconds, settings.Prefix), Is.EqualTo((1_000, 5, "[POST]")));
     }
 
     /// <summary>A guild is challenged like in its window.</summary>

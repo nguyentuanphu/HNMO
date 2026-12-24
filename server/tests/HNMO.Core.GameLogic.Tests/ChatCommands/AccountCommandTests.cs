@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.ChatCommands;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 
 /// <summary>Tests for the commands which change accounts, and which tell something about characters.</summary>
@@ -25,6 +26,11 @@ internal sealed class AccountCommandTests : ChatCommandTestBase
         (character.Name, character.CharacterClass, character.CurrentMap, character.PositionX, character.PositionY) = ("Casper", this.World.Class, this.World.SecondMap.Definition, 5, 6);
         character.PlayerKillCount = 7;
         account.Characters.Add(character);
+        var bobby = context.CreateNew<Account>();
+        bobby.LoginName = "bobby";
+        var bob = context.CreateNew<Character>();
+        (bob.Name, bob.CharacterClass) = ("Bob", this.World.Class);
+        bobby.Characters.Add(bob);
         await context.SaveChangesAsync().ConfigureAwait(false);
     }
 
@@ -47,15 +53,50 @@ internal sealed class AccountCommandTests : ChatCommandTestBase
         Assert.That(await this.ReadGhostAsync().ConfigureAwait(false), Has.Property(nameof(Account.State)).EqualTo(isBob ? AccountState.Normal : AccountState.Banned));
     }
 
-    /// <summary>The state is stored before the player leaves.</summary>
+    /// <summary>The player leaves first, then the ban is stored.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task BanStateAsync()
     {
         this.Add<BanAccChatCommandPlugIn>();
         var account = this.Bob.Account!;
+        AccountState? atEnd = null;
+        this.Bob.PlayerDisconnected += _ =>
+        {
+            atEnd = account.State;
+            return default;
+        };
         await this.WriteAsync(this.Admin, "/banacc bobby").ConfigureAwait(false);
-        Assert.That(account.State, Is.EqualTo(AccountState.Banned));
+        using var context = this.World.PersistenceContextProvider.CreateNewPlayerContext(this.World.Configuration);
+        Assert.That((atEnd, (await context.GetAccountByLoginNameAsync("bobby").ConfigureAwait(false))!.State), Is.EqualTo((AccountState.Normal, AccountState.Banned)));
+    }
+
+    /// <summary>Nobody is banned if there is no such account.</summary>
+    /// <param name="command">The command.</param>
+    /// <returns>The task.</returns>
+    [TestCase("/banacc")]
+    [TestCase("/banchar")]
+    public async Task BanNobodyAsync(string command)
+    {
+        this.Add<BanAccChatCommandPlugIn>();
+        this.Add<BanCharChatCommandPlugIn>();
+        Assert.That(await this.WriteAsync(this.Admin, command + " Nobody").ConfigureAwait(false), Is.EqualTo("BlueNormal: There is no such account."));
+    }
+
+    /// <summary>An account which was deleted in the administration stays banned.</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>The task.</returns>
+    [TestCase("/unbanacc ghost")]
+    [TestCase("/unbanchar Casper")]
+    public async Task UnbanDeletedAsync(string message)
+    {
+        this.Add<BanAccChatCommandPlugIn>();
+        this.Add<UnBanAccChatCommandPlugIn>();
+        this.Add<UnBanCharChatCommandPlugIn>();
+        await this.WriteAsync(this.Admin, "/banacc ghost").ConfigureAwait(false);
+        this.World.AccountBlocks = new DeletedAccounts("ghost");
+        Assert.That(await this.WriteAsync(this.Admin, message).ConfigureAwait(false), Is.EqualTo("BlueNormal: This account was deleted. It can only be restored in the admin panel."));
+        Assert.That((await this.ReadGhostAsync().ConfigureAwait(false)).State, Is.EqualTo(AccountState.Banned));
     }
 
     /// <summary>A ban ends, like every other state.</summary>
@@ -144,5 +185,22 @@ internal sealed class AccountCommandTests : ChatCommandTestBase
     {
         using var context = this.World.PersistenceContextProvider.CreateNewPlayerContext(this.World.Configuration);
         return (await context.GetAccountByLoginNameAsync("ghost").ConfigureAwait(false))!;
+    }
+
+    private sealed class DeletedAccounts(string deleted) : IAccountBlocks
+    {
+        public ValueTask<bool> IsDeletedAsync(string loginName) => new(loginName == deleted);
+
+        public ValueTask<AccountBlock?> GetLoginBlockAsync(string loginName, string? address, string? device, DateTime now) => default;
+
+        public ValueTask<AccountBlock?> GetCharacterBlockAsync(string characterName, DateTime now) => default;
+
+        public ValueTask<AccountBlock?> GetMuteAsync(string loginName, string? characterName, DateTime now) => default;
+
+        public ValueTask<bool> HasOnlyEndedAsync(BlockKind kind, string name, DateTime now) => default;
+
+        public BlockNotice CreateNotice(AccountBlock block) => new(string.Empty, string.Empty, string.Empty);
+
+        public ValueTask AddAsync(string name, AccountBlock block, DateTime now) => default;
     }
 }

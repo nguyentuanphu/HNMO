@@ -25,16 +25,10 @@ public class BanCharChatCommandPlugIn : ChatCommandPlugInBase<BanCharChatCommand
     public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
 
     /// <inheritdoc />
-    protected override async ValueTask DoHandleCommandAsync(Player player, BanCharChatCommandArgs arguments)
-    {
-        await StoredAccounts.ChangeByCharacterNameAsync(player, arguments.CharacterName, x => x.State = AccountState.Banned, async target =>
-        {
-            Show(player, () => PlayerMessage.AccountOfHasBeenBanned, this.Key, arguments.CharacterName);
-            if (target is not null)
-            {
-                target.ShowMessage(() => PlayerMessage.DisconnectedByGameMaster);
-                await target.DisconnectAsync().ConfigureAwait(false);
-            }
-        }).ConfigureAwait(false);
-    }
+    protected override ValueTask DoHandleCommandAsync(Player player, BanCharChatCommandArgs arguments)
+        => StoredAccounts.BanAsync(
+            player,
+            x => x.Account?.Characters.Any(character => StoredAccounts.IsSame(character.Name, arguments.CharacterName)) is true,
+            x => x.GetAccountByCharacterNameAsync(arguments.CharacterName),
+            () => Show(player, () => PlayerMessage.AccountOfHasBeenBanned, this.Key, arguments.CharacterName));
 }

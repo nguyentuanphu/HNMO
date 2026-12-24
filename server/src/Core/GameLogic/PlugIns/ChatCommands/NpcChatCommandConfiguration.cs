@@ -9,9 +9,6 @@ using HNMO.DataModel.Configuration;
 /// <summary>The settings of <see cref="NpcChatCommandPlugIn"/>.</summary>
 public class NpcChatCommandConfiguration : RemoteWindowConfiguration
 {
-    /// <summary>Gets or sets the merchant.</summary>
+    /// <summary>Gets or sets the merchant; without one nothing happens.</summary>
     public MonsterDefinition? OpenMerchantNpc { get; set; }
-
-    /// <summary>Gets or sets the number of the merchant, if none is chosen.</summary>
-    public short NpcNumber { get; set; } = 250;
 }

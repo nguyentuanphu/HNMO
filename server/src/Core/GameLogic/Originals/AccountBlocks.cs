@@ -35,6 +35,9 @@ public sealed class AccountBlocks : IAccountBlocks
         => new(this._blocks.TryGetValue(GetKey(kind, name), out var block) && !IsActive(block, now));
 
     /// <inheritdoc />
+    public ValueTask<bool> IsDeletedAsync(string loginName) => default;
+
+    /// <inheritdoc />
     public BlockNotice CreateNotice(AccountBlock block)
         => new(JsonSerializer.Serialize(new { kind = block.Kind.ToString(), reasonEn = block.Reason, reasonVi = block.VietnameseReason, end = block.End }, JsonOptions), block.Reason, block.VietnameseReason);
 

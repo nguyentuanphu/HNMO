@@ -29,7 +29,7 @@ public class WalkMonsterChatCommand : ChatCommandPlugInBase<MoveMonsterCommandAr
     /// <inheritdoc />
     protected override ValueTask DoHandleCommandAsync(Player player, MoveMonsterCommandArgs arguments)
     {
-        if (GameMasterMonsters.FindOnMap(player, arguments.Id) is not { } monster
+        if (GameMasterMonsters.FindMonster(player, arguments.Id) is not { } monster
             || PathFinderPool.FindWay(monster.CurrentMap.Terrain, monster.Position, new Point(arguments.X, arguments.Y), true, true) is not { Count: > 0 } way)
         {
             return default;

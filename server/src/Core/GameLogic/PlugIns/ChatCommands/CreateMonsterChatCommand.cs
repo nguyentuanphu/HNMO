@@ -12,8 +12,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
-/// <summary>Creates a monster which a game master can move.</summary>
-/// <remarks>Unconfirmed: it doesn't come back after its death, and gives no experience and no items.</remarks>
+/// <summary>Creates a monster near a game master.</summary>
 [Guid("BF4DA282-8CFE-4110-B1C5-A01D3F224FAB")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(CreateMonsterChatCommandArgs))]
@@ -28,20 +27,8 @@ public class CreateMonsterChatCommand : ChatCommandPlugInBase<CreateMonsterChatC
     public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
 
     /// <inheritdoc />
-    protected override async ValueTask DoHandleCommandAsync(Player player, CreateMonsterChatCommandArgs arguments)
-    {
-        if (player.CurrentMap is not { } map || GameMasterMonsters.FindKind(player, arguments.MonsterNumber) is not { } definition)
-        {
-            return;
-        }
-
-        var context = player.GameContext;
-        var area = GameMasterMonsters.MakeArea(player, map, definition, 1);
-        var monster = new Monster(area, definition, map, context.Realm, arguments.IsIntelligent ? null : _ => new PassiveIntelligence(), context.Clock);
-        GameMasterMonsters.MakeMovable(monster);
-        await monster.SpawnAsync().ConfigureAwait(false);
-        Show(player, () => PlayerMessage.MonsterCreatedByGameMaster, definition.Number, monster.Id);
-    }
+    protected override ValueTask DoHandleCommandAsync(Player player, CreateMonsterChatCommandArgs arguments)
+        => GameMasterMonsters.CreateAsync(player, arguments.MonsterNumber, 1, arguments.IsIntelligent ? null : _ => new PassiveIntelligence());
 
     /// <summary>Does nothing by itself.</summary>
     private sealed class PassiveIntelligence : INpcIntelligence

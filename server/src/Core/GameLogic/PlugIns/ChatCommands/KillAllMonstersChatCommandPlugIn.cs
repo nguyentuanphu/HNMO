@@ -13,7 +13,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Kills all monsters on the map of a game master.</summary>
-/// <remarks>Unconfirmed: the game master counts as the killer, and gets the experience. Summoned monsters and guards stay.</remarks>
+/// <remarks>The game master counts as the killer. Summoned monsters, guards and traps stay.</remarks>
 [Guid("EFFFEE34-BA59-49F1-A8A3-174CFACEA13C")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]

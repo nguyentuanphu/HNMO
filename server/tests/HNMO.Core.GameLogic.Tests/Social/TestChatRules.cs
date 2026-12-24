@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Social;
 
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 
@@ -27,6 +28,12 @@ internal sealed class TestChatRules : IChatRules
 
     /// <inheritdoc />
     public void NoteRefusal(Player player, IChatCommandPlugIn command, string message) => this.Log.Add($"refused {player.Name} {command.Key} {message}");
+
+    /// <inheritdoc />
+    public ValueTask<bool> MayCreateItemAsync(Player player, Item item, string? reason) => this.Note($"create {player.Name} {item.Definition?.Number} {reason}");
+
+    /// <inheritdoc />
+    public async ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason) => await this.Note($"created {player.Name} {item.ItemSlot} {reason}").ConfigureAwait(false);
 
     private ValueTask<bool> Note(string entry)
     {

@@ -4,14 +4,15 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Views.NPC;
 
-/// <summary>Tells a game master the numbers of the NPCs and monsters around.</summary>
-/// <remarks>Unconfirmed: the text, and that it is written into the chat.</remarks>
+/// <summary>Shows a game master the numbers of the NPCs and monsters in sight, above each of them.</summary>
 [Guid("498D0205-388F-410A-A7C7-49069A64D3A9")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]
@@ -29,9 +30,9 @@ public class ShowNpcIdsChatCommand : ChatCommandPlugInBase<EmptyChatCommandArgs>
     protected override ValueTask DoHandleCommandAsync(Player player, EmptyChatCommandArgs arguments)
     {
         var npcs = player.CurrentMap?.GetObjects().OfType<NonPlayerCharacter>() ?? [];
-        foreach (var npc in npcs.Where(x => NpcAttack.IsInRange(player.Position, x.Position, player.InfoRange)).OrderBy(x => x.Id))
+        foreach (var npc in npcs.Where(x => GameMasterMonsters.IsInSight(player, x)).OrderBy(x => x.Id))
         {
-            player.ShowMessage(() => $"{npc.Id}: {npc.Definition.Designation} ({npc.Definition.Number})");
+            player.Show<IShowMessageOfObjectPlugIn>(x => x.ShowMessageOfObjectAsync(npc.Id.ToString(CultureInfo.InvariantCulture), npc));
         }
 
         return default;

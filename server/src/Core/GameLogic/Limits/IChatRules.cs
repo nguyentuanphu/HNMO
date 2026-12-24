@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Limits;
 
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Views;
 
@@ -29,6 +30,20 @@ public interface IChatRules
     /// <param name="message">The whole message.</param>
     /// <returns><c>false</c> if the command may not be used.</returns>
     ValueTask<bool> MayUseAsync(Player player, IChatCommandPlugIn command, string message);
+
+    /// <summary>Checks whether a game master may make an item now. If not, it is told.</summary>
+    /// <param name="player">The game master.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="reason">Why it's made.</param>
+    /// <returns><c>false</c> if it isn't allowed.</returns>
+    ValueTask<bool> MayCreateItemAsync(Player player, Item item, string? reason);
+
+    /// <summary>Writes down that a game master has made an item.</summary>
+    /// <param name="player">The game master.</param>
+    /// <param name="item">The item in its bag.</param>
+    /// <param name="reason">Why it was made.</param>
+    /// <returns>The task.</returns>
+    ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason);
 
     /// <summary>Notes that somebody who isn't a game master has tried a command for them.</summary>
     /// <param name="player">The player.</param>

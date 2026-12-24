@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 
@@ -21,6 +22,12 @@ public sealed class ChatRules : IChatRules
 
     /// <inheritdoc />
     public ValueTask<bool> MayUseAsync(Player player, IChatCommandPlugIn command, string message) => new(true);
+
+    /// <inheritdoc />
+    public ValueTask<bool> MayCreateItemAsync(Player player, Item item, string? reason) => new(true);
+
+    /// <inheritdoc />
+    public ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason) => default;
 
     /// <inheritdoc />
     public void NoteRefusal(Player player, IChatCommandPlugIn command, string message)

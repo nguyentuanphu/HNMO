@@ -25,12 +25,10 @@ public class UnBanAccChatCommandPlugIn : ChatCommandPlugInBase<UnBanAccChatComma
     public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
 
     /// <inheritdoc />
-    protected override async ValueTask DoHandleCommandAsync(Player player, UnBanAccChatCommandArgs arguments)
-    {
-        await StoredAccounts.ChangeByLoginNameAsync(player, arguments.AccountName, x => x.State = AccountState.Normal, _ =>
-        {
-            Show(player, () => PlayerMessage.UnbanAccountResult, this.Key, arguments.AccountName);
-            return default;
-        }).ConfigureAwait(false);
-    }
+    protected override ValueTask DoHandleCommandAsync(Player player, UnBanAccChatCommandArgs arguments)
+        => StoredAccounts.UnbanAsync(
+            player,
+            x => x.GetAccountByLoginNameAsync(arguments.AccountName),
+            () => PlayerMessage.AccountNotFound,
+            () => Show(player, () => PlayerMessage.UnbanAccountResult, this.Key, arguments.AccountName));
 }

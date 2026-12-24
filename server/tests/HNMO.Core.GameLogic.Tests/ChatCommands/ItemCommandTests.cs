@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Social;
@@ -27,14 +28,13 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     public async Task CreateItemAsync()
     {
         this.Add<ItemChatCommandPlugIn>();
-        Assert.That(await this.WriteAsync(this.Admin, "/item 0 3").ConfigureAwait(false), Is.EqualTo("BlueNormal: /item: Created: Sword"));
-        var drop = this.World.FirstMap.GetObjects().OfType<DroppedItem>().Single();
-        Assert.That((drop.Item.Level, drop.Item.HasSkill, drop.Item.ItemOptions.Count, drop.Item.ItemSetGroups.Count, drop.Item.Durability), Is.EqualTo(((byte)0, false, 0, 0, 20d)));
-        Assert.That((Math.Abs(drop.Position.X - 100) <= 1, Math.Abs(drop.Position.Y - 100) <= 1), Is.EqualTo((true, true)));
-        await this.World.FirstMap.RemoveAsync(drop).ConfigureAwait(false);
+        Assert.That(await this.WriteAsync(this.Admin, "/item 0 3").ConfigureAwait(false), Does.EndWith("BlueNormal: /item: Created: Sword").And.Contain("|"));
+        var usual = this.Admin.Inventory!.Items.Single();
+        Assert.That((usual.ItemSlot, usual.Level, usual.HasSkill, usual.ItemOptions.Count, usual.ItemSetGroups.Count, usual.Durability), Is.EqualTo(((byte)12, (byte)0, false, 0, 0, 20d)));
+        Assert.That(this.World.FirstMap.GetObjects().OfType<DroppedItem>(), Is.Empty);
 
-        Assert.That(await this.WriteAsync(this.Admin, "/item 0 3 11 5 1 1 4 2 2").ConfigureAwait(false), Is.EqualTo("BlueNormal: /item: Created: Excellent Set 2 Sword+11+Skill+Luck"));
-        var item = this.World.FirstMap.GetObjects().OfType<DroppedItem>().Single().Item;
+        Assert.That(await this.WriteAsync(this.Admin, "/item 0 3 11 5 1 1 4 2 2").ConfigureAwait(false), Does.EndWith("BlueNormal: /item: Created: Excellent Set 2 Sword+11+Skill+Luck"));
+        var item = this.Admin.Inventory.Items.Last();
         Assert.That((item.Level, item.HasSkill), Is.EqualTo(((byte)11, true)));
         Assert.That(item.ItemOptions.Select(x => (x.ItemOption!.OptionType!.Id, x.ItemOption.Number, x.Level)), Is.EqualTo(new[]
         {
@@ -57,7 +57,7 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     {
         this.Add<ItemChatCommandPlugIn>();
         await this.WriteAsync(this.Admin, "/item 0 3 0 0 0 0 0 " + values).ConfigureAwait(false);
-        Assert.That(this.World.FirstMap.GetObjects().OfType<DroppedItem>().Single().Item.ItemOptions.Select(x => x.Level), Is.EqualTo(levels));
+        Assert.That(this.Admin.Inventory!.Items.Single().ItemOptions.Select(x => x.Level), Is.EqualTo(levels));
     }
 
     /// <summary>Only items which can exist are made.</summary>
@@ -68,7 +68,6 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     [TestCase("1 3", "There is no item with group 1 and number 3.")]
     [TestCase("0 5", "There is no item with group 0 and number 5.")]
     [TestCase("0 3 16", "The level of this item can be 15 at most.")]
-    [TestCase("0 3 0 8", "This item can't have this value for ex.")]
     [TestCase("0 3 0 0 0 0 5", "This item can't have this value for opt.")]
     [TestCase("0 6 0 0 0 0 0 1", "This item can't have this value for anc.")]
     [TestCase("0 3 0 0 0 0 0 3", "The value of anc has the wrong form. It needs: 0-2")]
@@ -79,6 +78,44 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     {
         this.Add<ItemChatCommandPlugIn>();
         Assert.That(await this.WriteAsync(this.Admin, "/item " + values).ConfigureAwait(false), Is.EqualTo("BlueNormal: " + expected));
+        Assert.That(this.Admin.Inventory!.Items, Is.Empty);
+    }
+
+    /// <summary>Each bit is an option of the item. Others are ignored. With one of them it has its skill.</summary>
+    /// <param name="bits">The bits.</param>
+    /// <param name="numbers">The numbers of the options.</param>
+    /// <returns>The task.</returns>
+    [TestCase(8, new int[0])]
+    [TestCase(9, new[] { 1 })]
+    [TestCase(255, new[] { 1, 2, 3 })]
+    public async Task ExcellentAsync(int bits, int[] numbers)
+    {
+        this.Add<ItemChatCommandPlugIn>();
+        await this.WriteAsync(this.Admin, $"/item 0 3 0 {bits}").ConfigureAwait(false);
+        var item = this.Admin.Inventory!.Items.Single();
+        Assert.That(item.ItemOptions.Select(x => x.ItemOption!.Number), Is.EqualTo(numbers));
+        Assert.That(item.HasSkill, Is.EqualTo(numbers.Length > 0));
+        await this.WriteAsync(this.Admin, "/item 0 7 0 1").ConfigureAwait(false);
+        Assert.That(this.Admin.Inventory.Items.Last().HasSkill, Is.False);
+    }
+
+    /// <summary>The rules are asked first and told afterwards. Without room there is no item.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ItemRulesAsync()
+    {
+        this.Add<ItemChatCommandPlugIn>();
+        var rules = new ItemRules();
+        this.World.ChatRules = rules;
+        Assert.That(await this.WriteAsync(this.Admin, "/item group=0 number=3 reason=Lost").ConfigureAwait(false), Is.Empty);
+        rules.MayCreate = true;
+        for (var i = 0; i < 64; i++)
+        {
+            await this.WriteAsync(this.Admin, "/item group=0 number=3 reason=Lost").ConfigureAwait(false);
+        }
+
+        Assert.That(await this.WriteAsync(this.Admin, "/item group=0 number=3 reason=Lost").ConfigureAwait(false), Is.EqualTo("BlueNormal: Your inventory is full."));
+        Assert.That((this.Admin.Inventory!.Items.Count(), rules.Log.Count(x => x == "create Lost"), rules.Log.Count(x => x == "created Lost")), Is.EqualTo((64, 66, 64)));
         Assert.That(this.World.FirstMap.GetObjects().OfType<DroppedItem>(), Is.Empty);
     }
 
@@ -104,27 +141,46 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     [Test]
     public async Task ClearAsync()
     {
-        var plugIn = this.Register(new ClearInventoryChatCommandPlugIn { Configuration = new() { MoneyCost = 100, MinimumLevel = 50 } });
-        const string question = "BlueNormal: All items in your bag will be destroyed. Write the command again to go on.";
+        var plugIn = this.Register(new ClearInventoryChatCommandPlugIn { Configuration = new() { MoneyCost = 100 } });
+        const string question = "BlueNormal: Confirmation: run again within 10 seconds to confirm inventory clearing";
         await this.GiveAsync(this.Bob, 0).ConfigureAwait(false);
+        await this.GiveAsync(this.Admin, 12).ConfigureAwait(false);
+        this.Bob.TryAddMoney(50);
+        Log(this.Bob);
+        plugIn.Configuration!.RequireConfirmation = false;
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.Empty);
         await this.GiveAsync(this.Bob, 12).ConfigureAwait(false);
         await this.GiveAsync(this.Bob, 20).ConfigureAwait(false);
         Log(this.Bob);
-        Assert.That(await this.WriteAsync(this.Bob, "/clearinv Admin").ConfigureAwait(false), Is.EqualTo("BlueNormal: You can only clear your own bag."));
-        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.EqualTo(question));
-        this.World.Clock.Advance(30_001);
-        Assert.That(await this.WriteAsync(this.Bob, "/clearinv bob").ConfigureAwait(false), Is.EqualTo(question));
-        this.World.Clock.Advance(30_000);
-        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.EqualTo("BlueNormal: You don't have enough Zen for this command."));
-        this.Bob.TryAddMoney(150);
-        plugIn.Configuration!.RequireConfirmation = false;
+        plugIn.Configuration.RequireConfirmation = true;
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv Admin").ConfigureAwait(false), Is.EqualTo(question));
+        this.World.Clock.Advance(10_001);
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv Nobody").ConfigureAwait(false), Is.EqualTo(question));
+        this.World.Clock.Advance(10_000);
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv Admin").ConfigureAwait(false), Is.EqualTo("BlueNormal: Not enough money to run command"));
+        this.Bob.TryAddMoney(100);
+        plugIn.Configuration.RequireConfirmation = false;
         Log(this.Bob);
-        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.EqualTo("money 50|removed 12|removed 20|BlueNormal: All items in your bag have been destroyed."));
-        Assert.That((this.Bob.Inventory!.Items.Single().ItemSlot, this.Bob.Money), Is.EqualTo(((byte)0, 50)));
-        plugIn.Configuration.MinimumLevel = 51;
-        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.EqualTo("BlueNormal: You need at least level 51 for this command."));
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv Admin").ConfigureAwait(false), Is.EqualTo("money 50|removed 12|removed 20|BlueNormal: Inventory cleared"));
+        Assert.That((this.Bob.Inventory!.Items.Single().ItemSlot, this.Bob.Money, this.Admin.Inventory!.Items.Count()), Is.EqualTo(((byte)0, 50, 1)));
         var settings = (ClearInventoryConfiguration)plugIn.CreateDefaultConfig();
-        Assert.That((settings.MinimumLevel, settings.MoneyCost, settings.RequireConfirmation), Is.EqualTo((1, 0, true)));
+        Assert.That((settings.MoneyCost, settings.RequireConfirmation), Is.EqualTo((0, true)));
+    }
+
+    /// <summary>An empty text isn't shown. With an open store or window nothing is destroyed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClearQuietlyAsync()
+    {
+        this.Register(new ClearInventoryChatCommandPlugIn { Configuration = new() { ConfirmationMessage = string.Empty, InventoryClearedMessage = string.Empty } });
+        await this.GiveAsync(this.Bob, 12).ConfigureAwait(false);
+        Log(this.Bob);
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.Empty);
+        this.Bob.ShopStorage!.StoreOpen = true;
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.EqualTo("BlueNormal: The bag of Bob can't be cleared now."));
+        this.Bob.ShopStorage.StoreOpen = false;
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.WriteAsync(this.Bob, "/clearinv").ConfigureAwait(false), Is.EqualTo("removed 12"));
     }
 
     /// <summary>A game master clears the bag of somebody else at once, if it's allowed and the bag isn't in use.</summary>
@@ -146,30 +202,32 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
         Assert.That(await this.WriteAsync(this.Admin, "/clearinv Bob").ConfigureAwait(false), Is.EqualTo("BlueNormal: The bag of Bob can't be cleared now."));
         await this.Bob.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         Assert.That(await this.WriteAsync(this.Admin, "/clearinv Bob").ConfigureAwait(false), Is.EqualTo("BlueNormal: The bag of Bob has been cleared."));
-        Assert.That(Log(this.Bob), Is.EqualTo("removed 12|BlueNormal: All items in your bag have been destroyed."));
+        Assert.That(Log(this.Bob), Is.EqualTo("removed 12|BlueNormal: Inventory cleared"));
         Assert.That((this.Bob.Inventory.Items.Count(), this.Admin.Inventory!.Items.Count()), Is.EqualTo((0, 1)));
         await this.WriteAsync(this.Admin, "/clearinv").ConfigureAwait(false);
         Assert.That(this.Admin.Inventory.Items, Is.Empty);
     }
 
-    /// <summary>A store opens from afar.</summary>
+    /// <summary>A store opens from afar. Only a game master can choose which one.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task OpenStoreAsync()
     {
         var plugIn = this.Register(new NpcChatCommandPlugIn());
-        this.AddNpc(250, NpcWindow.Merchant).MerchantStore = new Model.ItemStorage { Id = Guid.NewGuid() };
-        var other = this.AddNpc(251, NpcWindow.Merchant);
-        other.MerchantStore = new Model.ItemStorage { Id = Guid.NewGuid() };
-        this.AddNpc(252, NpcWindow.GuildMaster);
-        Assert.That(await this.WriteAsync(this.Bob, "/npc").ConfigureAwait(false), Is.EqualTo("BlueNormal: You can use this command only in a safe zone."));
-        plugIn.Configuration!.AllowOutsideSafezone = true;
+        var merchant = this.AddNpc(250, NpcWindow.Merchant);
+        merchant.MerchantStore = new Model.ItemStorage { Id = Guid.NewGuid() };
+        this.AddNpc(251, NpcWindow.Merchant).MerchantStore = new Model.ItemStorage { Id = Guid.NewGuid() };
+        var other = this.AddNpc(252, NpcWindow.GuildMaster);
+        Assert.That(await this.WriteAsync(this.Bob, "/npc 251").ConfigureAwait(false) + await this.WriteAsync(this.Admin, "/npc").ConfigureAwait(false), Is.Empty);
+        plugIn.Configuration!.OpenMerchantNpc = other;
+        Assert.That(await this.WriteAsync(this.Bob, "/npc").ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.WriteAsync(this.Admin, "/npc").ConfigureAwait(false), Is.EqualTo("BlueNormal: This NPC is not a merchant."));
+        plugIn.Configuration.OpenMerchantNpc = merchant;
         Assert.That(await this.WriteAsync(this.Bob, "/npc 251").ConfigureAwait(false), Is.EqualTo("window Merchant|store Normal 0"));
         Assert.That((this.Bob.OpenedNpc!.Definition.Number, this.Bob.PlayerState.CurrentState), Is.EqualTo(((short)250, PlayerState.NpcDialogOpened)));
 
         Assert.That(await this.WriteAsync(this.Admin, "/npc 252").ConfigureAwait(false), Is.EqualTo("BlueNormal: This NPC is not a merchant."));
         Assert.That(await this.WriteAsync(this.Admin, "/npc 253").ConfigureAwait(false), Is.EqualTo("BlueNormal: 253 isn't a valid number of a merchant."));
-        plugIn.Configuration.AllowOutsideSafezone = false;
         var rules = new TestChatRules { Answer = false };
         this.World.ChatRules = rules;
         await this.WriteAsync(this.Admin, "/npc 251").ConfigureAwait(false);
@@ -179,24 +237,23 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
         Assert.That(this.Admin.OpenedNpc?.Definition.Number, Is.EqualTo(251));
     }
 
-    /// <summary>The settings choose the merchant and who can use the command.</summary>
+    /// <summary>The VIP level counts for everybody, also for game masters.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task StoreSettingsAsync()
+    public async Task VipLevelAsync()
     {
-        var plugIn = this.Register(new NpcChatCommandPlugIn());
-        var defaults = (NpcChatCommandConfiguration)plugIn.CreateDefaultConfig();
-        Assert.That((defaults.MinimumLevel, defaults.NpcNumber, defaults.AllowOutsideSafezone, defaults.MinimumVipLevel, defaults.OpenMerchantNpc), Is.EqualTo((1, (short)250, false, 0, (MonsterDefinition?)null)));
-        var merchant = this.AddNpc(251, NpcWindow.Merchant);
-        merchant.MerchantStore = new Model.ItemStorage { Id = Guid.NewGuid() };
-        plugIn.Configuration = new() { AllowOutsideSafezone = true, OpenMerchantNpc = merchant, MinimumLevel = 51 };
-        Assert.That(await this.WriteAsync(this.Bob, "/npc").ConfigureAwait(false), Is.EqualTo("BlueNormal: You need at least level 51 for this command."));
-        plugIn.Configuration.MinimumLevel = 50;
-        plugIn.Configuration.MinimumVipLevel = 1;
-        Assert.That(await this.WriteAsync(this.Bob, "/npc").ConfigureAwait(false), Is.EqualTo("BlueNormal: Your VIP level is too low for this command."));
-        plugIn.Configuration.MinimumVipLevel = 0;
-        await this.WriteAsync(this.Bob, "/npc").ConfigureAwait(false);
-        Assert.That(this.Bob.OpenedNpc?.Definition.Number, Is.EqualTo(251));
+        const string refusal = "BlueNormal: Insufficient VIP level to use this command";
+        var store = this.Register(new NpcChatCommandPlugIn());
+        var vault = this.Register(new OpenWarehouseChatCommandPlugIn());
+        var defaults = (NpcChatCommandConfiguration)store.CreateDefaultConfig();
+        Assert.That((defaults.MinimumVipLevel, defaults.OpenMerchantNpc), Is.EqualTo((0, (MonsterDefinition?)null)));
+        store.Configuration = new() { MinimumVipLevel = 1 };
+        vault.Configuration = new() { MinimumVipLevel = 1 };
+        foreach (var command in new[] { "/npc", "/npc 250", "/openware" })
+        {
+            Assert.That(await this.WriteAsync(this.Bob, command).ConfigureAwait(false), Is.EqualTo(refusal));
+            Assert.That(await this.WriteAsync(this.Admin, command).ConfigureAwait(false), Is.EqualTo(refusal));
+        }
     }
 
     /// <summary>The vault opens from afar.</summary>
@@ -204,25 +261,12 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     [Test]
     public async Task OpenVaultAsync()
     {
-        var plugIn = this.Register(new OpenWarehouseChatCommandPlugIn());
-        Assert.That(await this.WriteAsync(this.Bob, "/openware").ConfigureAwait(false), Is.EqualTo("BlueNormal: You can use this command only in a safe zone."));
-        plugIn.Configuration!.AllowOutsideSafezone = true;
-        Assert.That(await this.WriteAsync(this.Bob, "/openware").ConfigureAwait(false), Is.EqualTo("BlueNormal: The vault keeper is missing in the configuration."));
+        this.Register(new OpenWarehouseChatCommandPlugIn());
+        Assert.That(await this.WriteAsync(this.Bob, "/openware").ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.WriteAsync(this.Admin, "/openware").ConfigureAwait(false), Is.EqualTo("BlueNormal: The vault keeper is missing in the configuration."));
         this.AddNpc(240, NpcWindow.VaultStorage);
         Assert.That(await this.WriteAsync(this.Bob, "/openware").ConfigureAwait(false), Is.EqualTo("vault"));
         Assert.That(this.Bob.Vault, Is.Not.Null);
-    }
-
-    /// <summary>In a safe zone nothing has to be allowed.</summary>
-    /// <returns>The task.</returns>
-    [Test]
-    public async Task SafezoneAsync()
-    {
-        this.Register(new OpenWarehouseChatCommandPlugIn());
-        this.AddNpc(240, NpcWindow.VaultStorage);
-        await this.Bob.MoveAsync(new(5, 5)).ConfigureAwait(false);
-        Log(this.Bob);
-        Assert.That(await this.WriteAsync(this.Bob, "/openware").ConfigureAwait(false), Is.EqualTo("vault"));
     }
 
     /// <inheritdoc />
@@ -251,6 +295,7 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
 
         this.AddItem(5).IsActive = false;
         this.AddItem(6);
+        this.AddItem(7).PossibleItemOptions.Add(ModelBuilder.Options(excellent));
     }
 
     /// <inheritdoc />
@@ -284,5 +329,34 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     {
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(plugIn);
         return plugIn;
+    }
+
+    private sealed class ItemRules : IChatRules
+    {
+        public List<string> Log { get; } = [];
+
+        public bool MayCreate { get; set; }
+
+        public ValueTask<bool> IsAllowedAsync(Player sender, string message) => new(true);
+
+        public ValueTask<bool> TryWhisperElsewhereAsync(Player sender, string receiverName, string message) => new(false);
+
+        public ValueTask<bool> MayUseAsync(Player player, IChatCommandPlugIn command, string message) => new(true);
+
+        public ValueTask<bool> MayCreateItemAsync(Player player, Item item, string? reason)
+        {
+            this.Log.Add($"create {reason}");
+            return new(this.MayCreate);
+        }
+
+        public ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason)
+        {
+            this.Log.Add($"created {reason}");
+            return default;
+        }
+
+        public void NoteRefusal(Player player, IChatCommandPlugIn command, string message)
+        {
+        }
     }
 }

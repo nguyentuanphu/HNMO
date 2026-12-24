@@ -74,9 +74,9 @@ internal static class GameMasterItems
         for (var number = 1; number <= 8; number++)
         {
             if ((wish.ExcellentOptions & (1 << (number - 1))) != 0
-                && !TryAdd(item, options.Find(x => x.Number == number && (x.OptionType == ItemOptionTypes.Excellent || x.OptionType == ItemOptionTypes.Wing)), 0))
+                && TryAdd(item, options.Find(x => x.Number == number && (x.OptionType == ItemOptionTypes.Excellent || x.OptionType == ItemOptionTypes.Wing)), 0))
             {
-                return "ex";
+                item.HasSkill |= item.CanHaveSkill();
             }
         }
 

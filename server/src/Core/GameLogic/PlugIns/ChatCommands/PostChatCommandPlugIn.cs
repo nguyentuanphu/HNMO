@@ -14,7 +14,7 @@ using HNMO.Interfaces;
 
 /// <summary>Shows a message to all players, for a price.</summary>
 /// <remarks>
-/// Unconfirmed: the master level doesn't count for the level, and the waiting time begins with a message which was shown.
+/// Unconfirmed: the waiting time begins with a message which was shown.
 /// Missing: the players of the other servers.
 /// </remarks>
 [Guid("ED2523C1-F66D-4B53-814E-D2FC0C1F46C0")]
@@ -39,7 +39,7 @@ public class PostChatCommandPlugIn : MessageChatCommandPlugInBase, ISupportCusto
     protected override async ValueTask HandleMessageAsync(Player player, string message)
     {
         var settings = this.Configuration ??= new();
-        if (!await ChatPermission.MayChatAsync(player, message).ConfigureAwait(false) || !CommandConditions.HasLevel(player, settings.MinimumLevel))
+        if (!await ChatPermission.MayChatAsync(player, message).ConfigureAwait(false))
         {
             return;
         }
@@ -47,17 +47,23 @@ public class PostChatCommandPlugIn : MessageChatCommandPlugInBase, ISupportCusto
         var now = player.GameContext.Clock.UtcNow;
         if (this._lastTimes.TryGetValue(player, out var last) && last.Value.AddSeconds(settings.CooldownSeconds) - now is { Ticks: > 0 } rest)
         {
-            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, player.GetText("Please wait {0} seconds before your next message.", "Vui lòng chờ {0} giây trước khi gửi tin tiếp theo."), Math.Ceiling(rest.TotalSeconds)));
+            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, player.GetText("Wait {0} more seconds to /post.", "Chờ thêm {0} giây để /post."), Math.Ceiling(rest.TotalSeconds)));
             return;
         }
 
-        if (!player.TryRemoveMoney(Math.Max(0, settings.RequiredZen)))
+        if (settings.RequiredZen > 0 && !player.TryRemoveMoney(settings.RequiredZen))
         {
-            player.ShowMessage(() => PlayerMessage.NotEnoughMoneyToProceed);
+            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, player.GetText("/post costs {0} zen.", "/post tốn {0} zen."), settings.RequiredZen));
             return;
         }
 
         this._lastTimes.AddOrUpdate(player, new(now));
         (await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => $"{settings.Prefix} {player.Name}: {message}", MessageType.BlueNormal);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Nothing happens.</remarks>
+    protected override void RefuseEmpty(Player player)
+    {
     }
 }

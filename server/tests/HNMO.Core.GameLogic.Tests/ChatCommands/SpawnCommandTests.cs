@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.ChatCommands;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -12,6 +13,7 @@ using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
+using HNMO.Pathfinding;
 
 /// <summary>Tests for the command which lets monsters appear, in a real game.</summary>
 [TestFixture]
@@ -38,13 +40,51 @@ internal sealed class SpawnCommandTests : GameContextTestBase
         ((PlayerViews)player.ViewPlugIns).TakeLog();
         await new ChatMessageAction().ChatMessageAsync(player, player.Name, "/spawn " + values, false).ConfigureAwait(false);
         var monsters = player.CurrentMap!.GetObjects().OfType<Monster>().ToList();
-        Assert.That(monsters.Select(x => (x.Definition.Number, x.Position)), Is.EqualTo(Enumerable.Repeat(((short)7, player.Position), count)));
-        Assert.That(((PlayerViews)player.ViewPlugIns).TakeLog().Last(), count > 0 ? Is.EqualTo($"BlueNormal: {count} x Spider appeared at {player.Position.X}, {player.Position.Y}.") : Does.StartWith("BlueNormal: T"));
+        Assert.That(monsters.Select(x => (x.Definition.Number, x.Position)).ToList(), Has.Count.EqualTo(count).And.All.Matches<(short Number, Point Position)>(x => x.Number == 7 && Math.Abs(x.Position.X - player.Position.X) <= 3 && Math.Abs(x.Position.Y - player.Position.Y) <= 3));
+        var log = ((PlayerViews)player.ViewPlugIns).TakeLog();
+        Assert.That(log.Where(x => x.Contains("has been created", StringComparison.Ordinal)), Is.EquivalentTo(monsters.Select(x => $"BlueNormal: A monster of the kind 7 has been created. Its number is {x.Id}.")));
+        Assert.That(log.Last(), count > 0 ? Does.EndWith(".") : Does.StartWith("BlueNormal: T"));
         if (count == 3)
         {
             await monsters[0].TakeHitAsync(new(new(1000, 0, 0)), player).ConfigureAwait(false);
             await this.PassAsync(3 * 3600 * 1000).ConfigureAwait(false);
             Assert.That(monsters.Count(x => x.IsAlive), Is.EqualTo(2));
         }
+    }
+
+    /// <summary>A created monster acts by itself unless that isn't wanted. Its death gives experience like that of any other.</summary>
+    /// <param name="values">What stands behind the command.</param>
+    /// <param name="acts">Whether it acts by itself.</param>
+    /// <returns>The task.</returns>
+    [TestCase("7", true)]
+    [TestCase("7 true", true)]
+    [TestCase("7 false", false)]
+    public async Task CreateAsync(string values, bool acts)
+    {
+        var definition = Npc(7, (Stats.Level, 50), (Stats.MaximumHealth, 1000));
+        (definition.ObjectKind, definition.Designation, definition.MoveRange, definition.ViewRange) = (NpcObjectKind.Monster, "Spider", 3, 5);
+        (definition.MoveDelay, definition.AttackDelay) = (TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        this.World.Configuration.Monsters.Add(definition);
+        this.World.PlugInManager.RegisterPlugIn<IChatCommandPlugIn, CreateMonsterChatCommand>();
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.CharacterStatus = CharacterStatus.GameMaster;
+        await new ChatMessageAction().ChatMessageAsync(player, player.Name, "/createmonster " + values, false).ConfigureAwait(false);
+        var monster = player.CurrentMap!.GetObjects().OfType<Monster>().Single();
+        this.World.Configuration.ExperienceRate = 1;
+        player.Attributes!.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.ExperienceRate);
+        var start = monster.Position;
+        var hasMoved = false;
+        for (var i = 0; i < 60 && !hasMoved; i++)
+        {
+            await this.PassAsync(1000).ConfigureAwait(false);
+            hasMoved = monster.Position != start || player.Attributes[Stats.CurrentHealth] < player.Attributes[Stats.MaximumHealth];
+        }
+
+        Assert.That(hasMoved, Is.EqualTo(acts));
+        var experience = player.SelectedCharacter.Experience;
+        await monster.TakeHitAsync(new(new(100_000, 0, 0)), player).ConfigureAwait(false);
+        await this.PassAsync(5000).ConfigureAwait(false);
+        Assert.That(monster.IsAlive, Is.False);
+        Assert.That(player.SelectedCharacter.Experience, Is.GreaterThan(experience));
     }
 }

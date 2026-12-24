@@ -25,5 +25,5 @@ public class MoveMonsterChatCommand : ChatCommandPlugInBase<MoveMonsterCommandAr
 
     /// <inheritdoc />
     protected override ValueTask DoHandleCommandAsync(Player player, MoveMonsterCommandArgs arguments)
-        => GameMasterMonsters.FindOnMap(player, arguments.Id)?.MoveAsync(new(arguments.X, arguments.Y)) ?? default;
+        => GameMasterMonsters.FindMonster(player, arguments.Id)?.MoveAsync(new(arguments.X, arguments.Y)) ?? default;
 }

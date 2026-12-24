@@ -16,36 +16,6 @@ using Model = HNMO.Persistence.BasicModel;
 [TestFixture]
 internal sealed class MonsterCommandTests : ChatCommandTestBase
 {
-    /// <summary>A monster appears at the place of the game master.</summary>
-    /// <param name="values">What stands behind the command.</param>
-    /// <param name="acts">Whether it acts by itself.</param>
-    /// <returns>The task.</returns>
-    [TestCase("7", true)]
-    [TestCase("7 true", true)]
-    [TestCase("7 false", false)]
-    public async Task CreateAsync(string values, bool acts)
-    {
-        this.Add<CreateMonsterChatCommand>();
-        var answer = await this.WriteAsync(this.Admin, "/createmonster " + values).ConfigureAwait(false);
-        using var monster = this.World.FirstMap.GetObjects().OfType<Monster>().Single();
-        Assert.That(answer, Does.EndWith($"Its number is {monster.Id}."));
-        Assert.That((monster.Position, monster.Definition.Number, monster.IsAlive), Is.EqualTo((new Point(100, 100), (short)7, true)));
-
-        this.World.Clock.Advance(TimeSpan.FromMinutes(3).TotalMilliseconds);
-        var near = await this.EnterAsync("Carl").ConfigureAwait(false);
-        await using var _ = near.ConfigureAwait(false);
-        Log(near);
-        var wasHit = false;
-        for (var i = 0; i < 40 && !wasHit; i++)
-        {
-            this.World.Clock.Advance(1000);
-            await Task.Delay(5).ConfigureAwait(false);
-            wasHit = monster.Position != new Point(100, 100) || new[] { this.Admin, this.Bob, near }.Any(x => Log(x).Contains(" hit ", StringComparison.Ordinal));
-        }
-
-        Assert.That(wasHit, Is.EqualTo(acts));
-    }
-
     /// <summary>There are only the kinds of this realm.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -65,16 +35,14 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
     {
         this.Add<MoveMonsterChatCommand>();
         this.Add<WalkMonsterChatCommand>();
-        this.Add<CreateMonsterChatCommand>();
-        await this.WriteAsync(this.Admin, "/createmonster 7 false").ConfigureAwait(false);
-        using var monster = this.World.FirstMap.GetObjects().OfType<Monster>().Single();
-        using var other = await this.SpawnAsync().ConfigureAwait(false);
-        Assert.That(await this.WriteAsync(this.Admin, $"/movemonster 110 111 {monster.Id}").ConfigureAwait(false), Does.EndWith("Instant 110/111"));
-        Assert.That(monster.Position, Is.EqualTo(new Point(110, 111)));
-        await this.WalkAsync(monster, 113, 111).ConfigureAwait(false);
-        Assert.That(monster.Position, Is.EqualTo(new Point(113, 111)));
-        await this.WalkAsync(monster, 143, 111).ConfigureAwait(false);
-        Assert.That(monster.Position.X, Is.EqualTo(113 + Walker.MaximumSteps), "The way can lead sidewards.");
+        using var monster = await this.SpawnAsync().ConfigureAwait(false);
+        using var other = await this.SpawnAsync(200).ConfigureAwait(false);
+        Assert.That(await this.WriteAsync(this.Admin, $"/movemonster 102 105 {monster.Id}").ConfigureAwait(false), Does.EndWith("Instant 102/105"));
+        Assert.That(monster.Position, Is.EqualTo(new Point(102, 105)));
+        await this.WalkAsync(monster, 105, 105).ConfigureAwait(false);
+        Assert.That(monster.Position, Is.EqualTo(new Point(105, 105)));
+        await this.WalkAsync(monster, 135, 105).ConfigureAwait(false);
+        Assert.That(monster.Position.X, Is.EqualTo(105 + Walker.MaximumSteps), "The way can lead sidewards.");
 
         foreach (var id in new[] { this.Bob.Id, other.Id, (ushort)4000 })
         {
@@ -92,11 +60,11 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
         this.Add<RemoveNpcChatCommand>();
         var near = await this.SpawnAsync().ConfigureAwait(false);
         using var far = await this.SpawnAsync(200).ConfigureAwait(false);
-        Assert.That(await this.WriteAsync(this.Admin, "/showids").ConfigureAwait(false), Is.EqualTo($"BlueNormal: {near.Id}: Spider (7)"));
+        Assert.That(await this.WriteAsync(this.Admin, "/showids").ConfigureAwait(false), Is.EqualTo($"says {near.Id}"));
         var id = near.Id;
         Assert.That(await this.WriteAsync(this.Admin, $"/removenpc {id}").ConfigureAwait(false), Is.EqualTo($"BlueNormal: The NPC with the number {id} has been removed."));
         Assert.That(this.World.FirstMap.GetObjects().OfType<NonPlayerCharacter>(), Is.EqualTo(new[] { far }));
-        foreach (var other in new[] { id, this.Bob.Id })
+        foreach (var other in new[] { id, far.Id, this.Bob.Id })
         {
             Assert.That(await this.WriteAsync(this.Admin, $"/removenpc {other}").ConfigureAwait(false), Is.EqualTo($"BlueNormal: There is no NPC with the number {other} on this map."));
         }

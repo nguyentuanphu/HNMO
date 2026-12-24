@@ -7,12 +7,9 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.Interfaces;
 
 /// <summary>The settings of <see cref="ClearInventoryChatCommandPlugIn"/>.</summary>
-/// <remarks>Unconfirmed: the texts, and that the command has to be repeated by default.</remarks>
+/// <remarks>An empty text isn't shown.</remarks>
 public class ClearInventoryConfiguration
 {
-    /// <summary>Gets or sets the level which is needed.</summary>
-    public int MinimumLevel { get; set; } = 1;
-
     /// <summary>Gets or sets the price.</summary>
     public int MoneyCost { get; set; }
 
@@ -20,11 +17,11 @@ public class ClearInventoryConfiguration
     public bool RequireConfirmation { get; set; } = true;
 
     /// <summary>Gets or sets what the player is told the first time.</summary>
-    public LocalizedString ConfirmationMessage { get; set; } = "All items in your bag will be destroyed. Write the command again to go on.||vi=Mọi vật phẩm trong túi của bạn sẽ bị hủy. Hãy gõ lại lệnh để tiếp tục.";
+    public LocalizedString ConfirmationMessage { get; set; } = "Confirmation: run again within 10 seconds to confirm inventory clearing||vi=Xác nhận: gõ lại lệnh trong vòng 10 giây để xác nhận dọn túi đồ";
 
     /// <summary>Gets or sets what the player is told in the end.</summary>
-    public LocalizedString InventoryClearedMessage { get; set; } = "All items in your bag have been destroyed.||vi=Mọi vật phẩm trong túi của bạn đã bị hủy.";
+    public LocalizedString InventoryClearedMessage { get; set; } = "Inventory cleared||vi=Đã dọn túi đồ";
 
     /// <summary>Gets or sets what a player is told who can't pay the price.</summary>
-    public LocalizedString NotEnoughMoneyMessage { get; set; } = "You don't have enough Zen for this command.||vi=Bạn không đủ Zen để dùng lệnh này.";
+    public LocalizedString NotEnoughMoneyMessage { get; set; } = "Not enough money to run command||vi=Không đủ tiền để chạy lệnh";
 }

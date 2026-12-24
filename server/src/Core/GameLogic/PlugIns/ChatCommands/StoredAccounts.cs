@@ -12,15 +12,6 @@ using HNMO.Persistence;
 /// <remarks>Missing: a player on another server isn't told, and stays there.</remarks>
 internal static class StoredAccounts
 {
-    /// <summary>Changes the account with a login name.</summary>
-    /// <param name="player">The game master.</param>
-    /// <param name="loginName">The login name.</param>
-    /// <param name="change">Changes the account.</param>
-    /// <param name="then">What follows when it's saved, with the player if one is here.</param>
-    /// <returns>The task.</returns>
-    public static ValueTask ChangeByLoginNameAsync(Player player, string loginName, Action<Account> change, Func<Player?, ValueTask> then)
-        => ChangeAsync(player, x => IsSame(x.Account?.LoginName, loginName), x => x.GetAccountByLoginNameAsync(loginName), () => PlayerMessage.AccountNotFound, change, then);
-
     /// <summary>Changes the account of a character.</summary>
     /// <param name="player">The game master.</param>
     /// <param name="characterName">The name of the character.</param>
@@ -35,6 +26,67 @@ internal static class StoredAccounts
             () => characterName.Length == 0 ? PlayerMessage.CharacterNameIsRequired : string.Format(PlayerMessage.CharacterNotFound, characterName),
             change,
             then);
+
+    /// <summary>Bans an account. A player on this server has to leave first.</summary>
+    /// <param name="player">The game master.</param>
+    /// <param name="isWanted">Finds the player who is here.</param>
+    /// <param name="findStored">Finds the stored account.</param>
+    /// <param name="showSuccess">Tells the game master that it's stored.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask BanAsync(Player player, Func<Player, bool> isWanted, Func<IPlayerContext, ValueTask<Account?>> findStored, Action showSuccess)
+    {
+        if ((await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).FirstOrDefault(isWanted) is { } target)
+        {
+            // The target may just wait for this game master.
+            player.RunInBackground(async () =>
+            {
+                target.ShowMessage(() => PlayerMessage.DisconnectedByGameMaster);
+                await target.DisconnectAsync().ConfigureAwait(false);
+                await StoreAsync().ConfigureAwait(false);
+            });
+            return;
+        }
+
+        await StoreAsync().ConfigureAwait(false);
+
+        async ValueTask StoreAsync()
+        {
+            if (await ChangeStoredAsync(player, findStored, x => x.State = AccountState.Banned).ConfigureAwait(false))
+            {
+                showSuccess();
+            }
+            else
+            {
+                player.ShowMessage(() => PlayerMessage.AccountNotFound);
+            }
+        }
+    }
+
+    /// <summary>Ends the ban of an account, unless it was deleted.</summary>
+    /// <param name="player">The game master.</param>
+    /// <param name="findStored">Finds the stored account.</param>
+    /// <param name="getNotFound">Gets the text if there is no account.</param>
+    /// <param name="showSuccess">Tells the game master that it's stored.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: the text for a deleted account.</remarks>
+    public static async ValueTask UnbanAsync(Player player, Func<IPlayerContext, ValueTask<Account?>> findStored, Func<string> getNotFound, Action showSuccess)
+    {
+        using var stored = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        if (await findStored(stored).ConfigureAwait(false) is not { } account)
+        {
+            player.ShowMessage(getNotFound);
+        }
+        else if (await player.GameContext.AccountBlocks.IsDeletedAsync(account.LoginName).ConfigureAwait(false))
+        {
+            player.ShowMessage(() => player.GetText("This account was deleted. It can only be restored in the admin panel.", "Tài khoản này đã bị xóa. Chỉ có thể khôi phục nó trong trang quản trị."));
+        }
+        else
+        {
+            account.State = AccountState.Normal;
+            await stored.SaveChangesAsync().ConfigureAwait(false);
+            showSuccess();
+        }
+    }
 
     /// <summary>Checks whether two names mean the same.</summary>
     /// <param name="name">A name.</param>
@@ -67,15 +119,26 @@ internal static class StoredAccounts
             return;
         }
 
-        using var stored = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
-        if (await findStored(stored).ConfigureAwait(false) is not { } account)
+        if (await ChangeStoredAsync(player, findStored, change).ConfigureAwait(false))
+        {
+            await then(null).ConfigureAwait(false);
+        }
+        else
         {
             player.ShowMessage(getNotFound);
-            return;
+        }
+    }
+
+    private static async ValueTask<bool> ChangeStoredAsync(Player player, Func<IPlayerContext, ValueTask<Account?>> findStored, Action<Account> change)
+    {
+        using var stored = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        if (await findStored(stored).ConfigureAwait(false) is not { } account)
+        {
+            return false;
         }
 
         change(account);
         await stored.SaveChangesAsync().ConfigureAwait(false);
-        await then(null).ConfigureAwait(false);
+        return true;
     }
 }

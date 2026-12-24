@@ -35,6 +35,11 @@ public interface IAccountBlocks
     /// <returns><c>false</c> if one still counts, or if there never was one.</returns>
     ValueTask<bool> HasOnlyEndedAsync(BlockKind kind, string name, DateTime now);
 
+    /// <summary>Determines whether an account was deleted in the administration. Only there it can come back.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <returns><c>true</c> if so.</returns>
+    ValueTask<bool> IsDeletedAsync(string loginName);
+
     /// <summary>Makes what a player is told about a block.</summary>
     /// <param name="block">The block.</param>
     /// <returns>The notice.</returns>

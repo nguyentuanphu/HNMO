@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -25,12 +26,10 @@ public class UnBanCharChatCommandPlugIn : ChatCommandPlugInBase<UnBanCharChatCom
     public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
 
     /// <inheritdoc />
-    protected override async ValueTask DoHandleCommandAsync(Player player, UnBanCharChatCommandArgs arguments)
-    {
-        await StoredAccounts.ChangeByCharacterNameAsync(player, arguments.CharacterName, x => x.State = AccountState.Normal, _ =>
-        {
-            Show(player, () => PlayerMessage.UnbanAccountOfCharacterResult, this.Key, arguments.CharacterName);
-            return default;
-        }).ConfigureAwait(false);
-    }
+    protected override ValueTask DoHandleCommandAsync(Player player, UnBanCharChatCommandArgs arguments)
+        => StoredAccounts.UnbanAsync(
+            player,
+            x => x.GetAccountByCharacterNameAsync(arguments.CharacterName),
+            () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CharacterNotFound, arguments.CharacterName),
+            () => Show(player, () => PlayerMessage.UnbanAccountOfCharacterResult, this.Key, arguments.CharacterName));
 }

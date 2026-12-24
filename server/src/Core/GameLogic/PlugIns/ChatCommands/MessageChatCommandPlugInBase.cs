@@ -23,7 +23,7 @@ public abstract class MessageChatCommandPlugInBase : IChatCommandPlugIn
         var text = command[this.Key.Length..].Trim();
         if (text.Length == 0)
         {
-            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensionsInvalidArgumentCount, 1, 0));
+            this.RefuseEmpty(player);
             return default;
         }
 
@@ -35,4 +35,9 @@ public abstract class MessageChatCommandPlugInBase : IChatCommandPlugIn
     /// <param name="message">The text without spaces around it; it's never empty.</param>
     /// <returns>The task.</returns>
     protected abstract ValueTask HandleMessageAsync(Player player, string message);
+
+    /// <summary>Tells the player that there is no text.</summary>
+    /// <param name="player">The player.</param>
+    protected virtual void RefuseEmpty(Player player)
+        => player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensionsInvalidArgumentCount, 1, 0));
 }

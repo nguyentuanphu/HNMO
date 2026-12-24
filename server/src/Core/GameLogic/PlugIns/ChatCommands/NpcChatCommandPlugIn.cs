@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Opens the store of a merchant.</summary>
-/// <remarks>Unconfirmed: a number is ignored if a player writes it who isn't a game master.</remarks>
+/// <remarks>Only a game master can choose another one than that of the settings.</remarks>
 [Guid("D8AC2F15-AB30-4432-A042-A41ACA1B274D")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(NpcChatCommandArgs))]
@@ -35,32 +35,35 @@ public class NpcChatCommandPlugIn : ChatCommandPlugInBase<NpcChatCommandArgs>, I
     protected override async ValueTask DoHandleCommandAsync(Player player, NpcChatCommandArgs arguments)
     {
         var settings = this.Configuration ??= new();
-        var number = settings.OpenMerchantNpc?.Number ?? settings.NpcNumber;
-        if (arguments.NpcNumber is { } wanted && player.SelectedCharacter?.CharacterStatus >= CharacterStatus.GameMaster)
+        if (!CommandConditions.MayOpenWindow(player, settings))
+        {
+            return;
+        }
+
+        var isGameMaster = CommandConditions.IsGameMaster(player);
+        var merchant = settings.OpenMerchantNpc;
+        if (isGameMaster && arguments.NpcNumber is { } number)
         {
             if (!await this.IsGameMasterAllowedAsync(player).ConfigureAwait(false))
             {
                 return;
             }
 
-            number = wanted;
-        }
-        else if (!CommandConditions.MayOpenWindow(player, settings))
-        {
-            return;
+            merchant = player.GameContext.Configuration.Monsters.FirstOrDefault(x => x.Number == number && x.IsActive);
+            if (merchant is null)
+            {
+                Show(player, () => PlayerMessage.InvalidMerchantId, number);
+                return;
+            }
         }
 
-        if (player.GameContext.Configuration.Monsters.FirstOrDefault(x => x.Number == number && x.IsActive) is not { } definition)
+        if (merchant?.MerchantStore is not null)
         {
-            Show(player, () => PlayerMessage.InvalidMerchantId, number);
+            await CommandConditions.OpenWindowAsync(player, merchant).ConfigureAwait(false);
         }
-        else if (definition.MerchantStore is null)
+        else if (merchant is not null && isGameMaster)
         {
             player.ShowMessage(() => PlayerMessage.NpcIsNotMerchant);
-        }
-        else
-        {
-            await CommandConditions.OpenWindowAsync(player, definition).ConfigureAwait(false);
         }
     }
 }
