@@ -324,7 +324,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
 
         if (this.IsEventRunning)
         {
-            await this.UpdateArmyAsync(now).ConfigureAwait(false);
+            this.UpdateArmy(now);
             this.ShowProgress();
         }
     }
@@ -415,7 +415,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
         }
     }
 
-    private async ValueTask UpdateArmyAsync(DateTime now)
+    private void UpdateArmy(DateTime now)
     {
         var stage = this._state != CrywolfState.Start ? CrywolfArmyStage.Wait
             : now < this._stateStart + this._settings.StatueAttackDelay ? CrywolfArmyStage.Advance
@@ -428,8 +428,6 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
                 this.TellMap(PlayerMessage.CrywolfStatueAttack);
             }
         }
-
-        await this._army.UpdateAsync(now).ConfigureAwait(false);
     }
 
     private async ValueTask EndBattleAsync(DateTime now, bool isDefended)

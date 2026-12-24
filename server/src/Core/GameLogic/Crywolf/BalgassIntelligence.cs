@@ -12,7 +12,7 @@ using HNMO.Pathfinding;
 /// <param name="monster">Balgass.</param>
 /// <param name="settings">The settings.</param>
 /// <param name="getStage">Gets what the army does.</param>
-/// <remarks>Unconfirmed: it does nothing else until it has run away, and it also runs if something is in the way before the last field.</remarks>
+/// <remarks>It walks up to the first field which is blocked or belongs to a safe zone. If it can't go away at all, it attacks. Unconfirmed: it does nothing else until it has run away.</remarks>
 public sealed class BalgassIntelligence(Monster monster, CrywolfEventDefinition settings, Func<CrywolfArmyStage> getStage)
     : CrywolfMonsterIntelligence(monster, settings, getStage, x => GetDestination(x, settings))
 {
@@ -51,7 +51,7 @@ public sealed class BalgassIntelligence(Monster monster, CrywolfEventDefinition 
     private async ValueTask<bool> TryEscapeAsync(IAttackable target)
     {
         var terrain = this.Monster.CurrentMap.Terrain;
-        var place = SkillPush.GetPosition(target.Position, this.Monster.Position, this.Settings.BalgassEscapeDistance, terrain, this.Monster.Random);
+        var place = SkillPush.GetPosition(target.Position, this.Monster.Position, this.Settings.BalgassEscapeDistance, terrain, this.Monster.Random, true);
         if (place == this.Monster.Position || PathFinderPool.FindWay(terrain, this.Monster.Position, place, true, false) is not { Count: > 0 } way)
         {
             return false;

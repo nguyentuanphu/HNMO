@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.World;
+using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The army of Balgass in one fight.</summary>
@@ -15,14 +16,12 @@ using Microsoft.Extensions.Logging;
 /// <param name="settings">The settings.</param>
 /// <param name="map">The fortress.</param>
 /// <param name="fight">The fight.</param>
-/// <remarks>Unconfirmed: the first soldiers come back one interval after the beginning of the fight.</remarks>
 internal sealed class CrywolfArmy(GameContext gameContext, CrywolfEventDefinition settings, GameMap map, IEventStateProvider fight)
 {
     /// <summary>The number of the effect with which its skills stun players.</summary>
     public const short StunEffect = 61;
 
     private readonly Dictionary<byte, CrywolfSquad> _squads = [];
-    private DateTime? _nextRevival;
 
     /// <summary>Gets or sets what it does.</summary>
     public CrywolfArmyStage Stage { get; set; }
@@ -63,32 +62,23 @@ internal sealed class CrywolfArmy(GameContext gameContext, CrywolfEventDefinitio
         return result;
     }
 
-    /// <summary>Lets each leader bring back somebody of its group during the fight.</summary>
-    /// <param name="now">The present time.</param>
-    /// <returns>The task.</returns>
-    public async ValueTask UpdateAsync(DateTime now)
-    {
-        if (this.Stage == CrywolfArmyStage.Wait || now < (this._nextRevival ??= now + settings.MemberReviveInterval))
-        {
-            return;
-        }
-
-        this._nextRevival = now + settings.MemberReviveInterval;
-        foreach (var squad in this._squads.Values)
-        {
-            if (squad.Leader is { } leader
-                && squad.TakeDeadMember() is { } area
-                && await this.AddAsync(squad, area).ConfigureAwait(false) is { } member)
-            {
-                await map.NotifyAsync(
-                    leader,
-                    x => x.ShowAsync<ICrywolfEventViewPlugIn>(view => view.ShowMonsterSkillAsync(leader, member, settings.ReviveSkillNumber))).ConfigureAwait(false);
-            }
-        }
-    }
-
     private List<MonsterSpawnArea> GetAreas(byte waveNumber)
         => [.. map.Definition.MonsterSpawns.Where(x => x.WaveNumber == waveNumber && x.SpawnTrigger is SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave)];
+
+    /// <summary>Lets a leader bring back somebody of its group with one of its steps.</summary>
+    private async ValueTask ReviveAsync(CrywolfSquad squad, Monster leader)
+    {
+        var now = gameContext.Clock.UtcNow;
+        if (now >= squad.NextRevival
+            && squad.TakeDeadMember() is { } area
+            && await this.AddAsync(squad, area).ConfigureAwait(false) is { } member)
+        {
+            squad.NextRevival = now + settings.MemberReviveInterval;
+            await map.NotifyAsync(
+                leader,
+                x => x.ShowAsync<ICrywolfEventViewPlugIn>(view => view.ShowMonsterSkillAsync(leader, member, settings.ReviveSkillNumber))).ConfigureAwait(false);
+        }
+    }
 
     private async ValueTask<Monster?> AddAsync(CrywolfSquad squad, MonsterSpawnArea area)
     {
@@ -105,8 +95,13 @@ internal sealed class CrywolfArmy(GameContext gameContext, CrywolfEventDefinitio
 
         return result;
 
-        INpcIntelligence Think(Monster monster) => role == CrywolfMonsterRole.Ballista
-            ? new CrywolfBallistaIntelligence(monster, settings, ballista!, () => this.Stage)
-            : new CrywolfMonsterIntelligence(monster, settings, () => this.Stage, x => squad.GetDestination(x, role, this.Stage));
+        INpcIntelligence Think(Monster monster) => role switch
+        {
+            CrywolfMonsterRole.Ballista => new CrywolfBallistaIntelligence(monster, settings, ballista!, () => this.Stage),
+            CrywolfMonsterRole.Leader => new CrywolfLeaderIntelligence(monster, settings, () => this.Stage, GetDestination, x => this.ReviveAsync(squad, x)),
+            _ => new CrywolfMonsterIntelligence(monster, settings, () => this.Stage, GetDestination),
+        };
+
+        Point? GetDestination(Monster monster) => squad.GetDestination(monster, role, this.Stage);
     }
 }

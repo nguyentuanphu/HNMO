@@ -25,47 +25,52 @@ internal class CrywolfArmyTests : CrywolfTestBase
     [SetUp]
     public void SetUpArmy() => (this._stage, this._random.Draw) = (CrywolfArmyStage.Wait, (min, _) => min);
 
-    /// <summary>A living dark elf brings back one dead soldier of its group every five seconds during the fight, at the soldier's own place.</summary>
+    /// <summary>
+    /// A living dark elf brings back one dead soldier of its group with its next step in the fight, and then one every five seconds,
+    /// each at its own place.
+    /// </summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task ReviveAsync()
     {
         var place = new Point(200, 50);
         this.EventMap.MonsterSpawns.Add(Area(this.Kind(100, Soldier), this.EventMap, place, 2));
+        this.EventMap.MonsterSpawns.First(x => x.MonsterDefinition!.Number == DarkElf).MonsterDefinition!.MoveDelay = TimeSpan.FromMilliseconds(100);
+        this.StayAtTheAltar();
         var (elf, views) = await this.ComeAsync().ConfigureAwait(false);
         await this.GetReadyAsync().ConfigureAwait(false);
         await this.ProtectAsync(elf).ConfigureAwait(false);
         var leader = (Monster)this.Get(DarkElf);
+        await leader.MoveAsync(new(AltarColumn, AltarRow + 5)).ConfigureAwait(false);
         foreach (var monster in this.Living(Soldier).Concat(this.Living(341)))
         {
             await KillAsync(monster, elf).ConfigureAwait(false);
         }
 
         await this.UpdateAsync(144).ConfigureAwait(false);
+        await this.PassAsync(200, 2).ConfigureAwait(false);
         Assert.That(this.Living(Soldier), Is.Empty, "It doesn't happen before the fight.");
-        await this.UpdateAsync(1).ConfigureAwait(false);
-        await leader.MoveAsync(new(AltarColumn, AltarRow + 5)).ConfigureAwait(false);
         views.TakeLog();
-        await this.UpdateAsync(4.9).ConfigureAwait(false);
-        Assert.That(this.Living(Soldier), Is.Empty);
-        await this.UpdateAsync(0.1).ConfigureAwait(false);
+        await this.UpdateAsync(0.8).ConfigureAwait(false);
+        await this.PassAsync(100, 1).ConfigureAwait(false);
+        await this.UntilAsync(() => this.Living(Soldier).Count == 1).ConfigureAwait(false);
         var revived = this.Living(Soldier).Single();
         Assert.That(revived.Position, Is.EqualTo(place));
-        Assert.That(views.TakeLog().Count(x => x == "crywolf skill 6"), Is.EqualTo(1));
-        await this.UpdateAsync(1).ConfigureAwait(false);
+        await this.PassAsync(4_700, 47).ConfigureAwait(false);
         Assert.That(this.Living(Soldier).Count, Is.EqualTo(1));
-        await this.UpdateAsync(4).ConfigureAwait(false);
-        Assert.That(this.Living(Soldier).Count, Is.EqualTo(2));
-        await this.UpdateAsync(5).ConfigureAwait(false);
+        Assert.That(views.TakeLog().Count(x => x == "crywolf skill 6"), Is.EqualTo(1));
+        await this.PassAsync(500, 5).ConfigureAwait(false);
+        await this.UntilAsync(() => this.Living(Soldier).Count == 2).ConfigureAwait(false);
+        await this.PassAsync(6_000, 60).ConfigureAwait(false);
         Assert.That((this.Living(Soldier).Count, this.Living(341).Count), Is.EqualTo((2, 0)), "The other group has no leader.");
 
-        // The revived ones can come back, too, until their leader is dead.
+        // The time since the last one is over, so that the next one comes at once. This ends with the death of the leader.
         await KillAsync(revived, elf).ConfigureAwait(false);
-        await this.UpdateAsync(5).ConfigureAwait(false);
-        Assert.That(this.Living(Soldier).Count, Is.EqualTo(2));
+        await this.PassAsync(200, 2).ConfigureAwait(false);
+        await this.UntilAsync(() => this.Living(Soldier).Count == 2).ConfigureAwait(false);
         await KillAsync(leader, elf).ConfigureAwait(false);
         await KillAsync(this.Living(Soldier)[0], elf).ConfigureAwait(false);
-        await this.UpdateAsync(5).ConfigureAwait(false);
+        await this.PassAsync(6_000, 60).ConfigureAwait(false);
         Assert.That(this.Living(Soldier).Count, Is.EqualTo(1));
     }
 
@@ -122,6 +127,8 @@ internal class CrywolfArmyTests : CrywolfTestBase
         var kind = this.Kind(100, 348);
         (kind.MoveDelay, kind.AttackDelay) = (TimeSpan.FromSeconds(0.7), TimeSpan.FromSeconds(1.7));
         this.EventMap.MonsterSpawns.Add(Area(kind, this.EventMap, new(122, 90), 1));
+        this.EventMap.MonsterSpawns.First(x => x.MonsterDefinition!.Number == DarkElf).MonsterDefinition!.MoveDelay = TimeSpan.FromMilliseconds(100);
+        this.StayAtTheAltar();
         this.Settings.Ballistas = [new() { X = 122, Y = 90, TargetX = AltarColumn, TargetY = AltarRow }];
         var (elf, views) = await this.FightAsync().ConfigureAwait(false);
         await this.UntilAsync(() => this.World.Clock.IsWaiting(700)).ConfigureAwait(false);
@@ -129,7 +136,8 @@ internal class CrywolfArmyTests : CrywolfTestBase
         this.World.Clock.Advance(700);
         await this.UntilAsync(() => views.Lines.Contains("ballista")).ConfigureAwait(false);
         await KillAsync(this.Living(348).Single(), elf).ConfigureAwait(false);
-        await this.UpdateAsync(5).ConfigureAwait(false);
+        await this.PassAsync(200, 2).ConfigureAwait(false);
+        await this.UntilAsync(() => this.Living(348).Count == 1).ConfigureAwait(false);
         Assert.That(this.Living(348).Single().Position, Is.EqualTo(new Point(122, 90)));
     }
 
@@ -295,7 +303,7 @@ internal class CrywolfArmyTests : CrywolfTestBase
         Assert.That(elf.Position, Is.EqualTo(new Point((byte)(works ? AltarColumn - 3 : AltarColumn), AltarRow)));
         Assert.That((elf.MagicEffectList.HasEffect(61), elf.MagicEffectList.HasEffect(2)), Is.EqualTo((works, !works)));
         Assert.That(elf.Attributes[Stats.IsStunned] > 0, Is.EqualTo(works));
-        Assert.That((elf.Attributes[Stats.CurrentMana], elf.Attributes[Stats.CurrentAbility]), Is.EqualTo(works ? (MathF.Floor(mana / 2), MathF.Floor(ability / 2)) : (mana, ability)));
+        Assert.That((elf.Attributes[Stats.CurrentMana], elf.Attributes[Stats.CurrentAbility]), Is.EqualTo(works ? (mana * 0.5f, ability * 0.5f) : (mana, ability)));
         this.World.Clock.Advance(2_999);
         Assert.That(elf.MagicEffectList.HasEffect(61), Is.EqualTo(works));
         this.World.Clock.Advance(1);
@@ -356,6 +364,39 @@ internal class CrywolfArmyTests : CrywolfTestBase
         }
     }
 
+    /// <summary>It runs up to the last field before a wall or a safe zone. If it can't go away at all, it attacks.</summary>
+    /// <param name="kind">What is in the way.</param>
+    /// <param name="distance">How far away that is.</param>
+    /// <param name="expected">How far it runs.</param>
+    /// <returns>The task.</returns>
+    [TestCase("wall", 3, 2)]
+    [TestCase("safe zone", 3, 2)]
+    [TestCase("safe zone", 5, 4)]
+    [TestCase("safe zone", 6, 5)]
+    [TestCase("wall", 1, 0)]
+    [TestCase("safe zone", 1, 0)]
+    public async Task EscapeObstacleAsync(string kind, int distance, int expected)
+    {
+        this._stage = CrywolfArmyStage.AttackGoal;
+        this.Settings.MonsterSkills = [];
+        INpcIntelligence? intelligence = null;
+        var (elf, _) = await this.ComeAsync().ConfigureAwait(false);
+        var start = new Point(AltarColumn + 1, AltarRow);
+        var balgass = await this.MakeAsync(x => intelligence = new BalgassIntelligence(x, this.Settings, () => this._stage), start, 9_999).ConfigureAwait(false);
+        (kind == "wall" ? balgass.CurrentMap.Terrain.WalkMap : balgass.CurrentMap.Terrain.SafezoneMap)[start.X + distance, start.Y] = kind != "wall";
+        var life = elf.Attributes![Stats.CurrentHealth];
+        await intelligence!.ActAsync().ConfigureAwait(false);
+        Assert.That(balgass.IsWalking, Is.EqualTo(expected > 0));
+        if (expected > 0)
+        {
+            Assert.That(balgass.WalkTarget, Is.EqualTo(new Point((byte)(start.X + expected), start.Y)));
+        }
+        else
+        {
+            await this.UntilAsync(() => elf.Attributes[Stats.CurrentHealth] < life).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Without anybody in reach Balgass goes to its goal, and stands still there.</summary>
     /// <param name="column">Where it is.</param>
     /// <param name="walks">Whether it walks.</param>
@@ -377,6 +418,13 @@ internal class CrywolfArmyTests : CrywolfTestBase
 
     private static Model.MonsterSpawnArea Area(MonsterDefinition kind, GameMapDefinition map, Point place, short quantity)
         => new() { Id = Guid.NewGuid(), GameMap = (Model.GameMapDefinition)map, MonsterDefinition = kind, X1 = place.X, X2 = place.X, Y1 = place.Y, Y2 = place.Y, Quantity = quantity, SpawnTrigger = SpawnTrigger.OnceAtWaveStart, WaveNumber = 1 };
+
+    /// <summary>Lets the first group stay before the first altar during the whole fight.</summary>
+    private void StayAtTheAltar()
+    {
+        var group = this.Settings.MonsterGroups[0];
+        (group.AdvanceX, group.AdvanceY) = (group.AttackX, group.AttackY) = (AltarColumn, AltarRow + 5);
+    }
 
     private List<Monster> Living(short number) => [.. this.Fortress.GetObjects().OfType<Monster>().Where(x => x.IsAlive && x.Definition.Number == number)];
 

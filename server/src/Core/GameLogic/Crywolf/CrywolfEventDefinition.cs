@@ -96,6 +96,9 @@ public class CrywolfEventDefinition
     /// <summary>Gets or sets how long a skill stuns a player.</summary>
     public TimeSpan StunDuration { get; set; } = TimeSpan.FromSeconds(3);
 
+    /// <summary>Gets or sets how much of the mana or the ability points a skill takes away, in percent.</summary>
+    public int ResourceLossPercentage { get; set; } = 50;
+
     /// <summary>Gets or sets the skills of the monsters.</summary>
     public IList<CrywolfMonsterSkill> MonsterSkills { get; set; } = [];
 

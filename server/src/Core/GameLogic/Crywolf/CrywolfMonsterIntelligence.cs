@@ -16,7 +16,6 @@ using HNMO.Pathfinding;
 /// <param name="settings">The settings.</param>
 /// <param name="getStage">Gets what the army does.</param>
 /// <param name="getDestination">Gets the place to which the monster wants to go; <c>null</c> if it stands still.</param>
-/// <remarks>Unconfirmed: half of an odd number is rounded down.</remarks>
 public class CrywolfMonsterIntelligence(Monster monster, CrywolfEventDefinition settings, Func<CrywolfArmyStage> getStage, Func<Monster, Point?> getDestination)
     : BasicMonsterIntelligence(monster)
 {
@@ -134,7 +133,7 @@ public class CrywolfMonsterIntelligence(Monster monster, CrywolfEventDefinition 
         {
             if (this.IsStillThere(player) && random.NextPercent(chance))
             {
-                player.Halve(attribute);
+                player.TakeShare(attribute, settings.ResourceLossPercentage);
             }
         }
     }

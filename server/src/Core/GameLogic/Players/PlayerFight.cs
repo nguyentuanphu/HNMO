@@ -430,15 +430,16 @@ internal sealed class PlayerFight : IDisposable
         this._presence.Views.Start();
     }
 
-    /// <summary>Takes away half of a value.</summary>
+    /// <summary>Takes away a share of a value. Nothing is rounded.</summary>
     /// <param name="attribute">The value.</param>
-    public void Halve(AttributeDefinition attribute)
+    /// <param name="percentage">The share in percent.</param>
+    public void TakeShare(AttributeDefinition attribute, float percentage)
     {
         lock (this._lock)
         {
             if (this.IsAlive)
             {
-                this.Change(attribute, MathF.Floor(this._attributes[attribute] / 2));
+                this.Change(attribute, this._attributes[attribute] * (100 - percentage) / 100);
             }
         }
 
