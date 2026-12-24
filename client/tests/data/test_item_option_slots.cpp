@@ -23,8 +23,10 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -1228,4 +1230,53 @@ TEST_CASE("The jewels and their bundles are priced like the server [data][items]
     }
 }
 
+// server_item_prices.csv is written by the server's ClientPriceTableTest from its own calculation; the web game has the
+// same check (item-value-option.test.mjs).
+TEST_CASE("Every item costs and sells for what the server says [data][items]")
+{
+    ClientDataScope client(ClientDirectory);
+    I18N::SetLocale("en");
+    std::string errorMessage;
+    REQUIRE(g_ItemDataHandler.Load(errorMessage));
+    HeroScope hero;
 
+    std::ifstream table(ClientDirectory.parent_path().parent_path() / "tests" / "data" / "server_item_prices.csv");
+    std::string line;
+    REQUIRE(std::getline(table, line));
+    int compared = 0;
+    while (std::getline(table, line))
+    {
+        std::istringstream row(line);
+        int group = 0;
+        int number = 0;
+        int level = 0;
+        int durability = 0;
+        int64_t buying = 0;
+        char comma = 0;
+        std::string selling;
+        row >> group >> comma >> number >> comma >> level >> comma >> durability >> comma >> buying >> comma >> selling;
+        REQUIRE(!row.fail());
+        // The clients have no data for 0/38 yet; the Pandora Pick has a durability of 255 only here; the Devil's
+        // Invitation begins at +1.
+        if (group == 0 && (number == 38 || number == 41) || group == 14 && number == 19 && level == 0)
+        {
+            continue;
+        }
+        ItemCreationParams params{};
+        params.Group = group;
+        params.Number = number;
+        params.Level = static_cast<BYTE>(level);
+        params.Durability = static_cast<BYTE>(durability);
+        ITEM item;
+        FillItemFromParameters(item, params);
+        CAPTURE(line);
+        CHECK(ItemValue(&item, 0) == buying);
+        // "-": the server doesn't let a player sell it.
+        if (selling != "-")
+        {
+            CHECK(ItemValue(&item, 1) == std::stoll(selling));
+        }
+        ++compared;
+    }
+    CHECK(compared > 3000);
+}

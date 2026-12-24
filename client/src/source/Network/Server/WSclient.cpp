@@ -6963,6 +6963,16 @@ void ReceiveMixExtended(std::span<const BYTE> ReceiveBuffer)
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x86 [ReceiveMix(%d)]", Data->Index);
 }
 
+// ItemCraftingPreviewExtended: what the server will really take and roll for the items in the mix window.
+void ReceiveMixPreview(std::span<const BYTE> ReceiveBuffer)
+{
+    if (ReceiveBuffer.size() < 12)
+        return;
+    std::uint32_t price = 0;
+    memcpy(&price, ReceiveBuffer.data() + 8, sizeof(price));
+    UI::Mix::SetServerPreview(ReceiveBuffer[3], ReceiveBuffer[4], price);
+}
+
 void ReceiveSell(const BYTE* ReceiveBuffer)
 {
     auto Data = (LPPRECEIVE_GOLD)ReceiveBuffer;
@@ -14097,6 +14107,9 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         break;
     case 0x87:
         ReceiveMixExit(ReceiveBuffer);
+        break;
+    case 0x88:
+        ReceiveMixPreview(received_span);
         break;
     case 0x8E:
     {

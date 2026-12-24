@@ -9,7 +9,6 @@
 #include "UI/Core/UIManager.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "GameLogic/Items/CSItemOption.h"
-#include "UI/Inventory/UIJewelHarmony.h"
 #include "Network/Server/SocketSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Items/ItemCategories.h"
@@ -1145,21 +1144,11 @@ void CMixRecipes::CalcMixReqZen(int iNumMixItems, CMixItem* pMixItems)
         break;
     case 'D':
     {
-        int iItemType = 0;
-        if (ITEM_SWORD <= pMixItems[0].m_sType && ITEM_STAFF > pMixItems[0].m_sType)
-        {
-            iItemType = SI_Weapon;
-        }
-        else if (ITEM_STAFF <= pMixItems[0].m_sType && ITEM_SHIELD > pMixItems[0].m_sType)
-        {
-            iItemType = SI_Staff;
-        }
-        else if (ITEM_SHIELD <= pMixItems[0].m_sType && ITEM_WING > pMixItems[0].m_sType)
-        {
-            iItemType = SI_Defense;
-        }
-        m_dwRequiredZen = g_pUIJewelHarmonyinfo->GetHarmonyJewelOptionInfo(iItemType,
-            pMixItems[0].m_wHarmonyOption).Zen[pMixItems[0].m_wHarmonyOptionLevel];
+        // The server's RestoreItemCrafting.PricePerOptLvl; levels above the list cost as much as its last one.
+        static constexpr DWORD RestorePrices[] = {100000, 110000, 120000, 130000, 140000, 150000, 200000,
+                                                  220000, 240000, 280000, 320000, 360000, 400000, 500000};
+        const int level = std::clamp<int>(pMixItems[0].m_wHarmonyOptionLevel, 0, static_cast<int>(std::size(RestorePrices)) - 1);
+        m_dwRequiredZen = RestorePrices[level];
     }
     break;
     default:
@@ -1356,11 +1345,13 @@ STORAGE_TYPE CMixRecipeMgr::GetMixInventoryEquipmentIndex()
 void CMixRecipeMgr::ResetMixItemInventory()
 {
     m_MixItemInventory.Reset();
+    m_GridItems.clear();
 }
 
 void CMixRecipeMgr::AddItemToMixItemInventory(ITEM* pItem)
 {
     m_MixItemInventory.AddItem(pItem);
+    m_GridItems.emplace_back(pItem->Type, pItem->Level, pItem->Durability);
 }
 
 void CMixRecipeMgr::CheckMixInventory()

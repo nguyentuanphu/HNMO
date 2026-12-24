@@ -1854,7 +1854,7 @@
       "width": 1,
       "height": 1,
       "level": 25,
-      "sellValue": 150,
+      "buyPrice": 18600,
       "repairable": false
     },
     {
@@ -1884,7 +1884,7 @@
       "width": 1,
       "height": 1,
       "level": 25,
-      "sellValue": 150,
+      "buyPrice": 18600,
       "repairable": false
     },
     {
@@ -1915,7 +1915,7 @@
       "width": 1,
       "height": 1,
       "level": 25,
-      "sellValue": 150,
+      "buyPrice": 18600,
       "repairable": false
     },
     {
@@ -1946,7 +1946,7 @@
       "width": 1,
       "height": 1,
       "level": 25,
-      "sellValue": 150,
+      "buyPrice": 18600,
       "repairable": false
     },
     {
