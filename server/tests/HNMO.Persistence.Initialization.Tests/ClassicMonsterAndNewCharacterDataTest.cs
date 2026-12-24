@@ -1,0 +1,173 @@
+// <copyright file="ClassicMonsterAndNewCharacterDataTest.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.Initialization.Tests;
+
+using Microsoft.Extensions.Logging.Abstractions;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Persistence.Initialization.PlugIns.CharacterCreated;
+using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+
+/// <summary>
+/// Tests for the lightning resistance of the monsters and the gifts of new characters on Classic 0.97d databases.
+/// </summary>
+[TestFixture]
+public class ClassicMonsterAndNewCharacterDataTest
+{
+    private const short Phoenix = 77;
+    private const short Shadow = 36;
+    private const short WhiteWizard = 135;
+
+    /// <summary>
+    /// A new Classic database has no monster with water resistance; the values are the lightning resistances.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NewClassicDatabaseIsCorrectAsync()
+    {
+        var (_, configuration) = await CreateAsync().ConfigureAwait(false);
+
+        Assert.That(
+            configuration.Monsters.Where(m => !float.IsNaN(MonsterValueChange.Get(m, MonsterValue.WaterResistance))).Select(m => m.Number),
+            Is.Empty);
+        Assert.That(Lightning(configuration, Phoenix), Is.EqualTo(35));
+        Assert.That(Lightning(configuration, Shadow), Is.EqualTo(3));
+        Assert.That(IsActive(configuration, typeof(AddManaRaysForMagicGladiator)), Is.False);
+        Assert.That(IsActive(configuration, typeof(LearnSkillsByLevelPlugIn)), Is.False);
+        Assert.That(AreGoldenMonstersActive(configuration), Is.True);
+        Assert.That(configuration.Monsters.Single(m => m.Number == WhiteWizard).IsActive, Is.False, "other monsters without a known version stay off");
+    }
+
+    /// <summary>
+    /// The updates correct an existing Classic database; what the host changed is kept, and a second run changes nothing.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UpdatesCorrectAnExistingDatabaseAsync()
+    {
+        var (provider, configuration) = await CreateAsync().ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        foreach (var change in LightningResistanceUpdatePlugIn097d.WaterResistances)
+        {
+            if (configuration.Monsters.FirstOrDefault(m => m.Number == change.Monster) is { } monster)
+            {
+                MonsterValueChange.Set(monster, MonsterValue.LightningResistance, float.NaN, context, configuration);
+                MonsterValueChange.Set(monster, MonsterValue.WaterResistance, change.Old, context, configuration);
+            }
+        }
+
+        const short changedByHost = 38;
+        const short lightningByHost = 39;
+        MonsterValueChange.Set(Monster(configuration, changedByHost), MonsterValue.WaterResistance, 99, context, configuration);
+        MonsterValueChange.Set(Monster(configuration, lightningByHost), MonsterValue.LightningResistance, 77, context, configuration);
+        configuration.PlugInConfigurations.Single(c => c.TypeId == typeof(AddManaRaysForMagicGladiator).GUID).IsActive = true;
+        var learnByLevel = PlugInOf(configuration, typeof(LearnSkillsByLevelPlugIn));
+        learnByLevel.IsActive = true;
+        foreach (var monster in configuration.Monsters.Where(m => m.Number is 78 or >= 80 and <= 83))
+        {
+            monster.IsActive = false;
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            await new LightningResistanceUpdatePlugIn097d().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            await new NewerSkillsUpdatePlugIn097d().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+            await new GoldenMonstersUpdatePlugIn097d().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        }
+
+        Assert.That(learnByLevel.IsActive, Is.False);
+        Assert.That(AreGoldenMonstersActive(configuration), Is.True);
+
+        Assert.That(Lightning(configuration, Phoenix), Is.EqualTo(35));
+        Assert.That(MonsterValueChange.Get(Monster(configuration, Phoenix), MonsterValue.WaterResistance), Is.NaN);
+        Assert.That(MonsterValueChange.Get(Monster(configuration, changedByHost), MonsterValue.WaterResistance), Is.EqualTo(99));
+        Assert.That(Lightning(configuration, changedByHost), Is.NaN);
+        Assert.That(Lightning(configuration, lightningByHost), Is.EqualTo(77));
+        Assert.That(IsActive(configuration, typeof(AddManaRaysForMagicGladiator)), Is.False);
+    }
+
+    /// <summary>
+    /// A database without a saved configuration of the plug-in gets one, because a plug-in without configuration is active.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MissingPlugInConfigurationIsAddedAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var context = provider.CreateNewContext();
+        var configuration = context.CreateNew<GameConfiguration>();
+
+        await new NewerSkillsUpdatePlugIn097d().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+
+        Assert.That(configuration.PlugInConfigurations, Has.Count.EqualTo(2));
+        Assert.That(IsActive(configuration, typeof(AddManaRaysForMagicGladiator)), Is.False);
+        Assert.That(IsActive(configuration, typeof(LearnSkillsByLevelPlugIn)), Is.False);
+    }
+
+    /// <summary>
+    /// The skills by level are only switched off while the list is still the default one, also when the admin panel saved it with
+    /// its reference markers; a list the host changed is kept.
+    /// </summary>
+    /// <param name="hostChanged">Whether the host changed the list.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SkillsByLevelOfTheHostAreKeptAsync(bool hostChanged)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var context = provider.CreateNewContext();
+        var configuration = context.CreateNew<GameConfiguration>();
+        var plugInConfiguration = context.CreateNew<PlugInConfiguration>();
+        plugInConfiguration.TypeId = typeof(LearnSkillsByLevelPlugIn).GUID;
+        plugInConfiguration.IsActive = true;
+        var settings = LearnSkillsByLevelPlugInConfiguration.CreateDefault();
+        if (hostChanged)
+        {
+            settings.Skills.First().MinimumLevel = 90;
+        }
+
+        plugInConfiguration.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(
+            settings,
+            new System.Text.Json.JsonSerializerOptions { ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.Preserve });
+        Assert.That(plugInConfiguration.CustomConfiguration, Does.Contain("$values"));
+        configuration.PlugInConfigurations.Add(plugInConfiguration);
+
+        await new NewerSkillsUpdatePlugIn097d().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+
+        Assert.That(plugInConfiguration.IsActive, Is.EqualTo(hostChanged));
+    }
+
+    /// <summary>
+    /// The updates are for Classic only.
+    /// </summary>
+    [Test]
+    public void TheUpdatesAreForClassic()
+    {
+        Assert.That(new LightningResistanceUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
+        Assert.That(new GoldenMonstersUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
+        Assert.That(new NewerSkillsUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(Version097d.DataInitialization.Id));
+    }
+
+    private static MonsterDefinition Monster(GameConfiguration configuration, short number) => configuration.Monsters.Single(m => m.Number == number);
+
+    private static float Lightning(GameConfiguration configuration, short number) => MonsterValueChange.Get(Monster(configuration, number), MonsterValue.LightningResistance);
+
+
+    private static PlugInConfiguration PlugInOf(GameConfiguration configuration, Type type) => configuration.PlugInConfigurations.Single(c => c.TypeId == type.GUID);
+
+    private static bool IsActive(GameConfiguration configuration, Type type) => PlugInOf(configuration, type).IsActive;
+
+    private static bool AreGoldenMonstersActive(GameConfiguration configuration) => new short[] { 78, 80, 81, 82, 83 }.All(n => Monster(configuration, n).IsActive);
+
+    private static async Task<(InMemoryPersistenceContextProvider Provider, GameConfiguration Configuration)> CreateAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        return (provider, (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First());
+    }
+}

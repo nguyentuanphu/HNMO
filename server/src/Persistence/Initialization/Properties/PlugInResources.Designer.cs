@@ -1007,6 +1007,24 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description text.</summary>
         public static string ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description => ResourceManager.GetString("ConfigureCastleSiegeGuardTalkPlugInsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized LightningResistanceUpdatePlugIn097d_Name text.</summary>
+        public static string LightningResistanceUpdatePlugIn097d_Name => ResourceManager.GetString("LightningResistanceUpdatePlugIn097d_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized LightningResistanceUpdatePlugIn097d_Description text.</summary>
+        public static string LightningResistanceUpdatePlugIn097d_Description => ResourceManager.GetString("LightningResistanceUpdatePlugIn097d_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NewerSkillsUpdatePlugIn097d_Name text.</summary>
+        public static string NewerSkillsUpdatePlugIn097d_Name => ResourceManager.GetString("NewerSkillsUpdatePlugIn097d_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NewerSkillsUpdatePlugIn097d_Description text.</summary>
+        public static string NewerSkillsUpdatePlugIn097d_Description => ResourceManager.GetString("NewerSkillsUpdatePlugIn097d_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized GoldenMonstersUpdatePlugIn097d_Name text.</summary>
+        public static string GoldenMonstersUpdatePlugIn097d_Name => ResourceManager.GetString("GoldenMonstersUpdatePlugIn097d_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized GoldenMonstersUpdatePlugIn097d_Description text.</summary>
+        public static string GoldenMonstersUpdatePlugIn097d_Description => ResourceManager.GetString("GoldenMonstersUpdatePlugIn097d_Description", resourceCulture)!;
+
         /// <summary>Gets the localized AddItemStatProfilesUpdatePlugIn_Name text.</summary>
         public static string AddItemStatProfilesUpdatePlugIn_Name => ResourceManager.GetString("AddItemStatProfilesUpdatePlugIn_Name", resourceCulture)!;
 
