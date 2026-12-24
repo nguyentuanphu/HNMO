@@ -97,6 +97,9 @@ public interface IGameContext
     /// <summary>Gets the rules for logins.</summary>
     ILoginRules LoginRules { get; }
 
+    /// <summary>Gets what keeps the coins of the realms together.</summary>
+    ISharedCoins SharedCoins { get; }
+
     /// <summary>Gets the rules for attacks and skills.</summary>
     ISkillRules SkillRules { get; }
 

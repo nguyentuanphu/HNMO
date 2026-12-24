@@ -210,6 +210,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     public ILoginRules LoginRules { get; init; } = GameLogic.LoginRules.Instance;
 
     /// <inheritdoc />
+    public ISharedCoins SharedCoins { get; init; } = Seasons.SharedCoins.Instance;
+
+    /// <inheritdoc />
     public ISkillRules SkillRules { get; init; } = GameLogic.SkillRules.Instance;
 
     /// <inheritdoc />

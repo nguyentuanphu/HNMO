@@ -145,6 +145,8 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public ILoginRules LoginRules { get; set; } = GameLogic.LoginRules.Instance;
 
+    public ISharedCoins SharedCoins { get; set; } = GameLogic.Seasons.SharedCoins.Instance;
+
     /// <inheritdoc />
     public ISkillRules SkillRules { get; set; } = GameLogic.SkillRules.Instance;
 

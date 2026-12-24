@@ -9,7 +9,6 @@ using HNMO.DataModel.Entities;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Counts, gives and takes the coins of an account.</summary>
-/// <remarks>Missing: the coins which the other realms share with Season 6. That belongs to the original coordinator.</remarks>
 public static class CashShopCoinExtensions
 {
     /// <summary>Gets the number of coins.</summary>
@@ -107,6 +106,7 @@ public static class CashShopCoinExtensions
             return;
         }
 
+        await player.GameContext.SharedCoins.ApplyGrantsAsync(player).ConfigureAwait(false);
         var applied = new List<(CashShopCoinGrant Grant, int Change)>();
         foreach (var grant in (await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(account.GetAccountId()).ConfigureAwait(false)).OrderBy(x => x.CreatedAt))
         {

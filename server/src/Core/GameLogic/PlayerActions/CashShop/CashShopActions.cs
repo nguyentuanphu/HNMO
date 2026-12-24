@@ -16,7 +16,6 @@ using HNMO.GameLogic.Views.CashShop;
 /// <summary>What a player can do in the cash shop.</summary>
 /// <remarks>
 /// Only opening and closing are possible without the open shop. Everything else gets no answer then, or while the shop couldn't be opened now.
-/// Missing: the coins which the other realms share with Season 6.
 /// </remarks>
 public class CashShopActions
 {

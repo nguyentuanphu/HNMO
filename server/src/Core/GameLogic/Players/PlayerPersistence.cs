@@ -35,6 +35,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets or sets a value indicating whether nothing is ever written to the database.</summary>
     internal bool IsTemporary { get; set; }
 
+    /// <summary>Gets or sets what writes the changes to the database, if that isn't done by the context alone. <c>null</c> as a result means that nobody knows whether they are saved.</summary>
+    internal Func<ValueTask<bool?>>? Store { get; set; }
+
     /// <summary>Gets a value indicating whether the caller is a part of the work which runs now.</summary>
     internal bool IsInside => this._surroundingWork.Value is { IsRunning: true };
 
@@ -108,9 +111,10 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 this.MakeChanges();
                 this.Saving?.Invoke();
                 hasBegun = true;
-                if (this.IsTemporary || await context.SaveChangesAsync().ConfigureAwait(false))
+                var isSaved = this.IsTemporary ? true : this.Store is { } store ? await store().ConfigureAwait(false) : await context.SaveChangesAsync().ConfigureAwait(false);
+                if (isSaved is not false)
                 {
-                    return true;
+                    return isSaved;
                 }
 
                 if (!this.SavesDisabled)

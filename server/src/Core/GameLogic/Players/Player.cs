@@ -78,7 +78,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this._viewPlugIns = new(this.CreateViewPlugInContainer);
         this.Logger = gameContext.LoggerFactory.CreateLogger<Player>();
         this.PersistenceContext = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
-        this._persistence = new(this.PersistenceContext, this.Logger);
+        this._persistence = new(this.PersistenceContext, this.Logger)
+        {
+            Store = () => gameContext.SharedCoins.SaveAsync(this, () => this.PersistenceContext.SaveChangesAsync()),
+        };
         this.ReportAlive();
         this._persistence.Saving += this.WritePlace;
         this._left.SetResult();

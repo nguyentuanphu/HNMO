@@ -1,0 +1,65 @@
+// <copyright file="ISharedAccountStore.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence;
+
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+
+/// <summary>The accounts and coins which belong to Season 6, and which the other realms use, too.</summary>
+/// <remarks>HNMO has its own file for this. It stands in for it, so that the project can be built and tested alone.</remarks>
+public interface ISharedAccountStore
+{
+    /// <summary>Finds an account.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The account; <c>null</c> if there is none.</returns>
+    ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default);
+
+    /// <summary>Changes the coins in one step. There are never less than none.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="change">The change.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The new balances; <c>null</c> without an account.</returns>
+    ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default);
+
+    /// <summary>Changes the coins in one step, and tells what they were before.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="change">The change.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The balances; <c>null</c> without an account.</returns>
+    async ValueTask<(CoinBalances Before, CoinBalances After)?> AddCoinsAndReportAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+        => await this.FindAsync(loginName, cancellationToken).ConfigureAwait(false) is { } account
+            && await this.AddCoinsAsync(loginName, change, cancellationToken).ConfigureAwait(false) is { } after
+                ? (account.Coins, after)
+                : null;
+
+    /// <summary>Applies all waiting grants.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="nowUtc">The time.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result; <c>null</c> if that's not possible.</returns>
+    ValueTask<SharedCoinGrantApplyResult?> ApplyPendingGrantsAsync(string loginName, DateTime nowUtc, CancellationToken cancellationToken = default) => new((SharedCoinGrantApplyResult?)null);
+
+    /// <summary>Changes the state of an account.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="state">The state.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>false</c> if that's not possible.</returns>
+    ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default) => new(false);
+
+    /// <summary>Gives coins which are given once a day and realm.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="hostDay">The day of the host.</param>
+    /// <param name="coinType">The type of the coins.</param>
+    /// <param name="amount">The number.</param>
+    /// <param name="nowUtc">The time.</param>
+    /// <param name="grantedBy">Who gives them.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="realm">The realm, if it's not this one.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result; <c>null</c> if that's not possible.</returns>
+    ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(string loginName, string hostDay, CashShopCoinType coinType, int amount, DateTime nowUtc, string? grantedBy, string? reason, string? realm = null, CancellationToken cancellationToken = default) => new((SharedDailyOutboxResult?)null);
+}
