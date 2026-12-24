@@ -21,8 +21,17 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the earliest next time a linked server asks the hub for its own licence (UTC).</summary>
     public DateTime? GivenLicenceNextUtc { get; set; }
 
-    /// <summary>Gets or sets the acceptances of the host agreement the hub stored: their ids, and when they were sent (UTC).</summary>
+    /// <summary>
+    /// Gets or sets the acceptances of the host agreement the hub stored (account, computer and id of the acceptance), and
+    /// when they were sent (UTC).
+    /// </summary>
     public Dictionary<string, DateTime> HostAgreementsSentUtc { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the acceptances of the host agreement the hub didn't store, with the same keys, and when each may be sent
+    /// again (UTC). They stay in the log.
+    /// </summary>
+    public Dictionary<string, DateTime> HostAgreementsHeldUntilUtc { get; set; } = [];
 
     /// <summary>Gets or sets the earliest next time acceptances of the host agreement are sent (UTC).</summary>
     public DateTime? HostAgreementNextUtc { get; set; }
