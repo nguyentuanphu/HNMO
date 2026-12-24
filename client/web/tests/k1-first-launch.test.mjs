@@ -164,7 +164,7 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
 
     // EN Google click while unchecked -> inline red prompt, focused, scrolled.
     els.haGoogleForm.dispatch('submit');
-    assert.equal(els.haStatusMsg.textContent, "Tick 'I have read and accept this' first");
+    assert.equal(els.haStatusMsg.textContent, 'Read the agreement and tick the box below it first.');
     assert.equal(els.haDisclaimerCheck.focused, true);
     assert.equal(els.haDisclaimerCheck.scrolled, true);
 
@@ -175,13 +175,13 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
     viMod.initCreateHostAccount();
     await new Promise((r) => setTimeout(r, 20));
     els.haGoogleForm.dispatch('submit');
-    assert.equal(els.haStatusMsg.textContent, "Hãy tích ô 'Tôi đã đọc và đồng ý' trước");
+    assert.equal(els.haStatusMsg.textContent, 'Hãy đọc bản cam kết và tích vào ô bên dưới trước.');
     assert.equal(pageHelpLabel.textContent, 'Trợ giúp');
     assert.match(pageHelpText.textContent, /Tạo tài khoản quản trị viên đầu tiên/);
 
     // VI Offline submit while unchecked -> inline red prompt, focused, scrolled.
     els.haForm.dispatch('submit');
-    assert.equal(els.haStatusMsg.textContent, "Hãy tích ô 'Tôi đã đọc và đồng ý' trước");
+    assert.equal(els.haStatusMsg.textContent, 'Hãy đọc bản cam kết và tích vào ô bên dưới trước.');
     assert.equal(els.haOfflineDisclaimerCheck.focused, true);
     assert.equal(els.haOfflineDisclaimerCheck.scrolled, true);
 

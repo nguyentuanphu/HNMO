@@ -109,7 +109,8 @@ ACCOUNTS AND COINS
        sign in with Google first, or use the offline link for a name and password of 12 or more characters. Nothing is made for you.
        Once created, it signs you in and opens the setup wizard (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
-       (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
+       (Start HNMO.bat --create-admin --email ... on Windows); it shows the host agreement
+       (--language vi for Vietnamese), asks whether you accept it, then asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
     The website connection (the Administrator API key players' registration and sign-in need) is made
     together with the host account and saved in save/api-key.txt: nothing more to do. Only if

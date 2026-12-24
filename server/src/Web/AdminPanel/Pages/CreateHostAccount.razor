@@ -9,7 +9,7 @@
 
 @if (!this._redirecting)
 {
-<div class="card shadow-sm mx-auto" id="hostAccountCard" style="max-width: 560px;" data-open-offline="@(this._openOffline ? "true" : "false")" data-disclaimer-version="@HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion">
+<div class="card shadow-sm mx-auto" id="hostAccountCard" style="max-width: 560px;" data-open-offline="@(this._openOffline ? "true" : "false")" data-disclaimer-version="@HNMO.Interfaces.HostAgreement.Version" data-disclaimer-language="@this._agreement.Language">
     <div class="card-body p-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <h2 class="h4 card-title mb-0" data-copy="haTitle">@(IsVi ? "Tạo tài khoản chủ máy" : "Create the host account")</h2>
@@ -53,10 +53,8 @@
             </div>
 
             <div id="haGoogleSection" class="mt-2">
-                <div id="haDisclaimerBox" class="alert alert-info small mb-3" data-copy="haDisclaimer">
-                    @(IsVi
-                        ? "HNMO Developments chỉ phát triển phần mềm HNMO. Bạn, chủ máy chủ, là người vận hành máy chủ này. Mọi vấn đề về trò chơi – tài khoản, nhân vật, vật phẩm, nạp tiền, sự kiện, quy định, khiếu nại – người chơi phải liên hệ với bạn, không phải HNMO Developments."
-                        : "HNMO Developments only develops the HNMO software. You, the host, run this server. For anything about the game – accounts, characters, items, payments, events, rules, complaints or anything else – your players must contact you, not HNMO Developments. HNMO Developments does not manage accounts, take payments, or answer for how any server is run.")
+                <div id="haDisclaimerBox" class="alert alert-info small mb-3">
+                    <HostAgreementTextView Text="@this._agreement" />
                 </div>
 
                 @if (this._hubDisabled)
@@ -71,8 +69,8 @@
                 {
                     <div class="form-check mb-3">
                         <input id="haDisclaimerCheck" class="form-check-input" type="checkbox" />
-                        <label class="form-check-label" for="haDisclaimerCheck" data-copy="haDisclaimerCheck">
-                            @(IsVi ? "Tôi đã đọc và đồng ý với nội dung trên" : "I have read and accept this")
+                        <label class="form-check-label" for="haDisclaimerCheck">
+                            @this._agreement.AcceptSentence
                         </label>
                     </div>
 
@@ -132,8 +130,8 @@
 
                     <div class="form-check mb-3">
                         <input id="haOfflineDisclaimerCheck" class="form-check-input" type="checkbox" />
-                        <label class="form-check-label" for="haOfflineDisclaimerCheck" data-copy="haDisclaimerCheck">
-                            @(IsVi ? "Tôi đã đọc và đồng ý với nội dung trên" : "I have read and accept this")
+                        <label class="form-check-label" for="haOfflineDisclaimerCheck">
+                            @this._agreement.AcceptSentence
                         </label>
                     </div>
 
@@ -143,7 +141,7 @@
                             title="@(IsVi ? "Tạo tài khoản cục bộ và tiếp tục thiết lập" : "Create the local host account and continue setup")"
                             disabled
                             data-copy="haSubmit">
-                        @(IsVi ? "Tạo tài khoản và tiếp tục thiết lập" : "Create account and continue setup")
+                        @(IsVi ? "Đồng ý và tạo tài khoản" : "Accept and create account")
                     </button>
                 </form>
             </div>

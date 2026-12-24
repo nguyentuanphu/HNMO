@@ -1,0 +1,19 @@
+@* The agreement a host accepts, from its one source (HostAgreement). Every line is shown as it is written there. *@
+@using HNMO.Interfaces
+
+<div class="host-agreement" lang="@this.Text.Language" data-agreement-version="@HostAgreement.Version">
+    <h3 class="host-agreement__heading">@this.Text.Heading</h3>
+    <ol class="host-agreement__points">
+        @foreach (var point in this.Text.Points)
+        {
+            <li>@point</li>
+        }
+    </ol>
+</div>
+
+@code {
+    /// <summary>Gets or sets the text.</summary>
+    [Parameter]
+    [EditorRequired]
+    public HostAgreementText Text { get; set; } = null!;
+}

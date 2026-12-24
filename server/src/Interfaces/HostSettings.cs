@@ -308,9 +308,9 @@ public sealed class HostSettings
     public string LicenseFilePath { get; set; } = "license.hnmo";
 
     /// <summary>
-    /// The current version identifier of the host responsibility disclaimer.
+    /// The current version of the agreement a host accepts (<see cref="HostAgreement"/> has its text).
     /// </summary>
-    public const string CurrentHostDisclaimerVersion = "2026-12-10";
+    public const string CurrentHostDisclaimerVersion = "2026-12-24";
 
     /// <summary>
     /// Gets or sets the host timezone ID for the admin panel and daily schedules.
@@ -325,12 +325,13 @@ public sealed class HostSettings
     public string HostUpdateQuietTime { get; set; } = "04:00";
 
     /// <summary>
-    /// Gets or sets the UTC timestamp when the host accepted the software developer disclaimer.
+    /// Gets or sets when the host accepted the agreement with the first account (UTC). For the reader of the settings
+    /// only: whether the current agreement is accepted, <see cref="HostAgreementLog"/> says.
     /// </summary>
     public DateTimeOffset? HostDisclaimerAcceptedAtUtc { get; set; }
 
     /// <summary>
-    /// Gets or sets the version of the host disclaimer that was accepted.
+    /// Gets or sets the version of the agreement accepted with the first account.
     /// </summary>
     public string? HostDisclaimerVersion { get; set; }
 

@@ -1,0 +1,26 @@
+.host-agreement {
+    overflow-wrap: anywhere;
+}
+
+.host-agreement__heading {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin-bottom: 0.6rem;
+}
+
+/* The numbers are part of the text itself. */
+.host-agreement__points {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.host-agreement__points > li {
+    line-height: 1.5;
+    padding-inline-start: 1.2rem;
+    text-indent: -1.2rem;
+}
+
+.host-agreement__points > li + li {
+    margin-top: 0.5rem;
+}

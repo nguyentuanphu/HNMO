@@ -213,6 +213,8 @@ public sealed class BrowserHostAccountSetupTests
                     password = TestHostPass,
                     confirmation = TestHostPass,
                     disclaimerAccepted = true,
+                    disclaimerVersion = HostAgreement.Version,
+                    language = "en",
                     brandName = "<script>alert(1)</script>",
                 });
                 var badBrandResp = await client.SendAsync(badBrandReq);
@@ -234,6 +236,7 @@ public sealed class BrowserHostAccountSetupTests
                     password = TestHostPass,
                     confirmation = TestHostPass,
                     disclaimerAccepted = true,
+                    disclaimerVersion = HostAgreement.Version,
                     brandName = "A4 Test MU",
                     brandDescription = "First-run test brand",
                     brandAccent = "#d4a64a",
@@ -271,11 +274,89 @@ public sealed class BrowserHostAccountSetupTests
             Assert.That(savedSettings.GameAddress, Is.EqualTo("play.example.com"));
             Assert.That(savedSettings.GameAddressRefreshSeconds, Is.EqualTo(120));
             Assert.That(savedSettings.HostDisclaimerAcceptedAtUtc, Is.Not.Null);
+            var acceptance = HostAgreementLog.Read(save).Single();
+            Assert.That((acceptance.Via, acceptance.Language, acceptance.AccountName, acceptance.Version), Is.EqualTo((HostAgreementVia.Offline, "en", "admin", HostAgreement.Version)));
+            Assert.That(await File.ReadAllTextAsync(HostAgreementLog.PathIn(save)), Does.Not.Contain(TestHostPass).And.Not.Contain("127.0.0.1"));
 
             // Subsequent status confirms account exists and marker is ready.
             var after = await client.GetFromJsonAsync<JsonElement>(HostSetupEndpoints.BrowserStatusPath);
             Assert.That(after.GetProperty("needsFirstAccount").GetBoolean(), Is.False);
             Assert.That(after.GetProperty("hostAccountReady").GetBoolean(), Is.True);
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    /// <summary>
+    /// The form and the command line make no account without the tick, with another version than the current one, or when
+    /// the acceptance can't be written; then the account and its acceptance come together.
+    /// </summary>
+    /// <param name="commandLine">Whether the command line's endpoint is asked instead of the form's.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task NoAccountWithoutARecordedAcceptanceAsync(bool commandLine)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-agreement-create-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            var users = new InMemoryAdminUserRepository();
+            await using var app = await StartHostSetupAppAsync(users, new InMemoryApiKeyRepository(), Path.Combine(save, "hnmo-settings.json")).ConfigureAwait(false);
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            var origin = address.TrimEnd('/');
+            using var handler = new HttpClientHandler { CookieContainer = new CookieContainer(), AllowAutoRedirect = false };
+            using var client = new HttpClient(handler) { BaseAddress = new Uri(address) };
+            using (var claim = new HttpRequestMessage(HttpMethod.Post, HostSetupEndpoints.BrowserClaimPath))
+            {
+                claim.Headers.Add(HostSetupEndpoints.TokenHeaderName, Secret);
+                claim.Headers.Add("Origin", origin);
+                claim.Headers.Add("Sec-Fetch-Site", "same-origin");
+                Assert.That((await client.SendAsync(claim)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+
+            async Task<(HttpStatusCode Code, string Status, string? Message)> CreateAsync(bool accepted, string? version, string language)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, commandLine ? HostSetupEndpoints.FirstAccountPath : HostSetupEndpoints.BrowserFirstAccountPath);
+                if (commandLine)
+                {
+                    request.Headers.Add(HostSetupEndpoints.TokenHeaderName, Secret);
+                }
+                else
+                {
+                    request.Headers.Add(HostSetupBrowserGuard.BrowserRequestHeaderName, "1");
+                    request.Headers.Add("Origin", origin);
+                    request.Headers.Add("Sec-Fetch-Site", "same-origin");
+                }
+
+                request.Content = JsonContent.Create(new { name = "admin", email = "host@example.com", password = TestHostPass, confirmation = TestHostPass, disclaimerAccepted = accepted, disclaimerVersion = version, language });
+                using var response = await client.SendAsync(request);
+                var json = await response.Content.ReadFromJsonAsync<JsonElement>();
+                return (response.StatusCode, json.GetProperty("status").GetString()!, json.TryGetProperty("message", out var message) ? message.GetString() : null);
+            }
+
+            Assert.That((await CreateAsync(false, HostAgreement.Version, "vi")).Status, Is.EqualTo("DisclaimerRequired"));
+            var old = await CreateAsync(true, "2026-12-10", "vi");
+            Assert.That((old.Code, old.Status), Is.EqualTo((HttpStatusCode.BadRequest, "DisclaimerOutdated")));
+            Assert.That(old.Message, Does.Contain("tải lại trang"));
+            Assert.That((await CreateAsync(true, null, "en")).Message, Does.Contain("Reload this page"));
+
+            Directory.CreateDirectory(HostAgreementLog.PathIn(save));
+            var unwritable = await CreateAsync(true, HostAgreement.Version, "en");
+            Assert.That((unwritable.Code, unwritable.Status), Is.EqualTo((HttpStatusCode.InternalServerError, "AgreementNotSaved")));
+            Assert.That(unwritable.Message, Does.Contain("could not be saved"));
+            Assert.That(await users.GetCountAsync(), Is.Zero);
+            Directory.Delete(HostAgreementLog.PathIn(save));
+
+            Assert.That((await CreateAsync(true, HostAgreement.Version, "vi")).Status, Is.EqualTo("Done"));
+            Assert.That(await users.GetCountAsync(), Is.EqualTo(1));
+            var acceptance = HostAgreementLog.Read(save).Single();
+            Assert.That(
+                (acceptance.Via, acceptance.Language, acceptance.TextHash),
+                Is.EqualTo((commandLine ? HostAgreementVia.CommandLine : HostAgreementVia.Offline, "vi", HostAgreement.Text("vi").Hash)));
         }
         finally
         {
@@ -364,6 +445,8 @@ public sealed class BrowserHostAccountSetupTests
                     password = TestHostPass,
                     confirmation = TestHostPass,
                     disclaimerAccepted = true,
+                    disclaimerVersion = HostAgreement.Version,
+                    language = "en",
                 });
                 var resp = await client.SendAsync(createReq);
                 Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
@@ -521,6 +604,7 @@ public sealed class BrowserHostAccountSetupTests
                     password = TestHostPass,
                     confirmation = TestHostPass,
                     disclaimerAccepted = true,
+                    disclaimerVersion = HostAgreement.Version,
                     language = "en",
                 });
                 var createResp = await client.SendAsync(createReq);
@@ -561,6 +645,12 @@ public sealed class BrowserHostAccountSetupTests
                     .NavigateTo("http://127.0.0.1:8095/create-host-account?error=google-machine-owned");
                 var viCut = viCtx.Render<CreateHostAccount>();
                 Assert.That(viCut.Find("#haGoogleBtn").TextContent, Does.Contain("Tiếp tục với Google"));
+                var agreement = HostAgreement.Text("vi");
+                Assert.That(viCut.FindAll("#haDisclaimerBox li").Select(li => li.TextContent), Is.EqualTo(agreement.Points));
+                Assert.That(viCut.Find("label[for=haDisclaimerCheck]").TextContent.Trim(), Is.EqualTo(agreement.AcceptSentence));
+                Assert.That(viCut.Find("label[for=haOfflineDisclaimerCheck]").TextContent.Trim(), Is.EqualTo(agreement.AcceptSentence));
+                Assert.That(viCut.Find("#haSubmit").TextContent.Trim(), Is.EqualTo("Đồng ý và tạo tài khoản"));
+                Assert.That(viCut.Find("#hostAccountCard").GetAttribute("data-disclaimer-language"), Is.EqualTo("vi"));
                 Assert.That(viCut.Find("#language-vi").GetAttribute("aria-pressed"), Is.EqualTo("true"));
                 viCut.Find("#language-en").Click();
                 Assert.That(
@@ -622,6 +712,8 @@ public sealed class BrowserHostAccountSetupTests
             var jsText = File.ReadAllText(Path.Combine(repoRoot.FullName, "server", "src", "Web", "AdminPanel", "wwwroot", "js", "createHostAccount.js"));
             Assert.That(tsText, Does.Not.Contain("2026-12-10"));
             Assert.That(jsText, Does.Not.Contain("2026-12-10"));
+            Assert.That(tsText, Does.Not.Contain(HostAgreement.Version), "The version comes from the page that shows the text.");
+            Assert.That(jsText, Does.Not.Contain(HostAgreement.Version), "The version comes from the page that shows the text.");
 
             // Main 14:06 / AN 14:15: untrusted-browser card guidance matches EN/VI wording, and zero raw HTTP 4xx/5xx text leaks to users.
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
@@ -804,7 +896,7 @@ public sealed class BrowserHostAccountSetupTests
             using var client = new HttpClient(handler) { BaseAddress = new Uri(address) };
 
             // 1. Unauthenticated start fails closed (403, 0 Hub calls).
-            using (var noTokenResp = await client.PostAsJsonAsync(AdminAuthenticationDefaults.GoogleFirstHostStartEndpointPath, new { disclaimerAccepted = true }))
+            using (var noTokenResp = await client.PostAsJsonAsync(AdminAuthenticationDefaults.GoogleFirstHostStartEndpointPath, new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(noTokenResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
                 Assert.That(fakeHub.StartCalls, Is.EqualTo(0));
@@ -820,7 +912,7 @@ public sealed class BrowserHostAccountSetupTests
             }
 
             // Missing X-HNMO-Host-Request CSRF header fails closed (403).
-            using (var noCsrf = await client.PostAsJsonAsync(AdminAuthenticationDefaults.GoogleFirstHostStartEndpointPath, new { disclaimerAccepted = true }))
+            using (var noCsrf = await client.PostAsJsonAsync(AdminAuthenticationDefaults.GoogleFirstHostStartEndpointPath, new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(noCsrf.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
                 Assert.That(fakeHub.StartCalls, Is.EqualTo(0));
@@ -837,9 +929,23 @@ public sealed class BrowserHostAccountSetupTests
                 return await client.SendAsync(req);
             }
 
+            // The box not ticked, or the page of an older version still open: nothing starts.
+            foreach (var (body, expected) in new (object Body, string Status)[]
+                     {
+                         (new { disclaimerAccepted = false, disclaimerVersion = HostAgreement.Version, language = "en" }, "DisclaimerRequired"),
+                         (new { disclaimerAccepted = true, disclaimerVersion = "2026-12-10", language = "en" }, "DisclaimerOutdated"),
+                     })
+            {
+                using var refused = await StartAsync(body);
+                Assert.That(refused.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+                Assert.That((await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString(), Is.EqualTo(expected));
+            }
+
+            Assert.That(fakeHub.StartCalls, Is.EqualTo(0));
+
             // 2. account-disabled refusal from /api/admin-auth/exchange redirects with clear code and creates 0 users.
             fakeHub.ExchangeError = "account-disabled";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, language = "en" }))
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -856,7 +962,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // 3. machine-owned refusal from /api/admin-auth/exchange redirects cleanly and creates 0 users.
             fakeHub.ExchangeError = "machine-owned";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, language = "vi" }))
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "vi" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -871,7 +977,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // 4. Hub 503 outage redirects to google-unavailable so UI points host to offline fallback.
             fakeHub.ExchangeError = "outage";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, language = "en" }))
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -887,7 +993,7 @@ public sealed class BrowserHostAccountSetupTests
             fakeHub.ExchangeError = null;
             fakeHub.EmitLiveNonceAsHash = true;
             fakeHub.OverrideRelayNonce = "wrong-nonce";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, language = "en" }))
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -899,6 +1005,20 @@ public sealed class BrowserHostAccountSetupTests
 
             Assert.That(await users.GetCountAsync(), Is.EqualTo(0));
 
+            // 4c. The acceptance can't be written (a folder is in the way): no account, and the page says why.
+            fakeHub.OverrideRelayNonce = null;
+            Directory.CreateDirectory(HostAgreementLog.PathIn(save));
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
+            {
+                var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
+                var state = ParseQueryValue(startDoc.GetProperty("redirectUrl").GetString()!, "state");
+                using var cbRes = await client.GetAsync($"{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}?code=c-log&state={Uri.EscapeDataString(state)}");
+                Assert.That(cbRes.Headers.Location?.ToString(), Is.EqualTo("/create-host-account?error=agreement-not-saved"));
+            }
+
+            Assert.That(await users.GetCountAsync(), Is.EqualTo(0));
+            Directory.Delete(HostAgreementLog.PathIn(save));
+
             // 5. Success with exact live Hub shape ({ nonce: nonceHash, nonceHash }): passwordless Admin created, HostAdminUserId pinned, the hub sign-in kept on the server only, markers written, /finish-setup redirect.
             fakeHub.ExchangeError = null;
             fakeHub.EmitLiveNonceAsHash = true;
@@ -906,6 +1026,7 @@ public sealed class BrowserHostAccountSetupTests
             using (var startRes = await StartAsync(new
             {
                 disclaimerAccepted = true,
+                disclaimerVersion = HostAgreement.Version,
                 heardFrom = "yt",
                 brandName = "Google First MU",
                 brandAccent = "#d4a64a",
@@ -933,6 +1054,9 @@ public sealed class BrowserHostAccountSetupTests
                 Assert.That(await userManager.HasPasswordAsync(createdUser), Is.False);
             }
 
+            var acceptance = HostAgreementLog.Read(save).Single();
+            Assert.That((acceptance.Via, acceptance.Language, acceptance.AccountName), Is.EqualTo((HostAgreementVia.Google, "en", createdUser.LoginName)));
+
             var linked = await ext.GetByUserIdAsync(createdUser.Id);
             Assert.That(linked, Is.Not.Null);
             Assert.That(linked!.ProviderSubject, Is.EqualTo("sub-first-host"));
@@ -952,7 +1076,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // 6. Second start attempt fails closed with 409 Conflict (never creates a second host).
             var callsBefore = fakeHub.StartCalls;
-            using (var secondRes = await StartAsync(new { disclaimerAccepted = true }))
+            using (var secondRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(secondRes.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
                 Assert.That(fakeHub.StartCalls, Is.EqualTo(callsBefore));
@@ -1009,7 +1133,7 @@ public sealed class BrowserHostAccountSetupTests
                 req.Headers.Add(HostSetupBrowserGuard.BrowserRequestHeaderName, "1");
                 req.Headers.Add("Origin", origin);
                 req.Headers.Add("Sec-Fetch-Site", "same-origin");
-                req.Content = JsonContent.Create(new { disclaimerAccepted = true });
+                req.Content = JsonContent.Create(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" });
                 var resp = await client.SendAsync(req);
                 Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             }
@@ -1145,14 +1269,14 @@ public sealed class BrowserHostAccountSetupTests
             }
 
             // LOW #6: reject oversized / control-character fields cleanly before hitting Hub.
-            Assert.That((await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = new string('v', 65) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            Assert.That((await StartAsync(new { disclaimerAccepted = true, hostName = "bad\nname" })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            Assert.That((await StartAsync(new { disclaimerAccepted = true, hostContact = new string('c', 201) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await StartAsync(new { disclaimerAccepted = true, language = "en", disclaimerVersion = new string('v', 65) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en", hostName = "bad\nname" })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en", hostContact = new string('c', 201) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(fakeHub.StartCalls, Is.EqualTo(0));
 
             // Corrupt hnmo-settings.json: callback fails closed BEFORE creating a passwordless user.
             await File.WriteAllTextAsync(settingsPath, "{not-valid-json");
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true }))
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var doc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -1165,7 +1289,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // Restore clean settings; start transaction, then write ready marker mid-flow -> callback skips Hub exchange completely!
             File.Delete(settingsPath);
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true }))
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var doc = await startRes.Content.ReadFromJsonAsync<JsonElement>();

@@ -43,6 +43,9 @@ public enum HostAccountStatus
 
     /// <summary>Something else went wrong; see the log.</summary>
     Failed,
+
+    /// <summary>The acceptance of the host agreement couldn't be written, so no account was made.</summary>
+    AgreementNotSaved,
 }
 
 /// <summary>
@@ -241,9 +244,13 @@ public sealed class FirstHostAccountService
     /// <param name="password">The password.</param>
     /// <param name="confirmation">The password again.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="recordAgreement">
+    /// Writes the acceptance of the host agreement for the login name, right before the account is made; when it returns
+    /// <c>false</c>, no account is made.
+    /// </param>
     /// <returns>The result with the one-time website API key when created.</returns>
-    internal Task<HostAccountCreation> CreateFirstBrowserWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
-        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, allowMissingEmail: true, cancellationToken);
+    internal Task<HostAccountCreation> CreateFirstBrowserWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default, Func<string, bool>? recordAgreement = null)
+        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, allowMissingEmail: true, cancellationToken, recordAgreement);
 
     /// <summary>
     /// Derives a valid login name from a verified Google email address for passwordless first-host creation.
@@ -279,13 +286,15 @@ public sealed class FirstHostAccountService
     /// <param name="externalLogins">The external login repository.</param>
     /// <param name="saveDir">The save directory holding <c>host-account-ready.json</c>.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="recordAgreement">Writes the acceptance of the host agreement, see <see cref="CreateFirstBrowserWithWebsiteKeyAsync"/>.</param>
     /// <returns>The creation outcome including the created user and one-time website API key.</returns>
     public async Task<HostGoogleAccountCreation> CreateFirstGoogleWithWebsiteKeyAsync(
         string? verifiedEmail,
         string? providerSubject,
         IAdminUserExternalLoginRepository externalLogins,
         string? saveDir,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, bool>? recordAgreement = null)
     {
         ArgumentNullException.ThrowIfNull(externalLogins);
 
@@ -337,6 +346,11 @@ public sealed class FirstHostAccountService
                 PasswordHash = string.Empty,
                 Roles = AdminRoles.Administrator,
             };
+
+            if (recordAgreement?.Invoke(loginName) is false)
+            {
+                return new(HostAccountStatus.AgreementNotSaved);
+            }
 
             var createResult = await userManager.CreateAsync(user).ConfigureAwait(false);
             if (!createResult.Succeeded)
@@ -414,7 +428,7 @@ public sealed class FirstHostAccountService
         }
     }
 
-    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, bool allowMissingEmail, CancellationToken cancellationToken)
+    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, bool allowMissingEmail, CancellationToken cancellationToken, Func<string, bool>? recordAgreement = null)
     {
         if (this.IsRateLimited())
         {
@@ -460,6 +474,11 @@ public sealed class FirstHostAccountService
             using var scope = this._scopes.CreateScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
             var user = new AdminUser { LoginName = name!, Email = email, Roles = AdminRoles.Administrator };
+            if (recordAgreement?.Invoke(name!) is false)
+            {
+                return new(HostAccountStatus.AgreementNotSaved);
+            }
+
             var result = await userManager.CreateAsync(user, password).ConfigureAwait(false);
             if (!result.Succeeded)
             {
