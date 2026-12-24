@@ -6,6 +6,7 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.Persistence.Initialization.Updates.SeasonNine;
 
 /// <summary>
@@ -121,6 +122,29 @@ internal class SeasonNineTerrainTest
             Assert.That(after[i], Is.SubsetOf(before[i]));
             Assert.That(before[i].Except(after[i]), Is.SubsetOf(new[] { (closedX, closedY) }), $"Stage {i}");
         }
+    }
+
+    /// <summary>
+    /// A character which was saved on a cell that is closed now is taken to the safezone when it enters the game: that
+    /// place is open ground for each map a player can be saved on.
+    /// </summary>
+    /// <param name="mapNumber">The number of the map the character was saved on.</param>
+    [TestCase(79)]
+    [TestCase(100)]
+    [TestCase(101)]
+    public async Task SafezoneOfACharacterOnAClosedCellIsWalkableAsync(short mapNumber)
+    {
+        var (context, gameConfiguration) = await CreateSeasonNineAsync().ConfigureAwait(false);
+        using var _ = context;
+        await new SeasonNineTerrainUpdatePlugIn(() => true).ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        var map = GetMap(gameConfiguration, mapNumber);
+
+        var target = gameConfiguration.GetActiveSpawnMap(map.SafezoneMap, map)!;
+        var terrain = new GameMapTerrain(target);
+        var gate = target.GetSafezoneGate(terrain)!;
+
+        TestContext.Out.WriteLine($"Map {mapNumber}: map {target.Number}, {gate.X1}/{gate.Y1} to {gate.X2}/{gate.Y2}");
+        Assert.That(terrain.GetWalkableCoordinate(gate), Is.Not.Null);
     }
 
     /// <summary>
