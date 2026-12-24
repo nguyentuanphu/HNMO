@@ -8,10 +8,12 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "ServerAnswer.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
+#include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Hnmo/HnmoMoneyAnswer.h"
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace
@@ -733,4 +735,56 @@ TEST_CASE("the escrow sends nothing while a contract isn't completely read [ui][
     window.Press("generated-1");
     CHECK_FALSE(model.confirming);
     window.TypeForTesting({});
+}
+
+TEST_CASE("the Arena points shop buys the item which was asked about, once [ui][hnmo]")
+{
+    using mu::ui::hnmo::CHnmoArenaWindow;
+    Language english(L"Eng");
+    auto& window = CHnmoArenaWindow::Instance();
+    const auto& model = window.ModelForTesting();
+    std::vector<std::pair<int, int>> sent;
+    window.SetCommandSenderForTesting([&sent](std::uint8_t action, std::uint8_t index) { sent.emplace_back(action, index); });
+    auto json = nlohmann::json::parse(Answer("arena-home"));
+    json["shop"]["points"] = 80;
+    const std::string answer = json.dump();
+
+    REQUIRE(ShowText(window, 0x53, answer));
+    REQUIRE(model.shop.size() > 3);
+    CHECK(model.shop[1].name == "Jewel of Soul");
+    CHECK(model.shop[1].price == "80 points");
+    CHECK(model.shop[1].enabled);
+    CHECK_FALSE(model.shop[3].enabled); // costs 120
+    window.PressShopItem(3);
+    window.PressShopItem(-1);
+    window.PressShopItem(static_cast<int>(model.shop.size()));
+    CHECK_FALSE(model.confirming);
+    window.PressShopItem(1);
+    CHECK(model.confirmText == "Buy Jewel of Soul for 80 Arena points?");
+    window.Back();
+    window.Confirm();
+    CHECK(sent.empty());
+    window.PressShopItem(1);
+    window.Confirm();
+    window.Confirm();
+    window.PressShopItem(1); // waits for the answer
+    window.Confirm();
+    CHECK(sent == std::vector<std::pair<int, int>>{{4, 1}}); // HnmoArenaTravelRequest: 4 buys the item of this index
+
+    const auto unreadable = [&](const std::string& bad) {
+        REQUIRE(ShowText(window, 0x53, answer));
+        window.PressShopItem(1);
+        REQUIRE(ShowText(window, 0x53, bad));
+        CHECK_FALSE(model.confirming);
+        CHECK(model.shop.empty());
+        CHECK(model.answerText.find("could not be read completely") != std::string::npos);
+        window.PressShopItem(1);
+        window.Confirm();
+        CHECK(sent.size() == 1);
+    };
+    WithoutEachField(answer, "/shop"_json_pointer, {"points", "items"}, unreadable);
+    WithoutEachField(answer, "/shop/items/1"_json_pointer, {"index", "NameEn", "Price", "Level"}, unreadable);
+    json["shop"]["items"][1]["index"] = 2;
+    unreadable(json.dump());
+    window.SetCommandSenderForTesting(nullptr);
 }
