@@ -23,7 +23,13 @@ public static class CommandExtensions
     {
         var instance = new T();
         var properties = ChatCommandArguments.GetProperties(typeof(T));
-        var arguments = command.Split(' ').Where(x => !x.Contains("/")).ToList();
+
+        // Only the first word is the command itself; a value may contain a slash, e.g. "/help /move".
+        var arguments = command.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (arguments.Count > 0 && arguments[0].StartsWith('/'))
+        {
+            arguments.RemoveAt(0);
+        }
 
         if (command.Contains('='))
         {
@@ -64,7 +70,8 @@ public static class CommandExtensions
             success = await TrySetPropertyValueAsync(instance, property, argument, player).ConfigureAwait(false) && success;
         }
 
-        return instance;
+        // The player was told which value is wrong. Going on would run the command with a value nobody typed.
+        return success ? instance : null;
     }
 
     /// <summary>

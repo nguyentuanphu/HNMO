@@ -325,19 +325,30 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
 
             if (!updated)
             {
+                await ShowNotSavedAsync(gameMaster).ConfigureAwait(false);
                 return false;
             }
         }
         else if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
         {
+            await ShowNotSavedAsync(gameMaster).ConfigureAwait(false);
             return false;
         }
 
         account.State = accountState;
-        await context.SaveChangesAsync().ConfigureAwait(false);
+        if (!await context.SaveChangesAsync().ConfigureAwait(false))
+        {
+            await ShowNotSavedAsync(gameMaster).ConfigureAwait(false);
+            return false;
+        }
 
         return true;
     }
+
+    private static ValueTask ShowNotSavedAsync(Player gameMaster) =>
+        gameMaster.ShowBlueMessageAsync(string.Equals(gameMaster.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? "Chưa lưu được thay đổi. Hãy thử lại."
+            : "The change could not be saved. Please try again.");
 
     private static bool IsSoftDeleted(string loginName)
     {

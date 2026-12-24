@@ -388,9 +388,8 @@ public sealed class CharacterToolsOperations(
 
                         if (masterLevel != beforeMasterLevel)
                         {
-                            // Master levels start at 0, so the first one needs experience as well.
                             var table = GameContext.BuildMasterExperienceTable(config.MasterExperienceFormula, config.MaximumMasterLevel);
-                            lockedChar.MasterExperience = masterLevel < 1 ? 0 : table[Math.Min(masterLevel, table.Length - 1)];
+                            lockedChar.MasterExperience = ResetApplier.ExperienceOfMasterLevel(table, masterLevel);
                         }
 
                         var points = 0;
