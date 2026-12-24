@@ -55,6 +55,7 @@ internal class SplitSeasonSixReturnPostgresTests
         }
 
         await PostgresBootstrap.EnsureSharedSchemaAsync(this._shared).ConfigureAwait(false);
+        await PostgresMissedWelcomeCoins.SkipOnNewDatabaseAsync(this._shared).ConfigureAwait(false); // as on every server of 1.0.8
         await SplitSeasonSixMigratorPostgresTests.SeedSampleLegacyRowsAsync(this._shared).ConfigureAwait(false);
         await RunAsync(
             this._shared,

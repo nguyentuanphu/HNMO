@@ -433,6 +433,11 @@ public class StandaloneSharedHostLauncherTests
             Assert.That(connect.Realm, Is.EqualTo(HnmoSeasonInstance.SeasonNine));
             Assert.That(game.Target, Is.EqualTo(new IPEndPoint(IPAddress.Loopback, 56001)), game.Refusal);
             Assert.That(catalog.FindOnSharedHost(44506)?.BridgePort, Is.EqualTo(54506));
+            Assert.That(catalog.EndpointsOf(HnmoSeasonInstance.SeasonNine).Select(e => e.PrimaryPort), Is.EqualTo(new[] { 46001, 44506 }), "not the connect server of Season 6.3");
+            Assert.That(
+                UpnpPortAllowlist.ResolveEligible(new UpnpAllowlistContext(live, 8080, catalog.CurrentSnapshots(), false, true)).Select(p => p.ExternalPort),
+                Is.EquivalentTo(new[] { 46001, 44506 }),
+                "the router opens the connect port too");
             Assert.That(catalog.Sources.Select(s => s.Realm), Does.Not.Contain(RealmEndpointCatalog.SharedHostKey), "the Shared Host isn't offered as a season");
         });
 

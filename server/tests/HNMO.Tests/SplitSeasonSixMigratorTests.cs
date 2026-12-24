@@ -112,6 +112,7 @@ public class SplitSeasonSixMigratorTests
     [TestCase("hnmo", "shared_plugin_setting", true, false)]
     [TestCase("hnmo", "hnmo_split_migration", true, false)]
     [TestCase("hnmo", "hnmo_split_migration_check", true, false)]
+    [TestCase("hnmo", "one_time_job", true, false)]
     [TestCase("hnmo", "unknown_future_table", true, false)]
     [TestCase("data", "HnmoArenaAccount", true, false)]
     [TestCase("data", "HnmoArenaSchedule", true, false)]
@@ -139,6 +140,43 @@ public class SplitSeasonSixMigratorTests
     public void ShouldCopyTableClassifiesTablesCorrectly(string schema, string table, bool copyChatLog, bool expected)
     {
         Assert.That(SplitSeasonSixMigrator.ShouldCopyTable(schema, table, copyChatLog), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// Every table which a program of HNMO creates outside the migrations has its place: a table of the schema <c>hnmo</c>
+    /// without one stops the move of every existing server, as <c>hnmo.one_time_job</c> did, and one of another schema
+    /// would be left behind silently.
+    /// </summary>
+    [Test]
+    public void EveryTableCreatedOutsideTheMigrationsHasItsPlace()
+    {
+        var folder = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        while (folder is not null && !Directory.Exists(Path.Combine(folder.FullName, "server", "src", "Persistence")))
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.That(folder, Is.Not.Null, "The source files weren't found.");
+        string[] programs = [Path.Combine("server", "src"), Path.Combine("client", "web", "bridge"), Path.Combine("client", "web", "hostwindow"), Path.Combine("client", "web", "tray")];
+        var separator = Path.DirectorySeparatorChar;
+        var tables = programs
+            .SelectMany(program => Directory.EnumerateFiles(Path.Combine(folder!.FullName, program), "*.cs", SearchOption.AllDirectories))
+            .Where(file => !file.Contains($"{separator}obj{separator}", StringComparison.Ordinal) && !file.Contains($"{separator}Migrations{separator}", StringComparison.Ordinal))
+            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), @"CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?""*(\w+)""*\.""*(\w+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            .Select(match => (Schema: match.Groups[1].Value, Table: match.Groups[2].Value))
+            .Distinct()
+            .ToList();
+
+        Assert.That(tables, Does.Contain(("hnmo", "one_time_job")).And.Contain(("data", "GiftItemTag")).And.Contain(("public", "hnmo_login_ticket")));
+        var undecided = tables.Where(table => table.Schema switch
+        {
+            "hnmo" => !SplitSeasonSixMigrator.IsKnownHnmoTable(table.Table),
+            "data" => false, // copied, except the shared ones named in SplitSeasonSixMigrator
+            "admin" => false, // the accounts of the hosts stay in the shared database
+            "public" => table.Table != "hnmo_login_ticket", // tickets of a few seconds
+            _ => true,
+        });
+        Assert.That(undecided, Is.Empty, "Decide in SplitSeasonSixMigrator whether the rows move with Season 6.3 or stay in the shared database.");
     }
 
     /// <summary>Verifies <see cref="SplitSeasonSixMigrator.EvaluateReplicationRolePrivilege"/> enforces PG superuser or PG 15+ parameter grant.</summary>
