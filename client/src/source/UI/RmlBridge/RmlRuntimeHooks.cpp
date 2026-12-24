@@ -8,6 +8,7 @@
 #include "UI/RmlBridge/RmlClickSounds.h"
 #include "UI/RmlBridge/RmlDocumentHints.h"
 #include "UI/RmlBridge/RmlMarquee.h"
+#include "UI/RmlBridge/RmlMemoryImage.h"
 #include "UI/RmlBridge/RmlNativeText.h"
 #include "UI/RmlBridge/RmlNativeTextFit.h"
 #include "UI/RmlBridge/RmlRenderTarget.h"
@@ -67,6 +68,7 @@ void InstallRuntimeHooks()
             chat->AfterRmlLayout(context);
     };
     hooks.resolveTextureFile = [](const Rml::String& source) { return ResolveThemeResource(source, true); };
+    hooks.resolveTextureBytes = &MemoryImage::Find;
     hooks.createFileInterface = [] { return std::make_unique<ThemeFileInterface>(); };
     hooks.resolveTexture = [](const Rml::String& source, void*& texture, int& width, int& height)
     {

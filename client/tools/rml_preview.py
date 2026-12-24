@@ -403,6 +403,8 @@ class StylesheetConverter:
                 layers.extend(self.ninepatch_layers(arguments, directory))
             elif kind == "tiled-box":
                 layers.extend(self.tiled_box_layers(arguments, directory))
+            elif kind == "tiled-horizontal":
+                layers.extend(self.tiled_horizontal_layers(arguments, directory))
             else:
                 warn(f"unsupported decorator: {kind}")
         if not layers:
@@ -473,6 +475,26 @@ class StylesheetConverter:
                     layers.append((f"url({url})", f"{csize} {rsize}", f"{cpos} {rpos}", "no-repeat"))
         return layers
 
+    def tiled_horizontal_layers(self, arguments, directory):
+        """tiled-horizontal(left, center, right): the ends at their natural width, the center filling the rest,
+        each as tall as the element. A tile's options after its sprite name are not drawn."""
+        names = [tile.split()[0] for tile in split_top_level(arguments) if tile.split()]
+        if len(names) != 3 or any(name not in self.sprites for name in names):
+            warn(f"unsupported tiled-horizontal: {arguments}")
+            return []
+        left, right = (self.sprites[name][1][2] * self.ratio * self.sprites[name][2] for name in (names[0], names[2]))
+        # The center reaches 1px under the ends: a browser leaves a hairline between two layers that only touch, RmlUi
+        # does not.
+        places = {names[0]: (f"{left:.3f}px", "left 0 top 0"),
+                  names[2]: (f"{right:.3f}px", "right 0 top 0"),
+                  names[1]: (f"calc(100% - {left + right - 2:.3f}px)", f"left {left - 1:.3f}px top 0")}
+        layers = []
+        for name, (width, position) in places.items():
+            sheet, rect, _ = self.sprites[name]
+            url = self.textures.crop(sheet, rect)
+            if url:
+                layers.append((f"url({url})", f"{width} 100%", position, "no-repeat"))
+        return layers
 
     def tiled_box_layers(self, arguments, directory):
         """tiled-box(top-left, top, top-right, left, center, right, bottom-left, bottom, bottom-right): the
@@ -1027,6 +1049,10 @@ def find_document(document, chain):
 def render(document, theme, states, window, ui_scale, out_dir, background):
     width, height = window
     chain = theme_chain(RMLUI_ROOT / "themes" / theme)
+    # RmlTheme.cpp's ThemeForDocument(): a document the theme draws with another theme's whole look.
+    look = theme_setting(chain, "Looks", f"{pathlib.Path(document).stem}.rml")
+    if look:
+        chain = theme_chain(RMLUI_ROOT / "themes" / look.lower())
     ratio = dp_ratio(width, height, ui_scale)
     textures = Textures(out_dir)
     converter = StylesheetConverter(chain, load_tokens(chain), ratio, textures)
@@ -1046,7 +1072,15 @@ def render(document, theme, states, window, ui_scale, out_dir, background):
     hrefs = [href for template in templates.values() for href in stylesheet_links(template)]
     css = []
     for href in hrefs + stylesheet_links(root):
-        path = resolve_virtual((RMLUI_ROOT / href).resolve(), RMLUI_ROOT.resolve(), chain)
+        # A sheet of another theme, named by its folder (../legacy/hnmo_window.rcss): that theme's file and tokens.
+        named = re.fullmatch(r"\.\./([a-z0-9_-]+)/([^/]+)", href)
+        if named and (RMLUI_ROOT / "themes" / named[1]).is_dir():
+            other = theme_chain(RMLUI_ROOT / "themes" / named[1])
+            path = resolve_virtual((RMLUI_ROOT / named[2]).resolve(), RMLUI_ROOT.resolve(), other)
+            converter.tokens = load_tokens(other)
+        else:
+            path = resolve_virtual((RMLUI_ROOT / href).resolve(), RMLUI_ROOT.resolve(), chain)
+            converter.tokens = load_tokens(chain)
         if not path.is_file():
             path = (rml_path.parent / href).resolve()
         if not path.is_file():
@@ -1054,6 +1088,7 @@ def render(document, theme, states, window, ui_scale, out_dir, background):
             continue
         css.append(f"/* {path.relative_to(REPO_ROOT).as_posix()} */\n"
                    + converter.convert(path.read_text(encoding="utf-8-sig"), path.parent))
+    converter.tokens = load_tokens(chain)
     for inline in re.findall(r"<style[^>]*>(.*?)</style>", source, re.S):
         css.append(converter.convert(inline, rml_path.parent))
 

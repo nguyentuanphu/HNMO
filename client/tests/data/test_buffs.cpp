@@ -8,6 +8,7 @@
 #include "Data/GameData/BuffData/BuffsJson.h"
 #include "GameLogic/Buffs/w_BuffScriptLoader.h"
 #include "TestFiles.h"
+#include "UI/HUD/BuffIconTile.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -288,7 +289,7 @@ TEST_CASE("Buffs: the shipped file loads without problems and is written as the 
 
     INFO(Messages(loaded.issues));
     CHECK(loaded.issues.empty());
-    CHECK(loaded.buffs.size() == 158);
+    CHECK(loaded.buffs.size() == 167);
     std::string text = TestFiles::ReadWholeFile(file);
     std::erase(text, '\r');
     CHECK(text == Data::Buffs::WriteBuffsJson(loaded.buffs));
@@ -387,7 +388,7 @@ TEST_CASE("Buffs: the shipped file keeps the strip rules of the old client's cod
         {"bloodHowl", {166, 167}},
     };
     // SetDisableRenderBuff's effects.
-    const std::vector<int> oldHidden = {83, 84, 85, 120};
+    const std::vector<int> oldHidden = {28, 83, 84, 85, 120}; // and the game master effect, which has no icon
     // CancellableSkill, with the strengthened tiers HNMO also cancels.
     const std::map<int, int> cancelSkills = {{6, 77}, {82, 233}, {138, 380}, {139, 383}, {143, 441}};
 
@@ -428,6 +429,79 @@ TEST_CASE("Buffs: the shipped file keeps the strip rules of the old client's cod
             CHECK(byNumber[numbers[tier]]->tier == static_cast<int>(tier));
         }
     }
+}
+
+TEST_CASE("Buffs: an effect's icon lies in one of three pictures of 80 tiles [data][buffs]")
+{
+    const auto isAt = [](int buff, int sheet, int tile)
+    {
+        const auto icon = UI::HUD::IconTileOf(buff);
+        return icon.sheet == sheet && icon.tile == tile;
+    };
+    CHECK(isAt(1, 1, 0));
+    CHECK(isAt(80, 1, 79));
+    CHECK(isAt(81, 2, 0));
+    CHECK(isAt(160, 2, 79));
+    CHECK(isAt(161, 3, 0));
+    CHECK(isAt(169, 3, 8));
+    CHECK(isAt(0, 1, 0));
+}
+
+TEST_CASE("Buffs: an effect shows the icon its entry names, else the tile of its number [data][buffs]")
+{
+    const ReadResult read = Read(File(R"({"number": 180, "name": "ironGuard", "kind": "buff", "group": 97,
+        "displayName": {"en": "Iron Guard"}, "icon": "master-icon-lit-99"})"));
+    INFO(Messages(read.issues));
+    REQUIRE(read.issues.empty());
+    REQUIRE(read.buffs.size() == 1);
+    CHECK(UI::HUD::IconSpriteOf(180, &read.buffs[0]) == "master-icon-lit-99");
+    CHECK(Read(Data::Buffs::WriteBuffsJson(read.buffs)).buffs == read.buffs);
+
+    const BuffDefinition poison = Poison();
+    CHECK(UI::HUD::IconSpriteOf(55, &poison) == "atlas1-54");
+    CHECK(UI::HUD::IconSpriteOf(161, nullptr) == "atlas3-0");
+
+    for (const std::string icon : {R"("")", R"("a) b")", "7"})
+    {
+        CAPTURE(icon);
+        const ReadResult bad = Read(File(R"({"number": 180, "name": "ironGuard", "kind": "buff", "group": 97,
+            "displayName": {"en": "Iron Guard"}, "icon": )" + icon + "}"));
+        CHECK(bad.buffs.empty());
+        CHECK(HasIssueAbout(bad.issues, ItemDataIssueSeverity::Fatal, "buffs[0].icon", "name of a sprite"));
+    }
+}
+
+TEST_CASE("Buffs: HNMO's own effects 180 to 188 are shipped, each with an icon both looks have [data][buffs]")
+{
+    const std::filesystem::path data(MU_TEST_DATA_DIR);
+    const Data::Buffs::BuffsLoadResult loaded = Data::Buffs::LoadBuffsFile(data / "Buffs" / "Buffs.json");
+    REQUIRE(loaded.issues.empty());
+    std::string document = TestFiles::ReadWholeFile(data / "Interface/RmlUi/buff_strip.rml");
+    std::set<std::string> icons;
+    int found = 0;
+    for (const BuffDefinition& buff : loaded.buffs)
+    {
+        if (buff.number < 180 || buff.number > 188)
+            continue;
+        ++found;
+        CAPTURE(buff.name);
+        CHECK((buff.kind == BuffKind::Debuff) == (buff.number == 186)); // Weakening Curse
+        const std::string sprite = UI::HUD::IconSpriteOf(buff.number, &buff);
+        CHECK(icons.insert(sprite).second);
+        for (const char* theme : {"legacy", "modern"})
+        {
+            CAPTURE(theme);
+            bool inSheet = false;
+            for (const char* sheet : {"buff_strip.rcss", "skill_icons.rcss", "master_skill_icons.rcss"})
+            {
+                CHECK(document.find(std::string("href=\"") + sheet + "\"") != std::string::npos);
+                const std::string text = TestFiles::ReadWholeFile(data / "Interface/RmlUi/themes" / theme / sheet);
+                inSheet = inSheet || text.find("\t" + sprite + ":") != std::string::npos;
+            }
+            CHECK(inSheet);
+        }
+    }
+    CHECK(found == 9);
 }
 
 TEST_CASE("Buffs: the strip shows the highest tier of each shipped family and no hidden effect [data][buffs]")

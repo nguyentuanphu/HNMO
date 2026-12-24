@@ -1,28 +1,26 @@
 <rml>
 <head>
 	<title>HNMO Settings</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="settings_window.rcss"/>
+	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body class="native-text" data-model="settings_window">
-	<div id="panel" class="hnmo-panel">
-		<div class="hnmo-header">
-			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="st_close">×</div>
-		</div>
-		<div class="hnmo-scroll">
-			<div class="hnmo-row">
+<body template="hnmo_window" data-model="settings_window">
+	<div class="hnmo-close" data-event-click="st_close"></div>
+	<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-row">
+			<div class="hnmo-row-text">
 				<span class="hnmo-row-title">{{sound_text}}</span>
-				<div class="hnmo-btn" data-event-click="st_toggle_sound">{{toggle_label}}</div>
 			</div>
-			<div class="hnmo-row">
+			<div class="hnmo-btn" data-event-click="st_toggle_sound">{{toggle_label}}</div>
+		</div>
+		<div class="hnmo-row">
+			<div class="hnmo-row-text">
 				<span class="hnmo-row-title">{{music_text}}</span>
-				<div class="hnmo-btn" data-event-click="st_toggle_music">{{toggle_label}}</div>
 			</div>
+			<div class="hnmo-btn" data-event-click="st_toggle_music">{{toggle_label}}</div>
 		</div>
-		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="st_close">{{close_label}}</div>
-		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="st_close">{{close_label}}</div>
 	</div>
 </body>
 </rml>

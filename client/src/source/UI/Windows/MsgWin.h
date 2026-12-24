@@ -69,6 +69,11 @@ public:
     // Automation reads it because several results — a refused login above all —
     // reach the player only as a message box.
     [[nodiscard]] int PendingMessageCode() const;
+    // A line (0 or 1) of the last message, as the player reads it.
+    [[nodiscard]] const wchar_t* MessageLine(int line) const
+    {
+        return m_aszMsg[line];
+    }
 
     // Confirms the message the way the OK button does, so the game's own
     // state restoration runs. False, and the box is left standing, for the

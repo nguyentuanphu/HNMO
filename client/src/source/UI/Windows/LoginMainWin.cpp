@@ -9,6 +9,7 @@
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Windows/SysMenuWin.h"
 #include "UI/Windows/CreditWin.h"
+#include "I18N/All.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 
 #include "Render/RmlUi/RmlUiRuntime.h"
@@ -244,6 +245,10 @@ void CLoginMainWin::Show(bool bShow)
 
     if (m_RmlView.Document())
     {
+        if (Rml::Element* caption = m_RmlView.Document()->GetElementById("credit_caption"))
+        {
+            caption->SetInnerRML(mu_wchar_to_utf8(I18N::Game::Credits));
+        }
         if (bShow) m_RmlView.Document()->Show();
         else if (m_RmlView.Document()->IsVisible())
             m_RmlView.Document()->Hide();

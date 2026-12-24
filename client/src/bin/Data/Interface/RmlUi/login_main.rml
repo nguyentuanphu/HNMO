@@ -23,7 +23,7 @@
 				<div class="btn-credit-icon"></div>
 				<span class="btn-icon-label">✦</span>
 			</div>
-			<span class="btn-icon-caption">Credits</span>
+			<span id="credit_caption" class="btn-icon-caption">Credits</span>
 		</div>
 	</div>
 </body>

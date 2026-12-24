@@ -89,3 +89,30 @@ TEST_CASE("an absent sequence or an out-of-range row changes nothing")
     CHECK(sel.Selected()->m_iPriceSeq == 7);
     CHECK(sel.SelectRow(0));
 }
+
+TEST_CASE("an option tells its quantity and time, or nothing when it has neither")
+{
+    // As the shop's script gives them: -1 for a value the product doesn't have.
+    struct Case
+    {
+        int quantity;
+        int period;
+        const wchar_t* attribute;
+        const wchar_t* detail;
+    };
+    const Case cases[] = {
+        {-1, 7, L"Duration: 7 Day", L"Duration: 7 Day"},
+        {10, 30, L"Quantity: 10 / Duration: 30 Day", L"Quantity: 10 / Duration: 30 Day"},
+        {10, -1, L"Quantity: 10 / Duration: -", L"Quantity: 10 / Duration: -"},
+        {-1, -1, L"Duration: -", L""},
+        {0, 0, L"Duration: -", L""},
+    };
+    for (const Case& expected : cases)
+    {
+        BuyOption option = Option(7, L"Seal");
+        option.m_iQuantity = expected.quantity;
+        option.m_iPeriod = expected.period;
+        wcsncpy_s(option.m_szAttribute, expected.attribute, _TRUNCATE);
+        CHECK(std::wcscmp(GameShop::BuyOptionDetail(option), expected.detail) == 0);
+    }
+}
