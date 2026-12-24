@@ -160,6 +160,7 @@ internal class MiniGameRewardTests : MiniGameRunTestBase
         views.TakeLog();
         var result = await new MiniGameRewards(game, this.Game, null, default, new HashSet<MonsterDefinition>()).GiveAsync(player, 1, 0).ConfigureAwait(false);
         Assert.That((result.Money, player.Money, result.ShownExperience), Is.EqualTo((paid, money + paid, 0)));
+        Assert.That(this.World.Logger.Errors, Is.Empty);
         Assert.That(views.TakeLog().Any(x => x.Contains(PlayerMessage.AwardMoneyFailByFullInventory, StringComparison.Ordinal)), Is.EqualTo(isShown));
     }
 

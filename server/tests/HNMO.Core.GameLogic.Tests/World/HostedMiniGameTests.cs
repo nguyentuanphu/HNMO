@@ -11,6 +11,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
@@ -88,6 +89,7 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         await this.PassAsync(Minute).ConfigureAwait(false);
         await this.UntilAsync(() => player.CurrentMiniGame is null).ConfigureAwait(false);
         Assert.That(player.Money - money, Is.EqualTo(250_000));
+        Assert.That(this.World.Logger.Messages, Has.None.Contains("can't get the fee"));
         Assert.That(Relevant(views), Is.EqualTo(new[] { "GoldenCenter: The event needs at least 2 players and doesn't start." }));
         Assert.That(this._recorder.Take(), Is.EqualTo(new[] { "opened" }));
 
@@ -98,6 +100,51 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
             return player.CurrentMap is { } map && map != game.Map;
         }).ConfigureAwait(false);
         Assert.That((game.State, player.CurrentMiniGame, player.CurrentMap?.Definition), Is.EqualTo((MiniGameState.Disposed, (MiniGameContext?)null, this.World.SecondMap.Definition)));
+    }
+
+    /// <summary>Whoever has too much money doesn't get the fee back. It's logged.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FullPurseAsync()
+    {
+        this.World.Configuration.MaximumInventoryMoney = 1000;
+        var (player, _, _) = await this.JoinAsync(this.Define(MiniGameType.ChaosCastle, x => x.EntranceFee = 2000)).ConfigureAwait(false);
+        var money = player.Money;
+        await this.PassAsync(Minute).ConfigureAwait(false);
+        await this.UntilAsync(() => this.World.Logger.Messages.Any(x => x.Contains("can't get the fee", StringComparison.Ordinal))).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(money));
+    }
+
+    /// <summary>The last minute is announced, too.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LastMinuteAsync()
+    {
+        var definition = this.Define(MiniGameType.DevilSquare, x => x.EnterDuration = TimeSpan.FromMinutes(2));
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        var game = (await this.Game.MiniGames.GetOrCreateAsync(definition, player).ConfigureAwait(false))!;
+        await game.TryEnterAsync(player).ConfigureAwait(false);
+        await this.UntilWaitingAsync(Minute).ConfigureAwait(false);
+        var views = (PlayerViews)player.ViewPlugIns;
+        views.TakeLog();
+        this.World.Clock.Advance(Minute);
+        await this.UntilWaitingAsync(Minute).ConfigureAwait(false);
+        var expected = string.Format(System.Globalization.CultureInfo.InvariantCulture, PlayerMessage.MiniGameStartsInMinutesFormat, "Castle", 1);
+        await this.UntilAsync(() => views.Lines.Contains("GoldenCenter: " + expected)).ConfigureAwait(false);
+    }
+
+    /// <summary>When a game is taken away while it runs, its waves don't go on.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WavesEndWithTheGameAsync()
+    {
+        var definition = this.Define(MiniGameType.DevilSquare);
+        definition.SpawnWaves.Add(Wave(1, 7, 9));
+        var (_, _, game) = await this.JoinAsync(definition).ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        await this.UntilWaitingAsync(7 * Minute).ConfigureAwait(false);
+        await game.DisposeAsync().ConfigureAwait(false);
+        await this.UntilAsync(() => !this.World.Clock.IsWaiting(7 * Minute)).ConfigureAwait(false);
     }
 
     /// <summary>A higher stored number of players counts, too, and nobody gets money back without a fee.</summary>
@@ -131,6 +178,7 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
     {
         var definition = this.Define(MiniGameType.BloodCastle, x => (x.EnterDuration, x.GameDuration) = (TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1)));
         var (_, _, game) = await this.JoinAsync(definition).ConfigureAwait(false);
+        Assert.That((game.MissingKills, game.NecessaryKills), Is.EqualTo((0, 0)));
         Assert.That(game.EnterEndsAtUtc, Is.EqualTo(this.World.Clock.UtcNow.AddSeconds(30)));
         foreach (var state in new[] { MiniGameState.Closed, MiniGameState.Playing, MiniGameState.Ended })
         {
@@ -147,6 +195,7 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         await this.UntilWaitingAsync(Minute).ConfigureAwait(false);
         game.SkipCurrentWait();
         await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
+        await this.UntilAsync(() => !this.World.Clock.IsWaiting(Minute)).ConfigureAwait(false);
         Assert.That(game.State, Is.EqualTo(MiniGameState.Closed));
         game.SkipCurrentWait();
         await this.UntilWaitingAsync(20 * Minute).ConfigureAwait(false);
@@ -349,6 +398,7 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         Assert.That((games.TryGetRunningMiniGame(shared, null), games.TryGetRunningMiniGame(own, player), games.TryGetRunningMiniGame(own, null)), Is.EqualTo((first, second, (MiniGameContext?)null)));
         Assert.That(await games.GetOrCreateAsync(shared, player).ConfigureAwait(false), Is.SameAs(first));
         Assert.That((games.GetRunningMiniGames(MiniGameType.BloodCastle).Single(), games.GetRunningMiniGames(MiniGameType.Kanturu).Count, games.Maps.Count), Is.EqualTo((first, 0, 2)));
+        Assert.That(await games.TryRejoinAsync(player).ConfigureAwait(false), Is.False);
 
         await first!.DisposeAsync().ConfigureAwait(false);
         Assert.That((games.TryGetRunningMiniGame(shared, null), games.Maps.Count), Is.EqualTo(((MiniGameContext?)null, 1)));
