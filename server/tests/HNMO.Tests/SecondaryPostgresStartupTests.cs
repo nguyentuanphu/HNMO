@@ -345,7 +345,6 @@ internal sealed class SecondaryPostgresStartupTests
         var connectPortWeb = FindFreeTcpPort();
         var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
-        var sealSeeded = false;
         if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
             // Under i312 H2, settings JSON shape alone never grants grandfathering. Seed the OS-protected
@@ -353,7 +352,6 @@ internal sealed class SecondaryPostgresStartupTests
             // and remove it in finally so tests never permanently leak seal files into ProgramData/var.
             // (An in-process StoreDirectoryOverrideForTests cannot be used here because dotnet HNMO.Startup.dll
             // runs as a separate child process that reads the OS default grandfather-seal directory.)
-            sealSeeded = true;
             var granted = GrandfatherSealStore.EvaluateOrRecordFirstStart(
                 tempDir.FullName,
                 static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
@@ -530,10 +528,7 @@ internal sealed class SecondaryPostgresStartupTests
                 }
             }
 
-            if (sealSeeded)
-            {
-                DeleteSeals(tempDir.FullName);
-            }
+            DeleteSeals(tempDir.FullName); // Also what the started server recorded for this folder.
 
             try
             {
