@@ -6,7 +6,9 @@ namespace HNMO.Tests;
 
 using System.Globalization;
 using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.DataModel.Statistics;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.ChatCommands;
@@ -153,5 +155,80 @@ public class PlayerRankingTests
         Assert.That(doc.RootElement.GetProperty("myRank").GetProperty("name").GetString(), Is.EqualTo("RankHero"));
         Assert.That(doc.RootElement.GetProperty("myRank").GetProperty("levelUpPoints").GetInt32(), Is.EqualTo(42));
         Assert.That(doc.RootElement.GetProperty("online").GetArrayLength(), Is.EqualTo(1));
+    }
+
+    /// <summary>The desktop game's ranking window reads this answer: characters, players online, guilds and events.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async ValueTask TheDesktopGameReadsTheRankingsAsync()
+    {
+        var ctx = GameContextTestHelper.CreateGameContext();
+        var plugIn = new PlayerRankingPlugIn { Configuration = new PlayerRankingConfiguration { TopCount = 10 } };
+        using (var context = ctx.PersistenceContextProvider.CreateNewPlayerContext(ctx.Configuration))
+        {
+            var knight = context.CreateNew<CharacterClass>();
+            knight.Name = "Blade Knight";
+            ctx.Configuration.CharacterClasses.Add(knight);
+            var castle = context.CreateNew<MiniGameDefinition>();
+            castle.Type = MiniGameType.BloodCastle;
+            castle.SaveRankingStatistics = true;
+            ctx.Configuration.MiniGameDefinitions.Add(castle);
+            var square = context.CreateNew<MiniGameDefinition>();
+            square.Type = MiniGameType.DevilSquare;
+            square.SaveRankingStatistics = true;
+            ctx.Configuration.MiniGameDefinitions.Add(square);
+
+            foreach (var (name, level, masterLevel, resets, score) in new[] { ("RankHero", 400, 50, 2, 12500), ("Second", 350, 0, 1, 900) })
+            {
+                var account = context.CreateNew<Account>();
+                account.LoginName = name.ToLowerInvariant();
+                var character = context.CreateNew<Character>();
+                character.Name = name;
+                character.CharacterClass = knight;
+                character.Attributes.Add(new Persistence.BasicModel.StatAttribute(Stats.Level, level));
+                character.Attributes.Add(new Persistence.BasicModel.StatAttribute(Stats.MasterLevel, masterLevel));
+                character.Attributes.Add(new Persistence.BasicModel.StatAttribute(Stats.Resets, resets));
+                account.Characters.Add(character);
+                var entry = context.CreateNew<MiniGameRankingEntry>();
+                entry.Character = character;
+                entry.MiniGame = castle;
+                entry.Score = score;
+                entry.Timestamp = DateTime.UtcNow;
+            }
+
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var guilds = ctx.PersistenceContextProvider.CreateNewGuildContext())
+        {
+            var rival = guilds.CreateNew<HNMO.DataModel.Entities.Guild>();
+            rival.Name = "Rivals";
+            rival.Score = 5;
+            var guild = guilds.CreateNew<HNMO.DataModel.Entities.Guild>();
+            guild.Name = "Heroes";
+            guild.Score = 1200;
+            guild.Hostility = rival;
+            await guilds.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        await ctx.AddPlayerAsync(player).ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "RankHero";
+        string? answer = null;
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoRankingViewPlugIn>()!)
+            .Setup(v => v.ShowRankingStateAsync(It.IsAny<string>(), It.IsAny<bool>()))
+            .Callback<string, bool>((json, _) => answer = json)
+            .Returns(ValueTask.CompletedTask);
+
+        await plugIn.SendStateAsync(player).ConfigureAwait(false);
+
+        Assert.That(answer, Is.Not.Null);
+        var state = System.Text.Json.Nodes.JsonNode.Parse(answer!)!;
+        Assert.That(state["characters"]!.AsArray(), Has.Count.EqualTo(2));
+        Assert.That(state["guilds"]!.AsArray(), Has.Count.EqualTo(2));
+        Assert.That(state["events"]!.AsArray(), Has.Count.EqualTo(2));
+        Assert.That(DateTimeOffset.TryParse(state["updatedAtUtc"]!.GetValue<string>(), CultureInfo.InvariantCulture, out _), Is.True);
+        state["updatedAtUtc"] = "2026-12-25T01:02:03.0000000+00:00";
+        DesktopAnswerFiles.Check("rankings", state.ToJsonString());
     }
 }
