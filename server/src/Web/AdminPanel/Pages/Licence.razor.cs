@@ -517,8 +517,8 @@ public partial class Licence : ComponentBase, IDisposable
             }
 
             // A purchase waits for its own plan: another one installed meanwhile would leave it waiting for good.
-            var given = this.Waiting ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
-            if (given is not null)
+            var answer = this.Waiting ? null : await DeveloperHub.FetchGivenLicenceAsync(DateTime.UtcNow).ConfigureAwait(true);
+            if (answer?.Licence is { } given)
             {
                 var content = System.Text.Encoding.UTF8.GetBytes(given);
                 if (this._status is { } current && DeveloperHub.KeepsLicenceInUse(current, this.SettingsService.CheckLicense(content), given))
@@ -528,6 +528,18 @@ public partial class Licence : ComponentBase, IDisposable
                 }
 
                 await this.UseLicenseBytesAsync(content).ConfigureAwait(true);
+                return;
+            }
+
+            if (answer?.Outcome == GivenLicenceOutcome.SignInEnded)
+            {
+                this.Say(L("The sign-in with the HNMO Hub has ended. Sign in with Google or e-mail again; after that plans arrive by themselves as before.", "Phiên đăng nhập HNMO Hub đã hết. Hãy đăng nhập lại bằng Google hoặc email; sau đó gói lại tự về như trước."), error: true);
+                return;
+            }
+
+            if (answer?.Outcome == GivenLicenceOutcome.NotAnswered && status is not "declined")
+            {
+                this.Say(L("The HNMO Hub couldn't be asked now. The server tries again by itself; a plan in use goes on.", "Hiện chưa hỏi được HNMO Hub. Server sẽ tự thử lại; gói đang dùng vẫn chạy tiếp."), error: true);
                 return;
             }
 

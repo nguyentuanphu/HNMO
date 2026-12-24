@@ -839,7 +839,14 @@ public static partial class DeveloperHub
 
         var name = string.IsNullOrWhiteSpace(state.HostName) ? "HNMO host" : state.HostName.Trim();
         var (ok, status, en, vi) = await SendLicenceRequestAsync(name, string.Empty, 0, string.Empty, client, state.HostAccountToken).ConfigureAwait(false);
-        return !ok && status is (401 or 403 or 409) ? (false, SignInAgainEn, SignInAgainVi) : (ok, en, vi);
+        ChangeState(s =>
+        {
+            if (s.HostAccountToken == state.HostAccountToken)
+            {
+                NoteAccountAnswer(s, ok, status, DateTime.UtcNow);
+            }
+        });
+        return !ok && IsAccountRefusal(status) ? (false, SignInAgainEn, SignInAgainVi) : (ok, en, vi);
     }
 
     private const string SignInAgainEn = "The sign-in with the HNMO Hub has ended. Sign in with Google or e-mail again, then ask once more.";

@@ -899,7 +899,7 @@ public sealed class BrowserHostAccountSetupTests
 
             Assert.That(await users.GetCountAsync(), Is.EqualTo(0));
 
-            // 5. Success with exact live Hub shape ({ nonce: nonceHash, nonceHash }): passwordless Admin created, HostAdminUserId pinned, zero accountToken persisted, markers written, /finish-setup redirect.
+            // 5. Success with exact live Hub shape ({ nonce: nonceHash, nonceHash }): passwordless Admin created, HostAdminUserId pinned, the hub sign-in kept on the server only, markers written, /finish-setup redirect.
             fakeHub.ExchangeError = null;
             fakeHub.EmitLiveNonceAsHash = true;
             fakeHub.OverrideRelayNonce = null;
@@ -942,7 +942,8 @@ public sealed class BrowserHostAccountSetupTests
             Assert.That(savedSettings.Brand.Name, Is.EqualTo("Google First MU"));
             Assert.That(savedSettings.GameAddress, Is.EqualTo("play.example.com"));
             Assert.That(DeveloperHub.ReadState().HeardFrom, Is.EqualTo("yt"));
-            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.Null.Or.Empty, "Zero accountToken may be persisted during first-host setup.");
+            Assert.That(DeveloperHub.ReadState().HostAccountToken, Is.Not.Null.And.Not.Empty, "Without it a given plan never arrives by itself.");
+            Assert.That(DeveloperHub.IsAccountSignInNeeded(DeveloperHub.ReadState()), Is.False);
             Assert.That(DeveloperHub.ReadState().HostAccountLink, Is.Not.Null);
 
             Assert.That(File.Exists(Path.Combine(save, HostAccountReadyMarker.FileName)), Is.True);

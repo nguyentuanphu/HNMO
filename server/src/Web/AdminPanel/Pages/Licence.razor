@@ -123,10 +123,18 @@
             {
                 <p class="text-muted mb-0" id="license-request-off">@L("This server doesn't talk to the HNMO Hub (it is turned off), so a plan can't be asked for here. A plan already in use goes on.", "Server này không liên lạc với HNMO Hub (đã tắt), nên không xin gói ở đây được. Gói đang dùng vẫn chạy tiếp.")</p>
             }
-            else if (!this._hubLinkStatus.IsLinked)
+            else if (!this._hubLinkStatus.IsLinked || DeveloperHub.IsAccountSignInNeeded(this._hub))
             {
-                <p class="mb-2">@L("A plan belongs to your Google or e-mail account. Sign in once on this computer; after that you ask with one button and the plan arrives here by itself.", "Gói gắn với tài khoản Google hoặc email của bạn. Chỉ cần đăng nhập một lần trên máy này; sau đó bấm một nút để xin và gói tự về đây.")</p>
-                <a class="btn btn-primary" id="license-request-signin" href="login" title="@L("Opens the sign-in with Google or e-mail", "Mở trang đăng nhập bằng Google hoặc email")">@L("Sign in with Google or e-mail", "Đăng nhập bằng Google hoặc email")</a>
+                @if (this._hubLinkStatus.IsLinked)
+                {
+                    <p class="mb-2" id="license-request-ended">@L("This server has to be signed in with the HNMO Hub once more so that new or changed plans arrive. Use the same account. A plan already in use goes on.", "Server này cần đăng nhập HNMO Hub thêm một lần để gói mới hoặc gói vừa đổi về được. Hãy dùng đúng tài khoản cũ. Gói đang dùng vẫn chạy tiếp.")</p>
+                }
+                else
+                {
+                    <p class="mb-2">@L("A plan belongs to your Google or e-mail account. Sign in once on this computer; after that you ask with one button and the plan arrives here by itself.", "Gói gắn với tài khoản Google hoặc email của bạn. Chỉ cần đăng nhập một lần trên máy này; sau đó bấm một nút để xin và gói tự về đây.")</p>
+                }
+
+                <a class="btn btn-primary" id="license-request-signin" href="login?returnUrl=server-plan" title="@L("Opens the sign-in with Google or e-mail", "Mở trang đăng nhập bằng Google hoặc email")">@L("Sign in with Google or e-mail", "Đăng nhập bằng Google hoặc email")</a>
             }
             else
             {
