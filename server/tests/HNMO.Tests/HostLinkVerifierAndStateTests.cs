@@ -394,6 +394,21 @@ public sealed class HostLinkVerifierAndStateTests
         Assert.That(state.HostAccountLink?.PinnedPublicKeyPem, Is.Null);
         Assert.That(state.HostAccountToken, Is.EqualTo("secret-account-token-never-shown"));
 
+        // A refusal is about the sign-in kept before: it stays while only the link is renewed, and goes with a new one or the link.
+        void Refuse() => DeveloperHub.ChangeState(s => s.HostAccountRefusedUtc = now.UtcDateTime);
+        bool Save(string? token) => HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+            DeveloperHub.StateFile!, payload, sig, "kid-1", token, "0123456789abcdef", null, "folder0011223344", now, this._publicKeyPem, out _);
+        Refuse();
+        Assert.That(Save(null), Is.True);
+        Assert.That((DeveloperHub.ReadState().HostAccountToken, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(("secret-account-token-never-shown", (DateTime?)now.UtcDateTime)));
+        Assert.That(Save("new-token"), Is.True);
+        Assert.That((DeveloperHub.ReadState().HostAccountToken, DeveloperHub.ReadState().HostAccountRefusedUtc), Is.EqualTo(("new-token", (DateTime?)null)));
+        Refuse();
+        HostAccountLinkStore.ClearLink(DeveloperHub.StateFile);
+        Assert.That(DeveloperHub.ReadState().HostAccountRefusedUtc, Is.Null);
+        Assert.That(Save("new-token"), Is.True);
+        Refuse();
+
         // ClearHostAccountLink removes only link + token without disturbing other state.
         DeveloperHub.ClearHostAccountLink();
         var afterClear = HostAccountLinkStore.ReadStatusWithTestKey(DeveloperHub.StateFile!, "0123456789abcdef", null, "folder0011223344", now.AddHours(2), this._publicKeyPem);
@@ -401,7 +416,12 @@ public sealed class HostLinkVerifierAndStateTests
         var stateAfter = DeveloperHub.ReadState();
         Assert.That(stateAfter.HostAccountLink, Is.Null);
         Assert.That(stateAfter.HostAccountToken, Is.Null);
+        Assert.That(stateAfter.HostAccountRefusedUtc, Is.Null);
         Assert.That(stateAfter.HostName, Is.EqualTo("My Server"));
+
+        Refuse();
+        HostAccountLinkStore.RecordRevokedRevisionAndClearLink(DeveloperHub.StateFile, 1);
+        Assert.That(DeveloperHub.ReadState().HostAccountRefusedUtc, Is.Null);
     }
 
     /// <summary>

@@ -32,7 +32,16 @@ internal class ItemMoveExtendedHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < ItemMoveRequestExtended.Length)
+        {
+            return;
+        }
+
         ItemMoveRequestExtended message = packet;
+        if (!Enum.IsDefined(message.FromStorage) || !Enum.IsDefined(message.ToStorage))
+        {
+            return;
+        }
 
         // we don't transmit the item binary data anymore in this extended message.
         await this._moveAction.MoveItemAsync(player, message.FromSlot, message.FromStorage.Convert(), message.ToSlot, message.ToStorage.Convert()).ConfigureAwait(false);

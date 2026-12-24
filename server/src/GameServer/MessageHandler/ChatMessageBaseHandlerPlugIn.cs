@@ -32,6 +32,12 @@ internal abstract class ChatMessageBaseHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 13)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             return;

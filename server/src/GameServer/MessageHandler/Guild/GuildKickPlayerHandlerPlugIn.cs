@@ -29,6 +29,12 @@ internal class GuildKickPlayerHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player guildMaster, Memory<byte> packet)
     {
+        if (packet.Length < 13)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         GuildKickPlayerRequest request = packet;
         await this._kickAction.KickPlayerAsync(guildMaster, request.PlayerName, request.SecurityCode).ConfigureAwait(false);
     }

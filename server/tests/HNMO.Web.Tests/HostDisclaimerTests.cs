@@ -102,12 +102,11 @@ public sealed class HostDisclaimerTests
         }
     }
 
-    /// <summary>Verifies that <see cref="AdminGuide"/> displays the full host disclaimer in EN and VI.</summary>
+    /// <summary>Verifies that <see cref="AdminGuide"/> displays the whole host agreement in EN and VI.</summary>
     /// <param name="cultureName">The UI culture (<c>en</c> or <c>vi</c>).</param>
-    /// <param name="expectedText">The expected disclaimer fragment.</param>
-    [TestCase("en", "HNMO Developments only develops the HNMO software. You, the host, run this server.")]
-    [TestCase("vi", "HNMO Developments chỉ phát triển phần mềm HNMO. Bạn – chủ máy chủ (host) – vận hành máy chủ này.")]
-    public void AdminGuideRendersFullDisclaimer(string cultureName, string expectedText)
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void AdminGuideRendersFullDisclaimer(string cultureName)
     {
         var previous = CultureInfo.CurrentUICulture;
         try
@@ -118,12 +117,40 @@ public sealed class HostDisclaimerTests
 
             using var ctx = BuildBunitContext();
             var cut = ctx.Render<AdminGuide>();
-            Assert.That(cut.Find("#admin-host-disclaimer").TextContent, Does.Contain(expectedText));
+            var agreement = HNMO.Interfaces.HostAgreement.Text(cultureName);
+            Assert.That(cut.Find("#admin-host-disclaimer .host-agreement__heading").TextContent, Is.EqualTo(agreement.Heading));
+            Assert.That(cut.FindAll("#admin-host-disclaimer li").Select(li => li.TextContent), Is.EqualTo(agreement.Points));
+            Assert.That(cut.Find("#admin-host-disclaimer details").HasAttribute("open"), Is.False, "Folded up until the host opens it.");
+            Assert.That(cut.FindAll("#admin-host-agreement-accepted"), Is.Empty, "Nothing was accepted yet.");
         }
         finally
         {
             CultureInfo.CurrentUICulture = previous;
             CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>The guide tells when, by whom and in which version the agreement was accepted.</summary>
+    /// <param name="cultureName">The UI culture.</param>
+    /// <param name="expectedText">The line.</param>
+    [TestCase("en", "Accepted on 2026-12-24 09:30 (UTC")]
+    [TestCase("vi", "Đã đồng ý lúc 2026-12-24 09:30 (UTC")]
+    public void AdminGuideTellsWhenTheAgreementWasAccepted(string cultureName, string expectedText)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        var save = Directory.CreateTempSubdirectory("hnmo-agreement-guide-").FullName;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+            HNMO.Interfaces.HostAgreementLog.Append(save, HNMO.Interfaces.HostAgreementAcceptance.OfCurrentText("en", HNMO.Interfaces.HostAgreementVia.Offline, "owner", new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.Zero)));
+            using var ctx = BuildBunitContext(save);
+            var line = ctx.Render<AdminGuide>().Find("#admin-host-agreement-accepted").TextContent;
+            Assert.That(line, Does.Contain(expectedText).And.Contain("owner").And.Contain(HNMO.Interfaces.HostAgreement.Version));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+            Directory.Delete(save, recursive: true);
         }
     }
 
@@ -190,6 +217,8 @@ public sealed class HostDisclaimerTests
                     "very-strong-host-pass",
                     "very-strong-host-pass",
                     DisclaimerAccepted: true,
+                    DisclaimerVersion: HNMO.Interfaces.HostAgreement.Version,
+                    Language: "en",
                     GameAddress: "http://evil.example"),
                 null!);
             await result.ExecuteAsync(httpContext);
@@ -205,9 +234,17 @@ public sealed class HostDisclaimerTests
         }
     }
 
-    private static BunitContext BuildBunitContext()
+    private static BunitContext BuildBunitContext(string? saveFolder = null)
     {
         var ctx = new BunitContext();
+        if (saveFolder is not null)
+        {
+            var settings = new HNMO.Interfaces.HostSettings { TimeZoneId = "Etc/UTC" };
+            ctx.Services.AddSingleton(Mock.Of<IHostSettingsService>(s =>
+                s.SettingsFilePath == Path.Combine(saveFolder, HNMO.Interfaces.HostSettingsStore.FileName) && s.Load() == settings));
+            ctx.Services.AddSingleton<HostAgreementService>();
+        }
+
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddLogging();
         ctx.Services.AddSingleton(Options.Create(new AdminPanelAuthOptions()));

@@ -18,6 +18,24 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the last licence request.</summary>
     public DeveloperHubRequest? Request { get; set; }
 
+    /// <summary>Gets or sets the earliest next time a linked server asks the hub for its own licence (UTC).</summary>
+    public DateTime? GivenLicenceNextUtc { get; set; }
+
+    /// <summary>
+    /// Gets or sets the acceptances of the host agreement the hub stored (account, computer and id of the acceptance), and
+    /// when they were sent (UTC).
+    /// </summary>
+    public Dictionary<string, DateTime> HostAgreementsSentUtc { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the acceptances of the host agreement the hub didn't store, with the same keys, and when each may be sent
+    /// again (UTC). They stay in the log.
+    /// </summary>
+    public Dictionary<string, DateTime> HostAgreementsHeldUntilUtc { get; set; } = [];
+
+    /// <summary>Gets or sets the earliest next time acceptances of the host agreement are sent (UTC).</summary>
+    public DateTime? HostAgreementNextUtc { get; set; }
+
     /// <summary>
     /// Gets or sets when more players than allowed were first in the game at once (UTC): from then, more may play for a
     /// week while the admin panel asks the host to get a licence; after it, the limit holds. A valid licence clears it.
@@ -113,6 +131,12 @@ public sealed class DeveloperHubState
 
     /// <summary>Gets or sets the Hub account bearer token used only for host-side Hub link refresh/unlink requests.</summary>
     public string? HostAccountToken { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the hub refused the account's sign-in (UTC): it ended there, or the computer isn't linked to it any more.
+    /// The host has to sign in once more; <c>null</c> while it holds.
+    /// </summary>
+    public DateTime? HostAccountRefusedUtc { get; set; }
 
     /// <summary>Gets or sets the monotonic minimum accepted Hub link revision for anti-rollback protection.</summary>
     public long HostAccountLinkMinRevision { get; set; }

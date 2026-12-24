@@ -32,6 +32,11 @@ internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < SellItemToNpcRequest.Length)
+        {
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             await player.InvokeViewPlugInAsync<IItemSoldToNpcPlugIn>(p => p.ItemSoldToNpcAsync(false)).ConfigureAwait(false);

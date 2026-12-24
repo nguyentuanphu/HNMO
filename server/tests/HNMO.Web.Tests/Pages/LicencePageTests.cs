@@ -854,153 +854,298 @@ public sealed class LicencePageTests
         Assert.That(nonObjectPolicySnap.ShouldShowAddon(withFeaturesPkg), Is.False);
     }
 
-    /// <summary>i326: remote requests and null <see cref="Microsoft.AspNetCore.Http.HttpContext"/> see only the plan file name; host computer sees the full path only in <c>&lt;details&gt;</c>.</summary>
-    /// <param name="requestKind">Request origin (<c>forwarded</c>, <c>null</c>, or <c>host</c>).</param>
-    [TestCase("forwarded")]
-    [TestCase("null")]
-    [TestCase("host")]
-    public void LicensePathIsGatedToHostComputerDetails(string requestKind)
+    /// <summary>i433: a plan is asked for with the account only. There is no file to upload, text to paste, path or form in any language, linked or not.</summary>
+    /// <param name="language">en or vi.</param>
+    /// <param name="linked">Whether the server is linked to a hub account.</param>
+    [TestCase("en", false)]
+    [TestCase("vi", false)]
+    [TestCase("en", true)]
+    [TestCase("vi", true)]
+    public void PlanIsAskedForWithTheAccountOnly(string language, bool linked)
     {
-        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
-        var fullPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
-        var settings = new Mock<IHostSettingsService>();
-        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = fullPath });
-        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
-            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", fullPath, false));
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        this.UseHubWithCachedPackages();
+        this.LinkServer(linked);
 
-        var http = requestKind == "null" ? null : new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        if (http is not null)
+        var page = this._context.Render<Licence>();
+        Assert.Multiple(() =>
         {
-            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
-            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
-            if (requestKind == "forwarded")
-            {
-                http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
-            }
-        }
-
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddLogging();
-        ctx.Services.AddToasts();
-        ctx.Services.AddSingleton(settings.Object);
-        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
-        ctx.AddAdministratorAuthorization();
-        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-
-        var page = ctx.Render<Licence>();
-        if (requestKind == "host")
+            Assert.That(page.FindAll("input, textarea, select"), Is.Empty, "nothing to fill in");
+            Assert.That(page.FindAll("#copy-machine-id"), Is.Empty);
+            Assert.That(page.Markup, Does.Not.Contain(".hnmo"));
+            Assert.That(page.FindAll("#license-request-send"), Has.Count.EqualTo(linked ? 1 : 0));
+            Assert.That(page.FindAll("#license-request-check"), Has.Count.EqualTo(linked ? 1 : 0));
+            Assert.That(page.FindAll("#license-request-signin"), Has.Count.EqualTo(linked ? 0 : 1));
+        });
+        if (linked)
         {
-            var details = page.Find("#license-path-details");
-            Assert.Multiple(() =>
-            {
-                Assert.That(details.QuerySelector("summary")!.TextContent, Is.EqualTo("Show details"));
-                Assert.That(details.QuerySelector("#license-path")!.GetAttribute("value"), Is.EqualTo(fullPath));
-                Assert.That(page.FindAll("#license-path-remote"), Is.Empty);
-                Assert.That(page.FindAll("#license-path-save"), Has.Count.EqualTo(1));
-            });
+            Assert.That(page.Find("#license-request-account").TextContent, Does.Contain("h***@example.com"));
         }
         else
         {
-            Assert.Multiple(() =>
-            {
-                Assert.That(page.Find("#license-file-name").GetAttribute("value"), Is.EqualTo("custom-plan.hnmo"));
-                Assert.That(page.Markup, Does.Not.Contain("SecretPlans"));
-                Assert.That(page.Markup, Does.Not.Contain(fullPath));
-                Assert.That(page.FindAll("#license-path"), Is.Empty);
-                Assert.That(page.FindAll("#license-path-save"), Is.Empty);
-                Assert.That(page.FindAll("#license-path-details"), Is.Empty);
-            });
+            Assert.That(page.Find("#license-request-signin").GetAttribute("href"), Is.EqualTo("login?returnUrl=server-plan"));
+        }
+
+        AssertNoOldWords(page.Markup, language, "asking for a plan");
+        AssertNoPricesOrUpgradeWording(page.Markup, language, "asking for a plan");
+    }
+
+    /// <summary>With the hub off nothing can be asked for, and the page says so instead of showing a button.</summary>
+    [Test]
+    public void HubOffExplainsThatNothingCanBeAskedFor()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var page = this._context.Render<Licence>();
+        Assert.That(page.FindAll("#license-request-off"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#license-request button, #license-request a"), Is.Empty);
+    }
+
+    /// <summary>An open request can't be sent twice; its state is told in words, not with the hub's own word.</summary>
+    [Test]
+    public void OpenRequestIsShownAndNotSentTwice()
+    {
+        this.UseHubWithCachedPackages();
+        this.LinkServer(true);
+        DeveloperHub.ChangeState(s => s.Request = new DeveloperHubRequest { Id = "R-1", Token = new string('t', 32), SentUtc = DateTime.UtcNow, Status = "open" });
+
+        var page = this._context.Render<Licence>();
+        Assert.That(page.Find("#license-request-status").TextContent, Does.Contain("Waiting for the HNMO developer"));
+        Assert.That(page.FindAll("#license-request-send"), Is.Empty);
+
+        DeveloperHub.ChangeState(s => s.Request!.Status = "declined");
+        var again = this._context.Render<Licence>();
+        Assert.That(again.Find("#license-request-status").TextContent, Does.Contain("was declined"));
+        Assert.That(again.FindAll("#license-request-send"), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The button sends the request with the account's token; the page then shows that it waits.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AskingSendsTheAccountAndWaitsAsync()
+    {
+        await using var hub = new LocalHub("""{"ok":true,"request":"R-7"}""");
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+
+        var page = this._context.Render<Licence>();
+        await page.Find("#license-request-send").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#license-request-send"), Is.Empty));
+        Assert.That(hub.Requests.Single(), Does.StartWith("POST /api/request").And.Contain("Bearer account-token"));
+        Assert.That(DeveloperHub.ReadState().Request!.Id, Is.EqualTo("R-7"));
+    }
+
+    /// <summary>When the account's sign-in has ended, the page says to sign in again and keeps no request.</summary>
+    /// <param name="status">The hub's answer.</param>
+    /// <returns>The task.</returns>
+    [TestCase(401)]
+    [TestCase(403)]
+    [TestCase(409)]
+    public async Task EndedSignInIsToldPlainlyAsync(int status)
+    {
+        await using var hub = new LocalHub("""{"error":"sign-in-required"}""", status);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+
+        var page = this._context.Render<Licence>();
+        await page.Find("#license-request-send").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain("Sign in with Google or e-mail again")));
+        Assert.That(DeveloperHub.ReadState().Request, Is.Null);
+        Assert.That(page.FindAll("#license-request-signin, #license-request-ended"), Has.Count.EqualTo(2), "the way back is on the page");
+        Assert.That(page.FindAll("#license-request-send, #license-request-check"), Is.Empty);
+    }
+
+    /// <summary>
+    /// Linked by a hub that gives the server no sign-in of its own: the host isn't sent round in circles, but asks for a plan
+    /// and fetches the answer with the same buttons.
+    /// </summary>
+    /// <param name="language">The panel's language.</param>
+    /// <param name="hint">What the page says about signing in.</param>
+    /// <returns>The task.</returns>
+    [TestCase("en", "no need to sign in again")]
+    [TestCase("vi", "không cần đăng nhập lại nữa")]
+    public async Task ServerWithoutASignInCanStillAskAsync(string language, string hint)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        await using var hub = new LocalHub("""{"ok":true,"request":"R-8","status":"open"}""");
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+        DeveloperHub.ChangeState(s => s.HostAccountToken = null);
+
+        var page = this._context.Render<Licence>();
+        Assert.That(page.FindAll("#license-request-ended, #license-request-signin"), Is.Empty);
+        Assert.That(page.Find("#license-request-no-signin").TextContent, Does.Contain(hint));
+        Assert.That(page.FindAll("#license-request-check"), Has.Count.EqualTo(1));
+        AssertNoOldWords(page.Markup, language, "a server without a sign-in");
+
+        await page.Find("#license-request-send").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#license-request-send"), Is.Empty));
+        Assert.That(DeveloperHub.ReadState().Request!.Id, Is.EqualTo("R-8"));
+
+        await page.Find("#license-request-check").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(hub.Requests, Has.Count.EqualTo(2)));
+        Assert.That(hub.Requests.Select(r => r.Trim()), Is.EqualTo(new[] { "POST /api/request", "POST /api/licence" }), "both without an account");
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#license-request-check"), Has.Count.EqualTo(1)));
+        Assert.That(DeveloperHub.IsAccountSignInMissing(DeveloperHub.ReadState()), Is.True);
+    }
+
+    /// <summary>"Check now" tells an ended sign-in, a hub that can't answer and "nothing new" apart.</summary>
+    /// <param name="status">The hub's answer.</param>
+    /// <param name="expected">What the page says.</param>
+    /// <param name="signIn">Whether the way to the sign-in is shown.</param>
+    /// <returns>The task.</returns>
+    [TestCase(200, "no new plan for this server", false)]
+    [TestCase(401, "Sign in with Google or e-mail again", true)]
+    [TestCase(403, "Sign in with Google or e-mail again", true)]
+    [TestCase(409, "Sign in with Google or e-mail again", true)]
+    [TestCase(503, "couldn't be asked now", false)]
+    public async Task CheckNowSaysWhatHappenedAsync(int status, string expected, bool signIn)
+    {
+        await using var hub = new LocalHub("""{"ok":true,"state":"none"}""", status);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+
+        var page = this._context.Render<Licence>();
+        await page.Find("#license-request-check").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain(expected)));
+        Assert.That(page.FindAll("#license-request-signin"), Has.Count.EqualTo(signIn ? 1 : 0));
+    }
+
+    /// <summary>"Check now" uses a given plan at once, but never one that gives less than the plan in use.</summary>
+    /// <param name="players">The players of the hub's plan.</param>
+    /// <param name="used">Whether it is put to use.</param>
+    /// <returns>The task.</returns>
+    [TestCase(80, true)]
+    [TestCase(20, false)]
+    public async Task CheckNowTakesAGivenPlanButNeverLessAsync(int players, bool used)
+    {
+        var licence = PlanFile("given");
+        await using var hub = new LocalHub(JsonSerializer.Serialize(new { ok = true, state = "new", licence }));
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+        var current = new LicenseStatusInfo(50, "Licensed.", "m", "license.hnmo", true, true, "Friends");
+        var given = current with { MaximumPlayers = players };
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(current);
+        this._settingsMock.Setup(s => s.CheckLicense(It.IsAny<byte[]>())).Returns(given);
+        this._settingsMock.Setup(s => s.ApplyLicense(It.IsAny<string?>())).Returns(given);
+        var before = DeveloperHub.LicenceFile;
+        DeveloperHub.LicenceFile = PlanFile("in-use");
+        try
+        {
+            var page = this._context.Render<Licence>();
+            await page.Find("#license-request-check").ClickAsync(new());
+            page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain(used ? "in use: up to 80" : "so it stays")));
+            this._settingsMock.Verify(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()), used ? Times.Once() : Times.Never());
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = before;
         }
     }
 
-    /// <summary>i326: remote plan save <c>IOException</c> scrubs the parent directory from <c>#licence-message</c> for both custom and default resolved paths.</summary>
-    /// <param name="useDefaultPath">When <see langword="true"/>, leaves <c>LicenseFilePath</c> empty and resolves to <c>&lt;install&gt;/license.hnmo</c>.</param>
-    [TestCase(false)]
+    /// <summary>i326: when a given plan can't be saved, a remote request never sees the folder; the host computer sees it only under "Show details".</summary>
+    /// <param name="remote">Whether the page is opened from another computer.</param>
+    /// <returns>The task.</returns>
     [TestCase(true)]
-    public void RemoteLicenseSaveIoErrorScrubsFullPath(bool useDefaultPath)
+    [TestCase(false)]
+    public async Task SaveErrorHidesTheFolderAsync(bool remote)
     {
-        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
-        var parentSegment = useDefaultPath ? "SecretInstall" : "SecretPlans";
-        var fileName = useDefaultPath ? "license.hnmo" : "custom-plan.hnmo";
-        var resolvedPath = string.Join('\\', ["D" + ":", parentSegment, fileName]);
-        var configuredPath = useDefaultPath ? string.Empty : resolvedPath;
-
-        var settings = new Mock<IHostSettingsService>();
-        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = configuredPath });
-        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
-            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
-        settings.Setup(s => s.CheckLicense(It.IsAny<byte[]>()))
-            .Returns(new LicenseStatusInfo(50, "Valid", "1234567890abcdef", resolvedPath, true, true, "Host"));
-        settings.Setup(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()))
-            .ThrowsAsync(new IOException($"Access to the path '{resolvedPath}' is denied."));
-
+        var path = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
+        await using var hub = new LocalHub(JsonSerializer.Serialize(new { ok = true, state = "new", licence = PlanFile("given") }));
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+        this._settingsMock.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = path });
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(10, "No license.", "m", path, false));
+        this._settingsMock.Setup(s => s.CheckLicense(It.IsAny<byte[]>())).Returns(new LicenseStatusInfo(50, "Valid", "m", path, true, true, "Host"));
+        this._settingsMock.Setup(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException($"Access to the path '{path}' is denied."));
         var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
         http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
-        http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
-
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddLogging();
-        ctx.Services.AddToasts();
-        ctx.Services.AddSingleton(settings.Object);
-        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
-        ctx.AddAdministratorAuthorization();
-        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-
-        var page = ctx.Render<Licence>();
-        page.Find("#license-text").Change("""{"payload":"abc","signature":"def"}""");
-        page.Find("#license-paste-save").Click();
-        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
-
-        Assert.Multiple(() =>
+        if (remote)
         {
-            Assert.That(page.Find("#licence-message").TextContent, Does.Contain(fileName));
-            Assert.That(page.Markup, Does.Not.Contain(parentSegment));
-            Assert.That(page.Markup, Does.Not.Contain(resolvedPath));
+            http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+        }
+
+        this._context.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        var page = this._context.Render<Licence>();
+        await page.Find("#license-request-check").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain("custom-plan.hnmo")));
+        if (remote)
+        {
+            Assert.That(page.Markup, Does.Not.Contain("SecretPlans"));
             Assert.That(page.FindAll("#licence-message-details"), Is.Empty);
-        });
+        }
+        else
+        {
+            Assert.That(page.Find("#licence-message > div").TextContent, Does.Not.Contain("SecretPlans"));
+            Assert.That(page.Find("#licence-message-details code").TextContent, Does.Contain("SecretPlans"));
+        }
     }
 
-    /// <summary>i326: on the host computer, <c>SaveLicensePathAsync</c> errors show scrubbed text by default and place the raw message inside <c>&lt;details&gt;</c>.</summary>
-    [Test]
-    public void HostSaveLicensePathErrorShowsRawDetailBehindDetails()
+    private static string PlanFile(string id) =>
+        JsonSerializer.Serialize(new { payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { id, maxPlayers = 50 }))), signature = "x" });
+
+    private void LinkServer(bool linked)
     {
-        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
-        var resolvedPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
-        var rawError = $"Access to '{resolvedPath}' denied.";
-        var settings = new Mock<IHostSettingsService>();
-        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = resolvedPath });
-        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
-            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
-        settings.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<System.Threading.CancellationToken>()))
-            .ThrowsAsync(new IOException(rawError));
+        var link = new Mock<IHostHubLinkService>();
+        link.Setup(s => s.GetOfflineStatus()).Returns(linked
+            ? new HostHubLinkStatus(true, "h***@example.com", "acct-1", ["s6", "s9", "arena", "classic"], null, "Linked")
+            : new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+        this._context.Services.AddSingleton(link.Object);
+        DeveloperHub.ChangeState(s => s.HostAccountToken = linked ? "account-token" : null);
+    }
 
-        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
-        http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+    /// <summary>A hub on this computer which gives one answer and keeps what it was asked.</summary>
+    private sealed class LocalHub : IAsyncDisposable
+    {
+        private readonly System.Net.HttpListener _listener = new();
+        private readonly Task _loop;
 
-        using var ctx = new BunitContext();
-        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
-        ctx.Services.AddLogging();
-        ctx.Services.AddToasts();
-        ctx.Services.AddSingleton(settings.Object);
-        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
-        ctx.AddAdministratorAuthorization();
-        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-
-        var page = ctx.Render<Licence>();
-        page.Find("#license-path-save").Click();
-        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
-        var msg = page.Find("#licence-message");
-        var details = page.Find("#licence-message-details");
-        var withoutDetails = msg.TextContent.Replace(details.TextContent, string.Empty, StringComparison.Ordinal);
-
-        Assert.Multiple(() =>
+        public LocalHub(string answer, int status = 200)
         {
-            Assert.That(withoutDetails, Does.Contain("custom-plan.hnmo").And.Not.Contain("SecretPlans"));
-            Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(rawError));
-        });
+            using (var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0))
+            {
+                probe.Start();
+                this.Url = $"http://127.0.0.1:{((System.Net.IPEndPoint)probe.LocalEndpoint).Port}";
+            }
+
+            this._listener.Prefixes.Add(this.Url + "/");
+            this._listener.Start();
+            this._loop = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        var call = await this._listener.GetContextAsync().ConfigureAwait(false);
+                        this.Requests.Enqueue($"{call.Request.HttpMethod} {call.Request.Url!.AbsolutePath} {call.Request.Headers["Authorization"]}");
+                        call.Response.StatusCode = status;
+                        call.Response.ContentType = "application/json";
+                        await call.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(answer)).ConfigureAwait(false);
+                        call.Response.Close();
+                    }
+                }
+                catch (Exception ex) when (ex is System.Net.HttpListenerException or ObjectDisposedException or InvalidOperationException)
+                {
+                    // stopped
+                }
+            });
+        }
+
+        public string Url { get; }
+
+        public System.Collections.Concurrent.ConcurrentQueue<string> Requests { get; } = new();
+
+        public async ValueTask DisposeAsync()
+        {
+            this._listener.Close();
+            await this._loop.ConfigureAwait(false);
+        }
     }
 }

@@ -32,6 +32,11 @@ internal class CharacterCreatePacketHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < CreateCharacter.Length)
+        {
+            return;
+        }
+
         if (!RateLimiter.TryTake(player))
         {
             return;

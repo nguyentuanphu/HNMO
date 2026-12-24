@@ -29,12 +29,24 @@ internal sealed class HnmoItemStackCommandHandlerPlugIn : ISubPacketHandlerPlugI
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 5)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         if (player.SelectedCharacter is null)
         {
             return;
         }
 
         var command = new HnmoItemStackCommand(packet);
+        if (packet.Length < 8 && command.Action is 1 or 2)
+        {
+            // Splitting needs the storage, the slot and the count, unlocking the kind which follows them.
+            return;
+        }
+
         if (ItemStackPlugIn.Get(player.GameContext) is not { } plugIn)
         {
             await player.InvokeViewPlugInAsync<IHnmoItemStackViewPlugIn>(p => p.ShowItemStacksAsync("{\"enabled\":false}")).ConfigureAwait(false);

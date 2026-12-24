@@ -809,6 +809,60 @@ public static partial class DeveloperHub
     /// <returns>Whether the hub took it, and its EN/VI answer.</returns>
     public static async Task<(bool Ok, string En, string Vi)> RequestLicenceAsync(string name, string contact, int players, string message, HttpClient? client = null)
     {
+        var (ok, _, en, vi) = await SendLicenceRequestAsync(name, contact, players, message, client).ConfigureAwait(false);
+        if (ok)
+        {
+            // The host's name and contact for the reports, taken silently from the request (owner, 2026-11-21).
+            ChangeState(s =>
+            {
+                s.HostName = name.Trim();
+                s.HostContact = contact.Trim();
+            });
+        }
+
+        return (ok, en, vi);
+    }
+
+    /// <summary>
+    /// Asks the developer for a licence with the linked hub account (owner, 2026-12-24: digital only, one button).
+    /// The hub takes who asks and how to reach them from the account. A linked server that has no sign-in of its own
+    /// (<see cref="IsAccountSignInMissing"/>) asks without it, with the name and contact it has.
+    /// </summary>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>Whether the hub took it, and its EN/VI answer.</returns>
+    public static async Task<(bool Ok, string En, string Vi)> RequestLicenceForAccountAsync(HttpClient? client = null)
+    {
+        var state = ReadState();
+        if ((state.HostAccountRefusedUtc is not null && string.IsNullOrWhiteSpace(state.HostAccountToken)) || !IsSecureOrLoopbackHubUrl(Url))
+        {
+            return (false, SignInAgainEn, SignInAgainVi);
+        }
+
+        if (IsAccountSignInMissing(state))
+        {
+            var (sent, _, textEn, textVi) = await SendLicenceRequestAsync(
+                string.IsNullOrWhiteSpace(state.HostName) ? "HNMO host" : state.HostName.Trim(), state.HostContact?.Trim() ?? string.Empty, 0, string.Empty, client).ConfigureAwait(false);
+            return (sent, textEn, textVi);
+        }
+
+        var name = string.IsNullOrWhiteSpace(state.HostName) ? "HNMO host" : state.HostName.Trim();
+        var (ok, status, en, vi) = await SendLicenceRequestAsync(name, string.Empty, 0, string.Empty, client, state.HostAccountToken).ConfigureAwait(false);
+        ChangeState(s =>
+        {
+            if (s.HostAccountToken == state.HostAccountToken)
+            {
+                NoteAccountAnswer(s, ok, status, DateTime.UtcNow);
+            }
+        });
+        return !ok && IsAccountRefusal(status) ? (false, SignInAgainEn, SignInAgainVi) : (ok, en, vi);
+    }
+
+    private const string SignInAgainEn = "The sign-in with the HNMO Hub has ended. Sign in with Google or e-mail again, then ask once more.";
+
+    private const string SignInAgainVi = "Phiên đăng nhập HNMO Hub đã hết. Hãy đăng nhập lại bằng Google hoặc email rồi gửi lại.";
+
+    private static async Task<(bool Ok, int Status, string En, string Vi)> SendLicenceRequestAsync(string name, string contact, int players, string message, HttpClient? client, string? accountToken = null)
+    {
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
         var request = new JsonObject
         {
@@ -818,21 +872,15 @@ public static partial class DeveloperHub
             ["message"] = message,
             ["token"] = token,
         };
-        var (ok, answer, en, vi) = await PostAsync("api/request", request, client).ConfigureAwait(false);
+        AddFolder(request);
+        var (ok, status, answer, en, vi, _) = await PostWithStatusAndDateAsync("api/request", request, client, accountToken: accountToken).ConfigureAwait(false);
         if (!ok || answer?["request"]?.GetValue<string>() is not { Length: > 0 } id)
         {
-            return (false, en, vi);
+            return (false, status, en, vi);
         }
 
-        ChangeState(s =>
-        {
-            s.Request = new DeveloperHubRequest { Id = id, Token = token, SentUtc = DateTime.UtcNow, Status = "open" };
-
-            // The host's name and contact for the reports, taken silently from the request (owner, 2026-11-21).
-            s.HostName = name.Trim();
-            s.HostContact = contact.Trim();
-        });
-        return (true, "Your request was sent to the HNMO developer. The plan comes here by itself once issued.", "Đã gửi yêu cầu tới nhà phát triển HNMO. Gói sẽ tự về đây khi được cấp.");
+        ChangeState(s => s.Request = new DeveloperHubRequest { Id = id, Token = token, SentUtc = DateTime.UtcNow, Status = "open" });
+        return (true, status, "Your request was sent to the HNMO developer. The plan comes here by itself once issued.", "Đã gửi yêu cầu tới nhà phát triển HNMO. Gói sẽ tự về đây khi được cấp.");
     }
 
     /// <summary>Asks the hub for the answer to the last licence request.</summary>
@@ -1334,7 +1382,7 @@ public static partial class DeveloperHub
         return (ok, answer, en, vi, serverDateUtc);
     }
 
-    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
+    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null, string? accountToken = null)
     {
         var hub = Url;
         if (hub.Length == 0)
@@ -1368,6 +1416,12 @@ public static partial class DeveloperHub
             if (autoErrorKey is not null)
             {
                 request.Headers.Add("X-Hnmo-Auto-Error-Key", autoErrorKey);
+            }
+
+            if (accountToken is not null)
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accountToken);
+                request.Headers.Add("X-HNMO-Account", "1");
             }
 
             using var response = await (client ?? (autoErrorKey is null ? DefaultClient : AutoErrorClient)).SendAsync(request).ConfigureAwait(false);

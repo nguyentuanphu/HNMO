@@ -29,6 +29,11 @@ internal class GuildWarResponseHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < GuildWarResponse.Length)
+        {
+            return;
+        }
+
         GuildWarResponse response = packet;
         await this._answerAction.ProcessAnswerAsync(player, response.Accepted).ConfigureAwait(false);
     }

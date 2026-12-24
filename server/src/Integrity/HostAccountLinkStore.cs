@@ -21,6 +21,9 @@ public static class HostAccountLinkStore
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountToken</c>.</summary>
     public const string TokenPropertyName = "HostAccountToken";
 
+    /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountRefusedUtc</c>: it is about the token kept before.</summary>
+    public const string RefusedPropertyName = "HostAccountRefusedUtc";
+
     /// <summary>JSON property name matching <c>DeveloperHubState.HostAccountLinkMinRevision</c>.</summary>
     public const string MinRevisionPropertyName = "HostAccountLinkMinRevision";
 
@@ -527,6 +530,7 @@ public static class HostAccountLinkStore
             if (!string.IsNullOrWhiteSpace(accountToken))
             {
                 root[TokenPropertyName] = accountToken.Trim();
+                root.Remove(RefusedPropertyName);
             }
 
             root[MinRevisionPropertyName] = nextMinRevision;
@@ -558,6 +562,7 @@ public static class HostAccountLinkStore
             var root = ReadRootOrEmpty(stateFile!);
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
+            root.Remove(RefusedPropertyName);
             SharedStateFile.Replace(stateFile!, root.ToJsonString(WriteJsonOptions));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -592,6 +597,7 @@ public static class HostAccountLinkStore
 
             root.Remove(LinkPropertyName);
             root.Remove(TokenPropertyName);
+            root.Remove(RefusedPropertyName);
             SharedStateFile.Replace(stateFile, root.ToJsonString(WriteJsonOptions));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

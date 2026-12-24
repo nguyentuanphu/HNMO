@@ -741,7 +741,7 @@ public sealed class AdminGoogleAuthStateStore
         PendingFirstHostSetup? FirstHostSetup = null);
 
     /// <summary>Validated non-secret setup metadata held server-side during a first-run Google sign-up redirect.</summary>
-    /// <param name="DisclaimerVersion">Accepted host disclaimer version.</param>
+    /// <param name="AgreementAcceptedAtUtc">When the current host agreement was accepted.</param>
     /// <param name="HostName">Optional host name saved for developer hub reports.</param>
     /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
     /// <param name="HeardFrom">Optional allow-listed referral source tag.</param>
@@ -750,9 +750,10 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="BrandName">Optional validated initial server brand name.</param>
     /// <param name="BrandDescription">Optional validated initial server brand description.</param>
     /// <param name="BrandAccent">Optional validated initial server brand accent color.</param>
-    /// <param name="IsVietnamese">Whether the host initiated setup in Vietnamese.</param>
+    /// <param name="IsVietnamese">Whether the page, and so the agreement, was shown in Vietnamese.</param>
+    /// <param name="IsAgreementOpened">Whether the text of the agreement was opened before the tick.</param>
     public sealed record PendingFirstHostSetup(
-        string DisclaimerVersion,
+        DateTimeOffset AgreementAcceptedAtUtc,
         string HostName,
         string HostContact,
         string? HeardFrom,
@@ -761,7 +762,8 @@ public sealed class AdminGoogleAuthStateStore
         string BrandName,
         string BrandDescription,
         string BrandAccent,
-        bool IsVietnamese);
+        bool IsVietnamese,
+        bool IsAgreementOpened);
 
     /// <summary>Server-side pending external 2FA verification entry.</summary>
     public sealed class PendingExternalTwoFactor
