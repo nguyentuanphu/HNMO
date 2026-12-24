@@ -14,6 +14,7 @@ using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests the items, the jewels and the wings of bots.</summary>
@@ -318,14 +319,24 @@ internal sealed class BotEquipmentTests : BotProgressTestBase
         var kinds = new[] { 36, 1, 5, 2 }.ToDictionary(x => x, this.AddWings);
         kinds[36].IsActive = problem != "inactive";
         var bot = await this.SpawnAsync(level, 0, classNumber).ConfigureAwait(false);
+        Item? old = null;
         if (worn is { } number)
         {
-            await this.GiveAsync(bot, 7, kinds[number]).ConfigureAwait(false);
+            old = bot.PersistenceContext.CreateNew<Item>();
+            (old.Definition, old.Durability) = (kinds[number], 1);
+            Assert.That(await bot.Inventory!.AddItemAsync(7, old).ConfigureAwait(false), Is.True);
+            await bot.SaveProgressAsync().ConfigureAwait(false);
         }
 
         Assert.That(await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false), Is.EqualTo(worn != expected));
         Assert.That(await BotWingHandler.TryAdvanceWingsAsync(bot).ConfigureAwait(false), Is.False);
         Assert.That(bot.Inventory!.Items.Select(x => ((int)x.ItemSlot, (int?)x.Definition!.Number, x.Durability)), Is.EqualTo(expected is null ? [] : new[] { (7, expected, worn == expected ? 1d : expected switch { 2 => 200d, 5 => 214d, _ => 247d }) }));
+        if (old is not null)
+        {
+            await bot.SaveProgressAsync().ConfigureAwait(false);
+            using var context = this.World.PersistenceContextProvider.CreateNewContext();
+            Assert.That(await context.GetByIdAsync<Item>(old.GetId()).ConfigureAwait(false), worn == expected ? Is.Not.Null : Is.Null, "What it doesn't wear any more isn't stored.");
+        }
     }
 
     /// <summary>Lords and fighters get their cape at level 180 already, and those with energy get the first wings.</summary>

@@ -17,6 +17,6 @@ public interface IItemCraftedPlugIn
     /// <param name="player">The player.</param>
     /// <param name="result">The result.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: it's only called when the items were used up, so for a success or a failure.</remarks>
+    /// <remarks>It's only called when the items were used up, so for a success or a failure.</remarks>
     ValueTask ItemCraftedAsync(Player player, CraftingResult result);
 }

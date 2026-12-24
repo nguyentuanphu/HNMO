@@ -16,6 +16,6 @@ public interface IMoneyPickedUpPlugIn
     /// <param name="player">Who has picked it up.</param>
     /// <param name="amount">The amount which was on the ground.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: in a party, it's called once, for the one who has picked it up and with the whole amount.</remarks>
+    /// <remarks>In a party, it's called once, for the one who has picked it up and with the whole amount.</remarks>
     ValueTask MoneyPickedUpAsync(Player player, uint amount);
 }

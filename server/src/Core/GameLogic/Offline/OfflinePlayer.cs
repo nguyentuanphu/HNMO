@@ -77,11 +77,6 @@ public class OfflinePlayer : Player
 
         if (this.SelectedCharacter is { } character)
         {
-            if (!this.IsTemplatePlayer)
-            {
-                await this.SaveProgressAsync().ConfigureAwait(false);
-            }
-
             this.GameContext.PartyManager.OnMemberLeft(this, character.Id, false);
         }
 

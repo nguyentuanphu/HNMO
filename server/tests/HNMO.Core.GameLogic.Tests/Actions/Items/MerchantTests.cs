@@ -54,7 +54,7 @@ internal class MerchantTests : ActionTestBase
     public async Task PlugInsAsync([Values] bool isPrevented)
     {
         var events = ItemEventRecorder.Register(this.World.PlugInManager);
-        (events.IsPreventing, events.Surcharge) = (isPrevented, 100);
+        (events.IsPreventing, events.Price) = (isPrevented, 3200);
         this.Money = 10_000;
         await this.OpenStoreAsync().ConfigureAwait(false);
         var npc = this.Player.OpenedNpc!.Definition.Number;
@@ -66,6 +66,32 @@ internal class MerchantTests : ActionTestBase
         Assert.That(events.Log, Is.EqualTo(isPrevented ? expected[..1] : expected));
         Assert.That((this.Player.Money, this.Player.Inventory!.Items.Count), Is.EqualTo(isPrevented ? (10_000, 0) : (6800, 1)));
         Assert.That(this.Views.TakeLog(), Has.Length.EqualTo(isPrevented ? 1 : 2));
+    }
+
+    /// <summary>A plug-in can give something else, for the usual price or its own. Something which doesn't fit isn't bought.</summary>
+    /// <param name="price">The own price.</param>
+    /// <param name="width">How wide the other item is.</param>
+    /// <param name="money">What the player has afterwards.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null, 1, 6900)]
+    [TestCase(1, 8, 9999)]
+    [TestCase(1, 9, 10_000)]
+    public async Task ReplacementAsync(int? price, int width, int money)
+    {
+        var kind = this.Equipment();
+        kind.Width = (byte)width;
+        var other = ModelBuilder.Item(kind);
+        other.Durability = 7;
+        var events = ItemEventRecorder.Register(this.World.PlugInManager);
+        (events.Price, events.Replacement) = (price, other);
+        this.Money = 10_000;
+        await this.OpenStoreAsync().ConfigureAwait(false);
+        await this.BuyAsync(5).ConfigureAwait(false);
+        var isBought = width < 9;
+        Assert.That(this.Player.Money, Is.EqualTo(money));
+        Assert.That(this.Player.Inventory!.Items.Select(x => (x.Definition, x.Durability)), Is.EqualTo(isBought ? [(other.Definition, 7d)] : Array.Empty<(ItemDefinition?, double)>()));
+        Assert.That(this.Player.Inventory.Items, Has.None.SameAs(other));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(isBought ? [$"money {money}", $"bought {Bag} x7"] : new[] { "not bought", $"BlueNormal: {PlayerMessage.InventoryFull}" }));
     }
 
     /// <summary>The tax on the work on items is another one.</summary>

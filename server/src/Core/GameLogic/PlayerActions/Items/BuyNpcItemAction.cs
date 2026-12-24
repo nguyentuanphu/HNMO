@@ -45,7 +45,7 @@ public class BuyNpcItemAction
 
         var plugIns = player.GameContext.PlugInManager;
         var purchase = plugIns.GetPlugInPoint<INpcItemPurchasePlugIn>();
-        var args = new NpcItemPurchaseArgs(offer, price);
+        var args = new NpcItemPurchaseArgs(offer);
         if (purchase is not null)
         {
             await purchase.BeforePurchaseAsync(player, merchant, args).ConfigureAwait(false);
@@ -56,23 +56,30 @@ public class BuyNpcItemAction
             }
         }
 
-        if (!await player.GameContext.CastleSiegeTaxes.TryPayStoreCostAsync(player, args.Price).ConfigureAwait(false))
+        var bought = args.ReplacementItem ?? offer;
+        if (bought != offer && inventory.CheckInvSpace(bought) is null)
+        {
+            ShowFailure(() => PlayerMessage.InventoryFull);
+            return;
+        }
+
+        if (!await player.GameContext.CastleSiegeTaxes.TryPayStoreCostAsync(player, args.Price ?? price).ConfigureAwait(false))
         {
             ShowFailure(() => PlayerMessage.NotEnoughMoney);
             return;
         }
 
         // Only the one who has the turn puts something into the bag, so the space is still there.
-        var item = player.CreateStoredItem(offer);
+        var item = player.CreateStoredItem(bought);
         if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
         {
             throw new InvalidOperationException("The free space is gone.");
         }
 
         player.Show<INpcItemBoughtPlugIn>(x => x.NpcItemBoughtAsync(item));
-        if (plugIns.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>() is { } bought)
+        if (plugIns.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>() is { } purchased)
         {
-            player.RunLogged(() => bought.ItemBought(player, item, offer, merchant));
+            player.RunLogged(() => purchased.ItemBought(player, item, offer, merchant));
         }
 
         if (purchase is not null)

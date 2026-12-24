@@ -23,8 +23,11 @@ internal sealed class ItemEventRecorder : IItemConsumingPlugIn, IItemConsumedPlu
     /// <summary>Gets or sets a value indicating whether everything is prevented.</summary>
     public bool IsPreventing { get; set; }
 
-    /// <summary>Gets or sets what is added to the price of a merchant.</summary>
-    public long Surcharge { get; set; }
+    /// <summary>Gets or sets another price of a merchant.</summary>
+    public long? Price { get; set; }
+
+    /// <summary>Gets or sets what a merchant gives instead.</summary>
+    public Item? Replacement { get; set; }
 
     /// <summary>Makes one and lets the game know it.</summary>
     /// <param name="plugIns">The plug-ins of the game.</param>
@@ -63,7 +66,7 @@ internal sealed class ItemEventRecorder : IItemConsumingPlugIn, IItemConsumedPlu
     public ValueTask BeforePurchaseAsync(Player player, NonPlayerCharacter merchant, NpcItemPurchaseArgs eventArgs)
     {
         this.Add($"{player.Name} buys {eventArgs.StoreItem.ItemSlot} from {merchant.Definition.Number} with {player.Money}", eventArgs);
-        eventArgs.Price += this.Surcharge;
+        (eventArgs.Price, eventArgs.ReplacementItem) = (this.Price, this.Replacement);
         return default;
     }
 

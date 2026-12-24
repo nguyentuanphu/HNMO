@@ -367,6 +367,31 @@ internal sealed class BotLifeCycleTests
         Assert.That((resets.Sum() > 0, resets.All(x => x <= 3)), Is.EqualTo((hasResets, true)));
     }
 
+    /// <summary>The bots go together at the start, and anew each hour.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PartiesAsync()
+    {
+        foreach (var number in new byte[] { 0, 4, 8, 12, 16 })
+        {
+            var other = new Model.CharacterClass { Id = Guid.NewGuid(), Number = number, CanGetCreated = true, IsActive = true, HomeMap = this._world.Class.HomeMap };
+            this._world.Class.StatAttributes.ToList().ForEach(other.StatAttributes.Add);
+            this._world.Class.BaseAttributeValues.ToList().ForEach(other.BaseAttributeValues.Add);
+            this._world.Configuration.CharacterClasses.Add(other);
+        }
+
+        (this._settings.StartAsFreshCharacters, this._settings.NumberOfAccounts) = (true, 5);
+        await this.BeginAsync().ConfigureAwait(false);
+        var bots = this._plugIn.GetManager(this._game).Bots.ToList();
+        Assert.That(bots.Select(x => x.Party), Has.Some.Not.Null);
+        bots.ForEach(x => x.Party?.Remove(x));
+        Assert.That(bots.Select(x => x.Party), Is.All.Null);
+        await this.MaintainAsync((60 * 60) - 1).ConfigureAwait(false);
+        Assert.That(this._plugIn.GetManager(this._game).Bots.Select(x => x.Party), Is.All.Null);
+        await this.MaintainAsync().ConfigureAwait(false);
+        Assert.That(this._plugIn.GetManager(this._game).Bots.Select(x => x.Party), Has.Some.Not.Null);
+    }
+
     /// <summary>After a failure, the next minute is a new chance.</summary>
     /// <returns>The task.</returns>
     [Test]

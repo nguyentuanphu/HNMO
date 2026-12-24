@@ -282,6 +282,13 @@ internal sealed class BotNavigatorTests
         await this.PassAsync(1).ConfigureAwait(false);
         var before = bot.Navigator.Spot;
         var place = bot.HuntingOrigin;
+        if (who == "far")
+        {
+            // One step to the player would be near enough.
+            bot.Attributes![Stats.IsFrozen] = 1;
+            await this.PassUntilAsync(() => !bot.IsWalking, 5).ConfigureAwait(false);
+        }
+
         var (player, _) = await this.EnterAsync(this.First, (byte)(bot.Position.X + (who == "far" ? 17 : 16)), bot.Position.Y).ConfigureAwait(false);
         if (who == "bot")
         {

@@ -63,7 +63,7 @@ public static class KalimaGate
     private static GameMapDefinition? FindMap(Player player, int level)
         => player.GameContext.Configuration.Maps.FirstOrDefault(x => x.Number == KalimaMapNumbers[level - 1] && x.Discriminator == 0);
 
-    /// <remarks>Unconfirmed: a level of Kalima is too high if the player doesn't fulfil what its map requires.</remarks>
+    /// <remarks>HNMO has the lowest levels in the settings of the ticket for Kalima. Here the requirements of the maps stand in for them.</remarks>
     private static Func<string>? FindRefusal(Player player, GameMap map, int level, Point target)
     {
         if (level < 1 || level > KalimaMapNumbers.Length)

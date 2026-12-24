@@ -143,6 +143,50 @@ internal sealed class BotProgressTests : BotProgressTestBase
         Assert.That(bot.SelectedCharacter.MasterLevelUpPoints, Is.EqualTo(left));
     }
 
+    /// <summary>A skill which has been begun comes first until it has ten levels, also if another one is of a lower rank.</summary>
+    /// <param name="level">Its level before.</param>
+    /// <param name="points">The points.</param>
+    /// <param name="expected">The skills with their levels.</param>
+    /// <returns>The task.</returns>
+    [TestCase(1, 3, "302:4")]
+    [TestCase(8, 3, "300:1 302:10")]
+    [TestCase(10, 3, "300:3 302:10")]
+    public async Task BegunSkillAsync(int level, int points, string expected)
+    {
+        var root = new Model.MasterSkillRoot { Id = Guid.NewGuid() };
+        foreach (var number in new short[] { 300, 302 })
+        {
+            var skill = new Model.Skill
+            {
+                Id = Guid.NewGuid(),
+                Number = number,
+                SkillType = SkillType.PassiveBoost,
+                MasterDefinition = new Model.MasterSkillDefinition { Id = Guid.NewGuid(), MaximumLevel = 20, MinimumLevel = 1, Rank = 1, Root = root, ValueFormula = "level" },
+            };
+            skill.QualifiedCharacters.Add(this.Knight.NextGenerationClass!.NextGenerationClass!);
+            this.World.Configuration.Skills.Add(skill);
+        }
+
+        var bot = await this.SpawnAsync(400, 0, 7).ConfigureAwait(false);
+        bot.SkillList!.Learn(this.World.Configuration.Skills.Single(x => x.Number == 302), level);
+        bot.SelectedCharacter!.MasterLevelUpPoints = points;
+        BotSkillProgressionPlugIn.CatchUpPendingProgress(bot);
+        await this.PassUntilAsync(() => bot.SelectedCharacter.MasterLevelUpPoints == 0, 5).ConfigureAwait(false);
+        Assert.That(string.Join(' ', bot.SkillList.Skills.OrderBy(x => x.Skill!.Number).Select(x => $"{x.Skill!.Number}:{x.Level}")), Is.EqualTo(expected));
+    }
+
+    /// <summary>A stat which begins above its limit can't take anything.</summary>
+    /// <param name="maximum">The limit.</param>
+    /// <param name="expected">What it can take.</param>
+    [TestCase(10, 0)]
+    [TestCase(20, 0)]
+    [TestCase(25, 5)]
+    public void Capacity(int maximum, int expected)
+    {
+        var attribute = new Model.AttributeDefinition { Id = Stats.BaseEnergy.Id, MaximumValue = maximum };
+        Assert.That(BotProgression.GetCapacity(Name, new Model.StatAttributeDefinition(attribute, 20, true), true), Is.EqualTo(expected));
+    }
+
     /// <summary>When a bot can reset.</summary>
     /// <param name="level">Its level.</param>
     /// <param name="problem">What is special.</param>
@@ -157,6 +201,7 @@ internal sealed class BotProgressTests : BotProgressTestBase
     [TestCase(100, "rich", true)]
     [TestCase(100, "no item", false)]
     [TestCase(100, "item", true)]
+    [TestCase(100, "free without item", true)]
     public async Task ResetAsync(int level, string? problem, bool isExpected)
     {
         var jewel = this.AddItem(14, 0, null);
@@ -171,8 +216,8 @@ internal sealed class BotProgressTests : BotProgressTestBase
                 PointsPerReset = 100,
                 MoveHome = false,
                 LogOut = true,
-                RequiredResetItem = problem is "no item" or "item" ? jewel : null,
-                ItemCostTiers = problem is "no item" or "item" ? [new() { RequiredItemAmount = 1 }] : [],
+                RequiredResetItem = problem is "no item" or "item" or "free without item" ? jewel : null,
+                ItemCostTiers = problem is "no item" or "item" or "free without item" ? [new() { RequiredItemAmount = 1 }] : [],
             });
         }
 
