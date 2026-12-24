@@ -95,8 +95,30 @@ internal class LordsMixInitializationTest
         var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
         var senior = GetSenior(gameConfiguration);
         var crafting = senior.ItemCraftings.Single(c => c.Number == LordsMixNumber);
+        var optionCountTable = crafting.SimpleCraftingSettings!.ResultItemExcellentOptionCountTable!;
         senior.ItemCraftings.Remove(crafting);
-        gameConfiguration.WeightedValueTables.Remove(crafting.SimpleCraftingSettings!.ResultItemExcellentOptionCountTable!);
+        gameConfiguration.WeightedValueTables.Remove(optionCountTable);
+
+        // The memory repository keeps an object which is only taken out of its collection, and the parts of a deleted one.
+        var settings = crafting.SimpleCraftingSettings!;
+        foreach (var value in optionCountTable.Values.ToList())
+        {
+            await context.DeleteAsync(value).ConfigureAwait(false);
+        }
+
+        foreach (var required in settings.RequiredItems.ToList())
+        {
+            await context.DeleteAsync(required).ConfigureAwait(false);
+        }
+
+        foreach (var result in settings.ResultItems.ToList())
+        {
+            await context.DeleteAsync(result).ConfigureAwait(false);
+        }
+
+        await context.DeleteAsync(settings).ConfigureAwait(false);
+        Assert.That(await context.DeleteAsync(crafting).ConfigureAwait(false), Is.True);
+        Assert.That(await context.DeleteAsync(optionCountTable).ConfigureAwait(false), Is.True);
         gameConfiguration.CastleSiegeConfiguration!.LordsMixLimit = 0;
         var tableCount = gameConfiguration.WeightedValueTables.Count;
         var deletedItems = gameConfiguration.Items.Where(i => i is { Group: 0, Number: 24 } or { Group: 12, Number: 31 }).ToList();
