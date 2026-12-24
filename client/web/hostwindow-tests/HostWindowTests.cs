@@ -266,6 +266,49 @@ public sealed class HostWindowTests
         Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Has.Some.Contains(status));
     });
 
+    /// <summary>The desktop alert at the end of a start names the season which isn't open, instead of calling HNMO ready.</summary>
+    [Test]
+    public Task TheAlertAfterAStartNamesAClosedSeason() => this.RunAsync("en", async (hnmo, session, window) =>
+    {
+        var alerts = Path.Combine(hnmo.Root, "alerts.log");
+        var alert = Path.Combine(hnmo.Root, "notify");
+        File.WriteAllText(alert, $"#!/bin/sh\necho \"$*\" >> '{alerts}'\n");
+        File.SetUnixFileMode(alert, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Environment.SetEnvironmentVariable("HNMO_NOTIFY_SEND", alert);
+        try
+        {
+            hnmo.Summary["realmStatuses"]!.AsArray()[1]!["notOpen"] = true;
+            await session.PollAsync();
+            await UntilAsync(() => File.Exists(alerts) && new FileInfo(alerts).Length > 0, "the alert");
+            Assert.That(File.ReadAllText(alerts), Does.Contain("Season 9").And.Not.Contain("HNMO is ready"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_NOTIFY_SEND", null);
+        }
+    });
+
+    /// <summary>HNMO is found when a folder above its own is a link, as the home folders of some systems are.</summary>
+    [Test]
+    public void HnmoIsFoundBehindALinkedParentFolder()
+    {
+        using var hnmo = new FakeHnmo();
+        hnmo.RunProgram();
+        var links = Directory.CreateTempSubdirectory("hnmo-link-");
+        try
+        {
+            var parent = Path.Combine(links.FullName, "home");
+            Directory.CreateSymbolicLink(parent, Path.GetDirectoryName(hnmo.Root)!);
+            var root = Path.Combine(parent, Path.GetFileName(hnmo.Root));
+            Assert.That(HostSystem.RealPath(root), Is.EqualTo(HostSystem.RealPath(hnmo.Root)));
+            Assert.That(HostSystem.Running(root), Is.Not.Null);
+        }
+        finally
+        {
+            links.Delete(true);
+        }
+    }
+
     [Test]
     public Task AfterAStopOnlyStartIsOpen() => this.RunAsync("en", async (hnmo, session, window) =>
     {

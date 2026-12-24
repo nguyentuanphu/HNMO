@@ -35,7 +35,7 @@ internal sealed partial class HostWindow
     internal void ApplyStatus(TrayStatus status)
     {
         this._stoppingSince = status == TrayStatus.Stopping ? DateTimeOffset.UtcNow : null;
-        this.AddRecent(TrayState.StatusText(status, this._data?.Realms.Count(r => r.NotOpen) ?? 0, this.Language));
+        this.AddRecent(TrayState.StatusText(status, this.SeasonsNotOpen.Count, this.Language));
         if (status == TrayStatus.Stopping)
         {
             this.ShowResult(TrayState.StoppingProgressText(0, this.Language), Ui.Amber);

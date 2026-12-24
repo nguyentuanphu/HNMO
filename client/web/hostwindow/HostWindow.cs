@@ -324,6 +324,9 @@ internal sealed partial class HostWindow : Window
 
     internal bool HasStartupReport => this._data?.Startup is not null;
 
+    /// <summary>Gets the names of the seasons which didn't start or have a closed port.</summary>
+    internal IReadOnlyList<string> SeasonsNotOpen => this._data?.Realms.Where(r => r.NotOpen).Select(r => r.Name).ToList() ?? [];
+
     private bool HnmoUp => !this._session.StoppedByHost && this._session.Status is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
     /// <summary>Shows one of the six sections.</summary>

@@ -256,7 +256,7 @@ internal sealed class HostSession : IDisposable
         this.SetStatus(TrayStatus.Ready);
         if (first && this._alerted.Add("ready"))
         {
-            HostSystem.Alert(TrayState.L("HNMO is ready.", "HNMO đã sẵn sàng.", this.Settings.Language));
+            HostSystem.Alert(TrayState.ReadyNotice(window.SeasonsNotOpen, this.Settings.Language));
         }
 
         if (DateTime.UtcNow - this._minuteReads >= TimeSpan.FromMinutes(1))

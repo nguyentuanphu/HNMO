@@ -183,7 +183,7 @@ show_gui_error_dialog() {
 host_window="${HNMO_HOST_WINDOW:-launcher/HNMO.HostWindow}"
 if [ "$gui_mode" = "1" ] && [ -z "$foreground" ] && [ -x "$host_window" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
   mkdir -p save/logs
-  if "$host_window" "$(pwd)" > save/logs/window.log 2>&1; then exit 0; fi
+  if "$host_window" "$(pwd -P)" > save/logs/window.log 2>&1; then exit 0; fi
 fi
 
 # After a restart of the computer the number in save/hnmo.pid can be another program's: HNMO's own runs in this folder.

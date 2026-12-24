@@ -80,6 +80,24 @@ internal static class HostSystem
         }
     }
 
+    /// <summary>Gets the place of a folder without any link in its path, as the system names the file of a program.</summary>
+    /// <param name="folder">An existing folder.</param>
+    /// <returns>The place.</returns>
+    internal static string RealPath(string folder)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var real = Path.GetPathRoot(full)!;
+        foreach (var name in full[real.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var next = Path.Combine(real, name);
+
+            // The target of a link can lie behind another link.
+            real = Directory.ResolveLinkTarget(next, returnFinalTarget: true) is { } target ? RealPath(target.FullName) : next;
+        }
+
+        return real;
+    }
+
     // The id file alone doesn't tell: a service and a terminal don't write it, and after a restart of the computer its
     // number may be another program's. The file a process was started from does.
     private static (int Id, DateTimeOffset Started)? ProgramIn(string root, string folder)
@@ -89,7 +107,7 @@ internal static class HostSystem
             return null;
         }
 
-        var place = Path.Combine(new DirectoryInfo(root).ResolveLinkTarget(true)?.FullName ?? root, folder) + "/";
+        var place = Path.Combine(RealPath(root), folder) + "/";
         foreach (var entry in Directory.EnumerateDirectories("/proc"))
         {
             if (!int.TryParse(Path.GetFileName(entry), out var id))

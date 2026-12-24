@@ -659,7 +659,7 @@ check "Start HNMO.app, a start: exit 0 and no alert" "$RC:$ALERT" "0:"
 
 # ---------------------------------------------------------------- i349 macOS/Linux GUI dialog (fake osascript/zenity/notify-send)
 echo "== i349 macOS/Linux GUI dialogs"
-gui_dir="$tmp/gui-test"; fake_folder "$gui_dir" 'echo "HNMO: settings read"; sleep 30'
+gui_dir="$tmp/gui-test"; fake_folder "$gui_dir" 'echo "HNMO: settings read"; sleep 300'
 cp "$here/start-hnmo.sh" "$gui_dir/start-hnmo.sh"; chmod +x "$gui_dir/start-hnmo.sh"
 printf 'gui-secret-tok\n' > "$gui_dir/save/host-setup.token"
 printf '{"AdminPort": 18095}\n' > "$gui_dir/save/hnmo-settings.json"
@@ -726,10 +726,10 @@ contains "Account exists opens /server-control" "$(cat "$tmp/open.log")" "http:/
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/window.log"\nexit "${FAKE_WINDOW_RC:-0}"\n' "$tmp" > "$tmp/fake-window"; chmod +x "$tmp/fake-window"
 gui_window() { : > "$tmp/window.log"; : > "$tmp/zenity.log"; (cd "$gui_dir" && env -u WAYLAND_DISPLAY HNMO_GUI=1 HNMO_HOST_WINDOW="$tmp/fake-window" HNMO_OSASCRIPT="" HNMO_ZENITY="$tmp/fake-zenity" HNMO_XDG_OPEN="$tmp/fake-open" "$@" ./start-hnmo.sh > /dev/null 2>&1); }
 gui_window DISPLAY=:77
-contains "Host window: opened for this folder" "$(cat "$tmp/window.log")" "$gui_dir"
+contains "Host window: opened for this folder" "$(cat "$tmp/window.log")" "$(cd "$gui_dir" && pwd -P)"
 check "Host window: no dialog beside it" "$(cat "$tmp/zenity.log")" ""
 gui_window DISPLAY=:77 FAKE_WINDOW_RC=139
-contains "Host window can't open: the dialog takes its place" "$(cat "$tmp/zenity.log")" "HNMO is ready"
+contains "Host window can't open: the dialog takes its place" "$(cat "$tmp/zenity.log")" "HNMO is running"
 gui_window DISPLAY=
 check "No screen: no host window" "$(cat "$tmp/window.log")" ""
 gui_window DISPLAY=:77 HNMO_GUI=0
