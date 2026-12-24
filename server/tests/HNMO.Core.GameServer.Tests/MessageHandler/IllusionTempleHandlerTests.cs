@@ -87,7 +87,9 @@ internal class IllusionTempleHandlerTests : MiniGameRunTestBase
         var definition = this.Define(MiniGameType.IllusionTemple, x => x.MapCreationPolicy = MiniGameMapCreationPolicy.Shared);
         var (player, _, game) = await this.JoinAsync(definition, "One").ConfigureAwait(false);
         await this.JoinAsync(definition, "Two").ConfigureAwait(false);
-        await this.BeginAsync(game).ConfigureAwait(false);
+
+        // The preparation of 20 seconds comes on top.
+        await this.BeginAsync(game, 1_220_000).ConfigureAwait(false);
         return (player, (IllusionTempleGame)game);
     }
 }
