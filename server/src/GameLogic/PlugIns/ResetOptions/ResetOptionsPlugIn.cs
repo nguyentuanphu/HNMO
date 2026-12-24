@@ -12,6 +12,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.CatchupCap;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.TopRaces;
@@ -93,7 +94,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             Zen = player.Money,
             Coins = ResetApplier.CoinsOf(account),
             VipLevel = VipOf(player),
-            CountItems = cost => ResetApplier.Count(items, cost),
+            CountItems = cost => ResetApplier.Count(items, cost, item => ItemCosts.IsLocked(player, item)),
         };
     }
 
@@ -383,7 +384,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     /// </summary>
     private static async ValueTask<ResetResult> TryPayAsync(Player player, ResetPlan plan)
     {
-        var items = ResetApplier.PickItems(player.Inventory?.Items ?? Enumerable.Empty<Item>(), plan);
+        var items = ResetApplier.PickItems(player.Inventory?.Items ?? Enumerable.Empty<Item>(), plan, item => ItemCosts.IsLocked(player, item));
         if (items is null)
         {
             return ResetResult.NotEnoughItems;
@@ -414,10 +415,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             ResetCoinHistory.Record(player.PersistenceContext, payingAccount, plan, plan.IsRelife ? CashShopBalanceReason.Relife : CashShopBalanceReason.Reset);
         }
 
-        foreach (var item in items)
-        {
-            await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-        }
+        await ItemCosts.TakeAsync(player, items).ConfigureAwait(false);
 
         return ResetResult.Ok;
     }
@@ -473,6 +471,11 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
 
         if (plan.Result != ResetResult.Ok)
         {
+            if (plan is { Result: ResetResult.NotEnoughItems, MissingItem: { } missingItem })
+            {
+                await ItemCosts.TellLockedAsync(player, item => ResetApplier.Matches(item, missingItem)).ConfigureAwait(false);
+            }
+
             await Show(ResetTexts.ResultText(plan, vietnamese, names)).ConfigureAwait(false);
             await this.SendStateAsync(player, false, kind, plan.Result).ConfigureAwait(false);
             return false;

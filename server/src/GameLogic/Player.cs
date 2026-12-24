@@ -1506,8 +1506,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         if (item.Durability == 0.0)
         {
-            var minimumExp = item.Definition!.GetExperienceOfPetLevel(item.Level, item.Definition!.MaximumItemLevel);
-            item.PetExperience = (int)Math.Max((int)(item.PetExperience * 0.9), minimumExp);
+            item.PetExperience = item.GetPetExperienceAfterLoss();
             await this.ResetPetBehaviorAsync().ConfigureAwait(false);
         }
     }
@@ -3032,8 +3031,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             if (identifier == ItemConstants.DarkHorse)
             {
-                var minimumExp = pet.Definition!.GetExperienceOfPetLevel(pet.Level, pet.Definition.MaximumItemLevel);
-                pet.PetExperience = (int)Math.Max((int)(pet.PetExperience * 0.9), minimumExp);
+                pet.PetExperience = pet.GetPetExperienceAfterLoss();
             }
             else
             {

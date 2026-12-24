@@ -42,6 +42,8 @@ public class LetterSendAction
         }
 
         LetterHeader? letter;
+        var isPaid = false;
+        var isSaved = false;
         try
         {
             using (var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration))
@@ -68,15 +70,34 @@ public class LetterSendAction
                     return;
                 }
 
-                await context.SaveChangesAsync().ConfigureAwait(false);
+                // The postage is taken before the letter is saved, because the zen may have been spent since the first check.
+                isPaid = player.TryRemoveMoney(sendPrice);
+                if (!isPaid)
+                {
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NotEnoughMoneyToSendLetter)).ConfigureAwait(false);
+                    await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.NotEnoughMoney, letterId)).ConfigureAwait(false);
+                    return;
+                }
+
+                isSaved = await context.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            if (!isSaved)
+            {
+                throw new InvalidOperationException("The letter couldn't be saved.");
             }
 
             await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.Success, letterId)).ConfigureAwait(false);
-            player.TryAddMoney(-sendPrice);
         }
         catch (Exception ex)
         {
             player.Logger.LogError(ex, "Unexpected error when trying to send a letter");
+            if (isPaid && !isSaved)
+            {
+                // Given back without a check of the maximum: it's the player's own zen.
+                player.Money += sendPrice;
+            }
+
             await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.TryAgain, letterId)).ConfigureAwait(false);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ErrorDuringSendingLetter)).ConfigureAwait(false);
             return;
