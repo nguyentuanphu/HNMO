@@ -13,7 +13,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Adds free points to a stat.</summary>
-/// <remarks>Unconfirmed: it adds all of the points, or none if there are too few of them or if the stat would be too high.</remarks>
+/// <remarks>It adds all of the points, or none if there are too few of them or if the stat would be too high.</remarks>
 [Guid("042EC5C6-27C8-4E00-A48B-C5458EDEA0BC")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(AddStatChatCommandArgs))]

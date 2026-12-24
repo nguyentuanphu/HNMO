@@ -48,7 +48,16 @@ internal sealed class GameMasterCommandTests : ChatCommandTestBase
     /// <returns>The task.</returns>
     [TestCase(false, "/move secondplace", "money 400|map", "")]
     [TestCase(false, "/move Second", "BlueNormal: There is no map Second.", "")]
-    [TestCase(false, "/move SecondPlace 1 5 6", "money 400|map", "")]
+    [TestCase(false, "/move SecondPlace 1 5 6", "BlueNormal: There is no map SecondPlace15.", "")]
+    [TestCase(false, "/move Second place", "money 400|map", "")]
+    [TestCase(false, "/move SECOND land", "money 400|map", "")]
+    [TestCase(false, "/move Nơi-thứ hai", "BlueNormal: There is no map Nơi-thứhai.", "")]
+    [TestCase(false, "/move 1", "money 400|map", "")]
+    [TestCase(false, "/move 0", "BlueNormal: There is no map 0.", "")]
+    [TestCase(false, "/move ---", "BlueNormal: There is no map ---.", "")]
+    [TestCase(false, "/move target=second-place", "money 400|map", "")]
+    [TestCase(true, "/move Bob second-place", "BlueNormal: /move: Bob is now on Second Land at 7, 8.", "map|BlueNormal: A game master has moved you.")]
+    [TestCase(true, "/move target= mapIdOrName=1", "BlueNormal: Please enter the name of a character.", "")]
     [TestCase(true, "/move SecondPlace", "money 400|map", "")]
     [TestCase(true, "/move Bob 1", "BlueNormal: /move: Bob is now on Second Land at 7, 8.", "map|BlueNormal: A game master has moved you.")]
     [TestCase(true, "/move Bob secondland 20 30", "BlueNormal: /move: Bob is now on Second Land at 20, 30.", "map|BlueNormal: A game master has moved you.")]
@@ -65,6 +74,43 @@ internal sealed class GameMasterCommandTests : ChatCommandTestBase
         Log(this.Bob);
         Assert.That(await this.WriteAsync(isAdmin ? this.Admin : this.Bob, message).ConfigureAwait(false), Is.EqualTo(expected));
         Assert.That(Log(this.Bob), Is.EqualTo(bob));
+    }
+
+    /// <summary>A name counts in the language of the player, and in English.</summary>
+    /// <param name="text">The name.</param>
+    /// <returns>The task.</returns>
+    [TestCase("nơi THỨHai")]
+    [TestCase("second place")]
+    public async Task LanguageOfNameAsync(string text)
+    {
+        this.Add<MoveChatCommandPlugIn>();
+        this.Add<ChangeLanguageChatCommandPlugIn>();
+        this.Bob.TryAddMoney(100);
+        await this.WriteAsync(this.Bob, "/language vi").ConfigureAwait(false);
+        Assert.That(await this.WriteAsync(this.Bob, "/move " + text).ConfigureAwait(false), Is.EqualTo("money 0|map"));
+    }
+
+    /// <summary>Players write some names in another way.</summary>
+    /// <param name="name">The name in the warp list.</param>
+    /// <param name="text">What the player writes.</param>
+    /// <returns>The task.</returns>
+    [TestCase("Aida 1", "aida")]
+    [TestCase("Elveland", "Elbeland")]
+    [TestCase("Elveland 2", "elbeland2")]
+    [TestCase("Elveland 3", "elbeland 3")]
+    [TestCase("Elveland", "elvenland")]
+    [TestCase("Elveland 2", "elven land2")]
+    [TestCase("Elveland 3", "elvenland3")]
+    [TestCase("Kanturu Ruins 1", "KANTURU")]
+    [TestCase("Peace Swamp", "swamp")]
+    [TestCase("Karutan 1", "karutan")]
+    public async Task OtherSpellingsAsync(string name, string text)
+    {
+        this.Add<MoveChatCommandPlugIn>();
+        this.World.Configuration.WarpList.Single().Name = name;
+        this.Bob.TryAddMoney(100);
+        Log(this.Bob);
+        Assert.That(await this.WriteAsync(this.Bob, "/move " + text).ConfigureAwait(false), Is.EqualTo("money 0|map"));
     }
 
     /// <summary>A map which the realm doesn't have can't be reached.</summary>
@@ -179,9 +225,9 @@ internal sealed class GameMasterCommandTests : ChatCommandTestBase
         this.Add<ListCommand>();
         this.Add<HelpCommand>();
         this.Add<TrackChatCommandPlugIn>();
-        Assert.That(await this.WriteAsync(this.Bob, "/list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /help [command]|BlueNormal: /list"));
-        Assert.That(await this.WriteAsync(this.Admin, "/list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /help [command]|BlueNormal: /list|BlueNormal: /track <character>"));
-        Assert.That(await this.WriteAsync(this.Admin, "/help TRACK").ConfigureAwait(false), Is.EqualTo("BlueNormal: /track <character>"));
+        Assert.That(await this.WriteAsync(this.Bob, "/list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /help {command}|BlueNormal: /list"));
+        Assert.That(await this.WriteAsync(this.Admin, "/list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /help {command}|BlueNormal: /list|BlueNormal: /track {char}"));
+        Assert.That(await this.WriteAsync(this.Admin, "/help TRACK").ConfigureAwait(false), Is.EqualTo("BlueNormal: /track {char}"));
         Assert.That(await this.WriteAsync(this.Bob, "/help /list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /list"));
         Assert.That(await this.WriteAsync(this.Bob, "/help /track").ConfigureAwait(false), Is.EqualTo("BlueNormal: There is no command /track."));
         Assert.That(await this.WriteAsync(this.Bob, "/help").ConfigureAwait(false), Is.EqualTo("BlueNormal: There is no command ."));
@@ -197,7 +243,7 @@ internal sealed class GameMasterCommandTests : ChatCommandTestBase
         var gate = new Model.ExitGate { Id = Guid.NewGuid(), Map = second, X1 = 5, X2 = 5, Y1 = 6, Y2 = 6 };
         second.ExitGates.Add(gate);
         second.ExitGates.Add(new Model.ExitGate { Id = Guid.NewGuid(), Map = second, X1 = 7, X2 = 7, Y1 = 8, Y2 = 8, IsSpawnGate = true });
-        this.World.Configuration.WarpList.Add(new Model.WarpInfo { Id = Guid.NewGuid(), Name = "Second Place", Costs = 100, Gate = gate });
+        this.World.Configuration.WarpList.Add(new Model.WarpInfo { Id = Guid.NewGuid(), Name = "Second Place||vi=Nơi thứ hai", Costs = 100, Gate = gate });
     }
 
     private void MakeGuild()

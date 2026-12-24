@@ -7,10 +7,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 /// <summary>An object on the map and its new place.</summary>
 public class MoveMonsterCommandArgs : ArgumentsBase
 {
-    /// <summary>Gets or sets the number of the object on its map.</summary>
-    [Argument("id")]
-    public ushort Id { get; set; }
-
     /// <summary>Gets or sets the x-coordinate.</summary>
     [Argument("x")]
     public byte X { get; set; }
@@ -18,4 +14,8 @@ public class MoveMonsterCommandArgs : ArgumentsBase
     /// <summary>Gets or sets the y-coordinate.</summary>
     [Argument("y")]
     public byte Y { get; set; }
+
+    /// <summary>Gets or sets the number of the object on its map.</summary>
+    [Argument("id")]
+    public ushort Id { get; set; }
 }

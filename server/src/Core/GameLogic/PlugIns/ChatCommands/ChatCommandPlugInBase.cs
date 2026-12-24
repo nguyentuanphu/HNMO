@@ -53,12 +53,18 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
     /// <param name="player">The player.</param>
     /// <param name="characterName">The name; the player is meant if there is none.</param>
     /// <returns>Who is meant.</returns>
-    /// <remarks>Unconfirmed: only who plays on the same server is found.</remarks>
+    /// <remarks>Only who plays on the same server is found.</remarks>
     protected static async ValueTask<Player?> FindTargetAsync(Player player, string? characterName)
     {
-        if (string.IsNullOrEmpty(characterName))
+        if (characterName is null)
         {
             return player;
+        }
+
+        if (characterName.Length == 0)
+        {
+            player.ShowMessage(() => PlayerMessage.CharacterNameIsRequired);
+            return null;
         }
 
         var target = (await player.GameContext.GetPlayersAsync().ConfigureAwait(false))

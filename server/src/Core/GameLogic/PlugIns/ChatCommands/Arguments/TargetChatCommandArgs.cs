@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class TargetChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character. Without one it's the player who writes the command.</summary>
-    [Argument("character", false)]
+    [Argument(isRequired: false)]
     public string? CharacterName { get; set; }
 }

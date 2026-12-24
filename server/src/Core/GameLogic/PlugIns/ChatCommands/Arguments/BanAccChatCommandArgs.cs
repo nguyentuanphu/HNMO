@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class BanAccChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the login name of the account.</summary>
-    [Argument("account")]
+    [Argument("acc")]
     public string AccountName { get; set; } = string.Empty;
 }

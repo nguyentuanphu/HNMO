@@ -14,7 +14,7 @@ internal static class GuildMembers
     /// <param name="player">The game master.</param>
     /// <param name="guildName">The name of the guild.</param>
     /// <returns>The members.</returns>
-    /// <remarks>Unconfirmed: members on other servers aren't found.</remarks>
+    /// <remarks>Members on other servers aren't found.</remarks>
     public static async ValueTask<IReadOnlyList<Player>> FindAsync(Player player, string guildName)
     {
         var guildId = player.GameContext is IGameServerContext server ? await server.GuildServer.GetGuildIdByNameAsync(guildName).ConfigureAwait(false) : 0;

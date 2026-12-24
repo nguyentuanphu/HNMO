@@ -8,7 +8,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 /// <param name="shortName">The name with which the value can be written, as in <c>name=value</c>.</param>
 /// <param name="isRequired">If set to <c>true</c>, the command doesn't work without the value.</param>
 [AttributeUsage(AttributeTargets.Property)]
-public sealed class ArgumentAttribute(string shortName, bool isRequired = true) : Attribute
+public sealed class ArgumentAttribute(string shortName = "", bool isRequired = true) : Attribute
 {
     /// <summary>Gets the name with which the value can be written.</summary>
     public string ShortName { get; } = shortName;

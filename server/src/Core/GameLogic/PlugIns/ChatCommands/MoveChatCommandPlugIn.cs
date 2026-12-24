@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -12,7 +13,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Brings a player to a place of the warp list. A game master can also send a character anywhere.</summary>
-/// <remarks>Unconfirmed: other names for the places are missing. A game master who only writes one name uses the warp list like everybody.</remarks>
+/// <remarks>A game master who only writes one name uses the warp list like everybody.</remarks>
 [Guid("4564AE2B-4819-4155-B5B2-FE2ED0CF7A7F")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(MoveChatCommandArgs))]
@@ -42,13 +43,15 @@ public class MoveChatCommandPlugIn : ChatCommandPlugInBase<MoveChatCommandArgs>
             return;
         }
 
-        if (player.GameContext.Configuration.WarpList.FirstOrDefault(x => GameMasterMove.IsNamed(player.GetText(() => x.Name.ToString()), arguments.Target)) is { } entry)
+        // The names of some maps are two words, and a number can follow.
+        var name = string.Concat(arguments.Target, arguments.Map, arguments.X?.ToString(CultureInfo.InvariantCulture));
+        if (MapNames.FindWarp(player, name) is { } entry)
         {
             await Action.WarpToAsync(player, entry).ConfigureAwait(false);
         }
         else
         {
-            Show(player, () => PlayerMessage.MapNotFound, arguments.Target);
+            Show(player, () => PlayerMessage.MapNotFound, name);
         }
     }
 }

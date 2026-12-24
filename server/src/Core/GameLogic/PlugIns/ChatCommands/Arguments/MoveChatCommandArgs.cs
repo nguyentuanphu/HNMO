@@ -12,7 +12,7 @@ public class MoveChatCommandArgs : ArgumentsBase
     public string Target { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the number or the name of the map.</summary>
-    [Argument("map", false)]
+    [Argument("mapIdOrName", false)]
     public string? Map { get; set; }
 
     /// <summary>Gets or sets the x-coordinate.</summary>

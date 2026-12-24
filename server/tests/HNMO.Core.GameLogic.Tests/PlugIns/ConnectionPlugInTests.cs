@@ -6,7 +6,9 @@ namespace HNMO.GameLogic.Tests.PlugIns;
 
 using System.Globalization;
 using System.Reflection;
+using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Players;
@@ -98,7 +100,8 @@ internal sealed class ConnectionPlugInTests : GameContextTestBase
         (proxy.Root, proxy.Inner, proxy.Saving) = (proxy, this.World.PersistenceContextProvider, () => saves++);
         this.World.PersistenceContextProvider = provider;
         await this.Game.DisposeAsync().ConfigureAwait(false);
-        this.Game = this.Create();
+        var restrictions = new TestRestrictions();
+        this.Game = new(this.World.Configuration, provider, this.World.PlugInManager, this.World, RealmKind.SeasonSix, this.World.Clock) { Restrictions = restrictions };
         var player = await this.EnterAsync().ConfigureAwait(false);
         saves = 0;
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
@@ -112,7 +115,7 @@ internal sealed class ConnectionPlugInTests : GameContextTestBase
         this.World.Clock.Advance(60_000);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
-        Assert.That(saves, Is.EqualTo(1), "Nothing is saved in a dialog.");
+        Assert.That((saves, restrictions.Settled.Single()), Is.EqualTo((1, player)), "Nothing is saved or settled in a dialog.");
     }
 
     /// <summary>The messages come in turn, never faster than each 10 seconds.</summary>
@@ -122,21 +125,26 @@ internal sealed class ConnectionPlugInTests : GameContextTestBase
     {
         var plugIn = new ServerAnnouncementsPlugIn();
         var defaults = (ServerAnnouncementsConfiguration)plugIn.CreateDefaultConfig();
-        Assert.That((defaults.Interval, defaults.Messages.Single().Text, defaults.Messages.Single().Type), Is.EqualTo((TimeSpan.FromMinutes(15), "Our team will never ask you for your password.", MessageType.GoldenCenter)));
+        Assert.That((defaults.Interval, defaults.Messages.Single().Text.Value, defaults.Messages.Single().Type), Is.EqualTo((TimeSpan.FromMinutes(15), "Our team will never ask you for your password.", MessageType.GoldenCenter)));
         plugIn.Configuration = new() { Interval = TimeSpan.FromSeconds(1), Messages = [new() { Text = "One" }, new() { Text = " " }, new() { Text = "Two", Type = MessageType.BlueNormal }] };
         var player = await this.EnterAsync().ConfigureAwait(false);
         var views = (PlayerViews)player.ViewPlugIns;
         views.TakeLog();
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         await AdvanceAsync(9_999).ConfigureAwait(false);
-        Assert.That(views.TakeLog(), Is.Empty);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "GoldenCenter: One" }), "The first one comes at once.");
         await AdvanceAsync(1).ConfigureAwait(false);
-        await AdvanceAsync(10_000).ConfigureAwait(false);
         await AdvanceAsync(10_000).ConfigureAwait(false);
         plugIn.ForceStart();
         await AdvanceAsync(1).ConfigureAwait(false);
         await AdvanceAsync(1).ConfigureAwait(false);
-        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "GoldenCenter: One", "BlueNormal: Two", "GoldenCenter: One", "BlueNormal: Two" }));
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "BlueNormal: Two", "GoldenCenter: One", "BlueNormal: Two" }));
+        plugIn.Configuration.Messages = [new() { Text = "Three||vi=Ba" }];
+        this.World.PlugInManager.RegisterPlugIn<IChatCommandPlugIn, ChangeLanguageChatCommandPlugIn>();
+        await new ChatMessageAction().ChatMessageAsync(player, player.Name, "/language vi", false).ConfigureAwait(false);
+        views.TakeLog();
+        await AdvanceAsync(10_000).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "GoldenCenter: Ba" }));
         plugIn.Configuration.Messages.Clear();
         await AdvanceAsync(10_000).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.Empty);

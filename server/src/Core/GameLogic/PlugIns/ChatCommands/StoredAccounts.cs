@@ -32,7 +32,7 @@ internal static class StoredAccounts
             player,
             x => x.Account?.Characters.Any(character => IsSame(character.Name, characterName)) is true,
             x => x.GetAccountByCharacterNameAsync(characterName),
-            () => string.Format(PlayerMessage.CharacterNotFound, characterName),
+            () => characterName.Length == 0 ? PlayerMessage.CharacterNameIsRequired : string.Format(PlayerMessage.CharacterNotFound, characterName),
             change,
             then);
 

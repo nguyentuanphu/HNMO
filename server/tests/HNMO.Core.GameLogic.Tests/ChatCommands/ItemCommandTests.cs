@@ -72,9 +72,9 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
     [TestCase("0 3 0 0 0 0 5", "This item can't have this value for opt.")]
     [TestCase("0 6 0 0 0 0 0 1", "This item can't have this value for anc.")]
     [TestCase("0 3 0 0 0 0 0 3", "The value of anc has the wrong form. It needs: 0-2")]
-    [TestCase("0 6 sk=1", "This item can't have this value for sk.")]
-    [TestCase("0 6 lu=1", "This item can't have this value for lu.")]
-    [TestCase("0 6 opt=1", "This item can't have this value for opt.")]
+    [TestCase("group=0 number=6 sk=1", "This item can't have this value for sk.")]
+    [TestCase("group=0 number=6 lu=1", "This item can't have this value for lu.")]
+    [TestCase("group=0 NUMBER=6 opt=1", "This item can't have this value for opt.")]
     public async Task ImpossibleItemAsync(string values, string expected)
     {
         this.Add<ItemChatCommandPlugIn>();

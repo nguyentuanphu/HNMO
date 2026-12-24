@@ -8,10 +8,10 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class TargetStatValueChatCommandArgs : TargetChatCommandArgs
 {
     /// <summary>Gets or sets the short name of the stat.</summary>
-    [Argument("stat")]
+    [Argument]
     public string Stat { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the new value.</summary>
-    [Argument("amount")]
+    [Argument]
     public int Amount { get; set; }
 }

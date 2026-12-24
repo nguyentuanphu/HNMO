@@ -10,7 +10,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 
 /// <summary>Tells which commands there are.</summary>
-/// <remarks>Unconfirmed: each one has its own line, with its values.</remarks>
+/// <remarks>Each one has its own line, with its values.</remarks>
 [Guid("A5B0A3E5-BB2A-4287-821A-CD97714FE209")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]

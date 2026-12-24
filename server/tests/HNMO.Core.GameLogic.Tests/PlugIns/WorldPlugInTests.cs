@@ -139,6 +139,15 @@ internal sealed class WorldPlugInTests : GameContextTestBase
         await monster.TakeHitAsync(new HitResult(new HitInfo(90, 0, 0)), player).ConfigureAwait(false);
         await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
         Assert.That(monster.CurrentHealth, Is.Zero);
+
+        // The next interval ends after 6 seconds, also for one which has just come back.
+        await map.RemoveAsync(monster).ConfigureAwait(false);
+        var next = new Monster(new Model.MonsterSpawnArea { X1 = 10, X2 = 10, Y1 = 10, Y2 = 10 }, monster.Definition, map, RealmKind.SeasonSix);
+        await next.SpawnAsync().ConfigureAwait(false);
+        await next.TakeHitAsync(new HitResult(new HitInfo(90, 0, 0)), player).ConfigureAwait(false);
+        this.World.Clock.Advance(1000);
+        await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        Assert.That(next.CurrentHealth, Is.EqualTo(42));
         var defaults = (KundunHealthRefillConfiguration)plugIn.CreateDefaultConfig();
         Assert.That((defaults.MonsterNumber, defaults.HealthPerSecond, defaults.HealthPerInterval, defaults.Interval), Is.EqualTo(((short)275, 400, 15_000, TimeSpan.FromMinutes(10))));
     }

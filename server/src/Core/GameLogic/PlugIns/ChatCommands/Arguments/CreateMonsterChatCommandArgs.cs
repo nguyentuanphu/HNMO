@@ -12,6 +12,6 @@ public class CreateMonsterChatCommandArgs : ArgumentsBase
     public short MonsterNumber { get; set; }
 
     /// <summary>Gets or sets a value indicating whether it acts by itself.</summary>
-    [Argument("intelligent", false)]
+    [Argument("intelligence", false)]
     public bool IsIntelligent { get; set; } = true;
 }

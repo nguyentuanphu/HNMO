@@ -8,10 +8,10 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class ChatBanCharChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character.</summary>
-    [Argument("character")]
+    [Argument("characterName")]
     public string CharacterName { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the time in minutes.</summary>
-    [Argument("minutes")]
+    [Argument("durationMinutes")]
     public int DurationMinutes { get; set; }
 }

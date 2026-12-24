@@ -12,7 +12,7 @@ public class GuildMoveChatCommandArgs : ArgumentsBase
     public string GuildName { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the number or the name of the map.</summary>
-    [Argument("map")]
+    [Argument("mapIdOrName")]
     public string Map { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the x-coordinate.</summary>

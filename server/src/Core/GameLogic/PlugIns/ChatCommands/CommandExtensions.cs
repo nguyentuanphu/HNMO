@@ -9,8 +9,8 @@ using HNMO.GameLogic.Properties;
 
 /// <summary>Reads the values behind a command.</summary>
 /// <remarks>
-/// Unconfirmed: values are separated by spaces and come in the order of the properties. One which is written as <c>name=value</c> can stand
-/// anywhere, the others keep their order. What is too much is ignored.
+/// Values are separated by spaces and come in the order of the properties. A command with a <c>=</c> in it uses only values which are written
+/// as <c>name=value</c>. A wrong value stops the command.
 /// </remarks>
 public static class CommandExtensions
 {
@@ -23,7 +23,8 @@ public static class CommandExtensions
         var words = command.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..];
         var open = ChatCommandArguments.GetProperties(arguments.GetType()).Where(x => x.Argument is not null).ToList();
         var needed = open.Count(x => x.Argument!.IsRequired);
-        if (words.Length < needed)
+        var isNamed = words.Any(x => x.Contains('='));
+        if (!isNamed && words.Length < needed)
         {
             return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensionsInvalidArgumentCount, needed, words.Length);
         }
@@ -33,14 +34,14 @@ public static class CommandExtensions
         foreach (var word in words)
         {
             var end = word.IndexOf('=');
-            if (end > 0 && open.Find(x => x.Argument!.ShortName.Equals(word[..end], StringComparison.OrdinalIgnoreCase)) is { } named)
+            if (!isNamed)
+            {
+                others.Enqueue(word);
+            }
+            else if (end > 0 && open.Find(x => x.Argument!.ShortName.Equals(word[..end], StringComparison.OrdinalIgnoreCase)) is { } named)
             {
                 open.Remove(named);
                 found.Add((named, word[(end + 1)..]));
-            }
-            else
-            {
-                others.Enqueue(word);
             }
         }
 
@@ -52,14 +53,14 @@ public static class CommandExtensions
 
         if (open.Find(x => x.Argument!.IsRequired) is { } missing)
         {
-            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensions_RequiredArgumentMissing, missing.Argument!.ShortName);
+            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensions_RequiredArgumentMissing, missing.DisplayName);
         }
 
         foreach (var (property, text) in found)
         {
             if (!TryConvert(property, text, out var value))
             {
-                return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensionsArgumentInvalidType, property.Argument!.ShortName, Describe(property));
+                return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensionsArgumentInvalidType, property.DisplayName, Describe(property));
             }
 
             property.SetValue(arguments, value);

@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Clears the murders of a character. Players pay for their own ones, game masters clear them for free.</summary>
-/// <remarks>Unconfirmed: the names of the settings.</remarks>
+/// <remarks>A player pays for at least one murder, a game master pays nothing.</remarks>
 [Guid("EB97A8F6-F6BD-460A-BCBE-253BF679361A")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(PkClearChatCommandArgs))]
@@ -42,7 +42,7 @@ public class PkClearChatCommandPlugIn : ChatCommandPlugInBase<PkClearChatCommand
 
         if (character.CharacterStatus >= CharacterStatus.GameMaster)
         {
-            await this.ClearForGameMasterAsync(player, arguments.CharacterName).ConfigureAwait(false);
+            await this.ClearForGameMasterAsync(player, arguments.CharacterName ?? string.Empty).ConfigureAwait(false);
         }
         else if (!settings.AllowRegularPlayers)
         {
@@ -56,7 +56,7 @@ public class PkClearChatCommandPlugIn : ChatCommandPlugInBase<PkClearChatCommand
         {
             player.ShowMessage(() => PlayerMessage.PkClearYouAreNotPlayerKiller);
         }
-        else if ((long)Math.Max(0, settings.ZenCostPerKill) * Math.Max(1, character.PlayerKillCount) is var price && (price > int.MaxValue || !player.TryRemoveMoney((int)price)))
+        else if ((long)Math.Max(0, settings.ZenCostPerKill) * Math.Max(1, character.PlayerKillCount) is var price && !player.TryRemoveMoney((int)Math.Min(price, int.MaxValue)))
         {
             player.ShowMessage(() => PlayerMessage.NotEnoughMoneyToProceed);
         }
@@ -66,7 +66,7 @@ public class PkClearChatCommandPlugIn : ChatCommandPlugInBase<PkClearChatCommand
         }
     }
 
-    private async ValueTask ClearForGameMasterAsync(Player player, string? characterName)
+    private async ValueTask ClearForGameMasterAsync(Player player, string characterName)
     {
         if (!await this.IsGameMasterAllowedAsync(player).ConfigureAwait(false) || await FindTargetAsync(player, characterName).ConfigureAwait(false) is not { SelectedCharacter: { } character } target)
         {

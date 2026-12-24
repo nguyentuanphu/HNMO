@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Tells how a command is written.</summary>
-/// <remarks>Unconfirmed: a command which the character may not use doesn't exist for it.</remarks>
+/// <remarks>A command which the character may not use doesn't exist for it.</remarks>
 [Guid("EFE9399A-9A14-4B94-BBC1-20718584C4C2")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(HelpChatCommandArgs))]

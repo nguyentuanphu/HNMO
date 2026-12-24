@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Tells a game master how many are in the game.</summary>
-/// <remarks>Unconfirmed: only those of this server count, and game masters aren't players.</remarks>
+/// <remarks>Only those of this server count. Unconfirmed: game masters aren't players.</remarks>
 [Guid("6693ABA3-7B35-4800-815B-096F3420E998")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]

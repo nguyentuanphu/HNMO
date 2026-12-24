@@ -13,7 +13,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 
 /// <summary>Lets a game master change a stat of a character.</summary>
-/// <remarks>Unconfirmed: the free points stay as they are.</remarks>
+/// <remarks>The free points stay as they are.</remarks>
 [Guid("D074E8AB-9D6E-49A4-956F-1F4818188AF1")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(TargetStatValueChatCommandArgs))]

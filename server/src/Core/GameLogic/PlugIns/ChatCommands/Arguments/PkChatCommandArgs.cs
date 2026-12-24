@@ -8,7 +8,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class PkChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character.</summary>
-    [Argument("character")]
+    [Argument("char")]
     public string CharacterName { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the steps from the normal state; a hero has less than 0.</summary>

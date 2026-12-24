@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class ChangeLanguageChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the code of the language.</summary>
-    [Argument("language", false)]
+    [Argument("isoCode", false)]
     public string? IsoCode { get; set; }
 }

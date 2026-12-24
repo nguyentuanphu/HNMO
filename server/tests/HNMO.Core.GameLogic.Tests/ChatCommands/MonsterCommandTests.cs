@@ -69,7 +69,7 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
         await this.WriteAsync(this.Admin, "/createmonster 7 false").ConfigureAwait(false);
         using var monster = this.World.FirstMap.GetObjects().OfType<Monster>().Single();
         using var other = await this.SpawnAsync().ConfigureAwait(false);
-        Assert.That(await this.WriteAsync(this.Admin, $"/movemonster {monster.Id} 110 111").ConfigureAwait(false), Does.EndWith("Instant 110/111"));
+        Assert.That(await this.WriteAsync(this.Admin, $"/movemonster 110 111 {monster.Id}").ConfigureAwait(false), Does.EndWith("Instant 110/111"));
         Assert.That(monster.Position, Is.EqualTo(new Point(110, 111)));
         await this.WalkAsync(monster, 113, 111).ConfigureAwait(false);
         Assert.That(monster.Position, Is.EqualTo(new Point(113, 111)));
@@ -78,8 +78,8 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
 
         foreach (var id in new[] { this.Bob.Id, other.Id, (ushort)4000 })
         {
-            Assert.That(await this.WriteAsync(this.Admin, $"/movemonster {id} 1 1").ConfigureAwait(false), Is.EqualTo($"BlueNormal: There is no monster with the number {id} on this map."));
-            Assert.That(await this.WriteAsync(this.Admin, $"/walkmonster {id} 1 1").ConfigureAwait(false), Is.EqualTo($"BlueNormal: There is no monster with the number {id} on this map."));
+            Assert.That(await this.WriteAsync(this.Admin, $"/movemonster 1 1 {id}").ConfigureAwait(false), Is.EqualTo($"BlueNormal: There is no monster with the number {id} on this map."));
+            Assert.That(await this.WriteAsync(this.Admin, $"/walkmonster 1 1 {id}").ConfigureAwait(false), Is.EqualTo($"BlueNormal: There is no monster with the number {id} on this map."));
         }
     }
 
@@ -142,7 +142,7 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
 
     private async Task WalkAsync(Monster monster, byte x, byte y)
     {
-        await this.WriteAsync(this.Admin, $"/walkmonster {monster.Id} {x} {y}").ConfigureAwait(false);
+        await this.WriteAsync(this.Admin, $"/walkmonster {x} {y} {monster.Id}").ConfigureAwait(false);
         for (var i = 0; i < 40 && monster.IsWalking; i++)
         {
             this.World.Clock.Advance(TimeSpan.FromHours(2).TotalMilliseconds);

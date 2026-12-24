@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class SkinChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the number of the monster; 0 for the own look.</summary>
-    [Argument("number")]
+    [Argument("skin")]
     public short SkinNumber { get; set; }
 }

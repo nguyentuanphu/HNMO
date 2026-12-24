@@ -21,20 +21,22 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
     /// <returns>The task.</returns>
     [TestCase("/test red 5", "red 5 - - -")]
     [TestCase("/test  RED   10  1 name", "red 10 True name -")]
-    [TestCase("/test red 5 0 a b c", "red 5 False a -")]
+    [TestCase("/test red 5 0 a 2 c d", "red 5 False a -")]
     [TestCase("/test red 5 false", "red 5 False - -")]
-    [TestCase("/test Count=7 blue TRUE", "blue 7 True - -")]
-    [TestCase("/test red 5 true x=y", "red 5 True x=y -")]
-    [TestCase("/test red 5 true =y", "red 5 True =y -")]
-    [TestCase("/test red 5 name=", "red 5 -  -")]
+    [TestCase("/test Count=7 COLOR=blue other flag=TRUE x=y", "blue 7 True - -")]
+    [TestCase("/test red 5 true x=y", "BlueNormal: The value color is missing.")]
+    [TestCase("/test red 5 true =y", "BlueNormal: The value color is missing.")]
+    [TestCase("/test color=red count=5 name=", "red 5 -  -")]
     [TestCase("/test", "BlueNormal: The number of values is wrong. Needed: 2, given: 0.")]
     [TestCase("/test red", "BlueNormal: The number of values is wrong. Needed: 2, given: 1.")]
-    [TestCase("/test red name=x", "BlueNormal: The value count is missing.")]
+    [TestCase("/test color=red name=x", "BlueNormal: The value count is missing.")]
     [TestCase("/test green 5", "BlueNormal: The value of color has the wrong form. It needs: red|blue")]
     [TestCase("/test red 0", "BlueNormal: The value of count has the wrong form. It needs: 1-10")]
     [TestCase("/test red 11", "BlueNormal: The value of count has the wrong form. It needs: 1-10")]
     [TestCase("/test red 300", "BlueNormal: The value of count has the wrong form. It needs: 1-10")]
     [TestCase("/test red five", "BlueNormal: The value of count has the wrong form. It needs: 1-10")]
+    [TestCase("/test red 5 true a 0", "BlueNormal: The value of plain has the wrong form. It needs: 1-2147483647")]
+    [TestCase("/test color=red count=0", "BlueNormal: The value of count has the wrong form. It needs: 1-10")]
     [TestCase("/test red 5 yes", "BlueNormal: The value of flag has the wrong form. It needs: Boolean")]
     public async Task ReadAsync(string message, string expected)
     {
@@ -57,7 +59,7 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
     [Test]
     public void Usage()
     {
-        Assert.That(typeof(TestCommand).GetCustomAttribute<ChatCommandHelpAttribute>()!.Usage, Is.EqualTo("/test <red|blue> <count> [flag] [name]"));
+        Assert.That(typeof(TestCommand).GetCustomAttribute<ChatCommandHelpAttribute>()!.Usage, Is.EqualTo("/test {color: red|blue} {count: 1-10} {flag} {name} {plain} {item: Item}"));
         Assert.That(new ChatCommandHelpAttribute("/none").Usage, Is.EqualTo("/none"));
     }
 
@@ -114,6 +116,16 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
         /// <summary>Gets or sets the name.</summary>
         [Argument("name", false)]
         public string? Name { get; set; }
+
+        /// <summary>Gets or sets a value which has no short name.</summary>
+        [Argument(isRequired: false)]
+        [Range(1, int.MaxValue)]
+        public int? Plain { get; set; }
+
+        /// <summary>Gets or sets an item.</summary>
+        [Argument("item", false)]
+        [ValueReference(ChatCommandValueReference.Item)]
+        public string? Item { get; set; }
 
         /// <summary>Gets or sets what players can't write.</summary>
         public string? Hidden { get; set; }

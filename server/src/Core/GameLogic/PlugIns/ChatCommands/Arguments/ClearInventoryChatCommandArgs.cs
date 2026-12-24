@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class ClearInventoryChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character; only for game masters.</summary>
-    [Argument("char", false)]
+    [Argument(isRequired: false)]
     public string? CharacterName { get; set; }
 }

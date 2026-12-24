@@ -15,11 +15,10 @@ internal static class GameMasterMove
     /// <param name="player">The game master.</param>
     /// <param name="map">The number or the name.</param>
     /// <returns>The map.</returns>
-    /// <remarks>Unconfirmed: spaces in names don't count, because a value of a command can't have any.</remarks>
+    /// <remarks>What counts as a name: <see cref="MapNames"/>.</remarks>
     public static GameMapDefinition? FindMap(Player player, string map)
     {
-        var isNumber = short.TryParse(map, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number);
-        var result = player.GameContext.Configuration.Maps.FirstOrDefault(x => isNumber ? x.Number == number : IsNamed(player.GetText(() => x.Name.ToString()), map));
+        var result = MapNames.FindMap(player, map);
         if (result is null)
         {
             player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MapNotFound, map));
@@ -27,12 +26,6 @@ internal static class GameMasterMove
 
         return result;
     }
-
-    /// <summary>Checks whether a name is meant.</summary>
-    /// <param name="name">The name.</param>
-    /// <param name="text">What was written, without spaces.</param>
-    /// <returns><c>true</c> if it is.</returns>
-    public static bool IsNamed(string? name, string text) => string.Equals(name?.Replace(" ", string.Empty, StringComparison.Ordinal), text, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets the place on a map to which players go.</summary>
     /// <param name="map">The map.</param>

@@ -32,9 +32,6 @@ internal sealed class PkCommandTests : ChatCommandTestBase
     [TestCase(RealmKind.SeasonNine, 1, HeroState.PlayerKillWarning, 21_600, 360)]
     [TestCase(RealmKind.SeasonNine, 2, HeroState.PlayerKiller1stStage, 64_800, 1080)]
     [TestCase(RealmKind.SeasonNine, 3, HeroState.PlayerKiller2ndStage, 90_000, 1500)]
-    [TestCase(RealmKind.SeasonNine, 0, HeroState.Normal, 0, 0)]
-    [TestCase(RealmKind.SeasonSix, -1, HeroState.LightHero, 3_600, 60)]
-    [TestCase(RealmKind.SeasonSix, -2, HeroState.Hero, 3_600, 60)]
     public async Task MakeOutlawAsync(RealmKind realm, int level, HeroState state, int seconds, int minutes)
     {
         this.Add<PkChatCommandPlugIn>();
@@ -47,8 +44,8 @@ internal sealed class PkCommandTests : ChatCommandTestBase
     /// <param name="values">The values.</param>
     /// <param name="expected">What the game master is told.</param>
     /// <returns>The task.</returns>
-    [TestCase("Bob 4 1", "The stage must be between -2 and 3.")]
-    [TestCase("Bob -3 1", "The stage must be between -2 and 3.")]
+    [TestCase("Bob 4 1", "The stage must be between 1 and 3.")]
+    [TestCase("Bob 0 1", "The stage must be between 1 and 3.")]
     [TestCase("Bob 1 0", "The number of murders must be higher than 0.")]
     [TestCase("Nobody 1 1", "There is no character Nobody.")]
     public async Task WrongValuesAsync(string values, string expected)
@@ -104,13 +101,14 @@ internal sealed class PkCommandTests : ChatCommandTestBase
     {
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(this._clear);
         Assert.That(await this.WriteAsync(this.Admin, "/pkclear Bob").ConfigureAwait(false), Is.EqualTo("BlueNormal: Bob is not a player killer."));
+        Assert.That(await this.WriteAsync(this.Admin, "/pkclear").ConfigureAwait(false), Is.EqualTo("BlueNormal: Please enter the name of a character."));
         this.MakeOutlaw(HeroState.PlayerKiller2ndStage, 100, 9);
         Log(this.Bob);
         Log(this.Admin);
         Assert.That(await this.WriteAsync(this.Admin, "/pkclear Bob").ConfigureAwait(false), Does.Contain("BlueNormal: /pkclear: The murders of Bob have been cleared."));
         Assert.That(Log(this.Bob), Does.Contain("BlueNormal: A game master has cleared your murders."));
         Assert.That(this.Status, Is.EqualTo((HeroState.Normal, 0, 0)));
-        Assert.That((this._clear.Configuration!.AllowRegularPlayers, this._clear.Configuration.ZenCostPerKill), Is.EqualTo((true, 5_000_000)));
+        Assert.That((this._clear.Configuration!.AllowRegularPlayers, this._clear.Configuration.ZenCostPerKill), Is.EqualTo((true, 1_000_000)));
     }
 
     private void MakeOutlaw(HeroState state, int seconds, int murders)

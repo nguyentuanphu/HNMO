@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class PkClearChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character. Without one it's the player who writes the command.</summary>
-    [Argument("character", false)]
+    [Argument("char", false)]
     public string? CharacterName { get; set; }
 }

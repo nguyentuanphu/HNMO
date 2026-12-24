@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class GuildWarChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the guild.</summary>
-    [Argument("guild")]
+    [Argument("guildname")]
     public string GuildName { get; set; } = string.Empty;
 }

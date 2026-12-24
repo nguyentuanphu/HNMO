@@ -11,7 +11,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Lets a game master make somebody a hero or an outlaw.</summary>
-/// <remarks>Unconfirmed: the number of murders can't be 0, also not for a hero, who gets the usual hour.</remarks>
+/// <remarks>The stages go from 1 to 3. The time is the one of the realm, so that the state fits it.</remarks>
 [Guid("30B7EFF0-33EE-4136-BEB0-BE503B748DC6")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(PkChatCommandArgs))]
@@ -28,7 +28,7 @@ public class PkChatCommandPlugIn : ChatCommandPlugInBase<PkChatCommandArgs>
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, PkChatCommandArgs arguments)
     {
-        const int lowest = HeroState.Hero - HeroState.Normal;
+        const int lowest = HeroState.PlayerKillWarning - HeroState.Normal;
         const int highest = HeroState.PlayerKiller2ndStage - HeroState.Normal;
         if (arguments.Level is < lowest or > highest)
         {
@@ -48,7 +48,7 @@ public class PkChatCommandPlugIn : ChatCommandPlugInBase<PkChatCommandArgs>
         }
 
         var state = HeroState.Normal + arguments.Level;
-        var seconds = state > HeroState.Normal ? player.GameContext.OutlawRules.GetPointsOfCommand(state) : state < HeroState.Normal ? HeroFading.StateSeconds : 0;
+        var seconds = player.GameContext.OutlawRules.GetPointsOfCommand(state);
         target.ChangeHeroStatus(_ => new(state, seconds, arguments.Count));
         Show(player, () => PlayerMessage.PlayerKillStateChangeResult, this.Key, target.Name, state, arguments.Count, (int)Math.Round(seconds / 60.0));
     }

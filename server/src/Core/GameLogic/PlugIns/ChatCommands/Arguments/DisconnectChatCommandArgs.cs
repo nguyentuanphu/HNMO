@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class DisconnectChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character.</summary>
-    [Argument("character")]
+    [Argument("char")]
     public string CharacterName { get; set; } = string.Empty;
 }

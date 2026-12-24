@@ -11,5 +11,5 @@ public class PKClearConfiguration
     public bool AllowRegularPlayers { get; set; } = true;
 
     /// <summary>Gets or sets the price for each murder.</summary>
-    public int ZenCostPerKill { get; set; } = 5_000_000;
+    public int ZenCostPerKill { get; set; } = 1_000_000;
 }

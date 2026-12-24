@@ -57,4 +57,9 @@ public interface IPlayerRestrictions
     /// <param name="window">The window.</param>
     /// <returns><c>false</c> if it doesn't.</returns>
     bool IsWindowAllowed(RealmKind realm, NpcWindow window);
+
+    /// <summary>Settles what others have bought from a player meanwhile.</summary>
+    /// <param name="player">The player, who is in the world and in no dialog.</param>
+    /// <returns>The task.</returns>
+    ValueTask SettlePendingSalesAsync(Player player);
 }

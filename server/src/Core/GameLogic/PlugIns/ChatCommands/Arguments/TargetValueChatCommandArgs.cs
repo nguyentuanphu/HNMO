@@ -8,6 +8,6 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 public class TargetValueChatCommandArgs : TargetChatCommandArgs
 {
     /// <summary>Gets or sets the new value.</summary>
-    [Argument("amount")]
+    [Argument]
     public int Amount { get; set; }
 }

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 
 /// <summary>Saves each player in the world now and then.</summary>
-/// <remarks>Unconfirmed: each player has its own time, which begins when it is in the world.</remarks>
+/// <remarks>Each player has its own time, which begins when it is in the world. What was sold meanwhile is settled before.</remarks>
 [Guid("CEBBD5BD-B0DF-4768-816D-AF8DF78888B2")]
 [PlugIn]
 public class PeriodicSaveProgressPlugIn : PlayerTaskPlugInBase, ISupportCustomConfiguration<PeriodicSaveProgressPlugInConfiguration>, ISupportDefaultCustomConfiguration
@@ -31,6 +31,7 @@ public class PeriodicSaveProgressPlugIn : PlayerTaskPlugInBase, ISupportCustomCo
 
         if (this._times.IsOver(player, (this.Configuration ??= new PeriodicSaveProgressPlugInConfiguration()).Interval))
         {
+            await player.GameContext.Restrictions.SettlePendingSalesAsync(player).ConfigureAwait(false);
             await player.SaveProgressAsync().ConfigureAwait(false);
         }
     }

@@ -21,4 +21,8 @@ public sealed record ChatCommandArgumentProperty(
     ValidValuesAttribute? ValidValues,
     RangeAttribute? Range,
     ValueReferenceAttribute? ValueReference,
-    Action<ArgumentsBase, object?> SetValue);
+    Action<ArgumentsBase, object?> SetValue)
+{
+    /// <summary>Gets how the value is called for the player. A value without a short name can't be named in a command.</summary>
+    internal string DisplayName => this.Argument is { ShortName: { Length: > 0 } name } ? name : char.ToLowerInvariant(this.Name[0]) + this.Name[1..];
+}

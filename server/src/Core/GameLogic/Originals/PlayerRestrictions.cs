@@ -55,5 +55,8 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
     public bool HasPendingSale(Character character) => false;
 
     /// <inheritdoc />
+    public ValueTask SettlePendingSalesAsync(Player player) => default;
+
+    /// <inheritdoc />
     public bool IsWindowAllowed(RealmKind realm, NpcWindow window) => true;
 }

@@ -34,6 +34,9 @@ internal sealed class TestRestrictions : IPlayerRestrictions
     /// <summary>Gets the windows which don't exist.</summary>
     public HashSet<NpcWindow> MissingWindows { get; } = [];
 
+    /// <summary>Gets the players whose sales were settled.</summary>
+    public List<Player> Settled { get; } = [];
+
     /// <inheritdoc />
     public ValueTask<bool> RefuseInRealmAsync(Player player, RestrictedAction action, Action? showFailure = null) => RefuseAsync(player, this.Refused.Contains(action), "realm", showFailure);
 
@@ -42,6 +45,13 @@ internal sealed class TestRestrictions : IPlayerRestrictions
 
     /// <inheritdoc />
     public bool HasPendingSale(Character character) => this.PendingSales.Contains(character);
+
+    /// <inheritdoc />
+    public ValueTask SettlePendingSalesAsync(Player player)
+    {
+        this.Settled.Add(player);
+        return default;
+    }
 
     /// <inheritdoc />
     public bool IsBound(Item item) => this.Bound.Contains(item);
