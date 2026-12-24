@@ -1,0 +1,53 @@
+// <copyright file="SteadyPageEvents.cs" company="HNMO">
+// Proprietary and confidential. All rights reserved. Unauthorized copying, modification, or distribution is prohibited.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using Bunit;
+using Bunit.Rendering;
+using Microsoft.AspNetCore.Components;
+
+/// <summary>
+/// Events on a page which renders again by itself, e.g. because it asks for the state of the seasons. An element found just before
+/// such a render has no handler any more; the event wasn't delivered then, so the element is looked up again.
+/// </summary>
+internal static class SteadyPageEvents
+{
+    private const int Attempts = 25;
+
+    /// <summary>Changes the value of an element and waits for its handler.</summary>
+    /// <typeparam name="TComponent">The type of the page.</typeparam>
+    /// <param name="page">The page.</param>
+    /// <param name="selector">The selector of the element.</param>
+    /// <param name="value">The new value.</param>
+    /// <returns>The task.</returns>
+    public static Task ChangeWhenSteadyAsync<TComponent>(this IRenderedComponent<TComponent> page, string selector, object value)
+        where TComponent : IComponent
+        => WhenSteadyAsync(() => page.InvokeAsync(() => page.Find(selector).ChangeAsync(new ChangeEventArgs { Value = value })));
+
+    /// <summary>Clicks an element and waits for its handler.</summary>
+    /// <typeparam name="TComponent">The type of the page.</typeparam>
+    /// <param name="page">The page.</param>
+    /// <param name="selector">The selector of the element.</param>
+    /// <returns>The task.</returns>
+    public static Task ClickWhenSteadyAsync<TComponent>(this IRenderedComponent<TComponent> page, string selector)
+        where TComponent : IComponent
+        => WhenSteadyAsync(() => page.InvokeAsync(() => page.Find(selector).ClickAsync(new())));
+
+    private static async Task WhenSteadyAsync(Func<Task> action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await action().ConfigureAwait(false);
+                return;
+            }
+            catch (UnknownEventHandlerIdException) when (attempt < Attempts)
+            {
+                await Task.Delay(20).ConfigureAwait(false);
+            }
+        }
+    }
+}
