@@ -6,7 +6,9 @@ namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
@@ -231,10 +233,7 @@ public partial class CharacterTools
         this._busy = true;
         try
         {
-            this._edit.CharacterClassId = Guid.TryParse(this._selectedClassIdText, out var parsedClass) && parsedClass != Guid.Empty
-                ? parsedClass
-                : null;
-            await this.Operations.EditOfflineCharacterAsync(this._snapshot.CharacterName, this._edit, CancellationToken.None).ConfigureAwait(true);
+            await this.Operations.EditOfflineCharacterAsync(this._snapshot.CharacterName, this.CreateRequest(), CancellationToken.None).ConfigureAwait(true);
             var reloaded = await this.Operations.LoadCharacterAsync(this._snapshot.CharacterName, CancellationToken.None).ConfigureAwait(true);
             this.BindSnapshot(reloaded);
             this._status = this.L("Saved offline character changes and recorded audit log.", "Đã lưu chỉnh sửa ngoại tuyến và ghi nhật ký kiểm toán.");
@@ -249,6 +248,26 @@ public partial class CharacterTools
         }
     }
 
+    /// <summary>Tells whether the chosen class has the stat; without it, the field isn't shown and not sent.</summary>
+    private bool HasStat(AttributeDefinition stat) =>
+        this._classes.FirstOrDefault(c => c.GetId().ToString() == this._selectedClassIdText)?.StatAttributes.Any(a => a.Attribute?.Id == stat.Id) is true;
+
+    private CharacterEditRequest CreateRequest() => new()
+    {
+        Level = this._edit.Level,
+        MasterLevel = this.HasStat(Stats.MasterLevel) ? this._edit.MasterLevel : null,
+        Resets = this._edit.Resets,
+        Strength = this._edit.Strength,
+        Agility = this._edit.Agility,
+        Vitality = this._edit.Vitality,
+        Energy = this._edit.Energy,
+        Leadership = this.HasStat(Stats.BaseLeadership) ? this._edit.Leadership : null,
+        Zen = this._edit.Zen,
+        CharacterClassId = Guid.TryParse(this._selectedClassIdText, out var parsedClass) && parsedClass != Guid.Empty ? parsedClass : null,
+        GivePointsForAddedLevels = this._edit.GivePointsForAddedLevels,
+        Reason = this._edit.Reason,
+    };
+
     private void BindSnapshot(CharacterToolSnapshot loaded)
     {
         this._snapshot = loaded;
@@ -256,13 +275,13 @@ public partial class CharacterTools
         this._edit = new CharacterEditRequest
         {
             Level = loaded.Level,
-            MasterLevel = loaded.MasterLevel,
+            MasterLevel = this.HasStat(Stats.MasterLevel) ? loaded.MasterLevel : null,
             Resets = loaded.Resets,
             Strength = loaded.Strength,
             Agility = loaded.Agility,
             Vitality = loaded.Vitality,
             Energy = loaded.Energy,
-            Leadership = loaded.Leadership,
+            Leadership = this.HasStat(Stats.BaseLeadership) ? loaded.Leadership : null,
             Zen = loaded.Zen,
             CharacterClassId = loaded.CharacterClassId,
             Reason = this._edit.Reason,

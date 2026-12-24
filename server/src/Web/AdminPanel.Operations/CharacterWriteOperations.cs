@@ -15,6 +15,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -244,6 +245,14 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
                         if (EditableStats.TryGetValue(field, out var stat))
                         {
                             character.Attributes.Single(a => a.Definition.Id == stat.Id).Value = number;
+                            if (field == "level")
+                            {
+                                character.Experience = ResetApplier.ExperienceOfLevel(GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel), number);
+                            }
+                            else if (field == "masterLevel")
+                            {
+                                character.MasterExperience = ResetApplier.ExperienceOfMasterLevel(GameContext.BuildMasterExperienceTable(config.MasterExperienceFormula, config.MaximumMasterLevel), number);
+                            }
                         }
                         else
                         {
