@@ -733,9 +733,10 @@
       "height": 2,
       "statProfile": "scroll",
       "level": 70,
+      "buyPrice": 100000,
       "damageMin": 70,
       "damageMax": 105,
-      "buyPrice": 175000,
+      "buyPrice": 100000,
       "repairable": false,
       "requirements": {
         "level": 150
@@ -757,9 +758,10 @@
       "height": 2,
       "statProfile": "scroll",
       "level": 80,
+      "buyPrice": 175000,
       "damageMin": 80,
       "damageMax": 120,
-      "buyPrice": 345000,
+      "buyPrice": 175000,
       "repairable": false,
       "requirements": {
         "level": 180
@@ -781,9 +783,10 @@
       "height": 2,
       "statProfile": "scroll",
       "level": 70,
+      "buyPrice": 100000,
       "damageMin": 70,
       "damageMax": 105,
-      "buyPrice": 265000,
+      "buyPrice": 100000,
       "repairable": false,
       "requirements": {
         "level": 150
@@ -805,9 +808,10 @@
       "height": 2,
       "statProfile": "scroll",
       "level": 90,
+      "buyPrice": 265000,
       "damageMin": 90,
       "damageMax": 135,
-      "buyPrice": 345000,
+      "buyPrice": 265000,
       "repairable": false,
       "requirements": {
         "level": 200
@@ -829,9 +833,10 @@
       "height": 2,
       "statProfile": "scroll",
       "level": 80,
+      "buyPrice": 175000,
       "damageMin": 80,
       "damageMax": 120,
-      "buyPrice": 345000,
+      "buyPrice": 175000,
       "repairable": false,
       "requirements": {
         "level": 120,
@@ -854,9 +859,10 @@
       "height": 2,
       "statProfile": "scroll",
       "level": 50,
+      "buyPrice": 35000,
       "damageMin": 50,
       "damageMax": 75,
-      "buyPrice": 265000,
+      "buyPrice": 35000,
       "repairable": false,
       "requirements": {
         "level": 80,
@@ -879,9 +885,10 @@
       "height": 2,
       "statProfile": "scroll",
       "level": 40,
+      "buyPrice": 25000,
       "damageMin": 40,
       "damageMax": 60,
-      "buyPrice": 60000,
+      "buyPrice": 25000,
       "repairable": false,
       "requirements": {
         "level": 50,

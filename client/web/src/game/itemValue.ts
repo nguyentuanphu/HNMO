@@ -600,9 +600,16 @@ export function addAdditionalOptionPrice(gold: number, optionLevel: number): num
 }
 
 /** Items without a price of their own on the server: it asks the least, 100. */
-const PRICED_100: ReadonlySet<number> = new Set([ITEM_GM_GIFT, ITEM_TALISMAN_OF_LUCK, ITEM_SILVER_KEY, ITEM_GOLD_KEY,
-  ITEM_SEALED_GOLDEN_BOX, ITEM_SEALED_SILVER_BOX, ITEM_GOLDEN_BOX, ITEM_SILVER_BOX, ITEM_POTION + 110, ITEM_POTION + 111,
-  ITEM_POTION + 141, ITEM_POTION + 142, ITEM_POTION + 143, ITEM_POTION + 144]);
+const PRICED_100: ReadonlySet<number> = new Set([ITEM_GM_GIFT, ITEM_TALISMAN_OF_LUCK]);
+
+/** Items with a fixed price on the server (ClientItemPricesUpdatePlugIn), whatever their level. */
+const FIXED_PRICES: ReadonlyMap<number, number> = new Map([
+  ...[ITEM_DEMON, ITEM_SPIRIT_OF_GUARDIAN, ITEM_PANDA_TRANSFORMATION_RING, ITEM_PET_PANDA, ITEM_SAPPHIRE_RING,
+    ITEM_RUBY_RING, ITEM_TOPAZ_RING, ITEM_AMETHYST_RING, ITEM_RUBY_NECKLACE, ITEM_EMERALD_NECKLACE,
+    ITEM_SAPPHIRE_NECKLACE, ITEM_SILVER_KEY, ITEM_GOLD_KEY, ITEM_SEALED_GOLDEN_BOX, ITEM_SEALED_SILVER_BOX,
+    ITEM_GOLDEN_BOX, ITEM_SILVER_BOX].map((type): [number, number] => [type, 3000]),
+  [ITEM_SKELETON_TRANSFORMATION_RING, 6000], [ITEM_PET_SKELETON, 6000], [ITEM_LETHAL_WIZARDS_RING, 15700],
+]);
 
 /**
  * ItemValue: the item's price. goldType 0 = what an NPC shop asks for it, 1 = what it pays for it (a third, less the
@@ -633,7 +640,9 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   if (excellent && type !== t(13, 107)) level2 += 25;
 
   let gold = 0;
-  if (type === ITEM_BOLT || type === ITEM_ARROWS) {
+  const fixedPrice = FIXED_PRICES.get(type);
+  if (fixedPrice !== undefined) gold = fixedPrice;
+  else if (type === ITEM_BOLT || type === ITEM_ARROWS) {
     const sellMoney = (type === ITEM_BOLT ? [100, 1400, 2200, 3000] : [70, 1200, 2000, 2800])[level] ?? (type === ITEM_BOLT ? 100 : 70);
     if (pDurability > 0) gold = div(sellMoney * item.durability, pDurability);
   } else if (BUNDLE_JEWEL_PRICES.has(type)) {
@@ -644,6 +653,10 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
   else if (type === ITEM_JEWEL_OF_CHAOS) gold = 810000;
   else if (type === ITEM_JEWEL_OF_LIFE) gold = 16000000;
   else if (type === ITEM_JEWEL_OF_CREATION) gold = 15000000;
+  else if (type === ITEM_POTION + 141) gold = 224000 * 3;
+  else if (type === ITEM_POTION + 142) gold = 182000 * 3;
+  else if (type === ITEM_POTION + 143) gold = 157000 * 3;
+  else if (type === ITEM_POTION + 144) gold = 121000 * 3;
   else if (type === ITEM_LOCHS_FEATHER) {
     gold = level === 0 ? 180000 : level === 1 ? 7500000 : 0;
   } else if (type === ITEM_HORN_OF_DINORANT) {
@@ -659,6 +672,8 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     gold *= 3;
   } else if (type === ITEM_LOST_MAP) gold = 200000 * 3;
   else if (type === ITEM_SYMBOL_OF_KUNDUN) gold = item.durability * 10000 * 3;
+  else if (type === ITEM_POTION + 111) gold = 200000 * 3;
+  else if (type === ITEM_POTION + 110) gold = item.durability * 10000 * 3;
   else if (type === ITEM_GAIONS_ORDER) gold = 10000 * 3;
   else if (type === ITEM_COMPLETE_SECROMICON) gold = 10000 * 3;
   else if (type === ITEM_SUSPICIOUS_SCRAP_OF_PAPER || (type >= ITEM_FIRST_SECROMICON_FRAGMENT && type <= ITEM_SIXTH_SECROMICON_FRAGMENT)) {
@@ -674,7 +689,8 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     gold = [120000, 60000, 84000, 120000, 180000, 240000, 300000, 360000][Math.min(Math.max(0, level), 7)];
   } else if (type === ITEM_OLD_SCROLL || type === ITEM_ILLUSION_SORCERER_COVENANT || type === ITEM_SCROLL_OF_BLOOD) {
     gold = level === 1 ? 500000 : (level + 1) * 200000;
-  } else if (hasTag(p, 'secondClassQuestItem') || hasTag(p, 'thirdClassQuestItem') || PRICED_100.has(type)) gold = 100;
+  } else if (hasTag(p, 'secondClassQuestItem') || hasTag(p, 'thirdClassQuestItem')) gold = 9000;
+  else if (PRICED_100.has(type)) gold = 100;
   else if (type === ITEM_ALE && level === 1) gold = 1000;
   else if (type === ITEM_REMEDY_OF_LOVE) gold = 900;
   else if (type === ITEM_CHRISTMAS_STAR) gold = 200000;

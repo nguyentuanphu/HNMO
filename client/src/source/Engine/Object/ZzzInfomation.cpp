@@ -672,21 +672,42 @@ static bool HasLowestPrice(int type)
     {
     case ITEM_GM_GIFT:
     case ITEM_TALISMAN_OF_LUCK:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Items with a fixed price on the server (ClientItemPricesUpdatePlugIn), whatever their level; 0 for the others.
+static int64_t FixedPrice(int type)
+{
+    switch (type)
+    {
+    case ITEM_DEMON:
+    case ITEM_SPIRIT_OF_GUARDIAN:
+    case ITEM_PANDA_TRANSFORMATION_RING:
+    case ITEM_PET_PANDA:
+    case ITEM_SAPPHIRE_RING:
+    case ITEM_RUBY_RING:
+    case ITEM_TOPAZ_RING:
+    case ITEM_AMETHYST_RING:
+    case ITEM_RUBY_NECKLACE:
+    case ITEM_EMERALD_NECKLACE:
+    case ITEM_SAPPHIRE_NECKLACE:
     case ITEM_SILVER_KEY:
     case ITEM_GOLD_KEY:
     case ITEM_SEALED_GOLDEN_BOX:
     case ITEM_SEALED_SILVER_BOX:
     case ITEM_GOLDEN_BOX:
     case ITEM_SILVER_BOX:
-    case ITEM_POTION + 110:
-    case ITEM_POTION + 111:
-    case ITEM_POTION + 141:
-    case ITEM_POTION + 142:
-    case ITEM_POTION + 143:
-    case ITEM_POTION + 144:
-        return true;
+        return 3000;
+    case ITEM_SKELETON_TRANSFORMATION_RING:
+    case ITEM_PET_SKELETON:
+        return 6000;
+    case ITEM_LETHAL_WIZARDS_RING:
+        return 15700;
     default:
-        return false;
+        return 0;
     }
 }
 
@@ -746,7 +767,11 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     if (Excellent && ip->Type != ITEM_LETHAL_WIZARDS_RING)
         Level2 += 25;
 
-    if (ip->Type == ITEM_BOLT)
+    if (const int64_t fixed = FixedPrice(ip->Type); fixed != 0)
+    {
+        Gold = fixed;
+    }
+    else if (ip->Type == ITEM_BOLT)
     {
         int sellMoney = 0;
 
@@ -821,6 +846,22 @@ int64_t ItemValue(const ITEM* ip, int goldType)
         Gold = 15000000;
     }
 
+    else if (ip->Type == ITEM_POTION + 141)
+    {
+        Gold = 224000 * 3;
+    }
+    else if (ip->Type == ITEM_POTION + 142)
+    {
+        Gold = 182000 * 3;
+    }
+    else if (ip->Type == ITEM_POTION + 143)
+    {
+        Gold = 157000 * 3;
+    }
+    else if (ip->Type == ITEM_POTION + 144)
+    {
+        Gold = 121000 * 3;
+    }
     else if (ip->Type == ITEM_LOCHS_FEATHER)
     {
         switch (Level)
@@ -881,6 +922,14 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     {
         Gold = (long long)(ip->Durability * 10000) * 3;
     }
+    else if (ip->Type == ITEM_POTION + 111)
+    {
+        Gold = 200000 * 3;
+    }
+    else if (ip->Type == ITEM_POTION + 110)
+    {
+        Gold = (long long)(ip->Durability * 10000) * 3;
+    }
     else if (ITEM_GAIONS_ORDER == ip->Type)
     {
         Gold = 10000 * 3;
@@ -931,8 +980,11 @@ int64_t ItemValue(const ITEM* ip, int goldType)
     }
     else if (GameLogic::Items::IsSecondClassQuestItem(ip)
         || GameLogic::Items::IsThirdClassQuestItem(ip)
-        || HasLowestPrice(ip->Type)
         )
+    {
+        Gold = 9000;
+    }
+    else if (HasLowestPrice(ip->Type))
     {
         Gold = 100;
     }
