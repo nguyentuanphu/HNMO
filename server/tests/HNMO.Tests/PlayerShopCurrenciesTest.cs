@@ -182,6 +182,33 @@ public class PlayerShopCurrenciesTest
     }
 
     /// <summary>
+    /// A stack of jewels pays with all of its pieces: it pays its exact number, and is never given away for a smaller price.
+    /// </summary>
+    /// <param name="price">The price.</param>
+    /// <param name="isPaid">Whether the stack pays it.</param>
+    [TestCase(1, false)]
+    [TestCase(9, false)]
+    [TestCase(10, true)]
+    [TestCase(11, false)]
+    public async ValueTask StackPaysWithAllPiecesAsync(int price, bool isPaid)
+    {
+        this._jewelOfBless.Durability = 50;
+        var (seller, buyer) = await this.CreatePlayersAsync().ConfigureAwait(false);
+        var soldItem = await this.AddStoreItemAsync(seller, new ShopPrice(price, this._jewelOfBless)).ConfigureAwait(false);
+        seller.ShopStorage!.StoreOpen = true;
+        var stack = await this.AddInventoryItemAsync(buyer, 12, this._jewelOfBless).ConfigureAwait(false);
+        stack.Durability = 10;
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        // The items of this test have no id, so they all are "equal".
+        Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, stack)), Is.EqualTo(!isPaid));
+        Assert.That(seller.Inventory!.Items.Any(i => ReferenceEquals(i, stack)), Is.EqualTo(isPaid));
+        Assert.That(buyer.Inventory.Items.Any(i => ReferenceEquals(i, soldItem)), Is.EqualTo(isPaid));
+        Assert.That(stack.Durability, Is.EqualTo(10));
+    }
+
+    /// <summary>
     /// Tests that nothing is moved, when the jewels of the buyer can't pay the price exactly, because bundles are not split.
     /// </summary>
     [Test]

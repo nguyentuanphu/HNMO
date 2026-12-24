@@ -371,6 +371,7 @@ public class OnboardingEngineTest
         engine.See("a", "acc", "A", Now, 1, Now);
         engine.TakeStarterKit("a", "acc", 4, Now);
         var json = OnboardingStateWriter.WriteState(engine, "a", null, new OnboardingTarget(0, 127, 86, "Potion Girl Amy"), true, 4, new OnboardingBoardEvent("kit", "Ok"));
+        DesktopAnswerFiles.Check("onboarding", json);
         Assert.That(json, Is.Not.Empty);
         Assert.That(json.All(c => c < 128), Is.True, "Plain ASCII.");
         using var document = JsonDocument.Parse(json);

@@ -66,6 +66,29 @@ public class BotJewelHandlerTest
     }
 
     /// <summary>
+    /// The stock counts the pieces of a stack: a stack of two Souls is a spare, and a stack over the limit is no surplus,
+    /// because it's kept as a whole; a further jewel item is one.
+    /// </summary>
+    [Test]
+    public async ValueTask StockCountsThePiecesOfAStackAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await AddEquippedItemAsync(player, InventoryConstants.LeftHandSlot, 6).ConfigureAwait(false);
+        var souls = await AddJewelAsync(player, FirstBackpackSlot, ItemConstants.JewelOfSoul).ConfigureAwait(false);
+        souls.Definition!.Durability = 50;
+        souls.Durability = 2;
+        Assert.That(BotJewelHandler.CountInStock(player, ItemConstants.JewelOfSoul), Is.EqualTo(2));
+        Assert.That(BotJewelHandler.PlanNextUse(player, 2, 1, 1), Is.Not.Null);
+
+        souls.Durability = 40;
+        Assert.That(BotJewelHandler.WantsMoreOf(player, souls), Is.False);
+        Assert.That(BotJewelHandler.HasSurplus(player), Is.False);
+
+        await AddJewelAsync(player, FirstBackpackSlot + 1, ItemConstants.JewelOfSoul).ConfigureAwait(false);
+        Assert.That(BotJewelHandler.HasSurplus(player), Is.True);
+    }
+
+    /// <summary>
     /// The Soul prefers a lucky target (its success bonus) over a lower-level one without luck.
     /// </summary>
     [Test]

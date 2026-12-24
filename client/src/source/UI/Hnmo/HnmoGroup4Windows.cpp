@@ -2,6 +2,7 @@
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 
 #include "Network/Server/WSclient.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
@@ -10,6 +11,79 @@
 
 namespace mu::ui::hnmo
 {
+namespace
+{
+// What the server says about an entered code; empty for a result this game doesn't know.
+std::string GiftCodeResultText(const nlohmann::json& event)
+{
+    const std::string result = JsonStr(event, "result");
+    const nlohmann::json details = event.contains("details") ? event["details"] : nlohmann::json::object();
+    const auto number = [&details](const char* key) { return std::to_string(JsonInt(details, key)); };
+    if (result == "Ok")
+    {
+        const std::string reward = event.contains("reward") ? RewardText(event["reward"], true) : std::string();
+        std::string text = Fill(Tx("Gift code %s accepted: %s.", "Đã nhận gift code %s: %s."), {JsonStr(event, "code"), reward});
+        if (JsonBool(event, "waiting"))
+            text += Tx(" Your bag is full: the items wait. Make room, then take them here.",
+                       " Túi đồ đã đầy: vật phẩm đang chờ. Hãy dọn chỗ trống rồi nhận tại đây.");
+        return text;
+    }
+    if (result == "Invalid")
+        return Fill(Tx("That gift code doesn't exist (%s tries left).", "Gift code không đúng (còn %s lần thử)."),
+                    {std::to_string(JsonInt(event, "triesLeft"))});
+    if (result == "TooManyTries")
+        return Fill(Tx("Too many wrong codes. Try again after %s (your time).",
+                       "Bạn đã nhập sai quá nhiều lần. Hãy thử lại sau %s (giờ của bạn)."),
+                    {LocalTimeOf(JsonLong(event, "retryAt"))});
+    if (result == "Disabled")
+        return Tx("This gift code is switched off.", "Gift code này đang tạm khóa.");
+    if (result == "NotStarted")
+        return Fill(Tx("This gift code works from %s (your time).", "Gift code này dùng được từ %s (giờ của bạn)."),
+                    {LocalTimeOf(JsonLong(details, "start"))});
+    if (result == "Ended")
+        return Tx("This gift code has expired.", "Gift code này đã hết hạn.");
+    if (result == "UsedUp")
+        return Tx("This gift code has been used up.", "Gift code này đã hết lượt dùng.");
+    if (result == "AlreadyUsedAccount")
+        return Tx("Your account already used this gift code.", "Tài khoản của bạn đã dùng gift code này rồi.");
+    if (result == "AlreadyUsedCharacter")
+        return Tx("This character already used this gift code.", "Nhân vật này đã dùng gift code này rồi.");
+    if (result == "BatchCodeUsed")
+        return Tx("This gift code was already used.", "Gift code này đã được dùng.");
+    if (result == "LevelTooLow")
+        return Fill(Tx("This gift code needs level %s.", "Gift code này cần cấp %s."), {number("minLevel")});
+    if (result == "LevelTooHigh")
+        return Fill(Tx("This gift code is for level %s or lower.", "Gift code này dành cho cấp %s trở xuống."),
+                    {number("maxLevel")});
+    if (result == "ResetsTooLow")
+        return Fill(Tx("This gift code needs %s resets.", "Gift code này cần %s lần reset."), {number("minResets")});
+    if (result == "ResetsTooHigh")
+        return Fill(Tx("This gift code is for characters with %s resets or fewer.",
+                       "Gift code này dành cho nhân vật có tối đa %s lần reset."),
+                    {number("maxResets")});
+    if (result == "WrongClass")
+        return Tx("This gift code is not for your class.", "Gift code này không dành cho lớp nhân vật của bạn.");
+    if (result == "AlreadyUsedNetwork")
+        return Tx("This code was already used from this network.", "Gift code này đã được dùng từ mạng này.");
+    if (result == "AlreadyUsedDevice")
+        return Tx("This code was already used on this device.", "Gift code này đã được dùng trên thiết bị này.");
+    if (result == "NetworkAddressUnknown")
+        return Tx("Your network address is unavailable. Reconnect and try again.",
+                  "Chưa xác định được địa chỉ mạng. Hãy kết nối lại rồi thử lại.");
+    return {};
+}
+
+std::string GiftCodeClaimText(const std::string& result)
+{
+    if (result == "Ok")
+        return Tx("The waiting gift code rewards are in your bag.", "Đã nhận phần thưởng gift code đang chờ.");
+    if (result == "BagFull")
+        return Tx("Your bag is full: the gift code rewards wait. Make room, then take them here.",
+                  "Túi đồ đã đầy: phần thưởng gift code đang chờ. Hãy dọn chỗ trống rồi nhận tại đây.");
+    return Tx("No gift code rewards are waiting.", "Không có phần thưởng gift code nào đang chờ.");
+}
+} // namespace
+
 CHnmoGiftCodesWindow& CHnmoGiftCodesWindow::Instance()
 {
     static CHnmoGiftCodesWindow s_instance;
@@ -59,6 +133,8 @@ void CHnmoGiftCodesWindow::BindModel(Rml::DataModelConstructor& c, GiftCodesRmlM
         if (SocketClient != nullptr)
         {
             const std::u16string code = Utf8ToU16(m_View.Binder().GetModel().codeInput);
+            if (code.empty())
+                return;
             SocketClient->ToGameServer()->SendHnmoGiftCodesAction(HnmoGiftCodesActionType::Redeem, code.c_str());
         }
     });
@@ -73,12 +149,16 @@ void CHnmoGiftCodesWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
     SyncField(b, &GiftCodesRmlModel::title, "title", Tx("Gift code", "Mã quà"));
-    SyncField(b, &GiftCodesRmlModel::introText, "intro_text", Tx("Enter a gift code to redeem.", "Nhập mã quà tặng để nhận."));
+    SyncField(b, &GiftCodesRmlModel::introText, "intro_text",
+              ShowsCoins() ? Tx("Enter a gift code: the coins go to your account, zen and items to this character.",
+                                "Nhập gift code: coin vào tài khoản, zen và vật phẩm vào nhân vật này.")
+                           : Tx("Enter a gift code: zen and items go to this character.",
+                                "Nhập gift code: zen và vật phẩm vào nhân vật này."));
     SyncField(b, &GiftCodesRmlModel::codePlaceholder, "code_placeholder", Tx("Gift code", "Mã quà"));
-    SyncField(b, &GiftCodesRmlModel::enterLabel, "enter_label", Tx("Redeem", "Nhận"));
-    SyncField(b, &GiftCodesRmlModel::owedHead, "owed_head", Tx("Pending rewards", "Quà chờ nhận"));
-    SyncField(b, &GiftCodesRmlModel::takeLabel, "take_label", Tx("Claim", "Nhận"));
-    SyncField(b, &GiftCodesRmlModel::recentHead, "recent_head", Tx("Recent", "Gần đây"));
+    SyncField(b, &GiftCodesRmlModel::enterLabel, "enter_label", Tx("Use code", "Nhập mã"));
+    SyncField(b, &GiftCodesRmlModel::owedHead, "owed_head", Tx("Rewards waiting for room in your bag", "Phần thưởng đang chờ chỗ trống trong túi"));
+    SyncField(b, &GiftCodesRmlModel::takeLabel, "take_label", Tx("Take", "Nhận"));
+    SyncField(b, &GiftCodesRmlModel::recentHead, "recent_head", Tx("Your last codes", "Mã bạn đã dùng gần đây"));
     SyncField(b, &GiftCodesRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
@@ -90,8 +170,39 @@ bool CHnmoGiftCodesWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
-    SyncField(b, &GiftCodesRmlModel::resultOk, "result_ok", JsonBool(j, "ok", false));
-    SyncField(b, &GiftCodesRmlModel::resultText, "result_text", JsonStr(j, "message"));
+    if (j.contains("event") && j["event"].is_object())
+    {
+        const auto& event = j["event"];
+        const std::string type = JsonStr(event, "type");
+        const std::string result = JsonStr(event, "result");
+        const bool entered = type == "redeem" || type == "command";
+        const std::string text = entered ? GiftCodeResultText(event) : type == "claim" || result == "BagFull" ? GiftCodeClaimText(result) : "";
+        if (!text.empty())
+        {
+            SyncField(b, &GiftCodesRmlModel::resultOk, "result_ok", result == "Ok");
+            SyncField(b, &GiftCodesRmlModel::resultText, "result_text", Rml::String(text));
+        }
+        if (entered && result == "Ok")
+            SyncField(b, &GiftCodesRmlModel::codeInput, "code_input", Rml::String());
+    }
+    std::vector<GiftCodeLineItem> owed, recent;
+    for (const auto& reward : JsonList(j, "owed"))
+        owed.push_back({JsonStr(reward, "code") + " - " + RewardText(reward, false)});
+    for (const auto& entry : JsonList(j, "recent"))
+    {
+        const std::string character = JsonStr(entry, "character");
+        recent.push_back({JsonStr(entry, "code") + " - " + LocalTimeOf(JsonLong(entry, "at")) + " - "
+                          + (JsonStr(entry, "source") == "website" ? "website: " + character : character)});
+    }
+    SyncField(b, &GiftCodesRmlModel::hasOwed, "has_owed", !owed.empty());
+    SyncField(b, &GiftCodesRmlModel::hasRecent, "has_recent", !recent.empty());
+    SyncField(b, &GiftCodesRmlModel::owed, "owed", std::move(owed));
+    SyncField(b, &GiftCodesRmlModel::recent, "recent", std::move(recent));
+    SyncField(b, &GiftCodesRmlModel::hintText, "hint_text",
+              JsonBool(j, "website", true)
+                  ? Tx("You can also type /code CODE in the chat, or enter codes on the website's account page.",
+                       "Bạn cũng có thể gõ /code MÃ trong khung chat, hoặc nhập mã trên trang tài khoản của website.")
+                  : Tx("You can also type /code CODE in the chat.", "Bạn cũng có thể gõ /code MÃ trong khung chat."));
     return true;
 }
 
@@ -440,92 +551,6 @@ bool CHnmoLeftoversWindow::HandlePacket(const std::uint8_t* data, std::size_t si
     SyncField(b, &LeftoversRmlModel::loading, "loading", false);
     SyncField(b, &LeftoversRmlModel::isEmpty, "is_empty", rows.empty());
     SyncField(b, &LeftoversRmlModel::rows, "rows", std::move(rows));
-    return true;
-}
-
-CHnmoGiftBoxWindow& CHnmoGiftBoxWindow::Instance()
-{
-    static CHnmoGiftBoxWindow s_instance;
-    return s_instance;
-}
-
-void CHnmoGiftBoxWindow::Open()
-{
-    m_Open = true;
-    m_View.Ensure();
-    RefreshLabels();
-    UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), true);
-    if (SocketClient != nullptr)
-        SocketClient->ToGameServer()->SendHnmoGiftBoxRequest(0, u"");
-}
-
-void CHnmoGiftBoxWindow::Close()
-{
-    m_Open = false;
-    UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
-}
-
-void CHnmoGiftBoxWindow::BindModel(Rml::DataModelConstructor& c, GiftBoxRmlModel& model)
-{
-    auto rowStruct = c.RegisterStruct<GiftBoxRowItem>();
-    rowStruct.RegisterMember("id", &GiftBoxRowItem::id);
-    rowStruct.RegisterMember("title", &GiftBoxRowItem::title);
-    rowStruct.RegisterMember("reward", &GiftBoxRowItem::reward);
-    c.RegisterArray<std::vector<GiftBoxRowItem>>();
-
-    c.Bind("loading", &model.loading);
-    c.Bind("is_empty", &model.isEmpty);
-    c.Bind("title", &model.title);
-    c.Bind("loading_label", &model.loadingLabel);
-    c.Bind("empty_label", &model.emptyLabel);
-    c.Bind("claim_label", &model.claimLabel);
-    c.Bind("refresh_label", &model.refreshLabel);
-    c.Bind("close_label", &model.closeLabel);
-    c.Bind("rows", &model.rows);
-
-    c.BindEventCallback("gb_claim", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
-        if (SocketClient != nullptr && !args.empty())
-        {
-            const std::u16string id = Utf8ToU16(args[0].Get<Rml::String>());
-            SocketClient->ToGameServer()->SendHnmoGiftBoxRequest(1, id.c_str());
-        }
-    });
-    c.BindEventCallback("gb_refresh", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        if (SocketClient != nullptr)
-            SocketClient->ToGameServer()->SendHnmoGiftBoxRequest(0, u"");
-    });
-    c.BindEventCallback("gb_close", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { Close(); });
-}
-
-void CHnmoGiftBoxWindow::RefreshLabels()
-{
-    auto& b = m_View.Binder();
-    SyncField(b, &GiftBoxRmlModel::title, "title", Tx("Gift Box", "Hộp quà"));
-    SyncField(b, &GiftBoxRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
-    SyncField(b, &GiftBoxRmlModel::emptyLabel, "empty_label", Tx("No gifts waiting.", "Không có quà."));
-    SyncField(b, &GiftBoxRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
-    SyncField(b, &GiftBoxRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
-    SyncField(b, &GiftBoxRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
-}
-
-bool CHnmoGiftBoxWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
-{
-    nlohmann::json j;
-    if (!ParseF5JsonPacket(data, size, j))
-        return false;
-    m_View.Ensure();
-    RefreshLabels();
-    auto& b = m_View.Binder();
-    const bool vi = IsVietnamese();
-    std::vector<GiftBoxRowItem> rows;
-    if (j.contains("gifts") && j["gifts"].is_array())
-    {
-        for (const auto& g : j["gifts"])
-            rows.push_back({JsonStr(g, "id"), JsonStr(g, vi ? "titleVi" : "titleEn", JsonStr(g, "titleEn")), JsonStr(g, "summary")});
-    }
-    SyncField(b, &GiftBoxRmlModel::loading, "loading", false);
-    SyncField(b, &GiftBoxRmlModel::isEmpty, "is_empty", rows.empty());
-    SyncField(b, &GiftBoxRmlModel::rows, "rows", std::move(rows));
     return true;
 }
 } // namespace mu::ui::hnmo

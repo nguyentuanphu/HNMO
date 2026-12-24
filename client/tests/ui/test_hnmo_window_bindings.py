@@ -16,8 +16,7 @@ SOURCES = ROOT / "src/source/UI/Hnmo"
 
 # Buttons only the web game shows: the desktop model never sets the flag that reveals them.
 WEB_ONLY = {
-    "hnmo_missions": {"mi_invite"},
-    "hnmo_community": {"cm_link", "cm_discord", "cm_open_discord", "cm_zalo", "cm_open_zalo", "cm_share"},
+    "hnmo_community": {"cm_open_discord", "cm_open_zalo", "cm_share"},
 }
 WORDS = {"true", "false", "it_index"}
 
@@ -50,6 +49,16 @@ def bound_names() -> dict[str, set[str]]:
             if document and bind:
                 result[document[1]] = set(re.findall(r'Bind(?:EventCallback)?\(\s*"(\w+)"', bind[0]))
     return result
+
+
+class WindowKeys(unittest.TestCase):
+    def test_a_letter_with_alt_or_shift_does_not_open_the_plain_letters_window(self):
+        code = (ROOT / "src/source/UI/HUD/HotKey.cpp").read_text(encoding="utf-8")
+        keys = code[code.index("CHotKey::UpdateKeyEvent()"):]
+        bare = [line.strip() for line in keys.splitlines()
+                if re.search(r"IsPress\('[A-Z]'\)", line) and "VK_MENU" not in line and "VK_CONTROL" not in line]
+        self.assertEqual(bare, [])
+        self.assertGreaterEqual(len(re.findall(r"PlainLetter\('[A-Z]'\)", keys)), 15)
 
 
 class HnmoWindowBindings(unittest.TestCase):

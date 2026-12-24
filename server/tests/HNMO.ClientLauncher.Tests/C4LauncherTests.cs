@@ -281,7 +281,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "version.txt"), "1.0.7");
             var zipPath = Path.Combine(tmpDir, "out.zip");
 
-            var result = ProblemReporter.CreateReport(tmpDir, zipPath);
+            var result = CreateReport(tmpDir, zipPath);
             Assert.That(File.Exists(zipPath), Is.True);
             Assert.That(result.ZipPath, Is.EqualTo(zipPath));
             Assert.That(result.IncludedEntries, Does.Contain("HNMO-error.log"));
@@ -335,7 +335,7 @@ public class C4LauncherTests
                 $"safe frame rendered\n");
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath);
+            CreateReport(tmpDir, zipPath);
 
             using var archive = ZipFile.OpenRead(zipPath);
             // Negative control: old code copied config.ini and hnmo-server.json raw.
@@ -400,7 +400,7 @@ public class C4LauncherTests
 
             var existingPath = Path.Combine(tmpDir, "existing.zip");
             File.WriteAllText(existingPath, "ORIGINAL-REPORT");
-            Assert.Throws<IOException>(() => ProblemReporter.CreateReport(tmpDir, existingPath));
+            Assert.Throws<IOException>(() => CreateReport(tmpDir, existingPath));
             Assert.That(File.ReadAllText(existingPath), Is.EqualTo("ORIGINAL-REPORT"));
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
@@ -408,7 +408,7 @@ public class C4LauncherTests
             // Locked config.ini must not fail report creation or leave partial temp files.
             using (new FileStream(Path.Combine(tmpDir, "config.ini"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                var result = ProblemReporter.CreateReport(tmpDir, zipPath);
+                var result = CreateReport(tmpDir, zipPath);
                 Assert.That(result.TotalBytes, Is.LessThanOrEqualTo(ProblemReporter.MaxReportBytes));
             }
 
@@ -426,8 +426,8 @@ public class C4LauncherTests
             }
 
             // Default path generation does not overwrite an existing report silently.
-            var defaultFirst = ProblemReporter.CreateReport(tmpDir);
-            var defaultSecond = ProblemReporter.CreateReport(tmpDir);
+            var defaultFirst = CreateReport(tmpDir);
+            var defaultSecond = CreateReport(tmpDir);
             try
             {
                 Assert.That(defaultFirst.ZipPath, Is.Not.EqualTo(defaultSecond.ZipPath));
@@ -473,7 +473,7 @@ public class C4LauncherTests
                 new string('L', ProblemReporter.MaxLineLength + 500) + "\npassword=secret\n");
 
             var noLogZip = Path.Combine(tmpDir, "no-log.zip");
-            var noLogResult = ProblemReporter.CreateReport(tmpDir, noLogZip);
+            var noLogResult = CreateReport(tmpDir, noLogZip);
             using (var archive = ZipFile.OpenRead(noLogZip))
             {
                 Assert.That(archive.GetEntry("HNMO-error.log"), Is.Null);
@@ -490,7 +490,7 @@ public class C4LauncherTests
                 Path.Combine(tmpDir, "HNMO-error.log"),
                 new string('L', ProblemReporter.MaxLineLength + 500) + "\nkept line after overlong\n");
             var withLogZip = Path.Combine(tmpDir, "with-log.zip");
-            var withLogResult = ProblemReporter.CreateReport(tmpDir, withLogZip);
+            var withLogResult = CreateReport(tmpDir, withLogZip);
             using (var archive = ZipFile.OpenRead(withLogZip))
             {
                 var logEntry = archive.GetEntry("HNMO-error.log");
@@ -541,7 +541,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), sbExact.ToString());
 
             var exactZip = Path.Combine(tmpDir, "exact-newline.zip");
-            ProblemReporter.CreateReport(tmpDir, exactZip);
+            CreateReport(tmpDir, exactZip);
             using (var archive = ZipFile.OpenRead(exactZip))
             using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
             {
@@ -589,7 +589,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), sbCross.ToString());
 
             var crossZip = Path.Combine(tmpDir, "cross-boundary.zip");
-            ProblemReporter.CreateReport(tmpDir, crossZip);
+            CreateReport(tmpDir, crossZip);
             using (var archive = ZipFile.OpenRead(crossZip))
             using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
             {
@@ -602,7 +602,7 @@ public class C4LauncherTests
             // 3. Log: last line without newline at real EOF is kept.
             File.WriteAllText(Path.Combine(tmpDir, "HNMO-error.log"), "first-line\nlast-line-no-newline");
             var eofZip = Path.Combine(tmpDir, "real-eof.zip");
-            ProblemReporter.CreateReport(tmpDir, eofZip);
+            CreateReport(tmpDir, eofZip);
             using (var archive = ZipFile.OpenRead(eofZip))
             using (var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
             {
@@ -623,7 +623,7 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "config.ini"), sbIniTrunc.ToString());
 
             var iniTruncZip = Path.Combine(tmpDir, "ini-trunc.zip");
-            ProblemReporter.CreateReport(tmpDir, iniTruncZip);
+            CreateReport(tmpDir, iniTruncZip);
             using (var archive = ZipFile.OpenRead(iniTruncZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
             {
@@ -633,7 +633,7 @@ public class C4LauncherTests
 
             File.WriteAllText(Path.Combine(tmpDir, "config.ini"), "[Ui]\nLocale=vi");
             var iniEofZip = Path.Combine(tmpDir, "ini-eof.zip");
-            ProblemReporter.CreateReport(tmpDir, iniEofZip);
+            CreateReport(tmpDir, iniEofZip);
             using (var archive = ZipFile.OpenRead(iniEofZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
             {
@@ -673,7 +673,7 @@ public class C4LauncherTests
                     $"[Ui]{sep}; password={name}_INI_SECRET{sep}Locale=vi{sep}");
 
                 var zipPath = Path.Combine(tmpDir, $"report-{name}.zip");
-                ProblemReporter.CreateReport(tmpDir, zipPath);
+                CreateReport(tmpDir, zipPath);
                 using var archive = ZipFile.OpenRead(zipPath);
 
                 using (var logSr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
@@ -745,7 +745,7 @@ public class C4LauncherTests
                 "startup ok\nticket=FAKE-SENTINEL-TICKET-999\nentered lorencia\n");
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath);
+            CreateReport(tmpDir, zipPath);
             using var archive = ZipFile.OpenRead(zipPath);
             using var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8);
             var text = sr.ReadToEnd();
@@ -871,7 +871,7 @@ public class C4LauncherTests
 
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 16, 1, 0, 0, TimeSpan.Zero));
             var zipPath = Path.Combine(tmpDir, "r2f02.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath, clock, ProblemReporter.MaxReportsPerWindow);
+            CreateReport(tmpDir, zipPath, clock);
 
             using (var archive = ZipFile.OpenRead(zipPath))
             {
@@ -917,16 +917,16 @@ public class C4LauncherTests
             // Fill remaining slots (4 more = 5 total within window).
             for (var i = 2; i <= ProblemReporter.MaxReportsPerWindow; i++)
             {
-                ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, $"r_{i}.zip"), clock, ProblemReporter.MaxReportsPerWindow);
+                CreateReport(tmpDir, Path.Combine(tmpDir, $"r_{i}.zip"), clock);
             }
 
             // 6th report inside window must be refused by rate limit.
             Assert.Throws<InvalidOperationException>(() =>
-                ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, "r_blocked.zip"), clock, ProblemReporter.MaxReportsPerWindow));
+                CreateReport(tmpDir, Path.Combine(tmpDir, "r_blocked.zip"), clock));
 
             // Advancing clock past window resets quota cleanly.
             clock.Advance(ProblemReporter.RateLimitWindow + TimeSpan.FromSeconds(1));
-            var afterWindow = ProblemReporter.CreateReport(tmpDir, Path.Combine(tmpDir, "r_after.zip"), clock, ProblemReporter.MaxReportsPerWindow);
+            var afterWindow = CreateReport(tmpDir, Path.Combine(tmpDir, "r_after.zip"), clock);
             Assert.That(File.Exists(afterWindow.ZipPath), Is.True);
         }
         finally
@@ -1432,4 +1432,10 @@ public class C4LauncherTests
     {
         public void Report(T value) => onReport(value);
     }
+
+    /// <summary>
+    /// Creates a report which doesn't read the game settings of the person who runs the tests.
+    /// </summary>
+    private static ProblemReportResult CreateReport(string clientDir, string? zipPath = null, TimeProvider? clock = null)
+        => ProblemReporter.CreateReport(clientDir, zipPath, fallbackLogDir: null, clock ?? TimeProvider.System, ProblemReporter.MaxReportsPerWindow, userConfigRoot: Path.Combine(clientDir, "no-user-config"));
 }

@@ -1,5 +1,5 @@
-import { coinName } from './coinNames.js';
 import { formatSydneyTime, giftBoxText, statusMessage, type GiftBoxStateView } from './giftBoxTexts.js';
+import { vipText } from './vipTexts.js';
 
 export interface AccountGiftBoxOptions {
   language: () => 'en' | 'vi';
@@ -24,6 +24,10 @@ const CSS = `
 `;
 
 let stylesInjected = false;
+
+function coinName(type: string, language: 'en' | 'vi'): string {
+  return vipText(language, type === 'GoblinPoints' ? 'goblin' : type === 'WCoinP' ? 'wCoinP' : 'wCoinC');
+}
 
 export class AccountGiftBox {
   public readonly root: HTMLElement;
@@ -252,7 +256,7 @@ export class AccountGiftBox {
     rewards.style.paddingLeft = '18px';
     if (detail.coins > 0) {
       const li = document.createElement('li');
-      li.textContent = `${giftBoxText(lang, 'coins')}: ${detail.coins.toLocaleString()} ${coinName(detail.coinType)}`;
+      li.textContent = `${giftBoxText(lang, 'coins')}: ${detail.coins.toLocaleString()} ${coinName(detail.coinType, lang)}`;
       rewards.append(li);
     }
     if (detail.zen > 0) {

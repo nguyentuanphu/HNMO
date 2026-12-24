@@ -309,6 +309,10 @@ public class TopRaceEngineTest
             Assert.That(first.GetProperty("race").GetProperty("titleVi").GetString(), Is.EqualTo("Đua top tuần"));
             Assert.That(first.GetProperty("top")[0].GetProperty("name").GetString(), Is.EqualTo("Ann"));
 
+            race.Prizes = [new TopRacePrize { RankFrom = 1, RankTo = 3, Coins = 300, Zen = 1_000_000 }];
+            DesktopAnswerFiles.Check("top-races", TopRaceStateWriter.WriteState(reloaded, "c-ann", Ann.Class, null, now, null));
+            race.Prizes = [new TopRacePrize { RankFrom = 1, RankTo = 3, Coins = 0 }];
+
             var website = TopRaceStateWriter.WritePublic(reloaded, now);
             Assert.That(website, Does.Not.Contain("\"ann\""), "No login names on the website.");
         }

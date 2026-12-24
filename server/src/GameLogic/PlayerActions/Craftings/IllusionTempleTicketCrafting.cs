@@ -21,6 +21,9 @@ public class IllusionTempleTicketCrafting : BaseEventTicketCrafting
     }
 
     /// <inheritdoc />
+    protected override MiniGameType EventType => MiniGameType.IllusionTemple;
+
+    /// <inheritdoc />
     protected override byte MaximumSuccessRate => 80;
 
     /// <inheritdoc />

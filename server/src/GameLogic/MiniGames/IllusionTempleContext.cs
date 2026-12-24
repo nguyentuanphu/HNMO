@@ -690,6 +690,15 @@ public sealed class IllusionTempleContext : MiniGameContext
 
         await base.OnObjectRemovedFromMapAsync(args).ConfigureAwait(false);
 
+        if (args.Object is DroppedItem { IsAvailableToPick: true } relic
+            && IsRelicDefinition(relic.Item.Definition)
+            && this._relicCarrier is null
+            && this.IsEventRunning)
+        {
+            // Nobody picked it up in time. Without a new statue, nobody could score for the rest of the match.
+            await this.SpawnRandomStatueAsync().ConfigureAwait(false);
+        }
+
         if (args.Object is Player && this.PlayerCount < this.MinimumPlayerCount)
         {
             this.FinishEvent();

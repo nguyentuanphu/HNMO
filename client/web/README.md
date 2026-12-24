@@ -46,6 +46,9 @@ A host updates from the admin panel (*System → Updates*, tab "HNMO version", `
    starts HNMO and waits for the game and the admin panel (`HNMO_UPDATE_START_MINUTES`, default 10).
 5. If it doesn't come up: the old files back, HNMO restarted, the backup restored. `save/updates/last.json` and
    `save/logs/update.log` say what happened. A backup leaves out `save/updates/`, `save/backups/` and the logs.
+6. Once the update is confirmed and the installer has ended, the running version takes away the downloaded files and
+   `save/updates/runner`; the old files (`save/updates/<version>/backup`) go 7 days after the update, while the new
+   version answers (`bridge/UpdateLeftovers.cs`). Leftovers of earlier updates go the same way.
 
 The package workflow's release job (push to `main` only, after every smoke job, from the tested artifacts) uploads to R2
 (secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`; it fails when they are missing) with
