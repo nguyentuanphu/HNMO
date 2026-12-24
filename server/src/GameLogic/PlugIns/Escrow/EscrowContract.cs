@@ -98,6 +98,15 @@ public sealed class EscrowContract
     /// <summary>Gets or sets Host-mediated VND settlement details when <see cref="Mode"/> is <c>HostVnd</c>.</summary>
     public EscrowHostVndDetails? HostVnd { get; set; }
 
+    /// <summary>Gets or sets transfers with a code of this contract which don't belong to its sale and are owed back. For the host only: never sent to players.</summary>
+    public List<EscrowLatePayment> LatePayments { get; set; } = [];
+
+    /// <summary>Gets or sets the accounts whose reservation ran out, by their payment code. For the host only: never sent to players.</summary>
+    public Dictionary<string, string> LapsedBuyers { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether the host confirmed the payment by hand; the provider's own message about the same money may still come.</summary>
+    public bool PaymentConfirmedByHand { get; set; }
+
     /// <summary>Gets or sets the idempotent accept attempt scope that completed this contract (nullable for legacy records).</summary>
     public string? CompletedAttemptScope { get; set; }
 
@@ -160,6 +169,8 @@ public sealed class EscrowContract
         var copy = (EscrowContract)this.MemberwiseClone();
         copy.CompletedAttemptScope = null;
         copy.CompletedCreateScope = null;
+        copy.LatePayments = [];
+        copy.LapsedBuyers = [];
         if (!string.Equals(this.SellerLogin, viewerLogin, StringComparison.OrdinalIgnoreCase))
         {
             copy.SellerLogin = string.Empty;

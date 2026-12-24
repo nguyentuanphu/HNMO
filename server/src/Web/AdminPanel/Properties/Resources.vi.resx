@@ -1399,7 +1399,7 @@
     <value>Chênh lệch cấp rơi đồ excellent</value>
   </data>
   <data name="ExcellentItemDropLevelDeltaHint" xml:space="preserve">
-    <value>Quái phải cao hơn cấp rơi của vật phẩm ít nhất chừng này cấp thì vật phẩm mới có thể rơi dạng excellent.</value>
+    <value>Quái phải cao hơn cấp rơi của vật phẩm ít nhất chừng này cấp thì vật phẩm mới có thể rơi dạng excellent. Thay đổi có hiệu lực sau khi khởi động lại HNMO.</value>
   </data>
   <data name="GameMap" xml:space="preserve">
     <value>Bản đồ</value>
@@ -1549,7 +1549,7 @@
     <value>Vật phẩm rơi ngẫu nhiên</value>
   </data>
   <data name="RandomlyDroppedItemsDescription" xml:space="preserve">
-    <value>Định nghĩa vật phẩm nào có thể rơi ngẫu nhiên (ví dụ từ nhóm rơi thường và excellent) và ở cấp quái nào.</value>
+    <value>Định nghĩa vật phẩm nào có thể rơi ngẫu nhiên (ví dụ từ nhóm rơi thường và excellent) và ở cấp quái nào. Thay đổi có hiệu lực sau khi khởi động lại HNMO.</value>
   </data>
   <data name="RemoveFromAllMaps" xml:space="preserve">
     <value>Gỡ khỏi mọi bản đồ</value>
@@ -5222,7 +5222,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Xem bản đồ bằng không gian 3D Three.js, tô vùng cấm đi/an toàn/nước/ánh sáng, đặt bãi quái, cổng và vật thể 3D, tạo lại minimap và lưu đồng bộ cho máy chủ lẫn web game.</value>
   </data>
   <data name="PageHelpTextWorlds" xml:space="preserve">
-    <value>Tạo và quản lý các máy chủ/cụm thế giới độc lập, mẫu cấu hình khởi đầu, đếm ngược giờ mở cửa theo giờ Sydney và chuyển nhân vật an toàn.</value>
+    <value>Các thế giới của mùa này: tên, tỉ lệ, dòng chữ và máy chủ game.</value>
   </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Thêm một mục hoặc vật phẩm mới vào danh sách.</value>
