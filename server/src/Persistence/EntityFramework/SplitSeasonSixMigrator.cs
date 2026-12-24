@@ -226,6 +226,9 @@ public static class SplitSeasonSixMigrator
         "shared_plugin_setting",
         "hnmo_split_migration",
         "hnmo_split_migration_check",
+
+        // The jobs which ran once for the accounts; they stay with the accounts.
+        "one_time_job",
     };
 
     private static readonly HashSet<string> CopiedHnmoTables = new(StringComparer.Ordinal)
