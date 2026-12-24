@@ -113,6 +113,32 @@ void CMixRecipeMgr::LoadData()
     OpenRecipeFile(L"Data\\Local\\Mix.bmd");
 }
 
+namespace
+{
+// The jewels and materials of the recipes which stack by the server's rules. (A packed jewel's pieces are its level.)
+bool StacksByServerRules(int itemType)
+{
+    switch (itemType)
+    {
+    case ITEM_JEWEL_OF_CHAOS:
+    case ITEM_JEWEL_OF_BLESS:
+    case ITEM_JEWEL_OF_SOUL:
+    case ITEM_JEWEL_OF_LIFE:
+    case ITEM_JEWEL_OF_CREATION:
+    case ITEM_JEWEL_OF_GUARDIAN:
+    case ITEM_JEWEL_OF_HARMONY:
+    case ITEM_HELPER + 32:
+    case ITEM_HELPER + 33:
+    case ITEM_HELPER + 34:
+    case ITEM_HELPER + 35:
+    case ITEM_HELPER + 36:
+        return true;
+    default:
+        return false;
+    }
+}
+} // namespace
+
 void CMixItem::Reset()
 {
     m_sType = 0;
@@ -142,6 +168,8 @@ void CMixItem::Reset()
     m_dwMixValue = 0;
     m_iCount = 0;
     m_iTestCount = 0;
+    m_iMorePieces = 0;
+    m_dwMorePiecesValue = 0;
 }
 
 void CMixItem::SetItem(ITEM* pItem, DWORD dwMixValue)
@@ -238,6 +266,13 @@ void CMixItem::SetItem(ITEM* pItem, DWORD dwMixValue)
 
     if (m_bCanStack == TRUE) m_iCount = m_iDurability;
     else m_iCount = 1;
+
+    // The durability of these items is the size of the stack.
+    if (m_bCanStack == FALSE && StacksByServerRules(m_sType) && m_iDurability > 1)
+    {
+        m_iMorePieces = m_iDurability - 1;
+        m_dwMorePiecesValue = m_iMorePieces * dwMixValue;
+    }
 }
 
 void CMixItem::SetWingFlags(int itemType)
@@ -274,7 +309,10 @@ int CMixItemInventory::AddItem(ITEM* pItem)
         if (m_MixItems[i] == pItem)
         {
             bFind = TRUE;
-            m_MixItems[i].m_dwMixValue += EvaluateMixItemValue(pItem);
+            const CMixItem added(pItem, EvaluateMixItemValue(pItem));
+            m_MixItems[i].m_dwMixValue += added.m_dwMixValue;
+            m_MixItems[i].m_iMorePieces += added.m_iMorePieces;
+            m_MixItems[i].m_dwMorePiecesValue += added.m_dwMorePiecesValue;
             if (m_MixItems[i].m_bCanStack == TRUE)
             {
                 m_MixItems[i].m_iCount += pItem->Durability;
@@ -488,6 +526,14 @@ BOOL CMixRecipes::CheckRecipeSub(std::vector<MIX_RECIPE*>::iterator iter, int iN
                 }
             }
         }
+        if (bFind == TRUE && (*iter)->m_MixSources[j].m_iCountMin > iMixRecipeTest[j])
+        {
+            for (int i = 0; i < iNumMixItems; ++i)
+            {
+                if (pMixItems[i].m_iMorePieces > 0 && CheckItem((*iter)->m_MixSources[j], pMixItems[i]))
+                    iMixRecipeTest[j] += pMixItems[i].m_iMorePieces;
+            }
+        }
         if (bFind == FALSE || (*iter)->m_MixSources[j].m_iCountMin > iMixRecipeTest[j])
         {
             return FALSE;
@@ -579,6 +625,8 @@ int CMixRecipes::CheckRecipeSimilaritySub(std::vector<MIX_RECIPE*>::iterator ite
                 {
                     m_iMixSourceTest[j] -= pMixItems[i].m_iTestCount;
                     pMixItems[i].m_iTestCount -= (*iter)->m_MixSources[j].m_iCountMax;
+                    m_iMixSourceTest[j] = std::max(std::min(m_iMixSourceTest[j], 0),
+                                                   m_iMixSourceTest[j] - pMixItems[i].m_iMorePieces);
                 }
             }
         }
@@ -601,7 +649,8 @@ bool CMixRecipes::CheckItem(MIX_RECIPE_ITEM& rItem, CMixItem& rSource)
 {
     if (rItem.m_sTypeMin <= rSource.m_sType && rItem.m_sTypeMax >= rSource.m_sType &&
         rItem.m_iLevelMin <= rSource.m_iLevel && rItem.m_iLevelMax >= rSource.m_iLevel &&
-        rItem.m_iDurabilityMin <= rSource.m_iDurability && rItem.m_iDurabilityMax >= rSource.m_iDurability &&
+        rItem.m_iDurabilityMin <= rSource.m_iDurability &&
+        (rItem.m_iDurabilityMax >= rSource.m_iDurability || rSource.m_iMorePieces > 0) &&
         rItem.m_iOptionMin <= rSource.m_iOption && rItem.m_iOptionMax >= rSource.m_iOption &&
         (rItem.m_dwSpecialItem & RCP_SP_EXCELLENT) <= (rSource.m_dwSpecialItem & RCP_SP_EXCELLENT) &&
         (rItem.m_dwSpecialItem & RCP_SP_ADD380ITEM) <= (rSource.m_dwSpecialItem & RCP_SP_ADD380ITEM) &&
@@ -916,7 +965,8 @@ void CMixRecipes::EvaluateMixItems(int iNumMixItems, CMixItem* pMixItems)
         if (pMixItems[i].m_bIsWing == TRUE) m_dwWingItemValue += pMixItems[i].m_dwMixValue;
         if (pMixItems[i].m_dwSpecialItem & RCP_SP_SETITEM) m_dwSetItemValue += pMixItems[i].m_dwMixValue;
         if (pMixItems[i].m_bIsJewelItem == FALSE) m_dwTotalNonJewelItemValue += pMixItems[i].m_dwMixValue;
-        m_dwTotalItemValue += pMixItems[i].m_dwMixValue;
+        // Further pieces of a stack raise a rate which is made of the value of all items, up to its highest value.
+        m_dwTotalItemValue += pMixItems[i].m_dwMixValue + pMixItems[i].m_dwMorePiecesValue;
     }
 }
 

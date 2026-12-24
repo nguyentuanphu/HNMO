@@ -192,9 +192,13 @@ bool COMGEM::CheckMyInvValid()
             }
 
             if (m_cGemType == Check_Jewel_Unit(pItem->Type))
-                ++m_cCount;
+            {
+                // The durability of a jewel is the size of its stack.
+                const int pieces = m_cCount + (std::max)(1, static_cast<int>(pItem->Durability));
+                m_cCount = static_cast<BYTE>((std::min)(pieces, 255));
+            }
 
-            if (m_cCount == m_cComType)
+            if (m_cComType != NOCOM && m_cCount >= m_cComType)
             {
                 m_cPercent = 100;
                 CalcGen();

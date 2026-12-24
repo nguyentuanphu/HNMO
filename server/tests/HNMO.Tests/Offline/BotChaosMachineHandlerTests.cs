@@ -66,6 +66,34 @@ public class BotChaosMachineHandlerTests
     }
 
     /// <summary>
+    /// Of stacks of jewels, the mix takes one piece each; the bot notices the mix, and gets the rest back.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask MixTakesOnePieceOfTheStacksAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var armor = await this.WearLuckyArmorAsync(player, 9).ConfigureAwait(false);
+        await this.AddJewelsAsync(player, 1).ConfigureAwait(false);
+        var jewels = player.Inventory!.Items.Where(i => i.ItemSlot >= InventoryConstants.EquippableSlotsCount).ToList();
+        foreach (var jewel in jewels)
+        {
+            jewel.Definition!.Durability = 50;
+            jewel.Durability = 5;
+        }
+
+        player.Money = MixPrice * 3;
+
+        var mixed = await BotChaosMachineHandler.MixAtAsync(player, this.CreateGoblin(successPercent: 100)).ConfigureAwait(false);
+
+        Assert.That(mixed, Is.True);
+        Assert.That(armor.Level, Is.EqualTo(10));
+        Assert.That(player.Inventory.Items, Is.SupersetOf(jewels));
+        Assert.That(jewels.Select(i => i.Durability), Is.All.EqualTo(4));
+        Assert.That(player.TemporaryStorage!.Items, Is.Empty);
+    }
+
+    /// <summary>
     /// Tests that a failed mix costs the piece, like it costs a player: the bot goes without it.
     /// </summary>
     /// <returns>The task.</returns>
