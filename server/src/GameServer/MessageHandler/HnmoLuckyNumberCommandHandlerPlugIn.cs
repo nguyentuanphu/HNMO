@@ -31,12 +31,23 @@ internal sealed class HnmoLuckyNumberCommandHandlerPlugIn : ISubPacketHandlerPlu
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 5)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         if (player.SelectedCharacter is null)
         {
             return;
         }
 
         var command = new HnmoLuckyNumberCommand(packet);
+        if (command.Action == HnmoLuckyNumberCommand.HnmoLuckyNumberActionType.Pick && packet.Length < HnmoLuckyNumberCommand.Length)
+        {
+            return;
+        }
+
         var plugIn = LuckyNumberPlugIn.Get(player.GameContext);
         if (plugIn is null)
         {

@@ -193,6 +193,42 @@ public sealed class GmCommandPermissionTests
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld), "the character stays in the game");
     }
 
+    /// <summary>
+    /// Every command which needs a game master has its own entry in the permission list. Without one, it would need the
+    /// permission to edit characters.
+    /// </summary>
+    [Test]
+    public void EveryGmCommandHasAPermissionEntry()
+    {
+        var gmCommands = typeof(NoticeChatCommandPlugIn).Assembly.GetTypes()
+            .Where(type => type is { IsAbstract: false, IsGenericTypeDefinition: false } && typeof(IChatCommandPlugIn).IsAssignableFrom(type))
+            .Select(type => (IChatCommandPlugIn)Activator.CreateInstance(type, nonPublic: true)!)
+            .Where(command => command.MinCharacterStatusRequirement == CharacterStatus.GameMaster)
+            .Select(command => command.Key)
+            .ToList();
+
+        Assert.That(gmCommands, Has.Count.GreaterThan(20));
+        Assert.That(gmCommands.Where(key => !GmCommandPermissionCatalog.AllMappings.ContainsKey(key)), Is.Empty);
+    }
+
+    /// <summary>
+    /// The commands need the permission of the group which they belong to.
+    /// </summary>
+    /// <param name="command">The command.</param>
+    /// <param name="permission">The required permission.</param>
+    [TestCase("/killall", GmPermission.SpawnMonsterBoss)]
+    [TestCase("/showids", GmPermission.SpawnMonsterBoss)]
+    [TestCase("/skipwait", GmPermission.StartEvent)]
+    [TestCase("/startroyale", GmPermission.StartEvent)]
+    [TestCase("/startguildwar", GmPermission.StartEvent)]
+    [TestCase("/get", GmPermission.InspectInventory)]
+    [TestCase("/set", GmPermission.EditCharacter)]
+    [TestCase("/openware", GmPermission.EditCharacter)]
+    public void CommandNeedsThePermissionOfItsGroup(string command, GmPermission permission)
+    {
+        Assert.That(GmCommandPermissionCatalog.Resolve(command), Is.EqualTo(permission));
+    }
+
     private sealed class GmTestPlayer(IGameContext gameContext) : Player(gameContext)
     {
         protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer()

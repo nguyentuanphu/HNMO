@@ -31,6 +31,11 @@ internal class RageSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < RageAttackRequest.Length)
+        {
+            return;
+        }
+
         RageAttackRequest message = packet;
         var skillId = message.SkillId;
         var targetId = message.TargetId;

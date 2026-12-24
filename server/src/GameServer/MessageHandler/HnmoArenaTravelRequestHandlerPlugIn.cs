@@ -35,12 +35,23 @@ internal sealed class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlu
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 5)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         if (player.SelectedCharacter is null || player.Account?.LoginName is not { Length: > 0 } login)
         {
             return;
         }
 
         var request = new HnmoArenaTravelRequest(packet);
+        if (request.Action == 4 && packet.Length < HnmoArenaTravelRequest.Length)
+        {
+            return;
+        }
+
         var vi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         var inArena = HnmoSeasonInstance.IsArena;
         string ticket = string.Empty;

@@ -1094,6 +1094,18 @@ public static class ControlOperations
                 continue;
             }
 
+            if (PathComparer.Equals(rel, HostAgreementLog.FileName))
+            {
+                // The evidence of the host agreement: a restore adds to it and never replaces it. Another folder's
+                // evidence comes only together with that folder's identity.
+                if (takeIdentity)
+                {
+                    AddHostAgreements(fullSaveDir, entry);
+                }
+
+                continue;
+            }
+
             if (IdentityFileNames.Contains(rel, PathComparer))
             {
                 // Written last, below, together (or not at all when the host keeps this folder's identity).
@@ -1519,6 +1531,20 @@ public static class ControlOperations
         using var memory = new MemoryStream();
         stream.CopyTo(memory);
         return memory.ToArray();
+    }
+
+    /// <summary>Adds the host agreement's acceptances of a backup to the ones here.</summary>
+    private static void AddHostAgreements(string fullSaveDir, ZipArchiveEntry entry)
+    {
+        EnsureNoReparsePointAlongPath(fullSaveDir, HostAgreementLog.PathIn(fullSaveDir));
+        try
+        {
+            HostAgreementLog.AddMissing(fullSaveDir, ReadAll(entry));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // What is here stays as it is, and the host is asked again if nothing is: no reason to stop a restore half-way.
+        }
     }
 
     /// <summary>Writes a file whole: a temporary file beside it, flushed to the disk, then renamed over it.</summary>

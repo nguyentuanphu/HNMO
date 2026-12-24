@@ -3347,5 +3347,59 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("AtlansNoRiding", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to You don't have the required item in your inventory..
+        /// </summary>
+        public static string ItemRegistrationMissingItem {
+            get {
+                return ResourceManager.GetString("ItemRegistrationMissingItem", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to You have reached the maximum inventory money limit..
+        /// </summary>
+        public static string ItemRegistrationMoneyLimit {
+            get {
+                return ResourceManager.GetString("ItemRegistrationMoneyLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Registered {0}/{1} items..
+        /// </summary>
+        public static string ItemRegistrationProgress {
+            get {
+                return ResourceManager.GetString("ItemRegistrationProgress", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Registered {0}/{0} items! Reward claimed..
+        /// </summary>
+        public static string ItemRegistrationReward {
+            get {
+                return ResourceManager.GetString("ItemRegistrationReward", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Total items registered all-time: {0}..
+        /// </summary>
+        public static string ItemRegistrationTotal {
+            get {
+                return ResourceManager.GetString("ItemRegistrationTotal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Registration for this NPC is not available yet..
+        /// </summary>
+        public static string ItemRegistrationNotAvailable {
+            get {
+                return ResourceManager.GetString("ItemRegistrationNotAvailable", resourceCulture);
+            }
+        }
     }
 }

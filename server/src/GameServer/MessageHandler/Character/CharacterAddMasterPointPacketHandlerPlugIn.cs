@@ -30,6 +30,12 @@ internal class CharacterAddMasterPointPacketHandlerPlugIn : ISubPacketHandlerPlu
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 6)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         AddMasterSkillPoint message = packet;
         await this._addMasterPointAction.AddMasterPointAsync(player, message.SkillId).ConfigureAwait(false);
     }

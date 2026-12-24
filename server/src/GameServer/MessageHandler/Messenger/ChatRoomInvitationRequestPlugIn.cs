@@ -30,6 +30,11 @@ public class ChatRoomInvitationRequestPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < ChatRoomInvitationRequest.Length)
+        {
+            return;
+        }
+
         ChatRoomInvitationRequest message = packet;
         await this._chatRequestAction.InviteFriendToChatAsync(player, message.FriendName, message.RoomId, message.RequestId).ConfigureAwait(false);
     }

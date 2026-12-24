@@ -6,6 +6,7 @@ namespace HNMO.GameServer.RemoteView.World;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
 using HNMO.Network;
@@ -47,14 +48,14 @@ public class ShowRageAttackRangePlugIn : IShowRageAttackRangePlugIn
             var packet = new RageAttackRangeResponseRef(span);
             packet.SkillId = skillId;
             var i = 0;
-            foreach (var target in targets)
+            foreach (var target in targets.Take(RageSkillAttackAction.MaximumTargetsPerAttack))
             {
                 var block = packet[i];
                 block.TargetId = target.GetId(this._player);
                 i++;
             }
 
-            for (; i < 5; i++)
+            for (; i < RageSkillAttackAction.MaximumTargetsPerAttack; i++)
             {
                 var block = packet[i];
                 block.TargetId = UndefinedTargetId;

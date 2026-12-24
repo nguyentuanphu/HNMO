@@ -30,6 +30,11 @@ public class QuestClientActionHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < QuestClientActionRequest.Length)
+        {
+            return;
+        }
+
         QuestClientActionRequest request = packet;
         this._questClientAction.ClientAction(player, (short)request.QuestGroup, (short)request.QuestNumber);
     }

@@ -32,6 +32,12 @@ internal class HnmoPartyOptionsCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 5)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         if (player.SelectedCharacter is null)
         {
             return;
@@ -66,7 +72,12 @@ internal class HnmoPartyOptionsCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         }
     }
 
-    private static (string Password, string Spot, string Leader, int MinLevel, int MaxLevel) ParsePayload(string? json)
+    /// <summary>
+    /// Reads the payload of the command. Missing fields and fields of another type get their default value.
+    /// </summary>
+    /// <param name="json">The payload.</param>
+    /// <returns>The values of the payload.</returns>
+    internal static (string Password, string Spot, string Leader, int MinLevel, int MaxLevel) ParsePayload(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -77,16 +88,22 @@ internal class HnmoPartyOptionsCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         {
             using var doc = JsonDocument.Parse(json);
             var r = doc.RootElement;
-            return (
-                r.TryGetProperty("password", out var p) ? p.GetString() ?? string.Empty : string.Empty,
-                r.TryGetProperty("spot", out var s) ? s.GetString() ?? string.Empty : string.Empty,
-                r.TryGetProperty("leader", out var l) ? l.GetString() ?? string.Empty : string.Empty,
-                r.TryGetProperty("minLevel", out var mn) && mn.TryGetInt32(out var minV) ? minV : 1,
-                r.TryGetProperty("maxLevel", out var mx) && mx.TryGetInt32(out var maxV) ? maxV : 0);
+            if (r.ValueKind != JsonValueKind.Object)
+            {
+                return (string.Empty, string.Empty, string.Empty, 1, 0);
+            }
+
+            return (Text(r, "password"), Text(r, "spot"), Text(r, "leader"), Number(r, "minLevel", 1), Number(r, "maxLevel", 0));
         }
         catch (JsonException)
         {
             return (string.Empty, string.Empty, string.Empty, 1, 0);
         }
     }
+
+    private static string Text(JsonElement root, string name)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static int Number(JsonElement root, string name, int defaultValue)
+        => root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : defaultValue;
 }
