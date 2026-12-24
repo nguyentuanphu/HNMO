@@ -452,6 +452,8 @@
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Moves the walkable ground of Karutan 1 and Karutan 2 by one column, so that it is where the game shows it. A map whose ground was edited is kept.</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain</value></data>
   <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Closes the ground outside of these Season 9 maps and corrects the walkable cells of Loren Market, so that they are where the game shows them. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: NPCs without a function</value></data>
+  <data name="SeasonNineIdleNpcsUpdatePlugIn_Description" xml:space="preserve"><value>Takes Deruvish (Acheron) and Ellin (Loren Market) off their maps, because there is nothing to do with them yet. An NPC which you moved or changed stays.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>Narrows the original Kanturu Ruins 3 warp landing area to walkable terrain. Customized destinations and unrelated settings are kept.</value></data>
   <data name="AdjustIceArrowFreezeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Adjust Ice Arrow freeze duration</value></data>

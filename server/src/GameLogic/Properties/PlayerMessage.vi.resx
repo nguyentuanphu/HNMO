@@ -1087,6 +1087,9 @@ Mở rộng hành trang: {18}</value>
   <data name="MapIsNotActive" xml:space="preserve">
     <value>Bản đồ này hiện không mở.</value>
   </data>
+  <data name="PentagramSystemIsOff" xml:space="preserve">
+    <value>Hệ thống Ngũ Hành đang tắt trên máy chủ này.</value>
+  </data>
   <data name="MossGambleDisabled" xml:space="preserve">
     <value>Thương nhân Moss hiện đang đóng cửa.</value>
   </data>

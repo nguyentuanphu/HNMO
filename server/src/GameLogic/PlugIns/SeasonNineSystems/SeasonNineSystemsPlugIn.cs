@@ -174,6 +174,12 @@ public sealed class SeasonNineSystemsPlugIn :
         }
 
         await player.InvokeViewPlugInAsync<Views.IHnmoPentagramViewPlugIn>(p => p.ShowPentagramAsync(PentagramStateWriter.Write(player))).ConfigureAwait(false);
+        if (previousState != PlayerState.CharacterSelection)
+        {
+            // Back from an NPC, a trade or another map: the greeting was shown already.
+            return;
+        }
+
         var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
         await player.ShowBlueMessageAsync(
             isVi

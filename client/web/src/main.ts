@@ -3305,6 +3305,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const pentagram = new PentagramWindow({
     sendBytes: (bytes) => connection.sendBytes(bytes),
     message: (text) => chat.add(text, 'system'),
+    closeNpc: () => { connection.send('ClientToServer', 'CloseNpcRequest', {}); },
     elementalHit: (targetId, damage, element) => state.combat?.showElementalHit(targetId, damage, elementColor(element)),
   });
   connection.onPacket((bytes) => { pentagram.handle(bytes); });

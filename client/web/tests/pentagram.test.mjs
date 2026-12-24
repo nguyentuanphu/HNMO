@@ -228,3 +228,36 @@ test('close, disconnect and a restored page drop the card; a card cannot be show
   session.show(card);
   assert.equal(session.card, null);
 });
+
+test('an NPC opens the window, and its dialog ends once when the window closes', async () => {
+  const packets = await import(pathToFileURL(path.resolve(__dirname, '../public/js/net/packets.js')).href);
+  const saved = { window: globalThis.window, document: globalThis.document };
+  const element = () => ({
+    hidden: false, dataset: {}, style: {}, classList: { add() {}, remove() {}, toggle() {} }, listeners: {},
+    append() {}, appendChild() {}, prepend() {}, replaceChildren() {}, setAttribute() {}, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener(name, call) { this.listeners[name] = call; },
+  });
+  const created = [];
+  globalThis.document = { ...element(), body: element(), head: element(), documentElement: element(), getElementById: () => null, createElement: () => { const e = element(); created.push(e); return e; }, createTextNode: () => element() };
+  globalThis.window = { ...element(), location: { search: '' } };
+  try {
+    let closed = 0;
+    const pane = new window.PentagramWindow({ sendBytes() {}, message() {}, closeNpc: () => { closed += 1; }, elementalHit() {} });
+    const send = (state) => pane.handle(packets.write('ServerToClient', 'HnmoPentagramState', { Json: JSON.stringify({ v: 1, enabled: true, worn: null, items: [], ...state }) }));
+    send({ open: false });
+    assert.equal(pane.isOpen(), false, 'a plain state opens nothing');
+    send({ open: true });
+    assert.equal(pane.isOpen(), true);
+    send({ open: false });
+    assert.equal(pane.isOpen(), true, 'the answer to an action keeps the window');
+    created.find((e) => e.className === 'hnmo-panel-close').listeners.click();
+    assert.equal(pane.isOpen(), false);
+    assert.equal(closed, 1);
+
+    pane.open();
+    pane.close();
+    assert.equal(closed, 1, 'the player opened it (Ctrl+P): no NPC dialog to end');
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});

@@ -1733,6 +1733,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The pentagram system is disabled on this server..
+        /// </summary>
+        public static string PentagramSystemIsOff {
+            get {
+                return ResourceManager.GetString("PentagramSystemIsOff", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Map {0} not found..
         /// </summary>
         public static string MapNotFound {
