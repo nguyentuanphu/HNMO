@@ -148,6 +148,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     public IWarpRules WarpRules { get; set; } = GameLogic.WarpRules.Instance;
 
     /// <inheritdoc />
+    public IBossRules BossRules { get; set; } = GameLogic.BossRules.Instance;
+
+    /// <inheritdoc />
     public IResetRules ResetRules { get; set; } = GameLogic.ResetRules.Instance;
 
     /// <inheritdoc />

@@ -218,6 +218,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     public ILoginRules LoginRules { get; init; } = GameLogic.LoginRules.Instance;
 
     /// <inheritdoc />
+    public IBossRules BossRules { get; init; } = GameLogic.BossRules.Instance;
+
+    /// <inheritdoc />
     public IResetRules ResetRules { get; init; } = GameLogic.ResetRules.Instance;
 
     /// <inheritdoc />

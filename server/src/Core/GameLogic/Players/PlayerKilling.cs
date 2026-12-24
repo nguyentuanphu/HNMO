@@ -51,6 +51,12 @@ internal static class PlayerKilling
            && player != killed
            && !GetSituation(player, killed).IsKillWithoutPenalty(player.GameContext.SelfDefense.IsJustifiedKill(player, killed, GetState(killed)));
 
+    /// <summary>Determines whether a player can kill another one here without a penalty, whatever the other one has done before.</summary>
+    /// <param name="aggressor">The player who attacks.</param>
+    /// <param name="victim">The other player.</param>
+    /// <returns><c>true</c>, for example in a duel.</returns>
+    public static bool IsExemptFromPenalty(Player aggressor, Player victim) => GetSituation(aggressor, victim).IsExemptFromPenalty;
+
     /// <summary>Makes the killer of a player an outlaw, unless it was justified. The killed one is told who it was.</summary>
     /// <param name="killed">The killed player.</param>
     /// <param name="killer">The killer.</param>

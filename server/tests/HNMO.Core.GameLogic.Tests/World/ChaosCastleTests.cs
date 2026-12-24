@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Tests.World;
 
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
@@ -388,8 +389,10 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         var (one, _, game) = await this.JoinAsync(definition, "One").ConfigureAwait(false);
         var (two, _, _) = await this.JoinAsync(definition, "Two").ConfigureAwait(false);
         var outside = await this.EnterAsync("Outside").ConfigureAwait(false);
+        Assert.That(BotPvpRules.IsLegalPvpTarget(one, two), Is.False, "It hasn't begun yet.");
         await this.BeginAsync(game).ConfigureAwait(false);
         Assert.That((game.AllowPlayerKilling, SkillRules.Instance.IsHostile(one, two)), Is.EqualTo((areEnemies, areEnemies)));
+        Assert.That((BotPvpRules.IsLegalPvpTarget(one, two), BotPvpRules.IsLegalPvpTarget(one, outside), BotPvpRules.IsLegalPvpTarget(one, one)), Is.EqualTo((areEnemies, false, false)));
         Assert.That(this.Game.PartyManager.CreateParty(one, two), Is.Not.Null);
         Assert.That((SkillRules.Instance.IsHostile(one, two), SkillRules.Instance.IsHostile(one, one)), Is.EqualTo((areEnemies, false)));
         Assert.That((SkillRules.Instance.IsHostile(outside, one), new SkillRules(false).IsHostile(one, two)), Is.EqualTo((false, areEnemies)));

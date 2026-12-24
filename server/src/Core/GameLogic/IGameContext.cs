@@ -98,6 +98,9 @@ public interface IGameContext
     /// <summary>Gets the rules for logins.</summary>
     ILoginRules LoginRules { get; }
 
+    /// <summary>Gets what knows the bosses of HNMO itself.</summary>
+    IBossRules BossRules => GameLogic.BossRules.Instance;
+
     /// <summary>Gets the resets of HNMO itself.</summary>
     IResetRules ResetRules => GameLogic.ResetRules.Instance;
 

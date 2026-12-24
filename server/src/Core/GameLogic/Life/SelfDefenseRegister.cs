@@ -73,12 +73,13 @@ public sealed class SelfDefenseRegister<TPlayer>
     /// <summary>Determines whether a player may defend against another one. At the exact end it is over.</summary>
     /// <param name="aggressor">The player who attacked.</param>
     /// <param name="victim">The player who may defend.</param>
+    /// <param name="margin">The time for which it has to go on at least.</param>
     /// <returns><c>true</c> while the self-defense lasts.</returns>
-    public bool IsActive(TPlayer aggressor, TPlayer victim)
+    public bool IsActive(TPlayer aggressor, TPlayer victim, TimeSpan margin = default)
     {
         lock (this._lock)
         {
-            return this._ends.TryGetValue((aggressor, victim), out var end) && end > this._clock.UtcNow;
+            return this._ends.TryGetValue((aggressor, victim), out var end) && end > this._clock.UtcNow + margin;
         }
     }
 
