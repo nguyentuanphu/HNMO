@@ -42,6 +42,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private readonly Lock _lock = new();
     private readonly PlayerPersistence _persistence;
     private readonly TaskCompletionSource _gone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _isGoneTold = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<TaskCompletionSource?> _leavingFlow = new();
     private readonly PlayerMovement _movement;
     private readonly IRandomizer _random;
@@ -697,6 +698,19 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
+    /// <summary>Waits like <see cref="WaitForSaveAsync"/>, and also until everybody knows that the player has left, so that the account is free again.</summary>
+    /// <returns>The task.</returns>
+    /// <remarks>Whoever is told by <see cref="PlayerDisconnected"/> must not call it.</remarks>
+    internal async ValueTask WaitForLogOffAsync()
+    {
+        if (!this.IsInsideOfOwnWork)
+        {
+#pragma warning disable VSTHRD003 // Another caller does it, and it doesn't need this one.
+            await this._isGoneTold.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        }
+    }
+
     /// <summary>Takes experience of the kind which the character currently gains. The client isn't told.</summary>
     /// <param name="getPercentage">Gets the percentage for the kind (<c>true</c> for master), the level of this kind and the status.</param>
     /// <returns>The task.</returns>
@@ -1153,6 +1167,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 #pragma warning restore VSTHRD003
         this._gone.SetResult();
         await this.RunLoggedAsync(() => this.PlayerDisconnected.SafeInvokeAsync(this)).ConfigureAwait(false);
+        this._isGoneTold.SetResult();
         await this.TryAdvanceAsync(GameLogic.PlayerState.Finished).ConfigureAwait(false);
     }
 

@@ -196,7 +196,7 @@ public sealed class OfflinePlayerManager
         var game = session.Game;
         var (character, settings) = (realPlayer.SelectedCharacter?.Name, realPlayer.MuHelperSettings);
         await realPlayer.DisconnectAsync().ConfigureAwait(false);
-        await realPlayer.WaitForSaveAsync().ConfigureAwait(false);
+        await realPlayer.WaitForLogOffAsync().ConfigureAwait(false);
         if (character is null || (game is IGameServerContext server && !await server.LoginServer.TryLoginAsync(session.LoginName, server.Id).ConfigureAwait(false)))
         {
             return false;
