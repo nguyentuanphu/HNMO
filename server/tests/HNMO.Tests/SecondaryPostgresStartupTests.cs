@@ -355,9 +355,11 @@ internal sealed class SecondaryPostgresStartupTests
             // runs as a separate child process that reads the OS default grandfather-seal directory.)
             var candidateSealPath = ResolveDefaultGrandfatherSealPath(tempDir.FullName);
             var sealExisted = File.Exists(candidateSealPath);
-            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(
+            var granted = GrandfatherSealStore.EvaluateOrRecordFirstStart(
                 tempDir.FullName,
                 static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
+            Assert.That(granted, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }), DescribeSealDirectories);
+            Assert.That(GrandfatherSealStore.IsChecked(tempDir.FullName), Is.True, DescribeSealDirectories);
             if (!sealExisted && File.Exists(candidateSealPath))
             {
                 seededSealPath = candidateSealPath;
@@ -556,6 +558,24 @@ internal sealed class SecondaryPostgresStartupTests
             }
         }
     }
+
+    /// <summary>What is in the directories of the seal: names and permissions only, never the content.</summary>
+    private static string DescribeSealDirectories()
+        => string.Join(
+            Environment.NewLine,
+            UnixStatePathGuard.CandidateDirectories("/var/lib/hnmo/grandfather-seal", "grandfather-seal").Select(directory =>
+            {
+                try
+                {
+                    return Directory.Exists(directory)
+                        ? $"{directory}: " + string.Join(", ", Directory.GetFiles(directory).Select(file => $"{Path.GetFileName(file)} {new FileInfo(file).Length} {(OperatingSystem.IsWindows() ? string.Empty : File.GetUnixFileMode(file).ToString())}"))
+                        : $"{directory}: absent";
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return $"{directory}: {ex.Message}";
+                }
+            }));
 
     private static string ResolveDefaultGrandfatherSealPath(string saveDirectory)
     {

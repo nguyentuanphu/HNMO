@@ -258,7 +258,7 @@ public class NativeSecurityRequireTests
         var tempDir = Directory.CreateTempSubdirectory("hnmo-native-abi-");
         try
         {
-            var path = BuildStubLibrary(tempDir.FullName, abiVersion: 2);
+            var path = BuildStubLibrary(tempDir.FullName, abiVersion: 3);
             using var fallback = NativeSecurityBridge.Create(path);
 
             Assert.That(fallback.IsNativeLoaded, Is.False);
