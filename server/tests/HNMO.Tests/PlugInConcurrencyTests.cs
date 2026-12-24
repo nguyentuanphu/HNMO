@@ -16,6 +16,7 @@ using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -30,6 +31,9 @@ using Moq;
 [TestFixture]
 public class PlugInConcurrencyTests
 {
+    /// <summary>A server id which no other test uses.</summary>
+    private const byte TestServerId = 201;
+
     /// <summary>
     /// Test plugin point exercised via runtime-generated proxy (<see cref="PlugInProxyTypeGenerator"/>).
     /// </summary>
@@ -264,12 +268,12 @@ public class PlugInConcurrencyTests
     [NonParallelizable]
     public async Task GiftCodesPlugIn_StoppedOrDisposedGameContext_IsRejectedAndPrunedFromKnownContextsAsync()
     {
-        await using var stoppedContext = CreateMinimalGameContext(stopPeriodicTasks: true);
+        await using var stoppedContext = CreateGameServerContext(stopPeriodicTasks: true);
         var giftCodes = new GiftCodesPlugIn();
         await giftCodes.ExecuteTaskAsync(stoppedContext).ConfigureAwait(false);
         Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Not.Contain(stoppedContext), "Stopped GameContext must not register in GiftCodesPlugIn.KnownContexts().");
 
-        await using (var runningThenStopped = CreateMinimalGameContext(stopPeriodicTasks: false))
+        await using (var runningThenStopped = CreateGameServerContext(stopPeriodicTasks: false))
         {
             await giftCodes.ExecuteTaskAsync(runningThenStopped).ConfigureAwait(false);
             Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Contain(runningThenStopped));
@@ -278,7 +282,7 @@ public class PlugInConcurrencyTests
             Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Not.Contain(runningThenStopped), "Stopped GameContext must be pruned from GiftCodesPlugIn.KnownContexts().");
         }
 
-        var disposedContext = CreateMinimalGameContext(stopPeriodicTasks: false);
+        var disposedContext = CreateGameServerContext(stopPeriodicTasks: false);
         await giftCodes.ExecuteTaskAsync(disposedContext).ConfigureAwait(false);
         await disposedContext.DisposeAsync().ConfigureAwait(false);
         Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Not.Contain(disposedContext), "Disposed GameContext must be pruned from GiftCodesPlugIn.KnownContexts().");
@@ -293,12 +297,12 @@ public class PlugInConcurrencyTests
     [NonParallelizable]
     public async Task ResetOptionsPlugIn_StoppedOrDisposedGameContext_IsRejectedAndPrunedFromKnownContextsAsync()
     {
-        await using var stoppedContext = CreateMinimalGameContext(stopPeriodicTasks: true);
+        await using var stoppedContext = CreateGameServerContext(stopPeriodicTasks: true);
         var resetOptions = new ResetOptionsPlugIn();
         await resetOptions.ExecuteTaskAsync(stoppedContext).ConfigureAwait(false);
         Assert.That(ResetOptionsPlugIn.KnownContexts(), Does.Not.Contain(stoppedContext));
 
-        var disposedContext = CreateMinimalGameContext(stopPeriodicTasks: false);
+        var disposedContext = CreateGameServerContext(stopPeriodicTasks: false);
         await resetOptions.ExecuteTaskAsync(disposedContext).ConfigureAwait(false);
         Assert.That(ResetOptionsPlugIn.KnownContexts(), Does.Contain(disposedContext));
         await disposedContext.DisposeAsync().ConfigureAwait(false);
@@ -441,6 +445,42 @@ public class PlugInConcurrencyTests
         gameContext.Dispose();
         await gameContext.DisposeAsync().ConfigureAwait(false);
         return (weakRef, mediator, gameConfig);
+    }
+
+    /// <summary>
+    /// Creates a context with a server id of its own. The known contexts are kept per server id for the whole process,
+    /// and contexts without a server share the id 0, so a timer of another test could take the place of the tested one.
+    /// </summary>
+    private static GameServerContext CreateGameServerContext(bool stopPeriodicTasks)
+    {
+        var gameConfig = new BasicModel.GameConfiguration
+        {
+            RecoveryInterval = int.MaxValue,
+            DuelConfiguration = new BasicModel.DuelConfiguration(),
+        };
+        gameConfig.Maps.Add(new BasicModel.GameMapDefinition { Number = 0, TerrainData = new byte[ushort.MaxValue + 3] });
+
+        var mapInitializer = new MapInitializer(gameConfig, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        var gameContext = new GameServerContext(
+            new BasicModel.GameServerDefinition { ServerID = TestServerId, GameConfiguration = gameConfig, ServerConfiguration = new BasicModel.GameServerConfiguration() },
+            new Mock<IGuildServer>().Object,
+            new Mock<IEventPublisher>().Object,
+            new Mock<ILoginServer>().Object,
+            new Mock<IFriendServer>().Object,
+            new InMemoryPersistenceContextProvider(),
+            mapInitializer,
+            NullLoggerFactory.Instance,
+            new PlugInManager(null, NullLoggerFactory.Instance, null, null),
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        if (stopPeriodicTasks)
+        {
+            gameContext.StopPeriodicTasks();
+        }
+
+        return gameContext;
     }
 
     private static GameContext CreateMinimalGameContext(bool stopPeriodicTasks)
