@@ -505,6 +505,7 @@ internal class DuelTests
         await this.AssertViewsAsync(2, "duel room 0", "duel 0:0", "duel spectators C").ConfigureAwait(false);
         await this.AssertViewsAsync(0, "duel +C", "duel spectators C").ConfigureAwait(false);
         Assert.That(this[2].GetDuelOpponent(), Is.Null);
+        Assert.That(() => this[2].IsInvisible, Is.True.After(2000, 5));
         await this._actions.HandleDuelChannelJoinRequestAsync(this[3], 0).ConfigureAwait(false);
         await this.AssertViewsAsync(3, "This duel already has the most spectators possible.").ConfigureAwait(false);
         await this._actions.HandleStopDuelRequestAsync(this[2]).ConfigureAwait(false);
@@ -513,6 +514,7 @@ internal class DuelTests
         await this._actions.HandleDuelChannelQuitRequestAsync(this[0]).ConfigureAwait(false);
         await this._actions.HandleDuelChannelQuitRequestAsync(this[2]).ConfigureAwait(false);
         await this.AssertExitAsync(2).ConfigureAwait(false);
+        Assert.That(() => this[2].IsInvisible, Is.False.After(2000, 5));
         Assert.That((this[2].DuelRoom, room.Spectators.Count, room.State), Is.EqualTo(((DuelRoom?)null, 0, DuelState.DuelStarted)));
         await this.AssertViewsAsync(2, "duel ended").ConfigureAwait(false);
         await this.AssertViewsAsync(0, "duel -C", "duel spectators ").ConfigureAwait(false);

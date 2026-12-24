@@ -267,6 +267,20 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         return ShowAsync(change);
     }
 
+    /// <summary>Lets an object appear or disappear for all others, if it has become visible or invisible. It doesn't wait for clients.</summary>
+    /// <param name="obj">The object.</param>
+    /// <returns><c>false</c> if nothing changes, or if the object isn't on the map.</returns>
+    internal ValueTask<bool> UpdateVisibilityAsync(ILocateable obj)
+    {
+        AreaChange? change;
+        lock (MapPresence.Of(obj).Gate)
+        {
+            change = this._areaOfInterest.UpdateVisibility(obj);
+        }
+
+        return ShowAsync(change);
+    }
+
     /// <summary>Takes an object out of everybody's view and puts it back as new, with the same number. Plug-ins aren't told.</summary>
     /// <param name="obj">The object.</param>
     /// <param name="change">Changes the object, also its position, while nobody sees it. It must not use the map.</param>

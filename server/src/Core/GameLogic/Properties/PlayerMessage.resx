@@ -741,7 +741,7 @@
     <comment>{0} = name of the character, {1} = zen in the bag</comment>
   </data>
   <data name="MonsterCreatedByGameMaster" xml:space="preserve">
-    <value>{0} has been created. Its number is {1}.</value>
+    <value>A monster of the kind {0} has been created. Its number is {1}.</value>
     <comment>{0} = number of the kind of monster, {1} = identifier of the new object on its map</comment>
   </data>
   <data name="MonsterNotFoundById" xml:space="preserve">

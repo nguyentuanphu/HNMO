@@ -164,6 +164,7 @@ public sealed class DuelRoom
             this.Initialize(player);
             player.Show<IShowDuelScoreUpdatePlugIn>(x => x.UpdateScoreAsync(this));
             this.ShowSpectators();
+            RunSeparately(player, () => player.SetHiddenAsync(Player.Disguise.Spectator, true));
             return true;
         }
     }
@@ -407,6 +408,7 @@ public sealed class DuelRoom
         player.Show<IDuelEndedPlugIn>(x => x.DuelEndedAsync());
         this.ShowAll<IDuelSpectatorRemovedPlugIn>(x => x.SpectatorRemovedAsync(player));
         this.ShowSpectators();
+        RunSeparately(player, () => player.SetHiddenAsync(Player.Disguise.Spectator, false));
     }
 
     private void Initialize(Player player) => player.Show<IInitializeDuelPlugIn>(x => x.InitializeDuelAsync(this));

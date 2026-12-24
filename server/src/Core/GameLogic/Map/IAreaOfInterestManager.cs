@@ -53,4 +53,9 @@ public interface IAreaOfInterestManager
     /// <param name="show">Shows it to one of them.</param>
     /// <returns>The change to show; <c>null</c> if the object isn't in the area.</returns>
     AreaChange? Notify(ILocateable obj, Func<IWorldObserver, ValueTask> show);
+
+    /// <summary>Lets an object appear or disappear for all others, if it has become visible or invisible.</summary>
+    /// <param name="obj">The object.</param>
+    /// <returns>The change to show; <c>null</c> if nothing changes, or if the object isn't on the map.</returns>
+    AreaChange? UpdateVisibility(ILocateable obj);
 }

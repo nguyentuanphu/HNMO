@@ -342,6 +342,8 @@ internal class GameMapConcurrencyTests
 
         public AreaChange? Notify(ILocateable obj, Func<IWorldObserver, ValueTask> show) => this._area.Notify(obj, show);
 
+        public AreaChange? UpdateVisibility(ILocateable obj) => this._area.UpdateVisibility(obj);
+
         public AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice) => this._area.Move(obj, target, moveType, notice);
 
         public AreaChange? Step(ILocateable obj, MoveNotice notice, Func<bool> step) => this._area.Step(obj, notice, step);

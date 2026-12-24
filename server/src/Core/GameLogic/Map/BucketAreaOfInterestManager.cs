@@ -38,7 +38,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             }
 
             bucket.Add(obj);
-            foreach (var watcher in this.GetWatchers(bucket))
+            foreach (var watcher in this.GetViewers(entry, bucket))
             {
                 change.Appear(watcher, [obj], true);
             }
@@ -70,7 +70,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             }
 
             entry.Bucket.Remove(obj);
-            foreach (var watcher in this.GetWatchers(entry.Bucket))
+            foreach (var watcher in this.GetViewers(entry, entry.Bucket))
             {
                 change.Disappear(watcher, [obj]);
             }
@@ -116,9 +116,35 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             }
 
             var numbered = new NumberedObject(obj);
-            foreach (var watcher in this.GetWatchers(entry.Bucket).Where(x => x != entry))
+            foreach (var watcher in this.GetViewers(entry, entry.Bucket))
             {
                 change.Show(watcher, x => numbered.IsCurrent && !watcher.NotShown.Contains(numbered.Id) ? show(x) : default);
+            }
+
+            return change.Finish(entry.Bucket);
+        }
+    }
+
+    /// <inheritdoc />
+    public AreaChange? UpdateVisibility(ILocateable obj)
+    {
+        var change = new Change();
+        lock (this._lock)
+        {
+            if (!this._entries.TryGetValue(obj, out var entry) || entry.IsHidden == Entry.IsInvisible(obj))
+            {
+                return null;
+            }
+
+            if (entry.IsHidden)
+            {
+                entry.IsHidden = false;
+                this.GetViewers(entry, entry.Bucket).ForEach(watcher => change.Appear(watcher, [obj], false));
+            }
+            else
+            {
+                this.GetViewers(entry, entry.Bucket).ForEach(watcher => change.Disappear(watcher, [obj]));
+                entry.IsHidden = true;
             }
 
             return change.Finish(entry.Bucket);
@@ -171,7 +197,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
     {
         var obj = entry.Object;
         var (old, current) = (entry.Bucket, this._map[obj.Position]);
-        var before = this.GetWatchers(old).Where(x => x != entry).ToList();
+        var before = this.GetViewers(entry, old);
         if (old == current)
         {
             return before;
@@ -180,7 +206,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         old.Remove(obj);
         current.Add(obj);
         entry.Bucket = current;
-        var after = this.GetWatchers(current).Where(x => x != entry).ToList();
+        var after = this.GetViewers(entry, current);
         foreach (var watcher in before.Except(after))
         {
             change.Disappear(watcher, [obj]);
@@ -213,11 +239,14 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         var staysOnMap = old.Count > 0 && buckets.Count > 0;
         return (GetObjects(leaving), GetObjects(entering));
 
-        List<ILocateable> GetObjects(List<Bucket<ILocateable>> from) => [.. from.SelectMany(x => x).Where(x => !staysOnMap || x != entry.Object)];
+        List<ILocateable> GetObjects(List<Bucket<ILocateable>> from) => [.. from.SelectMany(x => x).Where(x => x == entry.Object ? !staysOnMap : !this._entries[x].IsHidden)];
     }
 
     private List<Bucket<ILocateable>> GetBucketsAround(Point position, IBucketMapObserver observer)
         => [.. this._map.GetBucketsInRange(position, observer.InfoRange + MapSectors.RangeMargin)];
+
+    /// <summary>Gets the others who see an object if it's in a bucket. Nobody sees a hidden one.</summary>
+    private List<Entry> GetViewers(Entry entry, Bucket<ILocateable> bucket) => entry.IsHidden ? [] : [.. this.GetWatchers(bucket).Where(x => x != entry)];
 
     private List<Entry> GetWatchers(Bucket<ILocateable> bucket)
     {
@@ -239,8 +268,13 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
 
         public Bucket<ILocateable> Bucket { get; set; } = bucket;
 
+        /// <summary>Gets or sets a value indicating whether the others don't see it.</summary>
+        public bool IsHidden { get; set; } = IsInvisible(obj);
+
         /// <summary>Gets the numbers of near objects which the observer never saw. Only their queue uses it.</summary>
         public HashSet<ushort> NotShown { get; } = [];
+
+        public static bool IsInvisible(ILocateable obj) => obj is IAttackable { IsInvisible: true };
     }
 
     /// <summary>Collects what one change means for the observers.</summary>

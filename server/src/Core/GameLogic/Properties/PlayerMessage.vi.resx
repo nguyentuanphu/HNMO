@@ -658,7 +658,7 @@
     <value>Zen của {0}: {1}</value>
   </data>
   <data name="MonsterCreatedByGameMaster" xml:space="preserve">
-    <value>Đã tạo {0}. Số của nó là {1}.</value>
+    <value>Đã tạo một quái vật loại {0}. Số của nó là {1}.</value>
   </data>
   <data name="MonsterNotFoundById" xml:space="preserve">
     <value>Không có quái vật nào mang số {0} trên bản đồ này.</value>
