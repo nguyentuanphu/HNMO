@@ -14,8 +14,8 @@ using HNMO.GameLogic.Skills;
 
 /// <summary>Lets a character without a client drink potions and heal itself and its party.</summary>
 /// <remarks>
-/// As before, the healing costs nothing, needs nothing, and also works in the safe zone or while the character is stunned. Unconfirmed: a potion
-/// and a healing are possible in the same step, the player and its party share the time between two healings, and only what is in the bag is drunk.
+/// As before, the healing costs nothing, needs nothing, and also works in the safe zone or while the character is stunned. In each step the
+/// character only does one thing for itself, a healing before a potion, and one for its party. Unconfirmed: only what is in the bag is drunk.
 /// </remarks>
 /// <param name="player">The player.</param>
 /// <param name="config">The settings.</param>
@@ -26,7 +26,6 @@ public sealed class HealingHandler(OfflinePlayer player, IMuHelperSettings? conf
     private const int ManaPotionThresholdPercent = 30;
 
     private static readonly TimeSpan PotionCooldown = TimeSpan.FromSeconds(1.5);
-    private static readonly TimeSpan HealCooldown = TimeSpan.FromSeconds(2);
 
     /// <summary>The numbers of the potions, the best one first.</summary>
     private static readonly short[] HealthPotions = [3, 2, 1, 0];
@@ -35,7 +34,6 @@ public sealed class HealingHandler(OfflinePlayer player, IMuHelperSettings? conf
     private readonly ItemConsumeAction _action = new();
     private DateTime _nextHealthPotion;
     private DateTime _nextManaPotion;
-    private DateTime _nextHeal;
 
     /// <summary>Drinks and heals if it's needed.</summary>
     /// <returns>The task.</returns>
@@ -46,20 +44,10 @@ public sealed class HealingHandler(OfflinePlayer player, IMuHelperSettings? conf
             return;
         }
 
-        var now = player.GameContext.Clock.UtcNow;
-        if (config.UseHealPotion && now >= this._nextHealthPotion && GetPercent(player, Stats.CurrentHealth, Stats.MaximumHealth) < config.PotionThresholdPercent && await this.DrinkAsync(HealthPotions).ConfigureAwait(false))
+        await this.HelpItselfAsync(config).ConfigureAwait(false);
+        if (this.FindPatient(config) is { } patient)
         {
-            this._nextHealthPotion = now + PotionCooldown;
-        }
-
-        if (config.UseManaPotion && now >= this._nextManaPotion && GetPercent(player, Stats.CurrentMana, Stats.MaximumMana) < ManaPotionThresholdPercent && await this.DrinkAsync(ManaPotions).ConfigureAwait(false))
-        {
-            this._nextManaPotion = now + PotionCooldown;
-        }
-
-        if (now >= this._nextHeal && this.FindPatient(config) is { } patient && await this.HealAsync(patient).ConfigureAwait(false))
-        {
-            this._nextHeal = now + HealCooldown;
+            await this.HealAsync(patient).ConfigureAwait(false);
         }
     }
 
@@ -78,21 +66,43 @@ public sealed class HealingHandler(OfflinePlayer player, IMuHelperSettings? conf
         return true;
     }
 
-    private Player? FindPatient(IMuHelperSettings settings)
+    private async ValueTask HelpItselfAsync(IMuHelperSettings settings)
     {
-        if (settings.AutoHeal && GetPercent(player, Stats.CurrentHealth, Stats.MaximumHealth) < settings.HealThresholdPercent)
+        var health = GetPercent(player, Stats.CurrentHealth, Stats.MaximumHealth);
+        if (settings.AutoHeal && health <= settings.HealThresholdPercent && await this.HealAsync(player).ConfigureAwait(false))
         {
-            return player;
+            return;
         }
 
-        return settings is { SupportParty: true, AutoHealParty: true }
+        var now = player.GameContext.Clock.UtcNow;
+        if (settings.UseHealPotion && health <= settings.PotionThresholdPercent)
+        {
+            if (now >= this._nextHealthPotion && await this.DrinkAsync(HealthPotions).ConfigureAwait(false))
+            {
+                this._nextHealthPotion = now + PotionCooldown;
+            }
+
+            return;
+        }
+
+        if (settings.UseManaPotion
+            && now >= this._nextManaPotion
+            && GetPercent(player, Stats.CurrentMana, Stats.MaximumMana) <= ManaPotionThresholdPercent
+            && await this.DrinkAsync(ManaPotions).ConfigureAwait(false))
+        {
+            this._nextManaPotion = now + PotionCooldown;
+        }
+    }
+
+    /// <summary>Finds the member of the party with the least health.</summary>
+    private Player? FindPatient(IMuHelperSettings settings)
+        => settings is { SupportParty: true, AutoHealParty: true }
             ? OfflineParty.GetMembersInRange(player, settings.HuntingRange)
                 .Select(x => (Member: x, Percent: GetPercent(x, Stats.CurrentHealth, Stats.MaximumHealth)))
-                .Where(x => x.Percent < settings.HealPartyThresholdPercent)
+                .Where(x => x.Percent <= settings.HealPartyThresholdPercent)
                 .OrderBy(x => x.Percent)
                 .FirstOrDefault().Member
             : null;
-    }
 
     private async ValueTask<bool> HealAsync(Player patient)
     {

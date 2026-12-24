@@ -893,6 +893,9 @@
   <data name="OfflineLevelingAlreadyActive" xml:space="preserve">
     <value>This character is already playing offline.</value>
   </data>
+  <data name="OfflineLevelingDisabled" xml:space="preserve">
+    <value>Offline leveling (/offlevel) is disabled on this server.</value>
+  </data>
   <data name="OfflineLevelingFailed" xml:space="preserve">
     <value>Playing offline couldn't be started.</value>
   </data>

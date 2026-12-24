@@ -133,7 +133,10 @@ internal class MuHelperTests
         await this.EnterAsync(level, isVip, money: money).ConfigureAwait(false);
         await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Enabled).ConfigureAwait(false);
         Assert.That((this._player.MuHelper.Status, this._player.Money), Is.EqualTo((text is null ? MuHelperStatus.Enabled : MuHelperStatus.Disabled, money - cost)));
+        Assert.That(this._player.Attributes![Stats.IsMuHelperActive], Is.EqualTo(text is null ? 1 : 0));
         this.AssertViews(text ?? $"helper on {cost}");
+        await this._action.ChangeHelperStateAsync(this._player, MuHelperStatus.Disabled).ConfigureAwait(false);
+        Assert.That(this._player.Attributes[Stats.IsMuHelperActive], Is.Zero);
     }
 
     /// <summary>If the data of Classic switches it on, its highest level is 350.</summary>

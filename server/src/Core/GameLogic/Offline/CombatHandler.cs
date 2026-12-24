@@ -33,7 +33,9 @@ public sealed class CombatHandler
     private const byte HitAnimation = 120;
     private const short DrainLife = 214;
 
-    private static readonly TimeSpan AvoidTime = TimeSpan.FromSeconds(5);
+    private const int MaximumFailedApproaches = 3;
+
+    private static readonly TimeSpan AvoidTime = TimeSpan.FromSeconds(10);
 
     private readonly OfflinePlayer _player;
     private readonly IMuHelperSettings? _config;
@@ -45,6 +47,7 @@ public sealed class CombatHandler
     private readonly IReadOnlyList<ConditionalSkill> _conditionalSkills;
     private Monster? _target;
     private int _comboStep;
+    private (IAttackable? Target, int Count) _failedApproaches;
 
     /// <summary>Initializes a new instance of the <see cref="CombatHandler"/> class.</summary>
     /// <param name="player">The player.</param>
@@ -206,7 +209,7 @@ public sealed class CombatHandler
     private bool IsInHuntingRange(Monster monster) => MovementHandler.GetDistance(this._player.HuntingOrigin, monster.Position) <= this.HuntingRange;
 
     /// <summary>Determines whether a monster attacks from outside the place where the character hunts, and it's set to strike back.</summary>
-    private bool IsCounterAttack(Monster monster, IMuHelperSettings config) => config.LongRangeCounterAttack && monster.Target == this._player;
+    private bool IsCounterAttack(Monster monster, IMuHelperSettings config) => config.LongRangeCounterAttack && this._player.WasHitBy(monster);
 
     private int CountMonsters(bool onlyAttacking)
         => this._player.CurrentMap?.GetAttackablesInRange(this._player.Position, byte.MaxValue).OfType<Monster>()
@@ -217,11 +220,20 @@ public sealed class CombatHandler
     {
         if (MovementHandler.GetDistance(this._player.Position, target.Position) <= range)
         {
+            this._failedApproaches = default;
             return true;
         }
 
-        if (!await this._movement.MoveCloserToTargetAsync(target, range, target is not Monster monster || !this.IsInHuntingRange(monster)).ConfigureAwait(false))
+        if (await this._movement.MoveCloserToTargetAsync(target, range, target is not Monster monster || !this.IsInHuntingRange(monster)).ConfigureAwait(false))
         {
+            this._failedApproaches = default;
+            return false;
+        }
+
+        this._failedApproaches = (target, this._failedApproaches.Target == target ? this._failedApproaches.Count + 1 : 1);
+        if (this._failedApproaches.Count >= MaximumFailedApproaches)
+        {
+            this._failedApproaches = default;
             foreach (var old in this._avoided.Where(x => x.Value <= this.Now).Select(x => x.Key).ToList())
             {
                 this._avoided.Remove(old);
@@ -253,13 +265,15 @@ public sealed class CombatHandler
             this._target is { } target ? this._player.CurrentMap?.GetAttackablesInRange(target.Position, 2 * CrowdRange).OfType<Monster>().Count(x => this.IsMonster(x) && MovementHandler.GetDistance(target.Position, x.Position) <= CrowdRange) ?? 0 : 0);
 
     private List<int>? GetCombo(IMuHelperSettings config)
-        => config.UseCombo && this._player.SelectedCharacter?.CharacterClass?.ComboDefinition is not null && this._player.Attributes![Stats.IsSkillComboAvailable] > 0
+        => config.UseCombo
             ? [.. new[] { config.BasicSkillId, config.ActivationSkill1Id, config.ActivationSkill2Id }.Where(x => x > 0)]
             : null;
 
+    /// <remarks>Unconfirmed: a character which can't do combos uses the three skills one after the other as well.</remarks>
     private void CountComboStep()
     {
-        var isOver = this._player.ComboStage == ComboStage.Initial;
+        var isPossible = this._player.SelectedCharacter?.CharacterClass?.ComboDefinition is not null && this._player.Attributes![Stats.IsSkillComboAvailable] > 0;
+        var isOver = isPossible ? this._player.ComboStage == ComboStage.Initial : this._comboStep == ComboLength - 1;
         this._comboStep = isOver ? 0 : (this._comboStep + 1) % ComboLength;
         this.SkillCooldownTicks = isOver ? ComboFinisherDelayTicks : InterSkillDelayTicks;
     }

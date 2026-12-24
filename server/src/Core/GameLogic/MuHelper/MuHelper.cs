@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.MuHelper;
 
 using System.Globalization;
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.MuHelper;
@@ -79,8 +80,14 @@ public class MuHelper : IAsyncDisposable
     internal bool End()
     {
         var run = Interlocked.Exchange(ref this._run, null);
-        run?.Work.Stop();
-        return run is not null;
+        if (run is null)
+        {
+            return false;
+        }
+
+        run.Work.Stop();
+        run.Attributes.RemoveElement(run.Mark, Stats.IsMuHelperActive);
+        return true;
     }
 
     /// <summary>Tells the player that it has stopped, unless the player is on the way to another map or out of the game.</summary>
@@ -133,7 +140,8 @@ public class MuHelper : IAsyncDisposable
 
         this.LastPayment = cost;
         Run run = null!;
-        run = new(new(clock, this._player.Logger, () => configuration.PayInterval, () => this.CollectAsync(run, configuration)), start);
+        run = new(new(clock, this._player.Logger, () => configuration.PayInterval, () => this.CollectAsync(run, configuration)), start, attributes, new ConstantElement(1));
+        attributes.AddElement(run.Mark, Stats.IsMuHelperActive);
         run.Work.Start();
         this._player.Show<IMuHelperStatusUpdatePlugIn>(x => x.StartAsync());
         Volatile.Write(ref this._run, run);
@@ -173,5 +181,5 @@ public class MuHelper : IAsyncDisposable
     }
 
     /// <summary>The time from one start to the next stop.</summary>
-    private sealed record Run(PeriodicWork Work, DateTime Start);
+    private sealed record Run(PeriodicWork Work, DateTime Start, IAttributeSystem Attributes, IElement Mark);
 }

@@ -6,11 +6,9 @@ namespace HNMO.GameLogic.Offline;
 
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Threading;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
-using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Properties;
 using Microsoft.Extensions.Logging;
 
@@ -41,7 +39,7 @@ public sealed class OfflinePlayerManager
     public async ValueTask<bool> StartAsync(Player realPlayer, string loginName, IHubFeatureGate? featureGate)
     {
         var session = new Session(loginName, realPlayer.GameContext);
-        if (this.GetRefusal(realPlayer, loginName, featureGate) is not null || !this._sessions.TryAdd(loginName, session))
+        if (!CanTakeOver(realPlayer, loginName) || this.GetRefusal(realPlayer, loginName, featureGate) is not null || !this._sessions.TryAdd(loginName, session))
         {
             return false;
         }
@@ -124,35 +122,22 @@ public sealed class OfflinePlayerManager
         return player is not null;
     }
 
-    /// <summary>Checks whether a character can go on without its player.</summary>
+    /// <summary>Checks whether a character can go on without its player, in the same order as before.</summary>
     /// <param name="player">The player.</param>
     /// <param name="loginName">The login name of the account.</param>
     /// <param name="featureGate">Knows what the hub allows; by default the one of the game.</param>
     /// <returns>Makes the text why not; <c>null</c> if it can.</returns>
-    /// <remarks>
-    /// Unconfirmed: which text belongs to which reason, that the helper of the client doesn't need to run, and that the copy of a template
-    /// can't go on, because it's never saved.
-    /// </remarks>
+    /// <remarks>The helper of the client has to run. It has checked the place and the level of the character already.</remarks>
     internal Func<string>? GetRefusal(Player player, string loginName, IHubFeatureGate? featureGate = null)
     {
-        if ((featureGate ?? player.GameContext.HubFeatureGate)?.IsAllowed(LevelingFeature) is false || player.IsTemplatePlayer || player.SavesDisabled)
+        if ((featureGate ?? player.GameContext.HubFeatureGate)?.IsAllowed(LevelingFeature) is false)
         {
-            return () => PlayerMessage.OfflineLevelingFailed;
+            return () => PlayerMessage.OfflineLevelingDisabled;
         }
 
-        if (new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration is not { Enabled: true } configuration)
-        {
-            return () => PlayerMessage.MuHelperIsDisabled;
-        }
-
-        if (player.SelectedCharacter is null || player.Attributes is not { } attributes || !string.Equals(player.Account?.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+        if (player.SelectedCharacter is null)
         {
             return () => PlayerMessage.OfflineLevelingNoCharacterSelected;
-        }
-
-        if (player.CurrentMap is null)
-        {
-            return () => PlayerMessage.OfflineLevelingNotOnMap;
         }
 
         if (!player.IsAlive)
@@ -160,35 +145,27 @@ public sealed class OfflinePlayerManager
             return () => PlayerMessage.OfflineLevelingMustBeAlive;
         }
 
+        if (player.CurrentMap is null)
+        {
+            return () => PlayerMessage.OfflineLevelingNotOnMap;
+        }
+
         if (player.CurrentMiniGame is not null)
         {
             return () => PlayerMessage.OfflineLevelingInMiniGame;
         }
 
-        if (player.IsInSafezone)
-        {
-            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperCantHandleStatus, MuHelperStatus.Enabled);
-        }
-
-        var level = (int)attributes[Stats.Level];
-        var minimum = configuration.GetMinimumLevel(attributes[Stats.IsVip] > 0);
-        if (level < minimum)
-        {
-            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMinimumLevel, minimum);
-        }
-
-        if (level > configuration.MaxLevel)
-        {
-            return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMaximumLevel, configuration.MaxLevel);
-        }
-
-        if (player.MuHelperSettings is null)
+        if (player.Attributes?[Stats.IsMuHelperActive] <= 0)
         {
             return () => PlayerMessage.OfflineLevelingMuHelperNotRunning;
         }
 
         return this.IsActive(loginName) ? () => PlayerMessage.OfflineLevelingAlreadyActive : null;
     }
+
+    /// <summary>Checks whether the character is stored and belongs to the account.</summary>
+    private static bool CanTakeOver(Player player, string loginName)
+        => player is { IsTemplatePlayer: false, SavesDisabled: false } && string.Equals(player.Account?.LoginName, loginName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Lets the player leave and the offline one come, with its place, its party and its settings.</summary>
     private static async ValueTask<bool> TakeOverAsync(Session session, Player realPlayer, Func<Session, ValueTask> cleanUp)

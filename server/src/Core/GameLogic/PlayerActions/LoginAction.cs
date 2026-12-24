@@ -91,16 +91,10 @@ public class LoginAction
             return blocked;
         }
 
-        // It comes before the check for a free place, because the offline player has one.
+        // It comes before the check for a free place, because the offline player has one. The requirements are only checked afterwards.
         var wasOffline = !account.IsTemplate && player.GameContext.OfflinePlayerManager.IsActive(account.LoginName);
         if (wasOffline)
         {
-            // Whoever is refused anyway doesn't end the offline player.
-            if (JoinRequirementCheck.Refuse(player, account) is { } reason)
-            {
-                return reason;
-            }
-
             await player.GameContext.OfflinePlayerManager.StopAsync(account.LoginName).ConfigureAwait(false);
         }
 

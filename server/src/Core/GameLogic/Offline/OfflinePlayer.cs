@@ -4,9 +4,11 @@
 
 namespace HNMO.GameLogic.Offline;
 
+using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.NPC;
 using HNMO.Pathfinding;
 using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 
@@ -14,6 +16,9 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// <remarks>Missing: the personal store without a client, which belongs to the originals of HNMO.</remarks>
 public class OfflinePlayer : Player
 {
+    private static readonly TimeSpan HitMemory = TimeSpan.FromSeconds(5);
+
+    private readonly ConcurrentDictionary<Monster, DateTime> _hits = new();
     private OfflinePlayerMuHelper? _helper;
     private int _isStopping;
 
@@ -119,6 +124,25 @@ public class OfflinePlayer : Player
         this.OnStarted();
         return true;
     }
+
+    /// <inheritdoc />
+    internal override void OnHitBy(ICombatant attacker)
+    {
+        if (attacker is Monster monster)
+        {
+            foreach (var old in this._hits.Keys.Where(x => !this.WasHitBy(x)))
+            {
+                this._hits.TryRemove(old, out _);
+            }
+
+            this._hits[monster] = this.GameContext.Clock.UtcNow;
+        }
+    }
+
+    /// <summary>Determines whether a monster has hit it in the last seconds.</summary>
+    /// <param name="monster">The monster.</param>
+    /// <returns><c>true</c>, if it has.</returns>
+    internal bool WasHitBy(Monster monster) => this._hits.TryGetValue(monster, out var time) && this.GameContext.Clock.UtcNow - time <= HitMemory;
 
     /// <summary>Does what others have left to do for the next step of the character.</summary>
     /// <returns>The task.</returns>

@@ -1137,6 +1137,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.RunLoggedAsync(() => this.DieAsync(loaded, death, hitNotice, time)), null);
     }
 
+    /// <summary>Is called when somebody has hit the player, or tried to.</summary>
+    /// <param name="attacker">Who it was.</param>
+    internal virtual void OnHitBy(ICombatant attacker)
+    {
+    }
+
     /// <summary>Makes the views of the client. It's called once, when the views are needed for the first time.</summary>
     /// <returns>The views.</returns>
     protected virtual ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => throw new NotSupportedException("This player has no views.");

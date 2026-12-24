@@ -792,6 +792,9 @@
   <data name="OfflineLevelingAlreadyActive" xml:space="preserve">
     <value>Nhân vật này đang treo máy ngoại tuyến rồi.</value>
   </data>
+  <data name="OfflineLevelingDisabled" xml:space="preserve">
+    <value>Tính năng cày cấp offline (/offlevel) hiện đang tắt trên máy chủ này.</value>
+  </data>
   <data name="OfflineLevelingFailed" xml:space="preserve">
     <value>Không thể bắt đầu treo máy ngoại tuyến.</value>
   </data>

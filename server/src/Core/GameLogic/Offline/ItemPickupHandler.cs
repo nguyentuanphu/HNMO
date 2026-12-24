@@ -14,24 +14,26 @@ using HNMO.GameLogic.PlayerActions.Items;
 
 /// <summary>Lets a character without a client take what lies around it.</summary>
 /// <remarks>
-/// Unconfirmed: the nearest one comes first; what belongs to somebody else is left out until it's free; while
-/// the bag is full, money is still taken.
+/// What can't be taken, because the bag is full or because it belongs to somebody else, is left out for a while. So is what can't be
+/// reached. Unconfirmed: the nearest one comes first.
 /// </remarks>
 /// <param name="player">The player.</param>
 /// <param name="config">The settings.</param>
 /// <param name="movementHandler">Lets the player walk; without it, only what is in reach is taken.</param>
 public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? config, MovementHandler? movementHandler = null)
 {
-    private static readonly TimeSpan FullBagPause = TimeSpan.FromSeconds(10);
+    private const int MaximumWalks = 3;
+
+    private static readonly TimeSpan IgnoreTime = TimeSpan.FromSeconds(30);
 
     /// <summary>Chaos; Bless, Soul, Life, Creation, Guardian, Gemstone and Harmony.</summary>
     private static readonly HashSet<(byte Group, short Number)> Jewels = [(12, 15), (14, 13), (14, 14), (14, 16), (14, 22), (14, 31), (14, 41), (14, 42)];
 
     private readonly PickupItemAction _action = new();
-    private readonly HashSet<MapDrop> _failed = [];
-    private DateTime _nextItem;
+    private readonly Dictionary<MapDrop, DateTime> _ignored = [];
+    private (MapDrop? Drop, int Count) _walks;
 
-    /// <summary>Takes one drop, or goes to it.</summary>
+    /// <summary>Takes everything in reach, and goes to the nearest other one.</summary>
     /// <returns>The task.</returns>
     public async ValueTask PickupItemsAsync()
     {
@@ -40,43 +42,47 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
             return;
         }
 
-        this._failed.RemoveWhere(x => map.GetDrop(x.Id) != x);
-        var canTakeItems = player.GameContext.Clock.UtcNow >= this._nextItem;
-        var drop = map.GetDropsInRange(player.Position, settings.ObtainRange)
-            .Where(x => !this._failed.Contains(x) && x.Owners?.Contains(player) is not false && (canTakeItems || x is DroppedMoney) && this.IsWanted(settings, x))
-            .MinBy(x => player.Position.EuclideanDistanceTo(x.Position));
-        if (drop is null)
+        var now = player.GameContext.Clock.UtcNow;
+        foreach (var old in this._ignored.Where(x => x.Value <= now || map.GetDrop(x.Key.Id) != x.Key).Select(x => x.Key).ToList())
         {
-            return;
+            this._ignored.Remove(old);
         }
 
-        if (!PickupRules.IsInReach(player.Position, drop.Position))
+        var drops = map.GetDropsInRange(player.Position, settings.ObtainRange)
+            .Where(x => !this._ignored.ContainsKey(x) && (x is not DroppedMoney || this.CanTakeMoney()) && this.IsWanted(settings, x))
+            .OrderBy(x => player.Position.EuclideanDistanceTo(x.Position))
+            .ToLookup(x => PickupRules.IsInReach(player.Position, x.Position));
+        foreach (var drop in drops[true])
         {
-            if (!player.IsWalking && movementHandler is not null)
+            await this._action.PickupItemAsync(player, drop.Id).ConfigureAwait(false);
+            if (map.GetDrop(drop.Id) == drop)
             {
-                await movementHandler.WalkToPositionAsync(drop.Position).ConfigureAwait(false);
+                this._ignored[drop] = now + IgnoreTime;
             }
-
-            return;
         }
 
-        await this._action.PickupItemAsync(player, drop.Id).ConfigureAwait(false);
-        if (map.GetDrop(drop.Id) != drop)
+        if (movementHandler is null || player.IsWalking || drops[false].FirstOrDefault() is not { } far)
         {
             return;
         }
 
-        this._failed.Add(drop);
-        if (drop is DroppedItem { Item: var item } && player.Inventory?.CheckInvSpace(item) is null)
+        this._walks = (far, this._walks.Drop == far ? this._walks.Count + 1 : 1);
+        if (this._walks.Count > MaximumWalks)
         {
-            this._nextItem = player.GameContext.Clock.UtcNow + FullBagPause;
+            this._ignored[far] = now + IgnoreTime;
+            return;
         }
+
+        await movementHandler.WalkToPositionAsync(far.Position).ConfigureAwait(false);
     }
 
     /// <summary>Determines whether an item counts as a jewel.</summary>
     /// <param name="definition">The kind of item.</param>
     /// <returns><c>true</c>, if it does.</returns>
     internal static bool IsJewel(ItemDefinition definition) => Jewels.Contains((definition.Group, definition.Number));
+
+    /// <summary>The money of a party is shared, so others can have room for it.</summary>
+    private bool CanTakeMoney() => player.Party is not null || player.Money < player.MaximumMoney;
 
     private bool IsWanted(IMuHelperSettings settings, MapDrop drop)
     {

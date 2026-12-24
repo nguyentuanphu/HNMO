@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Tests.Offline;
 
 using System.Reflection;
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -38,6 +39,7 @@ internal sealed class OfflineSessionTests
     private const string Name = "alice";
 
     private static readonly int[] OneStage = [2];
+    private static readonly ConstantElement HelperMark = new(1);
 
     private readonly HashSet<string> _accounts = [];
     private PlayerWorld _world = null!;
@@ -103,16 +105,12 @@ internal sealed class OfflineSessionTests
     /// <param name="reason">What is wrong.</param>
     /// <param name="expected">A part of the text.</param>
     /// <returns>The task.</returns>
-    [TestCase("gate", "couldn't be started")]
+    [TestCase("gate", "(/offlevel) is disabled")]
     [TestCase("template", "couldn't be started")]
-    [TestCase("disabled", "BlueNormal")]
     [TestCase("character", "Choose a character")]
     [TestCase("map", "on a map")]
     [TestCase("dead", "must be alive")]
-    [TestCase("safe", "this status now")]
-    [TestCase("low", "101")]
-    [TestCase("high", "99")]
-    [TestCase("settings", "Start the helper")]
+    [TestCase("helper", "Start the helper")]
     public async Task RefusalAsync(string reason, string expected)
     {
         var (player, views) = await this.EnterAsync(Name, isTemplate: reason == "template").ConfigureAwait(false);
@@ -121,9 +119,6 @@ internal sealed class OfflineSessionTests
         {
             case "gate":
                 this._world.HubFeatureGate = new Gate();
-                break;
-            case "disabled":
-                this._settings.Enabled = false;
                 break;
             case "character":
                 await player.RemoveFromGameAsync().ConfigureAwait(false);
@@ -134,17 +129,8 @@ internal sealed class OfflineSessionTests
             case "dead":
                 await player.KillInstantlyAsync().ConfigureAwait(false);
                 break;
-            case "safe":
-                await player.MoveAsync(new(5, 100)).ConfigureAwait(false);
-                break;
-            case "low":
-                this._settings.MinLevel = 101;
-                break;
-            case "high":
-                (this._settings.MinLevel, this._settings.MaxLevel) = (1, 99);
-                break;
-            case "settings":
-                player.MuHelperSettings = null;
+            case "helper":
+                player.Attributes!.RemoveElement(HelperMark, Stats.IsMuHelperActive);
                 break;
             default:
                 break;
@@ -157,15 +143,41 @@ internal sealed class OfflineSessionTests
         Assert.That((player.PlayerState.CurrentState.IsDisconnectedOrFinished(), this.Manager.IsActive(Name)), Is.EqualTo((false, false)));
     }
 
-    /// <summary>The settings can be exactly at the level of the character. A VIP has a limit of its own.</summary>
-    /// <param name="isVip">Whether it's a VIP.</param>
+    /// <summary>The character of another account can't be started.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task LevelLimitsAsync([Values] bool isVip)
+    public async Task OtherAccountAsync()
     {
-        this._world.StoredValues.Add((Stats.IsVip, isVip ? 1 : 0));
-        (this._settings.MinLevel, this._settings.VipMinLevel, this._settings.MaxLevel) = isVip ? (101, 100, 100) : (100, 1, 100);
-        await this.StartAsync().ConfigureAwait(false);
+        var (player, _) = await this.EnterAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        Assert.That(await this.Manager.StartAsync(player, "bob").ConfigureAwait(false), Is.False);
+        Assert.That(player.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.False);
+    }
+
+    /// <summary>The place and the level don't matter, and the character can have no settings.</summary>
+    /// <param name="reason">What doesn't matter.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoLimitsAsync([Values("safe", "low", "high", "settings")] string reason)
+    {
+        var (player, _) = await this.EnterAsync().ConfigureAwait(false);
+        switch (reason)
+        {
+            case "safe":
+                await player.MoveAsync(new(5, 100)).ConfigureAwait(false);
+                break;
+            case "low":
+                this._settings.MinLevel = 101;
+                break;
+            case "high":
+                (this._settings.MinLevel, this._settings.MaxLevel) = (1, 99);
+                break;
+            default:
+                player.MuHelperSettings = null;
+                break;
+        }
+
+        Assert.That(await this.Manager.StartAsync(player, Name).ConfigureAwait(false), Is.True);
     }
 
     /// <summary>If somebody else gets the account, or the character can't come back, everything is free again.</summary>
@@ -227,13 +239,14 @@ internal sealed class OfflineSessionTests
         Assert.That((this.Manager.IsActive(Name), offline.PlayerState.CurrentState, offline.CurrentMap), Is.EqualTo((false, PlayerState.Finished, (GameMap?)null)));
     }
 
-    /// <summary>Whoever is refused at the login doesn't end the character which goes on.</summary>
+    /// <summary>A wrong password doesn't end the character which goes on, but requirements are only checked after its end.</summary>
     /// <param name="reason">Why the login is refused.</param>
     /// <param name="expected">The answer.</param>
+    /// <param name="goesOn">Whether the character goes on.</param>
     /// <returns>The task.</returns>
-    [TestCase("password", "login InvalidPassword")]
-    [TestCase("requirement", "login NoChargeInfo")]
-    public async Task RefusedLoginAsync(string reason, string expected)
+    [TestCase("password", "login InvalidPassword", true)]
+    [TestCase("requirement", "login NoChargeInfo", false)]
+    public async Task RefusedLoginAsync(string reason, string expected, bool goesOn)
     {
         var offline = await this.StartAsync().ConfigureAwait(false);
         if (reason == "requirement")
@@ -245,7 +258,23 @@ internal sealed class OfflineSessionTests
         await using var gone = player.ConfigureAwait(false);
         await new LoginAction().LoginAsync(player, Name, reason == "password" ? "wrong" : "right").ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { expected }));
-        Assert.That((this.Manager.IsActive(Name), offline.PlayerState.CurrentState.IsDisconnectedOrFinished()), Is.EqualTo((true, false)));
+        Assert.That((this.Manager.IsActive(Name), offline.PlayerState.CurrentState.IsDisconnectedOrFinished(), this._accounts.Count), Is.EqualTo((goesOn, !goesOn, goesOn ? 1 : 0)));
+    }
+
+    /// <summary>A full server doesn't end the character on another server.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FullServerAsync()
+    {
+        await this.StoreAsync().ConfigureAwait(false);
+        this._accounts.Add(Name);
+        this._world.FreePlaces = 0;
+        var (player, views) = await this.ConnectAsync().ConfigureAwait(false);
+        await using var gone = player.ConfigureAwait(false);
+        this._world.Servers.TakeLog();
+        await new LoginAction().LoginAsync(player, Name, "right").ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "login ServerIsFull" }));
+        Assert.That(this._world.Servers.TakeLog(), Has.None.StartsWith(nameof(IEventPublisher.StopOfflineSessionAsync)));
     }
 
     /// <summary>OFF-SESS-003: another server ends the character, or doesn't answer in time.</summary>
@@ -832,6 +861,7 @@ var games = DispatchProxy.Create<IMiniGameManager, SendAway>();
         await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
         Assert.That(await player.EnterWorldAsync(player.Account!.Characters.Single()).ConfigureAwait(false), Is.True);
         player.MuHelperSettings = DispatchProxy.Create<IMuHelperSettings, Settings>();
+        player.Attributes!.AddElement(HelperMark, Stats.IsMuHelperActive);
     }
 
     private async Task StoreAsync(string name = Name, bool isBot = false, bool isTemplate = false)

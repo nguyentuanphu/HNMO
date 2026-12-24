@@ -201,7 +201,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         Assert.That(item.Durability, Is.EqualTo(isExpected ? maximum : durability));
     }
 
-    /// <summary>The raven gets its order once, and rests when it's used up and at the end.</summary>
+    /// <summary>The raven gets its order once, and rests when it's used up, also after a repair.</summary>
     /// <param name="mode">The chosen order.</param>
     /// <param name="expected">What the raven does.</param>
     [TestCase(0, PetBehaviour.Idle)]
@@ -230,19 +230,19 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         await handler.UpdateAsync().ConfigureAwait(false);
         await handler.StopAsync().ConfigureAwait(false);
         await handler.StopAsync().ConfigureAwait(false);
-        Assert.That(manager.Orders, Is.EqualTo(first.Concat(rest).Concat(first).Concat(rest)));
+        Assert.That(manager.Orders, Is.EqualTo(first.Concat(rest)));
     }
 
-    /// <summary>The best potion is drunk below the threshold, and the next one after one and a half seconds.</summary>
+    /// <summary>The best potion is drunk at the threshold, and the next one after one and a half seconds.</summary>
     /// <param name="isMana">Whether it's about mana.</param>
     /// <param name="percent">How much is left.</param>
     /// <param name="isExpected">Whether something is drunk.</param>
     /// <param name="isWanted">Whether it's set.</param>
-    [TestCase(false, 49, true)]
-    [TestCase(false, 50, false)]
+    [TestCase(false, 50, true)]
+    [TestCase(false, 50.1f, false)]
     [TestCase(false, 49, false, false)]
-    [TestCase(true, 29, true)]
-    [TestCase(true, 30, false)]
+    [TestCase(true, 30, true)]
+    [TestCase(true, 30.1f, false)]
     [TestCase(true, 29, false, false)]
     public async Task PotionAsync(bool isMana, float percent, bool isExpected, bool isWanted = true)
     {
@@ -321,12 +321,12 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         Assert.That(raven.Orders, Is.EqualTo(new[] { PetBehaviour.AttackRandom, PetBehaviour.Idle }));
     }
 
-    /// <summary>The healing costs nothing and also works in the safe zone while the character is stunned, once in two seconds.</summary>
+    /// <summary>The healing costs nothing and also works in the safe zone while the character is stunned, in each step.</summary>
     /// <param name="health">The health.</param>
     /// <param name="isExpected">Whether it's healed.</param>
     /// <param name="isWanted">Whether it's set.</param>
-    [TestCase(599, true)]
-    [TestCase(600, false)]
+    [TestCase(600, true)]
+    [TestCase(600.5f, false)]
     [TestCase(599, false, false)]
     public async Task HealAsync(float health, bool isExpected, bool isWanted = true)
     {
@@ -340,12 +340,43 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         Assert.That(this.Offline.Attributes[Stats.CurrentHealth], Is.EqualTo(isExpected ? health + 10 : health).Within(0.01));
         Assert.That(this.Offline.Attributes[Stats.CurrentMana], Is.EqualTo(100));
         this.Offline.Attributes[Stats.CurrentHealth] = health;
-        this.World.Clock.Shift = TimeSpan.FromMilliseconds(1999);
-        await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
-        Assert.That(this.Offline.Attributes[Stats.CurrentHealth], Is.EqualTo(health));
-        this.World.Clock.Shift = TimeSpan.FromMilliseconds(2000);
         await handler.PerformHealthRecoveryAsync().ConfigureAwait(false);
         Assert.That(this.Offline.Attributes[Stats.CurrentHealth], Is.EqualTo(isExpected ? health + 10 : health).Within(0.01));
+    }
+
+    /// <summary>For itself, the character only does one thing in each step: a healing, or a potion for its health, or one for its mana. The party is healed as well.</summary>
+    /// <param name="hasSkill">Whether it can heal.</param>
+    /// <param name="health">The health in percent.</param>
+    /// <param name="expected">What it does.</param>
+    [TestCase(true, 50, "heal party")]
+    [TestCase(false, 50, "potion")]
+    [TestCase(true, 90, "mana party")]
+    [TestCase(false, 90, "mana")]
+    public async Task OneThingAsync(bool hasSkill, int health, string expected)
+    {
+        this.Set(
+            (nameof(IMuHelperSettings.AutoHeal), true), (nameof(IMuHelperSettings.HealThresholdPercent), 60),
+            (nameof(IMuHelperSettings.UseHealPotion), true), (nameof(IMuHelperSettings.PotionThresholdPercent), 60), (nameof(IMuHelperSettings.UseManaPotion), true),
+            (nameof(IMuHelperSettings.SupportParty), true), (nameof(IMuHelperSettings.AutoHealParty), true), (nameof(IMuHelperSettings.HealPartyThresholdPercent), 50), (nameof(IMuHelperSettings.HuntingRange), 5));
+        this.LearnHeal(10, (short)(hasSkill ? 26 : 27));
+        this.World.PartyManager.CreateParty(this.Offline, this.Player);
+        this.Player.Attributes![Stats.CurrentHealth] = 500;
+        this.Offline.Attributes![Stats.CurrentHealth] = health * 10;
+        this.Offline.Attributes[Stats.CurrentMana] = 10;
+        var potions = new List<Item>();
+        foreach (var number in new short[] { 3, 6 })
+        {
+            var kind = this.Kind();
+            (kind.Group, kind.Number, kind.Durability) = (14, number, 9);
+            potions.Add(await this.AddAsync((byte)(Bag + number), kind, 9, this.Offline.Inventory).ConfigureAwait(false));
+        }
+
+        await new HealingHandler(this.Offline, this.Settings).PerformHealthRecoveryAsync().ConfigureAwait(false);
+        (string Name, bool IsDone)[] done =
+        [
+            ("heal", this.Offline.Attributes[Stats.CurrentHealth] > health * 10), ("potion", potions[0].Durability < 9), ("mana", potions[1].Durability < 9), ("party", this.Player.Attributes[Stats.CurrentHealth] > 500),
+        ];
+        Assert.That(string.Join(' ', done.Where(x => x.IsDone).Select(x => x.Name)), Is.EqualTo(expected));
     }
 
     /// <summary>The member with the least health is healed, if it's near. The master skill does it as well.</summary>
@@ -366,7 +397,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         this.Set(
             (nameof(IMuHelperSettings.SupportParty), obstacle != "no support"),
             (nameof(IMuHelperSettings.AutoHealParty), obstacle != "no healing"),
-            (nameof(IMuHelperSettings.HealPartyThresholdPercent), obstacle == "threshold" ? 30 : 50),
+            (nameof(IMuHelperSettings.HealPartyThresholdPercent), obstacle == "threshold" ? 29 : 50),
             (nameof(IMuHelperSettings.HuntingRange), range));
         var heal = this.LearnHeal(200, (short)(obstacle is "master" or "other skill" ? 400 : 26));
         if (obstacle == "master")
@@ -383,7 +414,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         if (obstacle == "dead")
         {
             await this.KillAsync().ConfigureAwait(false);
-            other.Attributes[Stats.CurrentHealth] = 500;
+            other.Attributes[Stats.CurrentHealth] = 510;
         }
 
         await new HealingHandler(this.Offline, this.Settings).PerformHealthRecoveryAsync().ConfigureAwait(false);
@@ -397,21 +428,22 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         }
 
         // The other one is nearer.
-        Assert.That(other.Attributes[Stats.CurrentHealth], Is.EqualTo(obstacle == "dead" ? 500 : range == 1 ? 600 : 400).Within(0.01));
+        Assert.That(other.Attributes[Stats.CurrentHealth], Is.EqualTo(obstacle == "dead" ? 510 : range == 1 ? 600 : 400).Within(0.01));
     }
 
     /// <summary>One missing effect is given at a time, first to the own character.</summary>
     /// <param name="isForParty">Whether the party gets them too.</param>
-    /// <param name="range">The place where it hunts.</param>
+    /// <param name="range">The range of the skills. Two more tiles are near enough.</param>
     /// <param name="count">How many it gives.</param>
     [TestCase(false, 5, 2)]
-    [TestCase(true, 5, 4)]
-    [TestCase(true, 0, 2)]
+    [TestCase(true, 2, 4)]
+    [TestCase(true, 1, 2)]
     public async Task BuffAsync(bool isForParty, int range, int count)
     {
-        this.Set((nameof(IMuHelperSettings.BuffSkill0Id), 27), (nameof(IMuHelperSettings.BuffSkill2Id), 28), (nameof(IMuHelperSettings.BuffOnDuration), true), (nameof(IMuHelperSettings.BuffDurationForParty), isForParty), (nameof(IMuHelperSettings.HuntingRange), range));
-        this.LearnBuff(27, 4);
-        this.LearnBuff(28, 8);
+        this.Set((nameof(IMuHelperSettings.BuffSkill0Id), 27), (nameof(IMuHelperSettings.BuffSkill2Id), 28), (nameof(IMuHelperSettings.BuffOnDuration), true), (nameof(IMuHelperSettings.BuffDurationForParty), isForParty));
+        this.LearnBuff(27, 4).Range = (short)range;
+        this.LearnBuff(28, 8).Range = (short)range;
+        await this.Player.MoveAsync(new(98, 100)).ConfigureAwait(false);
         this.World.PartyManager.CreateParty(this.Offline, this.Player);
         var handler = new BuffHandler(this.Offline, this.Settings);
         Assert.That(handler.ConfiguredBuffIds, Is.EqualTo(new[] { 27, 28 }));
@@ -525,7 +557,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         Assert.That(this.World.FirstMap.GetDrop(drop.Id), Is.EqualTo(isTaken ? null : drop));
     }
 
-    /// <summary>It goes to what is farther away, up to the range, and only takes one at a time, the nearest first.</summary>
+    /// <summary>It takes everything in reach at once, and then goes to what is farther away, up to the range.</summary>
     [Test]
     public async Task PickUpFarAsync()
     {
@@ -535,51 +567,93 @@ internal sealed class OfflineHelperTests : OfflineTestBase
         await handler.PickupItemsAsync().ConfigureAwait(false);
         Assert.That(this.Offline.IsWalking, Is.False);
         var far = await this.DropAsync(1, 1, 107).ConfigureAwait(false);
-        var near = await this.DropAsync(1, 1, 105).ConfigureAwait(false);
-        await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That((this.World.FirstMap.GetDrop(near.Id), this.World.FirstMap.GetDrop(far.Id), this.Offline.IsWalking), Is.EqualTo(((MapDrop?)null, (MapDrop?)far, false)));
+        var near = await this.DropAsync(1, 1, 106).ConfigureAwait(false);
+        MapDrop[] reachable = [await this.DropAsync(1, 1, 105).ConfigureAwait(false), await this.DropAsync(1, 1, 102).ConfigureAwait(false)];
+        var map = this.World.FirstMap;
         await new ItemPickupHandler(this.Offline, this.Settings).PickupItemsAsync().ConfigureAwait(false);
+        Assert.That(reachable.Select(x => map.GetDrop(x.Id)), Is.All.Null);
+        Assert.That((map.GetDrop(near.Id), map.GetDrop(far.Id), this.Offline.IsWalking), Is.EqualTo(((MapDrop?)near, (MapDrop?)far, false)));
+        await handler.PickupItemsAsync().ConfigureAwait(false);
+        Assert.That((this.Offline.IsWalking, this.Offline.WalkTarget), Is.EqualTo((true, new Point(106, 100))));
+    }
+
+    /// <summary>After three attempts to go to a drop, it's left out for half a minute.</summary>
+    [Test]
+    public async Task PickUpUnreachableAsync()
+    {
+        this.Set((nameof(IMuHelperSettings.PickAllItems), true), (nameof(IMuHelperSettings.ObtainRange), 5));
+        var terrain = this.World.FirstMap.Terrain;
+        terrain.ApplyTerrainAttribute(106, 100, 4, true);
+        await this.DropAsync(1, 1, 106).ConfigureAwait(false);
+        await this.DropAsync(1, 1, 107).ConfigureAwait(false);
+        var handler = new ItemPickupHandler(this.Offline, this.Settings, new(this.Offline, this.Settings));
+        for (var i = 0; i < 4; i++)
+        {
+            await handler.PickupItemsAsync().ConfigureAwait(false);
+            Assert.That(this.Offline.IsWalking, Is.False);
+        }
+
+        // Now there is a way, but it doesn't look before the time is over.
+        terrain.ApplyTerrainAttribute(106, 100, 4, false);
+        this.World.Clock.Shift = TimeSpan.FromSeconds(29.9);
+        terrain.ApplyTerrainAttribute(107, 100, 4, true);
+        await handler.PickupItemsAsync().ConfigureAwait(false);
         Assert.That(this.Offline.IsWalking, Is.False);
+        this.World.Clock.Shift = TimeSpan.FromSeconds(30);
         await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That((this.Offline.IsWalking, this.Offline.WalkTarget), Is.EqualTo((true, new Point(107, 100))));
+        Assert.That((this.Offline.IsWalking, this.Offline.WalkTarget), Is.EqualTo((true, new Point(106, 100))));
     }
 
-    /// <summary>What belongs to others stays, and what can't be taken isn't tried again.</summary>
-    [Test]
-    public async Task PickUpFailureAsync()
+    /// <summary>What belongs to others or doesn't fit is tried again after half a minute. Everything else is still taken.</summary>
+    /// <param name="reason">Why it can't be taken.</param>
+    [TestCase("foreign")]
+    [TestCase("full")]
+    public async Task PickUpFailureAsync(string reason)
     {
         this.Set((nameof(IMuHelperSettings.PickAllItems), true), (nameof(IMuHelperSettings.ObtainRange), 5));
-        var foreign = await this.DropAsync(1, 1, 102, [this.Player]).ConfigureAwait(false);
-        var quest = await this.DropAsync(1, 1, 103, isQuestItem: true).ConfigureAwait(false);
+        List<object> owners = [this.Player];
+        var other = await this.DropAsync(1, 1, 102, reason == "foreign" ? owners : null, width: (byte)(reason == "full" ? 9 : 1)).ConfigureAwait(false);
         var own = await this.DropAsync(1, 1, 104, [this.Offline]).ConfigureAwait(false);
+        var money = await this.DropMoneyAsync(103).ConfigureAwait(false);
         var handler = new ItemPickupHandler(this.Offline, this.Settings);
         await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That(this.Offline.Inventory!.Items, Is.Empty);
-        await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That(this.Offline.Inventory.Items.Count(), Is.EqualTo(1));
-        await handler.PickupItemsAsync().ConfigureAwait(false);
         var map = this.World.FirstMap;
-        Assert.That((map.GetDrop(foreign.Id), map.GetDrop(quest.Id), map.GetDrop(own.Id)), Is.EqualTo(((MapDrop?)foreign, (MapDrop?)quest, (MapDrop?)null)));
+        Assert.That((map.GetDrop(other.Id), map.GetDrop(own.Id), map.GetDrop(money.Id)), Is.EqualTo(((MapDrop?)other, (MapDrop?)null, (MapDrop?)null)));
+        owners.Add(this.Offline);
+        other.Item.Definition!.Width = 1;
+        this.World.Clock.Shift = TimeSpan.FromSeconds(29.9);
+        await handler.PickupItemsAsync().ConfigureAwait(false);
+        Assert.That(map.GetDrop(other.Id), Is.EqualTo(other));
+        this.World.Clock.Shift = TimeSpan.FromSeconds(30);
+        await handler.PickupItemsAsync().ConfigureAwait(false);
+        Assert.That(map.GetDrop(other.Id), Is.Null);
     }
 
-    /// <summary>With a full bag, it waits for ten seconds before it takes other items, but not for money.</summary>
-    [Test]
-    public async Task PickUpFullAsync()
+    /// <summary>Without room for more money, it doesn't go there, unless it's in a party.</summary>
+    /// <param name="missing">How much money is missing until the limit.</param>
+    /// <param name="isInParty">Whether it's in a party.</param>
+    /// <param name="isExpected">Whether it goes to the money.</param>
+    [TestCase(0, false, false)]
+    [TestCase(1, false, true)]
+    [TestCase(0, true, true)]
+    public async Task PickUpMoneyAtLimitAsync(int missing, bool isInParty, bool isExpected)
     {
         this.Set((nameof(IMuHelperSettings.PickAllItems), true), (nameof(IMuHelperSettings.ObtainRange), 5));
-        await this.DropAsync(1, 1, 102, width: 9).ConfigureAwait(false);
-        var item = await this.DropAsync(1, 1, 103).ConfigureAwait(false);
-        var money = await this.DropMoneyAsync(104).ConfigureAwait(false);
-        var handler = new ItemPickupHandler(this.Offline, this.Settings);
-        await handler.PickupItemsAsync().ConfigureAwait(false);
-        await handler.PickupItemsAsync().ConfigureAwait(false);
-        this.World.Clock.Shift = TimeSpan.FromSeconds(9.9);
-        await handler.PickupItemsAsync().ConfigureAwait(false);
-        var map = this.World.FirstMap;
-        Assert.That((map.GetDrop(money.Id), map.GetDrop(item.Id)), Is.EqualTo(((MapDrop?)null, (MapDrop?)item)));
-        this.World.Clock.Shift = TimeSpan.FromSeconds(10);
-        await handler.PickupItemsAsync().ConfigureAwait(false);
-        Assert.That(map.GetDrop(item.Id), Is.Null);
+        this.World.Configuration.MaximumInventoryMoney = this.Offline.Money + missing;
+        if (this.Offline.Money + missing == 0)
+        {
+            this.World.Configuration.MaximumInventoryMoney = 1000 + missing;
+            Assert.That(this.Offline.TryAddMoney(1000), Is.True);
+        }
+
+        if (isInParty)
+        {
+            this.World.PartyManager.CreateParty(this.Offline, this.Player);
+        }
+
+        await this.DropMoneyAsync(107).ConfigureAwait(false);
+        await new ItemPickupHandler(this.Offline, this.Settings, new(this.Offline, this.Settings)).PickupItemsAsync().ConfigureAwait(false);
+        Assert.That(this.Offline.IsWalking, Is.EqualTo(isExpected));
     }
 
     /// <summary>It answers a question for its party by its settings.</summary>
@@ -606,6 +680,7 @@ internal sealed class OfflineHelperTests : OfflineTestBase
 
         await new PartyRequestAction().HandlePartyRequestAsync(this.Player, this.Offline).ConfigureAwait(false);
         Assert.That(this.Offline.Party?.PartyList, Is.EqualTo(isExpected ? new[] { this.Player, this.Offline } : null));
+        Assert.That(this.Views.TakeLog(), isExpected ? Has.None.Contains("already in") : Has.Some.Contains("already in"));
         Assert.That((this.Offline.PlayerState.CurrentState, this.Offline.LastPartyRequester), Is.EqualTo((PlayerState.EnteredWorld, (Player?)null)));
         Assert.That(await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(this.Player, this.Offline).ConfigureAwait(false), Is.False);
     }

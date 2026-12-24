@@ -60,7 +60,7 @@ internal class PlayerMessageTests
     public void BothLanguagesHaveAllTexts()
     {
         var names = typeof(PlayerMessage).GetProperties(BindingFlags.Public | BindingFlags.Static).Where(x => x.PropertyType == typeof(string)).Select(x => x.Name).ToList();
-        Assert.That(names, Has.Count.EqualTo(377));
+        Assert.That(names, Has.Count.EqualTo(378));
         Assert.That(GetTexts(CultureInfo.InvariantCulture).Keys, Is.EquivalentTo(names));
         Assert.That(GetTexts(Vietnamese).Keys, Is.EquivalentTo(names));
     }

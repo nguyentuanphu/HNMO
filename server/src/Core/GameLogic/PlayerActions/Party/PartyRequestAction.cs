@@ -65,7 +65,10 @@ public class PartyRequestAction
         }
         else if (toRequest is OfflinePlayer)
         {
-            await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(toRequest, player).ConfigureAwait(false);
+            if (!await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(toRequest, player).ConfigureAwait(false))
+            {
+                player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerIsAlreadyInParty, toRequest.Name));
+            }
         }
         else if (await toRequest.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false))
         {

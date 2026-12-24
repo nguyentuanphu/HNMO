@@ -11,12 +11,14 @@ using HNMO.GameLogic.Skills;
 
 /// <summary>Lets a character without a client give the chosen effects to itself and its party.</summary>
 /// <remarks>
-/// Missing: the automatic choice, which only bots have. Unconfirmed: without <see cref="IMuHelperSettings.BuffOnDuration"/>, each effect is
+/// Missing: the automatic choice, which only bots have. Without <see cref="IMuHelperSettings.BuffOnDuration"/>, each effect is
 /// only given once; after each <see cref="IMuHelperSettings.BuffCastIntervalSeconds"/>, all are given again; the player comes before the
 /// party, and the first skill before the others.
 /// </remarks>
 public sealed class BuffHandler
 {
+    private const int AdditionalRange = 2;
+
     private readonly OfflinePlayer _player;
     private readonly IMuHelperSettings? _config;
     private readonly TargetedSkillAction _action = new();
@@ -60,7 +62,7 @@ public sealed class BuffHandler
                 continue;
             }
 
-            foreach (var target in this.GetTargets(config))
+            foreach (var target in this.GetTargets(config, skill))
             {
                 var isMissing = !target.MagicEffectList.HasEffect(effect.Number);
                 if ((isMissing && config.BuffOnDuration) || !this._given.Contains((id, target)))
@@ -72,7 +74,7 @@ public sealed class BuffHandler
                     }
 
                     await this._action.PerformSkillAsync(this._player, target, (ushort)id).ConfigureAwait(false);
-                    if (target.MagicEffectList.HasEffect(effect.Number))
+                    if ((skill.Target == SkillTarget.ImplicitParty ? this._player : target).MagicEffectList.HasEffect(effect.Number))
                     {
                         this._given.Add((id, target));
                         return true;
@@ -84,6 +86,6 @@ public sealed class BuffHandler
         return false;
     }
 
-    private IEnumerable<IAttackable> GetTargets(IMuHelperSettings config)
-        => config.BuffDurationForParty ? OfflineParty.GetMembersInRange(this._player, config.HuntingRange).Prepend(this._player) : [this._player];
+    private IEnumerable<IAttackable> GetTargets(IMuHelperSettings config, Skill skill)
+        => config.BuffDurationForParty ? OfflineParty.GetMembersInRange(this._player, skill.Range + AdditionalRange).Prepend(this._player) : [this._player];
 }

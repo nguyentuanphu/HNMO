@@ -361,7 +361,7 @@ internal sealed class CombatHandlerTests : OfflineTestBase
         Assert.That(this.Views.TakeLog().Count(x => x.StartsWith("other animation 120 ", StringComparison.Ordinal)), Is.EqualTo(expected == "hits" ? 1 : 0));
     }
 
-    /// <summary>A monster to which there is no way is left out for five seconds.</summary>
+    /// <summary>A monster to which there is no way is left out for ten seconds after three attempts.</summary>
     [Test]
     public async Task NoWayAsync()
     {
@@ -380,20 +380,29 @@ internal sealed class CombatHandlerTests : OfflineTestBase
 
         await this.SpawnAsync(105, 100).ConfigureAwait(false);
         var other = await this.SpawnAsync(97, 100).ConfigureAwait(false);
-        await this.Handler.PerformAttackAsync().ConfigureAwait(false);
-        Assert.That(this.Offline.IsWalking, Is.False);
-        await other.MoveAsync(new(101, 100)).ConfigureAwait(false);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.That(IsHit(other), Is.False);
+            await this.Handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(this.Offline.IsWalking, Is.False);
+            await other.MoveAsync(new(101, 100)).ConfigureAwait(false);
+        }
+
         this.Offline.Origin = new(101, 100);
         await this.Handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(IsHit(other), Is.True);
         await other.MoveAsync(new(91, 100)).ConfigureAwait(false);
-        this.World.Clock.Shift = TimeSpan.FromSeconds(4.9);
+        this.World.Clock.Shift = TimeSpan.FromSeconds(9.9);
         await this.Handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(this.Offline.IsWalking, Is.False);
         await other.MoveAsync(new(98, 100)).ConfigureAwait(false);
-        this.World.Clock.Shift = TimeSpan.FromSeconds(5);
-        await this.Handler.PerformAttackAsync().ConfigureAwait(false);
-        Assert.That(this.Offline.IsWalking, Is.False, "It tries the nearer one again.");
+        this.World.Clock.Shift = TimeSpan.FromSeconds(10);
+        for (var i = 0; i < 3; i++)
+        {
+            await this.Handler.PerformAttackAsync().ConfigureAwait(false);
+            Assert.That(this.Offline.IsWalking, Is.False, "It tries the nearer one again.");
+        }
+
         await this.Handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(this.Offline.WalkTarget, Is.EqualTo(new Point(99, 100)));
     }
@@ -410,6 +419,14 @@ internal sealed class CombatHandlerTests : OfflineTestBase
         await this.Handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(this.Offline.IsWalking, Is.False);
         await ProvokeAsync(target, this.Offline).ConfigureAwait(false);
+        await this.Handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(this.Offline.IsWalking, Is.False, "It hasn't hit the player.");
+        await this.Offline.TakeHitAsync(new HitResult(new HitInfo(1, 0, 0)), target).ConfigureAwait(false);
+        this.World.Clock.Shift = TimeSpan.FromSeconds(5.1);
+        await this.Handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That(this.Offline.IsWalking, Is.False, "It's too long ago.");
+        await this.Offline.TakeHitAsync(new HitResult(new HitInfo(1, 0, 0)), target).ConfigureAwait(false);
+        this.World.Clock.Shift = TimeSpan.FromSeconds(10.1);
         await this.Handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(this.Offline.IsWalking, Is.EqualTo(isSet));
     }
@@ -478,11 +495,11 @@ internal sealed class CombatHandlerTests : OfflineTestBase
         Assert.That(this.TakeNumbers(), Is.EqualTo(new[] { expected ? 2 : 1 }));
     }
 
-    /// <summary>A combo waits one step between its skills, and three after the last one. Without the ability for it, only the first skill is used.</summary>
+    /// <summary>A combo waits one step between its skills, and three after the last one. The same goes for a character which can't do it.</summary>
     /// <param name="isPossible">Whether the character can do it.</param>
     /// <param name="expected">The skill of each step.</param>
     [TestCase(true, "1 2 3 - - 1 2 3")]
-    [TestCase(false, "1 1 1 1 1 1 1 1")]
+    [TestCase(false, "1 2 3 - - 1 2 3")]
     public async Task ComboAsync(bool isPossible, string expected)
     {
         this.LearnAll("1 10 4 |2 10 4 |3 10 4 ");
@@ -500,15 +517,12 @@ internal sealed class CombatHandlerTests : OfflineTestBase
             this.Handler.DecrementCooldown();
             await this.Handler.PerformAttackAsync().ConfigureAwait(false);
             steps.Add(this.TakeNumbers() is [var number] ? $"{number}" : "-");
-            if (isPossible)
-            {
-                Assert.That(this.Handler.SkillCooldownTicks, Is.EqualTo(i switch { 2 or 7 => 3, 3 => 2, 4 => 1, _ => 1 }));
-            }
+            Assert.That(this.Handler.SkillCooldownTicks, Is.EqualTo(i switch { 2 or 7 => 3, 3 => 2, 4 => 1, _ => 1 }));
         }
 
         Assert.That(string.Join(' ', steps), Is.EqualTo(expected));
         await this.Handler.PerformAttackAsync().ConfigureAwait(false);
-        Assert.That(this.TakeNumbers(), Has.Count.EqualTo(isPossible ? 0 : 1));
+        Assert.That(this.TakeNumbers(), Is.Empty);
         for (var i = 0; i < 5; i++)
         {
             this.Handler.DecrementCooldown();

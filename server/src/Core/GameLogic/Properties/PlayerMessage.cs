@@ -802,6 +802,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>OfflineLevelingAlreadyActive</c>.</summary>
     public static string OfflineLevelingAlreadyActive => GetText(nameof(OfflineLevelingAlreadyActive));
 
+    /// <summary>Gets the text <c>OfflineLevelingDisabled</c>.</summary>
+    public static string OfflineLevelingDisabled => GetText(nameof(OfflineLevelingDisabled));
+
     /// <summary>Gets the text <c>OfflineLevelingFailed</c>.</summary>
     public static string OfflineLevelingFailed => GetText(nameof(OfflineLevelingFailed));
 

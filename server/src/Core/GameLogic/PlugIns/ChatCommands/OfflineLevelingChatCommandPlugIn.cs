@@ -14,7 +14,7 @@ using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 
 /// <summary>Lets the character go on hunting while the player is away.</summary>
-/// <remarks>Unconfirmed: the player is told before the connection ends.</remarks>
+/// <remarks>The player is told before the connection ends.</remarks>
 [Guid("A1C4E7F2-3B8D-4A09-8E5C-2D6F0B3A7E14")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.OfflineLevelingChatCommandPlugIn_Name), Description = nameof(PlugInResources.OfflineLevelingChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
