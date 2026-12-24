@@ -87,6 +87,8 @@ internal class PacketHandlerCatalogTests
         HitHandlerPlugIn 698B8DB9-472A-42DD-BDFE-F6B4BA45595E 11 1.0.English - C1
         HitHandlerPlugIn075 8C904AEB-1A8C-456D-9BC1-8CE44B8E3794 15 - - C1
         IllusionTempleEnterHandlerPlugIn D4F0076F-86D2-4712-B9FD-6B1C58B11969 BF:00 - - C1
+        IllusionTempleRewardRequestHandlerPlugIn 8B4E6C2A-9A3D-4E7F-8C1B-2D5A6F9E0B3C BF:05 - - C1
+        IllusionTempleSkillRequestHandlerPlugIn 3E9B2F7D-6C1A-4E3D-9A2E-5D8B1C7F0A6E BF:02 - - C1
         ItemMoveExtendedHandlerPlugIn F68AFB2B-CEE0-420E-89F2-30694045ED46 24 106.3.Invariant - C3
         ItemMoveHandlerPlugIn C499C596-7711-4971-BC83-7ABD9E6B5553 24 - - C3
         ItemRepairHandlerPlugIn 85B4A195-C90C-47F8-BAE2-833B5D2EF398 34 1.0.Invariant - C3

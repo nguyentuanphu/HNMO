@@ -1018,7 +1018,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         GameMap? map = null;
         if (gate.Map is { } definition)
         {
-            await this.RunLoggedAsync(async () => map = await this.GameContext.GetMapForPlaceAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
+            await this.RunLoggedAsync(async () => map = this._miniGame?.Map is { } own && own.Definition == definition ? own : await this.GameContext.GetMapForPlaceAsync(definition).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
         return map?.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position ? (map, position) : null;

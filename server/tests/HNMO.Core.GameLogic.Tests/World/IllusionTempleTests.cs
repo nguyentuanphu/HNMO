@@ -38,6 +38,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
         this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1, ModelBuilder.Stored(Stats.DamageReceiveDecrement)) { Id = Guid.NewGuid() });
         this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(2000, ModelBuilder.Stored(Stats.MaximumShield)) { Id = Guid.NewGuid() });
+        this.World.Configuration.ItemDropDuration = TimeSpan.FromMinutes(1);
         this.World.HasStoredStates = false;
         this.World.StoredValues.Add((Stats.CurrentShield, 0));
         foreach (var (number, x, y) in new (short, byte, byte)[] { (380, 0, 0), (383, 141, 59), (384, 194, 113) })
@@ -260,6 +261,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         Assert.That((victim.Player.CurrentMiniGame, game.GetTeam(victim.Player), game.GetSkillPoints(victim.Player)), Is.EqualTo(((MiniGameContext?)game, (IllusionTempleTeam?)IllusionTempleTeam.IllusionForces, 10)));
         Assert.That(((int)victim.Player.Position.X, (int)victim.Player.Position.Y), Is.EqualTo((Math.Clamp((int)victim.Player.Position.X, 194, 198), 124)));
 
+        await mate.Player.MoveAsync(new(101, 100)).ConfigureAwait(false);
         await new PickupItemAction().PickupItemAsync(mate.Player, Drops(game).Single().Id).ConfigureAwait(false);
         Assert.That(killer.Views.TakeLog(), Does.Contain($"temple relic {mate.Player.Id} P4"));
         Assert.That(this.World.Logger.Errors, Is.Empty);
