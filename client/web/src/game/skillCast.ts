@@ -23,6 +23,7 @@ import {
   type RandomSource,
 } from './combatLook.js';
 import { isNewSkill, NEW_SKILL_LOOKS } from './newSkills.js';
+import { masterSkillToBaseSkill } from './skills.js';
 
 // ---------------------------------------------------------------------------
 // Skill numbers (the desktop's AT_SKILL_* values, Core/Globals/_enum.h).
@@ -487,7 +488,7 @@ const PARTY_MEMBER_SKILLS: readonly number[] = [
 
 export function isPartyMemberSkill(classIndex: number, skill: number): boolean {
   if (classIndex !== C.ELF && classIndex !== C.DARK_WIZARD && classIndex !== C.SUMMONER) return false;
-  return PARTY_MEMBER_SKILLS.includes(skill);
+  return PARTY_MEMBER_SKILLS.includes(skill) || PARTY_MEMBER_SKILLS.includes(masterSkillToBaseSkill(skill));
 }
 
 // ---------------------------------------------------------------------------
@@ -543,6 +544,18 @@ function make(skill: number, classIndex: number, p: PlanParts): SkillCastPlan {
  * refused in a safe zone (see skillCastAllowed).
  */
 export function skillCastPlan(
+  skill: number,
+  classIndex: number,
+  context: { rightHandKind?: string; leftHandKind?: string; mounted?: boolean } & SkillCastContext,
+): SkillCastPlan | null {
+  const own = ownCastPlan(skill, classIndex, context);
+  if (own) return own;
+  // A strengthened (master) skill is cast like the skill it grew from; the packet keeps its own number.
+  const base = masterSkillToBaseSkill(skill);
+  return base === skill ? null : ownCastPlan(base, classIndex, context);
+}
+
+function ownCastPlan(
   skill: number,
   classIndex: number,
   context: { rightHandKind?: string; leftHandKind?: string; mounted?: boolean } & SkillCastContext,
@@ -1093,8 +1106,9 @@ export function skillRange(
   options: { darkHorse?: boolean; bloodCastle?: boolean } = {},
 ): number {
   const distance = distanceFromData + (options.darkHorse ? 2 : 0);
-  if (CAST_WARRIOR_RANGE_SKILLS.includes(skill) || RAGE_TARGET_SKILLS.includes(skill)) {
-    if (options.bloodCastle && skill >= S.FALLING_SLASH && skill <= S.SLASH) return 1.8;
+  const base = masterSkillToBaseSkill(skill);
+  if (CAST_WARRIOR_RANGE_SKILLS.includes(base) || RAGE_TARGET_SKILLS.includes(skill) || RAGE_TARGET_SKILLS.includes(base)) {
+    if (options.bloodCastle && base >= S.FALLING_SLASH && base <= S.SLASH) return 1.8;
     return distance * 1.2;
   }
   return distance;

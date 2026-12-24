@@ -5,7 +5,9 @@
 
 import { read, packetCode } from '../net/packets.js';
 import { classOfAppearance, decodeServerMessage } from '../net/session.js';
-import { parseAppearance } from './items.js';
+import { EQUIPMENT_OF_SLOT, parseAppearance } from './items.js';
+import type { AppearanceItem, EquipmentAppearance } from './items.js';
+import { helperVariant } from './pets.js';
 import { createMonsterCharacter, createPlayerCharacter } from './characters.js';
 import { findPath, directionBetween, isWalkableCell } from './pathfinding.js';
 import { decideTalk, gatewayInRange, gatewayStandCell, KANTURU_GATEWAY_NPC } from './talkReach.js';
@@ -31,8 +33,9 @@ const READD_MAX_OFFSET = 3 * TERRAIN_SCALE; // ...and drawn at most 3 cells (wor
 const READD_BLEND_SECONDS = 0.35; // ...eases into place this fast (see lastShown); anything else snaps
 const LAST_SHOWN_CAP = 64;      // at most this many remembered looks; the oldest go first
 
-const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, SERVER_MESSAGE: 0x0d, ADD_PLAYERS: 0x12, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, WALKED: 0xd4 };
+const Code = { CHAT: 0x00, OBJECT_MESSAGE: 0x01, SERVER_MESSAGE: 0x0d, ADD_PLAYERS: 0x12, ADD_TRANSFORMED: 0x45, APPEARANCE: 0x25, ADD_NPCS: 0x13, OUT_OF_SCOPE: 0x14, MOVED: 0x15, MAP_CHANGED: 0x1c, WALKED: 0xd4, CHARACTER: 0xf3 };
 const MAP_CHANGED_SUB_CODE = 0x0f;
+const HERO_STATE_SUB_CODE = 0x08;
 
 // The fields this file reads of the server's packets (server/src/Network/Packets).
 interface MapChangedPacket { IsMapChange: boolean; MapNumber: number; PositionX: number; PositionY: number; Rotation: number }
@@ -45,11 +48,20 @@ interface NpcData {
 interface AddNpcsPacket { NPCs: NpcData[] }
 interface AddCharacterPacket {
   Id: number; Name: string; CurrentPositionX: number; CurrentPositionY: number;
-  TargetPositionX: number; TargetPositionY: number; Rotation: number; AppearanceAndEffects: Uint8Array;
+  TargetPositionX: number; TargetPositionY: number; Rotation: number; HeroState: number; AppearanceAndEffects: Uint8Array;
 }
+type AddTransformedCharacterPacket = AddCharacterPacket & { Skin: number };
+interface AppearanceChangedPacket {
+  ChangedPlayerId: number; ItemSlot: number; ItemGroup: number; ItemNumber: number; ItemLevel: number;
+  ExcellentFlags: number; AncientDiscriminator: number;
+}
+interface HeroStateChangedPacket { PlayerId: number; NewState: number }
 interface OutOfScopePacket { Objects: { Id: number }[] }
 interface ObjectWalkedPacket { ObjectId: number; TargetX: number; TargetY: number }
 interface ObjectMovedPacket { ObjectId: number; PositionX: number; PositionY: number }
+
+/** How a player is drawn. A change makes a new one, so a model still loading knows that it is out of date. */
+interface PlayerLook { name: string; bodySet: number; equipment: EquipmentAppearance; skin: number | null }
 
 /** Where a character shows up and where it's walking to. */
 interface LastShown { x: number; y: number; type: number; at: number }
@@ -119,6 +131,10 @@ export class OnlineWorld {
    * of the id only; expired entries are dropped as new ones come, and at most LAST_SHOWN_CAP are kept.
    */
   private readonly lastShown = new Map<number, LastShown>();
+  /** What the players in view look like; `skin` is the monster a transformation ring makes of them. */
+  private readonly looks = new Map<number, PlayerLook>();
+  /** The hero state (c->PK, CharacterHeroState) of the players in view. */
+  readonly heroStates = new Map<number, number>();
   onChange: OnlineWorldOptions['onChange'];
   /** A player came into view with these effects (buffs), or a character left it (effects null). */
   onEffects?: (id: number, effects: number[] | null) => void;
@@ -199,6 +215,15 @@ export class OnlineWorld {
       }
       if (code === Code.ADD_NPCS && bytes[0] === 0xc2) this.addNpcs(read<AddNpcsPacket>('ServerToClient', 'AddNpcsToScope', bytes));
       else if (code === Code.ADD_PLAYERS && bytes[0] === 0xc2) this.addPlayer(read<AddCharacterPacket>('ServerToClient', 'AddCharacterToScopeExtended', bytes));
+      else if (code === Code.ADD_TRANSFORMED && bytes[0] === 0xc2) {
+        const transformed = read<AddTransformedCharacterPacket>('ServerToClient', 'AddTransformedCharacterToScopeExtended', bytes);
+        this.addPlayer(transformed, transformed.Skin);
+      }
+      else if (code === Code.APPEARANCE && bytes[0] === 0xc1) this.appearanceChanged(read<AppearanceChangedPacket>('ServerToClient', 'AppearanceChangedExtended', bytes));
+      else if (code === Code.CHARACTER && subCode === HERO_STATE_SUB_CODE && bytes[0] === 0xc1) {
+        const changed = read<HeroStateChangedPacket>('ServerToClient', 'HeroStateChanged', bytes);
+        this.heroStates.set(changed.PlayerId & ID_MASK, changed.NewState);
+      }
       else if (code === Code.OUT_OF_SCOPE && bytes[0] === 0xc1) this.remove(read<OutOfScopePacket>('ServerToClient', 'MapObjectOutOfScope', bytes));
       else if (code === Code.WALKED && bytes[0] === 0xc1) this.walked(read<ObjectWalkedPacket>('ServerToClient', 'ObjectWalkedExtended', bytes));
       else if (code === Code.MOVED && bytes[0] === 0xc1) this.moved(read<ObjectMovedPacket>('ServerToClient', 'ObjectMoved', bytes));
@@ -291,25 +316,85 @@ export class OnlineWorld {
     }
   }
 
-  addPlayer(player: AddCharacterPacket): void {
+  addPlayer(player: AddCharacterPacket, skin: number | null = null): void {
     const id = player.Id & ID_MASK;
     const existing = this.characters.get(id);
     const willSpawn = id !== this.playerId && !this.pendingSpawns.has(id) && (!existing || existing.dead);
+    if (id !== this.playerId) this.heroStates.set(id, player.HeroState);
     const bodySet = classOfAppearance(player.AppearanceAndEffects) + 1;
     const { equipment } = parseAppearance(player.AppearanceAndEffects);
+    const before = this.looks.get(id);
+    const look: PlayerLook = { name: player.Name, bodySet, equipment, skin };
+    if (id !== this.playerId) this.looks.set(id, look);
     // The effects follow the appearance (27 bytes): a count, then one byte per effect.
     const effects = player.AppearanceAndEffects;
     const count = effects[APPEARANCE_LENGTH] ?? 0;
     if (willSpawn) {
       this.npcTypes.delete(id);
-      this.spawn(id, () => createPlayerCharacter({ id, name: player.Name, bodySet, equipment, mapNumber: this.world.mapNumber }), {
+      let shown = look;
+      void this.spawn(id, () => { shown = this.looks.get(id) ?? look; return this.createPlayer(id, shown); }, {
         x: player.CurrentPositionX, y: player.CurrentPositionY, targetX: player.TargetPositionX, targetY: player.TargetPositionY, rotation: player.Rotation,
-      });
+      }).then(() => { if (this.characters.has(id) && this.looks.get(id) !== shown) return this.redraw(id); });
+    } else if (before && this.characters.has(id) && (before.skin !== skin || JSON.stringify(before.equipment) !== JSON.stringify(equipment))) {
+      // A transformation starts or ends: the server sends the player again without taking it out of view.
+      void this.redraw(id);
     }
     // Set after spawn begins synchronously so evicting a dead entity under the same id doesn't clear the new player's effects;
     // also refresh effects for a live player (e.g. teleport buff updates).
     if (willSpawn || existing?.kind === 'player') {
       this.onEffects?.(id, [...effects.subarray(APPEARANCE_LENGTH + 1, APPEARANCE_LENGTH + 1 + count)]);
+    }
+  }
+
+  private async createPlayer(id: number, look: PlayerLook): Promise<Character> {
+    if (look.skin === null) return createPlayerCharacter({ id, name: look.name, bodySet: look.bodySet, equipment: look.equipment, mapNumber: this.world.mapNumber });
+    // ReceiveCreateTransformViewport: the monster's model, but still a player (KIND_PLAYER) with its own name.
+    const character = await createMonsterCharacter({ id, type: look.skin, map: this.world.mapNumber });
+    character.kind = 'player';
+    character.transformed = true;
+    character.name = look.name;
+    character.classIndex = Math.max(0, look.bodySet - 1);
+    return character;
+  }
+
+  /** ReceiveChangePlayer (0x25): a player in view puts an item on or takes it off. */
+  private appearanceChanged(packet: AppearanceChangedPacket): void {
+    const id = packet.ChangedPlayerId & ID_MASK;
+    const look = this.looks.get(id), slot = EQUIPMENT_OF_SLOT[packet.ItemSlot];
+    if (!look || !slot) return; // the hero wears what its own inventory says
+    const takenOff = packet.ItemGroup === 0xff;
+    const item: AppearanceItem | null = takenOff ? null : {
+      group: packet.ItemGroup, number: packet.ItemNumber, glowLevel: packet.ItemLevel, excellent: packet.ExcellentFlags > 0,
+      ancient: packet.AncientDiscriminator > 0, variant: helperVariant(packet.ItemGroup, packet.ItemNumber, packet.ExcellentFlags),
+    };
+    this.looks.set(id, { ...look, equipment: { ...look.equipment, [slot]: item } });
+    if (look.skin === null && this.characters.has(id)) void this.redraw(id);
+  }
+
+  /** Draws a player in view again with its present look, where it stands or walks now. */
+  private async redraw(id: number): Promise<void> {
+    const old = this.characters.get(id), look = this.looks.get(id);
+    if (!old || !look || old.dead) return;
+    let next: Character | null = null;
+    try {
+      next = await this.createPlayer(id, look);
+      if (this.prepare) await this.prepare(next).catch(() => undefined);
+      if (this.characters.get(id) !== old || old.dead || this.looks.get(id) !== look) return; // a later change draws it
+      next.position.copy(old.position);
+      next.cell = { ...old.cell };
+      next.angle = old.angle;
+      next.path = old.path;
+      this.characters.set(id, next);
+      next.update(0, this.world);
+      this.root.remove(old.group);
+      this.root.add(next.group);
+      next = null;
+      old.release();
+      this.onChange?.();
+    } catch (error) {
+      console.warn(`Couldn't draw player ${id} again:`, (error as Error).message);
+    } finally {
+      next?.release();
     }
   }
 
@@ -323,6 +408,8 @@ export class OnlineWorld {
       const type = this.npcTypes.get(id);
       // Object ids are reused (a respawn, another map): the old NPC's type must not stay behind for the next object of that id.
       this.npcTypes.delete(id);
+      this.heroStates.delete(id);
+      this.looks.delete(id);
       this.onEffects?.(id, null);
       const character = this.characters.get(id);
       if (!character) continue;
@@ -407,6 +494,7 @@ export class OnlineWorld {
     for (const [id, character] of this.characters) { this.root.remove(character.group); this.onEffects?.(id, null); character.release(); }
     this.characters.clear();
     this.npcTypes.clear();
+    this.looks.clear();
     this.pending.clear();
     this.pendingSpawns.clear();
     this.lastShown.clear();
@@ -568,6 +656,7 @@ export class OnlineWorld {
     for (const character of this.characters.values()) this.root.remove(character.group);
     this.characters.clear();
     this.npcTypes.clear();
+    this.looks.clear();
     this.pending.clear();
     this.pendingSpawns.clear(); // adds still loading release their model and show nothing
     this.lastShown.clear();

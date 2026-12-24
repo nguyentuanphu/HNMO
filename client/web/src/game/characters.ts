@@ -447,6 +447,8 @@ export class Character {
   classIndex: number | null = null;
   /** A monster or NPC of the player model (o->Type == MODEL_PLAYER): it stands, walks, attacks and is hit as a player. */
   playerShaped = false;
+  /** A player drawn as a monster (transformation ring): it moves and swings as that monster. */
+  transformed = false;
   /** Drawn as Chaos Castle draws everybody (createPlayerCharacter). */
   chaosCastle = false;
   /** A player-shaped skeleton (SubType MODEL_SKELETON1-3): it sounds as a monster and bursts into bones when it dies. */
