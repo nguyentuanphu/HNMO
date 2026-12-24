@@ -20,7 +20,7 @@ public class InventoryExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn, 
     internal const int MostExtensions = 4;
 
     /// <inheritdoc />
-    public ItemIdentifier Key => new(14, 162);
+    public ItemIdentifier Key => new(162, 14);
 
     /// <inheritdoc />
     public InventoryExtensionDeliveryConfiguration? Configuration { get; set; }

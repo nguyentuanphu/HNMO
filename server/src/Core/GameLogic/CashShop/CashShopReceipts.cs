@@ -4,60 +4,53 @@
 
 namespace HNMO.GameLogic.CashShop;
 
-using System.Globalization;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.Persistence;
 
-/// <summary>Writes down what happens to the coins. A receipt is a grant which is already applied, and is saved together with the change.</summary>
+/// <summary>What the receipts of the cash shop have in common. A receipt is a grant which is already applied.</summary>
 internal static class CashShopReceipts
 {
+    private const int MaximumLength = 16384;
+
     /// <summary>Gets the id of an account.</summary>
     /// <param name="account">The account.</param>
     /// <returns>The id.</returns>
-    public static Guid GetAccountId(this Account account) => (account as Persistence.IIdentifiable)?.Id ?? Guid.Empty;
+    public static Guid GetAccountId(this Account account) => (account as IIdentifiable)?.Id ?? Guid.Empty;
 
-    /// <summary>Adds the receipt of a purchase.</summary>
-    /// <param name="player">The player.</param>
-    /// <param name="package">The package.</param>
-    /// <param name="price">The price.</param>
-    /// <param name="recipientName">The name of the character which gets it, if it's a gift.</param>
-    /// <returns>The receipt.</returns>
-    public static CashShopCoinGrant AddPurchaseReceipt(this Player player, CashShopPackage package, int price, string? recipientName)
-    {
-        var details = new CashShopPurchaseDetails(
-            CashShopPurchaseDetails.CurrentKind,
-            package.Name.GetTranslation(CultureInfo.InvariantCulture) ?? string.Empty,
-            package.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? string.Empty,
-            recipientName);
-        return Add(player, package.CoinType, -price, "cashshop:", JsonSerializer.Serialize(details), true);
-    }
-
-    /// <summary>Adds the receipt of another change.</summary>
-    /// <param name="player">The player.</param>
-    /// <param name="coinType">The type of the coins.</param>
-    /// <param name="change">The change.</param>
-    /// <param name="reason">The reason.</param>
-    /// <param name="otherCharacter">The other character, if there is one.</param>
+    /// <summary>Creates a receipt, or a grant which still waits.</summary>
+    /// <param name="context">The context.</param>
+    /// <param name="account">The account.</param>
+    /// <param name="change">The type of the coins, and how many are added.</param>
+    /// <param name="referencePrefix">What is written before the new id in the reference.</param>
+    /// <param name="reason">The details.</param>
+    /// <param name="createdAt">The time.</param>
     /// <param name="isApplied">If set to <c>false</c>, the change waits until there is room for it.</param>
     /// <returns>The receipt.</returns>
-    /// <remarks>Unconfirmed: how the id of the account is written in the reference of the points for playing.</remarks>
-    public static CashShopCoinGrant AddBalanceReceipt(this Player player, CashShopCoinType coinType, int change, CashShopBalanceReason reason, string? otherCharacter = null, bool isApplied = true)
+    public static CashShopCoinGrant Create(IContext context, Account account, (CashShopCoinType Type, int Amount) change, string referencePrefix, string reason, DateTime createdAt, bool isApplied = true)
     {
-        var prefix = reason == CashShopBalanceReason.PlayTime ? $"playtime:{player.Account!.GetAccountId()}:" : "balance:";
-        return Add(player, coinType, change, prefix, JsonSerializer.Serialize(new CashShopBalanceDetails(CashShopBalanceDetails.CurrentKind, reason.ToString(), otherCharacter)), isApplied);
+        var result = context.CreateNew<CashShopCoinGrant>();
+        (result.AccountId, result.CoinType, result.Amount, result.Reason) = (account.GetAccountId(), change.Type, change.Amount, reason);
+        (result.Reference, result.CreatedAt, result.AppliedAt) = ($"{referencePrefix}{Guid.NewGuid():N}", createdAt, isApplied ? createdAt : null);
+        return result;
     }
 
     /// <summary>Reads the details of a receipt.</summary>
     /// <typeparam name="T">The type of the details.</typeparam>
     /// <param name="reason">The text.</param>
-    /// <returns>The details; <c>null</c> if the text has none.</returns>
+    /// <returns>The details; <c>null</c> if the text has none, like the older ones.</returns>
     public static T? Read<T>(string? reason)
         where T : class
     {
+        if (reason is not ['{', ..] || reason.Length > MaximumLength)
+        {
+            return null;
+        }
+
         try
         {
-            return reason is null ? null : JsonSerializer.Deserialize<T>(reason);
+            return JsonSerializer.Deserialize<T>(reason);
         }
         catch (JsonException)
         {
@@ -77,14 +70,5 @@ internal static class CashShopReceipts
         }
 
         return saved;
-    }
-
-    private static CashShopCoinGrant Add(Player player, CashShopCoinType coinType, int amount, string prefix, string reason, bool isApplied)
-    {
-        var now = player.GameContext.Clock.UtcNow;
-        var result = player.PersistenceContext.CreateNew<CashShopCoinGrant>();
-        (result.AccountId, result.CoinType, result.Amount, result.Reason) = (player.Account!.GetAccountId(), coinType, amount, reason);
-        (result.Reference, result.CreatedAt, result.AppliedAt) = ($"{prefix}{Guid.NewGuid():N}", now, isApplied ? now : null);
-        return result;
     }
 }

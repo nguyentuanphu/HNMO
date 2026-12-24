@@ -17,7 +17,7 @@ public class AlcoholConsumeHandlerPlugIn : ApplyMagicEffectConsumeHandlerPlugIn
 {
     /// <inheritdoc />
     /// <remarks>Unconfirmed: the number of the item. The spec has none.</remarks>
-    public override ItemIdentifier Key => new(14, 9);
+    public override ItemIdentifier Key => new(9, 14);
 
     /// <inheritdoc />
     protected override void OnApplied(Player player, Item item, MagicEffect effect)

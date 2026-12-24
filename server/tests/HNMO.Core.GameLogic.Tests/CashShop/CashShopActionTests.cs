@@ -38,7 +38,6 @@ internal class CashShopActionTests : CashShopTestBase
     [TestCase("dead")]
     [TestCase("npc")]
     [TestCase("trade")]
-    [TestCase("duel")]
     [TestCase("off")]
     [TestCase("field")]
     [TestCase("no catalogue")]
@@ -58,15 +57,6 @@ internal class CashShopActionTests : CashShopTestBase
                 case "trade":
                     Assert.That(await this.Player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
                     break;
-                case "duel":
-                    var area = new Model.DuelArea { Id = Guid.NewGuid() };
-                    area.FirstPlayerGate = area.SecondPlayerGate = area.SpectatorsGate = PlayerWorld.Gate(this.World.SecondMap, 100, 100, 100, 100);
-                    var settings = new Model.DuelConfiguration { Id = Guid.NewGuid(), MaximumScore = 3, MaximumSpectatorsPerDuelRoom = 1, Exit = PlayerWorld.Gate(this.World.FirstMap, 20, 20, 20, 20) };
-                    settings.DuelAreas.Add(area);
-                    this.World.Configuration.DuelConfiguration = settings;
-                    await new PlayerActions.Duel.DuelActions().HandleDuelRequestAsync(this.Player, other).ConfigureAwait(false);
-                    Assert.That(this.Player.DuelRoom, Is.Not.Null, string.Join(", ", this.Views.TakeLog()));
-                    break;
                 case "field":
                     this.Player.CurrentMap!.Terrain.SafezoneMap[this.Player.Position.X, this.Player.Position.Y] = false;
                     break;
@@ -81,6 +71,27 @@ internal class CashShopActionTests : CashShopTestBase
             this.Views.TakeLog();
             await this.Actions.OpenAsync(this.Player).ConfigureAwait(false);
             Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "shop open False" }));
+        }
+    }
+
+    /// <summary>Who was only asked for a duel, and still stands in the town, can open the shop.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OpenBeforeDuelAsync()
+    {
+        var (other, _) = await this.EnterAsync("B").ConfigureAwait(false);
+        await using (other.ConfigureAwait(false))
+        {
+            var area = new Model.DuelArea { Id = Guid.NewGuid() };
+            area.FirstPlayerGate = area.SecondPlayerGate = area.SpectatorsGate = PlayerWorld.Gate(this.World.SecondMap, 100, 100, 100, 100);
+            var settings = new Model.DuelConfiguration { Id = Guid.NewGuid(), MaximumScore = 3, MaximumSpectatorsPerDuelRoom = 1, Exit = PlayerWorld.Gate(this.World.FirstMap, 20, 20, 20, 20) };
+            settings.DuelAreas.Add(area);
+            this.World.Configuration.DuelConfiguration = settings;
+            await new PlayerActions.Duel.DuelActions().HandleDuelRequestAsync(this.Player, other).ConfigureAwait(false);
+            Assert.That(this.Player.DuelRoom, Is.Not.Null, string.Join(", ", this.Views.TakeLog()));
+            this.Views.TakeLog();
+            await this.Actions.OpenAsync(this.Player).ConfigureAwait(false);
+            Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "shop open True" }));
         }
     }
 
@@ -237,6 +248,21 @@ internal class CashShopActionTests : CashShopTestBase
         Assert.That(plugIn.Log, Is.EqualTo(new[] { "buying 1 ", "bought 1  1000", "buying 1 " }));
     }
 
+    /// <summary>What costs nothing is a normal purchase, with a receipt for the history.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FreeAsync()
+    {
+        this.Package(1, Product(10, this.Thing(), 0));
+        this.Player.Account!.WCoinC = 0;
+        await this.OpenAsync().ConfigureAwait(false);
+        await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "buy Success", "coins 0 1000 1000" }));
+        var receipt = (await this.ReceiptsAsync().ConfigureAwait(false)).Single();
+        Assert.That((receipt.Amount, receipt.AppliedAt), Is.EqualTo((0, (DateTime?)this.World.Clock.UtcNow)));
+        Assert.That(CashShopPurchaseReceipt.Read(receipt.Reason), Is.Not.Null);
+    }
+
     /// <summary>A gift comes into the storage of the other account, with the name of the sender and the text.</summary>
     [Test]
     public async Task GiftAsync()
@@ -252,7 +278,7 @@ internal class CashShopActionTests : CashShopTestBase
             var item = (await this.StoredAsync(friend).ConfigureAwait(false)).Single();
             Assert.That((item.PriceSequence, item.IsGift, item.GiftSenderName, item.GiftMessage), Is.EqualTo((10, true, "A", "Have fun")));
             var receipt = (await this.ReceiptsAsync().ConfigureAwait(false)).Single();
-            Assert.That(CashShopPurchaseDetails.Read(receipt.Reason)!.GiftRecipient, Is.EqualTo("friend"));
+            Assert.That(CashShopPurchaseReceipt.Read(receipt.Reason)!.GiftRecipient, Is.EqualTo("friend"));
             Assert.That(await this.ReceiptsAsync(friend).ConfigureAwait(false), Is.Empty);
         }
     }

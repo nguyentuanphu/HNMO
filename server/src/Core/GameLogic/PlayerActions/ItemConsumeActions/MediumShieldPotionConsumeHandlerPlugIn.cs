@@ -15,7 +15,7 @@ public class MediumShieldPotionConsumeHandlerPlugIn : ShieldPotionConsumeHandler
 {
     /// <inheritdoc />
     /// <remarks>Unconfirmed: the number of the item. The spec has none.</remarks>
-    public override ItemIdentifier Key => new(14, 36);
+    public override ItemIdentifier Key => new(36, 14);
 
     /// <inheritdoc />
     protected override double Percentage => 40;

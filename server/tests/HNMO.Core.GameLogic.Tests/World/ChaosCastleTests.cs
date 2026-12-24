@@ -39,15 +39,24 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         this.Game = new(this.World.Configuration, this.World.PersistenceContextProvider, this.World.PlugInManager, this.World, RealmKind.SeasonSix, this.World.Clock) { MiniGameRandomizer = this._random };
     }
 
-    /// <summary>The cash shop can't be opened in the castle.</summary>
+    /// <summary>The floor is a safe zone until the game begins. So long, the cash shop can be opened there.</summary>
     [Test]
     public async Task CashShopAsync()
     {
         this.World.PlugInManager.RegisterPlugIn<GameLogic.PlugIns.IFeaturePlugIn, GameLogic.CashShop.CashShopFeaturePlugIn>();
-        this.SpawnMany(98);
-        var (player, views, _) = await this.JoinAsync(this.DefineCastle(hasStages: true), "P1").ConfigureAwait(false);
+        this.World.Configuration.CashShopConfiguration = new Model.CashShopConfiguration { Id = Guid.NewGuid() };
+        this.EventMap.TerrainData![3 + (12 * 256) + 10] = (byte)TerrainAttributeType.Safezone;
+        var definition = this.DefineCastle();
+        definition.ChangeEvents.Single().TerrainChanges.Add(new Model.MiniGameTerrainChange { TerrainAttribute = TerrainAttributeType.Safezone, StartX = 10, EndX = 10, StartY = 12, EndY = 12 });
+        var (player, views, game) = await this.JoinAsync(definition, "P1").ConfigureAwait(false);
+        await this.JoinAsync(definition, "P2").ConfigureAwait(false);
+        var actions = new PlayerActions.CashShop.CashShopActions();
         views.TakeLog();
-        await new PlayerActions.CashShop.CashShopActions().OpenAsync(player).ConfigureAwait(false);
+        await actions.OpenAsync(player).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Has.Member("shop open True"));
+        await this.BeginAsync(game).ConfigureAwait(false);
+        views.TakeLog();
+        await actions.OpenAsync(player).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Has.Member("shop open False"));
     }
 

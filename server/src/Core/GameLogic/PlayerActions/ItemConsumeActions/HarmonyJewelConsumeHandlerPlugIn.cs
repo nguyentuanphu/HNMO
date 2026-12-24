@@ -24,7 +24,7 @@ public class HarmonyJewelConsumeHandlerPlugIn : ItemUpgradeConsumeHandlerPlugIn
     }
 
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 42);
+    public override ItemIdentifier Key => new(42, 14);
 
     /// <inheritdoc />
     protected override (ConsumeOutcome Outcome, IncreasableItemOption? Option) SelectOption(Player player, Item targetItem, IReadOnlyList<IncreasableItemOption> options, double chance)

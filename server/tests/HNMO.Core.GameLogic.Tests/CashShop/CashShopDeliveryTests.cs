@@ -165,7 +165,7 @@ internal class CashShopDeliveryTests : CashShopTestBase
         Assert.That(await this.StoredAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
     }
 
-    /// <summary>The plug-in of the item comes before the one of its group. If one of them is switched off, nothing is delivered.</summary>
+    /// <summary>The plug-in of the item comes before the one of its group. If the only ones are switched off, nothing is delivered.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task ChoiceOfPlugInAsync()
@@ -184,11 +184,27 @@ internal class CashShopDeliveryTests : CashShopTestBase
             Assert.That(log.SingleOrDefault(x => x.StartsWith("Blue", StringComparison.Ordinal)), Is.EqualTo(result));
         }
 
+        // The active one of the group comes before the switched off one of the item.
         this.World.PlugInManager.DeactivatePlugIn<VaultExtensionDeliveryPlugIn>();
-        await this.Actions.BuyAsync(this.Player, 1, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
-        this.World.PlugInManager.DeactivatePlugIn<GroupPlugIn>();
+        Assert.That(await TryAsync(10).ConfigureAwait(false), Is.EqualTo("buy Success"));
+        this.Views.TakeLog();
+        await this.Actions.UseStorageItemAsync(this.Player, 0, 10).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Has.Member("BlueNormal: Group 163"));
         await this.Actions.BuyAsync(this.Player, 1, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "buy NotForSale", "buy NotForSale" }));
+        this.Views.TakeLog();
+        this.World.PlugInManager.DeactivatePlugIn<GroupPlugIn>();
+        await this.Actions.UseStorageItemAsync(this.Player, 0, 11).ConfigureAwait(false);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "use CannotUse" }));
+        Assert.That(await TryAsync(10).ConfigureAwait(false), Is.EqualTo("buy NotForSale"));
+        Assert.That(await TryAsync(11).ConfigureAwait(false), Is.EqualTo("buy NotForSale"));
+        this.World.PlugInManager.ActivatePlugIn<VaultExtensionDeliveryPlugIn>();
+        Assert.That(await TryAsync(10).ConfigureAwait(false), Is.EqualTo("buy Success"));
+
+        async Task<string> TryAsync(int price)
+        {
+            await this.Actions.BuyAsync(this.Player, 1, price, CashShopCoinType.WCoinC).ConfigureAwait(false);
+            return this.Views.TakeLog()[0];
+        }
     }
 
     /// <summary>The Magic Backpack gives up to two extensions.</summary>
@@ -265,7 +281,7 @@ internal class CashShopDeliveryTests : CashShopTestBase
     [System.Runtime.InteropServices.Guid("0B2E0B4E-3B0B-4B7E-9D3B-5F6E1B4A7C11")]
     private sealed class GroupPlugIn : ICashShopProductDeliveryPlugIn
     {
-        public ItemIdentifier Key => new(14, -1);
+        public ItemIdentifier Key => new(null, 14);
 
         public ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product) => new(CashShopUseResult.Success);
 

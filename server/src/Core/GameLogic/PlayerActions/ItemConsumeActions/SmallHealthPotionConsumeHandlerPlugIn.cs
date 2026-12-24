@@ -15,7 +15,7 @@ using HNMO.GameLogic.PlugIns;
 public class SmallHealthPotionConsumeHandlerPlugIn : HealthPotionConsumeHandlerPlugIn
 {
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 1);
+    public override ItemIdentifier Key => new(1, 14);
 
     /// <inheritdoc />
     protected override PotionSize Size => PotionSize.Small;

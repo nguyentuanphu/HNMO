@@ -19,7 +19,7 @@ public class SummoningOrbConsumeHandlerPlugIn : LearnablesConsumeHandlerPlugIn
     private const int FirstSkill = 30;
 
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(12, 11);
+    public override ItemIdentifier Key => new(11, 12);
 
     /// <inheritdoc />
     protected override Skill? GetSkill(Player player, Item item) => player.GameContext.Configuration.Skills.FirstOrDefault(x => x.Number == FirstSkill + item.Level);

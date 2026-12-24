@@ -90,13 +90,60 @@ internal class CashShopCoinTests : CashShopTestBase
     [TestCase("Top-up", false, false)]
     [TestCase("null", false, false)]
     [TestCase("[1]", false, false)]
-    [TestCase("{\"Kind\":\"cash-shop-purchase-v1\"}", false, false)]
+    [TestCase("", false, false)]
+    [TestCase("{", false, false)]
+    [TestCase(" {\"Kind\":\"account-balance-v1\",\"Action\":\"Reset\"}", false, false)]
+    [TestCase("{\"Kind\":\"account-balance-v1\",\"Action\":\"reset\"}", false, false)]
+    [TestCase("{\"Kind\":\"account-balance-v1\",\"Action\":\"5\"}", false, false)]
+    [TestCase("{\"Kind\":5}", false, false)]
     [TestCase("{\"Kind\":\"cash-shop-purchase-v1\",\"NameEn\":\"A\",\"NameVi\":\"B\"}", true, false)]
     [TestCase("{\"Kind\":\"account-balance-v1\",\"NameEn\":\"A\",\"NameVi\":\"B\"}", false, false)]
     [TestCase("{\"Kind\":\"account-balance-v1\",\"Action\":\"Reset\"}", false, true)]
     [TestCase("{\"Kind\":\"account-balance-v2\",\"Action\":\"Reset\"}", false, false)]
     public void Details(string? reason, bool isPurchase, bool isBalance)
-        => Assert.That((CashShopPurchaseDetails.Read(reason) is not null, CashShopBalanceDetails.Read(reason) is not null), Is.EqualTo((isPurchase, isBalance)));
+        => Assert.That((CashShopPurchaseReceipt.Read(reason) is not null, CashShopBalanceReceipt.Read(reason) is not null), Is.EqualTo((isPurchase, isBalance)));
+
+    /// <summary>Texts which are too long aren't read.</summary>
+    /// <param name="length">The length of the text.</param>
+    /// <param name="isRead">Whether it's read.</param>
+    [TestCase(16384, true)]
+    [TestCase(16385, false)]
+    public void LongDetails(int length, bool isRead)
+    {
+        const string Start = "{\"Kind\":\"account-balance-v1\",\"Action\":\"Reset\"";
+        Assert.That(CashShopBalanceReceipt.Read(Start + new string(' ', length - Start.Length - 1) + "}") is not null, Is.EqualTo(isRead));
+    }
+
+    /// <summary>The receipts which other features and hosts write by themselves.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OwnReceiptsAsync()
+    {
+        var context = this.Player.PersistenceContext;
+        var account = this.Player.Account!;
+        var id = ((Model.Account)account).Id;
+        var coins = (account.WCoinC, account.WCoinP, account.GoblinPoints);
+        var receipt = CashShopBalanceReceipt.Record(context, account, CashShopCoinType.WCoinP, -7, CashShopBalanceReason.Escrow, "Other")!;
+        Assert.That((receipt.AccountId, receipt.CoinType, receipt.Amount, receipt.GrantedBy), Is.EqualTo((id, CashShopCoinType.WCoinP, -7, (string?)null)));
+        Assert.That(receipt.Reference, Does.Match("^balance:[0-9a-f]{32}$"));
+        Assert.That(receipt.Reason, Is.EqualTo("{\"Kind\":\"account-balance-v1\",\"Action\":\"Escrow\",\"OtherCharacter\":\"Other\"}"));
+        Assert.That(receipt.AppliedAt, Is.EqualTo(receipt.CreatedAt).And.EqualTo(DateTime.UtcNow).Within(TimeSpan.FromMinutes(1)));
+        Assert.That((account.WCoinC, account.WCoinP, account.GoblinPoints), Is.EqualTo(coins));
+        Assert.That(CashShopBalanceReceipt.Record(context, account, CashShopCoinType.WCoinP, 0, CashShopBalanceReason.Escrow), Is.Null);
+        Assert.That(() => CashShopBalanceReceipt.Record(context, account, (CashShopCoinType)9, 1, CashShopBalanceReason.Escrow), Throws.InstanceOf<ArgumentException>());
+        Assert.That(() => CashShopBalanceReceipt.Record(context, account, CashShopCoinType.WCoinP, 1, (CashShopBalanceReason)99), Throws.InstanceOf<ArgumentException>());
+        await CashShopBalanceReceipt.RemoveAsync(context, null).ConfigureAwait(false);
+        await CashShopBalanceReceipt.RemoveAsync(context, receipt).ConfigureAwait(false);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(await context.GetCashShopCoinHistoryAsync(id, 0, 10).ConfigureAwait(false), Is.Empty);
+
+        var package = new Model.CashShopPackage { Id = Guid.NewGuid(), Name = "Box", CoinType = CashShopCoinType.GoblinPoints };
+        var purchase = CashShopPurchaseReceipt.Create(context, account, package, 30, null);
+        Assert.That((purchase.AccountId, purchase.CoinType, purchase.Amount), Is.EqualTo((id, CashShopCoinType.GoblinPoints, -30)));
+        Assert.That(purchase.Reference, Does.Match("^cashshop:[0-9a-f]{32}$"));
+        Assert.That(CashShopPurchaseReceipt.Read(purchase.Reason), Is.EqualTo(new CashShopPurchaseDetails("cash-shop-purchase-v1", "Box", "Box", null)));
+        Assert.That(() => CashShopPurchaseReceipt.Create(context, account, package, -1, null), Throws.InstanceOf<ArgumentException>());
+    }
 
     /// <summary>A price is only taken as a whole.</summary>
     /// <param name="price">The price.</param>

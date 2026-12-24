@@ -13,10 +13,4 @@ public sealed record CashShopPurchaseDetails(string Kind, string NameEn, string 
 {
     /// <summary>The kind of these details.</summary>
     public const string CurrentKind = "cash-shop-purchase-v1";
-
-    /// <summary>Reads the details of a receipt.</summary>
-    /// <param name="reason">The reason of the receipt.</param>
-    /// <returns>The details; <c>null</c> if it has others or, like the older ones, a plain text.</returns>
-    public static CashShopPurchaseDetails? Read(string? reason)
-        => CashShopReceipts.Read<CashShopPurchaseDetails>(reason) is { Kind: CurrentKind, NameEn: not null, NameVi: not null } details ? details : null;
 }

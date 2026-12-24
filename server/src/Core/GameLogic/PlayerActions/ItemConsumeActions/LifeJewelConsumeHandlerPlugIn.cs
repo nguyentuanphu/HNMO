@@ -21,7 +21,7 @@ public class LifeJewelConsumeHandlerPlugIn : ItemUpgradeConsumeHandlerPlugIn
     }
 
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 16);
+    public override ItemIdentifier Key => new(16, 14);
 
     /// <inheritdoc />
     protected override (double Chance, int? MaximumLevel) GetLimits(Player player, double chance)

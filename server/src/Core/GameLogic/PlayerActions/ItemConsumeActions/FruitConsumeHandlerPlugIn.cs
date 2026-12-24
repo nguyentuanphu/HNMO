@@ -26,7 +26,7 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     private static readonly AttributeDefinition[] StatsOfLevels = [Stats.BaseEnergy, Stats.BaseVitality, Stats.BaseAgility, Stats.BaseStrength, Stats.BaseLeadership];
 
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(13, 15);
+    public override ItemIdentifier Key => new(15, 13);
 
     /// <inheritdoc />
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)

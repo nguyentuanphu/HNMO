@@ -22,5 +22,5 @@ public class LargeComplexPotionConsumeHandlerPlugIn : ComplexPotionConsumeHandle
 
     /// <inheritdoc />
     /// <remarks>Unconfirmed: the number of the item. The spec has none.</remarks>
-    public override ItemIdentifier Key => new(14, 40);
+    public override ItemIdentifier Key => new(40, 14);
 }

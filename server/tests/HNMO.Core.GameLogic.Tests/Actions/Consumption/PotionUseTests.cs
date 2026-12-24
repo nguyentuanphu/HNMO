@@ -234,7 +234,7 @@ internal class PotionUseTests : ConsumptionTestBase
 
     private T Handler<T>(short number)
         where T : class, IItemConsumeHandlerPlugIn
-        => (T)this.World.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(new(14, number))!;
+        => (T)this.World.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(new(number, 14))!;
 
     private async Task PrepareAsync(short number, byte level = 0, int amount = 1, float characterLevel = 100, float health = 200, double[]? script = null)
     {

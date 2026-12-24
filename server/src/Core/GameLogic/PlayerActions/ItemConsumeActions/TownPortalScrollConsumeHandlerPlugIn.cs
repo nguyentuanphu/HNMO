@@ -16,7 +16,7 @@ using HNMO.GameLogic.PlugIns;
 public class TownPortalScrollConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 {
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 10);
+    public override ItemIdentifier Key => new(10, 14);
 
     /// <inheritdoc />
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)

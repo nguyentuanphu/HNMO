@@ -16,9 +16,6 @@ using HNMO.GameLogic.Views.Inventory;
 /// <summary>Chooses who delivers a product: the plug-in of its item, the one of its group, or otherwise the inventory.</summary>
 internal static class CashShopProductDelivery
 {
-    /// <summary>The number in the key of a plug-in for a whole group. Unconfirmed.</summary>
-    private const short WholeGroup = -1;
-
     private static readonly ConcurrentDictionary<Type, ItemIdentifier?> Keys = [];
 
     /// <summary>Finds out whether a product can be delivered.</summary>
@@ -48,26 +45,14 @@ internal static class CashShopProductDelivery
             : (await plugIn.DeliverAsync(player, product).ConfigureAwait(false), () => plugIn.DeliveredAsync(player, product));
     }
 
-    /// <returns><c>false</c> if there is a plug-in, but it's switched off.</returns>
+    /// <summary>Finds the plug-in of an item, otherwise the one of its whole group. Without one, the items come into the inventory.</summary>
+    /// <returns><c>false</c> if there is a plug-in for one of them, but none which is switched on.</returns>
     private static bool TryFind(PlugInManager manager, ItemDefinition definition, out ICashShopProductDeliveryPlugIn? plugIn)
     {
-        plugIn = null;
+        ItemIdentifier[] keys = [new(definition.Number, definition.Group), new(null, definition.Group)];
         var strategies = manager.GetStrategyProvider<ItemIdentifier, ICashShopProductDeliveryPlugIn>();
-        foreach (var key in new ItemIdentifier[] { new(definition.Group, definition.Number), new(definition.Group, WholeGroup) })
-        {
-            plugIn = strategies?[key];
-            if (plugIn is not null)
-            {
-                return true;
-            }
-
-            if (manager.KnownPlugInTypes.Any(x => Keys.GetOrAdd(x, GetKey) == key))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        plugIn = keys.Select(key => strategies?[key]).FirstOrDefault(x => x is not null);
+        return plugIn is not null || !manager.KnownPlugInTypes.Any(x => Keys.GetOrAdd(x, GetKey) is { } known && keys.Contains(known));
     }
 
     /// <summary>Gets the key of a plug-in, also if it's switched off.</summary>

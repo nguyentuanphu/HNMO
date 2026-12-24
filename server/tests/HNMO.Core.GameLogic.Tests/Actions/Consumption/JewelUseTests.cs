@@ -194,7 +194,7 @@ internal class JewelUseTests : ConsumptionTestBase
     public async Task LostOptionIsDeletedAsync()
     {
         var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
-        this.Player.GameContext.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(new(14, Life));
+        this.Player.GameContext.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(new(Life, 14));
         this.Handler<LifeJewelConsumeHandlerPlugIn>(Life);
         this.World.RateTuning = new Tuning((0, 0), (0, null));
         var option = ModelBuilder.Option(ItemOptionTypes.Option, Stats.DefenseBase, 0, (1, 4), (2, 8));
@@ -347,7 +347,7 @@ internal class JewelUseTests : ConsumptionTestBase
 
     private T Handler<T>(short number)
         where T : class, IItemConsumeHandlerPlugIn
-        => (T)this.World.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(new(14, number))!;
+        => (T)this.World.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(new(number, 14))!;
 
     private async Task<Item> AddTargetAsync(byte level, params Model.IncreasableItemOption[] options)
     {

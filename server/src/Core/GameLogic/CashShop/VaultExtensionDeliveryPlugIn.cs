@@ -17,7 +17,7 @@ using HNMO.GameLogic.Views.CashShop;
 public class VaultExtensionDeliveryPlugIn : ICashShopProductDeliveryPlugIn
 {
     /// <inheritdoc />
-    public ItemIdentifier Key => new(14, 163);
+    public ItemIdentifier Key => new(163, 14);
 
     /// <inheritdoc />
     public ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)

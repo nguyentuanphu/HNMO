@@ -17,7 +17,7 @@ public sealed class CastleSiegeLifeStoneConsumeHandlerPlugIn : BaseConsumeHandle
     private const byte LifeStoneLevel = 1;
 
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(13, 11);
+    public override ItemIdentifier Key => new(11, 13);
 
     /// <inheritdoc />
     /// <remarks>The item is only used up if the stone stands.</remarks>

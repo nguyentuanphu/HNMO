@@ -15,7 +15,7 @@ using HNMO.GameLogic.PlugIns;
 public class AppleConsumeHandlerPlugIn : HealthPotionConsumeHandlerPlugIn
 {
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 0);
+    public override ItemIdentifier Key => new(0, 14);
 
     /// <inheritdoc />
     protected override PotionSize Size => PotionSize.Apple;

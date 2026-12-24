@@ -18,7 +18,7 @@ public class AntidoteConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 {
     /// <inheritdoc />
     /// <remarks>Unconfirmed: the number of the item. The spec has none.</remarks>
-    public override ItemIdentifier Key => new(14, 8);
+    public override ItemIdentifier Key => new(8, 14);
 
     /// <inheritdoc />
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)

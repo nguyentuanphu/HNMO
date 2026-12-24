@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.CashShop;
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -21,7 +22,7 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
 
     /// <summary>When the time of each player began. A character gets new attributes each time it comes into the world, so its old time doesn't count then.</summary>
-    private readonly ConditionalWeakTable<IAttributeSystem, StrongBox<DateTime>> _begins = [];
+    private readonly ConditionalWeakTable<IAttributeSystem, PlayTime> _playTimes = [];
     private readonly ConditionalWeakTable<GameContext, StrongBox<DateTime>> _nextChecks = [];
 
     /// <inheritdoc />
@@ -51,17 +52,15 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
 
             if (attributes[Stats.Level] < settings.MinimumLevel)
             {
-                this._begins.Remove(attributes);
+                this._playTimes.Remove(attributes);
                 continue;
             }
 
-            var begin = this._begins.GetValue(attributes, _ => new(now));
-            if (now - begin.Value >= settings.Interval)
+            var playTime = this._playTimes.GetValue(attributes, _ => new(now));
+            if (now - playTime.Begin >= settings.Interval && playTime.TryBeginGiving())
             {
-                begin.Value = now;
-
                 // The other players and tasks don't wait for the database.
-                _ = player.RunLoggedAsync(() => GiveAsync(player, settings.Points));
+                _ = player.RunLoggedAsync(() => GiveAsync(player, settings.Points, playTime, now));
             }
         }
     }
@@ -73,13 +72,42 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
         // There is no timetable.
     }
 
-    private static ValueTask GiveAsync(Player player, int points) => player.RunPersistenceExclusiveAsync(async () =>
+    /// <summary>Gives the points. If that isn't possible now, the time still counts, and the next check tries it again.</summary>
+    private static async ValueTask GiveAsync(Player player, int points, PlayTime playTime, DateTime now)
     {
         const CashShopCoinType CoinType = CashShopCoinType.GoblinPoints;
-        var given = Math.Min(points, int.MaxValue - (player.Account?.GetCoins(CoinType) ?? int.MaxValue));
-        if (given > 0 && await player.ChangeCoinsAsync(CoinType, given, CashShopBalanceReason.PlayTime).ConfigureAwait(false))
+        try
         {
-            player.ShowMessage(string.Format(PlayerMessage.Culture, PlayerMessage.GoblinPointsForPlayTime, given));
+            await player.RunPersistenceExclusiveAsync(async () =>
+            {
+                var given = Math.Min(points, int.MaxValue - (player.Account?.GetCoins(CoinType) ?? int.MaxValue));
+                if (given > 0 && await player.ChangeCoinsAsync(CoinType, given, CashShopBalanceReason.PlayTime).ConfigureAwait(false))
+                {
+                    playTime.Begin = now;
+                    player.ShowMessage(string.Format(PlayerMessage.Culture, PlayerMessage.GoblinPointsForPlayTime, given));
+                }
+            }).ConfigureAwait(false);
         }
-    });
+        finally
+        {
+            playTime.EndGiving();
+        }
+    }
+
+    /// <summary>The time of a player.</summary>
+    /// <param name="begin">When it began.</param>
+    private sealed class PlayTime(DateTime begin)
+    {
+        private int _isGiving;
+
+        /// <summary>Gets or sets when the time began.</summary>
+        public DateTime Begin { get; set; } = begin;
+
+        /// <summary>Marks that points are given now.</summary>
+        /// <returns><c>false</c> if the last check is still doing that.</returns>
+        public bool TryBeginGiving() => Interlocked.Exchange(ref this._isGiving, 1) == 0;
+
+        /// <summary>Marks that the points were given, or that it wasn't possible.</summary>
+        public void EndGiving() => Volatile.Write(ref this._isGiving, 0);
+    }
 }

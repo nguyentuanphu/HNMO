@@ -133,9 +133,7 @@ public class CashShopActions
             && player.PlayerState.CurrentState == PlayerState.EnteredWorld
             && player.IsAlive
             && player.IsInSafezone
-            && player.BackupInventory is null
-            && player.DuelRoom is null
-            && player.CurrentMiniGame is not ChaosCastleGame;
+            && player.BackupInventory is null;
 
     private static bool IsVisiting(Player player) => CanVisit(player) && Visits.GetOrCreateValue(player).IsOpen;
 
@@ -339,7 +337,6 @@ public class CashShopActions
     }
 
     /// <summary>Puts paid products into the storage, and saves everything as one step. If that certainly fails, the coins are given back.</summary>
-    /// <remarks>Unconfirmed: a package for nothing gets no receipt, like any other change of 0.</remarks>
     private static async ValueTask<bool> SaveAsync(Player player, Order order, Guid receiverId, GiftCard? gift)
     {
         var context = player.PersistenceContext;
@@ -352,11 +349,7 @@ public class CashShopActions
             added.Add(item);
         }
 
-        if (order.Price > 0)
-        {
-            added.Add(player.AddPurchaseReceipt(order.Package, order.Price, gift?.RecipientName));
-        }
-
+        added.Add(CashShopPurchaseReceipt.Create(context, player.Account!, order.Package, order.Price, gift?.RecipientName, player.GameContext.Clock.UtcNow));
         var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
         if (saved is false)
         {

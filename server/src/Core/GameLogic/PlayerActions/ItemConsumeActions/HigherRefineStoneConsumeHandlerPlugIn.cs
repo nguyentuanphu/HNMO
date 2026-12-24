@@ -20,5 +20,5 @@ public class HigherRefineStoneConsumeHandlerPlugIn : RefineStoneUpgradeConsumeHa
     }
 
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 44);
+    public override ItemIdentifier Key => new(44, 14);
 }

@@ -6,6 +6,8 @@ namespace HNMO.GameLogic.Tests.CashShop;
 
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Tests.Actions;
+using HNMO.Persistence;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.World;
@@ -71,11 +73,46 @@ internal class CashShopWorldTests : GameContextTestBase
         Assert.That(LogOf(player), Has.Member(string.Format(null, PointMessage, 3)));
         await this.RunAsync(TimeSpan.FromHours(1)).ConfigureAwait(false);
         Assert.That(LogOf(player), Has.None.StartsWith("BlueNormal"));
+        player.Account.GoblinPoints = 0;
+        await this.RunAsync(TimeSpan.FromSeconds(59)).ConfigureAwait(false);
+        Assert.That(player.Account.GoblinPoints, Is.Zero);
+        await this.RunAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(10), "The time wasn't lost.");
+        await this.RunAsync(TimeSpan.FromMinutes(59)).ConfigureAwait(false);
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(10), "It began again.");
         var id = ((Model.Account)player.Account).Id;
         var receipts = await player.PersistenceContext.GetCashShopCoinHistoryAsync(id, 0, 10).ConfigureAwait(false);
-        Assert.That(receipts.Select(x => x.Amount), Is.EquivalentTo(new[] { 10, 3 }));
-        Assert.That(receipts.Select(x => x.Reference), Is.All.Match($"^playtime:{id}:[0-9a-f]{{32}}$"));
-        Assert.That(CashShopBalanceDetails.Read(receipts[0].Reason), Is.EqualTo(new CashShopBalanceDetails("account-balance-v1", "PlayTime", null)));
+        Assert.That(receipts.Select(x => x.Amount), Is.EquivalentTo(new[] { 10, 3, 10 }));
+        Assert.That(receipts.Select(x => x.Reference), Is.All.Match($"^playtime:{id:N}:[0-9a-f]{{32}}$"));
+        Assert.That(CashShopBalanceReceipt.Read(receipts[0].Reason), Is.EqualTo(new CashShopBalanceDetails("account-balance-v1", "PlayTime", null)));
+    }
+
+    /// <summary>If the points can't be saved, they are given a minute later, and only once.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PlayTimeNotSavedAsync()
+    {
+        var proxy = System.Reflection.DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
+        this.World.PersistenceContextProvider = proxy;
+        await this.Game.DisposeAsync().ConfigureAwait(false);
+        this.Game = this.Create();
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        await this.RunAsync(TimeSpan.Zero).ConfigureAwait(false);
+        LogOf(player);
+        provider.IsFailing = true;
+        await this.RunAsync(TimeSpan.FromHours(1)).ConfigureAwait(false);
+        Assert.That(player.Account!.GoblinPoints, Is.Zero);
+        Assert.That(LogOf(player), Has.None.StartsWith("BlueNormal"));
+        provider.IsFailing = false;
+        await this.RunAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(10));
+        var receipts = await player.PersistenceContext.GetCashShopCoinHistoryAsync(((Model.Account)player.Account).Id, 0, 10).ConfigureAwait(false);
+        Assert.That(receipts.Select(x => x.Amount), Is.EqualTo(new[] { 10 }));
+        await this.RunAsync(TimeSpan.FromMinutes(59)).ConfigureAwait(false);
+        Assert.That(player.Account.GoblinPoints, Is.EqualTo(10));
+        this.World.Logger.Errors.Clear();
     }
 
     /// <summary>Talking to an NPC doesn't matter. Leaving the world and a level which is too low do.</summary>

@@ -16,7 +16,7 @@ using HNMO.GameLogic.PlugIns;
 public class BlessJewelConsumeHandlerPlugIn : UpgradeItemLevelJewelConsumeHandlerPlugIn<BlessJewelConsumeHandlerPlugInConfiguration>
 {
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 13);
+    public override ItemIdentifier Key => new(13, 14);
 
     /// <inheritdoc />
     public override object CreateDefaultConfig() => new BlessJewelConsumeHandlerPlugInConfiguration { SuccessRatePercentage = 100, MaximumLevel = 5 };

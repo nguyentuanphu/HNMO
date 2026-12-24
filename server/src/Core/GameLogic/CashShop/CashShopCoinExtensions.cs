@@ -72,11 +72,11 @@ public static class CashShopCoinExtensions
             return true;
         }
 
-        var receipt = player.AddBalanceReceipt(coinType, change, reason, otherCharacter);
+        var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, (coinType, change), reason, otherCharacter, player.GameContext.Clock.UtcNow);
         var saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
         if (saved is false)
         {
-            await player.PersistenceContext.DeleteAsync(receipt).ConfigureAwait(false);
+            await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
             player.GiveCoinsBack(coinType, -change, reason);
             player.Logger.LogWarning("A change of coins ({Reason}) wasn't saved, and was taken back.", reason);
         }
@@ -93,7 +93,7 @@ public static class CashShopCoinExtensions
     {
         if (!player.Account!.TryChangeCoins(coinType, amount, out _))
         {
-            player.AddBalanceReceipt(coinType, amount, reason, isApplied: false);
+            CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account!, (coinType, amount), reason, null, player.GameContext.Clock.UtcNow, isApplied: false);
         }
     }
 

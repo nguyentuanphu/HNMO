@@ -337,7 +337,7 @@ internal class ItemHandlerTests : HandlerTestBase
     [Guid("0A1E5D43-2C53-4C1E-9D6A-6C1F4B7C2E11")]
     private sealed class ConsumeHandler : IItemConsumeHandlerPlugIn
     {
-        public ItemIdentifier Key => new(14, 13);
+        public ItemIdentifier Key => new(13, 14);
 
         public List<(Item Item, Item? Target, FruitUsage Usage)> Used { get; } = [];
 

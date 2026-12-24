@@ -15,7 +15,7 @@ using HNMO.GameLogic.PlugIns;
 public class SmallManaPotionConsumeHandler : ManaPotionConsumeHandler
 {
     /// <inheritdoc />
-    public override ItemIdentifier Key => new(14, 4);
+    public override ItemIdentifier Key => new(4, 14);
 
     /// <inheritdoc />
     protected override PotionSize Size => PotionSize.Small;
