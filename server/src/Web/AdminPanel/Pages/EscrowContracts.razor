@@ -115,7 +115,7 @@ else if (this._configuration is { } c)
                             <div class="edit-row__head">
                                 <span class="edit-row__text">
                                     <strong>@GoodsText(stuck.Items, stuck.Zen, stuck.Jewels)</strong>
-                                    <small>@(holder == Guid.Empty ? L("The account which put them in isn't known.", "Không rõ tài khoản đã ký gửi.") : string.Format(L("Put in by account {0}", "Tài khoản đã ký gửi: {0}"), HolderText(stuck, holder)))</small>
+                                    <small>@(holder == Guid.Empty ? L("The account which put them in isn't known.", "Không rõ tài khoản đã ký gửi.") : string.Format(L("Put in by: {0}", "Người ký gửi: {0}"), HolderText(stuck)))</small>
                                     <small>@L("Contract", "Hợp đồng") <code>@stuck.ContractId</code></small>
                                 </span>
                                 <span class="edit-row__buttons">

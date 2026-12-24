@@ -3645,7 +3645,7 @@
     <value>The step "{0}" needs a count or level of at least 1.</value>
   </data>
   <data name="OnboardingErrorKitItem" xml:space="preserve">
-    <value>Starter kit item {0}: group 0-15, number 0-511, level 0-15, 1-50 pieces.</value>
+    <value>Starter kit, {0}: the item has to exist, with level 0 to 15 and 1 to 50 pieces.</value>
   </data>
   <data name="GuildsLevelsAndLadder" xml:space="preserve">
     <value>Guilds: levels and ladder</value>
@@ -5959,7 +5959,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Item {0}:{1} is inactive in this realm.</value>
   </data>
   <data name="OnboardingErrorInactiveItem" xml:space="preserve">
-    <value>Starter kit or reward item {0}:{1} is inactive in this realm.</value>
+    <value>{0}: this item is turned off in this season, so nobody can get it.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>When Season 6.3 is disabled, it stays in the background for the admin panel and shared services only with game ports closed.</value>

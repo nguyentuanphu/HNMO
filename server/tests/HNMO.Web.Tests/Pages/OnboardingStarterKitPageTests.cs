@@ -217,6 +217,31 @@ public sealed class OnboardingStarterKitPageTests
     }
 
     /// <summary>
+    /// The messages name the item, the class and the step instead of their numbers.
+    /// </summary>
+    [Test]
+    public void ErrorsNameTheItemAndTheClass()
+    {
+        var game = new HNMO.Persistence.BasicModel.GameConfiguration();
+        game.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 58, Name = "Test Sword", IsActive = false });
+        game.CharacterClasses.Add(new HNMO.Persistence.BasicModel.CharacterClass { Number = 4, Name = "Dark Knight" });
+        var step = new OnboardingStep { Id = "one", TitleEn = "First step", Target = 1 };
+        var errors = OnboardingStarterKit.Apply(
+            new OnboardingConfiguration { FileName = string.Empty },
+            [(step, "0 58 0 1")],
+            string.Empty,
+            [new StarterKitItem { Group = 0, Number = 58, Count = 0, ClassNumber = 4 }, new StarterKitItem { Group = 0, Number = 58, Count = 1, ClassNumber = -1 }],
+            game);
+        Assert.That(errors, Is.EqualTo(new[]
+        {
+            string.Format(Resources.OnboardingErrorKitItem, "Test Sword for Dark Knight"),
+            string.Format(Resources.OnboardingErrorInactiveItem, "Test Sword for Dark Knight"),
+            string.Format(Resources.OnboardingErrorInactiveItem, "Test Sword for every class"),
+            string.Format(Resources.OnboardingErrorInactiveItem, "Test Sword (First step)"),
+        }));
+    }
+
+    /// <summary>
     /// The preview of a kit which is off shows no reward at all, though its items, zen and coins are set.
     /// </summary>
     [Test]

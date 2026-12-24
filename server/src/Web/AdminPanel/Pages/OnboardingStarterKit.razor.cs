@@ -75,6 +75,7 @@ public partial class OnboardingStarterKit : ComponentBase
     internal static List<string> Apply(OnboardingConfiguration configuration, IReadOnlyList<(OnboardingStep Step, string ItemsText)> steps, string finalItems, IReadOnlyList<StarterKitItem> kitItems, GameConfiguration? gameConfiguration = null)
     {
         var errors = new List<string>();
+        var words = new GameWords(gameConfiguration);
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (step, itemsText) in steps)
         {
@@ -126,13 +127,12 @@ public partial class OnboardingStarterKit : ComponentBase
         configuration.FinalReward.Zen = Math.Max(0, configuration.FinalReward.Zen);
         configuration.FinalReward.Coins = Math.Max(0, configuration.FinalReward.Coins);
 
-        var number = 0;
         foreach (var item in kitItems)
         {
-            number++;
+            var name = string.Format(L("{0} for {1}", "{0} cho {1}"), words.Name(GamePictureKind.Item, item.Group, item.Number), KitClassName(gameConfiguration, item.ClassNumber));
             if (item.Group is < 0 or > 15 || item.Number is < 0 or > 511 || item.Level > 15 || item.Count is < 1 or > 50)
             {
-                errors.Add(string.Format(Resources.OnboardingErrorKitItem, number));
+                errors.Add(string.Format(Resources.OnboardingErrorKitItem, name));
             }
 
             item.OptionLevel = Math.Min(item.OptionLevel, (byte)7);
@@ -140,17 +140,20 @@ public partial class OnboardingStarterKit : ComponentBase
             if (gameConfiguration is not null
                 && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false })
             {
-                errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, item.Group, item.Number));
+                errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, name));
             }
         }
 
         if (gameConfiguration is not null)
         {
-            foreach (var rewardItem in configuration.Steps.SelectMany(s => s.Reward.Items).Concat(configuration.FinalReward.Items))
+            var rewardItems = configuration.Steps
+                .SelectMany(step => step.Reward.Items.Select(item => (Item: item, From: StepName(step))))
+                .Concat(configuration.FinalReward.Items.Select(item => (Item: item, From: Resources.OnboardingFinalReward)));
+            foreach (var (rewardItem, from) in rewardItems)
             {
                 if (gameConfiguration.Items.FirstOrDefault(d => d.Group == rewardItem.Group && d.Number == rewardItem.Number) is { IsActive: false })
                 {
-                    errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, rewardItem.Group, rewardItem.Number));
+                    errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, $"{words.Name(GamePictureKind.Item, rewardItem.Group, rewardItem.Number)} ({from})"));
                 }
             }
         }
@@ -171,6 +174,15 @@ public partial class OnboardingStarterKit : ComponentBase
         await this.LoadAsync().ConfigureAwait(true);
         await base.OnInitializedAsync().ConfigureAwait(true);
     }
+
+    private static string StepName(OnboardingStep step) =>
+        L(step.TitleEn, string.IsNullOrWhiteSpace(step.TitleVi) ? step.TitleEn : step.TitleVi) is { Length: > 0 } title ? title : step.Id;
+
+    private static string KitClassName(GameConfiguration? gameConfiguration, int classNumber) => classNumber < 0
+        ? L("every class", "mọi lớp nhân vật")
+        : gameConfiguration?.CharacterClasses.FirstOrDefault(c => c.Number == classNumber)?.Name.ToString() is { Length: > 0 } name
+            ? name
+            : L("a class unknown in this season", "lớp không có trong mùa này");
 
     private static string KindCaption(OnboardingStepKind kind) => kind switch
     {

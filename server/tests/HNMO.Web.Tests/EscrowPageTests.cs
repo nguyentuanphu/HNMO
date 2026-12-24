@@ -642,6 +642,7 @@ public class EscrowPageTests
         var prevCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         var file = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-words-{Guid.NewGuid():N}.json");
+        var holder = Guid.NewGuid();
         try
         {
             EscrowStore.Open(file).Mutate(data =>
@@ -666,6 +667,8 @@ public class EscrowPageTests
                 });
                 data.FeeLedger.Add(new EscrowFeeLedgerEntry { ContractId = "HV-WORDS", Mode = EscrowHostVndEngine.ModeName, Currency = "VND", FeeAmount = 25_000 });
                 data.StuckBoundItems.Add(new EscrowOwedDelivery { ContractId = "C-STUCK", Items = [blade] });
+                data.StuckBoundItems.Add(new EscrowOwedDelivery { ContractId = "C-NOLOGIN", Items = [new EscrowItemSnapshot { Group = 0, Number = 1, HeldByAccountId = holder }] });
+                data.StuckBoundItems.Add(new EscrowOwedDelivery { ContractId = "C-LOGIN", Items = [new EscrowItemSnapshot { Group = 0, Number = 1, HeldByAccountId = holder, HeldByLogin = "alice" }] });
                 data.Reputations["seller1"] = new EscrowReputationEntry { LoginName = "seller1", Completed = 2, Score = 20 };
                 data.TradeCreditCashOuts.Add(new TradeCreditCashOutRequest { AccountLogin = "alice", GrossUnits = 10, FeeUnits = 5, NetUnits = 5, NetVnd = 5_000 });
                 data.TradeCreditLedger.Add(new TradeCreditLedgerEntry { AccountLogin = "alice", Kind = "TopUp", Units = 50, VndAmount = 50_000, Reference = "REF-1" });
@@ -683,6 +686,7 @@ public class EscrowPageTests
             Assert.That(page.Find("#escrow-tc-ledger-table").TextContent, Does.Contain(ledgerText));
             Assert.That(page.FindAll("#escrow-tc-cashouts-table button"), Has.Count.EqualTo(1));
             Assert.That(page.Find("[data-escrow-stuck] button").HasAttribute("disabled"), Is.True, "without a known account nothing can be returned");
+            Assert.That(page.Find("#escrow-stuck-bound").TextContent, Does.Contain(language == "vi" ? "Người ký gửi: tài khoản không rõ" : "Put in by: unknown account").And.Contain("alice").And.Not.Contain(holder.ToString()));
             Assert.That(page.Find("#escrow-fee-ledger-table").TextContent, Does.Contain("25,000 VND"));
             Assert.That(page.Find("#escrow-reputation-table").TextContent, Does.Contain("seller1"));
             Assert.That(page.FindAll("table"), Is.Empty);

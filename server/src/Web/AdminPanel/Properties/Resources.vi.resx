@@ -3685,7 +3685,7 @@
     <value>Bước "{0}" cần số lượng hoặc cấp ít nhất là 1.</value>
   </data>
   <data name="OnboardingErrorKitItem" xml:space="preserve">
-    <value>Vật phẩm quà tân thủ {0}: nhóm 0-15, số 0-511, cấp 0-15, 1-50 món.</value>
+    <value>Quà tân thủ, {0}: vật phẩm phải có trong game, cấp 0 đến 15 và 1 đến 50 món.</value>
   </data>
   <data name="GuildsLevelsAndLadder" xml:space="preserve">
     <value>Bang hội: cấp và bảng xếp hạng</value>
@@ -5999,7 +5999,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Vật phẩm {0}:{1} đang bị tắt ở máy chủ này.</value>
   </data>
   <data name="OnboardingErrorInactiveItem" xml:space="preserve">
-    <value>Vật phẩm quà tặng {0}:{1} đang bị tắt ở máy chủ này.</value>
+    <value>{0}: vật phẩm này đang bị tắt trong mùa này nên không ai nhận được.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>Khi tắt Season 6.3, cụm này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>

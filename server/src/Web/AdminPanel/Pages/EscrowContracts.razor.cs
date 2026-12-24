@@ -243,8 +243,8 @@ public partial class EscrowContracts : ComponentBase
         return string.Join(" ", new[] { StatusName(contract), buyer, deadline, contract.ContractId }.Where(part => part.Length > 0));
     }
 
-    private static string HolderText(EscrowOwedDelivery stuck, Guid holder) =>
-        stuck.Items.Select(i => i.HeldByLogin).FirstOrDefault(login => !string.IsNullOrWhiteSpace(login)) is { } login ? $"{login} ({holder})" : holder.ToString();
+    private static string HolderText(EscrowOwedDelivery stuck) =>
+        stuck.Items.Select(i => i.HeldByLogin).FirstOrDefault(login => !string.IsNullOrWhiteSpace(login)) ?? L("unknown account", "tài khoản không rõ");
 
     private static string PayoutSentence(EscrowContract contract)
     {
