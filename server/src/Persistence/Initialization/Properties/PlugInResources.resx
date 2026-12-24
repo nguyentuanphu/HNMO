@@ -528,4 +528,6 @@
   <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Corrects the ancient sets Karis and Berserker, adds the set bonuses of the lucky armors, and corrects quest rewards, the shown values of eight Master skills, the place of one Master skill, and the excellent option chance of the 3rd level wings (not in Season 9). Values the host changed are kept.</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ancient sets 50 to 63</value></data>
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 14 ancient sets of Season 9 and stops the drop of two unused items (Gem of Secret and Blind Parchment).</value></data>
+  <data name="SkillNamesUpdatePlugIn_Name" xml:space="preserve"><value>Vietnamese skill names</value></data>
+  <data name="SkillNamesUpdatePlugIn_Description" xml:space="preserve"><value>Replaces the machine-translated Vietnamese names of the skills with corrected ones. Names the host changed are kept.</value></data>
 </root>
