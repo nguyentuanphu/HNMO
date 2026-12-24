@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.CastleSiege.Actions;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.CastleSiege;
 
 /// <summary>
@@ -65,6 +66,12 @@ public class CastleSiegeRegisterMarkAction
                 return (CastleSiegeMarkRegistrationResult.IncorrectItem, guild.Name, registration.Marks);
             }
 
+            if (ItemCosts.IsLocked(player, signOfLord))
+            {
+                await ItemCosts.TellLockedAsync(player, item => ReferenceEquals(item, signOfLord)).ConfigureAwait(false);
+                return (CastleSiegeMarkRegistrationResult.IncorrectItem, guild.Name, registration.Marks);
+            }
+
             // Persist first so a failed registration never consumes the player's item. If item removal fails afterward,
             // the durable mark is preferred over losing an item without receiving credit.
             if (await context.IncrementMarksAsync(registration).ConfigureAwait(false) is not { } marks)
@@ -72,7 +79,8 @@ public class CastleSiegeRegisterMarkAction
                 return (CastleSiegeMarkRegistrationResult.GuildNotRegistered, guild.Name, registration.Marks);
             }
 
-            await player.DestroyInventoryItemAsync(signOfLord).ConfigureAwait(false);
+            // One mark costs one piece, also of a stack.
+            await ItemCosts.TakeAsync(player, [new ItemCostPieces(signOfLord, 1)]).ConfigureAwait(false);
             return (CastleSiegeMarkRegistrationResult.Success, guild.Name, marks);
         }
         finally

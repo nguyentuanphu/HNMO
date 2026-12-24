@@ -655,8 +655,24 @@ internal class ItemFormulasEqualTodayTest
             extraLinks.ForEach(link => item.ItemOptions.Remove(link));
         }
 
+        /// <summary>
+        /// Determines whether the item has another price on purpose since 24 Dec 2026, because the clients showed another one.
+        /// </summary>
+        private static bool IsPriceChangedOnPurpose(Item item)
+        {
+            var definition = item.Definition!;
+            return Updates.ClientItemPricesUpdatePlugIn.FixedPrices.ContainsKey(((byte)definition.Group, definition.Number))
+                   || definition is { Group: 14, Number: 110 } // Sign of Dimensions
+                   || (definition is { Group: 14, Number: 19 } && item.Level == 0); // Devil's Invitation, was below zero
+        }
+
         private void ComparePricesAtDurabilities(Item item, List<int> durabilities, string itemCase)
         {
+            if (IsPriceChangedOnPurpose(item))
+            {
+                return;
+            }
+
             foreach (var durability in durabilities)
             {
                 item.Durability = durability;

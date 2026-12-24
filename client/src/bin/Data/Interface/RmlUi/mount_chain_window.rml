@@ -3,20 +3,29 @@
 	<title>HNMO Mount Chain</title>
 	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body template="hnmo_window" data-model="mount_chain_window">
+<body template="hnmo_window" data-model="mount_chain_window" data-panel="390">
 	<div class="hnmo-close" data-event-click="mc_close"></div>
 	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
-		<div class="hnmo-section">{{status_text}}</div>
-		<div class="hnmo-row" data-for="r : rows">
-			<div class="hnmo-row-text">
-				<span class="hnmo-row-title">{{r.name}}</span>
-				<span class="hnmo-row-sub">{{r.state}}</span>
+	<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
+	<div data-if="loading == false && is_off == false">
+		<div class="hnmo-line hnmo-center hnmo-hint">{{shards_text}}</div>
+		<div class="hnmo-line hnmo-center hnmo-muted">{{help_text}}</div>
+		<div class="hnmo-scroll hnmo-scroll-mid scroll-pane">
+			<div class="hnmo-block" data-for="r : rows">
+				<span class="hnmo-row-title">{{r.name}} ({{r.state}})</span>
+				<span class="hnmo-row-sub">{{r.cost}}</span>
+				<span class="hnmo-row-sub hnmo-muted">{{r.bonus}}</span>
+				<div class="hnmo-actions">
+					<div class="hnmo-btn" data-class-disabled="ready == false || r.can_craft == false" data-event-click="mc_act(1, r.id)">{{craft_label}}</div>
+					<div class="hnmo-btn" data-if="r.can_activate" data-class-disabled="ready == false" data-event-click="mc_act(2, r.id)">{{activate_label}}</div>
+					<div class="hnmo-btn" data-if="r.can_salvage" data-class-disabled="ready == false" data-event-click="mc_act(3, r.id)">{{salvage_label}}</div>
+				</div>
 			</div>
 		</div>
 	</div>
+	<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
 	<div class="hnmo-footer">
-		<div class="hnmo-btn" data-event-click="mc_claim">{{claim_label}}</div>
+		<div class="hnmo-btn" data-event-click="mc_refresh">{{refresh_label}}</div>
 		<div class="hnmo-btn" data-event-click="mc_close">{{close_label}}</div>
 	</div>
 </body>

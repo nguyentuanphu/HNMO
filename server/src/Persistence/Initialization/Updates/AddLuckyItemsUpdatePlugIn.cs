@@ -75,6 +75,7 @@ public class AddLuckyItemsUpdatePlugIn : UpdatePlugInBase
         var addedItems = luckyItems.CreateItems();
         ItemRules.Apply(addedItems);
         ItemStatProfiles.Apply(context, gameConfiguration);
+        new AncientSets(context, gameConfiguration).AddLuckyArmorSets();
 
         if (gameConfiguration.Monsters.FirstOrDefault(m => m.Number == DavidNumber) is { } david)
         {

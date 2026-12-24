@@ -5,15 +5,35 @@
 </head>
 <body template="hnmo_window" data-model="arena_window">
 	<div class="hnmo-close" data-event-click="ar_close"></div>
-	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
-		<div class="hnmo-section">{{status_text}}</div>
-		<div class="hnmo-row" data-for="q : queues">
-			<div class="hnmo-row-text">
-				<span class="hnmo-row-title">{{q.name}}</span>
-				<span class="hnmo-row-sub">{{q.waiting}}</span>
+	<div class="hnmo-scroll scroll-pane">
+		<span class="hnmo-line hnmo-muted">{{intro_text}}</span>
+		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
+		<div class="hnmo-note hnmo-hint" data-if="answer_text != ''" data-no-i18n="">{{answer_text}}</div>
+		<span class="hnmo-line hnmo-info" data-if="travel_text != ''">{{travel_text}}</span>
+		<div class="hnmo-block" data-for="s : sections">
+			<span class="hnmo-section-head" data-no-i18n="">{{s.head}}</span>
+			<span class="hnmo-line hnmo-muted" data-no-i18n="">{{s.rules}}</span>
+			<span class="hnmo-line hnmo-hint" data-if="s.status != ''" data-no-i18n="">{{s.status}}</span>
+			<span class="hnmo-line" data-for="l : s.lines" data-no-i18n="">{{l.line}}</span>
+			<div class="hnmo-actions" data-if="s.button != ''">
+				<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="s.enabled == false" data-event-click="ar_act(s.action)">{{s.button}}</div>
 			</div>
-			<div class="hnmo-btn" data-event-click="ar_join(q.mode)">{{join_label}}</div>
+		</div>
+		<div data-if="confirming">
+			<div class="hnmo-note hnmo-hint" data-no-i18n="">{{confirm_text}}</div>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn hnmo-btn-primary" data-event-click="ar_confirm">{{buy_label}}</div>
+				<div class="hnmo-btn" data-event-click="ar_back">{{back_label}}</div>
+			</div>
+		</div>
+		<div data-if="confirming == false">
+			<div class="hnmo-row" data-for="i : shop">
+				<div class="hnmo-row-text" data-no-i18n="">
+					<span class="hnmo-row-title">{{i.name}}</span>
+					<span class="hnmo-row-sub">{{i.price}}</span>
+				</div>
+				<div class="hnmo-btn" data-class-disabled="i.enabled == false" data-event-click="ar_buy(i.index)">{{buy_label}}</div>
+			</div>
 		</div>
 	</div>
 	<div class="hnmo-footer">

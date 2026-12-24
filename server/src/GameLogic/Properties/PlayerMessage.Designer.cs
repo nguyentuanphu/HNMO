@@ -590,6 +590,105 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Castle Siege starts in {0} minute(s)..
+        /// </summary>
+        public static string CastleSiegeStartsInMinutes {
+            get {
+                return ResourceManager.GetString("CastleSiegeStartsInMinutes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege guild registration is open..
+        /// </summary>
+        public static string CastleSiegeGuildRegistrationOpen {
+            get {
+                return ResourceManager.GetString("CastleSiegeGuildRegistrationOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege mark registration is open..
+        /// </summary>
+        public static string CastleSiegeMarkRegistrationOpen {
+            get {
+                return ResourceManager.GetString("CastleSiegeMarkRegistrationOpen", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege preparations are in progress..
+        /// </summary>
+        public static string CastleSiegePreparations {
+            get {
+                return ResourceManager.GetString("CastleSiegePreparations", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Castle Siege is in progress..
+        /// </summary>
+        public static string CastleSiegeInProgress {
+            get {
+                return ResourceManager.GetString("CastleSiegeInProgress", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have no quests for you..
+        /// </summary>
+        public static string NpcHasNoQuests {
+            get {
+                return ResourceManager.GetString("NpcHasNoQuests", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have nothing to do for you. Come back with more power..
+        /// </summary>
+        public static string NpcQuestsNeedHigherLevel {
+            get {
+                return ResourceManager.GetString("NpcQuestsNeedHigherLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to I have nothing to do for you. You solved all my quests already..
+        /// </summary>
+        public static string NpcQuestsAllDone {
+            get {
+                return ResourceManager.GetString("NpcQuestsAllDone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your level should be at least level {0}.
+        /// </summary>
+        public static string NpcGuildMinimumLevel {
+            get {
+                return ResourceManager.GetString("NpcGuildMinimumLevel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You already belong to a guild.
+        /// </summary>
+        public static string NpcAlreadyInGuild {
+            get {
+                return ResourceManager.GetString("NpcAlreadyInGuild", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The Castle Siege battle takes place on game server {0}..
+        /// </summary>
+        public static string CastleSiegeRunsOnOtherServer {
+            get {
+                return ResourceManager.GetString("CastleSiegeRunsOnOtherServer", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The crywolf event runs on the game server {0}..
         /// </summary>
         public static string CrywolfRunsOnOtherServer {
@@ -1391,6 +1490,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Not enough free places for the result and the rest of the stacks. Make room in your inventory first..
+        /// </summary>
+        public static string MixNeedsFreePlaces {
+            get {
+                return ResourceManager.GetString("MixNeedsFreePlaces", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Inventory is full.
         /// </summary>
         public static string InventoryFull {
@@ -1756,6 +1864,15 @@ namespace HNMO.GameLogic.Properties {
         public static string PlayerShopNotEnoughCurrency {
             get {
                 return ResourceManager.GetString("PlayerShopNotEnoughCurrency", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Usage: {0} [your message].
+        /// </summary>
+        public static string MessageCommandUsage {
+            get {
+                return ResourceManager.GetString("MessageCommandUsage", resourceCulture);
             }
         }
         
@@ -3295,6 +3412,24 @@ namespace HNMO.GameLogic.Properties {
         public static string SkillLearned {
             get {
                 return ResourceManager.GetString("SkillLearned", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gifts waiting for you: {0}. Open the Gift Box (Alt+G) to collect them..
+        /// </summary>
+        public static string GiftBoxGiftsWaiting {
+            get {
+                return ResourceManager.GetString("GiftBoxGiftsWaiting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to You have a new gift: {0}. Open the Gift Box (Alt+G) to collect it..
+        /// </summary>
+        public static string GiftBoxNewGift {
+            get {
+                return ResourceManager.GetString("GiftBoxNewGift", resourceCulture);
             }
         }
 

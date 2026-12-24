@@ -10,30 +10,18 @@ using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>
-/// Admin panel page for multi-world database management, templates, Sydney opening locks,
-/// and one-off character transfers (ROADMAP 15.7).
+/// Admin panel page for the worlds of this season: their names, rates, texts and game servers (ROADMAP 15.7).
 /// </summary>
 public partial class Worlds
 {
     private static readonly TimeZoneInfo SydneyZone = ResolveSydneyZone();
 
-    private readonly WorldTemplateCreateRequest _templateRequest = new()
-    {
-        SourceWorldId = "main",
-        Mode = WorldTemplateMode.Fresh,
-    };
-
-    private WorldSeason _templateSeason = WorldSeason.Season6;
+    private WorldTemplateCreateRequest _newWorld = new();
+    private string _newWorldServerIds = string.Empty;
     private IReadOnlyList<WorldDefinition> _worlds = [];
-    private IReadOnlyList<WorldTransferRecord> _transfers = [];
     private WorldDefinition? _editingWorld;
     private string _editingOpeningSydney = string.Empty;
     private string _editingServerIds = string.Empty;
-    private string _templateServerIds = string.Empty;
-    private string _transferSourceWorldId = "main";
-    private string _transferTargetWorldId = string.Empty;
-    private string _transferAccount = string.Empty;
-    private string _transferCharacter = string.Empty;
     private string _statusMessage = string.Empty;
     private bool _statusIsError;
     private bool _isLoading = true;
@@ -63,12 +51,6 @@ public partial class Worlds
 
     /// <inheritdoc />
     public void Dispose() => this._disposed = true;
-
-    private static string FormatSydney(DateTimeOffset utc)
-    {
-        var local = TimeZoneInfo.ConvertTime(utc, SydneyZone);
-        return local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " Sydney";
-    }
 
     private static List<int> ParseServerIds(string text)
     {
@@ -105,21 +87,25 @@ public partial class Worlds
         this._loadError = false;
         try
         {
-            this._worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
-            if (this._disposed)
+            var worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+            if (worlds.Count == 0)
             {
-                return;
+                // Otherwise the first world would only appear after somebody has opened the website.
+                try
+                {
+                    await this.Operations.EnsureDefaultWorldAsync().ConfigureAwait(true);
+                    worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+                }
+                catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Forbidden)
+                {
+                    // Who may only look at the page sees that there is no world yet.
+                }
             }
 
-            this._transfers = this.Operations.GetTransfers();
-            if (this._worlds.Count > 0 && string.IsNullOrWhiteSpace(this._templateRequest.SourceWorldId))
+            this._worlds = worlds;
+            if (worlds.Count > 0 && worlds.All(w => w.WorldId != this._newWorld.SourceWorldId))
             {
-                this._templateRequest.SourceWorldId = this._worlds[0].WorldId;
-            }
-
-            if (this._worlds.Count > 1 && string.IsNullOrWhiteSpace(this._transferTargetWorldId))
-            {
-                this._transferTargetWorldId = this._worlds[1].WorldId;
+                this._newWorld.SourceWorldId = worlds[0].WorldId;
             }
         }
         catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Forbidden)
@@ -221,46 +207,29 @@ public partial class Worlds
             this._statusMessage = ex.Message;
         }
     }
-
-    private async Task CreateTemplateWorldAsync()
+    private async Task CreateWorldAsync()
     {
         try
         {
-            this._templateRequest.ServerIds = ParseServerIds(this._templateServerIds);
-            this._templateRequest.Season = this._templateSeason;
-            await this.Operations.CreateFromTemplateAsync(this._templateRequest).ConfigureAwait(false);
-            this._statusIsError = false;
-            this._statusMessage = this.T(
-                $"Created world '{this._templateRequest.NewWorldId}' from '{this._templateRequest.SourceWorldId}'.",
-                $"Đã tạo thế giới '{this._templateRequest.NewWorldId}' từ mẫu '{this._templateRequest.SourceWorldId}'.");
-            this._templateRequest.NewWorldId = string.Empty;
-            this._templateRequest.NameEn = string.Empty;
-            this._templateRequest.NameVi = string.Empty;
-            this._templateRequest.DatabaseName = string.Empty;
-            this._templateServerIds = string.Empty;
-            await this.LoadDataAsync().ConfigureAwait(true);
-        }
-        catch (Exception ex)
-        {
-            this._statusIsError = true;
-            this._statusMessage = ex.Message;
-        }
-    }
+            var serverIds = ParseServerIds(this._newWorldServerIds);
+            var worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+            if (worlds.FirstOrDefault(w => w.ServerIds.Intersect(serverIds).Any()) is { } other)
+            {
+                // A server has one set of rates, so it can't belong to two worlds.
+                var taken = string.Join(", ", other.ServerIds.Intersect(serverIds));
+                this._statusIsError = true;
+                this._statusMessage = this.T(
+                    $"Game server {taken} belongs to the world '{other.NameEn}'. Edit that world and take it out first.",
+                    $"Máy chủ game {taken} đang thuộc thế giới '{other.NameVi}'. Hãy sửa thế giới đó và bỏ máy chủ ra trước.");
+                return;
+            }
 
-    private async Task TransferCharacterOnceAsync()
-    {
-        try
-        {
-            await this.Operations.TransferCharacterOnceAsync(
-                this._transferSourceWorldId,
-                this._transferTargetWorldId,
-                this._transferAccount,
-                this._transferCharacter).ConfigureAwait(false);
+            this._newWorld.ServerIds = serverIds;
+            await this.Operations.CreateFromTemplateAsync(this._newWorld).ConfigureAwait(true);
             this._statusIsError = false;
-            this._statusMessage = this.T(
-                $"Transferred character '{this._transferCharacter}' once from '{this._transferSourceWorldId}' to '{this._transferTargetWorldId}'.",
-                $"Đã chuyển nhân vật '{this._transferCharacter}' (1 lần) từ '{this._transferSourceWorldId}' sang '{this._transferTargetWorldId}'.");
-            this._transferCharacter = string.Empty;
+            this._statusMessage = this.T($"Created world '{this._newWorld.NewWorldId}'.", $"Đã tạo thế giới '{this._newWorld.NewWorldId}'.");
+            this._newWorld = new() { SourceWorldId = this._newWorld.SourceWorldId };
+            this._newWorldServerIds = string.Empty;
             await this.LoadDataAsync().ConfigureAwait(true);
         }
         catch (Exception ex)

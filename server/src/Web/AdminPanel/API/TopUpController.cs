@@ -319,8 +319,13 @@ public class TopUpController : Controller
             return true;
         }
 
-        if (err is "Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed")
+        if (err is "Ok" or "AlreadyProcessed" or "LatePaymentRefundOwed" or "Underpaid")
         {
+            if (err is "LatePaymentRefundOwed" or "Underpaid")
+            {
+                this._logger.LogWarning("Escrow: a transfer of {AmountVnd} VND for contract {ContractId} doesn't belong to its sale ({Reason}); it is noted on the escrow page to be sent back.", transfer.AmountVnd, matched?.ContractId, err);
+            }
+
             if (err == "Ok" && matched is not null)
             {
                 ActivityLogPlugIn.RecordExternal(new ActivityLogEntry

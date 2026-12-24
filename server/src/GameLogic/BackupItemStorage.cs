@@ -50,33 +50,51 @@ public class BackupItemStorage
         }
 
         var isEquipmentUnchanged = backup?.IsEquipmentUnchanged(inventory, items) ?? false;
+        var withoutPlace = new List<Item>();
         foreach (var item in items)
         {
             await offer.RemoveItemAsync(item).ConfigureAwait(false);
-            var formerSlot = backup is not null && backup._slots.TryGetValue(item, out var slot) ? slot : (byte?)null;
-            var isAdded = false;
+
+            // A worn item is only put on again if nothing else was put on or taken off, so that the result is
+            // always something the player could wear.
+            if (backup is null
+                || !backup._slots.TryGetValue(item, out var former)
+                || (former < InventoryConstants.EquippableSlotsCount && !isEquipmentUnchanged)
+                || !await TryAddAsync(item, former).ConfigureAwait(false))
+            {
+                withoutPlace.Add(item);
+            }
+        }
+
+        // The biggest ones first, because the small ones would take their place.
+        foreach (var item in withoutPlace.OrderByDescending(i => (i.Definition?.Width ?? 1) * (i.Definition?.Height ?? 1)))
+        {
+            if (await TryAddAsync(item, null).ConfigureAwait(false))
+            {
+                continue;
+            }
+
+            // No place any more, e.g. because of a reward. It stays the player's item and is saved with the
+            // inventory; it gets a place at the next login when there is one.
+            item.ItemSlot = backup is not null && backup._slots.TryGetValue(item, out var bagSlot) && bagSlot >= InventoryConstants.EquippableSlotsCount
+                ? bagSlot
+                : (byte)InventoryConstants.EquippableSlotsCount;
+            inventory.ItemStorage.Items.Add(item);
+            logger.LogError("No free place for the offered item {Item} of {Owner}; it's kept and placed at a next login.", item, owner);
+        }
+
+        async ValueTask<bool> TryAddAsync(Item item, byte? slot)
+        {
             try
             {
-                // A worn item is only put on again if nothing else was put on or taken off, so that the result is
-                // always something the player could wear.
-                isAdded = (formerSlot is { } former
-                              && (former >= InventoryConstants.EquippableSlotsCount || isEquipmentUnchanged)
-                              && await inventory.AddItemAsync(former, item).ConfigureAwait(false))
-                          || await inventory.AddItemAsync(item).ConfigureAwait(false);
+                return slot is { } wanted
+                    ? await inventory.AddItemAsync(wanted, item).ConfigureAwait(false)
+                    : await inventory.AddItemAsync(item).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Error when giving the offered item {Item} back to {Owner}.", item, owner);
-                isAdded = inventory.ItemStorage.Items.Contains(item);
-            }
-
-            if (!isAdded)
-            {
-                // No place any more, e.g. because of a reward. It stays the player's item and is saved with the
-                // inventory; it gets a place at the next login when there is one.
-                item.ItemSlot = formerSlot is { } bagSlot && bagSlot >= InventoryConstants.EquippableSlotsCount ? bagSlot : (byte)InventoryConstants.EquippableSlotsCount;
-                inventory.ItemStorage.Items.Add(item);
-                logger.LogError("No free place for the offered item {Item} of {Owner}; it's kept and placed at a next login.", item, owner);
+                return inventory.ItemStorage.Items.Contains(item);
             }
         }
     }

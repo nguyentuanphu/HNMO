@@ -255,6 +255,35 @@ public class InventoryBackupRollbackTest
     }
 
     /// <summary>
+    /// The former slot of a small offered item is taken: it doesn't get the place of a big one which goes back as well.
+    /// </summary>
+    [Test]
+    public async ValueTask ASmallItemDoesNotTakeThePlaceOfABigOneAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var small = CreateItem(durability: 1);
+        var bigDefinition = CreateStackableDefinition();
+        bigDefinition.Width = 2;
+        bigDefinition.Height = 2;
+        var big = CreateItem(durability: 1, bigDefinition);
+        await player.Inventory!.AddItemAsync(BagSlot, small).ConfigureAwait(false);
+        await player.Inventory.AddItemAsync(BagSlot + 1, big).ConfigureAwait(false);
+        await OpenTradeAsync(player).ConfigureAwait(false);
+        foreach (var (item, slot) in new[] { (small, (byte)0), (big, (byte)1) })
+        {
+            await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            Assert.That(await player.TemporaryStorage!.AddItemAsync(slot, item).ConfigureAwait(false), Is.True, "test setup");
+        }
+
+        await player.Inventory.AddItemAsync(BagSlot, CreateItem(durability: 1)).ConfigureAwait(false);
+
+        await new TradeCancelAction().CancelTradeAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.Inventory.GetItem(BagSlot + 1), Is.SameAs(big));
+        Assert.That(player.Inventory.Items, Does.Contain(small));
+    }
+
+    /// <summary>
     /// A worn item which was offered is worn again after the cancellation, but not if something else was put on
     /// meanwhile, e.g. a two-handed weapon instead of an offered shield.
     /// </summary>

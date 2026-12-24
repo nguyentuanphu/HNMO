@@ -804,7 +804,34 @@
       }
     },
     {
-      "number": 32
+      "number": 32,
+      "name": {
+        "en": "Summon Spirit Stick",
+        "de": "Beschwörungs-Geisterstab",
+        "vi": "Gậy Triệu Hồn",
+        "zh-CN": "招魂魔杖"
+      },
+      "options": ["luck", "wizardryDamageOption", "excellentWizardryAttack"],
+      "width": 1,
+      "height": 4,
+      "slot": "mainHand",
+      "weaponKind": "staff",
+      "statProfile": "weapon",
+      "level": 149,
+      "magicDurability": 130,
+      "damageMin": 59,
+      "damageMax": 61,
+      "attackSpeed": 30,
+      "magicPower": 110,
+      "droppable": false,
+      "requirements": {
+        "level": 400,
+        "strength": 56,
+        "dexterity": 14
+      },
+      "classRequirements": {
+        "summoner": 3
+      }
     },
     {
       "number": 33,

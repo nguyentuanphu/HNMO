@@ -236,6 +236,8 @@ public class CommunityEngineTest
             Assert.That(reloaded.EnterCode("test1", "Ann", "SECRET", now).Result, Is.EqualTo(CommunityCodeResult.AlreadyEntered));
 
             var state = CommunityStateWriter.WriteState(reloaded, new CommunityPlayerFacts("test1", "Ann", true, true), now, new CommunityStateEvent("code", "Ok", 20, "e1"));
+            DesktopAnswerFiles.Check("community", state);
+            DesktopAnswerFiles.Check("community-new-account", CommunityStateWriter.WriteState(reloaded, new CommunityPlayerFacts("test2", "Bob", true, false), now, null));
             Assert.That(state.All(c => c < 128), Is.True);
             using var json = JsonDocument.Parse(state);
             Assert.That(json.RootElement.GetProperty("discord").GetProperty("paid").GetBoolean(), Is.True);

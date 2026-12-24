@@ -1,0 +1,88 @@
+{
+  "inArena": true,
+  "account": "arena0",
+  "ticket": "",
+  "message": null,
+  "ranked": {
+    "rating": 1000,
+    "wins": 0,
+    "losses": 0,
+    "weekWins": 0,
+    "weekLosses": 0,
+    "queued": false,
+    "inDuel": false,
+    "waiting": 0,
+    "top": [],
+    "week": []
+  },
+  "team": {
+    "queued": false,
+    "waiting": 0,
+    "size": 3,
+    "minSize": 3,
+    "killsToWin": 30,
+    "minutes": 10,
+    "running": true,
+    "side": 1,
+    "scoreA": 0,
+    "scoreB": 0,
+    "secondsLeft": 125,
+    "ended": false,
+    "winner": 0,
+    "teamA": [
+      {
+        "name": "Fighter0",
+        "kills": 0
+      },
+      {
+        "name": "Fighter1",
+        "kills": 0
+      },
+      {
+        "name": "Fighter2",
+        "kills": 0
+      }
+    ],
+    "teamB": [
+      {
+        "name": "Fighter3",
+        "kills": 0
+      },
+      {
+        "name": "Fighter4",
+        "kills": 0
+      },
+      {
+        "name": "Fighter5",
+        "kills": 0
+      }
+    ]
+  },
+  "royale": {
+    "times": "12:00, 20:00, 22:00",
+    "next": "2026-12-24T11:00:00Z",
+    "nextSydney": "22:00",
+    "secondsToStart": 65,
+    "signupOpen": false,
+    "signedUp": false,
+    "signups": 0,
+    "minPlayers": 3,
+    "running": true,
+    "fighter": true,
+    "alive": true,
+    "kills": 0,
+    "left": 6,
+    "total": 6,
+    "secondsLeft": 300,
+    "zoneX": 130,
+    "zoneY": 120,
+    "zoneRadius": 60,
+    "finalX": 140,
+    "finalY": 110,
+    "ended": false,
+    "place": 0,
+    "winner": null
+  },
+  "guildWar": null,
+  "shop": null
+}
