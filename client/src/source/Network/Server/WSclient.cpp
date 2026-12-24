@@ -142,6 +142,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoRankingWindow.h"
 #include "Network/Server/ServerListManager.h"
 #include "Network/Server/ServerMessageTexts.h"
 #include "Network/Server/GuildRelationshipRequest.h"
@@ -6969,6 +6970,16 @@ void ReceiveMixExtended(std::span<const BYTE> ReceiveBuffer)
     }
 
     g_ConsoleDebug->Write(MCD_RECEIVE, L"0x86 [ReceiveMix(%d)]", Data->Index);
+}
+
+// ItemCraftingPreviewExtended: what the server will really take and roll for the items in the mix window.
+void ReceiveMixPreview(std::span<const BYTE> ReceiveBuffer)
+{
+    if (ReceiveBuffer.size() < 12)
+        return;
+    std::uint32_t price = 0;
+    memcpy(&price, ReceiveBuffer.data() + 8, sizeof(price));
+    UI::Mix::SetServerPreview(ReceiveBuffer[3], ReceiveBuffer[4], price);
 }
 
 void ReceiveSell(const BYTE* ReceiveBuffer)
@@ -14106,6 +14117,9 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
     case 0x87:
         ReceiveMixExit(ReceiveBuffer);
         break;
+    case 0x88:
+        ReceiveMixPreview(received_span);
+        break;
     case 0x8E:
     {
         if (Size < static_cast<int32_t>(sizeof(PHEADER_DEFAULT_SUBCODE)))
@@ -14292,6 +14306,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x43)
         {
             mu::ui::hnmo::CHnmoMountChainWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x47)
+        {
+            mu::ui::hnmo::CHnmoRankingWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x55)
         {

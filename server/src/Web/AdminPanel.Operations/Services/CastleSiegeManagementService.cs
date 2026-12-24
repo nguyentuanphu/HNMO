@@ -28,19 +28,28 @@ public sealed class CastleSiegeManagementService
     public CastleSiegeManagementService(IServerProvider serverProvider)
     {
         this._serverProvider = serverProvider;
-        this.AvailableGameServers = serverProvider.Servers
-            .OfType<IGameServer>()
-            .Where(server => server is IGameServerContextProvider)
-            .OrderBy(server => server.Id)
-            .Select(server => new CastleSiegeManagementGameServer(server.Id, server.Description))
-            .ToList();
     }
 
     /// <summary>
-    /// Gets the game servers which can provide direct Castle Siege runtime access.
+    /// Gets the game servers which can provide direct Castle Siege runtime access. There is one siege for all game
+    /// servers of the season, so it's only the one which runs it. All are returned as long as none of them runs it.
     /// </summary>
     /// <returns>The available game servers.</returns>
-    public IReadOnlyList<CastleSiegeManagementGameServer> AvailableGameServers { get; }
+    public IReadOnlyList<CastleSiegeManagementGameServer> AvailableGameServers
+    {
+        get
+        {
+            var servers = this._serverProvider.Servers
+                .OfType<IGameServer>()
+                .Where(server => server is IGameServerContextProvider)
+                .OrderBy(server => server.Id)
+                .ToList();
+            var running = servers.Where(server => RunsTheSiege(((IGameServerContextProvider)server).Context)).ToList();
+            return (running.Count > 0 ? running : servers)
+                .Select(server => new CastleSiegeManagementGameServer(server.Id, server.Description))
+                .ToList();
+        }
+    }
 
     /// <summary>
     /// Gets the current Castle Siege snapshot for a game server.
@@ -148,6 +157,14 @@ public sealed class CastleSiegeManagementService
             ? ValueTask.FromResult(CastleSiegeAdministrationResult.Failed(error))
             : administration.RemoveRegistrationAsync(context, guildId);
     }
+
+    private static bool RunsTheSiege(IGameServerContext? context)
+        => context?.PlugInManager
+            .GetActivePlugInsOf<IPeriodicTaskPlugIn>()
+            .OfType<CastleSiegePlugIn>()
+            .FirstOrDefault()
+            ?.GetContext(context)
+            ?.IsRunningOn(context) is true;
 
     private (CastleSiegeAdministration? Administration, IGameServerContext? Context, CastleSiegeAdministrationError Error) Resolve(int gameServerId)
     {

@@ -187,6 +187,102 @@ public class EscrowPageTests
         }
     }
 
+    /// <summary>The host sees money to send back, also of a contract which isn't among the newest 100, and marks it; a cash-out is refused only with a reason.</summary>
+    [Test]
+    public async Task MoneyToSendBackIsShownAndMarkedAsync()
+    {
+        var storeFile = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-late-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = EscrowStore.Open(storeFile);
+            store.Mutate(data =>
+            {
+                for (var i = 0; i < 100; i++)
+                {
+                    data.Contracts.Add(new EscrowContract { ContractId = $"C-NEW{i}", CreatedAtUtc = DateTime.UtcNow, ExpiresAtUtc = DateTime.UtcNow.AddHours(5), Status = EscrowContractStatus.Open, SellerLogin = "seller" });
+                }
+
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "C-OLD",
+                    Mode = "HostVnd",
+                    CreatedAtUtc = DateTime.UtcNow.AddDays(-30),
+                    Status = EscrowContractStatus.Cancelled,
+                    SellerLogin = "seller",
+                    AcceptedByLogin = "buyer2",
+                    PriceAmount = 600_000,
+                    HostVnd = new EscrowHostVndDetails { PayoutStatus = "RefundOwed", PaymentReference = "HNMO-NEW1", PaidAtUtc = DateTime.UtcNow.AddDays(-29) },
+                    LatePayments = [new EscrowLatePayment { Id = "LP-1", PaymentReference = "HNMO-OLD1", BuyerLogin = "buyer1", AmountVnd = 1_000, TxId = "sepay:5", ReceivedAtUtc = DateTime.UtcNow }],
+                });
+                data.TradeCreditCashOuts.Add(new TradeCreditCashOutRequest { RequestId = "TC-1", AccountLogin = "seller", BankAccountNumber = "wrong", GrossUnits = 100, FeeUnits = 5, NetUnits = 95, NetVnd = 95_000, CreatedAtUtc = DateTime.UtcNow });
+                return (true, true);
+            });
+
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<GameConfiguration>();
+                var plugin = setup.CreateNew<PlugInConfiguration>();
+                plugin.TypeId = typeof(EscrowContractsPlugIn).GUID;
+                plugin.IsActive = true;
+                plugin.CustomConfiguration = JsonSerializer.Serialize(new EscrowConfiguration { Enabled = true, FileName = storeFile });
+                config.PlugInConfigurations.Add(plugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn, EscrowContractsPlugIn>();
+            var executor = AdminOperationTestServices.CreateExecutor();
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(serverProvider.Object);
+            context.Services.AddSingleton(new PluginWriteOperations(provider, source.Object, manager, executor, new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false }));
+            context.Services.AddSingleton(executor);
+            context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<EscrowContracts>>(NullLogger<EscrowContracts>.Instance);
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAdministratorAuthorization();
+
+            var page = context.Render<EscrowContracts>();
+            page.WaitForAssertion(() => Assert.That(page.Find("#escrow-late-payments-table").TextContent, Does.Contain("buyer1").And.Contain("1,000 VND")), TimeSpan.FromSeconds(10));
+
+            // Nothing is marked without the bank reference and without a reason.
+            await page.Find("#escrow-late-refunded-LP-1").ClickAsync(new());
+            await page.Find("#escrow-refunded-C-OLD").ClickAsync(new());
+            await page.Find("#escrow-tc-refuse-TC-1").ClickAsync(new());
+            Assert.That(store.Read(d => d.Contracts.Single(c => c.ContractId == "C-OLD").LatePayments.Single().RefundedAtUtc), Is.Null);
+            Assert.That(store.Read(d => d.TradeCreditCashOuts.Single().Status), Is.EqualTo("Queued"));
+
+            page.Find("#escrow-payout-ref").Change("BACK-1");
+            await page.Find("#escrow-late-refunded-LP-1").ClickAsync(new());
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-late-payments-table"), Is.Empty), TimeSpan.FromSeconds(5));
+            Assert.That(store.Read(d => d.Contracts.Single(c => c.ContractId == "C-OLD").HostVnd!.PayoutStatus), Is.EqualTo("RefundOwed"), "the other refund is its own step");
+            await page.Find("#escrow-refunded-C-OLD").ClickAsync(new());
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-refunded-C-OLD"), Is.Empty), TimeSpan.FromSeconds(5));
+            Assert.That(store.Read(d => d.Contracts.Single(c => c.ContractId == "C-OLD").HostVnd!.PayoutStatus), Is.EqualTo("Refunded"));
+
+            page.Find("#escrow-admin-note").Change("wrong bank account");
+            await page.Find("#escrow-tc-refuse-TC-1").ClickAsync(new());
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#escrow-tc-refuse-TC-1"), Is.Empty), TimeSpan.FromSeconds(5));
+            Assert.That(store.Read(d => d.TradeCreditCashOuts.Single().Status), Is.EqualTo("Refused"));
+            Assert.That(store.Read(d => d.TradeCreditAccounts["seller"].SpendableUnits), Is.EqualTo(100));
+        }
+        finally
+        {
+            File.Delete(storeFile);
+            File.Delete(storeFile + ".bak");
+        }
+    }
+
     /// <summary>Verifies cumulative fee totals survive FeeLedger trimming and admin audit entries record on Escrow and Market actions.</summary>
     [Test]
     public async Task CumulativeFeeTotalsBeyondLedgerCapAndAuditLogsWorkForEscrowAndMarketAsync()
@@ -684,7 +780,7 @@ public class EscrowPageTests
             Assert.That(page.Find("#escrow-contracts-table summary").TextContent, Does.Contain(contractText).And.Contain("HV-WORDS"));
             Assert.That(page.Find("#escrow-host-payouts-table").TextContent, Does.Contain(payoutText));
             Assert.That(page.Find("#escrow-tc-ledger-table").TextContent, Does.Contain(ledgerText));
-            Assert.That(page.FindAll("#escrow-tc-cashouts-table button"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#escrow-tc-cashouts-table button"), Has.Count.EqualTo(3), "paid, refuse and correct the bank account");
             Assert.That(page.Find("[data-escrow-stuck] button").HasAttribute("disabled"), Is.True, "without a known account nothing can be returned");
             Assert.That(page.Find("#escrow-stuck-bound").TextContent, Does.Contain(language == "vi" ? "Người ký gửi: tài khoản không rõ" : "Put in by: unknown account").And.Contain("alice").And.Not.Contain(holder.ToString()));
             Assert.That(page.Find("#escrow-fee-ledger-table").TextContent, Does.Contain("25,000 VND"));

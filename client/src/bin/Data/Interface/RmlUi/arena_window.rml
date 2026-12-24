@@ -19,6 +19,22 @@
 				<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="s.enabled == false" data-event-click="ar_act(s.action)">{{s.button}}</div>
 			</div>
 		</div>
+		<div data-if="confirming">
+			<div class="hnmo-note hnmo-hint" data-no-i18n="">{{confirm_text}}</div>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn hnmo-btn-primary" data-event-click="ar_confirm">{{buy_label}}</div>
+				<div class="hnmo-btn" data-event-click="ar_back">{{back_label}}</div>
+			</div>
+		</div>
+		<div data-if="confirming == false">
+			<div class="hnmo-row" data-for="i : shop">
+				<div class="hnmo-row-text" data-no-i18n="">
+					<span class="hnmo-row-title">{{i.name}}</span>
+					<span class="hnmo-row-sub">{{i.price}}</span>
+				</div>
+				<div class="hnmo-btn" data-class-disabled="i.enabled == false" data-event-click="ar_buy(i.index)">{{buy_label}}</div>
+			</div>
+		</div>
 	</div>
 	<div class="hnmo-footer">
 		<div class="hnmo-btn" data-event-click="ar_close">{{close_label}}</div>

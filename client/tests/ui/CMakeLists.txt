@@ -141,6 +141,7 @@ mu_add_test(
 mu_add_test(
     NAME socket_list_selection_tests
     SOURCES
+        test_mix_server_preview.cpp
         test_socket_list_selection.cpp
         ${CMAKE_SOURCE_DIR}/src/source/UI/Inventory/SocketListSelection.cpp
 )
@@ -465,6 +466,8 @@ mu_add_test(
     NAME v7_hnmo_windows_tests
     SOURCES
         test_hnmo_gift_box.cpp
+        test_hnmo_money_windows.cpp
+        test_hnmo_ranking_window.cpp
         test_hnmo_window_answers.cpp
         test_hnmo_window_list.cpp
         test_v7_hnmo_windows.cpp

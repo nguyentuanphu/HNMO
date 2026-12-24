@@ -138,6 +138,7 @@ public sealed class WorldsOperations(
                 }
 
                 var created = await worldRegistry.CreateWorldFromTemplateAsync(request).ConfigureAwait(false);
+                await this.ApplyLiveRatesIfHostedAsync(created, cancellationToken).ConfigureAwait(false);
                 return AdminReadResult.From(new { created.WorldId, created.DatabaseName, created.TemplateMode, openingSydney = created.FormatOpeningSydney() });
             },
             cancellationToken);

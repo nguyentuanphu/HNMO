@@ -1069,6 +1069,9 @@ Inventory Extensions: {18}</value>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>The battle of the Crywolf Fortress takes place on another server.</value>
   </data>
+  <data name="CastleSiegeRunsOnOtherServer" xml:space="preserve">
+    <value>The Castle Siege battle takes place on game server {0}.</value>
+  </data>
   <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
     <value>The crywolf event runs on the game server {0}.</value>
   </data>
@@ -1256,6 +1259,36 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="ItemRegistrationNotAvailable" xml:space="preserve">
     <value>Registration for this NPC is not available yet.</value>
+  </data>
+  <data name="CastleSiegeStartsInMinutes" xml:space="preserve">
+    <value>Castle Siege starts in {0} minute(s).</value>
+  </data>
+  <data name="CastleSiegeGuildRegistrationOpen" xml:space="preserve">
+    <value>Castle Siege guild registration is open.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
+    <value>Castle Siege mark registration is open.</value>
+  </data>
+  <data name="CastleSiegePreparations" xml:space="preserve">
+    <value>Castle Siege preparations are in progress.</value>
+  </data>
+  <data name="CastleSiegeInProgress" xml:space="preserve">
+    <value>Castle Siege is in progress.</value>
+  </data>
+  <data name="NpcHasNoQuests" xml:space="preserve">
+    <value>I have no quests for you.</value>
+  </data>
+  <data name="NpcQuestsNeedHigherLevel" xml:space="preserve">
+    <value>I have nothing to do for you. Come back with more power.</value>
+  </data>
+  <data name="NpcQuestsAllDone" xml:space="preserve">
+    <value>I have nothing to do for you. You solved all my quests already.</value>
+  </data>
+  <data name="NpcGuildMinimumLevel" xml:space="preserve">
+    <value>Your level should be at least level {0}</value>
+  </data>
+  <data name="NpcAlreadyInGuild" xml:space="preserve">
+    <value>You already belong to a guild</value>
   </data>
   <data name="MessageCommandUsage" xml:space="preserve">
     <value>Usage: {0} [your message]</value>

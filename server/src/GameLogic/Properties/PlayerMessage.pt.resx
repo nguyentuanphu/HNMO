@@ -1021,6 +1021,9 @@ Extensões de inventário: {18}</value>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>A batalha da Crywolf Fortress acontece em outro servidor.</value>
   </data>
+  <data name="CastleSiegeRunsOnOtherServer" xml:space="preserve">
+    <value>A batalha do Castle Siege acontece no servidor de jogo {0}.</value>
+  </data>
   <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
     <value>O evento Crywolf acontece no servidor de jogo {0}.</value>
   </data>
@@ -1250,6 +1253,36 @@ Extensões de inventário: {18}</value>
   </data>
   <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
     <value>Você atingiu o limite máximo de Zen no inventário.</value>
+  </data>
+  <data name="CastleSiegeStartsInMinutes" xml:space="preserve">
+    <value>O Castle Siege começa em {0} minuto(s).</value>
+  </data>
+  <data name="CastleSiegeGuildRegistrationOpen" xml:space="preserve">
+    <value>O registro de guilds para o Castle Siege está aberto.</value>
+  </data>
+  <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
+    <value>O registro de marcas para o Castle Siege está aberto.</value>
+  </data>
+  <data name="CastleSiegePreparations" xml:space="preserve">
+    <value>Os preparativos para o Castle Siege estão em andamento.</value>
+  </data>
+  <data name="CastleSiegeInProgress" xml:space="preserve">
+    <value>O Castle Siege está em andamento.</value>
+  </data>
+  <data name="NpcHasNoQuests" xml:space="preserve">
+    <value>Não tenho missões para você.</value>
+  </data>
+  <data name="NpcQuestsNeedHigherLevel" xml:space="preserve">
+    <value>Não tenho nada para você. Volte quando estiver mais forte.</value>
+  </data>
+  <data name="NpcQuestsAllDone" xml:space="preserve">
+    <value>Não tenho nada para você. Você já concluiu todas as minhas missões.</value>
+  </data>
+  <data name="NpcGuildMinimumLevel" xml:space="preserve">
+    <value>Seu nível deve ser pelo menos {0}</value>
+  </data>
+  <data name="NpcAlreadyInGuild" xml:space="preserve">
+    <value>Você já pertence a uma guild</value>
   </data>
   <data name="MessageCommandUsage" xml:space="preserve">
     <value>Uso: {0} [sua mensagem]</value>

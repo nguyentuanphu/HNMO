@@ -3,19 +3,84 @@
 	<title>HNMO Escrow</title>
 	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body template="hnmo_window" data-model="escrow_window">
+<body template="hnmo_window" data-model="escrow_window" data-panel="390">
 	<div class="hnmo-close" data-event-click="es_close"></div>
 	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
-	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
-		<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
-		<div class="hnmo-row" data-for="r : rows">
-			<div class="hnmo-row-text">
-				<span class="hnmo-row-title">{{r.summary}}</span>
-				<span class="hnmo-row-sub">{{r.state}}</span>
+	<div class="hnmo-note" data-if="is_off">{{off_label}}</div>
+	<div data-if="loading == false && is_off == false">
+		<div class="hnmo-tabs">
+			<div class="hnmo-tab" data-class-selected="is_open_tab" data-event-click="es_open">{{open_tab}}</div>
+			<div class="hnmo-tab" data-class-selected="is_create" data-event-click="es_create_tab">{{create_tab}}</div>
+			<div class="hnmo-tab" data-class-selected="is_history" data-event-click="es_history">{{history_tab}}</div>
+		</div>
+		<div class="hnmo-line hnmo-muted hnmo-center" data-if="has_web_note">{{web_note}}</div>
+		<div class="hnmo-row" data-if="has_claim">
+			<div class="hnmo-row-text">{{claim_text}}</div>
+			<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="ready == false" data-event-click="es_claim">{{claim_label}}</div>
+		</div>
+		<div class="hnmo-input-row" data-if="needs_pin && is_history == false">
+			<div class="hnmo-line">{{pin_label}}</div>
+			<input type="password" class="text-field" maxlength="4" data-value="pin_input" data-event-change="es_typed('pin')"/>
+		</div>
+		<div data-if="confirming">
+			<div class="hnmo-note hnmo-hint">{{confirm_text}}</div>
+			<div class="hnmo-actions">
+				<div class="hnmo-btn hnmo-btn-primary" data-class-disabled="ready == false" data-event-click="es_confirm">{{confirm_label}}</div>
+				<div class="hnmo-btn" data-event-click="es_back">{{back_label}}</div>
+			</div>
+		</div>
+		<div class="hnmo-input-row" data-if="is_open_tab && confirming == false">
+			<div class="hnmo-line">{{search_label}}</div>
+			<input type="text" class="text-field" maxlength="30" data-value="search_input" data-event-change="es_typed('search')"/>
+		</div>
+		<div class="hnmo-scroll hnmo-scroll-low scroll-pane" data-if="confirming == false">
+			<div data-if="is_create">
+				<div class="hnmo-input-row">
+					<div class="hnmo-line">{{price_label}}</div>
+					<input type="text" class="text-field" maxlength="10" data-value="price_input" data-event-change="es_typed('price')"/>
+					<div class="hnmo-btn" data-event-click="es_currency">{{currency_button}}</div>
+				</div>
+				<div class="hnmo-input-row">
+					<div class="hnmo-line">{{zen_label}}</div>
+					<input type="text" class="text-field" maxlength="10" data-value="zen_input" data-event-change="es_typed('zen')"/>
+				</div>
+				<div class="hnmo-input-row">
+					<div class="hnmo-line">{{jewel_label}}</div>
+					<input type="text" class="text-field" maxlength="6" data-value="jewel_input" data-event-change="es_typed('jewel')"/>
+					<div class="hnmo-btn" data-event-click="es_jewel">{{jewel_button}}</div>
+				</div>
+				<div class="hnmo-input-row">
+					<div class="hnmo-line">{{buyer_label}}</div>
+					<input type="text" class="text-field" maxlength="10" data-value="buyer_input" data-event-change="es_typed('buyer')"/>
+				</div>
+				<div class="hnmo-input-row">
+					<div class="hnmo-line">{{hours_label}}</div>
+					<input type="text" class="text-field" maxlength="4" data-value="hours_input" data-event-change="es_typed('hours')"/>
+				</div>
+			</div>
+			<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
+			<div data-if="is_create == false">
+				<div class="hnmo-row" data-for="r : rows">
+					<div class="hnmo-row-text">
+						<span class="hnmo-row-title">{{r.goods}}</span>
+						<span class="hnmo-row-sub">{{r.price}}</span>
+						<span class="hnmo-row-sub hnmo-muted">{{r.details}}</span>
+					</div>
+					<div class="hnmo-btn" data-if="r.has_button" data-class-disabled="r.enabled == false" data-event-click="es_press(r.id)">{{r.button}}</div>
+				</div>
+			</div>
+			<div data-if="is_create">
+				<div class="hnmo-row hnmo-offer" data-for="i : bag" data-class-selected="i.selected" data-event-click="es_choose(i.slot)">
+					<div class="hnmo-check"></div>
+					<div class="hnmo-row-text">{{i.name}}</div>
+				</div>
 			</div>
 		</div>
 	</div>
+	<div class="hnmo-line hnmo-muted hnmo-center" data-if="loading == false && is_off == false && is_create && confirming == false">{{preview_text}}</div>
+	<div class="hnmo-status" data-if="status_text != ''">{{status_text}}</div>
 	<div class="hnmo-footer">
+		<div class="hnmo-btn hnmo-btn-primary" data-if="loading == false && is_off == false && is_create && confirming == false" data-class-disabled="ready == false || can_create == false" data-event-click="es_create">{{create_label}}</div>
 		<div class="hnmo-btn" data-event-click="es_refresh">{{refresh_label}}</div>
 		<div class="hnmo-btn" data-event-click="es_close">{{close_label}}</div>
 	</div>

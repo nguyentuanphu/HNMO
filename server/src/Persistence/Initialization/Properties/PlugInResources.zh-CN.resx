@@ -539,4 +539,8 @@
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>添加四种玛雅卡片（14-54、14-92、14-93、14-95），接入玛雅卡片大师合成（MixType 40），并启用商城中的对应礼包。</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：第 1/2 章任务与第 19 章奖励</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>为 NPC 257 补充缺失的第 1 章新手引导/补给任务与第 2 章赤色要塞准备任务，并将全部 120 个第 19 章随机任务的经验与金币奖励同步至第 6 赛季服务端套件。</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>套装、任务奖励与合成的参考数据</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>修正古代套装 Karis 与 Berserker，添加幸运防具的套装加成，并修正任务奖励、八个大师技能的显示数值、一个大师技能的位置以及三代翅膀的卓越属性几率（第 9 赛季除外）。主机修改过的数值保持不变。</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：古代套装 50 至 63</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>添加第 9 赛季的 14 个古代套装，并停止掉落两件未使用的物品（Gem of Secret 与 Blind Parchment）。</value></data>
 </root>

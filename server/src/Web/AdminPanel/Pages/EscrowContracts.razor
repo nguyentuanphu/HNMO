@@ -422,7 +422,29 @@ else if (this._configuration is { } c)
             <input class="form-control form-control-sm" id="escrow-payout-ref" type="text" title="@L("You find it in your bank. Needed when you have paid a seller; also written down for a payment of a buyer and a payout of Trade Credit.", "Xem ở ngân hàng của bạn. Bắt buộc khi bạn đã trả người bán; cũng được ghi lại khi người mua trả tiền và khi rút Tín dụng giao dịch.")" @bind="this._hostPayoutRef" placeholder="@L("From your bank", "Lấy từ ngân hàng của bạn")" />
         </div>
         @{
-            var hostList = this._contracts.Where(x => x.HostVnd is not null && (x.Status is EscrowContractStatus.ReservedForPayment or EscrowContractStatus.Disputed || x.HostVnd.PayoutStatus != "None")).ToList();
+            var hostList = this._hostContracts;
+        }
+        @if (this._latePayments.Count > 0)
+        {
+            <h3 class="h6">@L("Transfers to send back", "Tiền chuyển khoản cần trả lại")</h3>
+            <p class="text-muted small mb-1">@L("These transfers carry the code of a contract but don't belong to its sale: too late, too small or sent twice. Send the money back by bank, write the number of the transfer above, then press the button. The sale and the seller's payout don't change.", "Các khoản chuyển này mang mã của một hợp đồng nhưng không thuộc giao dịch đó: chuyển trễ, thiếu tiền hoặc chuyển hai lần. Hãy chuyển trả qua ngân hàng, ghi mã giao dịch ở trên rồi bấm nút. Giao dịch và tiền của người bán không thay đổi.")</p>
+            <div class="edit-rows mb-3" id="escrow-late-payments-table">
+                @foreach (var (contract, late) in this._latePayments)
+                {
+                    <div class="edit-row border-warning" data-late-payment="@late.Id">
+                        <div class="edit-row__head flex-wrap">
+                            <span class="edit-row__text">
+                                <strong>@string.Format(L("Give {0} VND back to {1}", "Hoàn {0} VND cho {1}"), N(late.AmountVnd), late.BuyerLogin.Length > 0 ? late.BuyerLogin : L("an unknown buyer (see the bank statement)", "người mua không rõ (xem sao kê ngân hàng)"))</strong>
+                                <small>@L("Received (Sydney)", "Nhận lúc (Sydney)"): @EscrowEngine.ToSydneyText(late.ReceivedAtUtc) · @L("Transfer text", "Nội dung chuyển khoản"): <code>@late.PaymentReference</code></small>
+                                <small>@L("Transaction", "Giao dịch"): <code>@late.TxId</code> · @L("Contract", "Hợp đồng") <code>@contract.ContractId</code></small>
+                            </span>
+                            <span class="edit-row__buttons">
+                                <button type="button" class="btn btn-sm btn-warning" id="escrow-late-refunded-@late.Id" @onclick="() => this.MarkLatePaymentRefundedAsync(contract.ContractId, late)" title="@L("You have sent this money back. Write the number of the transfer above first.", "Bạn đã chuyển trả khoản này. Hãy ghi mã giao dịch ở trên trước.")">@L("Money sent back", "Đã trả lại tiền")</button>
+                            </span>
+                        </div>
+                    </div>
+                }
+            </div>
         }
         @if (hostList.Count == 0)
         {
@@ -458,6 +480,10 @@ else if (this._configuration is { } c)
                                 @if (hv.PayoutStatus == "Queued" && h.Status != EscrowContractStatus.Disputed)
                                 {
                                     <button type="button" class="btn btn-sm btn-success" @onclick="() => this.MarkHostPayoutPaidAsync(h.ContractId)" title="@L("You have sent the money to the seller. Write the number of the transfer above first.", "Bạn đã chuyển tiền cho người bán. Hãy ghi mã giao dịch ở trên trước.")">@L("I have paid the seller", "Tôi đã trả người bán")</button>
+                                }
+                                @if (hv.PayoutStatus == "RefundOwed")
+                                {
+                                    <button type="button" class="btn btn-sm btn-warning" id="escrow-refunded-@h.ContractId" @onclick="() => this.MarkHostRefundedAsync(h)" title="@L("You have sent the money back to the buyer. Write the number of the transfer above first.", "Bạn đã chuyển trả tiền cho người mua. Hãy ghi mã giao dịch ở trên trước.")">@L("Buyer has the money back", "Đã hoàn tiền người mua")</button>
                                 }
                                 @if (h.Status == EscrowContractStatus.Disputed)
                                 {
@@ -531,6 +557,8 @@ else if (this._configuration is { } c)
                             {
                                 <span class="edit-row__buttons">
                                     <button type="button" class="btn btn-sm btn-success" @onclick="() => this.MarkTradeCreditCashOutPaidAsync(r.RequestId)" title="@L("You have sent the money to this player", "Bạn đã chuyển tiền cho người chơi này")">@L("I have paid", "Tôi đã trả")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" id="escrow-tc-refuse-@r.RequestId" @onclick="() => this.RefuseCashOutAsync(r)" title="@L("The player gets all credits back, the fee included. Write the reason further up first; the player reads it.", "Người chơi nhận lại toàn bộ tín dụng, kể cả phí. Hãy ghi lý do ở phía trên trước; người chơi sẽ đọc được.")">@L("Refuse and give back", "Từ chối và trả lại")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="escrow-tc-bank-@r.RequestId" @onclick="() => this.EditBankOf(r)" title="@L("Puts this bank account into the fields below", "Đưa tài khoản ngân hàng này vào các ô bên dưới")">@L("Correct the bank account", "Sửa tài khoản ngân hàng")</button>
                                 </span>
                             }
                         </div>
@@ -538,6 +566,34 @@ else if (this._configuration is { } c)
                 }
             </div>
         }
+
+        <h3 class="h6">@L("Correct the bank account of a player", "Sửa tài khoản ngân hàng của người chơi")</h3>
+        <p class="text-muted small mb-1">@L("A player can enter the bank account only once. Check with the player first; waiting requests go to the new account, too.", "Người chơi chỉ nhập được tài khoản ngân hàng một lần. Hãy hỏi lại người chơi trước; các yêu cầu đang chờ cũng chuyển sang tài khoản mới.")</p>
+        <div class="event-fields mb-3" id="escrow-tc-bank-form">
+            <div>
+                <label class="form-label" for="tc-bank-login">@L("Account (login name)", "Tài khoản (tên đăng nhập)")</label>
+                <input class="form-control form-control-sm" id="tc-bank-login" type="text" title="@L("The name which the player logs in with, not the character", "Tên người chơi dùng để đăng nhập, không phải tên nhân vật")" @bind="this._bankLogin" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-bin">@L("Bank code (6 digits)", "Mã ngân hàng (6 số)")</label>
+                <input class="form-control form-control-sm" id="tc-bank-bin" type="text" title="@L("The six digits which banks in Vietnam use for transfers", "Sáu chữ số dùng khi chuyển khoản tại Việt Nam")" @bind="this._bankBin" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-name">@L("Bank", "Ngân hàng")</label>
+                <input class="form-control form-control-sm" id="tc-bank-name" type="text" title="@L("Name of the bank", "Tên ngân hàng")" @bind="this._bankName" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-number">@L("Account number", "Số tài khoản")</label>
+                <input class="form-control form-control-sm" id="tc-bank-number" type="text" title="@L("The number of the bank account", "Số tài khoản ngân hàng")" @bind="this._bankNumber" />
+            </div>
+            <div>
+                <label class="form-label" for="tc-bank-holder">@L("Account holder", "Chủ tài khoản")</label>
+                <input class="form-control form-control-sm" id="tc-bank-holder" type="text" title="@L("The name on the bank account", "Tên trên tài khoản ngân hàng")" @bind="this._bankHolder" />
+            </div>
+            <div class="align-self-end">
+                <button type="button" class="btn btn-sm btn-outline-primary" id="tc-bank-save" @onclick="this.ChangeBankAccountAsync" title="@L("The new bank account counts at once", "Tài khoản ngân hàng mới có hiệu lực ngay")">@L("Change bank account", "Đổi tài khoản ngân hàng")</button>
+            </div>
+        </div>
 
         <h3 class="h6">@L("Book of all credits", "Sổ tín dụng") (@this._tcLedger.Count)</h3>
         <div class="event-fields mb-2">
