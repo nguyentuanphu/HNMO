@@ -12,6 +12,7 @@ using HNMO.GameLogic.CashShop;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -23,7 +24,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 /// <summary>
-/// The visual card-grid page which edits the packages and products of the cash shop.
+/// The page which edits the packages and products of the cash shop.
 /// </summary>
 /// <remarks>
 /// The game client shows the catalog of its own script files, so this page only edits the server side
@@ -36,6 +37,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private const string EditorScriptPath = "./_content/HNMO.Web.AdminPanel/js/cash-shop-catalog.js";
     private const int CardsPerPage = 18;
     private const int MaxDurationHours = 876_000;
+    private const int MostChoicesInASentence = 4;
 
     private CancellationTokenSource? _disposeCts;
     private IDisposable? _navigationLockDisposable;
@@ -277,16 +279,8 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             : alt;
     }
 
-    private static string GetItemCaption(ItemDefinition? item)
-    {
-        if (item is null)
-        {
-            return string.Empty;
-        }
-
-        var localized = item.Name.GetTranslation(EffectiveUiCulture());
-        return FormattableString.Invariant($"{localized} ({item.Group}, {item.Number})");
-    }
+    private static string GetItemName(ItemDefinition item) =>
+        item.Name.GetTranslation(EffectiveUiCulture()) is { Length: > 0 } name ? name : L("an item without a name", "vật phẩm chưa có tên");
 
     private static string GetItemIconUrl(ItemDefinition item) =>
         FormattableString.Invariant($"_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png");
@@ -363,6 +357,83 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             1 => prices[0].ToString("N0", CultureInfo.CurrentCulture),
             _ => $"{prices[0]:N0} – {prices[^1]:N0}",
         };
+    }
+
+    // What a player pays for the package, and what it gives for how long, in one sentence.
+    private static string PackageSentence(CashShopPackage package)
+    {
+        var products = package.Products.OrderBy(p => p.PriceSequence).ToList();
+        if (products.Count == 0)
+        {
+            return L("Nothing is in this package yet, so nobody can buy it.", "Gói này chưa có gì nên chưa ai mua được.");
+        }
+
+        if (package.IsBundle || products.Count == 1)
+        {
+            var hasOneTime = products.Select(p => p.Duration).Distinct().Count() == 1;
+            var things = EventText.And(products.Select(p => hasOneTime ? ThingWords(p) : $"{ThingWords(p)} ({TimeWords(p.Duration)})").ToList());
+            return string.Format(
+                L("The player pays {0} and gets {1}.", "Người chơi trả {0} và nhận {1}."),
+                PriceWords(package.IsBundle ? package.Price : products[0].Price, package.CoinType),
+                hasOneTime ? $"{things}, {TimeWords(products[0].Duration)}" : things);
+        }
+
+        var choices = string.Join("; ", products.Take(MostChoicesInASentence).Select(p => ChoiceWords(package, p)));
+        var more = products.Count - MostChoicesInASentence;
+        return string.Format(L("The player chooses one of {0}: {1}", "Người chơi chọn 1 trong {0}: {1}"), products.Count, choices)
+               + (more > 0 ? string.Format(L("; and {0} more.", "; và {0} lựa chọn khác."), more) : ".");
+    }
+
+    // What a single entry of the package gives, in one sentence.
+    private static string ProductSentence(CashShopPackage package, CashShopProduct product) => package.IsBundle
+        ? $"{ThingWords(product)}, {TimeWords(product.Duration)}."
+        : $"{ChoiceWords(package, product)}.";
+
+    private static string ChoiceWords(CashShopPackage package, CashShopProduct product) => string.Format(
+        L("{0} for {1}, {2}", "{0} giá {1}, {2}"),
+        ThingWords(product),
+        PriceWords(product.Price, package.CoinType),
+        TimeWords(product.Duration));
+
+    // The exact amount, never rounded: it's what the server charges.
+    private static string PriceWords(int price, CashShopCoinType coinType) =>
+        $"{price.ToString("N0", CultureInfo.CurrentCulture)} {CashShopCoinCaption.Get(coinType)}";
+
+    private static string ThingWords(CashShopProduct product)
+    {
+        if (product.ItemDefinition is not { } item)
+        {
+            return L("an item which isn't chosen yet", "một vật phẩm chưa được chọn");
+        }
+
+        var name = GameWords.NamesAtLevel(item.Group, item.Number, product.ItemLevel) is { } names
+            ? L(names.En, names.Vi)
+            : GetItemName(item) + (product.ItemLevel > 0 ? $" +{product.ItemLevel}" : string.Empty);
+        return $"{product.Quantity} × {name}";
+    }
+
+    private static string TimeWords(TimeSpan duration)
+    {
+        if (duration <= TimeSpan.Zero)
+        {
+            return L("with no time limit", "không giới hạn thời gian");
+        }
+
+        if (duration.Ticks % TimeSpan.TicksPerDay == 0)
+        {
+            return duration.Days == 1
+                ? L("usable for 1 day", "dùng trong 1 ngày")
+                : string.Format(L("usable for {0} days", "dùng trong {0} ngày"), duration.Days);
+        }
+
+        if (duration.Ticks % TimeSpan.TicksPerHour == 0)
+        {
+            return duration.TotalHours == 1
+                ? L("usable for 1 hour", "dùng trong 1 giờ")
+                : string.Format(L("usable for {0} hours", "dùng trong {0} giờ"), (long)duration.TotalHours);
+        }
+
+        return string.Format(L("usable for {0} minutes", "dùng trong {0} phút"), (long)Math.Ceiling(duration.TotalMinutes));
     }
 
     private static void SetDurationHours(CashShopProduct product, object? value)

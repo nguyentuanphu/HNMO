@@ -80,11 +80,12 @@
                         <input type="search"
                                class="form-control cashshop-search-input"
                                id="packageSearch"
+                               aria-label="@L("Search packages", "Tìm gói")"
                                placeholder="@L("Search name, #number or item...", "Tìm tên gói, #mã gói hoặc vật phẩm...")"
                                value="@this._searchText"
                                @oninput="this.OnSearchInput" />
 
-                        <div class="btn-group btn-group-sm" role="group" aria-label="@Resources.CashShopCoinType">
+                        <div class="btn-group btn-group-sm cashshop-coin-filter" role="group" aria-label="@Resources.CashShopCoinType">
                             <button type="button"
                                     title="@L("Show packages for every coin type", "Hiện gói theo mọi loại coin")"
                                     class="btn @(this._coinFilter is null ? "btn-primary" : "btn-outline-secondary")"
@@ -111,7 +112,7 @@
 
                     <div class="cashshop-toolbar-actions">
                         <span class="cashshop-summary-pill">
-                            @L($"{this.SellablePackageCount} sellable · {this.IssuePackageCount} issues", $"{this.SellablePackageCount} đang bán tốt · {this.IssuePackageCount} cần kiểm tra")
+                            @L($"Players can buy {this.SellablePackageCount} packages · {this.IssuePackageCount} to check", $"Người chơi mua được {this.SellablePackageCount} gói · {this.IssuePackageCount} gói cần kiểm tra")
                         </span>
                         <button title="@HelpResources.PageHelpHintCreate"
                                 type="button"
@@ -145,6 +146,11 @@
                     }
                 </ul>
 
+                <p class="text-muted small" id="cashshop-client-note">
+                    @L("In the game, players read the names, prices and times from the files of their game client. Here you set what the server really charges and gives, so keep both the same.", "Trong game, người chơi thấy tên, giá và thời hạn theo tệp của client. Ở đây bạn đặt số coin máy chủ thật sự trừ và vật phẩm thật sự giao, nên hãy giữ hai bên giống nhau.")
+                    @L("The arrows, or dragging a line, change the order. The packages then swap their numbers (#), and the client finds a package by its number: check the numbers after moving.", "Mũi tên hoặc kéo dòng để đổi thứ tự. Khi đó các gói đổi số (#) cho nhau, mà client tìm gói theo số này: hãy kiểm tra lại số sau khi đổi chỗ.")
+                </p>
+
                 @{
                     var allFiltered = this.FilteredPackages;
                     var visiblePackages = this.PagedPackages;
@@ -158,7 +164,7 @@
                 }
                 else
                 {
-                    <div class="cashshop-card-grid" id="cashshop-card-grid">
+                    <div class="edit-rows" id="cashshop-card-grid">
                         @for (var i = 0; i < visiblePackages.Count; i++)
                         {
                             var pkg = visiblePackages[i];
@@ -174,39 +180,20 @@
                             var canMoveLater = globalIndex < allFiltered.Count - 1;
 
                             <article @key="pkgKey"
-                                     class="card cashshop-card @(pkg.IsForSale ? string.Empty : "cashshop-card--hidden")"
+                                     class="edit-row cashshop-card @(pkg.IsForSale ? string.Empty : "cashshop-card--hidden")"
                                      draggable="true"
                                      data-drag-kind="package"
                                      data-drag-key="@pkgKey"
                                      data-package-seq="@pkg.PackageSequence">
-                                <div class="cashshop-card-top">
-                                    <div class="cashshop-card-seq-group">
-                                        <span class="cashshop-drag-handle" title="@L("Drag card to reorder", "Kéo thẻ để đổi thứ tự")">⋮⋮</span>
-                                        <span class="badge text-bg-dark cashshop-seq-pill">#@pkg.PackageSequence</span>
-                                    </div>
-                                    <div class="cashshop-card-flags">
-                                        <span class="badge @(pkg.IsForSale ? "text-bg-success" : "text-bg-secondary")">
-                                            @(pkg.IsForSale ? Resources.CashShopForSale : L("Hidden", "Đang ẩn"))
-                                        </span>
-                                        @if (pkg.IsBundle)
-                                        {
-                                            <span class="badge text-bg-info">@Resources.CashShopBundle</span>
-                                        }
-                                        @if (pkg.IsGiftable)
-                                        {
-                                            <span class="badge text-bg-warning">@Resources.CashShopGiftable</span>
-                                        }
-                                    </div>
-                                </div>
-
-                                <div class="cashshop-card-body">
-                                    <div class="cashshop-card-icon-wrap">
+                                <div class="edit-row__head">
+                                    <span class="cashshop-drag-handle" title="@L("Drag the line to change the order", "Kéo dòng để đổi thứ tự")">⋮⋮</span>
+                                    <span class="edit-row__picture cashshop-card-icon-wrap">
                                         @if (primaryItem is not null)
                                         {
                                             <img class="cashshop-card-icon"
                                                  loading="lazy"
                                                  src="@GetItemIconUrl(primaryItem)"
-                                                 alt="@GetItemCaption(primaryItem)" />
+                                                 alt="@GetItemName(primaryItem)" />
                                         }
                                         else
                                         {
@@ -214,74 +201,68 @@
                                                 <span class="oi oi-box"></span>
                                             </span>
                                         }
-                                        @if (pkg.Products.Count > 1)
-                                        {
-                                            <span class="badge rounded-pill text-bg-primary cashshop-count-badge">+@pkg.Products.Count</span>
-                                        }
-                                    </div>
-
-                                    <div class="cashshop-card-info">
-                                        <h3 class="cashshop-card-title" title="@title">
-                                            @(string.IsNullOrWhiteSpace(title) ? L("Untitled package", "Gói chưa đặt tên") : title)
-                                        </h3>
+                                    </span>
+                                    <div class="edit-row__text" title="@HelpResources.PageHelpHintEdit" @onclick="() => this.OnEditPackage(pkg)">
+                                        <strong class="cashshop-card-title">@(string.IsNullOrWhiteSpace(title) ? L("Untitled package", "Gói chưa đặt tên") : title)</strong>
                                         @if (!string.IsNullOrEmpty(secondaryTitle))
                                         {
-                                            <div class="cashshop-card-subtitle" title="@secondaryTitle">@secondaryTitle</div>
+                                            <small class="cashshop-card-subtitle">@secondaryTitle</small>
                                         }
-                                        <div class="cashshop-card-pricing mt-2">
+                                        <div class="cashshop-sentence-line">@PackageSentence(pkg)</div>
+                                        <div class="cashshop-card-flags">
                                             <span class="cashshop-price-value">@GetPriceText(pkg)</span>
                                             <span class="badge cashshop-coin-badge @GetCoinBadgeClass(pkg.CoinType)">@CashShopCoinCaption.Get(pkg.CoinType)</span>
-                                        </div>
-                                        <div class="cashshop-card-meta mt-1">
-                                            <span>@L($"{pkg.Products.Count} option(s)", $"{pkg.Products.Count} tùy chọn")</span>
+                                            <span class="badge @(pkg.IsForSale ? "text-bg-success" : "text-bg-secondary")">@(pkg.IsForSale ? Resources.CashShopForSale : L("Not for sale", "Không bán"))</span>
+                                            @if (pkg.IsBundle)
+                                            {
+                                                <span class="badge text-bg-info">@Resources.CashShopBundle</span>
+                                            }
+                                            @if (pkg.IsGiftable)
+                                            {
+                                                <span class="badge text-bg-warning">@Resources.CashShopGiftable</span>
+                                            }
+                                            <span class="small text-muted">#@pkg.PackageSequence</span>
                                             @if (isSellable && issues.Count == 0)
                                             {
-                                                <span class="text-success fw-semibold">✓ @Resources.CashShopSellable</span>
-                                            }
-                                            else if (issues.Count > 0)
-                                            {
-                                                <span class="cashshop-issues text-warning-emphasis">@string.Join(" ", issues)</span>
+                                                <span class="small text-success fw-semibold">@L("Players can buy it", "Người chơi mua được")</span>
                                             }
                                         </div>
+                                        @if (issues.Count > 0)
+                                        {
+                                            <small class="cashshop-issues text-warning-emphasis">@string.Join(" ", issues)</small>
+                                        }
                                     </div>
-                                </div>
-
-                                <div class="cashshop-card-footer">
                                     @if (confirmingDelete)
                                     {
-                                        <div class="cashshop-confirm-bar w-100" role="alert">
+                                        <div class="edit-row__buttons cashshop-confirm-bar" role="alert">
                                             <span class="small fw-semibold text-danger-emphasis">@L("Delete this package?", "Xóa gói này?")</span>
-                                            <div class="d-flex gap-1">
-                                                <button type="button"
-                                                        title="@HelpResources.PageHelpHintDelete"
-                                                        class="btn btn-sm btn-danger cashshop-delete-confirm"
-                                                        @onclick="() => this.ConfirmDeletePackageAsync(pkg)">
-                                                    @L("Confirm", "Xác nhận")
-                                                </button>
-                                                <button type="button"
-                                                        title="@L("Keep this package", "Giữ lại gói này")"
-                                                        class="btn btn-sm btn-outline-secondary cashshop-delete-cancel"
-                                                        @onclick="this.CancelDeletePackage">
-                                                    @L("Cancel", "Hủy")
-                                                </button>
-                                            </div>
+                                            <button type="button"
+                                                    title="@HelpResources.PageHelpHintDelete"
+                                                    class="btn btn-sm btn-danger cashshop-delete-confirm"
+                                                    @onclick="() => this.ConfirmDeletePackageAsync(pkg)">
+                                                @L("Confirm", "Xác nhận")
+                                            </button>
+                                            <button type="button"
+                                                    title="@L("Keep this package", "Giữ lại gói này")"
+                                                    class="btn btn-sm btn-outline-secondary cashshop-delete-cancel"
+                                                    @onclick="this.CancelDeletePackage">
+                                                @L("Cancel", "Hủy")
+                                            </button>
                                         </div>
                                     }
                                     else
                                     {
-                                        <div class="btn-group btn-group-sm" role="group" aria-label="@L("Reorder package", "Đổi vị trí gói")">
+                                        <div class="edit-row__buttons">
                                             <button type="button"
-                                                    class="btn btn-outline-secondary cashshop-move-earlier"
+                                                    class="btn btn-sm btn-outline-secondary cashshop-move-earlier"
                                                     title="@L("Move earlier", "Đưa lên trước")"
                                                     disabled="@(!canMoveEarlier)"
-                                                    @onclick="() => this.MovePackage(pkg, -1)">←</button>
+                                                    @onclick="() => this.MovePackage(pkg, -1)">↑</button>
                                             <button type="button"
-                                                    class="btn btn-outline-secondary cashshop-move-later"
+                                                    class="btn btn-sm btn-outline-secondary cashshop-move-later"
                                                     title="@L("Move later", "Đưa ra sau")"
                                                     disabled="@(!canMoveLater)"
-                                                    @onclick="() => this.MovePackage(pkg, 1)">→</button>
-                                        </div>
-                                        <div class="d-flex gap-1">
+                                                    @onclick="() => this.MovePackage(pkg, 1)">↓</button>
                                             <button title="@HelpResources.PageHelpHintEdit"
                                                     type="button"
                                                     data-package-seq="@pkg.PackageSequence"
@@ -291,6 +272,7 @@
                                             </button>
                                             <button title="@HelpResources.PageHelpHintDelete"
                                                     type="button"
+                                                    aria-label="@Resources.CashShopDeletePackage"
                                                     class="btn btn-sm btn-outline-danger cashshop-delete-btn"
                                                     @onclick="() => this.RequestDeletePackage(pkg)">
                                                 <span class="oi oi-trash" aria-hidden="true"></span>
@@ -334,7 +316,7 @@
                                     </button>
                                 }
                                 <button type="button"
-                                        title="@(this._showAllPackages ? L("Show 18 cards per page", "Hiện 18 thẻ mỗi trang") : L("Show all filtered packages on one page", "Hiện tất cả gói đang lọc trên một trang"))"
+                                        title="@(this._showAllPackages ? L("Show 18 packages per page", "Hiện 18 gói mỗi trang") : L("Show all filtered packages on one page", "Hiện tất cả gói đang lọc trên một trang"))"
                                         class="btn @(this._showAllPackages ? "btn-primary" : "btn-outline-secondary")"
                                         id="cashshop-show-all-btn"
                                         @onclick="this.ToggleShowAllPackages">
@@ -346,36 +328,41 @@
                 }
 
                 <details class="cashshop-advanced mt-4" id="cashshop-advanced-protocol">
-                    <summary class="cashshop-advanced-summary">
-                        <span>@L("Advanced", "Nâng cao") — @Resources.CashShopVersions</span>
+                    <summary class="cashshop-advanced-summary" title="@L("Open to see or change the versions", "Mở để xem hoặc sửa phiên bản")">
+                        <span>@Resources.CashShopVersions</span>
                     </summary>
-                    <div class="cashshop-advanced-body pt-3">
+                    <div class="pt-3">
                         <p class="small text-muted mb-2">@Resources.CashShopCatalogDescription</p>
-                        <div class="table-responsive">
-                            <table class="table table-sm w-auto mb-0">
-                                <thead>
-                                <tr>
-                                    <th></th>
-                                    <th>@Resources.CashShopSaleZone</th>
-                                    <th>@Resources.CashShopYear</th>
-                                    <th>@Resources.CashShopYearId</th>
-                                </tr>
-                                </thead>
-                                <tbody>
-                                <tr>
-                                    <th>@Resources.CashShopScriptVersion</th>
-                                    <td><InputShort class="form-control form-control-sm" id="scriptSaleZone" @bind-Value="configuration.ScriptSaleZone" /></td>
-                                    <td><InputShort class="form-control form-control-sm" id="scriptYear" @bind-Value="configuration.ScriptYear" /></td>
-                                    <td><InputShort class="form-control form-control-sm" id="scriptYearId" @bind-Value="configuration.ScriptYearId" /></td>
-                                </tr>
-                                <tr>
-                                    <th>@Resources.CashShopBannerVersion</th>
-                                    <td><InputShort class="form-control form-control-sm" id="bannerSaleZone" @bind-Value="configuration.BannerSaleZone" /></td>
-                                    <td><InputShort class="form-control form-control-sm" id="bannerYear" @bind-Value="configuration.BannerYear" /></td>
-                                    <td><InputShort class="form-control form-control-sm" id="bannerYearId" @bind-Value="configuration.BannerYearId" /></td>
-                                </tr>
-                                </tbody>
-                            </table>
+                        <p class="small text-muted mb-3">@L("These numbers tell the game client which of its shop files to open. Change them only when you give your players a client with other shop files.", "Các số này cho client biết phải mở bộ tệp cửa hàng nào. Chỉ đổi khi bạn phát cho người chơi client có bộ tệp cửa hàng khác.")</p>
+                        <strong class="d-block mb-1">@Resources.CashShopScriptVersion</strong>
+                        <div class="event-fields mb-3">
+                            <div>
+                                <label class="form-label" for="scriptSaleZone">@Resources.CashShopSaleZone</label>
+                                <InputShort class="form-control form-control-sm" id="scriptSaleZone" @bind-Value="configuration.ScriptSaleZone" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="scriptYear">@Resources.CashShopYear</label>
+                                <InputShort class="form-control form-control-sm" id="scriptYear" @bind-Value="configuration.ScriptYear" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="scriptYearId">@Resources.CashShopYearId</label>
+                                <InputShort class="form-control form-control-sm" id="scriptYearId" @bind-Value="configuration.ScriptYearId" />
+                            </div>
+                        </div>
+                        <strong class="d-block mb-1">@Resources.CashShopBannerVersion</strong>
+                        <div class="event-fields">
+                            <div>
+                                <label class="form-label" for="bannerSaleZone">@Resources.CashShopSaleZone</label>
+                                <InputShort class="form-control form-control-sm" id="bannerSaleZone" @bind-Value="configuration.BannerSaleZone" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="bannerYear">@Resources.CashShopYear</label>
+                                <InputShort class="form-control form-control-sm" id="bannerYear" @bind-Value="configuration.BannerYear" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="bannerYearId">@Resources.CashShopYearId</label>
+                                <InputShort class="form-control form-control-sm" id="bannerYearId" @bind-Value="configuration.BannerYearId" />
+                            </div>
                         </div>
                     </div>
                 </details>
@@ -385,9 +372,17 @@
     else
     {
         <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
-            <button title="@HelpResources.PageHelpHintPrevious" type="button" class="btn btn-secondary" @onclick="this.OnBackToList">&lt; @Resources.Back</button>
-            <h2 class="mb-0">@(string.IsNullOrEmpty(GetPackageName(package)) ? package.PackageSequence.ToString(CultureInfo.InvariantCulture) : $"{package.PackageSequence}: {GetPackageName(package)}")</h2>
+            <button title="@L("Back to the list; your changes stay until you save or discard them", "Về danh sách; thay đổi vẫn giữ đến khi bạn lưu hoặc hủy")" type="button" class="btn btn-secondary" @onclick="this.OnBackToList">&lt; @Resources.Back</button>
+            <h2 class="h4 mb-0 cashshop-editor-title">@(string.IsNullOrWhiteSpace(GetPackageName(package)) ? L("Untitled package", "Gói chưa đặt tên") : GetPackageName(package)) <small class="text-muted">#@package.PackageSequence</small></h2>
         </div>
+
+        <p class="cashshop-sentence" id="cashshop-sentence" aria-live="polite">
+            @if (!package.IsForSale)
+            {
+                <strong>@L("Not for sale.", "Không bán.")</strong>@(" ")
+            }
+            @PackageSentence(package)
+        </p>
 
         @foreach (var issue in CashShopCatalogCheck.GetIssues(configuration, package, this.IsClassicSeason))
         {
@@ -402,16 +397,13 @@
             <EditForm Model="package" OnValidSubmit="this.OnSaveAsync" Context="editContext">
                 <div class="card mb-3">
                     <div class="card-body">
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-2">
-                                <label class="form-label" for="packageSequence">@Resources.CashShopPackageSequence</label>
-                                <InputNumber class="form-control" id="packageSequence" @bind-Value="package.PackageSequence" />
-                            </div>
-                            <div class="col-md-5">
+                        <div class="event-fields">
+                            <div class="event-fields__wide">
                                 <LocalizedStringField Label="@Resources.ConfigurationEntryName" @bind-Value="package.Name" />
+                                <small class="text-muted">@L("Only you see this name, here in the panel. Players see the name from their game client.", "Tên này chỉ bạn thấy trong trang quản trị. Người chơi thấy tên theo client của họ.")</small>
                             </div>
-                            <div class="col-md-3">
-                                <label class="form-label" for="coinType">@Resources.CashShopCoinType</label>
+                            <div>
+                                <label class="form-label" for="coinType">@L("Players pay with", "Người chơi trả bằng")</label>
                                 <InputSelect class="form-select" id="coinType" @bind-Value="package.CoinType">
                                     @foreach (var coinType in Enum.GetValues<CashShopCoinType>())
                                     {
@@ -419,24 +411,36 @@
                                     }
                                 </InputSelect>
                             </div>
-                            <div class="col-md-2">
+                            <div>
                                 <label class="form-label" for="packagePrice">@Resources.CashShopBundlePrice</label>
-                                <InputNumber class="form-control" id="packagePrice" min="0" @bind-Value="package.Price" disabled="@(!package.IsBundle)" />
+                                <div class="input-group">
+                                    <InputNumber class="form-control" id="packagePrice" min="0" @bind-Value="package.Price" disabled="@(!package.IsBundle)" />
+                                    <span class="input-group-text">@CashShopCoinCaption.Get(package.CoinType)</span>
+                                </div>
+                                @if (!package.IsBundle)
+                                {
+                                    <small class="text-muted">@L("Only for a bundle. Now each entry below has its own price.", "Chỉ dùng cho gói trọn bộ. Hiện mỗi mục bên dưới có giá riêng.")</small>
+                                }
                             </div>
-                        </div>
-                        <div class="d-flex flex-wrap gap-4">
-                            <div class="form-check">
-                                <InputCheckbox class="form-check-input" id="isForSale" @bind-Value="package.IsForSale" />
-                                <label class="form-check-label" for="isForSale">@Resources.CashShopForSale</label>
+                            <div class="event-fields__all cashshop-switches">
+                                <div class="form-check form-switch">
+                                    <InputCheckbox class="form-check-input" role="switch" id="isForSale" @bind-Value="package.IsForSale" />
+                                    <label class="form-check-label" for="isForSale">@Resources.CashShopForSale<small>@L("Off: the server refuses the purchase.", "Tắt: máy chủ từ chối bán.")</small></label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <InputCheckbox class="form-check-input" role="switch" id="isGiftable" @bind-Value="package.IsGiftable" />
+                                    <label class="form-check-label" for="isGiftable">@Resources.CashShopGiftable<small>@L("A player can buy it as a gift for another player.", "Người chơi có thể mua tặng người khác.")</small></label>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <InputCheckbox class="form-check-input" role="switch" id="isBundle" @bind-Value="package.IsBundle" />
+                                    <label class="form-check-label" for="isBundle">@Resources.CashShopBundle<small>@L("On: one price for everything below. Off: the player chooses one entry and pays its price.", "Bật: một giá cho tất cả bên dưới. Tắt: người chơi chọn một mục và trả giá của mục đó.")</small></label>
+                                </div>
                             </div>
-                            <div class="form-check">
-                                <InputCheckbox class="form-check-input" id="isGiftable" @bind-Value="package.IsGiftable" />
-                                <label class="form-check-label" for="isGiftable">@Resources.CashShopGiftable</label>
+                            <div>
+                                <label class="form-label" for="packageSequence">@Resources.CashShopPackageSequence</label>
+                                <InputNumber class="form-control" id="packageSequence" @bind-Value="package.PackageSequence" />
                             </div>
-                            <div class="form-check">
-                                <InputCheckbox class="form-check-input" id="isBundle" @bind-Value="package.IsBundle" />
-                                <label class="form-check-label" for="isBundle">@Resources.CashShopBundle</label>
-                            </div>
+                            <p class="event-fields__wide small text-muted mb-0">@L("The game client finds the package by this number. It must be the number from the client’s shop files, so leave it as it is unless you know the new one.", "Client tìm gói theo số này. Nó phải đúng với số trong tệp cửa hàng của client, nên hãy giữ nguyên nếu bạn không biết chắc số mới.")</p>
                         </div>
                     </div>
                 </div>
@@ -445,7 +449,7 @@
                     <div class="cashshop-products-pane">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <div>
-                                <h3 class="h5 mb-0">@Resources.CashShopProducts</h3>
+                                <h3 class="h5 mb-0">@L("What the player gets", "Người chơi nhận được")</h3>
                                 <p class="small text-muted mb-0">@(package.IsBundle ? Resources.CashShopBundleProductsDescription : Resources.CashShopPriceOptionsDescription)</p>
                             </div>
                             <button title="@HelpResources.PageHelpHintCreate"
@@ -455,11 +459,12 @@
                                 @Resources.CashShopAddProduct
                             </button>
                         </div>
+                        <p class="small text-muted" id="cashshop-bought-note">@L("Items which a player has already taken into the inventory never change. A purchase which still waits in the player’s shop storage is found by the two numbers of its entry and gives what stands here when the player takes it out. So be careful with changing, moving or deleting an entry which players have bought.", "Vật phẩm người chơi đã lấy vào túi đồ không bao giờ đổi. Món đã mua nhưng còn nằm trong kho cửa hàng của người chơi được tìm theo hai số của mục, và khi lấy ra sẽ nhận đúng những gì đang ghi ở đây. Vì vậy hãy cẩn thận khi sửa, đổi chỗ hoặc xóa mục đã có người mua.")</p>
 
                         @{
                             var orderedProducts = package.Products.OrderBy(p => p.PriceSequence).ToList();
                         }
-                        <div id="cashshop-products-list" class="d-flex flex-column gap-2">
+                        <div id="cashshop-products-list" class="edit-rows">
                             @for (var i = 0; i < orderedProducts.Count; i++)
                             {
                                 var product = orderedProducts[i];
@@ -469,67 +474,56 @@
                                 var canMoveDown = i < orderedProducts.Count - 1;
 
                                 <div @key="prodKey"
-                                     class="card cashshop-product-row"
+                                     class="edit-row cashshop-product-row"
                                      draggable="true"
                                      data-drag-kind="product"
                                      data-drag-key="@prodKey">
-                                    <div class="card-body p-2">
-                                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                                            <span class="cashshop-drag-handle" title="@L("Drag to reorder option", "Kéo để đổi thứ tự")">⋮⋮</span>
-                                            <div class="cashshop-product-icon-wrap">
-                                                @if (product.ItemDefinition is { } def)
-                                                {
-                                                    <img class="cashshop-product-icon"
-                                                         loading="lazy"
-                                                         src="@GetItemIconUrl(def)"
-                                                         alt="@GetItemCaption(def)" />
-                                                }
-                                                else
-                                                {
-                                                    <span class="cashshop-product-icon-empty" aria-hidden="true">
-                                                        <span class="oi oi-box"></span>
-                                                    </span>
-                                                }
-                                            </div>
-                                            <div class="flex-grow-1" style="min-width: 0;">
-                                                <Typeahead TItem="ItemDefinition" TValue="ItemDefinition"
-                                                           @bind-Value="product.ItemDefinition"
-                                                           SearchMethod="@((text, _) => this.SearchItemsAsync(text))"
-                                                           EnableDropDown="true"
-                                                           MaximumSuggestions="20"
-                                                           Placeholder="@Resources.Search">
-                                                    <SelectedTemplate Context="item">@GetItemCaption(item)</SelectedTemplate>
-                                                    <ResultTemplate Context="item">@GetItemCaption(item)</ResultTemplate>
-                                                </Typeahead>
-                                            </div>
-                                            <div class="btn-group btn-group-sm" role="group" aria-label="@L("Reorder product", "Đổi vị trí sản phẩm")">
-                                                <button type="button"
-                                                        title="@L("Move earlier", "Đưa lên trước")"
-                                                        class="btn btn-outline-secondary cashshop-product-move-up"
-                                                        disabled="@(!canMoveUp)"
-                                                        @onclick="() => this.MoveProduct(package, product, -1)">↑</button>
-                                                <button type="button"
-                                                        title="@L("Move later", "Đưa xuống sau")"
-                                                        class="btn btn-outline-secondary cashshop-product-move-down"
-                                                        disabled="@(!canMoveDown)"
-                                                        @onclick="() => this.MoveProduct(package, product, 1)">↓</button>
-                                            </div>
+                                    <div class="edit-row__head">
+                                        <span class="cashshop-drag-handle" title="@L("Drag to reorder option", "Kéo để đổi thứ tự")">⋮⋮</span>
+                                        <span class="edit-row__picture cashshop-card-icon-wrap">
+                                            @if (product.ItemDefinition is { } def)
+                                            {
+                                                <img class="cashshop-card-icon"
+                                                     loading="lazy"
+                                                     src="@GetItemIconUrl(def)"
+                                                     alt="@GetItemName(def)" />
+                                            }
+                                            else
+                                            {
+                                                <span class="cashshop-card-icon-empty" aria-hidden="true">
+                                                    <span class="oi oi-box"></span>
+                                                </span>
+                                            }
+                                        </span>
+                                        <div class="edit-row__text">
+                                            <strong class="cashshop-product-sentence">@ProductSentence(package, product)</strong>
+                                            <small>#@product.PriceSequence</small>
+                                        </div>
+                                        <div class="edit-row__buttons">
+                                            <button type="button"
+                                                    title="@L("Move earlier", "Đưa lên trước")"
+                                                    class="btn btn-sm btn-outline-secondary cashshop-product-move-up"
+                                                    disabled="@(!canMoveUp)"
+                                                    @onclick="() => this.MoveProduct(package, product, -1)">↑</button>
+                                            <button type="button"
+                                                    title="@L("Move later", "Đưa xuống sau")"
+                                                    class="btn btn-sm btn-outline-secondary cashshop-product-move-down"
+                                                    disabled="@(!canMoveDown)"
+                                                    @onclick="() => this.MoveProduct(package, product, 1)">↓</button>
                                             @if (confirmingProductDelete)
                                             {
-                                                <div class="d-flex gap-1 align-items-center">
-                                                    <button type="button"
-                                                            title="@HelpResources.PageHelpHintDelete"
-                                                            class="btn btn-sm btn-danger cashshop-product-delete-confirm"
-                                                            @onclick="() => this.ConfirmDeleteProductAsync(package, product)">
-                                                        @L("Confirm", "Xác nhận")
-                                                    </button>
-                                                    <button type="button"
-                                                            title="@L("Keep this option", "Giữ lại tùy chọn này")"
-                                                            class="btn btn-sm btn-outline-secondary cashshop-product-delete-cancel"
-                                                            @onclick="this.CancelDeleteProduct">
-                                                        @L("Cancel", "Hủy")
-                                                    </button>
-                                                </div>
+                                                <button type="button"
+                                                        title="@HelpResources.PageHelpHintDelete"
+                                                        class="btn btn-sm btn-danger cashshop-product-delete-confirm"
+                                                        @onclick="() => this.ConfirmDeleteProductAsync(package, product)">
+                                                    @L("Confirm", "Xác nhận")
+                                                </button>
+                                                <button type="button"
+                                                        title="@L("Keep this option", "Giữ lại tùy chọn này")"
+                                                        class="btn btn-sm btn-outline-secondary cashshop-product-delete-cancel"
+                                                        @onclick="this.CancelDeleteProduct">
+                                                    @L("Cancel", "Hủy")
+                                                </button>
                                             }
                                             else
                                             {
@@ -541,32 +535,53 @@
                                                 </button>
                                             }
                                         </div>
+                                    </div>
 
-                                        <div class="row g-2 align-items-end cashshop-product-fields">
-                                            <div class="col-4 col-md-2">
-                                                <label class="form-label form-label-sm mb-1">@Resources.CashShopProductSequence</label>
-                                                <InputNumber class="form-control form-control-sm" @bind-Value="product.ProductSequence" />
+                                    <div class="edit-row__body event-fields cashshop-product-fields">
+                                        <div class="event-fields__all">
+                                            <span class="form-label d-block">@Resources.CashShopItem</span>
+                                            <Typeahead TItem="ItemDefinition" TValue="ItemDefinition"
+                                                       @bind-Value="product.ItemDefinition"
+                                                       SearchMethod="@((text, _) => this.SearchItemsAsync(text))"
+                                                       EnableDropDown="true"
+                                                       MaximumSuggestions="20"
+                                                       Placeholder="@L("Search an item by name", "Tìm vật phẩm theo tên")">
+                                                <SelectedTemplate Context="item">@GetItemName(item) <small class="text-muted">(@item.Group, @item.Number)</small></SelectedTemplate>
+                                                <ResultTemplate Context="item">@GetItemName(item) <small class="text-muted">(@item.Group, @item.Number)</small></ResultTemplate>
+                                            </Typeahead>
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="@($"price-{prodKey}")">@Resources.CashShopPrice</label>
+                                            <div class="input-group input-group-sm">
+                                                <InputNumber class="form-control form-control-sm cashshop-product-price" id="@($"price-{prodKey}")" min="0" @bind-Value="product.Price" disabled="@package.IsBundle" />
+                                                <span class="input-group-text">@CashShopCoinCaption.Get(package.CoinType)</span>
                                             </div>
-                                            <div class="col-4 col-md-2">
-                                                <label class="form-label form-label-sm mb-1">@Resources.CashShopPriceSequence</label>
-                                                <InputNumber class="form-control form-control-sm" @bind-Value="product.PriceSequence" />
-                                            </div>
-                                            <div class="col-4 col-md-2">
-                                                <label class="form-label form-label-sm mb-1">@Resources.CashShopPrice</label>
-                                                <InputNumber class="form-control form-control-sm cashshop-product-price" min="0" @bind-Value="product.Price" disabled="@package.IsBundle" />
-                                            </div>
-                                            <div class="col-4 col-md-2">
-                                                <label class="form-label form-label-sm mb-1">@Resources.CashShopItemLevel</label>
-                                                <InputByte class="form-control form-control-sm" @bind-Value="product.ItemLevel" />
-                                            </div>
-                                            <div class="col-4 col-md-2">
-                                                <label class="form-label form-label-sm mb-1">@Resources.CashShopQuantity</label>
-                                                <InputNumber class="form-control form-control-sm" min="1" @bind-Value="product.Quantity" />
-                                            </div>
-                                            <div class="col-4 col-md-2">
-                                                <label class="form-label form-label-sm mb-1">@Resources.CashShopDurationHours</label>
-                                                <input type="number" class="form-control form-control-sm cashshop-product-duration" min="0" max="@MaxDurationHours" value="@Math.Clamp((long)product.Duration.TotalHours, 0L, MaxDurationHours)" @onchange="@(e => SetDurationHours(product, e.Value))" />
-                                            </div>
+                                            @if (package.IsBundle)
+                                            {
+                                                <small class="text-muted">@L("Not used: the bundle has one price.", "Không dùng: gói trọn bộ có một giá chung.")</small>
+                                            }
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="@($"quantity-{prodKey}")">@L("How many", "Số lượng")</label>
+                                            <InputNumber class="form-control form-control-sm" id="@($"quantity-{prodKey}")" min="1" @bind-Value="product.Quantity" />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="@($"level-{prodKey}")">@L("Item level (+)", "Cấp vật phẩm (+)")</label>
+                                            <InputByte class="form-control form-control-sm" id="@($"level-{prodKey}")" @bind-Value="product.ItemLevel" />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="@($"duration-{prodKey}")">@Resources.CashShopDurationHours</label>
+                                            <input type="number" class="form-control form-control-sm cashshop-product-duration" id="@($"duration-{prodKey}")" min="0" max="@MaxDurationHours" value="@Math.Clamp((long)product.Duration.TotalHours, 0L, MaxDurationHours)" @onchange="@(e => SetDurationHours(product, e.Value))" />
+                                            <small class="text-muted">@L("0 = no time limit. The server can’t sell items with a time limit yet.", "0 = không giới hạn. Máy chủ chưa bán được vật phẩm có thời hạn.")</small>
+                                        </div>
+                                        <p class="event-fields__all small text-muted mb-0">@L("The game client finds this entry by the two numbers below. They must be the same as in the client’s shop files, so leave them as they are unless you know the new ones.", "Client tìm mục này theo hai số bên dưới. Chúng phải giống trong tệp cửa hàng của client, nên hãy giữ nguyên nếu bạn không biết chắc số mới.")</p>
+                                        <div>
+                                            <label class="form-label" for="@($"product-number-{prodKey}")">@Resources.CashShopProductSequence</label>
+                                            <InputNumber class="form-control form-control-sm" id="@($"product-number-{prodKey}")" @bind-Value="product.ProductSequence" />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="@($"price-number-{prodKey}")">@Resources.CashShopPriceSequence</label>
+                                            <InputNumber class="form-control form-control-sm" id="@($"price-number-{prodKey}")" @bind-Value="product.PriceSequence" />
                                         </div>
                                     </div>
                                 </div>
@@ -592,6 +607,7 @@
                     <aside class="card cashshop-picker-pane">
                         <div class="card-body p-3">
                             <h3 class="h6 mb-2">@L("Pick item to add", "Chọn vật phẩm để thêm")</h3>
+                            <p class="small text-muted">@(package.IsBundle ? L("Click an item: it’s added to the bundle.", "Bấm vào vật phẩm để thêm vào gói trọn bộ.") : L("Click an item: it’s added as a new entry for 100 coins. Set your price afterwards.", "Bấm vào vật phẩm để thêm thành một mục mới giá 100 coin. Sau đó hãy đặt giá của bạn."))</p>
                             <ItemPicker ShopMode="false"
                                         Definitions="@this.PickerDefinitions"
                                         Classes="@this._characterClasses"
