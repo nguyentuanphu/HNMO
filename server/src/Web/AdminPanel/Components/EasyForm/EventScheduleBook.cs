@@ -5,8 +5,6 @@
 namespace HNMO.Web.AdminPanel.Components.EasyForm;
 
 using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
@@ -42,6 +40,9 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     /// <summary>Gets a value indicating whether something is changed and not saved.</summary>
     public bool IsChanged => this._sources.Any(source => source.IsChanged);
 
+    /// <summary>Gets a value indicating whether other values of the saved plug-ins were changed elsewhere, so the page has to read them again.</summary>
+    public bool HasOtherChanges { get; private set; }
+
     /// <summary>Reads the events.</summary>
     /// <returns>The task.</returns>
     public async Task LoadAsync()
@@ -72,9 +73,9 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         var refused = new List<string>();
         foreach (var source in this._sources.Where(source => source.IsChanged).ToList())
         {
-            // Read again for each one: somebody may have saved other settings since this page was opened.
-            var row = (await this.ReadRowsAsync().ConfigureAwait(false)).FirstOrDefault(entry => entry.TypeId == source.PlugIn.GUID);
-            if (await source.SaveAsync(operations, row).ConfigureAwait(false))
+            var result = await source.SaveAsync(persistence, operations).ConfigureAwait(false);
+            this.HasOtherChanges |= result == PlugInSettingsSaveResult.SavedWithOtherChanges;
+            if (result != PlugInSettingsSaveResult.Refused)
             {
                 saved++;
             }
@@ -110,20 +111,18 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         }
     }
 
-    /// <summary>Reads the rows from the store: the new context has no cache.</summary>
-    private async Task<List<PlugInConfiguration>> ReadRowsAsync()
-    {
-        using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-        return (await context.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).ToList();
-    }
-
     private async Task<(Source Source, T Settings)> ReadAsync<T>(Type plugIn, T defaults, bool isOnWithoutRow)
         where T : class
     {
-        this._rows ??= await this.ReadRowsAsync().ConfigureAwait(false);
+        if (this._rows is null)
+        {
+            using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+            this._rows = (await context.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).ToList();
+        }
+
         var row = this._rows.FirstOrDefault(entry => entry.TypeId == plugIn.GUID);
         var settings = PlugInSettings.Parse<T>(row?.CustomConfiguration) ?? defaults;
-        var source = new Source(plugIn, settings, PlugInSettings.Parse<T>, row?.CustomConfiguration, row?.IsActive ?? isOnWithoutRow);
+        var source = new Source(new PlugInSettingsEdit(plugIn, settings, entry => PlugInSettings.Parse<T>(entry.CustomConfiguration), !string.IsNullOrWhiteSpace(row?.CustomConfiguration), row?.IsActive ?? isOnWithoutRow), settings, row?.IsActive ?? isOnWithoutRow);
         this._sources.Add(source);
         return (source, settings);
     }
@@ -313,29 +312,18 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
     /// <summary>One plug-in whose settings hold times.</summary>
     private sealed class Source
     {
-        private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
-
-        private readonly Type _plugIn;
+        private readonly PlugInSettingsEdit _edit;
         private readonly object _settings;
-        private readonly Func<string?, object?> _parse;
         private readonly List<Action> _changes = [];
         private EventSwitches? _switches;
-        private string? _storedText;
-        private JsonObject _read;
         private bool _isActive;
-        private bool _wasActive;
 
-        public Source(Type plugIn, object settings, Func<string?, object?> parse, string? storedText, bool isActive)
+        public Source(PlugInSettingsEdit edit, object settings, bool isActive)
         {
-            this._plugIn = plugIn;
+            this._edit = edit;
             this._settings = settings;
-            this._parse = parse;
-            this._isActive = this._wasActive = isActive;
-            this._storedText = storedText;
-            this._read = Serialize(settings);
+            this._isActive = isActive;
         }
-
-        public Type PlugIn => this._plugIn;
 
         /// <summary>Gets or sets what the host knows it as.</summary>
         public string Name { get; set; } = string.Empty;
@@ -345,7 +333,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
             get
             {
                 this._changes.ForEach(change => change());
-                return this._switches?.IsChanged is true || this._isActive != this._wasActive || !JsonNode.DeepEquals(Serialize(this._settings), this._read);
+                return this._switches?.IsChanged is true || this._edit.IsChanged(this._settings, this._isActive);
             }
         }
 
@@ -387,102 +375,24 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
         }
 
         /// <summary>Saves the changed values.</summary>
+        /// <param name="persistence">Reads what is stored right now.</param>
         /// <param name="operations">The operations which write.</param>
-        /// <param name="row">What is stored right now.</param>
-        /// <returns><see langword="false"/>, when one of the values was changed elsewhere as well; then nothing is written.</returns>
-        public async Task<bool> SaveAsync(PluginWriteOperations operations, PlugInConfiguration? row)
+        /// <returns>The result.</returns>
+        public async Task<PlugInSettingsSaveResult> SaveAsync(IPersistenceContextProvider persistence, PluginWriteOperations operations)
         {
             this._switches?.Apply();
             this._changes.ForEach(change => change());
-            var now = Serialize(this._settings);
-            var id = this._plugIn.GUID;
-            if (this.IsRefused(now, row))
+            var result = await this._edit.TrySaveAsync(persistence, operations, this._settings, this._isActive).ConfigureAwait(false);
+            if (result == PlugInSettingsSaveResult.Refused)
             {
                 this._switches?.TakeBack();
-                return false;
+            }
+            else
+            {
+                this._switches?.Saved();
             }
 
-            if (!JsonNode.DeepEquals(now, this._read))
-            {
-                var json = this.TextToStore(now, row?.CustomConfiguration);
-                var preview = await operations.ReplaceFromPanelAsync(id, this._settings, json, false, null, default).ConfigureAwait(false);
-                if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-                {
-                    await operations.ReplaceFromPanelAsync(id, this._settings, json, true, token, default).ConfigureAwait(false);
-                }
-
-                this._storedText = json;
-                this._read = now;
-            }
-
-            if (this._isActive != this._wasActive)
-            {
-                var preview = await operations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(false);
-                if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-                {
-                    await operations.SetActiveAsync(id, this._isActive, true, token, default).ConfigureAwait(false);
-                }
-
-                this._wasActive = this._isActive;
-            }
-
-            this._switches?.Saved();
-            return true;
-        }
-
-        private static JsonObject Serialize(object settings)
-        {
-            var holder = new PlugInConfiguration();
-            holder.SetConfiguration(settings, null);
-            return (JsonObject)JsonNode.Parse(holder.CustomConfiguration!)!;
-        }
-
-        /// <summary>Tells whether a value was changed here and, to something else, in the store.</summary>
-        private static bool IsConflict(JsonNode? read, JsonNode? now, JsonNode? stored)
-        {
-            if (JsonNode.DeepEquals(read, now) || JsonNode.DeepEquals(read, stored) || JsonNode.DeepEquals(now, stored))
-            {
-                return false;
-            }
-
-            return (read, now, stored) switch
-            {
-                // Another id at the same place of a list is another boss or invasion.
-                (JsonObject before, JsonObject after, JsonObject other) => !JsonNode.DeepEquals(before["Id"], other["Id"])
-                    || after.Any(value => IsConflict(before[value.Key], value.Value, other[value.Key])),
-                (JsonArray before, JsonArray after, JsonArray other) when before.Count == after.Count && before.Count == other.Count && after.All(item => item is JsonObject)
-                    => Enumerable.Range(0, after.Count).Any(i => IsConflict(before[i], after[i], other[i])),
-                _ => true,
-            };
-        }
-
-        private bool IsRefused(JsonObject now, PlugInConfiguration? row)
-        {
-            if (row is not null && this._switches?.IsChanged is true && row.IsActive != this._wasActive && row.IsActive != this._isActive)
-            {
-                return true;
-            }
-
-            if (JsonNode.DeepEquals(now, this._read))
-            {
-                return false;
-            }
-
-            return this._parse(row?.CustomConfiguration) is { } stored
-                ? IsConflict(this._read, now, Serialize(stored))
-                : !string.IsNullOrWhiteSpace(this._storedText);
-        }
-
-        // The stored text can refer to game data (the monsters of Kanturu's phases), which the settings read here don't have.
-        private string TextToStore(JsonObject now, string? storedText)
-        {
-            if (string.IsNullOrWhiteSpace(storedText) || JsonNode.Parse(storedText) is not JsonObject stored)
-            {
-                return now.ToJsonString(Indented);
-            }
-
-            PlugInSettings.WriteChanges(stored, this._read, now);
-            return stored.ToJsonString(Indented);
+            return result;
         }
     }
 }

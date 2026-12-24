@@ -34,9 +34,8 @@ public partial class Timetable
     private TimetableConfiguration _configuration = new();
     private TimetableCustomEntry? _added;
     private TimeZoneInfo _zone = TimeZoneInfo.Utc;
-    private string _stored = string.Empty;
+    private PlugInSettingsEdit? _edit;
     private bool _isShown;
-    private bool _wasShown;
     private bool _isLoading = true;
     private bool _isSaving;
 
@@ -97,13 +96,6 @@ public partial class Timetable
         await this.LoadAsync().ConfigureAwait(true);
     }
 
-    private static string Serialize(TimetableConfiguration configuration)
-    {
-        var holder = new PlugInConfiguration();
-        holder.SetConfiguration(configuration, null);
-        return holder.CustomConfiguration ?? "{}";
-    }
-
     private TimeZoneInfo ReadHostZone()
     {
         string? zoneId = null;
@@ -128,9 +120,9 @@ public partial class Timetable
                 this.PersistenceContextProvider,
                 typeof(TimetablePlugIn),
                 default).ConfigureAwait(true);
-            this._isShown = this._wasShown = isActive;
+            this._isShown = isActive;
             this._configuration = saved ?? new TimetableConfiguration();
-            this._stored = Serialize(this._configuration);
+            this._edit = PlugInSettingsEdit.Of(typeof(TimetablePlugIn), saved, isActive);
             var game = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
             var book = new EventScheduleBook(this.PersistenceContextProvider, game, this._zone.Id);
             await book.LoadAsync().ConfigureAwait(true);
@@ -227,9 +219,15 @@ public partial class Timetable
         try
         {
             // The events come last: they are refused when somebody else changed the same values meanwhile.
-            var saved = await this.SaveShownAsync().ConfigureAwait(true);
+            var isShownChanged = this._edit!.IsChanged(this._configuration, this._isShown);
+            var hasOtherChanges = isShownChanged && await this._edit.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, this._configuration, this._isShown).ConfigureAwait(true);
+            var saved = isShownChanged ? 1 : 0;
             saved += await this._book!.SaveAsync(this.PluginOperations).ConfigureAwait(true);
             this.ToastService.ShowSuccess(saved == 0 ? L("Nothing was changed.", "Không có gì thay đổi.") : L("Saved the timetable.", "Đã lưu lịch sự kiện."));
+            if (hasOtherChanges || this._book.HasOtherChanges)
+            {
+                await this.LoadAsync().ConfigureAwait(true);
+            }
         }
         catch (AdminOperationException ex)
         {
@@ -244,36 +242,5 @@ public partial class Timetable
         {
             this._isSaving = false;
         }
-    }
-
-    private async Task<int> SaveShownAsync()
-    {
-        var id = typeof(TimetablePlugIn).GUID;
-        var json = Serialize(this._configuration);
-        var isChanged = json != this._stored;
-        if (isChanged)
-        {
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._configuration, json, true, token, default).ConfigureAwait(true);
-            }
-
-            this._stored = json;
-        }
-
-        if (this._isShown == this._wasShown)
-        {
-            return isChanged ? 1 : 0;
-        }
-
-        var switching = await this.PluginOperations.SetActiveAsync(id, this._isShown, false, null, default).ConfigureAwait(true);
-        if (switching["confirmationToken"]?.GetValue<string>() is { } switchToken)
-        {
-            await this.PluginOperations.SetActiveAsync(id, this._isShown, true, switchToken, default).ConfigureAwait(true);
-        }
-
-        this._wasShown = this._isShown;
-        return 1;
     }
 }

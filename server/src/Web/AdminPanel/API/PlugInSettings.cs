@@ -111,16 +111,28 @@ internal static class PlugInSettings
     public static async Task<(bool Exists, bool IsActive, T? Settings)> ReadStoredAsync<T>(IPersistenceContextProvider contextProvider, Type plugInType, CancellationToken cancellationToken)
         where T : class
     {
-        using var context = contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-        var configurations = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
-        var configuration = configurations.FirstOrDefault(c => c.TypeId == plugInType.GUID);
-        if (configuration is null)
-        {
-            return (false, false, null);
-        }
-
-        return (true, configuration.IsActive, Parse<T>(configuration.CustomConfiguration));
+        return await ReadRowAsync(contextProvider, plugInType, cancellationToken).ConfigureAwait(false) is { } row
+            ? (true, row.IsActive, Parse<T>(row.CustomConfiguration))
+            : (false, false, null);
     }
+
+    /// <summary>Reads a plug-in's row straight from the database: the new context has no cache.</summary>
+    /// <param name="contextProvider">The persistence context provider.</param>
+    /// <param name="plugInType">The plug-in type.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The row; <see langword="null"/>, when there is none.</returns>
+    public static async Task<PlugInConfiguration?> ReadRowAsync(IPersistenceContextProvider contextProvider, Type plugInType, CancellationToken cancellationToken)
+    {
+        using var context = contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        return (await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault(c => c.TypeId == plugInType.GUID);
+    }
+
+    /// <summary>Tells whether two values are the same; a list without entries is the same as none.</summary>
+    /// <param name="left">The one value.</param>
+    /// <param name="right">The other value.</param>
+    /// <returns><see langword="true"/>, if so.</returns>
+    public static bool IsSame(JsonNode? left, JsonNode? right) =>
+        JsonNode.DeepEquals(left, right) || (left is null or JsonArray { Count: 0 } && right is null or JsonArray { Count: 0 });
 
     /// <summary>
     /// Reads stored settings. References to game data, such as the monsters of an event, are dropped: never save the result as a
@@ -139,15 +151,21 @@ internal static class PlugInSettings
     /// <param name="after">The settings as they are now.</param>
     public static void WriteChanges(JsonObject stored, JsonObject before, JsonObject after)
     {
-        foreach (var (key, value) in after)
+        foreach (var (removed, _) in before.Where(entry => !after.ContainsKey(entry.Key)))
         {
-            var old = before[key];
-            if (JsonNode.DeepEquals(old, value))
+            stored.Remove(StoredKey(stored, removed));
+        }
+
+        foreach (var (name, value) in after)
+        {
+            var old = before[name];
+            var key = StoredKey(stored, name);
+            if (IsSame(old, value))
             {
                 continue;
             }
 
-            if (value is JsonObject changed && old is JsonObject previous && stored[key] is JsonObject target && !target.ContainsKey("$ref") && !target.ContainsKey("$values"))
+            if (value is JsonObject changed && old is JsonObject previous && stored[key] is JsonObject target && !target.ContainsKey("$ref") && target.ContainsKey("$values") == changed.ContainsKey("$values"))
             {
                 WriteChanges(target, previous, changed);
             }
@@ -181,6 +199,10 @@ internal static class PlugInSettings
             }
         }
     }
+
+    // The settings are read without regard to upper and lower case.
+    private static string StoredKey(JsonObject stored, string key) =>
+        stored.ContainsKey(key) ? key : stored.FirstOrDefault(entry => string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase)).Key ?? key;
 
     private static JsonArray? Items(JsonNode? node) => node as JsonArray ?? (node as JsonObject)?["$values"] as JsonArray;
 
