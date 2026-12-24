@@ -3661,7 +3661,7 @@
     <value>Độ bền / số lượng chồng</value>
   </data>
   <data name="OnboardingKitDurabilityHint" xml:space="preserve">
-    <value>0 là đầy; với bình thuốc và tên là số lượng trong một chồng.</value>
+    <value>0 là đầy, và số món là số viên, số bình. Nếu ghi cho bình thuốc hoặc ngọc thì đó là số viên trong một chồng, còn số món là số chồng.</value>
   </data>
   <data name="OnboardingKitSkill" xml:space="preserve">
     <value>Kỹ năng</value>
@@ -4480,7 +4480,7 @@
     <value>Thêm vật phẩm</value>
   </data>
   <data name="GiftCodesItemsHint" xml:space="preserve">
-    <value>Vật phẩm theo nhóm và số (ví dụ 14 13 là Ngọc Ước Nguyện). Độ bền 0 là đầy (với bình thuốc là số lượng trong chồng). Dòng mà vật phẩm không thể có sẽ bị bỏ qua. Bit hoàn hảo: cộng 1, 2, 4, 8, 16, 32.</value>
+    <value>Vật phẩm theo nhóm và số (ví dụ 14 13 là Ngọc Ước Nguyện). Số lượng là số viên, số bình: ghi 5 là nhận 5 bình. Để độ bền là 0 (đầy). Nếu ghi độ bền cho bình thuốc hoặc ngọc thì đó là số viên trong một chồng, còn số lượng là số chồng. Dòng mà vật phẩm không thể có sẽ bị bỏ qua. Bit hoàn hảo: cộng 1, 2, 4, 8, 16, 32.</value>
   </data>
   <data name="GiftCodesRules" xml:space="preserve">
     <value>Điều kiện</value>
@@ -5076,7 +5076,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="VipManagerSaveFirst" xml:space="preserve"><value>Lưu cài đặt VIP để bật plug-in trước, rồi cấp thời hạn. Bạn vẫn có thể tắt mua mới.</value></data>
   <data name="GiftBoxCoinHistoryCollected" xml:space="preserve"><value>Đã nhận quà: {0}</value></data>
   <data name="GiftBoxPageTitle" xml:space="preserve"><value>Hộp thư quà tặng</value></data>
-  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Gửi thư quà song ngữ (EN/VI) kèm vật phẩm, Zen hoặc Xu Cash Shop cho một tài khoản, danh sách tên đăng nhập, toàn máy chủ hoặc người chơi hoạt động gần đây. Khi túi đồ đầy sẽ không mất quà: người chơi có thể nhận lại trên trang tài khoản hoặc trong game bằng phím Alt+M.</value></data>
+  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Gửi thư quà song ngữ (EN/VI) kèm vật phẩm, Zen hoặc Xu Cash Shop cho một tài khoản, danh sách tên đăng nhập, toàn máy chủ hoặc người chơi hoạt động gần đây. Khi túi đồ đầy sẽ không mất quà: người chơi có thể nhận lại trên trang tài khoản hoặc trong game: phím Alt+G trên game web và game Windows, mục Hộp thư trong menu trên điện thoại.</value></data>
   <data name="NavBanManager" xml:space="preserve">
     <value>Khóa &amp; Cấm chat</value>
   </data>

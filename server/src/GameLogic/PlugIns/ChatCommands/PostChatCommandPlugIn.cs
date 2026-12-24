@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.GameLogic.PlugIns.Chat;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.PlugIns;
 
@@ -47,6 +48,7 @@ public class PostChatCommandPlugIn : IChatCommandPlugIn, ISupportCustomConfigura
 
         if (string.IsNullOrWhiteSpace(message))
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MessageCommandUsage), CommandKey).ConfigureAwait(false);
             return;
         }
 

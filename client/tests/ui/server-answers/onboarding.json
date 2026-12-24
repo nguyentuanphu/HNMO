@@ -1,0 +1,341 @@
+{
+  "v": 1,
+  "status": "active",
+  "steps": [
+    {
+      "id": "talk-merchant",
+      "kind": "TalkToNpc",
+      "titleEn": "Talk to a merchant",
+      "titleVi": "N\u00F3i chuy\u1EC7n v\u1EDBi m\u1ED9t th\u01B0\u01A1ng nh\u00E2n",
+      "hintEn": "Click an NPC in town; the arrow points to the nearest merchant. Merchants sell potions, weapons and armour.",
+      "hintVi": "B\u1EA5m v\u00E0o m\u1ED9t NPC trong th\u00E0nh; m\u0169i t\u00EAn ch\u1EC9 t\u1EDBi th\u01B0\u01A1ng nh\u00E2n g\u1EA7n nh\u1EA5t. Th\u01B0\u01A1ng nh\u00E2n b\u00E1n b\u00ECnh m\u00E1u, v\u0169 kh\u00ED v\u00E0 gi\u00E1p.",
+      "target": 1,
+      "optional": false,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 10000,
+        "coins": 0,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "kill-10",
+      "kind": "KillMonsters",
+      "titleEn": "Defeat 10 monsters",
+      "titleVi": "H\u1EA1 g\u1EE5c 10 qu\u00E1i v\u1EADt",
+      "hintEn": "Open your bag (I) to equip your starter weapon if needed, then walk out of town and click a monster to attack it.",
+      "hintVi": "M\u1EDF t\u00FAi \u0111\u1ED3 (I) \u0111\u1EC3 trang b\u1ECB v\u0169 kh\u00ED t\u00E2n th\u1EE7 n\u1EBFu c\u1EA7n, r\u1ED3i \u0111i ra kh\u1ECFi th\u00E0nh v\u00E0 b\u1EA5m v\u00E0o qu\u00E1i v\u1EADt \u0111\u1EC3 t\u1EA5n c\u00F4ng.",
+      "target": 10,
+      "optional": false,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 20000,
+        "coins": 0,
+        "coinType": "GoblinPoints",
+        "items": [
+          {
+            "group": 14,
+            "number": 1,
+            "level": 0,
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "use-potion",
+      "kind": "UseItem",
+      "titleEn": "Drink a potion",
+      "titleVi": "U\u1ED1ng m\u1ED9t b\u00ECnh thu\u1ED1c",
+      "hintEn": "Right-click a potion in your bag (I), or press Q, W, E or R.",
+      "hintVi": "B\u1EA5m chu\u1ED9t ph\u1EA3i v\u00E0o b\u00ECnh thu\u1ED1c trong t\u00FAi \u0111\u1ED3 (I), ho\u1EB7c nh\u1EA5n Q, W, E hay R.",
+      "target": 1,
+      "optional": false,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 10000,
+        "coins": 0,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "level-5",
+      "kind": "ReachLevel",
+      "titleEn": "Reach level 5",
+      "titleVi": "\u0110\u1EA1t c\u1EA5p 5",
+      "hintEn": "Defeat monsters to gain experience.",
+      "hintVi": "H\u1EA1 g\u1EE5c qu\u00E1i v\u1EADt \u0111\u1EC3 nh\u1EADn kinh nghi\u1EC7m.",
+      "target": 5,
+      "optional": false,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 30000,
+        "coins": 5,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "add-points",
+      "kind": "AddStatPoints",
+      "titleEn": "Add 5 stat points",
+      "titleVi": "C\u1ED9ng 5 \u0111i\u1EC3m",
+      "hintEn": "Open the character window (C) and click \u002B next to a stat.",
+      "hintVi": "M\u1EDF c\u1EEDa s\u1ED5 nh\u00E2n v\u1EADt (C) v\u00E0 b\u1EA5m \u002B b\u00EAn c\u1EA1nh m\u1ED9t ch\u1EC9 s\u1ED1.",
+      "target": 5,
+      "optional": false,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 20000,
+        "coins": 0,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "use-skill",
+      "kind": "UseSkill",
+      "titleEn": "Hit monsters 3 times with a skill",
+      "titleVi": "D\u00F9ng k\u1EF9 n\u0103ng \u0111\u00E1nh qu\u00E1i 3 l\u1EA7n",
+      "hintEn": "Put a skill on the keys 1-5, choose it and right-click a monster.",
+      "hintVi": "G\u00E1n k\u1EF9 n\u0103ng v\u00E0o ph\u00EDm 1-5, ch\u1ECDn n\u00F3 r\u1ED3i b\u1EA5m chu\u1ED9t ph\u1EA3i v\u00E0o qu\u00E1i v\u1EADt.",
+      "target": 3,
+      "optional": true,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 20000,
+        "coins": 0,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "open-missions",
+      "kind": "OpenMissions",
+      "titleEn": "Look at the daily missions",
+      "titleVi": "Xem nhi\u1EC7m v\u1EE5 h\u1EB1ng ng\u00E0y",
+      "hintEn": "Press J: daily and weekly missions give zen, items and coins.",
+      "hintVi": "Nh\u1EA5n J: nhi\u1EC7m v\u1EE5 h\u1EB1ng ng\u00E0y v\u00E0 h\u1EB1ng tu\u1EA7n cho Zen, v\u1EADt ph\u1EA9m v\u00E0 xu.",
+      "target": 1,
+      "optional": true,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 10000,
+        "coins": 5,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "join-party",
+      "kind": "JoinParty",
+      "titleEn": "Join a party",
+      "titleVi": "V\u00E0o m\u1ED9t t\u1ED5 \u0111\u1ED9i",
+      "hintEn": "Press P, or click another player and ask them to party. Hunting together gives more experience.",
+      "hintVi": "Nh\u1EA5n P, ho\u1EB7c b\u1EA5m v\u00E0o ng\u01B0\u1EDDi ch\u01A1i kh\u00E1c \u0111\u1EC3 m\u1EDDi v\u00E0o t\u1ED5 \u0111\u1ED9i. S\u0103n c\u00F9ng nhau \u0111\u01B0\u1EE3c nhi\u1EC1u kinh nghi\u1EC7m h\u01A1n.",
+      "target": 1,
+      "optional": true,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 20000,
+        "coins": 5,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "level-20",
+      "kind": "ReachLevel",
+      "titleEn": "Reach level 20",
+      "titleVi": "\u0110\u1EA1t c\u1EA5p 20",
+      "hintEn": "Hunt stronger monsters a little further from town.",
+      "hintVi": "S\u0103n qu\u00E1i m\u1EA1nh h\u01A1n \u1EDF xa th\u00E0nh h\u01A1n m\u1ED9t ch\u00FAt.",
+      "target": 20,
+      "optional": false,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 50000,
+        "coins": 10,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "open-cash-shop",
+      "kind": "OpenCashShop",
+      "titleEn": "Open the cash shop",
+      "titleVi": "M\u1EDF c\u1EEDa h\u00E0ng xu",
+      "hintEn": "Press X in town. Coins come from missions, events, bosses and playing time.",
+      "hintVi": "Nh\u1EA5n X trong th\u00E0nh. Xu c\u00F3 t\u1EEB nhi\u1EC7m v\u1EE5, s\u1EF1 ki\u1EC7n, boss v\u00E0 th\u1EDDi gian ch\u01A1i.",
+      "target": 1,
+      "optional": true,
+      "done": false,
+      "skipped": false,
+      "reward": {
+        "zen": 10000,
+        "coins": 0,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    }
+  ],
+  "current": {
+    "id": "talk-merchant",
+    "value": 0,
+    "target": 1,
+    "where": {
+      "map": 0,
+      "x": 127,
+      "y": 86,
+      "name": "Potion Girl Amy"
+    }
+  },
+  "done": 0,
+  "total": 10,
+  "final": {
+    "zen": 200000,
+    "coins": 50,
+    "coinType": "GoblinPoints",
+    "items": [
+      {
+        "group": 14,
+        "number": 13,
+        "level": 0,
+        "count": 1
+      }
+    ]
+  },
+  "owed": [
+    {
+      "kind": "kit",
+      "titleEn": "Starter kit",
+      "titleVi": "Qu\u00E0 t\u00E2n th\u1EE7",
+      "zen": 50000,
+      "coins": 20,
+      "coinType": "GoblinPoints",
+      "items": [
+        {
+          "group": 14,
+          "number": 1,
+          "level": 0,
+          "count": 3,
+          "durability": 3,
+          "skill": false,
+          "luck": false,
+          "optionLevel": 0,
+          "excellent": 0
+        },
+        {
+          "group": 14,
+          "number": 4,
+          "level": 0,
+          "count": 2,
+          "durability": 3,
+          "skill": false,
+          "luck": false,
+          "optionLevel": 0,
+          "excellent": 0
+        },
+        {
+          "group": 14,
+          "number": 10,
+          "level": 0,
+          "count": 1,
+          "durability": 0,
+          "skill": false,
+          "luck": false,
+          "optionLevel": 0,
+          "excellent": 0
+        },
+        {
+          "group": 0,
+          "number": 1,
+          "level": 0,
+          "count": 1,
+          "durability": 0,
+          "skill": false,
+          "luck": true,
+          "optionLevel": 0,
+          "excellent": 0
+        }
+      ],
+      "buffMinutes": 60
+    }
+  ],
+  "kit": {
+    "perAccount": false,
+    "moneyPerAccount": true,
+    "zen": 50000,
+    "coins": 20,
+    "coinType": "GoblinPoints",
+    "points": 0,
+    "buffMinutes": 60,
+    "items": [
+      {
+        "group": 14,
+        "number": 1,
+        "level": 0,
+        "count": 3,
+        "durability": 3,
+        "skill": false,
+        "luck": false,
+        "optionLevel": 0,
+        "excellent": 0,
+        "classNumber": -1
+      },
+      {
+        "group": 14,
+        "number": 4,
+        "level": 0,
+        "count": 2,
+        "durability": 3,
+        "skill": false,
+        "luck": false,
+        "optionLevel": 0,
+        "excellent": 0,
+        "classNumber": -1
+      },
+      {
+        "group": 14,
+        "number": 10,
+        "level": 0,
+        "count": 1,
+        "durability": 0,
+        "skill": false,
+        "luck": false,
+        "optionLevel": 0,
+        "excellent": 0,
+        "classNumber": -1
+      },
+      {
+        "group": 0,
+        "number": 1,
+        "level": 0,
+        "count": 1,
+        "durability": 0,
+        "skill": false,
+        "luck": true,
+        "optionLevel": 0,
+        "excellent": 0,
+        "classNumber": 4
+      }
+    ]
+  },
+  "event": {
+    "type": "kit",
+    "result": "Ok",
+    "count": 0,
+    "coins": 0
+  }
+}

@@ -129,14 +129,18 @@ public sealed class GmManagerOperations(
             cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Revokes a character's GM permissions with a required reason.</summary>
+    /// <summary>
+    /// Revokes a character's GM permissions with a required reason and always lowers its status too.
+    /// </summary>
     /// <param name="characterName">The exact character name.</param>
-    /// <param name="demoteCharacterIfOffline">Whether to reset <see cref="CharacterStatus.Normal"/> when offline.</param>
     /// <param name="reason">The required operator reason.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>True if an assignment was removed.</returns>
+    /// <exception cref="AdminOperationException">
+    /// The character is in the game, so its status can't be lowered yet. Its GM commands are withdrawn nevertheless.
+    /// </exception>
     [NotExposedToAgents("Admin panel GM Manager UI only.")]
-    public async ValueTask<bool> RevokeGmAsync(string characterName, bool demoteCharacterIfOffline, string reason, CancellationToken cancellationToken)
+    public async ValueTask<bool> RevokeGmAsync(string characterName, string reason, CancellationToken cancellationToken)
     {
         await AdminChangeExecution.RequireAsync(executor, settings, AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var trimmedName = ValidateCharacterName(characterName);
@@ -145,33 +149,38 @@ public sealed class GmManagerOperations(
         return await executor.ExecuteAsync(
             AdminRoles.Administrator,
             "gm_manager_revoke",
-            new { characterName = trimmedName, demoteCharacterIfOffline, reason = cleanReason },
+            new { characterName = trimmedName, reason = cleanReason },
             async actor =>
             {
-                var accountLogin = string.Empty;
-                if (demoteCharacterIfOffline)
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                using var ctx = persistence.CreateNewPlayerContext(config);
+                var account = await ctx.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false);
+                var character = account?.Characters.FirstOrDefault(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+                var accountLogin = account?.LoginName ?? string.Empty;
+                if (account is not null && character is { CharacterStatus: CharacterStatus.GameMaster })
                 {
-                    var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                    using var ctx = persistence.CreateNewPlayerContext(config);
-                    var account = await ctx.GetAccountByCharacterNameAsync(trimmedName, cancellationToken).ConfigureAwait(false);
-                    if (account is not null)
+                    // Listed without any permission first: this works at once, also while the character is in the game.
+                    this.Store.UpsertAssignment(new GmAssignment
                     {
-                        accountLogin = account.LoginName;
-                        var ch = account.Characters.FirstOrDefault(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
-                        if (ch is not null && ch.CharacterStatus == CharacterStatus.GameMaster)
+                        CharacterName = character.Name,
+                        AccountLogin = account.LoginName,
+                        Permissions = GmPermission.None,
+                        UpdatedBy = actor.Name,
+                        UpdatedAtUtc = DateTime.UtcNow,
+                        Notes = cleanReason,
+                    });
+                    this.RecordActivity(accountLogin, character.Name, actor.Name, $"RevokeGM permissions=None | Reason: {cleanReason}");
+
+                    await ExecuteWithOfflineReservationAsync(
+                        login,
+                        account.LoginName,
+                        "The GM commands of the character are withdrawn. It is in the game now, so revoke it again when it is offline to lower its GameMaster status too.",
+                        cancellationToken,
+                        async () =>
                         {
-                            await ExecuteWithOfflineReservationAsync(
-                                login,
-                                account.LoginName,
-                                "Character must be offline to demote CharacterStatus.",
-                                cancellationToken,
-                                async () =>
-                                {
-                                    ch.CharacterStatus = CharacterStatus.Normal;
-                                    await AdminChangeExecution.SaveAsync(ctx, cancellationToken).ConfigureAwait(false);
-                                }).ConfigureAwait(false);
-                        }
-                    }
+                            character.CharacterStatus = CharacterStatus.Normal;
+                            await AdminChangeExecution.SaveAsync(ctx, cancellationToken).ConfigureAwait(false);
+                        }).ConfigureAwait(false);
                 }
 
                 var removed = this.Store.RemoveAssignment(trimmedName);

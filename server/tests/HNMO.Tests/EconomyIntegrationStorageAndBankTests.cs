@@ -366,6 +366,53 @@ public class EconomyIntegrationJewelBankPlugInTests
         Assert.That(player.Money, Is.EqualTo(5_000));
     }
 
+    /// <summary>
+    /// The bank is filled while a deposit is on its way, so the deposit is refused at the save: the whole stack comes back
+    /// to its place, also a big one.
+    /// </summary>
+    /// <param name="capacity">The capacity of the bank; the stack has 120 pieces.</param>
+    /// <returns>A task.</returns>
+    [TestCase(200, TestName = "Refused deposit: the whole stack")]
+    [TestCase(100, TestName = "Refused deposit: a part of the stack")]
+    public async Task ARefusedDepositGivesAllPiecesBackAsync(int capacity)
+    {
+        var (plugIn, player, bless) = await this.CreateAsync(capacity, depositFee: 1_000).ConfigureAwait(false);
+        await AddStackAsync(player, bless, FirstBagSlot, 120).ConfigureAwait(false);
+        player.TryAddMoney(5_000);
+        plugIn.BeforeCommit = async _ =>
+        {
+            plugIn.BeforeCommit = null;
+            await FillBankFromElsewhereAsync(player, capacity).ConfigureAwait(false);
+        };
+
+        await plugIn.DepositAsync(player, FirstBagSlot, depositAll: false).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.GetItem(FirstBagSlot)?.Durability, Is.EqualTo(120));
+        Assert.That(InBag(player, bless), Is.EqualTo(120));
+        Assert.That(await BankAsync(player).ConfigureAwait(false), Is.EqualTo(capacity));
+        Assert.That(player.Money, Is.EqualTo(5_000));
+    }
+
+    /// <summary>A deposit is refused, and the bag has no room anymore: the jewels go to the bank over its limit instead of being lost.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ARefusedDepositWithoutRoomInTheBagGoesToTheBankAsync()
+    {
+        var (plugIn, player, bless) = await this.CreateAsync(capacity: 200, depositFee: 0).ConfigureAwait(false);
+        await AddStackAsync(player, bless, FirstBagSlot, 120).ConfigureAwait(false);
+        plugIn.BeforeCommit = async _ =>
+        {
+            plugIn.BeforeCommit = null;
+            await FillBagAsync(player, freeSlots: 0).ConfigureAwait(false);
+            await FillBankFromElsewhereAsync(player, 200).ConfigureAwait(false);
+        };
+
+        await plugIn.DepositAsync(player, FirstBagSlot, depositAll: false).ConfigureAwait(false);
+
+        Assert.That(InBag(player, bless), Is.Zero);
+        Assert.That(await BankAsync(player).ConfigureAwait(false), Is.EqualTo(320));
+    }
+
     /// <summary>A stack bigger than the room left goes in partly; the rest stays in the bag, so the total is kept.</summary>
     /// <returns>A task.</returns>
     [Test]
@@ -548,6 +595,13 @@ public class EconomyIntegrationJewelBankPlugInTests
 
     private static async Task<int> BankAsync(Player player, string key = "bless")
         => (await player.PersistenceContext.GetJewelBankBalancesAsync(player.Account!.GetId()).ConfigureAwait(false)).GetValueOrDefault(key);
+
+    private static async Task FillBankFromElsewhereAsync(Player player, int count)
+    {
+        using var other = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        var fill = new AssetOperationRequest(Guid.NewGuid(), player.Account!.GetId(), "jewel-deposit", "fill", "test", null, [new JewelBankDelta("bless", count, int.MaxValue)]);
+        Assert.That(await other.SaveChangesWithAssetOperationAsync(fill).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+    }
 
     private static async Task SeedBankAsync(Player player, int count)
     {

@@ -17,6 +17,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Economy;
@@ -218,8 +219,8 @@ public sealed class EscrowContractsPlugIn :
             Luck = hasLuck,
             OptionLevel = optionLevel,
             ExcellentOptions = exMask,
-            NameEn = en,
-            NameVi = vi,
+            NameEn = ItemCosts.NameWithPieces(item, en),
+            NameVi = ItemCosts.NameWithPieces(item, vi),
             OriginSummary = string.IsNullOrWhiteSpace(origin) ? "No prior Activity Log record" : origin,
             Serial = item.EnsureSerial(),
         };
@@ -529,8 +530,8 @@ public sealed class EscrowContractsPlugIn :
             .Select(i => new
             {
                 slot = i.ItemSlot,
-                nameEn = i.Definition!.Name.GetTranslation(CultureInfo.GetCultureInfo("en")) ?? i.Definition.Name.ValueInNeutralLanguage,
-                nameVi = i.Definition.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? i.Definition.Name.ValueInNeutralLanguage,
+                nameEn = ItemCosts.NameWithPieces(i, i.Definition!.Name.GetTranslation(CultureInfo.GetCultureInfo("en")) ?? i.Definition.Name.ValueInNeutralLanguage),
+                nameVi = ItemCosts.NameWithPieces(i, i.Definition.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")) ?? i.Definition.Name.ValueInNeutralLanguage),
                 level = i.Level,
                 durability = (int)Math.Ceiling(i.Durability),
             })

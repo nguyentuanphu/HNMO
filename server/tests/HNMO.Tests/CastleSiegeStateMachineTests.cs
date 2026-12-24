@@ -532,10 +532,10 @@ public class CastleSiegeStateMachineTests
     }
 
     /// <summary>
-    /// Verifies that an administration state request only affects the selected game context.
+    /// Verifies that an administration state request of any game context affects the one siege of the season.
     /// </summary>
     [Test]
-    public async ValueTask AdministrationStateRequestIsScopedToOneGameContextAsync()
+    public async ValueTask AdministrationStateRequestAffectsTheOneSiegeOfTheSeasonAsync()
     {
         var firstFixture = await CreateFixtureAsync().ConfigureAwait(false);
         var secondFixture = await CreateFixtureAsync().ConfigureAwait(false);
@@ -545,7 +545,7 @@ public class CastleSiegeStateMachineTests
 
         await plugIn.ExecuteTaskAsync(firstFixture.GameContext.Object).ConfigureAwait(false);
         await plugIn.ExecuteTaskAsync(secondFixture.GameContext.Object).ConfigureAwait(false);
-        var result = administration.ForceState(firstFixture.GameContext.Object, CastleSiegeState.Idle1);
+        var result = administration.ForceState(secondFixture.GameContext.Object, CastleSiegeState.Idle1);
         await plugIn.ExecuteTaskAsync(firstFixture.GameContext.Object).ConfigureAwait(false);
         await plugIn.ExecuteTaskAsync(secondFixture.GameContext.Object).ConfigureAwait(false);
 
@@ -553,7 +553,7 @@ public class CastleSiegeStateMachineTests
         {
             Assert.That(result.IsSuccess, Is.True);
             Assert.That(plugIn.GetContext(firstFixture.GameContext.Object)!.CurrentState, Is.EqualTo(CastleSiegeState.Idle1));
-            Assert.That(plugIn.GetContext(secondFixture.GameContext.Object)!.CurrentState, Is.EqualTo(CastleSiegeState.RegisterGuild));
+            Assert.That(plugIn.GetContext(secondFixture.GameContext.Object), Is.SameAs(plugIn.GetContext(firstFixture.GameContext.Object)));
         });
     }
 

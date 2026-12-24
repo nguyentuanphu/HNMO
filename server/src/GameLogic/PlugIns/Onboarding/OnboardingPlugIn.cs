@@ -419,16 +419,17 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel), entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(definition, specification))
             {
-                player.Logger.LogWarning("Onboarding: the options of the item {Group} {Number} don't fit it; it's given without them.", entry.Group, entry.Number);
-                specification = new ItemSpecification((byte)entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel), entry.Skill && definition.Skill is not null);
+                player.Logger.LogWarning("Onboarding: the options of the item {Group} {Number} don't fit it; only the wrong ones are left out.", entry.Group, entry.Number);
+                specification = GameMasterItemFactory.KeepValidParts(definition, specification);
             }
 
-            for (var i = 0; i < Math.Min(entry.Count, 50); i++)
+            var stacks = GameMasterItemFactory.CreateItem(definition, specification).SplitIntoStacks(entry.Count, entry.Durability);
+            foreach (var pieces in stacks.Take(50))
             {
                 var temporary = GameMasterItemFactory.CreateItem(definition, specification);
                 if (temporary.IsStackable())
                 {
-                    temporary.Durability = Math.Clamp(entry.Durability == 0 ? definition.Durability : entry.Durability, 1, Math.Max(1, (int)definition.Durability));
+                    temporary.Durability = pieces;
                 }
                 else
                 {

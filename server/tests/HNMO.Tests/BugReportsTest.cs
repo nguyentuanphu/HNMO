@@ -199,6 +199,10 @@ public sealed class BugReportsTest
         Assert.That(saved.Login, Is.EqualTo("carol"));
         var state = System.Text.Json.JsonSerializer.Serialize(plugIn.StateOf(player));
         Assert.That(state, Does.Contain("\"left\":4").And.Contain("Twisting Slash"));
+
+        var answer = System.Text.Json.JsonSerializer.SerializeToNode(new { state = plugIn.StateOf(player), message = en, sent })!;
+        answer["state"]!["mine"]![0]!["sent"] = "24/12/2026 20:15"; // the time of this run
+        DesktopAnswerFiles.Check("bug-report", answer.ToJsonString());
     }
 
     /// <summary>

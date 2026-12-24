@@ -7,6 +7,7 @@ namespace HNMO.Startup;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -191,6 +192,12 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
         foreach (var gameServerDefinition in gameServerDefinitions)
         {
             this.InitializeGameServer(gameServerDefinition);
+        }
+
+        // The players can't connect yet, so nobody uses these items at the same time.
+        if (this._gameServers.Values.OfType<GameServer>().FirstOrDefault() is { } firstGameServer)
+        {
+            await CashShopWaitingPurchases.SaveContentsAsync(this._persistenceContextProvider, firstGameServer.Context.Configuration, this._logger, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -74,7 +74,7 @@ internal class ItemPriceDefinitions : InitializerBase
         new(nameof(ItemPriceDefinitionNames.HornOfDinorant), "960000 + 300000 * optionCount", Items: [(13, 3)]),
         new(nameof(ItemPriceDefinitionNames.DevilsEye), "10000", Rows: [(1, 10_000), (2, 50_000), (3, 100_000), (4, 300_000), (5, 500_000), (6, 800_000), (7, 1_000_000)], Items: [(14, 17)]),
         new(nameof(ItemPriceDefinitionNames.DevilsKey), "15000", Rows: [(1, 15_000), (2, 75_000), (3, 150_000), (4, 450_000), (5, 750_000), (6, 1_200_000), (7, 1_500_000)], Items: [(14, 18)]),
-        new(nameof(ItemPriceDefinitionNames.DevilsInvitation), "(level - 1) * 60000", Rows: [(1, 60_000), (2, 84_000)], Items: [(14, 19)]),
+        new(nameof(ItemPriceDefinitionNames.DevilsInvitation), "(level - 1) * 60000", Rows: [(0, 60_000), (1, 60_000), (2, 84_000)], Items: [(14, 19)]),
         new(nameof(ItemPriceDefinitionNames.RemedyOfLove), "900", Items: [(14, 20)]),
         new(nameof(ItemPriceDefinitionNames.Rena), "if(level = 3, durability * 3900, 9000)", Items: [(14, 21)]),
         new(nameof(ItemPriceDefinitionNames.Ale), "750", Items: [(14, 9)]),

@@ -198,8 +198,8 @@ public class DataInitialization : DataInitializationBase
         {
             miniGame.IsActive = miniGame.Type switch
             {
-                MiniGameType.BloodCastle => miniGame.GameLevel is >= 1 and <= 6,
-                MiniGameType.DevilSquare => miniGame.GameLevel is >= 1 and <= 4,
+                MiniGameType.BloodCastle => miniGame.GameLevel is >= 1 and <= ClassicRules.HighestBloodCastle,
+                MiniGameType.DevilSquare => miniGame.GameLevel is >= 1 and <= ClassicRules.HighestDevilSquare,
                 _ => false,
             };
 
@@ -220,6 +220,8 @@ public class DataInitialization : DataInitializationBase
                 monster.IsActive = false;
             }
         }
+
+        ClassicEventData.ReplaceDevilSquareMonsters(configuration);
 
         foreach (var item in configuration.Items)
         {

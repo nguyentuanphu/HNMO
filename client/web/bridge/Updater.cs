@@ -1294,38 +1294,40 @@ internal sealed class HnmoUpdater
                 throw new InvalidOperationException("The installer of the last update is still finishing: try again in a minute.");
             }
 
-            if (Directory.Exists(runner))
-            {
-                Directory.Delete(runner, true);
-            }
-
             if (this.IsBackupRestoreActive())
             {
                 throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
             }
 
             HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
-            if (StartInstallerForTests is null)
+            UpdateLeftovers.StartInstaller(() =>
             {
-                CopyFolder(AppContext.BaseDirectory, runner);
-            }
+                if (StartInstallerForTests is null)
+                {
+                    if (Directory.Exists(runner))
+                    {
+                        Directory.Delete(runner, true);
+                    }
 
-            lock (this._gate)
-            {
-                this._state = "installing";
-                this._percent = 95;
-                this._message = "Installing: HNMO restarts in a moment";
-            }
+                    CopyFolder(AppContext.BaseDirectory, runner);
+                }
 
-            if (StartInstallerForTests is { } startInstaller)
-            {
-                startInstaller();
-            }
-            else
-            {
-                StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
-            }
+                lock (this._gate)
+                {
+                    this._state = "installing";
+                    this._percent = 95;
+                    this._message = "Installing: HNMO restarts in a moment";
+                }
 
+                if (StartInstallerForTests is { } startInstaller)
+                {
+                    startInstaller();
+                }
+                else
+                {
+                    StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+                }
+            });
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -3180,7 +3182,7 @@ internal static class UpdateApplier
     /// <summary>When the installer took its lock (UTC ticks), beside the lock (S2).</summary>
     internal const string RunnerLockSinceFileName = ".in-use.since";
 
-    private const string RunnerFolderName = "runner";
+    internal const string RunnerFolderName = "runner";
 
     /// <summary>Whether a marker is there and can be read.</summary>
     internal enum MarkerState
@@ -3732,7 +3734,7 @@ internal static class UpdateApplier
         return undone;
     }
 
-    private const string JournalFileName = "journal.jsonl";
+    internal const string JournalFileName = "journal.jsonl";
 
     /// <summary>The steps of a journal; only paths inside the folder (not the save folder) and backups inside save/updates count.</summary>
     /// <param name="root">The HNMO folder.</param>

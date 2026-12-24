@@ -120,6 +120,21 @@ public class GensBattleZoneTest
     }
 
     /// <summary>
+    /// Tests that a kill of the Dark Raven counts for its owner.
+    /// </summary>
+    [Test]
+    public async Task AKillOfTheRavenCountsForItsOwnerAsync()
+    {
+        var (killer, victim) = await CreateEnemiesAsync().ConfigureAwait(false);
+        var raven = new Moq.Mock<IAttacker>();
+        raven.As<IPlayerSurrogate>().SetupGet(r => r.Owner).Returns(killer);
+
+        await this._plugIn.AttackableGotKilledAsync(victim, raven.Object).ConfigureAwait(false);
+
+        Assert.That(killer.GensMember!.Contribution, Is.EqualTo(15));
+    }
+
+    /// <summary>
     /// Tests that repeated kills of the same victim stop to change the contribution points at the limit,
     /// and that the count starts again after the reset time.
     /// </summary>

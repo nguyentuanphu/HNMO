@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests;
 
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
@@ -219,6 +220,32 @@ public sealed class BankTopUpPendingTests
         Assert.That(resolveResult, Is.EqualTo(BankTopUpResult.WrongRecipientOrCurrency));
         Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Is.Empty);
         Assert.That(this._store.FindParked(parked.Id)!.Status, Is.EqualTo(BankTopUpParkedStatus.NeedsReview));
+    }
+
+    /// <summary>Every reason why a waiting top-up isn't credited has its own text; a used reference isn't a missing account.</summary>
+    /// <param name="culture">The language of the page.</param>
+    /// <param name="conflict">A part of the text for a used reference.</param>
+    /// <param name="account">A part of the text for a missing account.</param>
+    /// <param name="topUp">A part of the text for a missing top-up.</param>
+    [TestCase("en", "already used for a different credit", "account no longer exists", "top-up no longer exists")]
+    [TestCase("vi", "đã dùng cho một lần cộng coin khác", "tài khoản không còn", "lệnh nạp này không còn")]
+    public void ConfirmSaysWhyNothingWasCredited(string culture, string conflict, string account, string topUp)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            BankTopUpResult[] results = [BankTopUpResult.ReferenceConflict, BankTopUpResult.AccountNotFound, BankTopUpResult.NotFound, BankTopUpResult.BelowMinimum];
+            var texts = results.Select(BankTopUps.ConfirmFailureText).ToList();
+            Assert.That(texts, Is.Unique);
+            Assert.That(texts[0], Does.Contain(conflict));
+            Assert.That(texts[1], Does.Contain(account));
+            Assert.That(texts[2], Does.Contain(topUp));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
     }
 
     /// <summary>The page needs the cash shop policy; saving the settings checks the Administrator policy again.</summary>

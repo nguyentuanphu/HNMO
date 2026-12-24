@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "on": true,
+  "website": true,
+  "owed": [],
+  "recent": [
+    {
+      "code": "PUBLIC",
+      "at": 1794718800000,
+      "character": "AnnKnight",
+      "source": "game"
+    }
+  ],
+  "event": {
+    "type": "redeem",
+    "result": "Invalid",
+    "waiting": false,
+    "triesLeft": 4
+  }
+}

@@ -109,6 +109,22 @@ public partial class BankTopUps
         this._loading = false;
     }
 
+    /// <summary>Gets the text which says why a waiting top-up wasn't credited.</summary>
+    /// <param name="result">The result of the confirmation.</param>
+    /// <returns>The text in the language of the page.</returns>
+    internal static string ConfirmFailureText(BankTopUpResult result) => result switch
+    {
+        BankTopUpResult.ReferenceConflict => L(
+            "Not credited: the reference of this top-up was already used for a different credit. Check the coin history of the account; reject this top-up if it is a duplicate.",
+            "Không cộng được: mã của lệnh nạp này đã dùng cho một lần cộng coin khác. Kiểm tra lịch sử coin của tài khoản; từ chối lệnh này nếu bị trùng."),
+        BankTopUpResult.BelowMinimum => L(
+            "Not credited: the amount of this top-up is worth less than 1 coin.",
+            "Không cộng được: số tiền của lệnh nạp này chưa đủ 1 coin."),
+        BankTopUpResult.NotFound => L("Not credited: this top-up no longer exists.", "Không cộng được: lệnh nạp này không còn."),
+        BankTopUpResult.AccountNotFound => L("Not credited: the account no longer exists.", "Không cộng được: tài khoản không còn."),
+        _ => L("Not credited: the top-up couldn't be confirmed. Nothing was added.", "Không cộng được: không xác nhận được lệnh nạp. Chưa cộng coin nào."),
+    };
+
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
@@ -362,7 +378,7 @@ public partial class BankTopUps
                     this.ToastService.ShowError(L("Pick the season this payment is for first.", "Hãy chọn mùa của khoản nạp này trước."));
                     break;
                 default:
-                    this.ToastService.ShowError(L("Not credited: the account or the top-up no longer exists.", "Không cộng được: tài khoản hoặc lệnh nạp không còn."));
+                    this.ToastService.ShowError(ConfirmFailureText(result));
                     break;
             }
         }

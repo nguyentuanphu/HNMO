@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "now": 1794794400000,
+  "discord": {
+    "on": true,
+    "coins": 50,
+    "coinType": "GoblinPoints",
+    "linkAvailable": true,
+    "linked": false,
+    "paid": false
+  },
+  "zalo": {
+    "on": true,
+    "coins": 50,
+    "coinType": "GoblinPoints",
+    "status": "None"
+  },
+  "events": [
+    {
+      "id": "e1",
+      "titleEn": "Party",
+      "titleVi": "Ti\u1EC7c",
+      "descriptionEn": "",
+      "descriptionVi": "",
+      "phase": "Open",
+      "hasCode": true,
+      "entered": false,
+      "winner": false,
+      "reward": {
+        "coins": 20,
+        "coinType": "GoblinPoints",
+        "zen": 0,
+        "items": []
+      }
+    }
+  ],
+  "owed": []
+}
