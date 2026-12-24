@@ -161,6 +161,26 @@ public partial class NewsManager : ComponentBase
         }
     }
 
+    private NewsPost PostFromFields() => new()
+    {
+        Id = this._editingId,
+        TitleEn = this._titleEn,
+        TitleVi = this._titleVi,
+        BodyEn = this._bodyEn,
+        BodyVi = this._bodyVi,
+        ImageUrl = this._imageUrl,
+        IsPinned = this._isPinned,
+        NotifyInChat = this._notifyInChat,
+    };
+
+    private NewsPost DraftForPreview()
+    {
+        var post = this.PostFromFields();
+        post.PublishAtUtc = NewsStore.ParseSydneyToUtc(this._publishSydneyLocal);
+        post.UpdatedAtUtc = DateTime.UtcNow;
+        return post;
+    }
+
     private async Task SavePostAsync()
     {
         this._formError = null;
@@ -173,18 +193,7 @@ public partial class NewsManager : ComponentBase
         this._isSaving = true;
         try
         {
-            var post = new NewsPost
-            {
-                Id = this._editingId,
-                TitleEn = this._titleEn,
-                TitleVi = this._titleVi,
-                BodyEn = this._bodyEn,
-                BodyVi = this._bodyVi,
-                ImageUrl = this._imageUrl,
-                IsPinned = this._isPinned,
-                NotifyInChat = this._notifyInChat,
-            };
-
+            var post = this.PostFromFields();
             var (saved, broadcastCount) = await this.NewsOperations
                 .SavePostAsync(post, this._publishSydneyLocal, default)
                 .ConfigureAwait(true);

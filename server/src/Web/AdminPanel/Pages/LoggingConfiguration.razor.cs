@@ -23,6 +23,26 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class LoggingConfiguration
 {
+    // The parts of the server which a host may look for, by the names in the log.
+    private static readonly (string Source, string En, string Vi)[] Parts =
+    [
+        ("HNMO", "Everything of HNMO", "Mọi phần của HNMO"),
+        ("HNMO.GameLogic", "The game itself: fights, items, events", "Bản thân game: đánh quái, vật phẩm, sự kiện"),
+        ("HNMO.GameServer", "The game servers", "Các máy chủ game"),
+        ("HNMO.ConnectServer", "The server list", "Danh sách máy chủ"),
+        ("HNMO.LoginServer", "Signing in", "Đăng nhập"),
+        ("HNMO.ChatServer", "Chat between friends", "Trò chuyện bạn bè"),
+        ("HNMO.GuildServer", "Guilds", "Hội (Guild)"),
+        ("HNMO.Network", "The network", "Mạng"),
+        ("HNMO.Network.Connection", "The connection of each player", "Kết nối của từng người chơi"),
+        ("HNMO.Persistence", "Loading and saving", "Tải và lưu dữ liệu"),
+        ("HNMO.Web", "The admin panel", "Trang quản trị"),
+        ("Npgsql", "The database", "Cơ sở dữ liệu"),
+        ("Microsoft", "The web server below the admin panel", "Máy chủ web của trang quản trị"),
+        ("System", "The .NET system below HNMO", "Hệ thống .NET mà HNMO chạy trên đó"),
+    ];
+
+    private readonly HashSet<LogLevelOverride> _added = [];
     private LoggingSettings? _settings;
     private string _sectionJson = string.Empty;
     private string? _loadError;
@@ -57,6 +77,64 @@ public partial class LoggingConfiguration
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static RenderFragment LevelOptions => builder =>
+    {
+        foreach (var level in LoggingConfigurationService.Levels)
+        {
+            builder.OpenElement(0, "option");
+            builder.AddAttribute(1, "value", level);
+            builder.AddContent(2, LevelName(level));
+            builder.CloseElement();
+        }
+    };
+
+    private static string LevelName(string level) => level switch
+    {
+        "Verbose" => L("Every single step (a lot)", "Từng bước nhỏ (rất nhiều)"),
+        "Debug" => L("Details for finding a fault", "Chi tiết để tìm lỗi"),
+        "Information" => L("Normal: what happens", "Bình thường: những gì xảy ra"),
+        "Warning" => L("Only warnings and errors", "Chỉ cảnh báo và lỗi"),
+        "Error" => L("Only errors", "Chỉ lỗi"),
+        "Fatal" => L("Only what stops the server", "Chỉ lỗi làm dừng máy chủ"),
+        _ => level,
+    };
+
+    private static string PartName(string source) =>
+        Parts.FirstOrDefault(p => p.Source.Equals(source.Trim(), StringComparison.Ordinal)) is { Source: not null } part ? L(part.En, part.Vi) : source;
+
+    private static string RowTitle(LogLevelOverride part) => string.IsNullOrWhiteSpace(part.Source)
+        ? L("New part: choose which one", "Phần mới: hãy chọn")
+        : $"{PartName(part.Source)}: {LevelName(part.Level)}";
+
+    private static string Summary(LoggingSettings settings)
+    {
+        var detailed = settings.Overrides.Where(o => IsDetailed(o.Level) && !string.IsNullOrWhiteSpace(o.Source)).Select(o => PartName(o.Source)).ToList();
+        if (IsDetailed(settings.DefaultLevel))
+        {
+            detailed.Add(L("everything which isn't in the list", "mọi phần không có trong danh sách"));
+        }
+
+        return detailed.Count == 0
+            ? L("The log is at a normal size: no part writes extra details.", "Nhật ký ở mức bình thường: không phần nào ghi thêm chi tiết.")
+            : string.Format(L("These write extra details and can fill the disk: {0}. Set them back when the fault is found.", "Các phần sau đang ghi thêm chi tiết và có thể làm đầy ổ đĩa: {0}. Hãy đặt lại khi đã tìm ra lỗi."), string.Join("; ", detailed));
+    }
+
+    private static bool IsDetailed(string level) => level is "Verbose" or "Debug";
+
+    private void AddPart()
+    {
+        var part = new LogLevelOverride();
+        this._settings!.Overrides.Add(part);
+        this._added.Add(part);
+    }
+
+    // What wasn't saved in one view would be lost or overwritten by the other one: each starts from the file.
+    private async Task SwitchViewAsync()
+    {
+        this._showJson = !this._showJson;
+        await this.LoadAsync().ConfigureAwait(true);
+    }
 
     private string ScrubErrorMessage(string message) =>
         FolderSeatStatus.ScrubPaths(message, this.LoggingConfigurationService.FilePath);

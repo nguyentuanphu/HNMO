@@ -1,0 +1,68 @@
+@* The excellent options of an item as named check boxes; the settings keep them as one number. *@
+@using HNMO.DataModel.Configuration.Items
+@using System.Globalization
+<div class="excellent-field" id="@this.Id">
+    <span class="form-label d-block" title="@this.Hint">@this.Label</span>
+    @{ var shown = Of(this.Items, this.Value).ToList(); }
+    @if (shown.Count == 0)
+    {
+        <small class="text-muted">@EventText.L("This item can't have excellent options.", "Vật phẩm này không có dòng hoàn hảo.")</small>
+    }
+    <div class="d-flex flex-wrap gap-2 column-gap-4">
+        @foreach (var (bit, name) in shown)
+        {
+            <label class="form-check mb-0"><input class="form-check-input" type="checkbox" disabled="@this.Disabled" checked="@((this.Value & bit) != 0)" @onchange="args => this.ValueChanged.InvokeAsync(args.Value is true ? this.Value | bit : this.Value & ~bit)" /><span class="form-check-label">@name</span></label>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the id.</summary>
+    [Parameter]
+    public string? Id { get; set; }
+
+    /// <summary>Gets or sets the label.</summary>
+    [Parameter]
+    public string Label { get; set; } = EventText.L("Excellent options", "Dòng hoàn hảo");
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>Gets or sets the items it is about; one, or all of a group.</summary>
+    [Parameter]
+    public IEnumerable<ItemDefinition> Items { get; set; } = [];
+
+    /// <summary>Gets or sets the stored number, one bit for each option.</summary>
+    [Parameter]
+    public int Value { get; set; }
+
+    /// <summary>Gets or sets the callback for a new number.</summary>
+    [Parameter]
+    public EventCallback<int> ValueChanged { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether it can't be changed.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Gets the excellent options the items can have, and the saved ones they can't have, so that none is hidden.</summary>
+    /// <param name="items">The items.</param>
+    /// <param name="saved">The stored number.</param>
+    /// <returns>The bit and the name of each option.</returns>
+    public static IEnumerable<(int Bit, string Name)> Of(IEnumerable<ItemDefinition> items, int saved)
+    {
+        var options = items.SelectMany(item => item.PossibleItemOptions).Distinct()
+            .SelectMany(group => group.PossibleOptions)
+            .Where(option => option.OptionType == ItemOptionTypes.Excellent)
+            .ToLookup(option => option.Number, option => option.PowerUpDefinition?.TargetAttribute?.Designation?.ToString());
+        for (var number = 1; number <= 6; number++)
+        {
+            var bit = 1 << (number - 1);
+            if (options.Contains(number) || (saved & bit) != 0)
+            {
+                var names = options[number].OfType<string>().Distinct().ToList();
+                yield return (bit, names.Count > 0 ? string.Join(" / ", names) : string.Format(CultureInfo.CurrentCulture, EventText.L("Option {0}", "Dòng {0}"), number));
+            }
+        }
+    }
+}

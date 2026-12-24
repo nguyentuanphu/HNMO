@@ -1,0 +1,42 @@
+@* A text field over several lines which tells the page about every keystroke. The page may tidy the text (for example
+   take a space at the end away): the field keeps what the person typed until they leave it. *@
+<textarea @attributes="this.Attributes" @bind:get="this._text" @bind:set="this.TypeAsync" @bind:event="oninput" @onchange="this.LeaveAsync"></textarea>
+
+@code {
+    private string? _text;
+    private bool _isTyping;
+
+    /// <summary>Gets or sets the text.</summary>
+    [Parameter]
+    public string? Value { get; set; }
+
+    /// <summary>Gets or sets the callback for a changed text.</summary>
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>Gets or sets the other attributes of the field: id, class, rows and so on.</summary>
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? Attributes { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (!this._isTyping)
+        {
+            this._text = this.Value;
+        }
+    }
+
+    private Task TypeAsync(string? text)
+    {
+        this._isTyping = true;
+        this._text = text;
+        return this.ValueChanged.InvokeAsync(text);
+    }
+
+    private Task LeaveAsync(ChangeEventArgs args)
+    {
+        this._isTyping = false;
+        return this.ValueChanged.InvokeAsync(args.Value?.ToString());
+    }
+}

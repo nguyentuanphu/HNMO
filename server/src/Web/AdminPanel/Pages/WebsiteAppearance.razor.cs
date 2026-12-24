@@ -7,9 +7,11 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Components.EasyForm;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -28,6 +30,8 @@ public partial class WebsiteAppearance : ComponentBase
     private WebsiteTheme _saved;
     private WebsiteTheme _selected;
     private string _serverName = "HNMO";
+    private HostBrandSettings _brand = new();
+    private string _logoUrl = string.Empty;
     private bool _isLoading = true;
     private bool _saving;
 
@@ -47,6 +51,9 @@ public partial class WebsiteAppearance : ComponentBase
     private WebsiteThemePictures Pictures { get; set; } = null!;
 
     [Inject]
+    private NavigationManager Navigation { get; set; } = null!;
+
+    [Inject]
     private IServiceProvider Services { get; set; } = null!;
 
     /// <inheritdoc />
@@ -63,6 +70,9 @@ public partial class WebsiteAppearance : ComponentBase
                 this.Services.GetService<HostBrandState>(),
                 this.Services.GetService<IHubFeatureGate>()).ConfigureAwait(true);
             this._serverName = snapshot.EffectiveName;
+            this._brand = snapshot.Brand.Clone();
+            this._brand.Name = snapshot.EffectiveName;
+            this._logoUrl = string.IsNullOrWhiteSpace(snapshot.Brand.LogoFileName) ? string.Empty : snapshot.AdminLogoUrl;
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
         {
@@ -86,6 +96,7 @@ public partial class WebsiteAppearance : ComponentBase
         }
 
         this._saving = true;
+        using var pageSave = PageSave.Begin(this.Services, this.Navigation);
         var previous = this._configuration.Theme;
         try
         {

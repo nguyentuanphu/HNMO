@@ -2,7 +2,6 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Globalization
-@using HNMO.DataModel.Configuration
 @using HNMO.GameLogic.PlugIns.JewelBank
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
@@ -14,9 +13,9 @@
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextJewelBank">
     <ul class="mb-0 mt-1">
-        <li>@L("Enable the plug-in when ready (OFF by default). Players press F7 in-game to deposit or withdraw jewels.", "Bật plug-in khi sẵn sàng (mặc định TẮT). Người chơi bấm F7 trong game để gửi hoặc rút ngọc.")</li>
-        <li>@L("Withdrawals on the website queue items for automatic delivery when the player next enters the world (or presses F7).", "Khi rút ngọc trên website, hệ thống tự động giao vào túi khi vào game (hoặc bấm F7).")</li>
-        <li>@L("Clearing master skill points refunds spent points back to MasterLevelUpPoints, both via F7 / /clearmaster and offline via Resets & relife.", "Tẩy điểm master hoàn trả toàn bộ điểm đã cộng qua phím F7 / lệnh /clearmaster hoặc ngoại tuyến trên website.")</li>
+        <li>@L("The bank is off until you switch it on and save. Players then press F7 in the game to put jewels in or take them out.", "Ngân hàng tắt cho đến khi bạn bật và lưu. Sau đó người chơi bấm F7 trong game để gửi hoặc rút ngọc.")</li>
+        <li>@L("Jewels taken out on the website come into the bag when the player next enters the game or presses F7.", "Khi rút ngọc trên website, hệ thống tự động giao vào túi khi vào game (hoặc bấm F7).")</li>
+        <li>@L("Taking back master points returns every spent point, with F7, with /clearmaster or on the website.", "Tẩy điểm master trả lại toàn bộ điểm đã cộng, bằng phím F7, lệnh /clearmaster hoặc trên website.")</li>
     </ul>
 </PageHelp>
 
@@ -30,96 +29,65 @@ else if (this._configuration is not { } c)
 }
 else
 {
-    <section class="card mb-3" id="jb-settings">
-        <div class="card-body">
-            <h2 class="h5">@L("General & master clear settings", "Cài đặt chung & tẩy điểm master")</h2>
-            <div class="form-check form-switch mb-2" title="@L("Turn Jewel Bank on or off across game and website.", "Bật/tắt Ngân hàng ngọc.")">
-                <input class="form-check-input" type="checkbox" id="jb-active" @bind="this._isActive" />
-                <label class="form-check-label" for="jb-active">@L("Enable Jewel Bank", "Bật Ngân hàng ngọc")</label>
-            </div>
-            <div class="form-check form-switch mb-2" title="@L("Allow players to check balances, withdraw jewels, and clear master skills on the website.", "Cho phép rút ngọc và tẩy master trên website.")">
-                <input class="form-check-input" type="checkbox" id="jb-website" @bind="c.AllowWebsite" />
-                <label class="form-check-label" for="jb-website">@L("Allow website withdrawals & clear master", "Cho phép thao tác trên website")</label>
-            </div>
-            <div class="form-check form-switch mb-2" title="@L("Require players to stand inside a town safe zone in-game.", "Yêu cầu đứng trong vùng an toàn khi gửi/rút ngọc.")">
-                <input class="form-check-input" type="checkbox" id="jb-safezone" @bind="c.SafeZoneOnly" />
-                <label class="form-check-label" for="jb-safezone">@L("Require safe zone in-game", "Yêu cầu vùng an toàn trong game")</label>
-            </div>
-            <div class="form-check form-switch mb-3" title="@L("Allow clearing spent master skill points back to MasterLevelUpPoints.", "Cho phép tẩy và hoàn lại điểm master.")">
-                <input class="form-check-input" type="checkbox" id="jb-clearmaster" @bind="c.AllowClearMasterSkills" />
-                <label class="form-check-label" for="jb-clearmaster">@L("Allow clearing master skill points", "Cho phép tẩy điểm kỹ năng master")</label>
-            </div>
+    <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-            <div class="row g-2 mb-3">
-                <div class="col-sm-2" title="@L("Flat Zen charged on deposit.", "Phí Zen khi gửi ngọc.")">
-                    <label class="form-label" for="jb-depfee">@L("Deposit Zen fee", "Phí gửi (Zen)")</label>
-                    <input class="form-control" type="number" min="0" id="jb-depfee" @bind="c.DepositZenFee" />
+    <EventCard Id="jb" Title="@L("Jewel bank", "Ngân hàng ngọc")" About="@L("Players put jewels in and take them out with F7, so they take no room in the bag.", "Người chơi bấm F7 để gửi và rút ngọc, không tốn chỗ trong túi đồ.")" @bind-IsOn="this._isActive" Summary="@this.BankSummary(c)">
+        <Picture><GamePicture Kind="GamePictureKind.Item" Group="14" Number="13" Size="56" /></Picture>
+        <ChildContent>
+            <div class="event-fields">
+                <AmountField Id="jb-depfee" TValue="int" Label="@L("Fee for putting in", "Phí mỗi lần gửi")" Unit="Zen" Min="0" Max="100_000_000" @bind-Value="c.DepositZenFee" />
+                <AmountField Id="jb-wdfee" TValue="int" Label="@L("Fee for taking out", "Phí mỗi lần rút")" Unit="Zen" Min="0" Max="100_000_000" @bind-Value="c.WithdrawZenFee" />
+                <div>
+                    <label class="form-label" for="jb-file" title="@L("The server keeps older balances under this name. Leave it as it is.", "Máy chủ lưu số dư cũ theo tên này. Hãy giữ nguyên.")">@L("File with older balances", "Tệp số dư cũ")</label>
+                    <input class="form-control form-control-sm" id="jb-file" @bind="c.FileName" />
                 </div>
-                <div class="col-sm-2" title="@L("Flat Zen charged on withdrawal.", "Phí Zen khi rút ngọc.")">
-                    <label class="form-label" for="jb-wdfee">@L("Withdraw Zen fee", "Phí rút (Zen)")</label>
-                    <input class="form-control" type="number" min="0" id="jb-wdfee" @bind="c.WithdrawZenFee" />
-                </div>
-                <div class="col-sm-2" title="@L("Zen fee to clear master skill tree.", "Phí Zen để tẩy bảng master.")">
-                    <label class="form-label" for="jb-mzen">@L("Clear master (Zen)", "Phí tẩy master (Zen)")</label>
-                    <input class="form-control" type="number" min="0" id="jb-mzen" @bind="c.ClearMasterZen" />
-                </div>
-                <div class="col-sm-2" title="@L("Coin cost to clear master skill tree.", "Phí Coin để tẩy bảng master.")">
-                    <label class="form-label" for="jb-mcoins">@L("Clear master (Coins)", "Phí tẩy master (Coin)")</label>
-                    <input class="form-control" type="number" min="0" id="jb-mcoins" @bind="c.ClearMasterCoins" />
-                </div>
-                <div class="col-sm-2">
-                    <label class="form-label" for="jb-mtype">@L("Coin type", "Loại coin")</label>
-                    <select class="form-select" id="jb-mtype" @bind="c.ClearMasterCoinType">
-                        @foreach (var type in Enum.GetValues<CashShopCoinType>())
-                        {
-                            <option value="@type">@CashShopCoinCaption.Get(type)</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-sm-2">
-                    <label class="form-label" for="jb-file">@L("State key", "Khóa lưu trữ")</label>
-                    <input class="form-control" id="jb-file" @bind="c.FileName" />
+                <div class="event-fields__all d-flex flex-wrap gap-4">
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="jb-website" @bind="c.AllowWebsite" /><span class="form-check-label">@L("Also on the website", "Dùng được cả trên website")</span></label>
+                    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="jb-safezone" @bind="c.SafeZoneOnly" /><span class="form-check-label">@L("In the game only inside a safe zone", "Trong game chỉ dùng ở vùng an toàn")</span></label>
                 </div>
             </div>
 
-            <h3 class="h6 mt-3">@L("Supported jewels", "Danh sách ngọc hỗ trợ")</h3>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle">
-                    <thead>
-                        <tr>
-                            <th>@L("Enabled", "Bật")</th>
-                            <th>@L("Key", "Mã")</th>
-                            <th>@L("English name", "Tên tiếng Anh")</th>
-                            <th>@L("Vietnamese name", "Tên tiếng Việt")</th>
-                            <th>@L("Group", "Nhóm")</th>
-                            <th>@L("Number", "Số hiệu")</th>
-                            <th>@L("Max/account", "Tối đa/TK")</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var j in c.Jewels)
-                        {
-                            <tr>
-                                <td><input class="form-check-input" type="checkbox" @bind="j.Enabled" /></td>
-                                <td><input class="form-control form-control-sm" style="width: 100px" @bind="j.Key" /></td>
-                                <td><input class="form-control form-control-sm" @bind="j.NameEn" /></td>
-                                <td><input class="form-control form-control-sm" @bind="j.NameVi" /></td>
-                                <td><input class="form-control form-control-sm" type="number" style="width: 70px" @bind="j.Group" /></td>
-                                <td><input class="form-control form-control-sm" type="number" style="width: 80px" @bind="j.Number" /></td>
-                                <td><input class="form-control form-control-sm" type="number" style="width: 100px" @bind="j.MaxCapacity" /></td>
-                                <td><button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.Jewels.Remove(j)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">×</button></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+            <h3 class="h6 mt-4 mb-1">@L("Jewels players can store", "Các loại ngọc được gửi")</h3>
+            <p class="text-muted small">@L("Click a jewel to change it.", "Bấm vào loại ngọc để sửa.")</p>
+            <div class="edit-rows" id="jb-jewels">
+                @foreach (var j in c.Jewels)
+                {
+                    var key = $"jb-jewel-{c.Jewels.IndexOf(j)}";
+                    <EditRow CssClass="jb-jewel" data-jewel="@j.Key" @key="j" IsOpen="@(j == this._newJewel)" IsOn="j.Enabled" Title="@L(j.NameEn, j.NameVi)" Detail="@string.Format(L("Up to {0} for each account", "Tối đa {0} viên mỗi tài khoản"), EventText.Amount(j.MaxCapacity))">
+                        <Picture><GamePicture Kind="GamePictureKind.Item" Group="j.Group" Number="j.Number" Size="56" KeepSpace="true" /></Picture>
+                        <ChildContent>
+                            <div class="event-fields">
+                                <div class="event-fields__wide"><LookupNumberField Id="@($"{key}-item")" Kind="GamePictureKind.Item" Label="@L("Jewel", "Loại ngọc")" PictureSize="56" Group="j.Group" Number="j.Number" Chosen="choice => ChooseJewel(j, choice)" /></div>
+                                <AmountField Id="@($"{key}-max")" TValue="int" Label="@L("Most for each account", "Tối đa mỗi tài khoản")" Min="1" Max="1_000_000" @bind-Value="j.MaxCapacity" />
+                                <div><label class="form-label" for="@($"{key}-en")">@L("Name in English", "Tên tiếng Anh")</label><input class="form-control form-control-sm" id="@($"{key}-en")" @bind="j.NameEn" /></div>
+                                <div><label class="form-label" for="@($"{key}-vi")">@L("Name in Vietnamese", "Tên tiếng Việt")</label><input class="form-control form-control-sm" id="@($"{key}-vi")" @bind="j.NameVi" /></div>
+                                <label class="event-fields__all form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="@($"{key}-on")" @bind="j.Enabled" /><span class="form-check-label">@L("Players can store this jewel", "Cho phép gửi loại ngọc này")</span></label>
+                                <div class="event-fields__all d-flex flex-wrap justify-content-between align-items-end gap-2">
+                                    <label class="small text-muted" title="@L("The balances of the players are kept under this name. With another name they start at 0.", "Số dư của người chơi được lưu theo tên này. Đổi tên thì số dư bắt đầu lại từ 0.")">@L("Inner name (better not to change)", "Tên nội bộ (không nên đổi)")<input class="form-control form-control-sm" id="@($"{key}-key")" @bind="j.Key" /></label>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => c.Jewels.Remove(j)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete">@L("Remove this jewel", "Xóa loại ngọc này")</button>
+                                </div>
+                            </div>
+                        </ChildContent>
+                    </EditRow>
+                }
             </div>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="this.AddJewel" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd">@L("+ Add jewel", "+ Thêm ngọc")</button>
-                <button type="button" class="btn btn-primary" id="jb-save" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
-            </div>
-        </div>
-    </section>
+            <div class="mt-2"><LookupNumberField Id="jb-add" Kind="GamePictureKind.Item" Number="-1" ButtonText="@("+ " + L("Add a jewel", "Thêm loại ngọc"))" Hint="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintAdd" Chosen="this.AddJewel" /></div>
+        </ChildContent>
+    </EventCard>
+
+    <div class="mt-3">
+        <EventCard Id="jb-clearmaster" Title="@L("Take back master skill points", "Tẩy điểm kỹ năng master")" About="@L("With F7, /clearmaster or on the website a player gets all spent master points back.", "Bằng F7, /clearmaster hoặc trên website, người chơi lấy lại toàn bộ điểm master đã cộng.")" @bind-IsOn="c.AllowClearMasterSkills" Summary="@ClearSummary(c)">
+            <ChildContent>
+                <div class="event-fields">
+                    <AmountField Id="jb-mzen" TValue="int" Label="@L("Price in Zen", "Giá bằng Zen")" Min="0" Max="2_000_000_000" @bind-Value="c.ClearMasterZen" />
+                    <AmountField Id="jb-mcoins" TValue="int" Label="@L("Price in coins", "Giá bằng coin")" Min="0" Max="1_000_000" @bind-Value="c.ClearMasterCoins" />
+                    <CoinField Id="jb-mtype" @bind-Value="c.ClearMasterCoinType" />
+                </div>
+            </ChildContent>
+        </EventCard>
+    </div>
+
+    <div class="mt-3"><SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.JewelBank.JewelBankPlugIn)]" Id="jb-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" /></div>
 
     <section class="card mb-3" id="jb-import">
         <div class="card-body">
@@ -128,7 +96,7 @@ else
             @if (this._importPreview is { } preview)
             {
                 <div class="small mb-2">
-                    <div><strong>@Resources.JewelBankImportChecksum:</strong> <code>@preview.InputChecksum</code></div>
+                    <div><strong>@Resources.JewelBankImportChecksum:</strong> <code class="text-break">@preview.InputChecksum</code></div>
                     <div>
                         <strong>@Resources.JewelBankImportWouldImport:</strong> @preview.WouldImport.Count
                         &nbsp;|&nbsp;
@@ -170,7 +138,7 @@ else
             <h2 class="h5">@L("Account balances", "Số dư theo tài khoản")</h2>
             <p class="text-muted small">@L("Free jewels can be withdrawn in game or on the website and can pay an escrow. Bound jewels stay with the account: they come out bound, in game only.", "Ngọc thường rút được trong game hoặc trên website và trả được giao dịch ký gửi. Ngọc đã khóa ở lại với tài khoản: rút ra vẫn khóa, chỉ trong game.")</p>
             <div class="input-group input-group-sm mb-2" style="max-width: 420px;">
-                <input type="text" class="form-control" id="jb-account-login" placeholder="@L("Account login", "Tên tài khoản")" @bind="this._accountLogin" />
+                <input type="text" class="form-control" id="jb-account-login" aria-label="@L("Account login", "Tên tài khoản")" placeholder="@L("Account login", "Tên tài khoản")" @bind="this._accountLogin" />
                 <button type="button" class="btn btn-outline-primary" id="jb-account-show" title="@L("Show this account's free and bound balances.", "Xem số dư thường và đã khóa của tài khoản này.")" @onclick="this.LoadAccountAsync">@L("Show", "Xem")</button>
             </div>
             @if (this._accountChecked && this._accountBalances is null)
@@ -179,7 +147,7 @@ else
             }
             else if (this._accountBalances is { } shown)
             {
-                <table class="table table-sm align-middle mb-0" id="jb-account-balances">
+                <table class="table table-sm align-middle mb-0" id="jb-account-balances" style="max-width: 420px;">
                     <thead>
                         <tr>
                             <th>@L("Jewel", "Ngọc")</th>
@@ -191,7 +159,7 @@ else
                         @foreach (var (key, counts) in shown)
                         {
                             <tr>
-                                <td>@this.JewelName(key)</td>
+                                <td><GamePicture Kind="GamePictureKind.Item" Group="@(this.FindJewel(key)?.Group ?? -1)" Number="@(this.FindJewel(key)?.Number ?? -1)" Size="32" /> @this.JewelName(key)</td>
                                 <td>@counts.Free.ToString("N0", CultureInfo.CurrentUICulture)</td>
                                 <td>@counts.Bound.ToString("N0", CultureInfo.CurrentUICulture)</td>
                             </tr>
@@ -229,10 +197,10 @@ else
                                 <tr>
                                     <td>@SydneyTime(entry.CreatedAt)</td>
                                     <td>@entry.LoginName</td>
-                                    <td>@entry.Kind</td>
-                                    <td><code>@entry.Detail</code></td>
-                                    <td>@(entry.PendingCount > 0 && entry.PendingKey is not null ? $"{entry.PendingKey} × {entry.PendingCount}" : "-")</td>
-                                    <td>@entry.Source</td>
+                                    <td title="@entry.Kind">@KindCaption(entry.Kind)</td>
+                                    <td>@this.JewelsOf(entry.Detail)<small class="d-block text-muted text-break">@entry.Detail</small></td>
+                                    <td>@(entry.PendingCount > 0 && entry.PendingKey is not null ? $"{entry.PendingCount} × {this.JewelName(entry.PendingKey)}" : "-")</td>
+                                    <td>@SourceCaption(entry.Source)</td>
                                 </tr>
                             }
                         </tbody>

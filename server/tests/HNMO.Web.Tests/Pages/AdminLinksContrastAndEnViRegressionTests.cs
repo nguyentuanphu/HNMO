@@ -200,6 +200,7 @@ public sealed class AdminLinksContrastAndEnViRegressionTests
 
             var persistence = new InMemoryPersistenceContextProvider();
             var dataSource = new Mock<IDataSource<GameConfiguration>>();
+            dataSource.Setup(source => source.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync(persistence.CreateNewContext().CreateNew<GameConfiguration>());
             var plugins = new PlugInManager(Array.Empty<PlugInConfiguration>(), NullLoggerFactory.Instance, null, null);
             var pluginOps = new PluginWriteOperations(
                 persistence,
@@ -210,6 +211,7 @@ public sealed class AdminLinksContrastAndEnViRegressionTests
                 new AdminWriteSettings());
 
             ctx.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            ctx.Services.AddSingleton(dataSource.Object);
             ctx.Services.AddSingleton(pluginOps);
             ctx.Services.AddSingleton<IToastService>(Mock.Of<IToastService>());
             ctx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<S9Systems>>(NullLogger<S9Systems>.Instance);

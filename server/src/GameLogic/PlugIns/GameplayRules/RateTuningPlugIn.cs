@@ -80,9 +80,14 @@ public sealed class RateTuningPlugIn :
     /// <summary>Returns the configured Zen drop multiplier for <paramref name="player"/>.</summary>
     /// <param name="player">Killer player.</param>
     /// <returns>Zen drop multiplier (1.0 when disabled).</returns>
-    public static double GetZenDropMultiplier(Player? player)
+    public static double GetZenDropMultiplier(Player? player) => GetZenDropMultiplierOfServer(player?.GameContext);
+
+    /// <summary>Returns the configured Zen drop multiplier of a game server.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>Zen drop multiplier (1.0 when disabled).</returns>
+    public static double GetZenDropMultiplierOfServer(IGameContext? gameContext)
     {
-        var cfg = player?.GameContext.FeaturePlugIns.GetPlugIn<RateTuningPlugIn>()?.Configuration;
+        var cfg = gameContext?.FeaturePlugIns.GetPlugIn<RateTuningPlugIn>()?.Configuration;
         if (cfg is not { Enabled: true })
         {
             return 1.0;
@@ -166,10 +171,22 @@ public sealed class RateTuningPlugIn :
     /// <param name="randomizer">The randomizer.</param>
     /// <returns>The zen amount, or <see langword="null"/>.</returns>
     public static uint? GetTableZen(Player? player, int monsterLevel, IRandomizer randomizer)
+        => player?.CurrentMap?.Definition is { } map ? GetTableZenOfMap(player.GameContext, map.Number, monsterLevel, randomizer) : null;
+
+    /// <summary>
+    /// Returns the zen a monster drops on a map from the zen table, when the table is on and lists the map;
+    /// otherwise <see langword="null"/>.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="mapNumber">The number of the map.</param>
+    /// <param name="monsterLevel">The killed monster's level.</param>
+    /// <param name="randomizer">The randomizer.</param>
+    /// <returns>The zen amount, or <see langword="null"/>.</returns>
+    public static uint? GetTableZenOfMap(IGameContext gameContext, short mapNumber, int monsterLevel, IRandomizer randomizer)
     {
-        var cfg = player?.GameContext.FeaturePlugIns.GetPlugIn<RateTuningPlugIn>()?.Configuration;
-        if (cfg is not { Enabled: true, ZenTableEnabled: true } || player?.CurrentMap?.Definition is not { } map
-            || cfg.ZenTable.Find(e => e.MapNumber == map.Number) is not { } entry)
+        var cfg = gameContext.FeaturePlugIns.GetPlugIn<RateTuningPlugIn>()?.Configuration;
+        if (cfg is not { Enabled: true, ZenTableEnabled: true }
+            || cfg.ZenTable.Find(e => e.MapNumber == mapNumber) is not { } entry)
         {
             return null;
         }

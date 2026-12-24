@@ -4,6 +4,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using HNMO.GameLogic.PlugIns.GameplayRules
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.ItemDrops
 
 <AdminPageTitle>@L("Rate & Balance Tuning", "Cân Chỉnh Tỉ Lệ Ngọc & Sát Thương")</AdminPageTitle>
 
@@ -127,7 +128,9 @@ else
         </div>
     </div>
 
-    <button type="button" class="btn btn-primary" disabled="@this._isSaving" @onclick="this.SaveAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">
-        @(this._isSaving ? L("Saving...", "Đang lưu...") : L("Save Rate Tuning", "Lưu Cài Đặt Tỉ Lệ"))
-    </button>
+    <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn)]" Id="rate-tuning-save" IsSaving="this._isSaving" OnSave="this.SaveAsync" />
+
+    <div class="mt-3">
+        <DropTestCard HasUnsavedChanges="() => this.CurrentText() != this._savedText" />
+    </div>
 }
