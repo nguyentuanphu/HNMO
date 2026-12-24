@@ -12,7 +12,6 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
-using HNMO.Pathfinding;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 using Character = HNMO.DataModel.Entities.Character;
@@ -58,6 +57,26 @@ public class CreateCharacterAction
         }
     });
 
+    /// <summary>Makes a character with the first values of its class. It isn't at any place yet.</summary>
+    /// <param name="context">The context of its account.</param>
+    /// <param name="utcNow">The time.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="characterClass">The class.</param>
+    /// <param name="slot">Its slot in the account.</param>
+    /// <returns>The character.</returns>
+    internal static Character Create(IContext context, DateTime utcNow, string name, CharacterClass characterClass, byte slot)
+    {
+        var result = context.CreateNew<Character>();
+        (result.Name, result.CharacterClass, result.CharacterSlot, result.CreateDate) = (name, characterClass, slot, utcNow);
+        result.Inventory = context.CreateNew<ItemStorage>();
+        foreach (var stat in characterClass.StatAttributes)
+        {
+            result.Attributes.Add(context.CreateNew<StatAttribute>(stat.Attribute, stat.BaseValue));
+        }
+
+        return result;
+    }
+
     private static async ValueTask<Character?> TryCreateAsync(Player player, string name, int classNumber)
     {
         var (context, configuration, rules) = (player.PersistenceContext, player.GameContext.Configuration, player.GameContext.CharacterRules);
@@ -96,7 +115,8 @@ public class CreateCharacterAction
             return null;
         }
 
-        var character = Create(player, name, characterClass, slot.Value, home, place.Position);
+        var character = Create(context, player.GameContext.Clock.UtcNow, name, characterClass, slot.Value);
+        (character.CurrentMap, character.PositionX, character.PositionY) = (home, place.Position.X, place.Position.Y);
         account.Characters.Add(character);
         if (player.GameContext.PlugInManager.GetPlugInPoint<ICharacterCreatedPlugIn>() is { } plugIn)
         {
@@ -111,22 +131,6 @@ public class CreateCharacterAction
         account.Characters.Remove(character);
         await context.DeleteAsync(character).ConfigureAwait(false);
         return null;
-    }
-
-    private static Character Create(Player player, string name, CharacterClass characterClass, byte slot, GameMapDefinition map, Point position)
-    {
-        var context = player.PersistenceContext;
-        var result = context.CreateNew<Character>();
-        (result.Name, result.CharacterClass, result.CharacterSlot) = (name, characterClass, slot);
-        result.CreateDate = player.GameContext.Clock.UtcNow;
-        (result.CurrentMap, result.PositionX, result.PositionY) = (map, position.X, position.Y);
-        result.Inventory = context.CreateNew<ItemStorage>();
-        foreach (var stat in characterClass.StatAttributes)
-        {
-            result.Attributes.Add(context.CreateNew<StatAttribute>(stat.Attribute, stat.BaseValue));
-        }
-
-        return result;
     }
 
     private static bool IsValidName(Player player, string name, string? pattern)

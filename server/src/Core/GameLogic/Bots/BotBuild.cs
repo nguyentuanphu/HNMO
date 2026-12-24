@@ -20,6 +20,9 @@ public sealed record BotBuild(byte Line, int Variant)
     private const byte Summoner = 20;
     private const byte Fighter = 24;
 
+    /// <summary>Gets a value indicating whether it's an elf.</summary>
+    public bool IsElf => this.Line == Elf;
+
     /// <summary>Gets a value indicating whether it's an elf who helps others.</summary>
     public bool IsSupportElf => this is { Line: Elf, Variant: 1 };
 
@@ -39,6 +42,11 @@ public sealed record BotBuild(byte Line, int Variant)
         (Fighter, _) => [(Stats.BaseStrength, 45), (Stats.BaseVitality, 35), (Stats.BaseEnergy, 20)],
         _ => [],
     };
+
+    /// <summary>Determines whether a class is one of the elves.</summary>
+    /// <param name="classNumber">The number of the class.</param>
+    /// <returns><c>true</c>, if it is.</returns>
+    public static bool IsElfClass(byte classNumber) => (classNumber & ~3) == Elf;
 
     /// <summary>Gets what a character becomes.</summary>
     /// <param name="name">The name.</param>
