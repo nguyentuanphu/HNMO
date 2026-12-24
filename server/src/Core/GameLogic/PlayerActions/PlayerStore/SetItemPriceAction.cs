@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
+using System.Globalization;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerShopCurrencies;
@@ -13,8 +14,8 @@ using HNMO.GameLogic.Views.PlayerShop;
 
 /// <summary>Sets the prices in the own store.</summary>
 /// <remarks>
-/// Unconfirmed: the order of the checks, that prices can't change while the store is open, and that a price of zero is possible. Missing:
-/// prices in items or coins, which come with their settings.
+/// Unconfirmed: the order of the checks, that prices can't change while the store is open, and that a price of zero is possible in money, but
+/// not in items or coins.
 /// </remarks>
 public class SetItemPriceAction
 {
@@ -39,9 +40,9 @@ public class SetItemPriceAction
     /// <summary>Sets a price.</summary>
     /// <param name="player">The player.</param>
     /// <param name="slot">The slot of the item.</param>
-    /// <param name="price">The price.</param>
+    /// <param name="price">The price; <c>null</c> to remove it.</param>
     /// <returns>The result.</returns>
-    public async ValueTask<ItemPriceResult> TrySetPriceAsync(Player player, byte slot, ShopPrice price)
+    public async ValueTask<ItemPriceResult> TrySetPriceAsync(Player player, byte slot, ShopPrice? price)
     {
         var restrictions = player.GameContext.Restrictions;
         if (await restrictions.RefuseInRealmAsync(player, RestrictedAction.Store).ConfigureAwait(false))
@@ -52,7 +53,7 @@ public class SetItemPriceAction
         return await player.RunPersistenceExclusiveAsync(() => ValueTask.FromResult(TrySetPrice(player, slot, price))).ConfigureAwait(false);
     }
 
-    private static ItemPriceResult TrySetPrice(Player player, byte slot, ShopPrice price)
+    private static ItemPriceResult TrySetPrice(Player player, byte slot, ShopPrice? price)
     {
         if (player is not { ShopStorage: { } store, Attributes: { } attributes })
         {
@@ -69,7 +70,7 @@ public class SetItemPriceAction
             return ItemPriceResult.ItemNotFound;
         }
 
-        if (price.Amount < 0)
+        if (price is { Amount: < 0 })
         {
             return ItemPriceResult.PriceNegative;
         }
@@ -91,10 +92,25 @@ public class SetItemPriceAction
             return ItemPriceResult.Failed;
         }
 
-        if (!price.IsMoney)
+        if (price is { IsMoney: false } other)
         {
-            player.ShowMessage(() => OpenStoreAction.GetCurrencyRefusal(price));
-            return ItemPriceResult.Failed;
+            if (!ShopPrices.IsAllowed(player.GameContext, other))
+            {
+                player.ShowMessage(() => ShopPrices.GetRefusal(other));
+                return ItemPriceResult.Failed;
+            }
+
+            var maximum = ShopPrices.GetMaximum(player.GameContext, other);
+            if (other.Amount > maximum)
+            {
+                player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerShopPriceTooHigh, maximum, ShopPrices.GetCurrencyName(other)));
+                return ItemPriceResult.Failed;
+            }
+
+            if (other.Amount == 0)
+            {
+                return ItemPriceResult.Failed;
+            }
         }
 
         ShopPrice.Set(item, price);

@@ -14,10 +14,7 @@ using HNMO.Network.Packets.ServerToClient;
 
 /// <summary>Shows an extended client the items of a shop, with all kinds of prices.</summary>
 /// <param name="player">The player.</param>
-/// <remarks>
-/// Missing: items whose currency was switched off are still shown, because there is no plug-in with the currencies yet.
-/// Unconfirmed: an item without a price is shown with 0.
-/// </remarks>
+/// <remarks>Unconfirmed: an item without a price is shown with 0. One whose currency isn't allowed any more is left out.</remarks>
 [PlugIn]
 [Guid("D64E9027-4801-46EE-9FD0-2FC66C33FE32")]
 [MinimumClient(106, 3, ClientLanguage.Invariant)]
@@ -29,10 +26,12 @@ public class ShowShopItemListExtendedPlugIn(RemotePlayer player) : IShowShopItem
     /// <inheritdoc />
     public ValueTask ShowShopItemListAsync(Player requestedPlayer, bool isUpdate)
     {
-        if (requestedPlayer.ShopStorage is not { Items: { } items })
+        if (requestedPlayer.ShopStorage is not { } shop)
         {
             return default;
         }
+
+        var items = shop.Items.Where(x => ShopPrice.Of(x) is not { } price || ShopPrices.IsAllowed(player.GameContext, price)).ToList();
 
         var serializer = player.ItemSerializer;
         var data = new byte[items.Count * (PriceLength + serializer.NeededSpace)];

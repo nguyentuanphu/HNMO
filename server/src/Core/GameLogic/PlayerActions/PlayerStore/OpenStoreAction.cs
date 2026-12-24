@@ -4,20 +4,17 @@
 
 namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
-using System.Globalization;
-using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerShopCurrencies;
-using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.PlayerShop;
 
 /// <summary>Opens the own store.</summary>
 /// <remarks>
 /// Unconfirmed: every refusal is answered with the same view, the text for a currency comes after it, and a store which is open can get
-/// another name. Missing: prices in items or coins, which come with their settings.
+/// another name.
 /// </remarks>
 public class OpenStoreAction
 {
@@ -64,21 +61,6 @@ public class OpenStoreAction
         }).ConfigureAwait(false);
     }
 
-    /// <summary>Gets the text for a price in a currency which isn't possible.</summary>
-    /// <param name="price">The price.</param>
-    /// <returns>The text.</returns>
-    internal static string GetCurrencyRefusal(ShopPrice price)
-    {
-        var currency = price.Item?.Name.ToString() ?? price.CoinType switch
-        {
-            CashShopCoinType.WCoinC => PlayerMessage.ShopCurrencyWCoinC,
-            CashShopCoinType.WCoinP => PlayerMessage.ShopCurrencyWCoinP,
-            CashShopCoinType.GoblinPoints => PlayerMessage.ShopCurrencyGoblinPoints,
-            _ => PlayerMessage.ShopCurrencyZen,
-        };
-        return string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerShopCurrencyNotAllowed, currency);
-    }
-
     private static bool TryOpen(Player player, string storeName, Action showFailure)
     {
         if (player is not { SelectedCharacter: { } character, ShopStorage: { } store, Attributes: { } attributes })
@@ -91,7 +73,7 @@ public class OpenStoreAction
         var items = store.Items;
         var result = isBusy
             ? StoreOpeningResult.Refused
-            : StoreOpening.Check((int)attributes[Stats.Level], [.. items.Select(x => new StoreItem(x.StorePrice is not null, HasHarmonyOption(x), ShopPrice.Of(x) is not { IsMoney: false }))]);
+            : StoreOpening.Check((int)attributes[Stats.Level], [.. items.Select(x => new StoreItem(x.StorePrice is not null, HasHarmonyOption(x), ShopPrice.Of(x) is not { } price || ShopPrices.IsAllowed(player.GameContext, price)))]);
         if (result == StoreOpeningResult.Allowed)
         {
             (character.StoreName, character.IsStoreOpened, store.StoreOpen) = (storeName, true, true);
@@ -101,7 +83,8 @@ public class OpenStoreAction
         showFailure();
         if (result == StoreOpeningResult.CurrencyNotAllowed)
         {
-            player.ShowMessage(() => GetCurrencyRefusal(items.Select(ShopPrice.Of).OfType<ShopPrice>().First(x => !x.IsMoney)));
+            var refused = items.Select(ShopPrice.Of).OfType<ShopPrice>().First(x => !ShopPrices.IsAllowed(player.GameContext, x));
+            player.ShowMessage(() => ShopPrices.GetRefusal(refused));
         }
 
         return false;

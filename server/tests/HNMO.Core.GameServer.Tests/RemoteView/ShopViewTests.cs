@@ -49,6 +49,7 @@ internal class ShopViewTests : ItemViewTestBase
     public async Task ExtendedItemsAsync()
     {
         await this.EnterAsync(Extended).ConfigureAwait(false);
+        var feature = this.AllowCurrencies();
         var seller = await this.SellerAsync().ConfigureAwait(false);
         string head = $"{Id(seller.Id)} {SellerName} {ShopName} {Zeros(32)}";
         var items = $"E8 03 00 00 00 00 00 00 CC {ExtendedSword} 00 00 00 00 0D E0 0C 00 CD {ExtendedJewel} FA 00 00 00 F1 FF 00 00 CE {ExtendedJewel} {Zeros(8)} CF {ExtendedJewel}";
@@ -56,6 +57,25 @@ internal class ShopViewTests : ItemViewTestBase
         Assert.That(await this.ShowOneAsync<IShowShopItemListPlugIn>(x => x.ShowShopItemListAsync(seller, false)).ConfigureAwait(false), Is.EqualTo(expected));
         expected[ActionOffset] = 19;
         Assert.That(await this.ShowOneAsync<IShowShopItemListPlugIn>(x => x.ShowShopItemListAsync(seller, true)).ConfigureAwait(false), Is.EqualTo(expected));
+
+        feature.Configuration!.IsWCoinPAllowed = false;
+        items = $"E8 03 00 00 00 00 00 00 CC {ExtendedSword} 00 00 00 00 0D E0 0C 00 CD {ExtendedJewel} {Zeros(8)} CF {ExtendedJewel}";
+        var packet = await this.ShowOneAsync<IShowShopItemListPlugIn>(x => x.ShowShopItemListAsync(seller, false)).ConfigureAwait(false);
+        Assert.That(packet[3..], Is.EqualTo(Hex($"3F 05 01 {head} 03 {items}")));
+    }
+
+    /// <summary>Whoever comes into the world is told the currencies, if there are any.</summary>
+    [Test]
+    public async Task CurrenciesAfterEnterAsync()
+    {
+        await this.EnterAsync(Extended).ConfigureAwait(false);
+        var plugIn = new ShowShopCurrenciesAfterEnterWorldPlugIn();
+        Task<List<byte[]>> ChangeAsync(State from, State to) => this.ShowAsync<IShowShopCurrenciesPlugIn>(_ => plugIn.PlayerStateChangedAsync(this.Player, from, to));
+        Assert.That(await ChangeAsync(PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false), Is.Empty);
+        this.AllowCurrencies();
+        Assert.That(await ChangeAsync(PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 09 3F 0A 02 0D E0 F1 FF") }));
+        Assert.That(await ChangeAsync(PlayerState.NpcDialogOpened, PlayerState.EnteredWorld).ConfigureAwait(false), Is.Empty);
+        Assert.That(await ChangeAsync(PlayerState.CharacterSelection, PlayerState.Disconnected).ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>A player who has left has no shop.</summary>
@@ -104,6 +124,13 @@ internal class ShopViewTests : ItemViewTestBase
     private static string Id(ushort id) => $"{id >> 8:X2} {id & 0xFF:X2}";
 
     private static string Zeros(int count) => string.Concat(Enumerable.Repeat("00 ", count));
+
+    private PlayerShopCurrenciesFeaturePlugIn AllowCurrencies()
+    {
+        var feature = new PlayerShopCurrenciesFeaturePlugIn { Configuration = new() { PriceItems = [this.Items.Define(14, 13)], IsWCoinPAllowed = true } };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IFeaturePlugIn>(feature);
+        return feature;
+    }
 
     private Task<Player> SellerAsync() => this.OtherAsync(x =>
     {

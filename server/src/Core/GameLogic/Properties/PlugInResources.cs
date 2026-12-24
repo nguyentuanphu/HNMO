@@ -316,6 +316,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>PkClearChatCommandPlugIn_Name</c>.</summary>
     public static string PkClearChatCommandPlugIn_Name => GetText(nameof(PkClearChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>PlayerShopCurrenciesFeaturePlugIn_Description</c>.</summary>
+    public static string PlayerShopCurrenciesFeaturePlugIn_Description => GetText(nameof(PlayerShopCurrenciesFeaturePlugIn_Description));
+
+    /// <summary>Gets the text <c>PlayerShopCurrenciesFeaturePlugIn_Name</c>.</summary>
+    public static string PlayerShopCurrenciesFeaturePlugIn_Name => GetText(nameof(PlayerShopCurrenciesFeaturePlugIn_Name));
+
     /// <summary>Gets the text <c>PostChatCommandPlugIn_Description</c>.</summary>
     public static string PostChatCommandPlugIn_Description => GetText(nameof(PostChatCommandPlugIn_Description));
 
@@ -400,6 +406,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>SetStatChatCommandPlugIn_Name</c>.</summary>
     public static string SetStatChatCommandPlugIn_Name => GetText(nameof(SetStatChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>ShopPriceChatCommandPlugIn_Description</c>.</summary>
+    public static string ShopPriceChatCommandPlugIn_Description => GetText(nameof(ShopPriceChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShopPriceChatCommandPlugIn_Name</c>.</summary>
+    public static string ShopPriceChatCommandPlugIn_Name => GetText(nameof(ShopPriceChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>ShowFireworksEffectChatCommandPlugIn_Description</c>.</summary>
     public static string ShowFireworksEffectChatCommandPlugIn_Description => GetText(nameof(ShowFireworksEffectChatCommandPlugIn_Description));
 
@@ -411,6 +423,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Name</c>.</summary>
     public static string ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Name => GetText(nameof(ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Name));
+
+    /// <summary>Gets the text <c>ShowShopCurrenciesAfterEnterWorldPlugIn_Description</c>.</summary>
+    public static string ShowShopCurrenciesAfterEnterWorldPlugIn_Description => GetText(nameof(ShowShopCurrenciesAfterEnterWorldPlugIn_Description));
+
+    /// <summary>Gets the text <c>ShowShopCurrenciesAfterEnterWorldPlugIn_Name</c>.</summary>
+    public static string ShowShopCurrenciesAfterEnterWorldPlugIn_Name => GetText(nameof(ShowShopCurrenciesAfterEnterWorldPlugIn_Name));
 
     /// <summary>Gets the text <c>ShowXmasFireworksEffectChatCommandPlugIn_Description</c>.</summary>
     public static string ShowXmasFireworksEffectChatCommandPlugIn_Description => GetText(nameof(ShowXmasFireworksEffectChatCommandPlugIn_Description));

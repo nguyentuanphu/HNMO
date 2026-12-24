@@ -304,6 +304,12 @@
   <data name="PkClearChatCommandPlugIn_Name" xml:space="preserve">
     <value>PK clear chat command</value>
   </data>
+  <data name="PlayerShopCurrenciesFeaturePlugIn_Description" xml:space="preserve">
+    <value>Players can ask for jewels or coins instead of Zen in their personal stores.</value>
+  </data>
+  <data name="PlayerShopCurrenciesFeaturePlugIn_Name" xml:space="preserve">
+    <value>Player shop currencies</value>
+  </data>
   <data name="PostChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/post message'. Sends a global blue system message to all players of the game.</value>
   </data>
@@ -388,6 +394,12 @@
   <data name="SetStatChatCommandPlugIn_Name" xml:space="preserve">
     <value>Set Stat chat command</value>
   </data>
+  <data name="ShopPriceChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Sets the price of an item of the own personal store in one of the enabled currencies, e.g. '/shopprice 1 10 bless'. Without arguments, it lists the prices.</value>
+  </data>
+  <data name="ShopPriceChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Shop price chat command</value>
+  </data>
   <data name="ShowFireworksEffectChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/fireworks &lt;x&gt; &lt;y&gt;'. Shows an fireworks effect at the specified coordinates.</value>
   </data>
@@ -399,6 +411,12 @@
   </data>
   <data name="ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Name" xml:space="preserve">
     <value>Show NPC ids chat command</value>
+  </data>
+  <data name="ShowShopCurrenciesAfterEnterWorldPlugIn_Description" xml:space="preserve">
+    <value>Tells the client which currencies are possible in personal stores.</value>
+  </data>
+  <data name="ShowShopCurrenciesAfterEnterWorldPlugIn_Name" xml:space="preserve">
+    <value>Show player shop currencies after entering the game</value>
   </data>
   <data name="ShowXmasFireworksEffectChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/xmasfireworks &lt;x&gt; &lt;y&gt;'. Shows an christmas fireworks effect at the specified coordinates.</value>

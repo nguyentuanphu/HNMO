@@ -67,6 +67,7 @@ internal static class ChatCommandTable
         "/setmasterleveluppoints SetMasterLevelUpPointsChatCommandPlugIn 69AC0B9E-1063-448E-ABD6-C5837A1E8A4B GameMaster off",
         "/setmoney SetMoneyChatCommandPlugIn 00AA4F0E-911D-49FE-8D88-114C7496D383 GameMaster off",
         "/setresets SetResetsChatCommandPlugIn 47A8644C-B6C5-439E-BAB0-C1A7AE72691C GameMaster off",
+        "/shopprice ShopPriceChatCommandPlugIn A5A3B2CE-7D58-43D6-81F3-804F078F0990 Normal off",
         "/showids ShowNpcIdsChatCommand 498D0205-388F-410A-A7C7-49069A64D3A9 GameMaster on",
         "/skin SkinChatCommandPlugIn 4735CC2C-9E5D-457A-92CB-9D765F74FDFB GameMaster on",
         "/skipwait SkipMiniGameWaitChatCommandPlugIn 97C963ED-7CDC-4D46-90BF-26F6E45B83FF GameMaster on",
