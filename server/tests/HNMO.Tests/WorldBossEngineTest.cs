@@ -303,7 +303,7 @@ public class WorldBossEngineTest
             Assert.That(WorldBossBoardWriter.WriteBoard(again, "a", now, m => "Map", null), Does.Contain("\"huntPoints\":10"));
 
             // The second boss is on its map: A hit it, B more.
-            var second = again.RegisterSpawn(configuration.Bosses[1], 2, 120, 45, 50_000, now);
+            var second = again.RegisterSpawn(configuration.Bosses.ElementAt(1), 2, 120, 45, 50_000, now);
             again.RecordDamage(second.InstanceId, "a", "A", "la", null, 12_000);
             again.RecordDamage(second.InstanceId, "b", "B", "lb", null, 28_000);
             DesktopAnswerFiles.Check("world-bosses", WorldBossBoardWriter.WriteBoard(again, "a", now.AddMinutes(1), m => $"Map {m}", null));

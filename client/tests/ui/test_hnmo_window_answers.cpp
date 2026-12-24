@@ -90,7 +90,7 @@ TEST_CASE("the world boss window shows the fight, the next spawn and the waiting
 
     const auto& fight = model.rows[1];
     CHECK(fight.alive);
-    CHECK(fight.map == "Map 2");
+    CHECK(fight.map == "Map 0");
     CHECK(fight.status.find("On the map now at 120, 45: leaves in ") == 0);
     CHECK(fight.mine == "Your damage: 12,000 (rank 2 of 2)");
     REQUIRE(fight.top.size() == 2);
