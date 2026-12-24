@@ -177,7 +177,7 @@ void CMsgBoxIGSBuySelectItem::SyncRmlModel()
                                                   {StringUtils::WideToNarrow(I18N::Game::Cancel), true}});
 
     std::vector<Rml::String> debugLines;
-#ifdef FOR_WORK
+#ifdef _DEBUG // for developers: not in a player's client
     wchar_t szText[256] = { 0, };
     if (m_wItemCode == 65535)
         mu_swprintf(szText, L"Bad item index.");
@@ -193,7 +193,7 @@ void CMsgBoxIGSBuySelectItem::SyncRmlModel()
     debugLines.push_back(StringUtils::WideToNarrow(szText));
     mu_swprintf(szText, L"Cash Type : %d", pDebugItem ? pDebugItem->m_iCashType : -1);
     debugLines.push_back(StringUtils::WideToNarrow(szText));
-#endif // FOR_WORK
+#endif // _DEBUG
     SyncField(binder, &BuySelectRmlModel::debugLines, "debug_lines", std::move(debugLines));
 
     UI::RmlBridge::SyncDocumentVisibility(m_RmlView.Document(), true);
@@ -214,7 +214,7 @@ void CMsgBoxIGSBuySelectItem::RenderItem()
     Rml::Vector2f offset;
     Rml::Vector2f size;
     if (itemBox != nullptr && UI::RmlBridge::DrawnBox(*itemBox, Rml::BoxArea::Border, offset, size))
-        RenderItem3D(offset.x, offset.y, size.x, size.y, m_wItemCode, 0, 0, 0, true);
+        RenderItem3DInMiddle(offset.x, offset.y, size.x, size.y, m_wItemCode);
 }
 
 void CMsgBoxIGSBuySelectItem::SetAddCallbackFunc()

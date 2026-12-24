@@ -351,7 +351,7 @@ void CInGameShop::SyncRmlModel()
     SyncField(binder, &InGameShopRmlModel::bannerRect, "banner_rect", Rml::String(hostBanner ? "0 0 152 62" : "0 0 153 63"));
     SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", hostBanner && !m_HostBanner.Link().empty());
 
-#ifdef FOR_WORK
+#ifdef _DEBUG // for developers: not in a player's client
     wchar_t text[MAX_TEXT_LENGTH] = {};
     CListVersionInfo version = g_InGameShopSystem->GetCurrentScriptVer();
     mu_swprintf(text, L"Script Ver. %d.%d.%d", version.Zone, version.year, version.yearId);
@@ -359,7 +359,7 @@ void CInGameShop::SyncRmlModel()
     version = g_InGameShopSystem->GetCurrentBannerVer();
     mu_swprintf(text, L"Banner Ver. %d.%d.%d", version.Zone, version.year, version.yearId);
     SyncField(binder, &InGameShopRmlModel::bannerVersion, "banner_version", Narrow(text));
-#endif // FOR_WORK
+#endif // _DEBUG
 }
 
 void CInGameShop::SyncStorageRows()
@@ -410,7 +410,7 @@ void CInGameShop::RenderItems()
         Rml::Vector2f offset;
         Rml::Vector2f size;
         if (UI::RmlBridge::DrawnBox(*boxes[i], Rml::BoxArea::Border, offset, size))
-            RenderItem3D(offset.x, offset.y, size.x, size.y, g_InGameShopSystem->GetPackageItemCode(i), 0, 0, 0, true);
+            RenderItem3DInMiddle(offset.x, offset.y, size.x, size.y, g_InGameShopSystem->GetPackageItemCode(i));
     }
 }
 

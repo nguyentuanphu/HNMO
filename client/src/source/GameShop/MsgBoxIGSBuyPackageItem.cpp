@@ -123,7 +123,7 @@ void CMsgBoxIGSBuyPackageItem::RenderItem()
     Rml::Vector2f offset;
     Rml::Vector2f size;
     if (itemBox != nullptr && UI::RmlBridge::DrawnBox(*itemBox, Rml::BoxArea::Border, offset, size))
-        RenderItem3D(offset.x, offset.y, size.x, size.y, m_wItemCode, 0, 0, 0, true);
+        RenderItem3DInMiddle(offset.x, offset.y, size.x, size.y, m_wItemCode);
 }
 
 void CMsgBoxIGSBuyPackageItem::SetAddCallbackFunc()
@@ -203,7 +203,7 @@ void CMsgBoxIGSBuyPackageItem::SyncRmlModel()
                                                   {StringUtils::WideToNarrow(I18N::Game::Cancel), true}});
 
     std::vector<Rml::String> debugLines;
-#ifdef FOR_WORK
+#ifdef _DEBUG // for developers: not in a player's client
     wchar_t szText[256] = { '\0', };
     if (m_wItemCode == 65535)
         mu_swprintf(szText, L"Package item information is not available.");
@@ -217,7 +217,7 @@ void CMsgBoxIGSBuyPackageItem::SyncRmlModel()
     debugLines.push_back("Price Seq : 0");
     mu_swprintf(szText, L"CashType : %d", m_iCashType);
     debugLines.push_back(StringUtils::WideToNarrow(szText));
-#endif // FOR_WORK
+#endif // _DEBUG
     SyncField(binder, &BuyPackageRmlModel::debugLines, "debug_lines", std::move(debugLines));
 
     UI::RmlBridge::SyncDocumentVisibility(m_RmlView.Document(), true);
