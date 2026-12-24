@@ -105,7 +105,7 @@ public class GiftBoxPageTests
         var page = this._context.Render<GiftBox>();
         page.WaitForAssertion(() => Assert.That(page.Find("h1").TextContent, Is.EqualTo(language == "vi" ? "Hộp thư quà tặng" : "Gift box / Mail")));
 
-        Assert.That(page.Find("details.page-help").TextContent, Does.Contain("Alt+G").And.Contain("Mailbox").And.Not.Contain("Alt+M"));
+        Assert.That(page.Find("details.page-help").TextContent, Does.Contain("Alt+G").And.Contain(language == "vi" ? "Hộp thư" : "Mailbox").And.Not.Contain("Alt+M"));
         Assert.That(page.Find("label[for='gb-has-expiry']").TextContent, Does.Contain("Sydney"));
 
         page.Find(".picker-add").Click();
