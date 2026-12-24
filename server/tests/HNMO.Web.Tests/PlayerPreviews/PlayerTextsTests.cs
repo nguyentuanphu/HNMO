@@ -156,7 +156,7 @@ public class PlayerTextsTests
         "item.optionLevel > 0 ? `+Opt${item.optionLevel}` : ''",
         "item.excellentOptions > 0 ? 'Exc' : ''",
         "`${item.count}x ${item.name}${flags ? ` (${flags})` : ''}`",
-        "${detail.coins.toLocaleString()} ${detail.coinType}`")]
+        "${detail.coins.toLocaleString()} ${coinName(detail.coinType, lang)}`")]
     [TestCase(
         "src/ui/onboardingWindow.ts",
         "new Set(['KillMonsters', 'UseItem', 'UseSkill', 'LearnSkill', 'AddStatPoints', 'ReachLevel'])",

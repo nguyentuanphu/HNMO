@@ -208,9 +208,11 @@ public sealed class TimetablePageTests
         Assert.That(new[] { saved.LorenDeepEnabled, saved.CherryBlossomEnabled, saved.LuckyCoinEnabled, saved.XMasEnabled, saved.MiningEnabled, saved.MuRummyEnabled }, Is.All.False);
     }
 
-    /// <summary>A save which fails leaves the switches as they are stored: the next one saves the same, and the other events stay off.</summary>
-    [Test]
-    public void AFailedSaveCanBeRepeated()
+    /// <summary>A save which fails leaves the stored settings alone: an event which is switched off again before the next save stays off.</summary>
+    /// <param name="switchOffAgain">Whether the host switches the event off again after the failed save.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AFailedSaveCanBeRepeated(bool switchOffAgain)
     {
         var cut = this.Open();
         cut.Find("#on-event-lms").Change(true);
@@ -221,11 +223,20 @@ public sealed class TimetablePageTests
         Assert.That(this._rows[typeof(S6EventsPlugIn)].IsActive, Is.False);
 
         this._writeSettings.MaxPanelPluginConfigurationLength = limit;
+        if (switchOffAgain)
+        {
+            cut.Find("#on-event-lms").Change(false);
+        }
+
         cut.Find("#timetable-save").Click();
         Assert.That(this._errors, Has.Count.EqualTo(1));
-        var saved = PlugInSettings.Parse<S6EventsConfiguration>(this._rows[typeof(S6EventsPlugIn)].CustomConfiguration)!;
-        Assert.That((this._rows[typeof(S6EventsPlugIn)].IsActive, saved.Enabled, saved.LmsEnabled), Is.EqualTo((true, true, true)));
-        Assert.That(new[] { saved.LorenDeepEnabled, saved.CherryBlossomEnabled, saved.LuckyCoinEnabled, saved.XMasEnabled, saved.MiningEnabled, saved.MuRummyEnabled }, Is.All.False);
+        Assert.That(this._rows[typeof(S6EventsPlugIn)].IsActive, Is.EqualTo(!switchOffAgain));
+        if (!switchOffAgain)
+        {
+            var saved = PlugInSettings.Parse<S6EventsConfiguration>(this._rows[typeof(S6EventsPlugIn)].CustomConfiguration)!;
+            Assert.That((saved.Enabled, saved.LmsEnabled), Is.EqualTo((true, true)));
+            Assert.That(new[] { saved.LorenDeepEnabled, saved.CherryBlossomEnabled, saved.LuckyCoinEnabled, saved.XMasEnabled, saved.MiningEnabled, saved.MuRummyEnabled }, Is.All.False);
+        }
     }
 
     /// <summary>What was saved elsewhere after the page was opened stays; only the changed time is written.</summary>

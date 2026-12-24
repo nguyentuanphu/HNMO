@@ -28,13 +28,13 @@ public class GiftBoxPreviewTests
         Assert.That(cut.Find("#gift-box-preview-title").TextContent, Is.EqualTo("Welcome"));
         Assert.That(cut.Find("#gift-box-preview-message").TextContent, Is.EqualTo("Have fun"));
         Assert.That(cut.Find("#gift-box-preview-times").TextContent, Does.Contain("Expires: No expiry"));
-        Assert.That(cut.FindAll("#gift-box-preview-rewards li").Select(line => line.TextContent.Trim()), Is.EqualTo(new[] { "Coins: 1,500 GoblinPoints", "Zen: 20,000", "2x Sword (+3 Luck)" }));
+        Assert.That(cut.FindAll("#gift-box-preview-rewards li").Select(line => line.TextContent.Trim()), Is.EqualTo(new[] { "Coins: 1,500 Goblin Points", "Zen: 20,000", "2x Sword (+3 Luck)" }));
         Assert.That(cut.Find("#gift-box-preview-collect").TextContent, Is.EqualTo("Collect Reward"));
 
         cut.Find("#gift-box-preview-vi").Change(true);
         Assert.That(cut.Find("#gift-box-preview-title").TextContent, Is.EqualTo("Chào mừng"));
         Assert.That(cut.Find("#gift-box-preview-times").TextContent, Does.Contain("Hết hạn: Không giới hạn"));
-        Assert.That(cut.FindAll("#gift-box-preview-rewards li").Select(line => line.TextContent.Trim()), Is.EqualTo(new[] { "Xu: 1.500 GoblinPoints", "Zen: 20.000", "2x Kiếm (+3 Luck)" }));
+        Assert.That(cut.FindAll("#gift-box-preview-rewards li").Select(line => line.TextContent.Trim()), Is.EqualTo(new[] { "Xu: 1.500 Điểm Goblin", "Zen: 20.000", "2x Kiếm (+3 Luck)" }));
     }
 
     /// <summary>After the deadline the letter is marked, and nothing can be collected.</summary>

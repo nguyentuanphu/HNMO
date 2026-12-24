@@ -28,7 +28,7 @@
             <ul class="pp-list" id="gift-box-preview-rewards">
                 @if (letter.Reward.Coins > 0)
                 {
-                    <li>@context.L("Coins", "Xu"): @PlayerTexts.Number(letter.Reward.Coins, context) @letter.Reward.CoinType</li>
+                    <li>@context.L("Coins", "Xu"): @PlayerTexts.Number(letter.Reward.Coins, context) @(letter.Reward.CoinType == HNMO.DataModel.Configuration.CashShopCoinType.GoblinPoints ? context.L("Goblin Points", "Điểm Goblin") : PlayerTexts.CoinName(letter.Reward.CoinType))</li>
                 }
                 @if (letter.Reward.Zen > 0)
                 {
