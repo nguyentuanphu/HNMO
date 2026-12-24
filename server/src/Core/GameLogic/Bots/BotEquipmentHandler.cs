@@ -63,7 +63,13 @@ public static class BotEquipmentHandler
         return item.ItemSlot == slot;
     }
 
-    private static async ValueTask PutOnAsync(BotPlayer bot, IInventoryStorage inventory, Item item, byte slot)
+    /// <summary>Puts on an item from the bag. What is worn there goes into the bag.</summary>
+    /// <param name="bot">The bot.</param>
+    /// <param name="inventory">Its inventory.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="slot">The place.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask PutOnAsync(BotPlayer bot, IInventoryStorage inventory, Item item, byte slot)
     {
         var worn = inventory.GetItem(slot);
         if (worn is not null && (inventory.CheckInvSpace(worn) is not { } place || !await TryMoveAsync(bot, worn, (byte)place).ConfigureAwait(false)))

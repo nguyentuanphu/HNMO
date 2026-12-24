@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Offline;
 
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bridge;
@@ -13,7 +14,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 
 /// <summary>Lets a character without a client take what lies around it.</summary>
 /// <remarks>
-/// Missing: the pieces for the Chaos Machine, which only bots take. Unconfirmed: the nearest one comes first; what belongs to somebody else is left out until it's free; while
+/// Unconfirmed: the nearest one comes first; what belongs to somebody else is left out until it's free; while
 /// the bag is full, money is still taken.
 /// </remarks>
 /// <param name="player">The player.</param>
@@ -72,6 +73,11 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
         }
     }
 
+    /// <summary>Determines whether an item counts as a jewel.</summary>
+    /// <param name="definition">The kind of item.</param>
+    /// <returns><c>true</c>, if it does.</returns>
+    internal static bool IsJewel(ItemDefinition definition) => Jewels.Contains((definition.Group, definition.Number));
+
     private bool IsWanted(IMuHelperSettings settings, MapDrop drop)
     {
         if (settings.PickAllItems)
@@ -82,7 +88,7 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
         if (settings.PickUpgradeItems
             && player is BotPlayer bot
             && drop is DroppedItem { Item: var upgrade }
-            && (BotEquipmentHandler.IsUpgradeFor(bot, upgrade) || BotJewelHandler.WantsJewel(bot, upgrade) || BotSkillHandler.WantsSkillItem(bot, upgrade)))
+            && (BotEquipmentHandler.IsUpgradeFor(bot, upgrade) || BotJewelHandler.WantsJewel(bot, upgrade) || BotChaosMachineHandler.WantsPiece(bot, upgrade) || BotSkillHandler.WantsSkillItem(bot, upgrade)))
         {
             return true;
         }
@@ -98,7 +104,7 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
         }
 
         var facts = new ItemFacts(item, player.GameContext.ItemStatSettings);
-        return (settings.PickJewel && Jewels.Contains((definition.Group, definition.Number)))
+        return (settings.PickJewel && IsJewel(definition))
             || (settings.PickExcellent && facts.IsExcellent)
             || (settings.PickAncient && facts.IsAncient)
             || (settings.PickExtraItems && settings.ExtraItemNames.Any(x => definition.Name.ToString()?.Contains(x, StringComparison.OrdinalIgnoreCase) is true));

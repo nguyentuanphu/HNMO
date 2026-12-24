@@ -16,7 +16,7 @@ public static class BotSkillHandler
 {
     private static readonly ItemConsumeAction Action = new();
 
-    /// <summary>Determines whether a bot could learn a new skill from an item, now or later.</summary>
+    /// <summary>Determines whether a bot takes an item because it could learn a new skill from it, now or later.</summary>
     /// <param name="bot">The bot.</param>
     /// <param name="item">The item.</param>
     /// <returns><c>true</c>, if it could, and has no such item yet.</returns>
@@ -37,7 +37,11 @@ public static class BotSkillHandler
         }
     });
 
-    private static bool IsUseful(BotPlayer bot, Item item)
+    /// <summary>Determines whether a bot could learn a new skill from an item, now or later.</summary>
+    /// <param name="bot">The bot.</param>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if it could.</returns>
+    internal static bool IsUseful(BotPlayer bot, Item item)
         => item.Definition is { ItemSlot: null, Skill: { SkillType: not SkillType.SummonMonster } skill } definition
             && bot is { SkillList: { } skills, SelectedCharacter.CharacterClass: { } characterClass }
             && !skills.ContainsSkill((ushort)skill.Number)

@@ -119,6 +119,7 @@ internal sealed class RavenTests : SkillUseTestBase
     {
         Assert.That(ItemWear.GetPetLoss(400, 564, 0), Is.EqualTo(0.01));
         Assert.That(ItemWear.GetPetLoss(400, 0, -1), Is.EqualTo(0.01), "The usual number, if there is none.");
+        Assert.That(ItemWear.GetPetLoss(400, 1, 0), Is.EqualTo(5.64).Within(1e-9), "A setting of one counts, too.");
         Assert.That(ItemWear.GetPetLoss(400, 1128, 0), Is.EqualTo(0.005));
         Assert.That(ItemWear.GetPetLoss(400, 564, 800), Is.EqualTo(0.005));
     }
@@ -186,6 +187,22 @@ internal sealed class RavenTests : SkillUseTestBase
         Assert.That(others.Count(x => Lost(x) == 450), Is.EqualTo(2));
         Assert.That((Lost(others[3]), Lost(corner)), Is.EqualTo((0f, 0f)), "They are too far away.");
         Assert.That(this._raven.Durability, Is.EqualTo(255 - (3 * 450 * 0.02 / 800)).Within(1e-9));
+    }
+
+    /// <summary>A raven finds no monster farther away than seven tiles, and a wide attack hits none four tiles from the target.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RangesAsync()
+    {
+        this._rolls.Value = 0.1;
+        var far = await this.SpawnAsync(108, 100).ConfigureAwait(false);
+        await this.OrderAsync(PetBehaviour.AttackRandom).ConfigureAwait(false);
+        await this.PassAsync(false).ConfigureAwait(false);
+        Assert.That(Lost(far), Is.Zero);
+        var target = await this.SpawnAsync(104, 100).ConfigureAwait(false);
+        await this._order.RequestChangeAsync(this.Player, target.Id, PetBehaviour.AttackTarget).ConfigureAwait(false);
+        await this.PassAsync().ConfigureAwait(false);
+        Assert.That((Lost(target) > 0, Lost(far)), Is.EqualTo((true, 0f)));
     }
 
     /// <summary>A raven stays with one target until it's gone, and rests then.</summary>

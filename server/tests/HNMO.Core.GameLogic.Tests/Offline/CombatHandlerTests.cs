@@ -79,8 +79,34 @@ internal sealed class CombatHandlerTests : OfflineTestBase
     [TestCase("120 1200 220 150 260 320 60", "90 300 340 180 17001 300", false)]
     [TestCase("120 1200 220 150 260 320 0", "90 300 340 180 11000 300", true)]
     [TestCase("120 1200 220 150 260 320 0", "90 300 340 180 11001 300", false)]
+    [TestCase("120 1000 220 300 260 320 60", "90 820 820 180 12000 1", true)]
+    [TestCase("120 1 220 150 260 320 60", "90 10 10 180 12000 0", true)]
+    [TestCase("120 1200 220 150 240 240 0", "90 300 340 200 100 300", false)]
+    [TestCase("120 1200 220 150 240 240 0", "90 300 340 199 100 300", true)]
     public async Task SafeTargetAsync(string character, string monster, bool expected)
         => Assert.That(CombatHandler.IsSafeTarget(await this.StrongAsync(character).ConfigureAwait(false), Kind(monster)), Is.EqualTo(expected));
+
+    /// <summary>A kind of monster without a level is left out.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NoLevelAsync()
+    {
+        var kind = (Model.MonsterDefinition)MonsterAttributeTests.CreateDefinition([(Stats.MaximumHealth, 1)]);
+        Assert.That(CombatHandler.IsSafeTarget(await this.StrongAsync("120 1200 220 150 260 320 60").ConfigureAwait(false), kind), Is.False);
+    }
+
+    /// <summary>A skill with the shortest range isn't used from as far as a bow reaches.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ShortSkillWithBowAsync()
+    {
+        this.LearnAll("10 100 1 -");
+        this.Set((nameof(IMuHelperSettings.BasicSkillId), 10));
+        this.Add(Stats.IsBowEquipped, 1, this.Offline);
+        var target = await this.SpawnAsync(105, 100).ConfigureAwait(false);
+        await this.Handler.PerformAttackAsync().ConfigureAwait(false);
+        Assert.That((IsHit(target), this.Offline.IsWalking), Is.EqualTo((false, true)));
+    }
 
     /// <summary>The best of the three kinds of damage counts, and the best of the skills.</summary>
     /// <param name="isWizardry">Whether it's wizardry, instead of curse.</param>
@@ -332,6 +358,7 @@ internal sealed class CombatHandlerTests : OfflineTestBase
         var target = await this.SpawnAsync(column, 100).ConfigureAwait(false);
         await this.Handler.PerformAttackAsync().ConfigureAwait(false);
         Assert.That(IsHit(target) ? "hits" : this.Offline.IsWalking ? $"goes to {this.Offline.WalkTarget.X}" : "waits", Is.EqualTo(expected));
+        Assert.That(this.Views.TakeLog().Count(x => x.StartsWith("other animation 120 ", StringComparison.Ordinal)), Is.EqualTo(expected == "hits" ? 1 : 0));
     }
 
     /// <summary>A monster to which there is no way is left out for five seconds.</summary>

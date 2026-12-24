@@ -14,7 +14,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// Unconfirmed: how a map and a spot are selected among good ones; that a spot which was left isn't taken again for 10 minutes, and a map
 /// which couldn't be reached neither; that a member of a party stays within 8 tiles of the leader.
-/// Missing: events, and errands in towns. Unconfirmed: it looks for new points, classes, skills and items every 30 seconds.
+/// Missing: events. Unconfirmed: it looks for new points, classes, skills and items every 30 seconds.
 /// </remarks>
 /// <param name="bot">The bot.</param>
 public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
@@ -24,6 +24,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private const int PlaceAttempts = 10;
     private const int KillsUntilRetreat = 2;
     private const int RetreatDistance = 30;
+    private const int TalkDistance = 2 * ArrivalDistance;
     private const int ShortestResetDelay = 60;
     private const int LongestResetDelay = 600;
 
@@ -41,6 +42,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan LongestErrand = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan RevengeTime = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan KillMemory = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan RetreatTime = TimeSpan.FromMinutes(10);
@@ -49,6 +51,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private readonly Queue<DateTime> _kills = new();
     private readonly WarpAction _warp = new();
     private readonly WarpGateAction _gate = new();
+    private readonly BotErrands _errands = new(bot);
     private PeriodicWork? _work;
     private DateTime _nextDecision;
     private DateTime _nextMapChoice;
@@ -64,6 +67,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private volatile bool _beginsAnew;
     private volatile Place? _deathSite;
     private volatile Place? _dangerZone;
+    private Errand? _errand;
     private GameMapDefinition? _targetMap;
     private EnterGate? _targetGate;
     private int _failedTravels;
@@ -71,6 +75,13 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     private Point _lastPosition;
     private Point? _destination;
     private IReadOnlyList<WalkingStep> _way = [];
+
+    private enum ErrandState
+    {
+        OnTheWay,
+        AtWork,
+        Done,
+    }
 
     /// <summary>Gets where the bot hunts, or where it goes to hunt.</summary>
     public HuntingSpot? Spot { get; private set; }
@@ -180,7 +191,7 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
         }
 
         this.CheckProgress();
-        if (await this.GoBackToDeathSiteAsync(map).ConfigureAwait(false) || await this.FollowLeaderAsync(map).ConfigureAwait(false))
+        if (await this.RunErrandAsync(map).ConfigureAwait(false) || await this.GoBackToDeathSiteAsync(map).ConfigureAwait(false) || await this.FollowLeaderAsync(map).ConfigureAwait(false))
         {
             return;
         }
@@ -236,6 +247,85 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
         {
             // It waits.
         }
+    }
+
+    /// <summary>Goes to an NPC if there is something to do.</summary>
+    private async ValueTask<bool> RunErrandAsync(GameMap map)
+    {
+        if (this._errand is null && this._errands.Choose(this.IsMapAllowed) is var (kind, town, helper))
+        {
+            this.LeaveSpot();
+            this._targetGate = null;
+            this._errand = new(kind, town, helper, this.Now + LongestErrand);
+            this._failedTravels = 0;
+        }
+
+        if (this._errand is not { } errand)
+        {
+            return false;
+        }
+
+        if (errand.State == ErrandState.AtWork)
+        {
+            return true;
+        }
+
+        if (errand.State == ErrandState.Done
+            || this.Now >= errand.End || (errand.Map != map.Definition && !this.IsMapAllowed(errand.Map)))
+        {
+            this.EndErrand();
+            return false;
+        }
+
+        if (errand.Map != map.Definition)
+        {
+            await this.TravelAsync(map, errand.Map).ConfigureAwait(false);
+            return true;
+        }
+
+        this._targetGate = null;
+        if (map.GetObjects().OfType<NonPlayerCharacter>().Where(x => x.Definition == errand.Npc).MinBy(x => MovementHandler.GetDistance(bot.Position, x.Position)) is not { } npc)
+        {
+            this.EndErrand();
+            return false;
+        }
+
+        if (MovementHandler.GetDistance(bot.Position, npc.Position) <= TalkDistance)
+        {
+            this.StopWay();
+            errand.State = ErrandState.AtWork;
+            bot.AddPendingAction(async () =>
+            {
+                try
+                {
+                    await errand.Kind.PerformAsync(bot, npc).ConfigureAwait(false);
+                }
+                finally
+                {
+                    errand.State = ErrandState.Done;
+                }
+            });
+        }
+        else if (this._destination is null && this.FindPlaceNear(map, npc.Position) is { } place)
+        {
+            bot.MoveHuntingOrigin(place);
+            this.GoTo(place);
+        }
+        else
+        {
+            // It's on its way.
+        }
+
+        return true;
+    }
+
+    /// <summary>After an errand it looks again for the best map.</summary>
+    private void EndErrand()
+    {
+        this._errand = null;
+        this._targetMap = null;
+        this.LeaveSpot();
+        this._nextMapChoice = this.Now;
     }
 
     /// <summary>Goes to the place where a player has killed the bot.</summary>
@@ -627,7 +717,11 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
         if (this._targetGate is not null)
         {
             this._targetGate = null;
-            this.OnTravelFailed(this._targetMap ?? bot.Party?.PartyMaster?.CurrentMap?.Definition ?? bot.CurrentMap!.Definition);
+            this.OnTravelFailed(this._errand?.Map ?? this._targetMap ?? bot.Party?.PartyMaster?.CurrentMap?.Definition ?? bot.CurrentMap!.Definition);
+        }
+        else if (this._errand is not null)
+        {
+            // It looks for another place near the NPC.
         }
         else if (this._deathSite is not null)
         {
@@ -646,4 +740,23 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
     }
 
     private sealed record Place(GameMapDefinition Map, Point Position, DateTime End);
+
+    private sealed class Errand(IBotErrand kind, GameMapDefinition map, MonsterDefinition npc, DateTime end)
+    {
+        private volatile ErrandState _state;
+
+        public IBotErrand Kind { get; } = kind;
+
+        public GameMapDefinition Map { get; } = map;
+
+        public MonsterDefinition Npc { get; } = npc;
+
+        public DateTime End { get; } = end;
+
+        public ErrandState State
+        {
+            get => this._state;
+            set => this._state = value;
+        }
+    }
 }

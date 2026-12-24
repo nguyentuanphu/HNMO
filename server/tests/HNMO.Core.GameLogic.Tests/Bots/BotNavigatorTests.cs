@@ -468,7 +468,9 @@ internal sealed class BotNavigatorTests
         await bot.MoveAsync(new(120, 120)).ConfigureAwait(false);
         await this.KillAsync(bot, player).ConfigureAwait(false);
         await player.DisconnectAsync().ConfigureAwait(false);
-        await this.PassUntilAsync(() => bot.IsAlive && MovementHandler.GetDistance(bot.Position, new(100, 100)) <= 1, 15).ConfigureAwait(false);
+
+        // It sets off at once, so it may have made some steps already.
+        await this.PassUntilAsync(() => bot.IsAlive && MovementHandler.GetDistance(bot.Position, new(100, 100)) <= 10, 15).ConfigureAwait(false);
         await this.PassUntilAsync(() => bot.HuntingOrigin == new Point(120, 120), 3).ConfigureAwait(false);
         Assert.That(bot.Navigator.Spot, Is.Null);
         await this.PassUntilAsync(() => MovementHandler.GetDistance(bot.Position, new(120, 120)) <= 3, 30).ConfigureAwait(false);
@@ -578,6 +580,6 @@ internal sealed class BotNavigatorTests
             await Task.Delay(2).ConfigureAwait(false);
         }
 
-        Assert.That(condition(), Is.True);
+        Assert.That(condition(), Is.True, string.Join(", ", this._manager.Bots.Select(x => $"{x.Position} alive {x.IsAlive} spot {x.Navigator.Spot is not null} origin {x.HuntingOrigin}")));
     }
 }
