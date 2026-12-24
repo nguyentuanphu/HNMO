@@ -834,6 +834,12 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve">
     <value>Thêm cài đặt toàn cục về tỉ lệ choáng khi trúng đòn và ngưỡng sát thương, và dấu Uniria để người chơi cưỡi Uniria không bị choáng khi trúng đòn.</value>
   </data>
+  <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve">
+    <value>Sửa nền đất của Karutan 1 và 2</value>
+  </data>
+  <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve">
+    <value>Dời vùng đi được của Karutan 1 và Karutan 2 một ô, để khớp với bản đồ trong game. Bản đồ đã được chỉnh nền đất thì giữ nguyên.</value>
+  </data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve">
     <value>Sửa vùng đáp xuống Kanturu Ruins 3</value>
   </data>
@@ -924,4 +930,6 @@
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung các bước nhiệm vụ tân thủ Episode 1 và chuẩn bị Hỗn Nguyên Lâu Episode 2 tại NPC 257 còn thiếu, đồng thời đồng bộ phần thưởng Kinh nghiệm và Zen của toàn bộ 120 nhiệm vụ ngẫu nhiên Episode 19 theo gói Season 6.</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Name" xml:space="preserve"><value>Bổ sung danh sách tên dành riêng 1.0.8 cho bộ lọc từ bị cấm</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung một lần các từ khóa quản trị chỉ áp dụng cho tên theo chế độ WholeOrPrefix và Substring trên cơ sở dữ liệu hiện có mà không tự bật lại bộ lọc đã tắt.</value></data>
+  <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Cố định dòng trang bị: giữ nguyên các dòng hoàn hảo</value></data>
+  <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Chuyển đổi một lần các dòng hoàn hảo đã chọn trong quy tắc đã lưu, vì chọn dòng nào giờ ra đúng dòng đó. Vật phẩm mới vẫn có các dòng như trước.</value></data>
 </root>

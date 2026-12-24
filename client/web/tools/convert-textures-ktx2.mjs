@@ -25,6 +25,60 @@ export function shouldConvert(relPath) {
   return true;
 }
 
+/**
+ * The files to convert, one per name. A .jpg and a .tga of one name are two different pictures (Lorencia's tree stumps
+ * and bushes, tree_01) and would both become <name>.ktx2, so neither is converted: the game loads the files themselves.
+ */
+export function convertibleFiles(relPaths) {
+  const byStem = new Map();
+  for (const rel of relPaths) {
+    if (!shouldConvert(rel)) continue;
+    const ext = path.extname(rel);
+    const stem = rel.slice(0, -ext.length).toLowerCase();
+    const isTga = /^\.(?:ozt|tga)$/i.test(ext);
+    const known = byStem.get(stem);
+    if (!known) byStem.set(stem, { rel, isTga, shared: false });
+    else if (known.isTga !== isTga) known.shared = true;
+  }
+  return [...byStem.values()].filter((file) => !file.shared).map((file) => file.rel);
+}
+
+let encoder = null;
+
+/** Encodes one picture, with its small copies (mipmaps), as KTX2: UASTC for a .tga (with alpha), ETC1S for a .jpg. */
+export async function encodeTexture(rgba, width, height, isTga) {
+  if (!encoder) {
+    const { NodeBasisEncoder } = await import('ktx2-encoder');
+    // The library has no option for it: the small copies are averaged from the pixels as they are, like the desktop's.
+    // Basis averages them as sRGB by default, which makes everything small or far away too pale.
+    class PlainMipmapEncoder extends NodeBasisEncoder {
+      async init() {
+        const basis = await super.init();
+        return {
+          ...basis,
+          BasisEncoder: function BasisEncoder() {
+            const basisEncoder = new basis.BasisEncoder();
+            basisEncoder.setMipSRGB(false);
+            return basisEncoder;
+          },
+        };
+      }
+    }
+    encoder = new PlainMipmapEncoder();
+  }
+  return encoder.encode(rgba, {
+    imageDecoder: async () => ({ data: rgba, width, height }),
+    isUASTC: isTga,
+    needSupercompression: isTga,
+    enableRDO: isTga,
+    qualityLevel: isTga ? undefined : 200,
+    compressionLevel: isTga ? undefined : 2,
+    generateMipmap: true,
+    isSetKTX2SRGBTransferFunc: false,
+    isYFlip: false,
+  });
+}
+
 function isDirectCliExecution() {
   if (!process.argv[1]) return false;
   try {
@@ -37,7 +91,6 @@ function isDirectCliExecution() {
 if (!isMainThread) {
   const { dataDir, jobs, formatsUrl } = workerData;
   const { default: sharp } = await import('sharp');
-  const { encodeToKTX2 } = await import('ktx2-encoder');
   const { decodeTGA } = await import(formatsUrl);
 
   const results = [];
@@ -70,18 +123,7 @@ if (!isMainThread) {
         continue;
       }
 
-      const imageDecoder = async () => ({ data: rgba, width, height });
-      const ktx2Bytes = await encodeToKTX2(rgba, {
-        imageDecoder,
-        isUASTC: isTga,
-        needSupercompression: isTga,
-        enableRDO: isTga,
-        qualityLevel: isTga ? undefined : 200,
-        compressionLevel: isTga ? undefined : 2,
-        generateMipmap: true,
-        isSetKTX2SRGBTransferFunc: false,
-        isYFlip: false,
-      });
+      const ktx2Bytes = await encodeTexture(rgba, width, height, isTga);
 
       const outRel = relPath.slice(0, -ext.length) + '.ktx2';
       const outFull = path.join(dataDir, outRel);
@@ -115,17 +157,7 @@ if (!isMainThread) {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
 
-  const jobs = [];
-  const seenStem = new Set();
-  for (const rel of lines) {
-    if (!shouldConvert(rel)) continue;
-    const stem = rel.slice(0, -path.extname(rel).length).toLowerCase();
-    if (seenStem.has(stem)) continue;
-    seenStem.add(stem);
-    if (fs.existsSync(path.join(dataDir, rel))) {
-      jobs.push(rel);
-    }
-  }
+  const jobs = convertibleFiles(lines.filter((rel) => fs.existsSync(path.join(dataDir, rel))));
 
   const workerCount = Math.min(Math.max(1, os.cpus().length), Math.max(1, jobs.length));
   const buckets = Array.from({ length: workerCount }, () => []);

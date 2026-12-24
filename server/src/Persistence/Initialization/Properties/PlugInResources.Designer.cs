@@ -1097,6 +1097,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized AddHitShockSettingsPlugIn_Description text.</summary>
         public static string AddHitShockSettingsPlugIn_Description => ResourceManager.GetString("AddHitShockSettingsPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized FixKarutanTerrainUpdatePlugIn_Name text.</summary>
+        public static string FixKarutanTerrainUpdatePlugIn_Name => ResourceManager.GetString("FixKarutanTerrainUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized FixKarutanTerrainUpdatePlugIn_Description text.</summary>
+        public static string FixKarutanTerrainUpdatePlugIn_Description => ResourceManager.GetString("FixKarutanTerrainUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FixKanturuRuins3LandingUpdatePlugIn_Name text.</summary>
         public static string FixKanturuRuins3LandingUpdatePlugIn_Name => ResourceManager.GetString("FixKanturuRuins3LandingUpdatePlugIn_Name", resourceCulture)!;
 
@@ -1266,5 +1272,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized EnableBannedWordsNameRulesUpdatePlugIn_Description text.</summary>
         public static string EnableBannedWordsNameRulesUpdatePlugIn_Description => ResourceManager.GetString("EnableBannedWordsNameRulesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ConvertFixedItemOptionsUpdatePlugIn_Name text.</summary>
+        public static string ConvertFixedItemOptionsUpdatePlugIn_Name => ResourceManager.GetString("ConvertFixedItemOptionsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ConvertFixedItemOptionsUpdatePlugIn_Description text.</summary>
+        public static string ConvertFixedItemOptionsUpdatePlugIn_Description => ResourceManager.GetString("ConvertFixedItemOptionsUpdatePlugIn_Description", resourceCulture)!;
     }
 }

@@ -60,7 +60,11 @@ public class PlayerLosesExperienceAfterDeathDefaultsTest
         Assert.That(character.Experience, Is.EqualTo(table[level + 1] - 1 - (int)(levelExperience * (expectedPercentage / 100.0))));
     }
 
-    private static async ValueTask<Monster> CreateMonsterAsync()
+    /// <summary>
+    /// Creates a monster which can be the killer.
+    /// </summary>
+    /// <returns>The monster.</returns>
+    internal static async ValueTask<Monster> CreateMonsterAsync()
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
         var map = await gameContext.GetMapAsync(0).ConfigureAwait(false);
