@@ -25,8 +25,12 @@ public class ThirdWingsCrafting : SimpleItemCraftingHandler
     /// <inheritdoc/>
     protected override void AddRandomItemOption(Item resultItem, Player player, byte successRate)
     {
-        if (resultItem.Definition!.PossibleItemOptions.Where(o => o.PossibleOptions.Any(p => p.OptionType == ItemOptionTypes.Option))
-                is { } options && options.Any())
+        // A wing has one definition which holds all of its additional options.
+        var options = resultItem.Definition!.PossibleItemOptions
+            .SelectMany(o => o.PossibleOptions)
+            .Where(o => o.OptionType == ItemOptionTypes.Option)
+            .ToList();
+        if (options.Count > 0)
         {
             (int chance1, int level) = Rand.NextInt(0, 4) switch
             {
@@ -40,18 +44,13 @@ public class ThirdWingsCrafting : SimpleItemCraftingHandler
             {
                 var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
                 link.Level = level;
-                (int chance2, int type) = Rand.NextRandomBool()
-                    ? (40, 1)
-                    : (30, 2);
+                (int chance2, int number) = Rand.NextRandomBool()
+                    ? (40, 0b11)
+                    : (30, 0b10);
 
-                if (Rand.NextRandomBool(chance2))
-                {
-                    link.ItemOption = options.ElementAt(type).PossibleOptions.First();  // Additional dmg (phys, wiz, curse) or defense
-                }
-                else
-                {
-                    link.ItemOption = options.ElementAt(0).PossibleOptions.First(); // HP recovery %
-                }
+                // Additional dmg (phys, wiz, curse) or defense; otherwise HP recovery %, which has the number 0.
+                var chosenNumber = Rand.NextRandomBool(chance2) ? number : 0;
+                link.ItemOption = options.FirstOrDefault(o => o.Number == chosenNumber) ?? options[0];
 
                 resultItem.ItemOptions.Add(link);
             }

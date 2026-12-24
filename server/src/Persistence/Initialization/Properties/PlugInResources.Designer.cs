@@ -1103,6 +1103,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized FixKarutanTerrainUpdatePlugIn_Description text.</summary>
         public static string FixKarutanTerrainUpdatePlugIn_Description => ResourceManager.GetString("FixKarutanTerrainUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SeasonNineTerrainUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineTerrainUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineTerrainUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineTerrainUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineTerrainUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineTerrainUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FixKanturuRuins3LandingUpdatePlugIn_Name text.</summary>
         public static string FixKanturuRuins3LandingUpdatePlugIn_Name => ResourceManager.GetString("FixKanturuRuins3LandingUpdatePlugIn_Name", resourceCulture)!;
 

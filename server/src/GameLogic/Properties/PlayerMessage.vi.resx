@@ -495,6 +495,9 @@
   <data name="ItemUnknown" xml:space="preserve">
     <value>Vật phẩm không rõ</value>
   </data>
+  <data name="MixNeedsFreePlaces" xml:space="preserve">
+    <value>Không đủ ô trống cho món đồ mới và phần còn lại của chồng. Hãy dọn bớt hành trang trước.</value>
+  </data>
   <data name="InventoryFull" xml:space="preserve">
     <value>Hành trang đã đầy</value>
   </data>
@@ -961,6 +964,9 @@ Mở rộng hành trang: {18}</value>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>Trận chiến pháo đài Crywolf diễn ra ở máy chủ khác.</value>
   </data>
+  <data name="CastleSiegeRunsOnOtherServer" xml:space="preserve">
+    <value>Trận Công thành chiến diễn ra trên game server {0}.</value>
+  </data>
   <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
     <value>Sự kiện Crywolf chạy trên game server {0}.</value>
   </data>
@@ -1090,6 +1096,12 @@ Mở rộng hành trang: {18}</value>
   <data name="SkillLearned" xml:space="preserve">
     <value>Bạn đã học {0}.</value>
   </data>
+  <data name="GiftBoxGiftsWaiting" xml:space="preserve">
+    <value>Bạn có {0} món quà đang chờ. Mở Hộp quà (Alt+G) để nhận.</value>
+  </data>
+  <data name="GiftBoxNewGift" xml:space="preserve">
+    <value>Bạn có quà mới: {0}. Mở Hộp quà (Alt+G) để nhận.</value>
+  </data>
   <data name="OfflineWhisperStored" xml:space="preserve">
     <value>{0} đang ngoại tuyến: tin nhắn của bạn sẽ được gửi khi họ đăng nhập.</value>
   </data>
@@ -1138,5 +1150,8 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="ItemRegistrationNotAvailable" xml:space="preserve">
     <value>NPC này hiện chưa nhận đăng ký vật phẩm.</value>
+  </data>
+  <data name="MessageCommandUsage" xml:space="preserve">
+    <value>Cách dùng: {0} [nội dung tin nhắn]</value>
   </data>
 </root>

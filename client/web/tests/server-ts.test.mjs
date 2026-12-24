@@ -23,7 +23,6 @@ const VENDORED_SERVER_JS = new Set([
 
 const GENERATED_SERVER_JS = new Map([
   ['server/src/Web/AdminPanel/wwwroot/js/world-editor.js', { source: 'client/web/src/worldEditor.ts', required: true }],
-  ['server/src/Web/AdminPanel/wwwroot/js/cash-shop-catalog.js', { source: 'server/src/Web/AdminPanel/Scripts/cashShopCatalog.ts', required: false }],
 ]);
 
 const TYPED_JS_CONFIGS = new Set([

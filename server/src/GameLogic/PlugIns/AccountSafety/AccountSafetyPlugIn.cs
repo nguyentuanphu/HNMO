@@ -253,8 +253,8 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
 
         var name = Describe(item);
         await player.ShowBlueMessageAsync(IsVietnamese(player)
-            ? $"{name} đang bị khóa (bảo vệ tài khoản): không thể giao dịch, bán, vứt, bày bán hay ép. Mở khóa trên trang tài khoản hoặc bằng /unlockitem."
-            : $"{name} is locked (account safety): it can't be traded, sold, dropped, put in a store or mixed. Unlock it on the account page or with /unlockitem.").ConfigureAwait(false);
+            ? $"{name} đang bị khóa (bảo vệ tài khoản): không thể giao dịch, bán, vứt, bày bán, ép, nộp nhiệm vụ hay dùng để trả phí. Mở khóa trên trang tài khoản hoặc bằng /unlockitem."
+            : $"{name} is locked (account safety): it can't be traded, sold, dropped, put in a store, mixed, handed in or used as a payment. Unlock it on the account page or with /unlockitem.").ConfigureAwait(false);
         return true;
     }
 

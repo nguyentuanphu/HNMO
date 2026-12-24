@@ -43,6 +43,7 @@ internal class CashShopItemGiftRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             (int)message.ProductMainIndex,
             message.CoinIndex.ToCashShopCoinType(),
             message.GiftReceiverName,
-            message.GiftText).ConfigureAwait(false);
+            message.GiftText,
+            message.ItemIndex.ToShownItemCode()).ConfigureAwait(false);
     }
 }

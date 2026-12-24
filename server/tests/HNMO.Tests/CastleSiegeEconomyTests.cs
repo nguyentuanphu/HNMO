@@ -461,6 +461,229 @@ public class CastleSiegeEconomyTests
         taxView.Verify(view => view.ShowTaxRateUpdateAsync(CastleSiegeTaxType.Store, 2), Times.Exactly(2));
     }
 
+    /// <summary>
+    /// All game servers of a season share one siege: taxes and the treasury are the same, no matter on which server the player is.
+    /// </summary>
+    [Test]
+    public async Task AllGameServersShareOneSiegeAsync()
+    {
+        var fixture = await CreateFixtureAsync(initializeContext: false).ConfigureAwait(false);
+        await using var otherServer = CreateOtherServer(fixture, 1);
+        var clock = new SettableTimeProvider();
+        var plugIn = new CastleSiegePlugIn(clock);
+
+        await plugIn.ExecuteTaskAsync((IGameContext)otherServer).ConfigureAwait(false);
+        Assert.That(plugIn.GetContext(otherServer), Is.Null, "Only the chosen game server starts the siege.");
+        await plugIn.ExecuteTaskAsync((IGameContext)fixture.GameServerContext).ConfigureAwait(false);
+        await plugIn.ExecuteTaskAsync((IGameContext)otherServer).ConfigureAwait(false);
+
+        var siege = plugIn.GetContext(fixture.GameServerContext)!;
+        Assert.That(siege, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(plugIn.GetContext(otherServer), Is.SameAs(siege));
+            Assert.That(siege.IsRunningOn(fixture.GameServerContext), Is.True);
+            Assert.That(siege.IsRunningOn(otherServer), Is.False);
+        });
+
+        var ownerOnOther = await PlayerTestHelper.CreatePlayerAsync(otherServer).ConfigureAwait(false);
+        ownerOnOther.GuildStatus = new GuildMemberStatus(OwnerGuildId, GuildPosition.GuildMaster);
+        await otherServer.AddPlayerAsync(ownerOnOther).ConfigureAwait(false);
+        siege.CurrentState = CastleSiegeState.End;
+        Assert.That(
+            await new CastleSiegeTaxRateChangeAction().ChangeAsync(ownerOnOther, plugIn.GetContext(otherServer), CastleSiegeTaxType.Store, 3).ConfigureAwait(false),
+            Is.True);
+        Mock.Get(fixture.Visitor.ViewPlugIns.GetPlugIn<ICastleSiegeTaxChangeResultPlugIn>()!)
+            .Verify(view => view.ShowTaxRateUpdateAsync(CastleSiegeTaxType.Store, 3), Times.AtLeastOnce);
+
+        siege.SiegeData.TributeMoney = 500;
+        ownerOnOther.Money = 0;
+        fixture.Owner.Money = 0;
+        var results = new[]
+        {
+            await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, plugIn.GetContext(fixture.GameServerContext), 500).ConfigureAwait(false),
+            await new CastleSiegeTributeWithdrawAction().WithdrawAsync(ownerOnOther, plugIn.GetContext(otherServer), 500).ConfigureAwait(false),
+        };
+        Assert.Multiple(() =>
+        {
+            Assert.That(results, Is.EqualTo(new[] { true, false }));
+            Assert.That(fixture.Owner.Money + ownerOnOther.Money, Is.EqualTo(500));
+        });
+        Assert.That((await ReadSiegeDataAsync(fixture).ConfigureAwait(false)).TributeMoney, Is.Zero);
+    }
+
+    /// <summary>
+    /// Players of another game server have no side in the battle, even when they stand on their copy of the siege map.
+    /// </summary>
+    [Test]
+    public async Task PlayersOfOtherServersHaveNoSideAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        await using var otherServer = CreateOtherServer(fixture, 1);
+        var siegeMap = (await fixture.GameServerContext.GetMapAsync(30).ConfigureAwait(false))!;
+        var otherSiegeMap = (await otherServer.GetMapAsync(30).ConfigureAwait(false))!;
+        var ownerOnOther = await PlayerTestHelper.CreatePlayerAsync(otherServer).ConfigureAwait(false);
+        ownerOnOther.GuildStatus = new GuildMemberStatus(OwnerGuildId, GuildPosition.GuildMaster);
+        fixture.Context.CurrentState = CastleSiegeState.Start;
+        fixture.Context.AddSelectedGuild(new CastleSiegeGuildParticipant
+        {
+            GuildId = OwnerGuildId,
+            PersistentGuildId = fixture.Context.SiegeData.OwnerGuildId!.Value,
+            Side = CastleSiegeJoinSide.Defense,
+        });
+
+        fixture.Owner.CurrentMap = siegeMap;
+        ownerOnOther.CurrentMap = otherSiegeMap;
+        Assert.Multiple(() =>
+        {
+            Assert.That(fixture.Context.GetPlayerJoinSide(fixture.Owner), Is.EqualTo(CastleSiegeJoinSide.Defense));
+            Assert.That(fixture.Context.GetPlayerJoinSide(ownerOnOther), Is.EqualTo(CastleSiegeJoinSide.None));
+        });
+    }
+
+    /// <summary>
+    /// When the chosen game server isn't there, the running one with the lowest id takes its place; there is still one siege.
+    /// </summary>
+    [Test]
+    public async Task AnotherServerTakesTheSiegeWhenTheChosenOneIsMissingAsync()
+    {
+        var fixture = await CreateFixtureAsync(initializeContext: false).ConfigureAwait(false);
+        await using var second = CreateOtherServer(fixture, 1);
+        await using var third = CreateOtherServer(fixture, 2);
+        var clock = new SettableTimeProvider();
+        var plugIn = new CastleSiegePlugIn(clock);
+
+        for (var i = 0; i < 3; i++)
+        {
+            await plugIn.ExecuteTaskAsync((IGameContext)third).ConfigureAwait(false);
+            await plugIn.ExecuteTaskAsync((IGameContext)second).ConfigureAwait(false);
+            if (i == 0)
+            {
+                Assert.That(plugIn.GetContext(second), Is.Null, "The chosen game server may still be starting.");
+            }
+
+            clock.UtcNow += TimeSpan.FromSeconds(40);
+        }
+
+        Assert.That(plugIn.GetContext(third)?.IsRunningOn(second), Is.True);
+    }
+
+    /// <summary>
+    /// A change of the chosen game server hands over the saved state, but never during the battle.
+    /// </summary>
+    [Test]
+    public async Task ChangeOfTheServerWaitsForTheBattleAndKeepsTheTreasuryAsync()
+    {
+        var fixture = await CreateFixtureAsync(initializeContext: false).ConfigureAwait(false);
+        await using var otherServer = CreateOtherServer(fixture, 1);
+        var plugIn = new CastleSiegePlugIn(new SettableTimeProvider());
+        await plugIn.ExecuteTaskAsync((IGameContext)fixture.GameServerContext).ConfigureAwait(false);
+        await plugIn.ExecuteTaskAsync((IGameContext)otherServer).ConfigureAwait(false);
+        var first = plugIn.GetContext(otherServer)!;
+        first.CurrentState = CastleSiegeState.Start;
+        first.SiegeData.TributeMoney = 700;
+        first.IsEconomyPersistencePending = true;
+
+        plugIn.Configuration = new CastleSiegeServerConfiguration { GameServerId = 1 };
+        await plugIn.ExecuteTaskAsync((IGameContext)otherServer).ConfigureAwait(false);
+        Assert.That(plugIn.GetContext(otherServer), Is.SameAs(first), "The battle must not move.");
+
+        first.CurrentState = CastleSiegeState.Idle1;
+        await plugIn.ExecuteTaskAsync((IGameContext)fixture.GameServerContext).ConfigureAwait(false);
+        await plugIn.ExecuteTaskAsync((IGameContext)otherServer).ConfigureAwait(false);
+
+        var second = plugIn.GetContext(fixture.GameServerContext)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.IsRetired, Is.True);
+            Assert.That(second, Is.Not.SameAs(first));
+            Assert.That(second.IsRunningOn(otherServer), Is.True);
+            Assert.That(second.SiegeData.TributeMoney, Is.EqualTo(700));
+        });
+        Assert.That(await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, first, 700).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>
+    /// The treasury is reduced in the database before the money is given; without the save there is no money.
+    /// </summary>
+    [Test]
+    public async Task TributeIsOnlyGivenAfterItWasSavedAsync()
+    {
+        var failSave = false;
+        (int Money, long Tribute)? atSave = null;
+        TestFixture fixture = null!;
+        fixture = await CreateFixtureAsync(provider =>
+        {
+            var failing = new Mock<IPersistenceContextProvider>();
+            failing.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>()))
+                .Returns((GameConfiguration configuration) => provider.CreateNewPlayerContext(configuration));
+            failing.Setup(p => p.CreateNewContext()).Returns(provider.CreateNewContext);
+            failing.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration>()))
+                .Returns((Type type, bool cache, GameConfiguration configuration) =>
+                {
+                    if (!failSave)
+                    {
+                        return provider.CreateNewTypedContext(type, cache, configuration);
+                    }
+
+                    atSave = (fixture.Owner.Money, fixture.Context.SiegeData.TributeMoney);
+                    throw new InvalidOperationException("The database is not available.");
+                });
+            return failing.Object;
+        }).ConfigureAwait(false);
+        fixture.Context.CurrentState = CastleSiegeState.End;
+        fixture.Context.SiegeData.TributeMoney = 500;
+        await fixture.Context.SaveOwnerAsync().ConfigureAwait(false);
+        fixture.Owner.Money = 0;
+
+        failSave = true;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, fixture.Context, 500).ConfigureAwait(false));
+        failSave = false;
+        Assert.Multiple(() =>
+        {
+            Assert.That(atSave, Is.EqualTo((0, 0L)), "At the save the treasury is reduced and the player has nothing yet.");
+            Assert.That(fixture.Owner.Money, Is.Zero);
+            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(500));
+        });
+
+        fixture.Owner.Money = int.MaxValue - 100;
+        Assert.That(await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, fixture.Context, 500).ConfigureAwait(false), Is.False);
+        Assert.That(fixture.Owner.Money, Is.EqualTo(int.MaxValue - 100));
+        Assert.That((await ReadSiegeDataAsync(fixture).ConfigureAwait(false)).TributeMoney, Is.EqualTo(500));
+    }
+
+    private static async ValueTask<CastleSiegeData> ReadSiegeDataAsync(TestFixture fixture)
+    {
+        using var context = fixture.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, fixture.GameServerContext.Configuration);
+        return (await context.GetAsync<CastleSiegeData>().ConfigureAwait(false)).Single();
+    }
+
+    private static GameServerContext CreateOtherServer(TestFixture fixture, byte id)
+    {
+        var first = fixture.GameServerContext;
+        var mapInitializer = new MapInitializer(first.Configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var server = new GameServerContext(
+            new BasicModel.GameServerDefinition
+            {
+                ServerID = id,
+                GameConfiguration = first.Configuration,
+                ServerConfiguration = new BasicModel.GameServerConfiguration(),
+            },
+            fixture.GuildServer.Object,
+            new Mock<IEventPublisher>().Object,
+            new Mock<ILoginServer>().Object,
+            new Mock<IFriendServer>().Object,
+            fixture.PersistenceContextProvider,
+            mapInitializer,
+            NullLoggerFactory.Instance,
+            new PlugInManager([], NullLoggerFactory.Instance, null, null),
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = server.PlugInManager;
+        mapInitializer.PathFinderPool = server.PathFinderPool;
+        return server;
+    }
+
     private static async ValueTask<TestFixture> CreateFixtureAsync(
         Func<InMemoryPersistenceContextProvider, IPersistenceContextProvider>? wrapProvider = null,
         bool initializeContext = true)
@@ -586,6 +809,13 @@ public class CastleSiegeEconomyTests
             null!,
             new MonsterDefinition { NpcWindow = npcWindow },
             null!);
+    }
+
+    private sealed class SettableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(2026, 8, 3, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => this.UtcNow;
     }
 
     private sealed record TestFixture(

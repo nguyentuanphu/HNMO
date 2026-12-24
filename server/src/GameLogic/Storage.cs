@@ -75,6 +75,7 @@ public class Storage : IStorage
             .Where(item => item.Definition is not null)
             .ForEach(item =>
             {
+                item.RestoreMissingPiece();
                 if (!this.AddItemInternal((byte)(item.ItemSlot - slotOffset), item))
                 {
                     (unfittingItems ??= new()).Add(item);

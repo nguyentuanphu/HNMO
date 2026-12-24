@@ -564,6 +564,12 @@ if (!isToolCommand)
     int ConfirmAdminPort() => Uri.TryCreate(ResolvePrimaryAdminUrl(), UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
     app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, ConfirmAdminPort, app.Lifetime.ApplicationStopping, launcherOfAddresses is { } seasons ? seasons.AdminPortsOfSeasonsWhichShouldRun : null)));
 
+    // What a finished update left in save/updates goes, also what an earlier version left there (UpdateLeftovers.cs).
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateLeftovers.KeepCleanAsync(
+        hnmoFolder,
+        async () => (await UpdateApplier.CheckHealthAsync(launcherOptions.WebPort, ConfirmAdminPort(), null, null).ConfigureAwait(false)).Healthy,
+        app.Lifetime.ApplicationStopping)));
+
     // The programs which only read files (the tray icon, start-hnmo.sh, the server programs) learn the primary season here.
     if (launcherOptions.Enabled && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } saveFolder)
     {

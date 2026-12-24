@@ -394,6 +394,57 @@ public class CastleSiegeNpcTests
     }
 
     /// <summary>
+    /// Verifies that an upgrade, which costs two jewels, takes two pieces of the stacks.
+    /// </summary>
+    /// <param name="first">The pieces of the first stack.</param>
+    /// <param name="second">The pieces of the second stack; 0 for none.</param>
+    /// <param name="expected">The expected result.</param>
+    /// <param name="left">The pieces which are left altogether.</param>
+    [TestCase(5, 0, CastleSiegeNpcOperationResult.Success, 3)]
+    [TestCase(2, 0, CastleSiegeNpcOperationResult.Success, 0)]
+    [TestCase(1, 3, CastleSiegeNpcOperationResult.Success, 2)]
+    [TestCase(1, 0, CastleSiegeNpcOperationResult.RequirementNotMet, 1)]
+    public async ValueTask UpgradeTakesPiecesOfStacksAsync(int first, int second, CastleSiegeNpcOperationResult expected, int left)
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        try
+        {
+            await fixture.Context.NpcController.PrepareAsync().ConfigureAwait(false);
+            fixture.Player.Money = 100;
+            fixture.JewelOfGuardian.Durability = 10;
+            byte slot = 20;
+            foreach (var pieces in new[] { first, second }.Where(p => p > 0))
+            {
+                var jewel = fixture.Player.PersistenceContext.CreateNew<Item>();
+                jewel.Definition = fixture.JewelOfGuardian;
+                jewel.Durability = pieces;
+                await fixture.Player.Inventory!.AddItemAsync(slot++, jewel).ConfigureAwait(false);
+            }
+
+            var result = await CastleSiegeNpcUpgradeAction
+                .UpgradeAsync(
+                    fixture.Player,
+                    fixture.Context,
+                    (uint)CastleSiegeGate.MonsterNumber,
+                    GateInstanceId,
+                    CastleSiegeUpgradeType.Defense,
+                    1)
+                .ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.EqualTo(expected));
+                Assert.That(fixture.Player.Money, Is.EqualTo(expected == CastleSiegeNpcOperationResult.Success ? 0 : 100));
+                Assert.That(fixture.Player.Inventory!.Items.Sum(item => item.Durability), Is.EqualTo(left));
+            });
+        }
+        finally
+        {
+            await fixture.Context.NpcController.DespawnAllAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Verifies that overlapping gate terrain remains blocked until every covering gate has opened.
     /// </summary>
     [Test]
