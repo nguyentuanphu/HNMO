@@ -5,6 +5,9 @@
 namespace HNMO.GameLogic.PlayerActions.Guild;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Guild;
 
 /// <summary>Handles what a player answers to the NPC for guilds.</summary>
@@ -14,11 +17,17 @@ public class GuildMasterAnswerAction
     /// <param name="player">The player.</param>
     /// <param name="answer">The answer.</param>
     /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: the NPC names the level when the player wants to found a guild, not when it's spoken to.</remarks>
     public async ValueTask ProcessAnswerAsync(Player player, Answer answer)
     {
         if (answer == Answer.ShowDialog)
         {
-            if (CanCreateGuild(player))
+            var minimum = GuildLimitsPlugIn.GetMinimumCreateLevel(player.GameContext);
+            if (CanCreateGuild(player) && player.Attributes?[Stats.Level] < minimum)
+            {
+                player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.GuildCreationNeedsLevel, minimum));
+            }
+            else if (CanCreateGuild(player))
             {
                 player.Show<IShowGuildCreationDialogPlugIn>(x => x.ShowGuildCreationDialogAsync());
             }

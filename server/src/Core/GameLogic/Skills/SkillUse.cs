@@ -195,7 +195,7 @@ internal static class SkillUse
     /// <returns><c>true</c> if it doesn't.</returns>
     public static async ValueTask<bool> IsInTimeAsync(Player player, Skill? skill)
     {
-        if (!await CheatChecks.IsAllowedAsync(player, (x, args) => x.CheckAttackAsync(player, args)).ConfigureAwait(false))
+        if (!await CheatChecks.IsAllowedAsync(player, (x, args) => x.AttackCheatCheckAsync(player, args), SpeedHackViolationSeverity.None).ConfigureAwait(false))
         {
             return false;
         }
@@ -206,7 +206,7 @@ internal static class SkillUse
         }
 
         var args = new CancelEventArgs();
-        await plugIn.IsAttackAllowedAsync(player, skill, args).ConfigureAwait(false);
+        await plugIn.AttackCheatCheckAsync(player, skill, args).ConfigureAwait(false);
         return !args.Cancel;
     }
 

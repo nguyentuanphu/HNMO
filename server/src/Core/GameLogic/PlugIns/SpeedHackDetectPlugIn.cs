@@ -40,7 +40,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, IAttackSpeedCheckPlugIn, IW
     public object CreateDefaultConfig() => new SpeedHackDetectConfiguration();
 
     /// <inheritdoc />
-    public ValueTask IsAttackAllowedAsync(Player player, Skill? skill, CancelEventArgs args)
+    public ValueTask AttackCheatCheckAsync(Player player, Skill? skill, CancelEventArgs eventArgs)
     {
         if (this.Observe(player) is not { } observed)
         {
@@ -57,7 +57,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, IAttackSpeedCheckPlugIn, IW
         }
 
         player.Logger.LogDebug("An attack with skill {Skill} came too early. There have to be {Interval} ms between two.", skill?.Number, interval);
-        args.Cancel |= !this.Settings.ObserveOnly;
+        eventArgs.Cancel |= !this.Settings.ObserveOnly;
         return default;
     }
 

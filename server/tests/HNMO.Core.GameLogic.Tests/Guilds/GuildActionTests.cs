@@ -28,7 +28,7 @@ internal class GuildActionTests : ActionTestBase
     [SetUp]
     public void SetUpLevel()
     {
-        this.SetLevel(100);
+        this.SetLevel(150);
         this.TakeAll();
     }
 
@@ -63,21 +63,25 @@ internal class GuildActionTests : ActionTestBase
         this.Servers.Answers["GuildExistsAsync"] = _ => reason == "exists";
         this.World.GuildRules = new Rules { IsAllowed = reason != "banned" };
         this.Player.GuildStatus = reason == "guild" ? new(4, GuildPosition.NormalMember) : null;
-        this.SetLevel(reason == "level" ? 99 : 100);
+        this.SetLevel(reason == "level" ? 149 : 150);
         this.TakeAll();
         await this.CreateAsync(reason == "empty" ? string.Empty : reason == "blank" ? "  " : "Lions").ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "guild GuildAlreadyExist" }));
         Assert.That(this.Servers.TakeLog(), Has.Length.EqualTo(reason == "exists" ? 1 : reason == "failed" ? 2 : 0));
     }
 
+    /// <summary>Without the limits for guilds, level 150 is needed.</summary>
+    [Test]
+    public void UsualLevel() => Assert.That(GuildRules.Instance.MinimumLevelToCreate, Is.EqualTo(150));
+
     /// <summary>The host can choose another level.</summary>
     [Test]
     public async Task OtherLevelAsync()
     {
         this.Servers.Answers["CreateGuildAsync"] = _ => true;
-        this.World.GuildRules = new Rules { MinimumLevelToCreate = 101 };
+        this.World.GuildRules = new Rules { MinimumLevelToCreate = 151 };
         await this.CreateAsync("Lions").ConfigureAwait(false);
-        this.SetLevel(101);
+        this.SetLevel(151);
         await this.CreateAsync("Lions").ConfigureAwait(false);
         Assert.That(this.Views.TakeLog().Where(x => x.StartsWith("guild")), Is.EqualTo(new[] { "guild GuildAlreadyExist", "guild None" }));
     }
@@ -97,7 +101,7 @@ internal class GuildActionTests : ActionTestBase
         Assert.That(Prevention.Seen, Is.EqualTo(new[] { "Lions by A", "A to M" }));
     }
 
-    /// <summary>With the limits for guilds only their level counts, and the player is told about it. With 0 everybody can found one.</summary>
+    /// <summary>With the limits for guilds only their level counts. The NPC names it. With 0 everybody can found one.</summary>
     /// <param name="minimum">The level of the settings; <c>null</c> for the usual one.</param>
     /// <param name="level">The level of the player.</param>
     /// <param name="isPossible">Whether the guild is founded.</param>
@@ -113,7 +117,13 @@ internal class GuildActionTests : ActionTestBase
         this.SetLevel(level);
         this.TakeAll();
         await this.CreateAsync("Lions").ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { isPossible ? "guild None" : $"BlueNormal: You need level {minimum ?? 150} to create a guild." }));
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { isPossible ? "guild None" : "guild GuildAlreadyExist" }));
+        await this.AnswerAsync(Answer.ShowDialog).ConfigureAwait(false);
+        var text = $"BlueNormal: You need level {minimum ?? 150} to create a guild.";
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { isPossible ? "guild creation" : text }));
+        var args = new GuildCreatingArgs(this.Player, "Lions");
+        await new FeaturePlugInContainer(this.World.PlugInManager).GetPlugIn<GuildLimitsPlugIn>()!.GuildCreatingAsync(args).ConfigureAwait(false);
+        Assert.That((args.Cancel, this.Views.TakeLog().SingleOrDefault()), Is.EqualTo((!isPossible, isPossible ? null : text)));
     }
 
     /// <summary>Nobody can ask to join a guild which is full.</summary>
@@ -388,7 +398,7 @@ internal class GuildActionTests : ActionTestBase
 
         public uint Castle { get; init; }
 
-        public int MinimumLevelToCreate { get; init; } = 100;
+        public int MinimumLevelToCreate { get; init; } = 150;
 
         public ValueTask<bool> IsNameAllowedAsync(string name) => new(this.IsAllowed);
 

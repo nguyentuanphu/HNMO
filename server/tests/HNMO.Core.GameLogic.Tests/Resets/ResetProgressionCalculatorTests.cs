@@ -62,9 +62,9 @@ internal sealed class ResetProgressionCalculatorTests
     /// <param name="isMultiplied">Whether they are multiplied.</param>
     /// <param name="expected">The points.</param>
     /// <param name="total">The points of all resets.</param>
-    [TestCase(0, 500, 5, true, 2500, 2500)]
-    [TestCase(400, 500, 5, true, 2500, 2500)]
-    [TestCase(400, 0, 5, true, 2000, 2000)]
+    [TestCase(0, 500, 5, true, 2500, 7500)]
+    [TestCase(400, 500, 5, true, 2500, 7500)]
+    [TestCase(400, 0, 5, true, 2000, 6000)]
     [TestCase(400, 0, 5, false, 400, 2000)]
     [TestCase(1000, 0, 5_000_000, true, int.MaxValue, int.MaxValue)]
     [TestCase(1, 0, int.MaxValue, true, int.MaxValue, int.MaxValue)]
@@ -80,27 +80,39 @@ internal sealed class ResetProgressionCalculatorTests
         Assert.That(ResetProgressionCalculator.GetGrantedPoints(configuration, count, characterPoints), Is.EqualTo(expected));
     }
 
-    /// <summary>RST-02: points by the number of the reset.</summary>
+    /// <summary>RST-02: points by the number of the reset. Those of a tier are never multiplied.</summary>
     /// <param name="count">The number of the reset.</param>
-    /// <param name="flat">The points without a multiplier.</param>
-    /// <param name="multiplied">The points with it.</param>
+    /// <param name="points">The points of this reset.</param>
     /// <param name="total">The points of all resets.</param>
-    [TestCase(1, 500, 500, 500)]
-    [TestCase(5, 500, 2500, 2500)]
-    [TestCase(6, 400, 2400, 2900)]
-    [TestCase(10, 400, 4000, 4500)]
-    [TestCase(12, 300, 3600, 5100)]
-    public void Tiers(int count, int flat, int multiplied, int total)
+    /// <param name="isMultiplied">Whether the usual points are multiplied.</param>
+    [Test]
+    [Sequential]
+    public void Tiers([Values(1, 5, 6, 10, 12)] int count, [Values(500, 500, 400, 400, 300)] int points, [Values(500, 2500, 2900, 4500, 5100)] int total, [Values(true, false, true, false, true)] bool isMultiplied)
     {
         var configuration = new ResetConfiguration
         {
             PointsPerReset = 77,
             ReplacePointsPerReset = false,
+            MultiplyPointsByResetCount = isMultiplied,
             PointsTiers = [new() { MinimumResetCount = 11, PointsGranted = 300 }, new() { MinimumResetCount = 1, PointsGranted = 500 }, new() { MinimumResetCount = 6, PointsGranted = 400 }],
         };
-        Assert.That(ResetProgressionCalculator.GetGrantedPoints(configuration, count, 0), Is.EqualTo(multiplied));
-        configuration.MultiplyPointsByResetCount = false;
-        Assert.That(ResetProgressionCalculator.GetGrantedPoints(configuration, count, 0), Is.EqualTo(flat));
+        Assert.That(ResetProgressionCalculator.GetGrantedPoints(configuration, count, 0), Is.EqualTo(points));
+        configuration.ReplacePointsPerReset = true;
+        Assert.That(ResetProgressionCalculator.GetGrantedPoints(configuration, count, 0), Is.EqualTo(total));
+    }
+
+    /// <summary>The example of answer 192: before the first tier, the usual points are multiplied.</summary>
+    /// <param name="count">The number of the reset.</param>
+    /// <param name="points">The points of this reset.</param>
+    /// <param name="total">The points of all resets.</param>
+    [TestCase(1, 500, 500)]
+    [TestCase(2, 1000, 1500)]
+    [TestCase(3, 100, 1600)]
+    [TestCase(4, 100, 1700)]
+    public void MultiplierBeforeTier(int count, int points, int total)
+    {
+        var configuration = new ResetConfiguration { PointsPerReset = 500, ReplacePointsPerReset = false, PointsTiers = [new() { MinimumResetCount = 3, PointsGranted = 100 }] };
+        Assert.That((ResetProgressionCalculator.GetGrantedPoints(configuration, count, 0), ResetProgressionCalculator.GetTotalPointsAfterReset(configuration, count, 0)), Is.EqualTo((points, total)));
         configuration.ReplacePointsPerReset = true;
         Assert.That(ResetProgressionCalculator.GetGrantedPoints(configuration, count, 0), Is.EqualTo(total));
     }
@@ -112,7 +124,7 @@ internal sealed class ResetProgressionCalculatorTests
         var second = new ResetConfiguration { PointsPerReset = 7, PointsTiers = [new() { MinimumResetCount = 2, PointsGranted = 10 }] };
         Assert.That(ResetProgressionCalculator.GetTotalPointsAfterReset(second, 3, 0), Is.EqualTo(27));
         var configuration = new ResetConfiguration { PointsPerReset = 7, PointsTiers = [new() { MinimumResetCount = 3, PointsGranted = 10 }, new() { MinimumResetCount = 5, PointsGranted = -10 }] };
-        Assert.That(Enumerable.Range(1, 6).Select(x => ResetProgressionCalculator.GetTotalPointsAfterReset(configuration, x, 0)), Is.EqualTo(new[] { 7, 14, 24, 34, 34, 34 }));
+        Assert.That(Enumerable.Range(1, 6).Select(x => ResetProgressionCalculator.GetTotalPointsAfterReset(configuration, x, 0)), Is.EqualTo(new[] { 7, 21, 31, 41, 41, 41 }));
     }
 
     /// <summary>How many items are needed.</summary>

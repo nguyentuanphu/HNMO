@@ -15,8 +15,8 @@ using HNMO.Interfaces;
 
 /// <summary>Limits who can found a guild, how many members it can have, and which guilds can join an alliance.</summary>
 /// <remarks>
-/// Unconfirmed: as long as this plug-in is active, the usual level of <see cref="Limits.IGuildRules"/> doesn't count, because otherwise
-/// a lower one, or none at all, couldn't be set. The members are counted when somebody asks to join.
+/// As long as this plug-in is active, the usual level of <see cref="Limits.IGuildRules"/> doesn't count. Unconfirmed: the members are
+/// counted when somebody asks to join.
 /// </remarks>
 [Guid("5B8E2C41-9D37-4F6A-A2E8-61C4D07B93F5")]
 [PlugIn]
@@ -27,6 +27,12 @@ public class GuildLimitsPlugIn : IFeaturePlugIn, IGuildCreatingPlugIn, IGuildJoi
     public GuildLimitsConfiguration? Configuration { get; set; }
 
     private GuildLimitsConfiguration Settings => this.Configuration ??= new();
+
+    /// <summary>Gets the level which a character needs to found a guild.</summary>
+    /// <param name="context">The running game.</param>
+    /// <returns>The level of the active plug-in, or else the usual one.</returns>
+    public static int GetMinimumCreateLevel(IGameContext context)
+        => new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<GuildLimitsPlugIn>()?.Settings.MinimumCreateLevel ?? context.GuildRules.MinimumLevelToCreate;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new GuildLimitsConfiguration();

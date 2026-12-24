@@ -12,8 +12,9 @@ internal static class CheatChecks
     /// <summary>Asks the plug-ins about something what a player wants to do.</summary>
     /// <param name="player">The player.</param>
     /// <param name="check">Asks them.</param>
+    /// <param name="tolerated">What isn't refused.</param>
     /// <returns><c>false</c> if it's refused.</returns>
-    public static async ValueTask<bool> IsAllowedAsync(Player player, Func<ISpeedHackCheatCheckPlugIn, SpeedHackCheckEventArgs, ValueTask> check)
+    public static async ValueTask<bool> IsAllowedAsync(Player player, Func<ISpeedHackCheatCheckPlugIn, SpeedHackCheckEventArgs, ValueTask> check, SpeedHackViolationSeverity tolerated)
     {
         if (player.GameContext.PlugInManager.GetPlugInPoint<ISpeedHackCheatCheckPlugIn>() is not { } plugIn)
         {
@@ -27,6 +28,6 @@ internal static class CheatChecks
             player.Logger.LogInformation("A check has noticed that the player is too fast: {Severity}.", args.Severity);
         }
 
-        return args.Severity != SpeedHackViolationSeverity.Reject;
+        return args.Severity <= tolerated;
     }
 }

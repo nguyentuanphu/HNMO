@@ -13,7 +13,7 @@ public sealed class GuildRules : IGuildRules
     public static GuildRules Instance { get; } = new();
 
     /// <inheritdoc />
-    public int MinimumLevelToCreate => 100;
+    public int MinimumLevelToCreate => 150;
 
     /// <inheritdoc />
     public ValueTask<bool> IsNameAllowedAsync(string name) => new(true);

@@ -301,7 +301,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
 
     private async ValueTask<bool> IsAllowedAsync(Point target, ReadOnlyMemory<WalkingStep> steps)
     {
-        if (!await CheatChecks.IsAllowedAsync(this._player, (x, e) => x.CheckWalkAsync(this._player, steps, e)).ConfigureAwait(false))
+        if (!await CheatChecks.IsAllowedAsync(this._player, (x, e) => x.WalkCheatCheckAsync(this._player, steps, e), SpeedHackViolationSeverity.Soft).ConfigureAwait(false))
         {
             return false;
         }

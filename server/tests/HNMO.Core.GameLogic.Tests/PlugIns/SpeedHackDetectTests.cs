@@ -48,14 +48,15 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
     [TearDown]
     public void ForgetFindings() => this.World.Logger.Errors.RemoveAll(x => x is null);
 
-    /// <summary>Other plug-ins can look for cheats as well: what they reject isn't done, and everything else is only logged.</summary>
+    /// <summary>Other plug-ins can look for cheats as well: what they notice refuses an attack, but only what they reject refuses a walk.</summary>
     /// <param name="severity">What the plug-in says.</param>
-    /// <param name="isAllowed">Whether the player walks and attacks.</param>
+    /// <param name="canAttack">Whether the player attacks.</param>
+    /// <param name="canWalk">Whether the player walks.</param>
     /// <returns>The task.</returns>
-    [TestCase(SpeedHackViolationSeverity.None, true)]
-    [TestCase(SpeedHackViolationSeverity.Soft, true)]
-    [TestCase(SpeedHackViolationSeverity.Reject, false)]
-    public async Task OtherChecksAsync(SpeedHackViolationSeverity severity, bool isAllowed)
+    [TestCase(SpeedHackViolationSeverity.None, true, true)]
+    [TestCase(SpeedHackViolationSeverity.Soft, false, true)]
+    [TestCase(SpeedHackViolationSeverity.Reject, false, false)]
+    public async Task OtherChecksAsync(SpeedHackViolationSeverity severity, bool canAttack, bool canWalk)
     {
         var check = new CheatCheck { Severity = severity };
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<ISpeedHackCheatCheckPlugIn>(check);
@@ -63,12 +64,12 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         var health = target.CurrentHealth;
         this.Views.TakeLog();
         await new HitAction().HitAsync(this.Player, target, 1, Direction.East).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog().Length > 0 || target.CurrentHealth < health, Is.EqualTo(isAllowed));
+        Assert.That(this.Views.TakeLog().Length > 0 || target.CurrentHealth < health, Is.EqualTo(canAttack));
         var from = this.Player.Position;
         var to = new Point((byte)(from.X + 1), from.Y);
         await this.Player.WalkToAsync(to, new[] { new WalkingStep(from, to, Direction.East) }).ConfigureAwait(false);
-        Assert.That(this.Player.IsWalking, Is.EqualTo(isAllowed));
-        Assert.That(check.Log, Is.EqualTo(isAllowed ? new[] { "attack", "walk 1" } : ["attack", "walk 1", "reset"]));
+        Assert.That(this.Player.IsWalking, Is.EqualTo(canWalk));
+        Assert.That(check.Log, Is.EqualTo(canWalk ? new[] { "attack", "walk 1" } : ["attack", "walk 1", "reset"]));
         Assert.That(this.World.Logger.Errors, Has.Count.EqualTo(severity == SpeedHackViolationSeverity.None ? 0 : 2));
     }
 
@@ -454,7 +455,7 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         var args = new CancelEventArgs();
         for (var i = 0; i < 3; i++)
         {
-            await this._plugIn.IsAttackAllowedAsync(this.Offline, null, args).ConfigureAwait(false);
+            await this._plugIn.AttackCheatCheckAsync(this.Offline, null, args).ConfigureAwait(false);
         }
 
         await this._plugIn.ValidateWalkRequestAsync(this.Offline, default, new WalkingStep[] { new(default, default, Direction.East) }, args).ConfigureAwait(false);
@@ -508,9 +509,9 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
 
         public List<string> Log { get; } = [];
 
-        public ValueTask CheckWalkAsync(Player player, ReadOnlyMemory<WalkingStep> steps, SpeedHackCheckEventArgs args) => this.Answer($"walk {steps.Length}", args);
+        public ValueTask WalkCheatCheckAsync(Player player, ReadOnlyMemory<WalkingStep> steps, SpeedHackCheckEventArgs eventArgs) => this.Answer($"walk {steps.Length}", eventArgs);
 
-        public ValueTask CheckAttackAsync(Player player, SpeedHackCheckEventArgs args) => this.Answer("attack", args);
+        public ValueTask AttackCheatCheckAsync(Player player, SpeedHackCheckEventArgs eventArgs) => this.Answer("attack", eventArgs);
 
         public ValueTask ResetMovementStateAsync(Player player)
         {

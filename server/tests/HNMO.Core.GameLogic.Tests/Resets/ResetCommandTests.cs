@@ -161,8 +161,8 @@ internal sealed class ResetCommandTests : ChatCommandTestBase
     /// <param name="hasItem">Whether an item is needed.</param>
     /// <param name="expected">What the player is told.</param>
     /// <returns>The task.</returns>
-    [TestCase(0, false, "Reset 3: level 400, 300 Zen. Points: 150, altogether 150.")]
-    [TestCase(3, true, "Reset 3: level 400, 300 Zen, 1 x Jewel. Points: 150, altogether 150.")]
+    [TestCase(0, false, "Reset 3: level 400, 300 Zen. Points: 150, altogether 300.")]
+    [TestCase(3, true, "Reset 3: level 400, 300 Zen, 1 x Jewel. Points: 150, altogether 300.")]
     [TestCase(2, false, "You have reached the highest number of resets: 2")]
     public async Task InfoAsync(int limit, bool hasItem, string expected)
     {

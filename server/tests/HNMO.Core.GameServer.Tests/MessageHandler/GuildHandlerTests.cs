@@ -100,6 +100,7 @@ internal class GuildHandlerTests : HandlerTestBase
     [TestCase("C1 57", null, true)]
     public async Task DialogAsync(string packet, string? code, bool isClosed)
     {
+        this.SetStat(Stats.Level, 150);
         await this.EnterAsync(SeasonSix).ConfigureAwait(false);
         await this.TalkAsync(NpcWindow.GuildMaster, 241).ConfigureAwait(false);
         Assert.That((await this.SendAsync(packet).ConfigureAwait(false)).Select(CodeOf), Is.EqualTo(code is null ? Array.Empty<string>() : [code]));
