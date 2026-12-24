@@ -16,10 +16,6 @@ public class MiniGameStartConfiguration : PeriodicTaskConfiguration
     /// <summary>Gets or sets the message after the entrance has closed.</summary>
     public LocalizedString EntranceClosedMessage { get; set; }
 
-    /// <summary>Gets or sets the servers on which the mini games don't open.</summary>
-    /// <remarks>Unconfirmed: whether it's this list or <see cref="PeriodicTaskConfiguration.AllowedServerIds"/>. Both count.</remarks>
-    public IList<byte> ExcludedServerIds { get; set; } = [];
-
     /// <summary>Sets the messages for the name of an event.</summary>
     /// <param name="name">The name.</param>
     protected void SetMessages(string name)

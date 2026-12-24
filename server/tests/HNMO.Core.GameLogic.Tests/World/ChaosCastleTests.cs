@@ -52,7 +52,7 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         }
 
         await this.BeginAsync(game).ConfigureAwait(false);
-        Assert.That(States(views), Is.EqualTo(new[] { "chaos Started 1200 5/5" }));
+        Assert.That(States(views), Is.EqualTo(new[] { "chaos Started 1200 5/100" }));
         var monsters = Monsters(game);
         Assert.That(monsters, Has.Count.EqualTo(95));
         await this.TickAsync().ConfigureAwait(false);
@@ -127,13 +127,16 @@ internal class ChaosCastleTests : MiniGameRunTestBase
     [TestCase(Blast, 2, 2, 0, 37, 95)]
     [TestCase(Blast, 2, -2, 1, 38, 86)]
     [TestCase(Blast, 3, 0, 0, 36, 91)]
-    [TestCase(Blast, 3, 1, 1, 36, 92)]
+    [TestCase(Blast, 3, 1, 1, 37, 93)]
+    [TestCase(Blast, 3, 2, 1, 37, 94)]
+    [TestCase(Blast, 4, 0, 1, 37, 91)]
     public async Task ExplodeAsync(int chance, int x, int y, int extra, int expectedX, int expectedY)
     {
         var (player, game, monsters) = await this.BeginFightAsync().ConfigureAwait(false);
         await player.MoveAsync(new((byte)(Middle.X + x), (byte)(Middle.Y + y))).ConfigureAwait(false);
         this._random.Explosion = chance;
         this._random.Distance = (min, max) => Math.Min(min + extra, max - 1);
+        this._random.Half = extra;
         await KillAsync(monsters[0], player).ConfigureAwait(false);
         Assert.That((player.Position, player.IsAlive), Is.EqualTo((new Point((byte)expectedX, (byte)expectedY), true)));
         Assert.That(((ScoredMiniGame)game).GetPoints(player), Is.EqualTo(2));
@@ -156,19 +159,30 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         Assert.That(this._random.Ranges.Distinct(), Is.EquivalentTo(new[] { (0, 100), (0, 2), (shortest, longest + 1) }.Distinct()));
     }
 
-    /// <summary>Behind a wall is no place. After five tries the player stays.</summary>
-    [TestCase(4, true)]
-    [TestCase(5, false)]
-    public async Task BlastAgainstWallAsync(int failures, bool isPushed)
+    /// <summary>Walls don't hold anybody back. Whoever lands in one dies at once.</summary>
+    [Test]
+    public async Task BlastAgainstWallAsync()
     {
         var (player, game, monsters) = await this.BeginFightAsync().ConfigureAwait(false);
         game.Map.Terrain.ApplyTerrainAttribute(37, 95, (byte)TerrainAttributeType.Blocked, true);
         await player.MoveAsync(new(34, 92)).ConfigureAwait(false);
         this._random.Explosion = Blast;
-        var count = 0;
-        this._random.Distance = (min, _) => min + (count++ < failures * 2 ? 0 : 1);
         await KillAsync(monsters[0], player).ConfigureAwait(false);
-        Assert.That((player.Position, player.IsAlive), Is.EqualTo((isPushed ? new Point(38, 96) : new Point(34, 92), true)));
+        Assert.That((player.Position, player.IsAlive), Is.EqualTo((new Point(37, 95), false)));
+    }
+
+    /// <summary>Whoever is just teleporting isn't pushed, but it dies if there is no floor.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task BlastWhileTeleportingAsync(bool hasGround)
+    {
+        var (player, game, monsters) = await this.BeginFightAsync().ConfigureAwait(false);
+        await player.MoveAsync(new(34, 92)).ConfigureAwait(false);
+        game.Map.Terrain.ApplyTerrainAttribute(34, 92, (byte)TerrainAttributeType.NoGround, !hasGround);
+        typeof(Player).GetProperty(nameof(Player.IsTeleporting))!.SetValue(player, true);
+        this._random.Explosion = Blast;
+        await KillAsync(monsters[0], player).ConfigureAwait(false);
+        Assert.That((player.Position, player.IsAlive), Is.EqualTo((new Point(34, 92), hasGround)));
     }
 
     /// <summary>Whoever is pushed over the edge dies at once. That's no kill of another player.</summary>
@@ -262,6 +276,41 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         Assert.That(game.State, Is.EqualTo(MiniGameState.Ended));
     }
 
+    /// <summary>When the last player leaves, it's over at once, and nothing is counted any more.</summary>
+    [Test]
+    public async Task NobodyLeftAsync()
+    {
+        this.SpawnMany(1);
+        var definition = this.DefineCastle();
+        definition.ChangeEvents.Add(ChangeEvent(1, 10, (0, 0, 1, 1)));
+        var (player, _, game) = await this.JoinAsync(definition, "One").ConfigureAwait(false);
+        var (other, _, _) = await this.JoinAsync(definition, "Two").ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        await this.LeaveAsync(other).ConfigureAwait(false);
+        Assert.That((game.MissingKills, game.State), Is.EqualTo((9, MiniGameState.Playing)));
+        await this.LeaveAsync(player).ConfigureAwait(false);
+        Assert.That(game.MissingKills, Is.Not.EqualTo(8));
+        await this.UntilAsync(() => game.State is MiniGameState.Ended or MiniGameState.Disposed).ConfigureAwait(false);
+    }
+
+    /// <summary>A jewel which is switched off isn't left.</summary>
+    [Test]
+    public async Task InactiveJewelAsync()
+    {
+        this.World.Configuration.Items.Single(x => x is { Group: 14, Number: 14 }).IsActive = false;
+        this.SpawnMany(8);
+        var definition = this.DefineCastle(7);
+        var (player, _, game) = await this.JoinAsync(definition, "One").ConfigureAwait(false);
+        await this.JoinAsync(definition, "Two").ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        await KillManyAsync(Monsters(game), player).ConfigureAwait(false);
+        await this.PassAsync(1000).ConfigureAwait(false);
+        await this.UntilAsync(() => game.Map.GetObjects().OfType<DroppedItem>().Count() == 2).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(game.Map.GetObjects().OfType<DroppedItem>().Select(x => (int)x.Item.Definition!.Number), Is.EqualTo(new[] { 13, 13 }));
+        Assert.That(this.World.Logger.Errors, Is.Empty);
+    }
+
     /// <summary>Two players go on without monsters.</summary>
     [Test]
     public async Task TwoWithoutMonstersAsync()
@@ -298,7 +347,7 @@ internal class ChaosCastleTests : MiniGameRunTestBase
         else if (how == "warp")
         {
             await this.LeaveAsync(other).ConfigureAwait(false);
-            Assert.That(States(views), Is.EqualTo(new[] { "chaos Ended 1200 2/3" }));
+            Assert.That(States(views), Is.EqualTo(new[] { "chaos Ended 1200 2/100" }));
         }
         else
         {
@@ -430,6 +479,9 @@ internal class ChaosCastleTests : MiniGameRunTestBase
 
         public int Explosion { get; set; } = Calm;
 
+        /// <summary>Both a side and the shortest push are drawn from two numbers.</summary>
+        public int Half { get; set; }
+
         public Func<int, int, int> Distance { get; set; } = (min, _) => min;
 
         public List<(int Min, int Max)> Ranges { get; } = [];
@@ -440,7 +492,7 @@ internal class ChaosCastleTests : MiniGameRunTestBase
             return (min, max) switch
             {
                 (0, 100) => this.Explosion,
-                (0, 2) => 0,
+                (0, 2) => this.Half,
                 (1, _) => (this._calls++ / 2 * 7 % (max - min)) + min,
                 _ => this.Distance(min, max),
             };

@@ -15,7 +15,7 @@ using HNMO.Pathfinding;
 /// <remarks>
 /// The client gives numbers from 1 to 50 to the uses of all these skills together, and also counts a packet with hits.
 /// Missing until the plug-in against cheating is there: the three times and distances can't be changed.
-/// Unconfirmed: a use which came without a number, such as one of a rage fighter, takes hits with any number.
+/// A use which came without a number counts like one with the number 0.
 /// </remarks>
 /// <param name="clock">The clock.</param>
 /// <param name="strategies">Gets how a skill counts, if it isn't as usual.</param>
@@ -33,7 +33,7 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
     private static readonly TimeSpan ReplayTime = TimeSpan.FromSeconds(1);
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<(ushort Skill, byte? Counter), Use> _uses = [];
+    private readonly Dictionary<(ushort Skill, byte Counter), Use> _uses = [];
     private readonly Dictionary<(ushort Skill, byte Counter, byte HitCounter), DateTime> _hits = [];
     private readonly Dictionary<ushort, byte> _lastCounters = [];
     private (ushort Skill, byte Counter)? _announced;
@@ -65,7 +65,6 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
             this.LastRegisteredSkillId = skillId;
             this._announced = (skillId, animationCounter);
             this._lastCounters[skillId] = animationCounter;
-            this._uses.Remove((skillId, null));
             this._uses[(skillId, animationCounter)] = new(clock.UtcNow, null, 0);
             return true;
         }
@@ -79,7 +78,7 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
     {
         lock (this._lock)
         {
-            byte? counter = this._announced is { } announced && announced.Skill == skillId ? announced.Counter : null;
+            var counter = this._announced is { } announced && announced.Skill == skillId ? announced.Counter : (byte)0;
             this._announced = null;
             this.LastRegisteredSkillId = skillId;
             this._uses[(skillId, counter)] = new(clock.UtcNow, center, range + RangeSlack);
@@ -145,7 +144,7 @@ public sealed class SkillHitValidator(IClock clock, Func<short, ISkillAnimationC
     private static byte GetNext(byte counter) => (byte)((counter % HighestCounter) + 1);
 
     private Use? Find(ushort skillId, byte animationCounter)
-        => this._uses.GetValueOrDefault((skillId, this.GetCounter(skillId, animationCounter))) ?? this._uses.GetValueOrDefault((skillId, null));
+        => this._uses.GetValueOrDefault((skillId, this.GetCounter(skillId, animationCounter)));
 
     private byte GetCounter(ushort skillId, byte animationCounter)
         => strategies?.Invoke((short)skillId)?.GetAnimationCounterOfHit(animationCounter, this._lastCounters.GetValueOrDefault(skillId)) ?? animationCounter;

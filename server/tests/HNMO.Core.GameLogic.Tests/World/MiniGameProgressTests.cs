@@ -64,6 +64,16 @@ internal class MiniGameProgressTests : GameContextTestBase
         }
     }
 
+    /// <summary>Summoned monsters count like all others.</summary>
+    [TestCase(KillTarget.AnyObject)]
+    [TestCase(KillTarget.AnyMonster)]
+    public async Task SummonedAsync(KillTarget target)
+    {
+        var owner = await this.EnterAsync().ConfigureAwait(false);
+        await owner.SummonAsync(Npc(1)).ConfigureAwait(false);
+        Assert.That(new MiniGameProgress([Change(0, 1, target, null, false)], 1).Count(owner.Summon!), Has.Count.EqualTo(1));
+    }
+
     private static Model.MiniGameChangeEvent Change(int index, short kills, KillTarget target, MonsterDefinition? definition, bool isMultiplied)
         => new() { Id = Guid.NewGuid(), Index = index, NumberOfKills = kills, Target = target, TargetDefinition = definition, MultiplyKillsByPlayers = isMultiplied };
 

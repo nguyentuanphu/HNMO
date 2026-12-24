@@ -24,7 +24,7 @@ public sealed class MiniGameRewards(MiniGameContext game, IGameContext gameConte
     /// <summary>The number of days for which the case for rewards keeps an item.</summary>
     public const int DaysInCase = 7;
 
-    private const byte DropDistance = 2;
+    private const byte DropDistance = 1;
 
     private readonly ILogger _logger = gameContext.LoggerFactory.CreateLogger<MiniGameRewards>();
     private readonly IRandomizer _random = random ?? Rand.GetRandomizer();

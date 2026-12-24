@@ -213,7 +213,7 @@ internal sealed class PlayerFight : IDisposable
 
     /// <summary>Kills the player at once, whatever protects it.</summary>
     /// <returns>A task which ends when the death was shown. What follows it isn't awaited.</returns>
-    /// <remarks>Unconfirmed: nobody is the killer, and no hit is shown.</remarks>
+    /// <remarks>Nobody is the killer, and no hit is shown.</remarks>
     public async ValueTask KillInstantlyAsync()
     {
         DeathInformation death;

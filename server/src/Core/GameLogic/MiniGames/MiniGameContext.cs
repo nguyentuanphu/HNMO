@@ -132,8 +132,7 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
 
     /// <summary>Brings a player back who has lost the connection. It's called before the player comes to a map.</summary>
     /// <param name="player">The player.</param>
-    /// <returns><c>false</c> if the player wasn't here, or if the game is already over.</returns>
-    /// <remarks>Unconfirmed: the player also comes back if others have taken the last place.</remarks>
+    /// <returns><c>false</c> if the player wasn't here, if others have taken the last place, or if the game is already over.</returns>
     public ValueTask<bool> TryRejoinAsync(Player player)
     {
         Point place;
@@ -142,6 +141,7 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
             if (this.State is not (MiniGameState.Open or MiniGameState.Closed or MiniGameState.Playing)
                 || player.SelectedCharacter is not { } character
                 || !this._places.Remove(character.Id, out place)
+                || this._players.Count >= this.Definition.MaximumPlayerCount
                 || !this._players.Add(player))
             {
                 return new(false);

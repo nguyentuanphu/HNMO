@@ -108,6 +108,28 @@ internal class VaultTradeAndShopHandlerTests : HandlerTestBase
         Assert.That((this.Player.PlayerState.CurrentState, this.Player.Money), Is.EqualTo((PlayerState.EnteredWorld, 1000)));
     }
 
+    /// <summary>The message about the button is in the language of the server.</summary>
+    /// <param name="culture">The culture of the server.</param>
+    /// <param name="expected">The message.</param>
+    [TestCase("vi-VN", "Bạn bấm nút quá nhanh. Hãy chờ một chút.")]
+    [TestCase("en-AU", "You press the button too often. Please wait a moment.")]
+    [NonParallelizable]
+    public async Task ButtonLanguageAsync(string culture, string expected)
+    {
+        var old = GameLogic.Properties.PlayerMessage.Culture;
+        GameLogic.Properties.PlayerMessage.Culture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            await this.EnterWithOtherAsync().ConfigureAwait(false);
+            var packets = await this.SendTooOftenAsync("C1 3C 01", 8).ConfigureAwait(false);
+            Assert.That(MessageOf(packets.Last(IsMessage)), Is.EqualTo(expected));
+        }
+        finally
+        {
+            GameLogic.Properties.PlayerMessage.Culture = old;
+        }
+    }
+
     /// <summary>The answer to a question for a trade.</summary>
     /// <param name="answer">The answer.</param>
     /// <param name="isTooFast">Whether the player answered too often before. Then the other one doesn't wait any longer.</param>

@@ -87,7 +87,7 @@ internal class BloodCastleTests : MiniGameRunTestBase
         Assert.That(otherViews.TakeLog(), Does.Contain("GoldenCenter: " + PlayerMessage.BloodCastleCrystalStatusDestroyed));
 
         await this.TalkAsync(game, winner).ConfigureAwait(false);
-        Assert.That((game.Winner, Dialogs(views).Length, winner.PlayerState.CurrentState), Is.EqualTo(((Player?)null, 0, PlayerState.EnteredWorld)));
+        Assert.That((game.Winner, string.Join('|', Dialogs(views)), winner.PlayerState.CurrentState), Is.EqualTo(((Player?)null, "dialog 1 24", PlayerState.EnteredWorld)));
         await TakeAsync(winner, drop).ConfigureAwait(false);
         Assert.That(otherViews.TakeLog(), Does.Contain("GoldenCenter: " + string.Format(PlayerMessage.Culture, PlayerMessage.BloodCastleArchangelAquiredMessageFormat, "Winner")));
         await this.TickAsync().ConfigureAwait(false);
@@ -99,10 +99,13 @@ internal class BloodCastleTests : MiniGameRunTestBase
         Assert.That((game.Winner, HasWeapon(winner), winner.PlayerState.CurrentState), Is.EqualTo((winner, false, PlayerState.EnteredWorld)));
         await this.UntilAsync(() => game.State == MiniGameState.Ended).ConfigureAwait(false);
         await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
+        await this.TalkAsync(game, other).ConfigureAwait(false);
         var log = views.TakeLog();
         Assert.That(log.Where(x => x.StartsWith("dialog", StringComparison.Ordinal)), Is.EqualTo(new[] { "dialog 1 23" }));
         Assert.That(log.Where(x => x.StartsWith("castle", StringComparison.Ordinal)).TakeLast(2), Is.EqualTo(new[] { "castle Ended 1199 0/0 ", "castle result True Winner 400 0 0" }));
-        Assert.That(otherViews.TakeLog().Last(x => x.StartsWith("castle", StringComparison.Ordinal)), Is.EqualTo($"castle result {isInParty} Other 0 0 0"));
+        var otherLog = otherViews.TakeLog();
+        Assert.That(otherLog.Last(x => x.StartsWith("castle", StringComparison.Ordinal)), Is.EqualTo("castle result True Other 0 0 0"));
+        Assert.That(otherLog.Where(x => x.StartsWith("dialog", StringComparison.Ordinal)), Is.EqualTo(new[] { "dialog 1 24", "dialog 1 46" }));
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 
@@ -140,18 +143,19 @@ internal class BloodCastleTests : MiniGameRunTestBase
         async ValueTask LeaveAsync() => await player.WarpToAsync(this.World.SecondMap.Definition.ExitGates.First(x => x.IsSpawnGate)).ConfigureAwait(false);
     }
 
-    /// <summary>After the end the weapon is worth nothing any more, and nobody brings it out.</summary>
+    /// <summary>The weapon is taken away at the end, also without a winner. Then nobody has won.</summary>
     [Test]
     public async Task WeaponAfterTheEndAsync()
     {
-        var (player, _, game) = await this.JoinAsync(this.DefineCastle(1)).ConfigureAwait(false);
+        var (player, views, game) = await this.JoinAsync(this.DefineCastle(1)).ConfigureAwait(false);
         await TakeAsync(player, await this.DestroyStatueAsync(game, player).ConfigureAwait(false)).ConfigureAwait(false);
         game.FinishEvent();
         await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
         await this.TalkAsync(game, player).ConfigureAwait(false);
-        Assert.That((game.Winner, HasWeapon(player)), Is.EqualTo(((Player?)null, true)));
-        await player.WarpToAsync(this.World.SecondMap.Definition.ExitGates.First(x => x.IsSpawnGate)).ConfigureAwait(false);
-        Assert.That((HasWeapon(player), Drops(game).Length), Is.EqualTo((false, 0)));
+        var log = views.TakeLog();
+        Assert.That((game.Winner, HasWeapon(player), Drops(game).Length), Is.EqualTo(((Player?)null, false, 0)));
+        Assert.That(log.Where(x => x.StartsWith("dialog", StringComparison.Ordinal)), Is.EqualTo(new[] { "dialog 1 24" }));
+        Assert.That(log.Last(x => x.StartsWith("castle", StringComparison.Ordinal)), Does.StartWith("castle result False "));
     }
 
     /// <summary>The settings can name another NPC. Elsewhere the archangel is an NPC like all others.</summary>

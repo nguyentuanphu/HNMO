@@ -41,7 +41,11 @@ public abstract class PeriodicTaskBasePlugIn<TConfiguration, TState> : IPeriodic
         var now = gameContext.Clock.UtcNow;
         switch (state.State)
         {
-            case PeriodicTaskState.NotStarted when this.IsEnabledOn(gameContext) && !this.IsPreviousStillRunning(state) && this.IsItTimeToStart(gameContext, state, now):
+            case PeriodicTaskState.NotStarted when !this.IsEnabledOn(gameContext) || this.IsPreviousStillRunning(state):
+                // Nothing begins here now, and a forced start doesn't wait for a better time.
+                state.SeenForcedStarts = Volatile.Read(ref this._forcedStarts);
+                break;
+            case PeriodicTaskState.NotStarted when this.IsItTimeToStart(gameContext, state, now):
                 state.SeenForcedStarts = Volatile.Read(ref this._forcedStarts);
                 state.State = PeriodicTaskState.Prepare;
                 await this.OnPrepareAsync(state).ConfigureAwait(false);

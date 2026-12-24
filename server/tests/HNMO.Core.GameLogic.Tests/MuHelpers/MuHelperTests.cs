@@ -434,6 +434,7 @@ internal class MuHelperTests
         await new UpdateMuHelperConfigurationAction().SaveDataAsync(this._player, data).ConfigureAwait(false);
         data[0] = 9;
         this.AssertViews("helper has 0102FF");
+        Assert.That(this._views.MuHelperSettings.ToArray(), Is.EqualTo(new byte[] { 1, 2, 255 }));
         Assert.That(this._player.SelectedCharacter!.MuHelperConfiguration, Is.EqualTo(new byte[] { 1, 2, 255 }));
         await new UpdateMuHelperConfigurationAction().SaveDataAsync(this._player, default).ConfigureAwait(false);
         this.AssertViews("helper has");

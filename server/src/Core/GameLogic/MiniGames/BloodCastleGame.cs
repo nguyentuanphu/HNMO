@@ -18,7 +18,8 @@ using HNMO.GameLogic.Views.MiniGames;
 /// <param name="gameContext">The running game.</param>
 /// <remarks>
 /// Unconfirmed: the counted monsters are those which were killed for the next change; without a next change there are none.
-/// Unconfirmed: the result is a success for the winner and its party.
+/// The result is a success for everybody as soon as there is a winner.
+/// Unconfirmed: after a victory the archangel says that there is a winner, not that the game is over.
 /// </remarks>
 public class BloodCastleGame(MiniGameDefinition definition, GameContext gameContext) : ScoredMiniGame(definition, gameContext)
 {
@@ -32,6 +33,8 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
     private const int WeaponKinds = 3;
     private const byte DialogCategory = 1;
     private const byte ThanksDialog = 0x17;
+    private const byte RefusalDialog = 0x18;
+    private const byte TooLateDialog = 0x2E;
 
     private volatile bool _isGateDestroyed;
     private Player? _winner;
@@ -44,19 +47,36 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
     /// <returns><c>false</c> if the player has no weapon, or if the game is already over.</returns>
     public async ValueTask<bool> TryHandOverAsync(Player player)
     {
-        if (!this.IsEventRunning
-            || player.CurrentMiniGame != this
-            || this.Winner is not null
-            || this.FindQuestItem(player) is not { } weapon
-            || !await player.TryUseUpAsync(weapon).ConfigureAwait(false)
-            || Interlocked.CompareExchange(ref this._winner, player, null) is not null)
+        if (player.CurrentMiniGame != this)
         {
             return false;
         }
 
-        player.Show<IShowDialogPlugIn>(x => x.ShowDialogAsync(DialogCategory, ThanksDialog));
+        if (this.Winner is not null)
+        {
+            return Answer(TooLateDialog, false);
+        }
+
+        if (!this.IsEventRunning
+            || this.FindQuestItem(player) is not { } weapon
+            || !await player.TryUseUpAsync(weapon).ConfigureAwait(false))
+        {
+            return Answer(RefusalDialog, false);
+        }
+
+        if (Interlocked.CompareExchange(ref this._winner, player, null) is not null)
+        {
+            return Answer(TooLateDialog, false);
+        }
+
         this.FinishEvent();
-        return true;
+        return Answer(ThanksDialog, true);
+
+        bool Answer(byte dialog, bool result)
+        {
+            player.Show<IShowDialogPlugIn>(x => x.ShowDialogAsync(DialogCategory, dialog));
+            return result;
+        }
     }
 
     /// <inheritdoc />
@@ -112,19 +132,23 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
     }
 
     /// <inheritdoc />
-    protected override ValueTask GameEndedAsync(IReadOnlyCollection<Player> finishers)
+    protected override async ValueTask GameEndedAsync(IReadOnlyCollection<Player> finishers)
     {
         this.ShowState(BloodCastleStatus.Ended);
-        return base.GameEndedAsync(finishers);
+        foreach (var player in finishers)
+        {
+            await this.RunLoggedAsync(() => this.TakeQuestItemsAsync(player, player.Position)).ConfigureAwait(false);
+        }
+
+        await base.GameEndedAsync(finishers).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     protected override void ShowScores(IReadOnlyList<MiniGameScore> scores)
     {
-        var winner = this.Winner;
         foreach (var score in scores)
         {
-            var isSuccess = winner is not null && (winner == score.Player || (winner.Party is { } party && party == score.Player.Party));
+            var isSuccess = this.Winner is not null;
             score.Player.Show<IBloodCastleScoreTableViewPlugin>(x => x.ShowScoreTableAsync(isSuccess, score.Player.Name, score.Score, score.ShownExperience, score.Money));
         }
     }

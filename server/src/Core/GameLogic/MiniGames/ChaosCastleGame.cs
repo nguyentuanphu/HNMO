@@ -16,8 +16,8 @@ using HNMO.Pathfinding;
 /// <param name="gameContext">The running game.</param>
 /// <param name="random">The random source; by default the static one.</param>
 /// <remarks>
-/// Unconfirmed: the state shows how many players and monsters are left of those at the beginning; whoever died isn't in the
-/// result any more; with the same points, whoever has entered first wins.
+/// The result holds those who are still in the game at the end. With the same points, whoever has entered first wins; before, there
+/// was no rule for it.
 /// </remarks>
 public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameContext, IRandomizer? random = null) : ScoredMiniGame(definition, gameContext), IEventDropSource
 {
@@ -27,13 +27,12 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
     private const int PointsForMonster = 2;
     private const int PointsForPlayer = 1;
     private const int CalmPercent = 50;
-    private const double BlastRadius = 3;
-    private const int BlastAttempts = 5;
     private const int LongestPull = 5;
     private const byte JewelGroup = 14;
     private const short Bless = 13;
     private const short Soul = 14;
 
+    /// <summary>The middle of the ground which gets smaller.</summary>
     private static readonly Point Middle = new(33, 91);
 
     /// <summary>How far players are pushed, by their distance to the monster.</summary>
@@ -49,7 +48,6 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
     private readonly Dictionary<int, short> _jewels = [];
     private int _droppedMonsters;
     private int _stage;
-    private int _startCount;
     private Player? _winner;
 
     /// <inheritdoc />
@@ -75,7 +73,7 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
 
         var jewel = this.GameContext.Configuration.Items.FirstOrDefault(x => x.Group == JewelGroup && x.Number == number)
             ?? throw new InvalidOperationException($"The jewel {number} isn't configured.");
-        return [new TemporaryItem { Definition = jewel, Durability = 1 }];
+        return !jewel.IsActive ? [] : [new TemporaryItem { Definition = jewel, Durability = 1 }];
     }
 
     /// <inheritdoc />
@@ -89,6 +87,12 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
             {
                 return;
             }
+        }
+
+        if (this.PlayerCount == 0)
+        {
+            this.FinishEvent();
+            return;
         }
 
         await this.CountAsync(player).ConfigureAwait(false);
@@ -114,7 +118,6 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
         }
 
         var count = this.LivingMonsters.Count();
-        this._startCount = count + this.StartPlayerCount;
         this.HideJewels(count);
         this.StartTicking(this.TickAsync);
     }
@@ -234,7 +237,7 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
     {
         var time = this.RemainingTime;
         var left = this.LivingMonsters.Count() + this.PlayerCount;
-        player.Show<IChaosCastleStateViewPlugin>(x => x.UpdateStateAsync(status, time, Math.Max(left, this._startCount), left));
+        player.Show<IChaosCastleStateViewPlugin>(x => x.UpdateStateAsync(status, time, MaximumObjects, left));
     }
 
     private void CountKill(Player player, int monsters, int players)
@@ -264,52 +267,44 @@ public class ChaosCastleGame(MiniGameDefinition definition, GameContext gameCont
         }
     }
 
-    /// <summary>Pushes the players around a killed monster away. Whoever lands where the floor is missing dies.</summary>
+    /// <summary>Pushes the players around a killed monster away. Whoever lands on a tile which can't be walked on dies.</summary>
     /// <remarks>
-    /// Unconfirmed: in both directions away from the monster, or to a random side if the player stands on the same line; the longest
-    /// distance is possible, too; a place behind a wall is drawn again, up to five times, and then nothing happens.
+    /// They go away in both directions, or to a random side if they stand on the same line, also through walls. Whoever is just
+    /// teleporting isn't pushed, but can die as well.
     /// </remarks>
     private async ValueTask ExplodeAsync(Point center)
     {
         foreach (var player in this.Players.Where(x => x.IsAlive && x.CurrentMap == this.Map))
         {
-            var distance = center.EuclideanDistanceTo(player.Position);
-            if (distance > BlastRadius || this.FindBlastTarget(center, player.Position, BlastDistances[(int)distance]) is not { } target)
+            var distance = (int)center.EuclideanDistanceTo(player.Position);
+            if (distance >= BlastDistances.Length)
             {
                 continue;
             }
 
-            if (target != player.Position)
+            if (!player.IsTeleporting)
             {
-                await player.MoveAsync(target).ConfigureAwait(false);
+                await player.MoveAsync(this.GetBlastTarget(center, player.Position, BlastDistances[distance])).ConfigureAwait(false);
             }
 
-            if (!this.IsWalkable(target))
+            if (!this.IsWalkable(player.Position))
             {
                 await player.KillInstantlyAsync().ConfigureAwait(false);
             }
         }
     }
 
-    private Point? FindBlastTarget(Point center, Point start, (int Shortest, int Longest) distances)
+    private Point GetBlastTarget(Point center, Point start, (int Shortest, int Longest) distances)
     {
-        for (var i = 0; i < BlastAttempts; i++)
-        {
-            var x = start.X + (this.GetSide(start.X - center.X) * this._random.NextInt(distances.Shortest, distances.Longest + 1));
-            var y = start.Y + (this.GetSide(start.Y - center.Y) * this._random.NextInt(distances.Shortest, distances.Longest + 1));
-            if (x is >= 0 and <= byte.MaxValue && y is >= 0 and <= byte.MaxValue && (this.Map.Terrain.AttributeMap[x, y] & (byte)TerrainAttributeType.Blocked) == 0)
-            {
-                return new((byte)x, (byte)y);
-            }
-        }
+        return new(Push(start.X, center.X), Push(start.Y, center.Y));
 
-        return null;
+        byte Push(byte from, byte origin)
+            => (byte)Math.Clamp(from + (this.GetSide(from - origin) * this._random.NextInt(distances.Shortest, distances.Longest + 1)), 0, byte.MaxValue);
     }
 
     private int GetSide(int difference) => difference != 0 ? Math.Sign(difference) : this._random.NextRandomBool() ? 1 : -1;
 
     /// <summary>Finds the next place with ground on the way to the middle: along Y, along X, or both, up to five tiles away.</summary>
-    /// <remarks>Unconfirmed: a shorter way in any direction comes before a longer one; without a place the monster stays.</remarks>
     private Point? FindGround(Point start)
     {
         var (x, y) = (Math.Sign(Middle.X - start.X), Math.Sign(Middle.Y - start.Y));

@@ -434,6 +434,19 @@ internal sealed class AreaSkillTests : SkillUseTestBase
         Assert.That(Lost(target) > 0, Is.EqualTo(isHit));
     }
 
+    /// <summary>A use without a number only takes hits with the number 0, and only a skill for named targets does so.</summary>
+    [TestCase(SkillType.AreaSkillExplicitHits, (byte)0, true)]
+    [TestCase(SkillType.AreaSkillExplicitHits, (byte)1, false)]
+    [TestCase(SkillType.AreaSkillAutomaticHits, (byte)0, false)]
+    public async Task NamedWithoutNumberAsync(SkillType type, byte counter, bool isHit)
+    {
+        this.LearnExact(9, type);
+        var target = await this.SpawnAsync(103, 100).ConfigureAwait(false);
+        this.Player.SkillHitValidator.RegisterArea(9, new(103, 100), 6);
+        await new AreaSkillHitAction().AttackTargetAsync(this.Player, target, this.Player.SkillList!.GetSkill(9)!, counter).ConfigureAwait(false);
+        Assert.That(Lost(target) > 0, Is.EqualTo(isHit));
+    }
+
     /// <summary>A target near the player can't be named, if the skill was aimed at another place.</summary>
     [Test]
     public async Task NamedNearPlayerAsync()

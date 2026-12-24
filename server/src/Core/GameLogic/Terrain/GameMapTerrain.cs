@@ -211,7 +211,6 @@ public class GameMapTerrain
     /// <summary>Determines whether nobody can be attacked on a tile.</summary>
     /// <param name="point">The tile.</param>
     /// <returns><c>true</c> if it was loaded as a safezone, and no event has taken that away.</returns>
-    /// <remarks>Unconfirmed: that an event can take it away. Otherwise nobody could fight in a chaos castle.</remarks>
     public bool IsSafe(Point point) => this.SafezoneMap[point.X, point.Y] && !this._openedSafezones[point.X, point.Y];
 
     /// <summary>Determines whether walls block the straight line between two tiles.</summary>

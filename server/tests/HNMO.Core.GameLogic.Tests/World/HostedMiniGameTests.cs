@@ -301,6 +301,22 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         Assert.That((third.CurrentMiniGame, third.SelectedCharacter!.CurrentMap), Is.EqualTo(((MiniGameContext?)null, this.World.SecondMap.Definition)));
     }
 
+    /// <summary>The place isn't kept for whoever has lost the connection.</summary>
+    [TestCase(2, false)]
+    [TestCase(3, true)]
+    public async Task RejoinFullGameAsync(int maximum, bool isBack)
+    {
+        var definition = this.Define(MiniGameType.BloodCastle);
+        (definition.MapCreationPolicy, definition.MaximumPlayerCount) = (MiniGameMapCreationPolicy.Shared, maximum);
+        var (player, _, game) = await this.JoinAsync(definition).ConfigureAwait(false);
+        await this.JoinAsync(definition).ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        await player.DisconnectAsync().ConfigureAwait(false);
+        await this.JoinAsync(definition).ConfigureAwait(false);
+        var (second, _) = await this.EnterWithAsync(character).ConfigureAwait(false);
+        Assert.That((second.CurrentMiniGame, game.PlayerCount), Is.EqualTo((isBack ? game : null, isBack ? 3 : 2)));
+    }
+
     /// <summary>After the end of the game nobody comes back to it.</summary>
     [Test]
     public async Task NoRejoinAfterTheEndAsync()

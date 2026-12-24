@@ -52,24 +52,18 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
     public bool IsEventActive(IGameContext gameContext) => this.GetSharedGames(gameContext).Any();
 
     /// <inheritdoc />
-    public async ValueTask DisposeRunningGamesAsync(IGameContext gameContext)
-    {
-        foreach (var game in this.GetSharedGames(gameContext).ToList())
-        {
-            await (game is HostedMiniGame hosted ? new(hosted.StopAsync()) : gameContext.MiniGames.RemoveAsync(game)).ConfigureAwait(false);
-        }
-    }
+    public ValueTask DisposeRunningGamesAsync(IGameContext gameContext) => StopAsync(gameContext, this.GetSharedGames(gameContext));
 
     /// <inheritdoc />
-    public override bool IsEnabledOn(IGameContext gameContext)
-        => base.IsEnabledOn(gameContext) && !(gameContext is IGameServerContext server && this.Settings.ExcludedServerIds.Contains(server.Id));
-
-    /// <inheritdoc />
-    protected override bool IsPreviousStillRunning(TGameState state) => this.IsEventActive(state.Context);
+    /// <remarks>A game which has ended doesn't count, also if its players are still there.</remarks>
+    protected override bool IsPreviousStillRunning(TGameState state)
+        => this.GetSharedGames(state.Context).Any(x => x.State is MiniGameState.Open or MiniGameState.Closed or MiniGameState.Playing);
 
     /// <inheritdoc />
     protected override async ValueTask OnStartedAsync(TGameState state)
     {
+        // The players of the last games go back before the new ones open.
+        await StopAsync(state.Context, this.GetSharedGames(state.Context).Where(x => x.State == MiniGameState.Ended)).ConfigureAwait(false);
         var definitions = state.Context.Configuration.MiniGameDefinitions
             .Where(x => x.Type == this.Key && x.MapCreationPolicy == MiniGameMapCreationPolicy.Shared && x.IsAvailable(state.Context))
             .ToList();
@@ -109,6 +103,21 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
         }
     }
 
+    /// <summary>Gets the minutes to announce. They change with each full minute since the opening, also if the time isn't a number of full minutes.</summary>
+    private static int GetMinutesLeft(HostedMiniGame game, DateTime now)
+    {
+        var enterTime = game.Definition.EnterDuration;
+        return (int)enterTime.TotalMinutes - (int)(enterTime - (game.EnterEndsAtUtc - now)).TotalMinutes;
+    }
+
+    private static async ValueTask StopAsync(IGameContext context, IEnumerable<MiniGameContext> games)
+    {
+        foreach (var game in games.ToList())
+        {
+            await (game is HostedMiniGame hosted ? new(hosted.StopAsync()) : context.MiniGames.RemoveAsync(game)).ConfigureAwait(false);
+        }
+    }
+
     private IEnumerable<MiniGameContext> GetSharedGames(IGameContext context)
         => context.MiniGames.GetRunningMiniGames(this.Key).Where(x => x.Definition.MapCreationPolicy == MiniGameMapCreationPolicy.Shared);
 
@@ -128,8 +137,8 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
             return;
         }
 
-        var minutes = open.OfType<HostedMiniGame>().Select(x => (int)Math.Ceiling((x.EnterEndsAtUtc - now).TotalMinutes)).DefaultIfEmpty().Max();
-        if (minutes >= 1 && minutes != announced)
+        var minutes = open.OfType<HostedMiniGame>().Select(x => GetMinutesLeft(x, now)).DefaultIfEmpty().Max();
+        if (minutes >= 1 && minutes < announced)
         {
             state.AnnouncedMinutes = minutes;
             await ShowToAllAsync(state.Context, this.Settings.EntranceOpenedMessage, minutes).ConfigureAwait(false);

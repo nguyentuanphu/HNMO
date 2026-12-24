@@ -77,11 +77,12 @@ internal class MessengerHandlerTests : HandlerTestBase
     }
 
     /// <summary>The parts of a letter.</summary>
-    [Test]
-    public async Task LetterAsync()
+    [TestCase("Hello", 88)]
+    [TestCase("", 83)]
+    public async Task LetterAsync(string message, int length)
     {
         await this.EnterAsync(SeasonSix).ConfigureAwait(false);
-        var packets = await this.SendLetterAsync("Hello", 88).ConfigureAwait(false);
+        var packets = await this.SendLetterAsync(message, length).ConfigureAwait(false);
 
         // The receiver doesn't exist.
         Assert.That(packets.Last(), Is.EqualTo(Hex("C1 08 C5 03 04 03 02 01")));

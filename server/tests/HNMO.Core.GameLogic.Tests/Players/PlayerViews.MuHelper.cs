@@ -19,5 +19,12 @@ internal sealed partial class PlayerViews : IMuHelperStatusUpdatePlugIn, IMuHelp
     ValueTask IMuHelperStatusUpdatePlugIn.ConsumeMoneyAsync(uint money) => this.Write($"helper costs {money}");
 
     /// <inheritdoc />
-    ValueTask IMuHelperConfigurationUpdatePlugIn.UpdateMuHelperConfigurationAsync(Memory<byte> data) => this.Write($"helper has {Convert.ToHexString(data.Span)}");
+    ValueTask IMuHelperConfigurationUpdatePlugIn.UpdateMuHelperConfigurationAsync(Memory<byte> data)
+    {
+        this.MuHelperSettings = data;
+        return this.Write($"helper has {Convert.ToHexString(data.Span)}");
+    }
+
+    /// <summary>Gets the settings which were shown last, not as a copy.</summary>
+    public Memory<byte> MuHelperSettings { get; private set; }
 }

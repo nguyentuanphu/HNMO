@@ -86,13 +86,13 @@ public sealed class MiniGameProgress(IEnumerable<MiniGameChangeEvent> events, in
     }
 
     /// <summary>Checks whether a kill counts.</summary>
-    /// <remarks>Unconfirmed: a summoned monster isn't one of the event, and the lowest level is also checked for a specific one.</remarks>
+    /// <remarks>Summoned monsters count like all others. The lowest level is also checked for a specific one.</remarks>
     private static bool IsTarget(MiniGameChangeEvent change, IAttackable killed)
     {
         var isTarget = change.Target switch
         {
-            KillTarget.AnyObject => killed.Kind != CombatantKind.SummonedMonster,
-            KillTarget.AnyMonster => killed is Monster { Kind: not CombatantKind.SummonedMonster },
+            KillTarget.AnyObject => true,
+            KillTarget.AnyMonster => killed is Monster,
             _ => killed is NonPlayerCharacter npc && npc.Definition == change.TargetDefinition,
         };
         return isTarget && (change.MinimumTargetLevel is not { } level || killed.Attributes[CombatAttribute.Level] >= level);

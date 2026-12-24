@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Skills;
 
@@ -18,7 +19,7 @@ public class AreaSkillHitAction
     /// <returns>The task.</returns>
     public async ValueTask AttackTargetAsync(Player player, IAttackable target, SkillEntry skill, byte animationCounter = 0)
     {
-        if (skill.Skill is { } definition
+        if (skill.Skill is { SkillType: SkillType.AreaSkillExplicitHits } definition
             && SkillUse.CanAttack(player, target, byte.MaxValue)
             && player.SkillHitValidator.IsTargetInArea((ushort)definition.Number, target.Position, animationCounter))
         {
