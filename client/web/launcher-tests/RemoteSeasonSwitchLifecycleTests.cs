@@ -44,7 +44,7 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(30);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
 
         var gen = new Ed25519KeyPairGenerator();

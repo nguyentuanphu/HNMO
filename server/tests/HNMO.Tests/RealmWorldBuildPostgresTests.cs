@@ -215,6 +215,7 @@ internal sealed class RealmWorldBuildPostgresTests
         var previousMode = Program.HostMode;
         var previousFolder = Directory.GetCurrentDirectory();
         var folder = Directory.CreateTempSubdirectory("hnmo-world-build-");
+        IDisposable? log = null;
         PostgresBootstrap.ResetCacheForTests();
         using var connection = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(this.Connection));
         try
@@ -228,6 +229,7 @@ internal sealed class RealmWorldBuildPostgresTests
             Directory.SetCurrentDirectory(folder.FullName);
             Program.HostMode = mode;
             using var program = new Program();
+            log = typeof(Program).GetField("_logger", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(program) as IDisposable;
             var method = typeof(Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
                 ?? throw new MissingMethodException(nameof(Program), "PrepareRepositoryProviderAsync");
             await ((Task<IMigratableDatabaseContextProvider>)method.Invoke(program, [false, initWorld, versionId, NullLoggerFactory.Instance, null])!).ConfigureAwait(false);
@@ -239,6 +241,9 @@ internal sealed class RealmWorldBuildPostgresTests
             SharedPlugInSettingsRegistry.Configure(null);
             Directory.SetCurrentDirectory(previousFolder);
             NpgsqlConnection.ClearAllPools();
+
+            // The program keeps its log file open until it ends, and the file is in this folder.
+            log?.Dispose();
             folder.Delete(recursive: true);
         }
     }
