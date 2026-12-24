@@ -562,7 +562,7 @@ void CHnmoVipWindow::BindModel(Rml::DataModelConstructor& c, VipRmlModel& model)
 void CHnmoVipWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &VipRmlModel::title, "title", Tx("HNMO VIP", "HNMO VIP"));
+    SyncField(b, &VipRmlModel::title, "title", Rml::String("VIP"));
     SyncField(b, &VipRmlModel::loadingLabel, "loading_label", Tx("Loading VIP status...", "Đang tải thông tin VIP..."));
     SyncField(b, &VipRmlModel::disabledText, "disabled_text",
               Tx("VIP system is currently disabled.", "Hệ thống VIP hiện đang tắt."));

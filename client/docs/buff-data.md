@@ -28,12 +28,13 @@ The design and the steps still to come are in
 
 | Field | Meaning |
 |---|---|
-| `number` | The effect number the server sends (1 to 255); the icon is the one of that number. The game shows buffs 1 to 205 only (`eBuff_Count`); a higher number is a warning. An effect number the server sends that has no entry gets no icon or tooltip, and none of the effects the game starts when a buff arrives (its countdown, its arrival effects); checks of whether a character has the buff still see it. |
+| `number` | The effect number the server sends (1 to 255); the icon is the one of that number, unless `icon` names another. The game shows buffs 1 to 205 only (`eBuff_Count`); a higher number is a warning. An effect number the server sends that has no entry gets no icon or tooltip, and none of the effects the game starts when a buff arrives (its countdown, its arrival effects); checks of whether a character has the buff still see it. |
 | `name` | The name other data uses for the buff: letters and digits, used once. |
 | `kind` | `buff` or `debuff`. On the buff strip, buffs come first and debuffs last. |
 | `group` | Buffs of one group are the same kind of effect. The cash shop asks before an item replaces an active buff of its group. Buffs of one group share one countdown: a second buff of the group shows no time left, and the end of either ends the countdown. |
 | `displayName` | The name in the tooltip, in every language the game has; a language without one shows the English. |
 | `description` | The tooltip lines under the name, separated by `\n`; left out for none. |
+| `icon` | The sprite of the icon, for an effect whose number has no picture: a name in `buff_strip.rcss` (`atlas2-53`), `skill_icons.rcss` or `master_skill_icons.rcss`. HNMO's own effects 180 to 188 have one. Left out for the icon of the number. |
 | `item` | The item that gives the buff (`group`, `number`); left out for none. When the server sends no duration, the countdown takes the item's duration (its add option's time). Moving the item in the item tools does not move this link yet (the Buffs tool will); the buff then names a missing item, an error. |
 | `family`, `tier` | Buffs of one family are tiers of the same buff: when several are on, the buff strip shows only the highest tier. `tier` is left out for 0, the lowest. |
 | `hidden` | `true`: the effect gets no icon on the buff strip. |
@@ -62,12 +63,11 @@ editor's Data Checks (area **Buffs**,
 
 ## Vietnamese tooltips
 
-All 158 definitions include Vietnamese names and descriptions. For the 30
+All 167 definitions include Vietnamese names and descriptions. For the 30
 entries without an English description, the Vietnamese description cautiously
 explains the existing name; it adds no numerical claims or new mechanics.
 The original languages and gameplay fields are preserved. Skill names familiar
 to players may remain in English with a Vietnamese explanation underneath.
-HNMO's seven web skill buffs (180–186) also include Vietnamese tooltip text.
 
 Run `node client/web/tools/check-buffs-vi.mjs` from the repository root to check
 that every buff has both Vietnamese fields and that its numbers, percentages

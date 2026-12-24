@@ -1,26 +1,20 @@
 <rml>
 <head>
 	<title>HNMO Bug Report</title>
-	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="bug_report_window.rcss"/>
+	<link type="text/template" href="hnmo_window.rml"/>
 </head>
-<body class="native-text" data-model="bug_report_window">
-	<div id="panel" class="hnmo-panel">
-		<div class="hnmo-header">
-			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="br_close">×</div>
+<body template="hnmo_window" data-model="bug_report_window">
+	<div class="hnmo-close" data-event-click="br_close"></div>
+	<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-section">{{prompt_text}}</div>
+		<div class="hnmo-input-row">
+			<input type="text" class="text-field" data-value="report_input"/>
+			<div class="hnmo-btn" data-event-click="br_submit">{{submit_label}}</div>
 		</div>
-		<div class="hnmo-scroll">
-			<div class="hnmo-section">{{prompt_text}}</div>
-			<div class="hnmo-input-row">
-				<input type="text" class="text-field" data-value="report_input"/>
-				<div class="hnmo-btn" data-event-click="br_submit">{{submit_label}}</div>
-			</div>
-			<div class="hnmo-note" data-if="status_text != ''">{{status_text}}</div>
-		</div>
-		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="br_close">{{close_label}}</div>
-		</div>
+		<div class="hnmo-note" data-if="status_text != ''">{{status_text}}</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="br_close">{{close_label}}</div>
 	</div>
 </body>
 </rml>

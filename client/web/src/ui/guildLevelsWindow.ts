@@ -176,7 +176,7 @@ export class GuildLevelsWindow {
     if (buff && state) {
       const text = bonusText(buff);
       setHnmoBuff(GUILD_BUFF_NUMBER, {
-        number: GUILD_BUFF_NUMBER, name: state.buffNameEn, kind: 'buff', iconFrom: 41,
+        number: GUILD_BUFF_NUMBER, name: state.buffNameEn, kind: 'buff', icon: 'atlas1-40', // the Seal of Wealth's
         displayName: { en: `${state.buffNameEn} (${state.guildName ?? ''}, level ${buff.level})`, vi: `${state.buffNameVi || state.buffNameEn} (${state.guildName ?? ''}, cấp ${buff.level})` },
         description: { en: this.inLanguage('en', text), vi: this.inLanguage('vi', text) },
       });

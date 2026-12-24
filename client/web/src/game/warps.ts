@@ -31,6 +31,17 @@ export async function loadWarps(): Promise<Warp[]> {
   return list;
 }
 
+/**
+ * The last row of the list that Classic (0.97d) has: the rows 1 to 23 are Arena, Lorencia, Noria, Devias, Dungeon,
+ * Atlans, Lost Tower, Tarkan and Icarus. A Classic server refuses the maps of the later rows (ClassicRules.AllowedMaps).
+ */
+const LAST_CLASSIC_WARP_INDEX = 23;
+
+/** The rows the realm offers: Classic only the maps it has, the others the whole list. */
+export function offeredWarps(list: readonly Warp[], classic: boolean): Warp[] {
+  return list.filter((warp) => !classic || (warp.index >= 1 && warp.index <= LAST_CLASSIC_WARP_INDEX));
+}
+
 export interface WarpCheck {
   classIndex: number; level: number; money: number; outlaw: boolean;
   wings: Item | undefined; helper: Item | undefined; rings: (Item | undefined)[];

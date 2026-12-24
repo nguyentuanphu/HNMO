@@ -1,0 +1,14 @@
+<template name="hnmo_window" content="content">
+<!-- The frame of HNMO's own windows in this theme and the Season 9 theme on top of it: the game's own pictures, so
+     the sheets are the legacy theme's. Keep the markup the same as themes/legacy/hnmo_window.rml, which explains
+     it (test_hnmo_window_frames.cpp checks it). -->
+<head>
+	<link type="text/rcss" href="../legacy/base.rcss"/>
+	<link type="text/rcss" href="../legacy/hnmo_window.rcss"/>
+</head>
+<body id="panel" class="hnmo-panel native-text">
+	<div class="hnmo-title-banner"></div>
+	<div class="hnmo-title">{{title}}</div>
+	<div id="content" class="hnmo-content"></div>
+</body>
+</template>

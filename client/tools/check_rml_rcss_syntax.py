@@ -30,6 +30,9 @@ children resolve against a different box -- which reads as "the wrong panel is
 visible" and "a panel is drawn off the window", not as a markup error. One
 leftover closing tag from a removed wrapper did exactly that to guild_info.rml.
 
+At-rules are checked because RmlUi knows only a few: 34 sheets took their look from
+another one with `@import`, which it rejects, and their windows had no frame or text.
+
 Still deliberately not a full RML/RCSS grammar validator (no XML well-formedness
 check, no property/tag validation) -- this codebase's RML comments routinely
 contain a literal `--` for prose (technically invalid per the XML spec, but
@@ -44,6 +47,10 @@ import argparse
 import pathlib
 import re
 import sys
+
+
+# The at-rules RmlUi's StyleSheetParser.cpp knows; @import is not one of them.
+AT_RULES = {"decorator", "font-face", "keyframes", "media", "spritesheet"}
 
 
 def check_rml(path: pathlib.Path) -> list[str]:
@@ -219,6 +226,13 @@ def check_rcss(path: pathlib.Path) -> list[str]:
             "declaration and logs a syntax error; leave it out (an inherited property inherits anyway) or "
             "give a value it takes"
         )
+    for match in re.finditer(r"@([\w-]+)", code):
+        if match.group(1) not in AT_RULES:
+            line = code.count("\n", 0, match.start()) + 1
+            errors.append(
+                f"{path}:{line}: '@{match.group(1)}' -- RmlUi has no such rule and drops what follows it, so the "
+                "window shows without its look; link a shared sheet from the document or its template instead"
+            )
     return errors
 
 

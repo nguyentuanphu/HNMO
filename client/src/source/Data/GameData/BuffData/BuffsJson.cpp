@@ -5,6 +5,7 @@
 #include "Core/Globals/_define.h"
 #include "Data/GameData/ItemData/ItemJsonCommon.h"
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <set>
@@ -27,6 +28,7 @@ constexpr const char* Kind = "kind";
 constexpr const char* Group = "group";
 constexpr const char* DisplayName = "displayName";
 constexpr const char* Description = "description";
+constexpr const char* Icon = "icon";
 constexpr const char* Item = "item";
 constexpr const char* Family = "family";
 constexpr const char* Tier = "tier";
@@ -41,7 +43,7 @@ constexpr int MaxBuffGroup = 255;
 
 const Items::Json::KeySet EntryKeys{Keys::Number,      Keys::Name,        Keys::Kind,       Keys::Group,
                                     Keys::DisplayName, Keys::Description, Keys::Item,       Keys::Family,
-                                    Keys::Tier,        Keys::Hidden,      Keys::CancelSkill};
+                                    Keys::Tier,        Keys::Hidden,      Keys::CancelSkill, Keys::Icon};
 const Items::Json::KeySet ItemKeys{Keys::Group, Keys::Number};
 
 void AddIssue(std::vector<ItemDataIssue>& issues, ItemDataIssueSeverity severity, const std::string& source,
@@ -68,8 +70,9 @@ public:
         return ReadWhole(json, Keys::Number, 1, MaxBuffNumber, buff.number) && ReadName(json, buff.name) &&
                ReadKind(json, buff.kind) && ReadWhole(json, Keys::Group, 0, MaxBuffGroup, buff.group) &&
                ReadText(json, Keys::DisplayName, true, buff.displayName) &&
-               ReadText(json, Keys::Description, false, buff.description) && ReadItem(json, buff.item) &&
-               ReadFamily(json, buff) && ReadHidden(json, buff.hidden) && ReadCancelSkill(json, buff.cancelSkill) &&
+               ReadText(json, Keys::Description, false, buff.description) && ReadIcon(json, buff.icon) &&
+               ReadItem(json, buff.item) && ReadFamily(json, buff) && ReadHidden(json, buff.hidden) &&
+               ReadCancelSkill(json, buff.cancelSkill) &&
                WarnUnknown(json, EntryKeys, "");
     }
 
@@ -141,6 +144,20 @@ private:
             valid = Fail(key, "must have an English text");
         }
         return valid;
+    }
+
+    bool ReadIcon(const OrderedJson& json, std::string& icon)
+    {
+        const auto field = json.find(Keys::Icon);
+        if (field == json.end())
+        {
+            return true;
+        }
+        icon = field->is_string() ? field->get<std::string>() : "";
+        const auto inSpriteName = [](char c)
+        { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'; };
+        return (!icon.empty() && std::all_of(icon.begin(), icon.end(), inSpriteName)) ||
+               Fail(Keys::Icon, "must be the name of a sprite: letters, digits and hyphens");
     }
 
     bool ReadItem(const OrderedJson& json, std::optional<BuffItemLink>& item)
@@ -224,6 +241,10 @@ OrderedJson WriteEntry(const BuffDefinition& buff)
     if (!buff.description.IsEmpty())
     {
         json[Keys::Description] = Items::Json::WriteLocalizedString(buff.description);
+    }
+    if (!buff.icon.empty())
+    {
+        json[Keys::Icon] = buff.icon;
     }
     if (buff.item)
     {

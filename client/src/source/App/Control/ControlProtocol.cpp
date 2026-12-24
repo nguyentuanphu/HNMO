@@ -58,12 +58,13 @@ struct LoginFailureEntry
 
 // The client's own failure vocabulary, by the named macros only: the
 // numbers are upstream's and may be renumbered.
-constexpr std::array<LoginFailureEntry, 20> LoginFailures = {{
+constexpr std::array<LoginFailureEntry, 21> LoginFailures = {{
     {RECEIVE_LOG_IN_FAIL_PASSWORD, "account or password is incorrect"},
     {RECEIVE_LOG_IN_FAIL_ID, "account is invalid"},
     {RECEIVE_LOG_IN_FAIL_ID_CONNECTED, "account is already connected"},
     {RECEIVE_LOG_IN_FAIL_SERVER_BUSY, "server is full"},
     {RECEIVE_LOG_IN_FAIL_ID_BLOCK, "account is blocked"},
+    {RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY, "account is blocked for some time"},
     {RECEIVE_LOG_IN_FAIL_VERSION, "client version is rejected"},
     {RECEIVE_LOG_IN_FAIL_CONNECT, "connection error"},
     {RECEIVE_LOG_IN_FAIL_ERROR, "connection closed after three failed attempts"},

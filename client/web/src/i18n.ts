@@ -101,7 +101,8 @@ function translateTextNode(node: Text): void {
   if (skipped(node)) return;
   const english = originalText.get(node) ?? node.data;
   if (language === 'en') {
-    if (originalText.has(node) && node.data !== english) node.data = english;
+    if (node.data !== english) node.data = english;
+    originalText.delete(node); // back in English: what the window writes from now on is its own text
     return;
   }
   // A window that changed its own text since: that's the new English.
@@ -123,6 +124,7 @@ function translateAttributes(element: Element): void {
     const stored = originals?.get(name);
     if (language === 'en') {
       if (stored !== undefined && value !== stored) element.setAttribute(name, stored);
+      originals?.delete(name);
       continue;
     }
     const english = stored !== undefined && value === translate(stored) ? stored : value;

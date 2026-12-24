@@ -1,3 +1,0 @@
-@import "timetable_window.rcss";
-.hnmo-input-row { display: flex; gap: 6dp; align-items: center; margin-top: 6dp; }
-.hnmo-input-row input { width: 120dp; height: 22dp; }
