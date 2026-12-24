@@ -107,7 +107,7 @@ public class PlayerLosesExperienceAfterDeathPlugIn : IAttackableGotKilledPlugIn,
     private long? CalculateNewExperience(Character character, long currentExperience, long[] expTable, IAttributeSystem attributes, AttributeDefinition levelDefinition, int maximumLevel)
     {
         var level = (int)attributes[levelDefinition];
-        if (level >= maximumLevel)
+        if (level >= maximumLevel || !expTable.HasNextLevel(level))
         {
             return null;
         }

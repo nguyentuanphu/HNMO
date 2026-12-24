@@ -46,12 +46,12 @@
   <data name="KanturuEvent" xml:space="preserve"><value>Sự kiện Kanturu</value></data>
   <data name="BarracksOfBalgass" xml:space="preserve"><value>Doanh trại Balgass</value></data>
   <data name="BalgassRefuge" xml:space="preserve"><value>Nơi trú ẩn Balgass</value></data>
-  <data name="IllusionTemple1" xml:space="preserve"><value>Ngôi đền ảo ảnh 1</value></data>
-  <data name="IllusionTemple2" xml:space="preserve"><value>Ngôi đền ảo ảnh 2</value></data>
-  <data name="IllusionTemple3" xml:space="preserve"><value>Ngôi đền ảo ảnh 3</value></data>
-  <data name="IllusionTemple4" xml:space="preserve"><value>Ngôi Đền Ảo Ảnh 4</value></data>
-  <data name="IllusionTemple5" xml:space="preserve"><value>Ngôi đền ảo ảnh 5</value></data>
-  <data name="IllusionTemple6" xml:space="preserve"><value>Ngôi đền ảo ảnh 6</value></data>
+  <data name="IllusionTemple1" xml:space="preserve"><value>Đền Ảo Ảnh 1</value></data>
+  <data name="IllusionTemple2" xml:space="preserve"><value>Đền Ảo Ảnh 2</value></data>
+  <data name="IllusionTemple3" xml:space="preserve"><value>Đền Ảo Ảnh 3</value></data>
+  <data name="IllusionTemple4" xml:space="preserve"><value>Đền Ảo Ảnh 4</value></data>
+  <data name="IllusionTemple5" xml:space="preserve"><value>Đền Ảo Ảnh 5</value></data>
+  <data name="IllusionTemple6" xml:space="preserve"><value>Đền Ảo Ảnh 6</value></data>
   <data name="Elvenland" xml:space="preserve"><value>xứ sở thần tiên</value></data>
   <data name="BloodCastle8" xml:space="preserve"><value>Lâu đài máu 8</value></data>
   <data name="ChaosCastle7" xml:space="preserve"><value>Lâu đài hỗn loạn 7</value></data>

@@ -8,7 +8,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { parseBMD, decodeTGA } from './formats.js';
 import { getTextureQuality } from './ui/settingsWindow.js';
 import type { BMDModel, BMDMesh, BMDBoneFrames } from './formats.js';
-import { onSeasonChange, seasonDataUrl } from './dataRoot.js';
+import { currentSeason, onSeasonChange, seasonDataUrl } from './dataRoot.js';
 import { trackLoad } from './loadProgress.js';
 import { recordMissingAsset } from './render/missingAssets.js';
 
@@ -172,8 +172,9 @@ function loadTextureFrom(dir: string, name: string): Promise<THREE.Texture | nul
   const cacheKey = `${quality}:${url}`;
   if (!textureCache.has(cacheKey)) {
     const { isTga } = textureKind(name);
+    const season = currentSeason(); // the season of the call: it may change while the manifest loads
     const load = (async (): Promise<THREE.Texture | null> => {
-      if (quality === 'compressed') {
+      if (quality === 'compressed' && !sharesItsKtx2(await loadAssetManifest(), dir, name, season)) {
         const ktx2 = await tryLoadKtx2(url);
         if (ktx2) return ktx2;
       }
@@ -204,7 +205,8 @@ function loadAssetManifest(): Promise<Set<string> | null> {
     manifestPromise = (async () => {
       try {
         if (typeof fetch !== 'function') return null;
-        const response = await fetch(resolveDataUrl('/data/manifest.json'));
+        // One list for every season: it names the Season 9 pack's files s9/<folder>/<file>.
+        const response = await fetch(`${dataBasePrefix}/data/manifest.json`);
         if (!response.ok) return null;
         const doc = await response.json() as { files?: unknown };
         if (!Array.isArray(doc.files)) return null;
@@ -233,6 +235,48 @@ export function manifestHas(manifest: Set<string>, dir: string, name: string): b
   return false;
 }
 
+/** The folders of the maps only Season 9 has: the web server gives them to every season (bridge/SeasonData.cs). */
+const SEASON_NINE_MAP_FOLDER = /^(world|object)(83|92|94|95|96|99|101|103)$/i;
+
+/**
+ * The places in the manifest where the web server looks for a folder's texture (bridge/SeasonData.cs): the Season 9 pack
+ * has most item textures in a Texture/ folder below Item/.
+ */
+function manifestFolders(dir: string, season: string): string[] {
+  // An item which only Season 9 has names the pack's folder itself: s9/Item.
+  const inPack = /^s9\//i.test(dir);
+  const places = [dir];
+  if (!inPack && (season === 's9' || SEASON_NINE_MAP_FOLDER.test(dir))) places.push(`s9/${dir}`);
+  const packFolder = places[places.length - 1];
+  if (/^s9\/item(\/|$)/i.test(packFolder)) places.push(`${packFolder}/texture`);
+  // The pack leaves out files which are the same as the base game's; the server then answers with those.
+  if (inPack) places.push(dir.slice('s9/'.length));
+  return places;
+}
+
+/**
+ * The folders to ask for a texture, in their order: those the manifest lists it in, or all of them when it lists none.
+ * The manifest names the Season 9 pack's files s9/<folder>/<file>.
+ */
+export function textureFolders(manifest: Set<string> | null, folders: string[], name: string, season: string): string[] {
+  if (!manifest) return folders;
+  const listed = folders.filter((dir) => manifestFolders(dir, season).some((place) => manifestHas(manifest, place, name)));
+  return listed.length > 0 ? listed : folders;
+}
+
+/**
+ * Whether another picture has the same name with the other ending: Lorencia's bushes are tree_01.tga, its tree stumps
+ * tree_01.jpg. The package has one <name>.ktx2, which is only one of the two, so neither may use it. Season 9 can have
+ * one of them in its own pack and the other in the base data.
+ */
+export function sharesItsKtx2(manifest: Set<string> | null, dir: string, name: string, season: string): boolean {
+  if (!manifest) return false;
+  const stems = manifestFolders(dir, season)
+    .map((place) => `${place}/${name}`.replace(/\\/g, '/').toLowerCase().replace(/\.[^./]*$/, ''));
+  const has = (endings: string[]): boolean => stems.some((stem) => endings.some((ending) => manifest.has(stem + ending)));
+  return has(['.ozj', '.jpg', '.jpeg']) && has(['.ozt', '.tga']);
+}
+
 // A texture comes from the first of the folders that has it (LoadTextureFromFolders).
 export async function loadTexture(
   dirs: string | string[],
@@ -241,8 +285,7 @@ export async function loadTexture(
 ): Promise<THREE.Texture | null> {
   const folders = Array.isArray(dirs) ? dirs : [dirs];
   const manifest = await loadAssetManifest();
-  const candidates = manifest ? folders.filter((dir) => manifestHas(manifest, dir, name)) : folders;
-  for (const dir of (candidates.length > 0 ? candidates : folders)) {
+  for (const dir of textureFolders(manifest, folders, name, currentSeason())) {
     const texture = await loadTextureFrom(dir, name);
     if (texture) return texture;
   }

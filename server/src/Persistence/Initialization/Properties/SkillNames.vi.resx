@@ -197,9 +197,9 @@
   <data name="MinimumWizardryInc" xml:space="preserve"><value>Công ty thuật sĩ tối thiểu</value></data>
   <data name="SoulBarrierProficie" xml:space="preserve"><value>Thành thạo rào cản linh hồn</value></data>
   <data name="SoulBarrierStrength" xml:space="preserve"><value>Sức mạnh rào cản linh hồn</value></data>
-  <data name="TwoHandedStaffMast" xml:space="preserve"><value>Cột nhân viên hai tay</value></data>
+  <data name="TwoHandedStaffMast" xml:space="preserve"><value>Tinh Thông Trượng Hai Tay</value></data>
   <data name="TwoHandedStaffStren" xml:space="preserve"><value>Staff Stren hai tay</value></data>
-  <data name="OneHandedStaffMast" xml:space="preserve"><value>Cột nhân viên một tay</value></data>
+  <data name="OneHandedStaffMast" xml:space="preserve"><value>Tinh Thông Trượng Một Tay</value></data>
   <data name="OneHandedStaffStren" xml:space="preserve"><value>Staff Stren một tay</value></data>
   <data name="HellfireStrengthener" xml:space="preserve"><value>Tăng cường lửa địa ngục</value></data>
   <data name="DecayStrengthener" xml:space="preserve"><value>Chất tăng cường phân rã</value></data>
