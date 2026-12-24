@@ -1404,7 +1404,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ActorControlService.PortVariableName)))
             {
-                this._logger.Warning("{portVariable} is set, but it or {addressVariable} is not valid; the actor control endpoint stays off.", ActorControlService.PortVariableName, ActorControlService.AddressVariableName);
+                this._logger.Warning("{portVariable} is set, but it, {addressVariable} (this computer only) or {tokenVariable} (32 characters or more) is not valid; the actor control endpoint stays off.", ActorControlService.PortVariableName, ActorControlService.AddressVariableName, ActorControlService.TokenVariableName);
             }
 
             return;

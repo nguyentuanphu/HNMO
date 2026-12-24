@@ -579,6 +579,21 @@
   <data name="BackupImportFailed" xml:space="preserve">
     <value>备份导入失败。</value>
   </data>
+  <data name="BackupEntryBroken" xml:space="preserve">
+    <value>备份中的条目 {0} 已损坏：{1} 导入已在此处停止，在导入可用的备份之前，数据库不完整。</value>
+  </data>
+  <data name="BackupEntryTooLarge" xml:space="preserve">
+    <value>备份中的条目 {0} 过大，每个条目最多 {1:N0} MB。数据库未被更改。</value>
+  </data>
+  <data name="BackupFileTooLarge" xml:space="preserve">
+    <value>文件过大，最多允许 {0:N0} MB。数据库未被更改。</value>
+  </data>
+  <data name="BackupTooManyEntries" xml:space="preserve">
+    <value>备份中的条目过多，最多允许 {0:N0} 个。数据库未被更改。</value>
+  </data>
+  <data name="BackupUnpackedTooLarge" xml:space="preserve">
+    <value>解压后的备份过大，最多允许 {0:N0} MB。数据库未被更改。</value>
+  </data>
   <data name="SelectZipFileToRestore" xml:space="preserve">
     <value>选择要恢复的 .zip 备份文件</value>
   </data>

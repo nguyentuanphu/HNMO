@@ -36,9 +36,11 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
     /// <inheritdoc />
     public virtual async ValueTask RegisterAsync(Player player, PlugIns.ItemRegistration.NpcItemRegistrationRule rule)
     {
-        var item = player.Inventory?.Items.FirstOrDefault(i => i.Definition?.Group == rule.AcceptedItemGroup && i.Definition?.Number == rule.AcceptedItemNumber);
-        if (item is null)
+        bool IsAccepted(Item i) => i.Definition?.Group == rule.AcceptedItemGroup && i.Definition?.Number == rule.AcceptedItemNumber;
+        var cost = ItemCosts.PickFromBag(player, IsAccepted, 1);
+        if (cost is null)
         {
+            await ItemCosts.TellLockedAsync(player, IsAccepted).ConfigureAwait(false);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemRegistrationMissingItem)).ConfigureAwait(false);
             await this.OnMissingItemAsync(player).ConfigureAwait(false);
             return;
@@ -70,8 +72,8 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
             BoundItemInheritance.TakePending(pendingKey);
         }
 
-        BoundItemInheritance.AddPending(pendingKey, BoundItemInheritance.FindBound([item]), "NpcRegistration");
-        await player.DestroyInventoryItemAsync(item).ConfigureAwait(false);
+        BoundItemInheritance.AddPending(pendingKey, BoundItemInheritance.FindBound([.. cost.Select(c => c.Item)]), "NpcRegistration");
+        await ItemCosts.TakeAsync(player, cost).ConfigureAwait(false);
 
         int currentRegistered = 1;
         int totalRegistered = 1;

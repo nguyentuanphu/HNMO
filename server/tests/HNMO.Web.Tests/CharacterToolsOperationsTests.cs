@@ -280,6 +280,11 @@ public sealed class CharacterToolsOperationsTests
         sm.Name = "Dark Wizard";
         sm.HomeMap = lorencia;
         config.CharacterClasses.Add(sm);
+        foreach (var stat in new[] { Stats.Level, Stats.MasterLevel, Stats.Resets, Stats.BaseStrength, Stats.BaseAgility, Stats.BaseVitality, Stats.BaseEnergy, Stats.BaseLeadership })
+        {
+            dk.StatAttributes.Add(ctx.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+            sm.StatAttributes.Add(ctx.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+        }
 
         var buff = ctx.CreateNew<MagicEffectDefinition>();
         buff.Number = 3;
