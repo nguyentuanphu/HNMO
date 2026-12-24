@@ -162,6 +162,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         {
             if (this._player.AccountLoginName is { Length: > 0 } loginName)
             {
+                this._player.LiveSessionTracker.StopReason = LiveStopReason.Unavailable;
                 await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
             }
         }
@@ -252,6 +253,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (!await this._zenHandler.DeductZenAsync().ConfigureAwait(false))
         {
+            this._player.LiveSessionTracker.StopReason = LiveStopReason.NoZen;
             this.TriggerStopOfSession();
             return;
         }
@@ -314,6 +316,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             if (this._player.Account?.LoginName is { } loginName)
             {
                 this._player.Logger.LogInformation("Offline player died and successfully respawned. Stopping session for {0}.", loginName);
+                this._player.LiveSessionTracker.StopReason = LiveStopReason.Died;
                 this.TriggerStopOfSession();
             }
 

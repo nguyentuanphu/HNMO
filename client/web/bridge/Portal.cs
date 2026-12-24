@@ -58,6 +58,8 @@ internal sealed class PortalOptions
 
 internal sealed record GoogleSignInRequest(string Credential, string? LoginName, string? Password, string? NewPassword);
 
+internal sealed record GoogleSessionRequest(string Credential);
+
 internal sealed record RegisterRequest(string LoginName, string Password, string? EMail);
 
 internal sealed class Portal(
@@ -133,7 +135,16 @@ internal sealed class Portal(
         app.MapGet("/portal/session", (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Json(new { authenticated = portal._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out _) });
+            if (!portal._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out var activeSession))
+            {
+                return Results.Json(new { authenticated = false, authMethod = (string?)null });
+            }
+
+            return Results.Json(new
+            {
+                authenticated = true,
+                authMethod = activeSession.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password",
+            });
         }).RequireRateLimiting("per-visitor");
         app.MapDelete("/portal/session", (HttpContext context) =>
         {
@@ -158,6 +169,16 @@ internal sealed class Portal(
         app.MapPost("/portal/account/email/confirm", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/confirm", "Account email", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/missions/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/state", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/missions/claim", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/claim", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/state", "Live character view", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/minimap", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/minimap", "Live mini-map", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/loot", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/loot", "Live loot feed", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/history", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/history", "Live farming history", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/control", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/control", "Live character control", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/alerts/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/state", "Live alerts state", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/alerts/subscribe", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/subscribe", "Live alerts subscribe", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/alerts/unsubscribe", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/unsubscribe", "Live alerts unsubscribe", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
@@ -168,6 +189,7 @@ internal sealed class Portal(
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/google", portal.GoogleAsync).RequireRateLimiting(authPolicy);
+        app.MapPost("/portal/google/session", (Func<HttpContext, Task<IResult>>)portal.GoogleSessionAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/google-ticket", (Func<HttpContext, Task<IResult>>)portal.GoogleTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/gift-codes/characters", (Func<HttpContext, Task<IResult>>)(context => portal.GiftCodesAsync(context, "characters"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-codes/redeem", (Func<HttpContext, Task<IResult>>)(context => portal.GiftCodesAsync(context, "redeem"))).RequireRateLimiting("per-visitor");
@@ -987,6 +1009,697 @@ internal sealed class Portal(
         {
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
+    }
+
+    internal WebsiteSessions Sessions => this._sessions;
+
+    /// <summary>How often the live view's stream asks the game server for news.</summary>
+    private static readonly TimeSpan LiveUpdateInterval = TimeSpan.FromMilliseconds(1500);
+
+    private readonly LiveSpectatorLeaseRegistry _spectatorLeases = new();
+    private readonly LiveSpectatorLeaseRegistry _streamLeases = new();
+
+    internal LiveSpectatorLeaseRegistry SpectatorLeases => this._spectatorLeases;
+
+    internal LiveSpectatorLeaseRegistry StreamLeases => this._streamLeases;
+
+    private string ResolveDefaultRealmKey()
+    {
+        var current = HnmoSeasonInstance.Current;
+        return LiveCharacterViewLimits.TryNormalizeCanonicalRealm(current, out var canonical)
+            ? canonical
+            : HnmoSeasonInstance.SeasonSix;
+    }
+
+    private bool IsLiveViewFeatureAllowed(string realmKey)
+        => BridgeRuntimeFeaturePolicy.IsFeatureAllowed(
+            "ultimate-autoplay:live-view",
+            Path.GetDirectoryName(this.KeyFile),
+            realmKey);
+
+    private static bool IsBrowserOriginAllowed(HttpContext context)
+    {
+        var origin = context.Request.Headers.Origin.ToString();
+        if (string.IsNullOrWhiteSpace(origin))
+        {
+            return false;
+        }
+
+        return HNMO.Web.TailscaleHelper.IsRelayOriginAllowed(context);
+    }
+
+    private static bool IsSseOriginAllowed(HttpContext context)
+    {
+        var fetchSite = context.Request.Headers["Sec-Fetch-Site"].ToString();
+        var origin = context.Request.Headers.Origin.ToString();
+        if (fetchSite.Length > 0
+            && !string.Equals(fetchSite, "same-origin", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(fetchSite, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (origin.Length > 0)
+        {
+            return HNMO.Web.TailscaleHelper.IsRelayOriginAllowed(context);
+        }
+
+        return fetchSite.Length > 0;
+    }
+
+    // What the live endpoints need after all checks which the website can do by itself.
+    private readonly record struct LiveTarget(string Token, WebsiteSessions.Session Session, string CharacterName, string RealmKey, string BaseUrl, string ApiKey);
+
+    // The checks which the stream and the watch-live endpoint share: a Google session, a valid name, the season, the feature and the key.
+    // Answers the request itself and returns null when one of them fails.
+    private async Task<LiveTarget?> ResolveLiveTargetAsync(HttpContext context)
+    {
+        var token = context.Request.Cookies[WebsiteSessions.CookieName];
+        if (token is null || !this._sessions.TryGet(token, out var session))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return null;
+        }
+
+        if (session.AuthMethod != WebsiteAuthMethod.Google)
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status403Forbidden, LiveErrorCodes.GoogleAuthRequired).ConfigureAwait(false);
+            return null;
+        }
+
+        var characterName = context.Request.Query["character"].ToString().Trim();
+        if (characterName.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status400BadRequest, LiveErrorCodes.InvalidRequest).ConfigureAwait(false);
+            return null;
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
+        {
+            await seasonError!.ExecuteAsync(context).ConfigureAwait(false);
+            return null;
+        }
+
+        var realmKey = string.IsNullOrWhiteSpace(resolvedSeason) ? this.ResolveDefaultRealmKey() : resolvedSeason;
+        if (!this.IsLiveViewFeatureAllowed(realmKey))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status403Forbidden, LiveErrorCodes.FeatureNotLicensed).ConfigureAwait(false);
+            return null;
+        }
+
+        var apiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status503ServiceUnavailable, "setup").ConfigureAwait(false);
+            return null;
+        }
+
+        return new LiveTarget(token, session, characterName, realmKey, baseUrlOverride ?? options.EffectiveApiBaseUrl, apiKey);
+    }
+
+    private static Task AnswerLiveErrorAsync(HttpContext context, int statusCode, string error)
+    {
+        context.Response.StatusCode = statusCode;
+        return context.Response.WriteAsJsonAsync(new { error }, context.RequestAborted);
+    }
+
+    // Passes the game server's refusal on, except that a rejected key is the host's matter and not the player's.
+    private static async Task AnswerLiveRefusalAsync(HttpContext context, HttpResponseMessage refusal)
+    {
+        var text = await refusal.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+        if (IsUpstreamKeyRejected(refusal, text))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status503ServiceUnavailable, "temporary").ConfigureAwait(false);
+        }
+        else if (text.TrimStart().StartsWith('{'))
+        {
+            context.Response.StatusCode = (int)refusal.StatusCode;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(text, context.RequestAborted).ConfigureAwait(false);
+        }
+        else
+        {
+            await AnswerLiveErrorAsync(context, (int)refusal.StatusCode, "forbidden").ConfigureAwait(false);
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendLiveRequestAsync(LiveTarget target, string path, object body, CancellationToken cancellationToken)
+    {
+        using var request = this.ApiRequest(HttpMethod.Post, path, body, apiKey: target.ApiKey, baseUrl: target.BaseUrl);
+        request.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, "google");
+        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Read-only watch-live WebSocket. Binary messages are the game's own packets (one per message), text messages are JSON
+    // (hello, map, character, end). All refusals are answered before the upgrade, so that the page can tell the reason.
+    internal async Task LiveSpectateAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        if (!IsBrowserOriginAllowed(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        if (await this.ResolveLiveTargetAsync(context).ConfigureAwait(false) is not { } target)
+        {
+            return;
+        }
+
+        if (!this._spectatorLeases.TryAcquire(target.RealmKey, target.Session.LoginName, target.CharacterName, out var lease))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status429TooManyRequests, LiveErrorCodes.SpectatorLimitReached).ConfigureAwait(false);
+            return;
+        }
+
+        var stopping = StoppingToken(context);
+        using (lease)
+        using (var opening = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping))
+        {
+            try
+            {
+                using var upstream = await this.SendLiveRequestAsync(
+                    target,
+                    "api/website/account/live/spectate",
+                    new { loginName = target.Session.LoginName, characterName = target.CharacterName },
+                    opening.Token).ConfigureAwait(false);
+                if (!upstream.IsSuccessStatusCode)
+                {
+                    await AnswerLiveRefusalAsync(context, upstream).ConfigureAwait(false);
+                    return;
+                }
+
+                await using var frames = await upstream.Content.ReadAsStreamAsync(context.RequestAborted).ConfigureAwait(false);
+                using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
+                await this.RelaySpectatorFramesAsync(socket, frames, target, stopping, context.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!context.Response.HasStarted
+                && (ex is HttpRequestException || (ex is OperationCanceledException && stopping.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)))
+            {
+                await AnswerLiveErrorAsync(context, StatusCodes.Status502BadGateway, "server").ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or System.Net.WebSockets.WebSocketException)
+            {
+                // The browser or the game server is gone.
+            }
+        }
+    }
+
+    private async Task RelaySpectatorFramesAsync(System.Net.WebSockets.WebSocket socket, Stream frames, LiveTarget target, CancellationToken stopping, CancellationToken cancellationToken)
+    {
+        // The game server ends the view after its own limit; the few seconds more only matter when it doesn't.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stop.CancelAfter(LiveSpectatorLeaseRegistry.MaxDuration + TimeSpan.FromSeconds(15));
+        using var sending = new SemaphoreSlim(1, 1);
+
+        // Without this the open view would hold up the end of the program. The browser gets a close message, as when the game server is gone.
+        await using var stoppingRegistration = stopping.Register(EndSending).ConfigureAwait(false);
+        var listening = ListenAsync();
+        var watching = WatchSessionAsync();
+        var reason = (Status: System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, Text: "end");
+        try
+        {
+            var header = new byte[5];
+            while (await frames.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, stop.Token).ConfigureAwait(false) == header.Length)
+            {
+                var length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(1));
+                if (length is < 0 or > LiveViewConfig.MaxSpectatorFrameLength)
+                {
+                    throw new IOException("The game server sent an invalid frame.");
+                }
+
+                var payload = new byte[length];
+                await frames.ReadExactlyAsync(payload, stop.Token).ConfigureAwait(false);
+                await SendAsync(payload, header[0] == (byte)LiveSpectatorFrameKind.Packet
+                    ? System.Net.WebSockets.WebSocketMessageType.Binary
+                    : System.Net.WebSockets.WebSocketMessageType.Text).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException or System.Net.WebSockets.WebSocketException)
+        {
+            reason = (System.Net.WebSockets.WebSocketCloseStatus.EndpointUnavailable, "server");
+        }
+
+        // The close message goes out before the listener is stopped: stopping a read aborts the whole connection.
+        if (listening.IsCompletedSuccessfully && listening.Result is { } refused)
+        {
+            reason = refused;
+        }
+        else if (watching.IsCompletedSuccessfully && watching.Result)
+        {
+            reason = (System.Net.WebSockets.WebSocketCloseStatus.PolicyViolation, "session_expired");
+        }
+        else if (stopping.IsCancellationRequested)
+        {
+            reason = (System.Net.WebSockets.WebSocketCloseStatus.EndpointUnavailable, "server");
+        }
+        else
+        {
+            // The view ended by itself, or the game server is gone.
+        }
+
+        try
+        {
+            if (socket.State is System.Net.WebSockets.WebSocketState.Open or System.Net.WebSockets.WebSocketState.CloseReceived)
+            {
+                using var closing = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await socket.CloseOutputAsync(reason.Status, reason.Text, closing.Token).ConfigureAwait(false);
+                await Task.WhenAny(listening, Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None)).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or System.Net.WebSockets.WebSocketException or IOException)
+        {
+            // The browser is gone.
+        }
+
+        await stop.CancelAsync().ConfigureAwait(false);
+        await Task.WhenAll(listening, watching).ConfigureAwait(false);
+
+        async Task SendAsync(byte[] data, System.Net.WebSockets.WebSocketMessageType type)
+        {
+            await sending.WaitAsync(stop.Token).ConfigureAwait(false);
+            try
+            {
+                await socket.SendAsync(data, type, endOfMessage: true, stop.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                sending.Release();
+            }
+        }
+
+        // The page may only say "ping"; anything else ends the view. Returns why the view has to end.
+        async Task<(System.Net.WebSockets.WebSocketCloseStatus Status, string Text)?> ListenAsync()
+        {
+            var buffer = new byte[256];
+            try
+            {
+                while (true)
+                {
+                    var received = await socket.ReceiveAsync(buffer.AsMemory(), stop.Token).ConfigureAwait(false);
+                    if (received.MessageType == System.Net.WebSockets.WebSocketMessageType.Close)
+                    {
+                        await stop.CancelAsync().ConfigureAwait(false);
+                        return (System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "closed");
+                    }
+
+                    if (!received.EndOfMessage || !IsAllowedSpectatorClientMessage(received.MessageType, buffer.AsSpan(0, received.Count)))
+                    {
+                        // The view is read-only. Reading stops here, the sending loop closes the connection.
+                        EndSending();
+                        return (System.Net.WebSockets.WebSocketCloseStatus.PolicyViolation, "read_only");
+                    }
+
+                    await SendAsync("{\"type\":\"pong\"}"u8.ToArray(), System.Net.WebSockets.WebSocketMessageType.Text).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or System.Net.WebSockets.WebSocketException or ObjectDisposedException)
+            {
+                EndSending();
+                return null;
+            }
+        }
+
+        // A sign-out on the website, or a switched off feature, ends the view as well.
+        async Task<bool> WatchSessionAsync()
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(stop.Token).ConfigureAwait(false))
+                {
+                    if (!this._sessions.IsStillCurrent(target.Token, target.Session) || !this.IsLiveViewFeatureAllowed(target.RealmKey))
+                    {
+                        EndSending();
+                        return true;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The view ended.
+            }
+
+            return false;
+        }
+
+        // Closing the source ends the reading loop without aborting the connection to the browser.
+        void EndSending() => frames.Dispose();
+    }
+
+    internal static bool IsAllowedSpectatorClientMessage(System.Net.WebSockets.WebSocketMessageType messageType, ReadOnlySpan<byte> payload)
+    {
+        if (messageType != System.Net.WebSockets.WebSocketMessageType.Text)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(payload.ToArray());
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("type", out var typeProp)
+                && string.Equals(typeProp.GetString(), "ping", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    internal sealed class LiveSpectatorLeaseRegistry(int maxPerCharacter = 2, int maxPerRealm = 50, int maxPerAccount = 2)
+    {
+        internal static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(10);
+        private readonly object _gate = new();
+        private readonly Dictionary<string, int> _byRealm = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<(string Realm, string Character), int> _byCharacter = new(PairComparer.Instance);
+        private readonly Dictionary<(string Realm, string Login), int> _byAccount = new(PairComparer.Instance);
+
+        internal bool TryAcquire(string realmKey, string characterName, out IDisposable? lease)
+            => this.TryAcquire(realmKey, null, characterName, out lease);
+
+        internal bool TryAcquire(string realmKey, string? loginName, string characterName, out IDisposable? lease)
+        {
+            if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var normalizedRealm))
+            {
+                lease = null;
+                return false;
+            }
+
+            var normalizedChar = characterName?.Trim() ?? string.Empty;
+            var normalizedLogin = string.IsNullOrWhiteSpace(loginName) ? null : loginName.Trim();
+            if (normalizedChar.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength
+                || (normalizedLogin is not null && normalizedLogin.Length > LiveCharacterViewLimits.MaxLoginNameLength))
+            {
+                lease = null;
+                return false;
+            }
+
+            var charKey = (normalizedRealm, normalizedChar);
+            var accountKey = normalizedLogin is null ? ((string Realm, string Login)?)null : (normalizedRealm, normalizedLogin);
+            lock (this._gate)
+            {
+                var realmCount = this._byRealm.GetValueOrDefault(normalizedRealm);
+                var charCount = this._byCharacter.GetValueOrDefault(charKey);
+                var accountCount = accountKey is { } ak ? this._byAccount.GetValueOrDefault(ak) : 0;
+                if (realmCount >= maxPerRealm || charCount >= maxPerCharacter || (accountKey is not null && accountCount >= maxPerAccount))
+                {
+                    lease = null;
+                    return false;
+                }
+
+                this._byRealm[normalizedRealm] = realmCount + 1;
+                this._byCharacter[charKey] = charCount + 1;
+                if (accountKey is { } activeAccountKey)
+                {
+                    this._byAccount[activeAccountKey] = accountCount + 1;
+                }
+
+                lease = new Lease(this, normalizedRealm, charKey, accountKey);
+                return true;
+            }
+        }
+
+        private void Release(string realmKey, (string Realm, string Character) charKey, (string Realm, string Login)? accountKey)
+        {
+            lock (this._gate)
+            {
+                if (this._byRealm.TryGetValue(realmKey, out var rc))
+                {
+                    if (rc <= 1) this._byRealm.Remove(realmKey);
+                    else this._byRealm[realmKey] = rc - 1;
+                }
+
+                if (this._byCharacter.TryGetValue(charKey, out var cc))
+                {
+                    if (cc <= 1) this._byCharacter.Remove(charKey);
+                    else this._byCharacter[charKey] = cc - 1;
+                }
+
+                if (accountKey is { } ak && this._byAccount.TryGetValue(ak, out var ac))
+                {
+                    if (ac <= 1) this._byAccount.Remove(ak);
+                    else this._byAccount[ak] = ac - 1;
+                }
+            }
+        }
+
+        private sealed class PairComparer : IEqualityComparer<(string First, string Second)>
+        {
+            public static PairComparer Instance { get; } = new();
+
+            public bool Equals((string First, string Second) x, (string First, string Second) y)
+                => string.Equals(x.First, y.First, StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(x.Second, y.Second, StringComparison.OrdinalIgnoreCase);
+
+            public int GetHashCode((string First, string Second) obj)
+                => HashCode.Combine(
+                    StringComparer.OrdinalIgnoreCase.GetHashCode(obj.First),
+                    StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Second));
+        }
+
+        private sealed class Lease(
+            LiveSpectatorLeaseRegistry owner,
+            string realmKey,
+            (string Realm, string Character) charKey,
+            (string Realm, string Login)? accountKey) : IDisposable
+        {
+            private int _disposed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref this._disposed, 1) == 0)
+                {
+                    owner.Release(realmKey, charKey, accountKey);
+                }
+            }
+        }
+    }
+
+    // Requested when the program ends: a view which stays open would hold up the end until the server gives up waiting for it.
+    private static CancellationToken StoppingToken(HttpContext context)
+        => (context.RequestServices?.GetService(typeof(IHostApplicationLifetime)) as IHostApplicationLifetime)?.ApplicationStopping ?? CancellationToken.None;
+
+    // Server-Sent Events of one character: "state" (with the bag only when it changed), "minimap", "loot" and "alert",
+    // each only when there is something new, and a keepalive comment every 15 seconds.
+    internal async Task LiveStreamAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!IsSseOriginAllowed(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        if (await this.ResolveLiveTargetAsync(context).ConfigureAwait(false) is not { } target)
+        {
+            return;
+        }
+
+        if (!this._streamLeases.TryAcquire(target.RealmKey, target.Session.LoginName, target.CharacterName, out var lease))
+        {
+            await AnswerLiveErrorAsync(context, StatusCodes.Status429TooManyRequests, LiveErrorCodes.SpectatorLimitReached).ConfigureAwait(false);
+            return;
+        }
+
+        var stopping = StoppingToken(context);
+        using (lease)
+        using (var duration = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping))
+        {
+            duration.CancelAfter(LiveSpectatorLeaseRegistry.MaxDuration);
+            var stream = new LiveEventStream(context.Response);
+            try
+            {
+                using (var first = await this.SendLiveRequestAsync(target, "api/website/account/live/update", stream.CreateRequest(target.Session.LoginName, target.CharacterName), duration.Token).ConfigureAwait(false))
+                {
+                    if (!first.IsSuccessStatusCode)
+                    {
+                        await AnswerLiveRefusalAsync(context, first).ConfigureAwait(false);
+                        return;
+                    }
+
+                    using var update = await JsonDocument.ParseAsync(await first.Content.ReadAsStreamAsync(duration.Token).ConfigureAwait(false), cancellationToken: duration.Token).ConfigureAwait(false);
+                    context.Response.ContentType = "text/event-stream";
+                    await stream.WriteAsync(update.RootElement, duration.Token).ConfigureAwait(false);
+                }
+
+                await this.FollowLiveUpdatesAsync(stream, target, duration.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (duration.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested && context.Response.HasStarted)
+            {
+                try
+                {
+                    await stream.WriteErrorAsync(stopping.IsCancellationRequested ? "server" : "duration_limit", context.RequestAborted).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or IOException)
+                {
+                    // The browser is gone.
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException && !context.Response.HasStarted && !context.RequestAborted.IsCancellationRequested)
+            {
+                await AnswerLiveErrorAsync(context, StatusCodes.Status502BadGateway, "server").ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or HttpRequestException)
+            {
+                // The browser is gone.
+            }
+        }
+    }
+
+    private async Task FollowLiveUpdatesAsync(LiveEventStream stream, LiveTarget target, CancellationToken cancellationToken)
+    {
+        // A map change or a short restart isn't the end; only then the page has to say that the character is away.
+        const int MaxFailedUpdates = 6;
+        var failedUpdates = 0;
+        using var timer = new PeriodicTimer(LiveUpdateInterval);
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!this._sessions.IsStillCurrent(target.Token, target.Session))
+            {
+                await stream.WriteErrorAsync("session_expired", cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (!this.IsLiveViewFeatureAllowed(target.RealmKey))
+            {
+                await stream.WriteErrorAsync(LiveErrorCodes.FeatureNotLicensed, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            var error = "server";
+            try
+            {
+                using var response = await this.SendLiveRequestAsync(target, "api/website/account/live/update", stream.CreateRequest(target.Session.LoginName, target.CharacterName), cancellationToken).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode)
+                {
+                    using var update = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false), cancellationToken: cancellationToken).ConfigureAwait(false);
+                    failedUpdates = 0;
+                    await stream.WriteAsync(update.RootElement, cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                {
+                    error = LiveErrorCodes.CharacterNotFound;
+                }
+                else if (response.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    // Switched off by the host, or the VIP of the account ended.
+                    await stream.WriteErrorAsync("forbidden", cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                else
+                {
+                    // It's tried again.
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException)
+            {
+                // It's tried again.
+            }
+
+            if (++failedUpdates >= MaxFailedUpdates)
+            {
+                await stream.WriteErrorAsync(error, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+        }
+    }
+
+    // Establishes a Google-authenticated HttpOnly website session cookie without forcing a password reset.
+    private async Task<IResult> GoogleSessionAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!WebsiteSessions.IsSameOrigin(context))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (string.IsNullOrEmpty(this.ApiKey))
+        {
+            return Results.Json(new { error = "setup" }, statusCode: 503);
+        }
+
+        if (this.HasRejectedAdminAuthHeader(context))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
+        GoogleSessionRequest? body;
+        try
+        {
+            body = await context.Request.ReadFromJsonAsync<GoogleSessionRequest>(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            return Results.Json(new { error = "request" }, statusCode: 400);
+        }
+
+        if (body is not null && HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(body.Credential, this.DeveloperHubStateFile, out _))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
+        var clientId = await this.GoogleClientIdAsync(context.RequestAborted).ConfigureAwait(false);
+        if (clientId is null)
+        {
+            return Results.Json(new { error = "google" }, statusCode: 503);
+        }
+
+        var email = body is not null ? await this.VerifyGoogleTokenAsync(body.Credential, clientId, context.RequestAborted).ConfigureAwait(false) : null;
+        if (email is null)
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
+        string? loginName;
+        try
+        {
+            using var found = await http.SendAsync(this.ApiRequest(HttpMethod.Get, $"api/accounts/by-email?email={Uri.EscapeDataString(email)}"), context.RequestAborted).ConfigureAwait(false);
+            if (!found.IsSuccessStatusCode)
+            {
+                return Results.Json(new { error = found.StatusCode == HttpStatusCode.Forbidden ? "blocked" : "login" }, statusCode: (int)found.StatusCode);
+            }
+
+            using var document = JsonDocument.Parse(await found.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false));
+            var root = document.RootElement;
+            if ((root.TryGetProperty("isBot", out var botProp) && botProp.ValueKind == JsonValueKind.True)
+                || (root.TryGetProperty("state", out var stateProp)
+                    && stateProp.ValueKind == JsonValueKind.String
+                    && (string.Equals(stateProp.GetString(), "Banned", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(stateProp.GetString(), "TemporarilyBanned", StringComparison.OrdinalIgnoreCase))))
+            {
+                return Results.Json(new { error = "blocked" }, statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            loginName = root.TryGetProperty("loginName", out var ln) ? ln.GetString()?.Trim() : null;
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+
+        if (loginName is not { Length: > 0 and <= LiveCharacterViewLimits.MaxLoginNameLength })
+        {
+            return Results.Json(new { error = "login" }, statusCode: 404);
+        }
+
+        var token = this._sessions.Create(loginName, string.Empty, WebsiteAuthMethod.Google, DateTimeOffset.UtcNow);
+        if (token is null)
+        {
+            return Results.Json(new { error = "capacity" }, statusCode: 503);
+        }
+
+        this._sessions.Remove(context.Request.Cookies[WebsiteSessions.CookieName]);
+        WebsiteSessions.SetCookie(context, token);
+        return Results.Json(new { authenticated = true, authMethod = "google", loginName });
     }
 
     // Issues a single-use login ticket for a Google-signed-in account after verifying its Google ID token.
@@ -2022,14 +2735,27 @@ internal sealed class Portal(
 
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl), context.RequestAborted).ConfigureAwait(false);
+            using var outbound = this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+            if (context.Request.Headers.TryGetValue(WebsiteSessions.AuthMethodHeaderName, out var authMethodVals)
+                && authMethodVals.FirstOrDefault() is { Length: > 0 } authMethod)
+            {
+                outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, authMethod);
+            }
+
+            using var response = await http.SendAsync(outbound, context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {
                 return Results.Json(new { error = "temporary" }, statusCode: 503);
             }
 
-            if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
+            if (response.StatusCode is HttpStatusCode.OK
+                or HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+                or HttpStatusCode.NotFound
+                or HttpStatusCode.Conflict
+                or HttpStatusCode.TooManyRequests
+                or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
                 return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);

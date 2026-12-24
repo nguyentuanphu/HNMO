@@ -16095,6 +16095,13 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string PageHelpTextLiveView {
+            get {
+                return ResourceManager.GetString("PageHelpTextLiveView", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string PageHelpTextEventAlerts {
             get {
                 return ResourceManager.GetString("PageHelpTextEventAlerts", resourceCulture);

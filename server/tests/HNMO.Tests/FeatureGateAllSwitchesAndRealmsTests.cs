@@ -282,7 +282,7 @@ public sealed class FeatureGateAllSwitchesAndRealmsTests
         var isolatedPauseFile = Path.Combine(this._tempDir!, "isolated-47x4-hnmo-state.json");
         var gate = new HubFeatureGate(_ => DeveloperHub.EvaluateFeaturePolicy(), () => isolatedPauseFile, subscribeToDeveloperHub: false);
 
-        Assert.That(FeatureGateCatalog.AllSubFeatureIds, Has.Count.EqualTo(47));
+        Assert.That(FeatureGateCatalog.AllSubFeatureIds, Has.Count.EqualTo(48));
 
         long rev = 0;
 

@@ -77,7 +77,7 @@ public sealed class ItemPickupHandler
     /// </remarks>
     public async ValueTask PickupItemsAsync()
     {
-        if (this._config is null || this._player.CurrentMap is not { } map)
+        if (!this._player.PickupEnabled || this._config is null || this._player.CurrentMap is not { } map)
         {
             return;
         }
