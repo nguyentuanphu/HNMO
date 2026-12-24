@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.Initialization.VersionSeasonSix;
 
+using System.Diagnostics.CodeAnalysis;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.PlayerActions.Craftings;
@@ -52,28 +53,38 @@ internal static class LordsMix
     private static readonly (int Value, double Weight)[] ExcellentOptionCountWeights = [(2, 1), (3, 1), (4, 1)];
 
     /// <summary>
-    /// The excellent weapons and shields: (group, number).
+    /// The required items, see <see cref="CreateCrafting"/>.
     /// </summary>
-    private static readonly (byte Group, short Number)[] ExcellentWeapons =
+    private static readonly (byte Group, short Number, string Name)[] RequiredItems =
     [
-        (0, 16), // Sword of Destruction
-        (0, 20), // Knight Blade
-        (0, 21), // Dark Reign Blade
-        (0, 24), // Daybreak
-        (0, 25), // Sword Dancer
-        (0, 31), // Rune Blade
-        (2, 11), // Lord Scepter
-        (2, 12), // Great Lord Scepter
-        (2, 15), // Shining Scepter
-        (3, 10), // Dragon Spear
-        (4, 19), // Great Reign Crossbow
-        (4, 20), // Arrow Viper Bow
-        (4, 22), // Albatross Bow
-        (5, 6), // Staff of Resurrection
-        (5, 9), // Dragon Soul Staff
-        (5, 11), // Staff of Kundun
-        (5, 13), // Platina Staff
-        (6, 14), // Legendary Shield
+        (14, 31, "Jewel of Guardian"),
+        (12, 30, "Packed Jewel of Bless"),
+        (12, 31, "Packed Jewel of Soul"),
+    ];
+
+    /// <summary>
+    /// The excellent weapons and shields: (group, number, name).
+    /// </summary>
+    private static readonly (byte Group, short Number, string Name)[] ExcellentWeapons =
+    [
+        (0, 16, "Sword of Destruction"),
+        (0, 20, "Knight Blade"),
+        (0, 21, "Dark Reign Blade"),
+        (0, 24, "Daybreak"),
+        (0, 25, "Sword Dancer"),
+        (0, 31, "Rune Blade"),
+        (2, 11, "Lord Scepter"),
+        (2, 12, "Great Lord Scepter"),
+        (2, 15, "Shining Scepter"),
+        (3, 10, "Dragon Spear"),
+        (4, 19, "Great Reign Crossbow"),
+        (4, 20, "Arrow Viper Bow"),
+        (4, 22, "Albatross Bow"),
+        (5, 6, "Staff of Resurrection"),
+        (5, 9, "Dragon Soul Staff"),
+        (5, 11, "Staff of Kundun"),
+        (5, 13, "Platina Staff"),
+        (6, 14, "Legendary Shield"),
     ];
 
     /// <summary>
@@ -94,20 +105,20 @@ internal static class LordsMix
     ];
 
     /// <summary>
-    /// The normal (not excellent) results: (group, number).
+    /// The normal (not excellent) results: (group, number, name).
     /// </summary>
-    private static readonly (byte Group, short Number)[] NormalItems =
+    private static readonly (byte Group, short Number, string Name)[] NormalItems =
     [
-        (0, 20), // Knight Blade
-        (0, 21), // Dark Reign Blade
-        (2, 12), // Great Lord Scepter
-        (4, 20), // Arrow Viper Bow
-        (5, 11), // Staff of Kundun, seen in a video; the guide has no normal staff
-        (8, 21), // Great Dragon Armor
-        (8, 22), // Dark Soul Armor
-        (8, 23), // Hurricane Armor
-        (8, 24), // Red Spirit Armor
-        (8, 28), // Dark Master Armor
+        (0, 20, "Knight Blade"),
+        (0, 21, "Dark Reign Blade"),
+        (2, 12, "Great Lord Scepter"),
+        (4, 20, "Arrow Viper Bow"),
+        (5, 11, "Staff of Kundun"), // Seen in a video; the guide has no normal staff
+        (8, 21, "Great Dragon Armor"),
+        (8, 22, "Dark Soul Armor"),
+        (8, 23, "Hurricane Armor"),
+        (8, 24, "Red Spirit Armor"),
+        (8, 28, "Dark Master Armor"),
     ];
 
     /// <summary>
@@ -117,13 +128,39 @@ internal static class LordsMix
     /// <param name="gameConfiguration">The game configuration.</param>
     internal static void AddIfMissing(IContext context, GameConfiguration gameConfiguration)
     {
-        if (gameConfiguration.Monsters.FirstOrDefault(monster => monster.NpcWindow == NpcWindow.CastleSeniorNPC) is not { } senior
-            || senior.ItemCraftings.Any(crafting => crafting.Number == CraftingNumber))
+        if (IsMissing(gameConfiguration, out var senior))
         {
-            return;
+            senior.ItemCraftings.Add(CreateCrafting(context, gameConfiguration));
+        }
+    }
+
+    /// <summary>
+    /// Gets the items which <see cref="AddIfMissing"/> needs, but which don't exist, e.g. because the host deleted them.
+    /// Missing pieces of the armor sets aren't included, they are just no results then.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <returns>The missing items as readable text with their name, group and number; empty, if nothing is missing or the mix isn't added.</returns>
+    internal static IReadOnlyList<string> GetMissingItems(GameConfiguration gameConfiguration)
+    {
+        if (!IsMissing(gameConfiguration, out _))
+        {
+            return [];
         }
 
-        senior.ItemCraftings.Add(CreateCrafting(context, gameConfiguration));
+        return RequiredItems.Concat(ExcellentWeapons).Concat(NormalItems)
+            .Where(needed => !gameConfiguration.Items.Any(item => item.Group == needed.Group && item.Number == needed.Number))
+            .DistinctBy(needed => (needed.Group, needed.Number))
+            .Select(needed => $"{needed.Name} ({needed.Group}/{needed.Number})")
+            .ToList();
+    }
+
+    /// <summary>
+    /// Determines whether there is a castle senior NPC which doesn't have the Lord's Mix yet.
+    /// </summary>
+    private static bool IsMissing(GameConfiguration gameConfiguration, [NotNullWhen(true)] out MonsterDefinition? senior)
+    {
+        senior = gameConfiguration.Monsters.FirstOrDefault(monster => monster.NpcWindow == NpcWindow.CastleSeniorNPC);
+        return senior is not null && senior.ItemCraftings.All(crafting => crafting.Number != CraftingNumber);
     }
 
     private static ItemCrafting CreateCrafting(IContext context, GameConfiguration gameConfiguration)
@@ -157,7 +194,7 @@ internal static class LordsMix
             settings.ResultItems.Add(CreateResultItem(context, item, 100));
         }
 
-        foreach (var (group, number) in NormalItems)
+        foreach (var (group, number, _) in NormalItems)
         {
             settings.ResultItems.Add(CreateResultItem(context, GetItem(gameConfiguration, group, number), 0));
         }
@@ -191,7 +228,7 @@ internal static class LordsMix
     /// </summary>
     private static IEnumerable<ItemDefinition> GetExcellentItems(GameConfiguration gameConfiguration)
     {
-        foreach (var (group, number) in ExcellentWeapons)
+        foreach (var (group, number, _) in ExcellentWeapons)
         {
             yield return GetItem(gameConfiguration, group, number);
         }

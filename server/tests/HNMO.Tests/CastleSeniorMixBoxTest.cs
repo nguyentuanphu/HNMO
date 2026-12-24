@@ -14,6 +14,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.CastleSiege.Actions;
 using HNMO.GameLogic.CastleSiege.NPC;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Views.CastleSiege;
@@ -140,6 +141,113 @@ internal class CastleSeniorMixBoxTest
 
         Assert.That(this.InventoryItems, Is.EquivalentTo(ingredients));
         Assert.That(this._inventory.Money, Is.EqualTo(money));
+    }
+
+    /// <summary>
+    /// A castle senior without a recipe has no box: an item stays in the inventory.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SeniorWithoutRecipesTakesNoItemAsync()
+    {
+        var recipes = this.TakeRecipesFromSenior();
+        try
+        {
+            var item = (await this._castle.AddItemsAsync(this._player, 14, 31).ConfigureAwait(false)).Single();
+            await new TalkNpcAction().TalkToNpcAsync(this._player, new NonPlayerCharacter(null!, this.Senior, null!)).ConfigureAwait(false);
+            Assert.That(this._player.PlayerState.CurrentState, Is.EqualTo(PlayerState.NpcDialogOpened));
+
+            await new MoveItemAction().MoveItemAsync(this._player, item.ItemSlot, Storages.Inventory, 0, Storages.ChaosMachine).ConfigureAwait(false);
+
+            Assert.That(this._player.TemporaryStorage!.Items, Is.Empty);
+            Assert.That(this.InventoryItems, Is.EqualTo(new[] { item }));
+        }
+        finally
+        {
+            recipes.ForEach(this.Senior.ItemCraftings.Add);
+        }
+    }
+
+    /// <summary>
+    /// When the host removes the recipes while the box holds items, every item returns once, whichever way the player leaves.
+    /// </summary>
+    /// <param name="isClosed">Whether the dialog is closed first.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ItemsAreReturnedWhenTheRecipesWereRemovedAsync(bool isClosed)
+    {
+        var ingredients = await this.OpenWithIngredientsAsync().ConfigureAwait(false);
+        var recipes = this.TakeRecipesFromSenior();
+        try
+        {
+            if (isClosed)
+            {
+                await new CloseNpcDialogAction().CloseNpcDialogAsync(this._player).ConfigureAwait(false);
+                Assert.That(this._player.TemporaryStorage!.Items, Is.Empty);
+                Assert.That(this._player.BackupInventory, Is.Null);
+                Assert.That(this.InventoryItems, Is.EquivalentTo(ingredients));
+            }
+
+            await this._player.RemoveFromGameAsync().ConfigureAwait(false);
+            Assert.That(this.InventoryItems, Is.EquivalentTo(ingredients));
+        }
+        finally
+        {
+            recipes.ForEach(this.Senior.ItemCraftings.Add);
+        }
+    }
+
+    /// <summary>
+    /// When the host removes the recipes while the box holds an item, the player can still take it out, but not put it back.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ItemCanBeTakenOutWhenTheRecipesWereRemovedAsync()
+    {
+        var item = (await this._castle.AddItemsAsync(this._player, 14, 31).ConfigureAwait(false)).Single();
+        var slot = item.ItemSlot;
+        await this._castle.TalkToSeniorAsync(this._player).ConfigureAwait(false);
+        await this._castle.MoveIntoBoxAsync(this._player, [item]).ConfigureAwait(false);
+        var recipes = this.TakeRecipesFromSenior();
+        try
+        {
+            await new MoveItemAction().MoveItemAsync(this._player, 0, Storages.ChaosMachine, slot, Storages.Inventory).ConfigureAwait(false);
+            Assert.That(this.InventoryItems, Is.EqualTo(new[] { item }));
+
+            await new MoveItemAction().MoveItemAsync(this._player, slot, Storages.Inventory, 0, Storages.ChaosMachine).ConfigureAwait(false);
+            Assert.That(this.InventoryItems, Is.EqualTo(new[] { item }));
+            Assert.That(this._player.TemporaryStorage!.Items, Is.Empty);
+        }
+        finally
+        {
+            recipes.ForEach(this.Senior.ItemCraftings.Add);
+        }
+    }
+
+    /// <summary>
+    /// After a map change with items in the box, they are back in the inventory. An item which is gone afterwards, e.g.
+    /// because it was sold, doesn't come back when the player leaves the game.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ItemsAreReturnedOnceAfterAMapChangeAsync()
+    {
+        var items = await this._castle.AddItemsAsync(this._player, 14, 31, 0, 3).ConfigureAwait(false);
+        await this._castle.TalkToSeniorAsync(this._player).ConfigureAwait(false);
+        await this._castle.MoveIntoBoxAsync(this._player, items.Take(1)).ConfigureAwait(false);
+
+        await this._player.WarpToAsync(this._player.SelectedCharacter!.CurrentMap!.ExitGates.First(gate => gate.IsSpawnGate)).ConfigureAwait(false);
+        await this._player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        Assert.That(this._player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(this._player.TemporaryStorage!.Items, Is.Empty);
+        Assert.That(this._player.BackupInventory, Is.Null);
+        Assert.That(this.InventoryItems, Is.EquivalentTo(items));
+
+        await this._player.Inventory!.RemoveItemAsync(items[2]).ConfigureAwait(false);
+        await this._player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That(this.InventoryItems, Is.EquivalentTo(items.Take(2)));
     }
 
     /// <summary>
@@ -331,7 +439,17 @@ internal class CastleSeniorMixBoxTest
 
     private List<Item> InventoryItems => this._inventory.Items.ToList();
 
+    private MonsterDefinition Senior => this._configuration.Monsters.Single(m => m.Number == 223);
+
     private CastleSiegeNpcRuntime Gate => this._castle.Context.ActiveNpcs.First(npc => npc.Definition.MonsterDefinition?.Number == CastleSiegeGate.MonsterNumber);
+
+    private List<ItemCrafting> TakeRecipesFromSenior()
+    {
+        var recipes = this.Senior.ItemCraftings.ToList();
+        Assert.That(recipes, Is.Not.Empty);
+        this.Senior.ItemCraftings.Clear();
+        return recipes;
+    }
 
     private async Task<List<Item>> OpenWithIngredientsAsync()
     {

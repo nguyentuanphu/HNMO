@@ -531,6 +531,18 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask ResetLordsMixAsync(Guid siegeDataId, DateTime siegeEndUtc, CancellationToken cancellationToken = default)
+    {
+        using var l = await LordsMixLocks.GetValue(this.Provider, _ => new AsyncLock()).LockAsync(cancellationToken).ConfigureAwait(false);
+        if (await this.GetByIdAsync<CastleSiegeData>(siegeDataId, cancellationToken).ConfigureAwait(false) is { LordsMixCount: > 0 } data
+            && (data.LordsMixCountDate is null || data.LordsMixCountDate < siegeEndUtc))
+        {
+            data.LordsMixCount = 0;
+            await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<(Guid AccountId, string? CharacterName, string? PreviousUserId)?> TryLinkAccountAsync(
         string provider,
         string codeHash,

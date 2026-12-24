@@ -207,6 +207,7 @@ internal sealed class PlayerMapTransitions
             player.CurrentMap = await this.GetMapToEnterAsync(player.SelectedCharacter!.CurrentMap!).ConfigureAwait(false) ?? throw new InvalidOperationException("Current map not found.");
             await respawnPlugIn.RespawnAsync().ConfigureAwait(false);
             await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+            await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
             player.IsAlive = true;
             await player.CurrentMap!.AddAsync(player).ConfigureAwait(false);
         }
@@ -261,6 +262,7 @@ internal sealed class PlayerMapTransitions
         }
 
         await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
         player.IsAlive = true;
 
         if (player.CurrentMiniGame?.GetEntrySpawnPosition(player) is { } spawnPosition)
@@ -461,6 +463,24 @@ internal sealed class PlayerMapTransitions
 
         player.Logger.LogWarning("Map {0} is not hosted by any available game server, warping player {1} to its home map {2}.", unavailableMap, player, homeMap);
         await this.WarpToAsync(homeGate).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Returns the items of a crafting dialog which was open when the player left the previous map: the client doesn't
+    /// close it then. It's done before the player can pick up, sell or drop something on the new map, because the backup
+    /// of the dialog would take that back when the player leaves the game.
+    /// </summary>
+    private async ValueTask EndDialogOfPreviousMapAsync()
+    {
+        try
+        {
+            await TemporaryStorageReturner.EndDialogAsync(this._player).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The player still has to enter the map. Items which are left are returned when the player leaves the game.
+            this._player.Logger.LogError(ex, "Couldn't return the items of the crafting dialog of player {Player} after a map change.", this._player);
+        }
     }
 
     private async ValueTask<bool> TryRemoveFromCurrentMapAsync(bool willRespawnOnSameMap)

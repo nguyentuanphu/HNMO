@@ -208,6 +208,41 @@ public class CraftingResultTablesTest
         Assert.That(item.Level, Is.InRange(1, 3));
     }
 
+    /// <summary>
+    /// Tests that a fruit crafting of a host without a level table still gives several kinds of fruits, although its
+    /// level range is empty: the level of a fruit is its kind.
+    /// </summary>
+    [Test]
+    public async ValueTask FruitWithoutTableGetsEveryKindAsync()
+    {
+        var settings = this.CreateSettings(this.GetFruit());
+        var levels = new List<byte>();
+        for (var i = 0; i < 60; i++)
+        {
+            levels.Add((await this.MixAsync(settings).ConfigureAwait(false)).Level);
+        }
+
+        Assert.That(levels, Is.All.InRange(0, 4));
+        Assert.That(levels.Distinct().Count(), Is.GreaterThan(1));
+    }
+
+    /// <summary>
+    /// Tests that the level table of a fruit crafting is respected.
+    /// </summary>
+    [Test]
+    public async ValueTask FruitLevelIsSelectedFromTheTableAsync()
+    {
+        var settings = this.CreateSettings(this.GetFruit());
+        settings.ResultItems.Single().RandomMaximumLevel = 4;
+        settings.ResultItemLevelTable = this.CreateTable(3);
+
+        var item = await this.MixAsync(settings).ConfigureAwait(false);
+
+        Assert.That(item.Level, Is.EqualTo(3));
+    }
+
+    private ItemDefinition GetFruit() => this._gameConfiguration.Items.Single(item => item.Group == 13 && item.Number == 15);
+
     private ItemDefinition GetSocketItemWithExcellentOptions()
     {
         var socketItem = this.GetSocketItem();

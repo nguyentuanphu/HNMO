@@ -133,6 +133,25 @@ public class LordsMixCraftingTest
     }
 
     /// <summary>
+    /// Tests that with a limit per siege cycle, the exact time of a mix is saved, and that the mix can be taken back.
+    /// </summary>
+    [Test]
+    public async ValueTask MixOfASiegeCycleIsSavedWithItsTimeAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        fixture.Context.Configuration.LordsMixLimitPeriod = LordsMixLimitPeriod.SiegeCycle;
+        var mixTime = DateTime.SpecifyKind(Today.AddHours(22).AddSeconds(1), DateTimeKind.Utc);
+
+        Assert.That(await LordsMixCrafting.TryReserveMixAsync(fixture.Context, mixTime).ConfigureAwait(false), Is.True);
+        await fixture.Context.LoadLordsMixCountAsync().ConfigureAwait(false);
+        Assert.That(fixture.Context.SiegeData.LordsMixCountDate, Is.EqualTo(mixTime));
+
+        await LordsMixCrafting.ReleaseMixAsync(fixture.Context, mixTime).ConfigureAwait(false);
+        await fixture.Context.LoadLordsMixCountAsync().ConfigureAwait(false);
+        Assert.That(fixture.Context.SiegeData.LordsMixCount, Is.Zero);
+    }
+
+    /// <summary>
     /// Tests that with a limit per day, the Lord's Mix is refused when the limit is reached on the same day.
     /// </summary>
     [Test]

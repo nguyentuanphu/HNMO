@@ -131,7 +131,8 @@ public partial class SimpleCraftingSettings
     /// <remarks>
     /// Only the levels between <see cref="ItemCraftingResultItem.RandomMinimumLevel"/> and
     /// <see cref="ItemCraftingResultItem.RandomMaximumLevel"/> of the result item are selected.
-    /// If <c>null</c>, the level is selected uniformly within that range.
+    /// If <c>null</c>, the level is selected uniformly within that range; except for fruits, whose level is their kind:
+    /// without a table, they get every level from 0 to 4 with fixed weights, whatever the range is.
     /// </remarks>
     public virtual WeightedValueTable? ResultItemLevelTable { get; set; }
 }

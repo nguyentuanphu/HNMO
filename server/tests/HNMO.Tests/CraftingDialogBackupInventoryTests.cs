@@ -13,6 +13,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Trade;
 
 /// <summary>
 /// Tests for the backup of the inventory which is taken when a crafting NPC (Chaos Goblin, Pet
@@ -157,6 +158,46 @@ public class CraftingDialogBackupInventoryTests
     }
 
     /// <summary>
+    /// Verifies that an item without any space isn't lost when the player declines a trade request.
+    /// </summary>
+    [Test]
+    public async ValueTask ItemWithoutAnySpaceIsKeptWhenATradeIsDeclinedAsync()
+    {
+        var (player, _, ingredient) = await CloseTheMachineWithAFullInventoryAsync(true, true).ConfigureAwait(false);
+        var requester = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await RequestTradeAsync(requester, player).ConfigureAwait(false);
+
+        await new TradeAcceptAction().HandleTradeAcceptAsync(player, false).ConfigureAwait(false);
+
+        Assert.That(player.TradeSession, Is.Null);
+        Assert.That(TemporaryStorageOf(player).Items, Is.EqualTo(new[] { ingredient }));
+    }
+
+    /// <summary>
+    /// Verifies that a trade doesn't open while the machine holds an item without any space, because the item would be
+    /// offered in the trade; and that the item isn't lost.
+    /// </summary>
+    [Test]
+    public async ValueTask ItemWithoutAnySpaceIsNotOfferedInATradeAsync()
+    {
+        var (player, _, ingredient) = await CloseTheMachineWithAFullInventoryAsync(true, true).ConfigureAwait(false);
+        var itemCount = InventoryOf(player).ItemStorage.Items.Count;
+        var requester = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        await RequestTradeAsync(requester, player).ConfigureAwait(false);
+
+        await new TradeAcceptAction().HandleTradeAcceptAsync(player, true).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+            Assert.That(requester.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+            Assert.That(player.TradeSession, Is.Null);
+            Assert.That(TemporaryStorageOf(player).Items, Is.EqualTo(new[] { ingredient }));
+            Assert.That(InventoryOf(player).ItemStorage.Items, Has.Count.EqualTo(itemCount));
+        });
+    }
+
+    /// <summary>
     /// Verifies that the backup of a dialog which was left without closing it isn't restored: what the player sold
     /// since then doesn't come back, and what it got isn't removed.
     /// </summary>
@@ -199,6 +240,17 @@ public class CraftingDialogBackupInventoryTests
         await player.RemoveFromGameAsync().ConfigureAwait(false);
 
         Assert.That(inventory.ItemStorage.Money, Is.EqualTo(GainedMoney));
+    }
+
+    private static async ValueTask RequestTradeAsync(Player requester, Player player)
+    {
+        var session = new TradeSession(requester, player);
+        foreach (var (trader, partner) in new[] { (requester, player), (player, requester) })
+        {
+            Assert.That(await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+            trader.TradeSession = session;
+            trader.TradingPartner = partner;
+        }
     }
 
     private static async ValueTask<(Player Player, ItemStorage Vault, Item Ingredient)> CloseTheMachineWithAFullInventoryAsync(bool isStorable, bool fillVault)

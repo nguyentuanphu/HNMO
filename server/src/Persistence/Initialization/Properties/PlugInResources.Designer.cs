@@ -1340,6 +1340,15 @@ namespace HNMO.Persistence.Initialization.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The Lord's Mix needs items which don't exist in the item list: {0}. Add them again with the same group and number, then install this update again..
+        /// </summary>
+        public static string AddLordsMixUpdatePlugIn_MissingItems {
+            get {
+                return ResourceManager.GetString("AddLordsMixUpdatePlugIn_MissingItems", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Classic 0.97d: fruit level table.
         /// </summary>
         public static string ClassicFruitLevelTableUpdatePlugIn_Name {

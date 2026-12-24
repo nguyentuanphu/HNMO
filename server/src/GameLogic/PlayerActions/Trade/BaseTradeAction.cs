@@ -52,12 +52,15 @@ public class BaseTradeAction
             {
                 if (expectedSession is not null && ReferenceEquals(trader.TradeSession, expectedSession))
                 {
-                    this.ResetTradeState(trader, expectedSession);
+                    this.ResetTradeState(trader, expectedSession, trader.BackupInventory != null);
                 }
 
                 return false;
             }
 
+            // Without a backup, the trade never opened: then the temporary storage can only contain items which a crafting
+            // dialog could not return, and they must not get lost.
+            var wasOpened = trader.BackupInventory != null;
             trader.TradingMoney = 0;
             if (trader.BackupInventory != null)
             {
@@ -90,7 +93,7 @@ public class BaseTradeAction
                 trader.BackupInventory = null;
             }
 
-            this.ResetTradeState(trader, expectedSession);
+            this.ResetTradeState(trader, expectedSession, wasOpened);
             return true;
         }
     }
@@ -100,7 +103,8 @@ public class BaseTradeAction
     /// </summary>
     /// <param name="trader">The trader.</param>
     /// <param name="expectedSession">Optional trade session that <paramref name="trader"/> must still own.</param>
-    protected void ResetTradeState(ITrader trader, TradeSession? expectedSession = null)
+    /// <param name="clearItems">If set to <c>true</c>, the temporary storage contains the items of the trade and is cleared.</param>
+    protected void ResetTradeState(ITrader trader, TradeSession? expectedSession = null, bool clearItems = true)
     {
         if (expectedSession is not null && !ReferenceEquals(trader.TradeSession, expectedSession))
         {
@@ -110,7 +114,10 @@ public class BaseTradeAction
         trader.TradeSession = null;
         trader.TradingPartner = null;
         trader.BackupInventory = null;
-        trader.TemporaryStorage!.Clear();
+        if (clearItems)
+        {
+            trader.TemporaryStorage!.Clear();
+        }
     }
 
     /// <summary>

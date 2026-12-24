@@ -524,6 +524,16 @@ public class MoveItemAction
             return false;
         }
 
+        // The castle senior only has a mix box when it has craftings. Taking an item out is always possible, because the
+        // host may have removed the craftings while the dialog was open.
+        if (toStorage == Storages.ChaosMachine
+            && fromStorage != Storages.ChaosMachine
+            && player.OpenedNpc?.Definition is { NpcWindow: NpcWindow.CastleSeniorNPC } senior
+            && !senior.ItemCraftings.Any())
+        {
+            return false;
+        }
+
         return this.IsStorageContextAllowed(player, fromStorage)
                && this.IsStorageContextAllowed(player, toStorage);
     }

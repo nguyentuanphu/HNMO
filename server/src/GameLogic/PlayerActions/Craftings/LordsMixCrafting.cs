@@ -19,7 +19,7 @@ using HNMO.GameLogic.Views.NPC;
 /// simple craftings. A mix is counted before it's paid, and the count is taken back
 /// when it doesn't succeed. The number of mixes is stored in <see cref="DataModel.Entities.CastleSiegeData.LordsMixCount"/>:
 /// per day, a count of an earlier day doesn't count (in the server's time zone); per siege cycle, the castle siege resets it
-/// when a siege ends.
+/// when a siege ends, or at the next start of the server, if the last mix was before the end of the last siege.
 /// </remarks>
 public class LordsMixCrafting : SimpleItemCraftingHandler
 {
@@ -64,9 +64,11 @@ public class LordsMixCrafting : SimpleItemCraftingHandler
     /// requests at the same time can't exceed the limit together.
     /// </summary>
     /// <param name="context">The castle siege context.</param>
-    /// <param name="today">The current date, in the server's time zone.</param>
+    /// <param name="mixTime">
+    /// The current date in the server's time zone for a limit per day, or the current UTC time for a limit per siege cycle.
+    /// </param>
     /// <returns><c>true</c>, if the mix was counted; otherwise, <c>false</c>.</returns>
-    internal static async ValueTask<bool> TryReserveMixAsync(CastleSiegeContext context, DateTime today)
+    internal static async ValueTask<bool> TryReserveMixAsync(CastleSiegeContext context, DateTime mixTime)
     {
         var limit = context.Configuration.LordsMixLimit;
         using var persistenceContext = context.CreatePlayerContext();
@@ -74,7 +76,7 @@ public class LordsMixCrafting : SimpleItemCraftingHandler
                 context.SiegeData.Id,
                 limit > 0 ? limit : int.MaxValue,
                 context.Configuration.LordsMixLimitPeriod == LordsMixLimitPeriod.Day,
-                ToStoredDate(today))
+                ToStoredTime(mixTime))
             .ConfigureAwait(false);
     }
 
@@ -82,11 +84,11 @@ public class LordsMixCrafting : SimpleItemCraftingHandler
     /// Takes back a count of <see cref="TryReserveMixAsync"/>, because the mix didn't succeed.
     /// </summary>
     /// <param name="context">The castle siege context.</param>
-    /// <param name="today">The date with which the mix was counted.</param>
-    internal static async ValueTask ReleaseMixAsync(CastleSiegeContext context, DateTime today)
+    /// <param name="mixTime">The time with which the mix was counted.</param>
+    internal static async ValueTask ReleaseMixAsync(CastleSiegeContext context, DateTime mixTime)
     {
         using var persistenceContext = context.CreatePlayerContext();
-        await persistenceContext.ReleaseLordsMixAsync(context.SiegeData.Id, ToStoredDate(today)).ConfigureAwait(false);
+        await persistenceContext.ReleaseLordsMixAsync(context.SiegeData.Id, ToStoredTime(mixTime)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -103,22 +105,25 @@ public class LordsMixCrafting : SimpleItemCraftingHandler
             return (CraftingResult.Failed, null);
         }
 
-        var today = GetToday(player);
-        if (!await TryReserveMixAsync(context, today).ConfigureAwait(false))
+        // Per siege cycle, the exact time is stored, so that a mix right after a siege isn't mistaken for one before its end.
+        var mixTime = context.Configuration.LordsMixLimitPeriod == LordsMixLimitPeriod.Day
+            ? GetToday(player)
+            : context.TimeProvider.GetUtcNow().UtcDateTime;
+        if (!await TryReserveMixAsync(context, mixTime).ConfigureAwait(false))
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LordsMixLimitReached)).ConfigureAwait(false);
             return (CraftingResult.Failed, null);
         }
 
-        return (null, () => ReleaseMixAsync(context, today));
+        return (null, () => ReleaseMixAsync(context, mixTime));
     }
 
     private static DateTime GetToday(Player player) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, player.GameContext.ServerTimeZone).Date;
 
     /// <summary>
-    /// Gets the calendar date of the server's time zone with the UTC kind, which the database requires.
+    /// Gets the time with the UTC kind, which the database requires, also for a calendar date of the server's time zone.
     /// </summary>
-    private static DateTime ToStoredDate(DateTime today) => DateTime.SpecifyKind(today.Date, DateTimeKind.Utc);
+    private static DateTime ToStoredTime(DateTime mixTime) => DateTime.SpecifyKind(mixTime, DateTimeKind.Utc);
 
     private static async ValueTask<bool> IsLimitReachedAsync(CastleSiegeContext context, DateTime today)
     {

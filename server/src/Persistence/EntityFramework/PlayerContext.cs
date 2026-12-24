@@ -113,6 +113,18 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     }
 
     /// <inheritdoc />
+    public async ValueTask ResetLordsMixAsync(Guid siegeDataId, DateTime siegeEndUtc, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        await this.Context.Set<CastleSiegeData>()
+            .Where(data => data.Id == siegeDataId
+                           && data.LordsMixCount > 0
+                           && (data.LordsMixCountDate == null || data.LordsMixCountDate < siegeEndUtc))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(data => data.LordsMixCount, 0), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<(Guid AccountId, string? CharacterName, string? PreviousUserId)?> TryLinkAccountAsync(
         string provider,
         string codeHash,

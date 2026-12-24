@@ -945,6 +945,9 @@
   <data name="AddLordsMixUpdatePlugIn_Name" xml:space="preserve">
     <value>Lord's Mix</value>
   </data>
+  <data name="AddLordsMixUpdatePlugIn_MissingItems" xml:space="preserve">
+    <value>Lord's Mix cần những vật phẩm không còn trong danh sách vật phẩm: {0}. Hãy thêm lại chúng với đúng nhóm và số, rồi cài lại bản cập nhật này.</value>
+  </data>
   <data name="AddLordsMixUpdatePlugIn_Description" xml:space="preserve">
     <value>Thêm Lord's Mix cho Castle Senior: mỗi ngày một lần, chủ bang đang giữ lâu đài ghép 30 Ngọc Bảo Vệ (Jewel of Guardian), một gói Ngọc Ước Nguyện và một gói Ngọc Tâm Linh (mỗi gói 30 viên) cùng 1 tỷ zen thành vũ khí hoặc giáp hoàn hảo có hai đến bốn dòng hoàn hảo, hoặc đồ thường. Đặt giới hạn một lần mỗi ngày nếu chưa có giới hạn.</value>
   </data>

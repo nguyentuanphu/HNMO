@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.Initialization.Updates;
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence.Initialization.VersionSeasonSix;
@@ -15,6 +16,7 @@ using HNMO.PlugIns;
 /// <remarks>
 /// It's optional, because it adds a new source of excellent items with more than two excellent options.
 /// A castle siege configuration which already has a limit keeps it and its period.
+/// It's blocked and changes nothing, as long as an item which the mix needs doesn't exist.
 /// </remarks>
 [PlugIn]
 [Display(Name = nameof(HNMO.Persistence.Initialization.Properties.PlugInResources.AddLordsMixUpdatePlugIn_Name), Description = nameof(HNMO.Persistence.Initialization.Properties.PlugInResources.AddLordsMixUpdatePlugIn_Description), ResourceType = typeof(HNMO.Persistence.Initialization.Properties.PlugInResources))]
@@ -39,6 +41,14 @@ public class AddLordsMixUpdatePlugIn : UpdatePlugInBase
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
+        // Checked before anything is changed, so that the other updates still run and the host reads what is missing.
+        if (LordsMix.GetMissingItems(gameConfiguration) is { Count: > 0 } missingItems)
+        {
+            throw new ConfigurationUpdateBlockedException(
+                this.Name,
+                string.Format(CultureInfo.CurrentCulture, Properties.PlugInResources.AddLordsMixUpdatePlugIn_MissingItems, string.Join(", ", missingItems)));
+        }
+
         LordsMix.AddIfMissing(context, gameConfiguration);
         if (gameConfiguration.CastleSiegeConfiguration is { LordsMixLimit: 0 } castleSiegeConfiguration)
         {

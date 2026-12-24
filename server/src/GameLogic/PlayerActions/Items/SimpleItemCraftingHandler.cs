@@ -13,6 +13,11 @@ using HNMO.GameLogic.Views.NPC;
 /// </summary>
 public class SimpleItemCraftingHandler : BaseItemCraftingHandler
 {
+    /// <summary>
+    /// The weights of the fruit levels 0 to 4 (the kinds of fruits) for a crafting without a level table.
+    /// </summary>
+    private static readonly int[] DefaultFruitLevelWeights = [30, 25, 20, 20, 5];
+
     private readonly ItemPriceCalculator _priceCalculator = new();
 
     private readonly SimpleCraftingSettings _settings;
@@ -380,6 +385,25 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         }
     }
 
+    /// <summary>
+    /// Selects the level of a result item.
+    /// </summary>
+    private byte SelectResultLevel(ItemCraftingResultItem craftingResultItem)
+    {
+        if (this._settings.ResultItemLevelTable is null
+            && craftingResultItem.ItemDefinition is { } definition
+            && definition.Group == ItemConstants.Fruits.Group
+            && definition.Number == ItemConstants.Fruits.Number)
+        {
+            // The level of a fruit is its kind. Own fruit craftings of hosts were made when the level range was ignored
+            // for fruits, so without a table they keep giving every kind.
+            return (byte)Enumerable.Range(0, DefaultFruitLevelWeights.Length).SelectWeightedRandom(DefaultFruitLevelWeights);
+        }
+
+        return (byte)(this._settings.ResultItemLevelTable?.SelectRandomValue(Rand.GetRandomizer(), craftingResultItem.RandomMinimumLevel, craftingResultItem.RandomMaximumLevel)
+            ?? Rand.NextInt(craftingResultItem.RandomMinimumLevel, craftingResultItem.RandomMaximumLevel + 1));
+    }
+
     private async ValueTask<List<Item>> CreateResultItemsAsync(Player player, IList<CraftingRequiredItemLink> referencedItems, ItemCraftingResultItem craftingResultItem, byte successRate)
     {
         int resultItemCount = this._settings.MultipleAllowed
@@ -392,8 +416,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
             // Create new Item
             var resultItem = player.PersistenceContext.CreateNew<Item>();
             resultItem.Definition = craftingResultItem.ItemDefinition ?? throw Error.NotInitializedProperty(craftingResultItem, nameof(craftingResultItem.ItemDefinition));
-            resultItem.Level = (byte)(this._settings.ResultItemLevelTable?.SelectRandomValue(Rand.GetRandomizer(), craftingResultItem.RandomMinimumLevel, craftingResultItem.RandomMaximumLevel)
-                ?? Rand.NextInt(craftingResultItem.RandomMinimumLevel, craftingResultItem.RandomMaximumLevel + 1));
+            resultItem.Level = this.SelectResultLevel(craftingResultItem);
 
             this.AddRandomLuckOption(resultItem, player, successRate);
             this.AddRandomItemOption(resultItem, player, successRate);

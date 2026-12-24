@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.Initialization.Tests;
 
+using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
@@ -76,6 +77,71 @@ internal class LordsMixInitializationTest
 
         Assert.That(gameConfiguration.CastleSiegeConfiguration.LordsMixLimit, Is.EqualTo(3));
         Assert.That(gameConfiguration.CastleSiegeConfiguration.LordsMixLimitPeriod, Is.EqualTo(LordsMixLimitPeriod.SiegeCycle));
+    }
+
+    /// <summary>
+    /// Tests that the update is blocked and changes nothing when the host deleted items which the mix needs, that the
+    /// host reads which ones, that the other updates still run, and that it works when the items are back.
+    /// </summary>
+    /// <param name="culture">The culture of the user interface.</param>
+    /// <param name="expectedText">A part of the expected report.</param>
+    [TestCase("en", "Add them again")]
+    [TestCase("vi", "Hãy thêm lại")]
+    public async Task UpdateIsBlockedByMissingItemsAsync(string culture, string expectedText)
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var gameConfiguration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var senior = GetSenior(gameConfiguration);
+        var crafting = senior.ItemCraftings.Single(c => c.Number == LordsMixNumber);
+        senior.ItemCraftings.Remove(crafting);
+        gameConfiguration.WeightedValueTables.Remove(crafting.SimpleCraftingSettings!.ResultItemExcellentOptionCountTable!);
+        gameConfiguration.CastleSiegeConfiguration!.LordsMixLimit = 0;
+        var tableCount = gameConfiguration.WeightedValueTables.Count;
+        var deletedItems = gameConfiguration.Items.Where(i => i is { Group: 0, Number: 24 } or { Group: 12, Number: 31 }).ToList();
+        Assert.That(deletedItems, Has.Count.EqualTo(2));
+        deletedItems.ForEach(item => gameConfiguration.Items.Remove(item));
+
+        var update = new AddLordsMixUpdatePlugIn();
+        var other = new ZenLossBagOnlyUpdatePlugIn();
+        var markers = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).ToList();
+        foreach (var marker in markers.Where(m => m.Key == update.Key || m.Key == other.Key))
+        {
+            marker.Version = 0;
+        }
+
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        var service = new DataUpdateService(provider, new HNMO.PlugIns.PlugInManager(null, new NullLoggerFactory(), null, null));
+        var progress = new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>();
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            await service.ApplyUpdatesAsync([update, other], progress).ConfigureAwait(false);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+
+        Assert.That(service.BlockedUpdates, Has.Count.EqualTo(1));
+        var report = service.BlockedUpdates[0].Report;
+        Assert.That(report, Does.Contain("Packed Jewel of Soul (12/31), Daybreak (0/24)"));
+        Assert.That(report, Does.Contain(expectedText));
+        Assert.That(senior.ItemCraftings, Has.None.Matches<ItemCrafting>(c => c.Number == LordsMixNumber));
+        Assert.That(gameConfiguration.WeightedValueTables, Has.Count.EqualTo(tableCount));
+        Assert.That(gameConfiguration.CastleSiegeConfiguration.LordsMixLimit, Is.Zero);
+        markers = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).ToList();
+        Assert.That(markers.Where(m => m.Key == update.Key), Has.None.Matches<ConfigurationUpdate>(m => m.Version == update.Version));
+        Assert.That(markers.Single(m => m.Key == other.Key).Version, Is.EqualTo(other.Version));
+
+        deletedItems.ForEach(gameConfiguration.Items.Add);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        await service.ApplyUpdatesAsync([update], progress).ConfigureAwait(false);
+
+        Assert.That(service.BlockedUpdates, Is.Empty);
+        AssertLordsMix(gameConfiguration);
     }
 
     private static void AssertLordsMix(GameConfiguration gameConfiguration)

@@ -847,33 +847,85 @@ public class CastleSiegeStateMachineTests
     }
 
     /// <summary>
-    /// Verifies that a server start during the <see cref="CastleSiegeState.End"/> keeps the Lord's Mix count, because the
-    /// siege of this cycle already ended before.
+    /// Verifies that with a limit per siege cycle, a server start resets the Lord's Mix count if the last mix was before
+    /// the end of the last siege, also when the server was off at that time, and keeps the count of a later mix.
     /// </summary>
-    [Test]
-    public async ValueTask LordsMixCountIsKeptOnStartupInEndStateAsync()
+    /// <param name="startUtc">The start of the server.</param>
+    /// <param name="mixUtc">The time of the last mix.</param>
+    /// <param name="expectedCount">The expected count.</param>
+    [TestCase("2026-08-08T22:02:00Z", "2026-08-08T21:59:59Z", 0)]
+    [TestCase("2026-08-08T22:02:00Z", "2026-08-08T22:00:00Z", 1)]
+    [TestCase("2026-08-10T12:00:00Z", "2026-08-07T12:00:00Z", 0)]
+    [TestCase("2026-08-10T12:00:00Z", "2026-08-09T12:00:00Z", 1)]
+    [TestCase("2026-08-08T21:00:00Z", "2026-08-02T12:00:00Z", 1)]
+    public async ValueTask LordsMixCountIsResetOnStartupAfterAMissedSiegeEndAsync(string startUtc, string mixUtc, int expectedCount)
     {
         var fixture = await CreateFixtureAsync().ConfigureAwait(false);
-        using (var persistenceContext = fixture.PersistenceContextProvider.CreateNewTypedContext(
-                   typeof(CastleSiegeData),
-                   false,
-                   fixture.GameConfiguration))
-        {
-            var siegeData = (await persistenceContext.GetAsync<CastleSiegeData>().ConfigureAwait(false)).Single();
-            siegeData.LordsMixCount = 1;
-            await persistenceContext.SaveChangesAsync().ConfigureAwait(false);
-        }
+        fixture.CastleSiegeConfiguration.LordsMixLimitPeriod = LordsMixLimitPeriod.SiegeCycle;
+        await SetPersistedLordsMixAsync(fixture, 1, ParseUtc(mixUtc)).ConfigureAwait(false);
 
-        var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 8, 8, 22, 2, 0, TimeSpan.Zero));
+        var plugIn = new CastleSiegePlugIn(new ManualTimeProvider(new DateTimeOffset(ParseUtc(startUtc))));
+        await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+
+        Assert.That(plugIn.GetContext(fixture.GameContext.Object)!.SiegeData.LordsMixCount, Is.EqualTo(expectedCount));
+        Assert.That(await GetPersistedLordsMixCountAsync(fixture).ConfigureAwait(false), Is.EqualTo(expectedCount));
+    }
+
+    /// <summary>
+    /// Verifies that the count is reset only once per siege cycle: a mix after the reset stays counted after another start.
+    /// </summary>
+    [Test]
+    public async ValueTask LordsMixCountIsNotResetTwiceByAnotherStartAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        fixture.CastleSiegeConfiguration.LordsMixLimitPeriod = LordsMixLimitPeriod.SiegeCycle;
+        await SetPersistedLordsMixAsync(fixture, 1, ParseUtc("2026-08-07T12:00:00Z")).ConfigureAwait(false);
+        var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 8, 9, 12, 0, 0, TimeSpan.Zero));
+        await new CastleSiegePlugIn(timeProvider).ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+        Assert.That(await GetPersistedLordsMixCountAsync(fixture).ConfigureAwait(false), Is.Zero);
+
+        await SetPersistedLordsMixAsync(fixture, 1, timeProvider.GetUtcNow().UtcDateTime).ConfigureAwait(false);
+        timeProvider.Advance(TimeSpan.FromHours(1));
+        await new CastleSiegePlugIn(timeProvider).ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+
+        Assert.That(await GetPersistedLordsMixCountAsync(fixture).ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Verifies that a game server which processes the end of the siege later than another one doesn't erase a mix which
+    /// was counted there in the meantime.
+    /// </summary>
+    [Test]
+    public async ValueTask LateGameServerKeepsALordsMixAfterTheSiegeAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        fixture.CastleSiegeConfiguration.LordsMixLimitPeriod = LordsMixLimitPeriod.SiegeCycle;
+        var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 8, 8, 21, 59, 0, TimeSpan.Zero));
         var plugIn = new CastleSiegePlugIn(timeProvider);
         await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
-        var context = plugIn.GetContext(fixture.GameContext.Object)!;
+        await SetPersistedLordsMixAsync(fixture, 1, ParseUtc("2026-08-08T22:00:01Z")).ConfigureAwait(false);
 
-        Assert.Multiple(() =>
-        {
-            Assert.That(context.CurrentState, Is.EqualTo(CastleSiegeState.End));
-            Assert.That(context.SiegeData.LordsMixCount, Is.EqualTo(1));
-        });
+        timeProvider.Advance(TimeSpan.FromMinutes(2));
+        await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+
+        Assert.That(plugIn.GetContext(fixture.GameContext.Object)!.CurrentState, Is.EqualTo(CastleSiegeState.End));
+        Assert.That(await GetPersistedLordsMixCountAsync(fixture).ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Verifies that with a limit per day, a server start after a siege keeps the Lord's Mix count.
+    /// </summary>
+    [Test]
+    public async ValueTask DailyLordsMixCountIsKeptOnStartupAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        fixture.CastleSiegeConfiguration.LordsMixLimitPeriod = LordsMixLimitPeriod.Day;
+        await SetPersistedLordsMixAsync(fixture, 1, ParseUtc("2026-08-08T00:00:00Z")).ConfigureAwait(false);
+
+        var plugIn = new CastleSiegePlugIn(new ManualTimeProvider(new DateTimeOffset(2026, 8, 8, 22, 2, 0, TimeSpan.Zero)));
+        await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
+
+        Assert.That(await GetPersistedLordsMixCountAsync(fixture).ConfigureAwait(false), Is.EqualTo(1));
     }
 
     /// <summary>
@@ -989,6 +1041,21 @@ public class CastleSiegeStateMachineTests
         timeProvider.Advance(TimeSpan.FromSeconds(10));
         await plugIn.ExecuteTaskAsync(fixture.GameContext.Object).ConfigureAwait(false);
         Assert.That(context.NextMiniMapUpdateUtc, Is.EqualTo(start.AddSeconds(15).UtcDateTime));
+    }
+
+    private static async ValueTask SetPersistedLordsMixAsync(TestFixture fixture, int count, DateTime mixUtc)
+    {
+        using var context = fixture.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, fixture.GameConfiguration);
+        var siegeData = (await context.GetAsync<CastleSiegeData>().ConfigureAwait(false)).Single();
+        siegeData.LordsMixCount = count;
+        siegeData.LordsMixCountDate = mixUtc;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    private static async ValueTask<int> GetPersistedLordsMixCountAsync(TestFixture fixture)
+    {
+        using var context = fixture.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, fixture.GameConfiguration);
+        return (await context.GetAsync<CastleSiegeData>().ConfigureAwait(false)).Single().LordsMixCount;
     }
 
     private static DateTime ParseUtc(string utcTime)

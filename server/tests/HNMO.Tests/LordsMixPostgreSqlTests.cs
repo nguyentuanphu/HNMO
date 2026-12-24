@@ -67,6 +67,29 @@ internal class LordsMixPostgreSqlTests : PlayerPostgreSqlTestBase
     }
 
     /// <summary>
+    /// The end of a siege resets the count of an earlier mix or of one without a time, but not the count of a later mix.
+    /// </summary>
+    /// <param name="minutesAfterSiegeEnd">The time of the mix, relative to the end of the siege; <c>null</c> for no time.</param>
+    /// <param name="expectedCount">The expected count.</param>
+    /// <returns>A task.</returns>
+    [TestCase(-1, 0)]
+    [TestCase(null, 0)]
+    [TestCase(0, 2)]
+    [TestCase(1, 2)]
+    public async Task OnlyMixesBeforeTheSiegeEndAreResetAsync(int? minutesAfterSiegeEnd, int expectedCount)
+    {
+        await CastleSeniorTestCastle.CreateAsync(this.ContextProvider, this.Configuration).ConfigureAwait(false);
+        var siegeEnd = Today.AddHours(22);
+        DateTime? mixTime = minutesAfterSiegeEnd is { } minutes ? siegeEnd.AddMinutes(minutes) : null;
+        var id = await this.SetCountAsync(2, mixTime).ConfigureAwait(false);
+        using var context = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
+
+        await context.ResetLordsMixAsync(id, siegeEnd).ConfigureAwait(false);
+
+        Assert.That(await this.GetCountAsync().ConfigureAwait(false), Is.EqualTo((expectedCount, mixTime)));
+    }
+
+    /// <summary>
     /// After tribute was withdrawn and a Lord's Mix was done, the saved character has the tribute and the created item,
     /// without the ingredients and the price of the mix.
     /// </summary>
