@@ -147,6 +147,32 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         await this.UntilAsync(() => !this.World.Clock.IsWaiting(7 * Minute)).ConfigureAwait(false);
     }
 
+    /// <summary>A game which ends while a wave comes waits for it, so that no monster of the wave stays.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EndDuringWaveAsync()
+    {
+        this.Spawn(1, SpawnTrigger.OnceAtWaveStart, 1);
+        this.Spawn(2, SpawnTrigger.OnceAtWaveStart, 1);
+        var definition = this.Define(MiniGameType.DevilSquare);
+        definition.SpawnWaves.Add(Wave(1, 5, 14));
+        var (_, _, game) = await this.JoinAsync(definition).ConfigureAwait(false);
+        await this.BeginAsync(game).ConfigureAwait(false);
+        this._recorder.Take();
+        var hanging = new TaskCompletionSource();
+        game.Map.ObjectAdded += _ => new(hanging.Task);
+        await this.PassAsync(5 * Minute).ConfigureAwait(false);
+        await this.UntilAsync(() => Numbers(game).Length == 1).ConfigureAwait(false);
+        game.FinishEvent();
+        await this.UntilAsync(() => game.State == MiniGameState.Ended).ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That(this._recorder.Take(), Is.Empty);
+        hanging.SetResult();
+        await this.UntilWaitingAsync(30_000).ConfigureAwait(false);
+        Assert.That(Numbers(game), Is.Empty);
+        Assert.That(this._recorder.Take(), Has.Length.EqualTo(1));
+    }
+
     /// <summary>A higher stored number of players counts, too, and nobody gets money back without a fee.</summary>
     [Test]
     public async Task StoredMinimumAsync()
