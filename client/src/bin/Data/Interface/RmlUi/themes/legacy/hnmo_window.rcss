@@ -283,7 +283,7 @@ div { display: block; }
 
 /* A list entry of several lines, parted from the next one like a row. */
 .hnmo-block { padding: 4dp 0 6dp 0; decorator: image(hnmo-line repeat-x left bottom); }
-.hnmo-row-side { flex: 0 0 auto; min-width: 66dp; margin-left: 4dp; text-align: center; }
+.hnmo-row-side { flex: 0 0 auto; min-width: 66dp; margin-left: 10dp; text-align: center; }
 
 .hnmo-bar {
 	box-sizing: border-box;

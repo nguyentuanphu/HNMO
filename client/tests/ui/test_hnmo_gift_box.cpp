@@ -195,6 +195,7 @@ TEST_CASE("the gift box is Vietnamese in the Vietnamese game [ui][hnmo]")
 
 TEST_CASE("coins have one name in every HNMO window [ui][hnmo]")
 {
+    GameConfig::GetInstance().SetUILocale(L"en");
     CHECK(mu::ui::hnmo::CoinName("GoblinPoints") == "Goblin Points");
     CHECK(mu::ui::hnmo::CoinName("WCoinP") == "W Coin (P)");
     CHECK(mu::ui::hnmo::CoinName("WCoinC") == "W Coin (C)");
