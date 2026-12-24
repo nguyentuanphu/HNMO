@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
@@ -16,6 +17,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlugIns.ActivityLog;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -331,6 +333,7 @@ public sealed class CharacterToolsOperations(
                 request.Leadership,
                 request.Zen,
                 request.CharacterClassId,
+                request.GivePointsForAddedLevels,
                 reason = cleanReason,
             },
             async actor =>
@@ -347,23 +350,18 @@ public sealed class CharacterToolsOperations(
                         var lockedChar = lockedAccount.Characters.Single(c => string.Equals(c.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
 
                         var beforeLevel = ReadStat(lockedChar, Stats.Level);
+                        var beforeMasterLevel = ReadStat(lockedChar, Stats.MasterLevel);
                         var beforeZen = lockedChar.Inventory?.Money ?? 0;
                         var beforeClass = lockedChar.CharacterClass?.Name.ToString() ?? string.Empty;
 
-                        ApplyStatIfSet(lockedChar, Stats.Level, request.Level, 1, config.MaximumLevel, nameof(request.Level));
-                        ApplyStatIfSet(lockedChar, Stats.MasterLevel, request.MasterLevel, 0, config.MaximumMasterLevel, nameof(request.MasterLevel));
-                        ApplyStatIfSet(lockedChar, Stats.Resets, request.Resets, 0, int.MaxValue, nameof(request.Resets));
-                        ApplyStatIfSet(lockedChar, Stats.BaseStrength, request.Strength, 0, short.MaxValue, nameof(request.Strength));
-                        ApplyStatIfSet(lockedChar, Stats.BaseAgility, request.Agility, 0, short.MaxValue, nameof(request.Agility));
-                        ApplyStatIfSet(lockedChar, Stats.BaseVitality, request.Vitality, 0, short.MaxValue, nameof(request.Vitality));
-                        ApplyStatIfSet(lockedChar, Stats.BaseEnergy, request.Energy, 0, short.MaxValue, nameof(request.Energy));
-                        ApplyStatIfSet(lockedChar, Stats.BaseLeadership, request.Leadership, 0, short.MaxValue, nameof(request.Leadership));
-
+                        // Everything is checked before the first change: a refused value must not leave the others changed.
+                        var targetClass = requestedClass is null ? lockedChar.CharacterClass : config.CharacterClasses.Single(c => c.GetId() == requestedClass.GetId());
+                        var changes = GetStatChanges(lockedChar, targetClass, config, request);
                         if (request.Zen is { } targetZen && targetZen != beforeZen)
                         {
                             if (targetZen < 0 || targetZen > config.MaximumInventoryMoney)
                             {
-                                throw new AdminOperationException($"Zen must be between 0 and {config.MaximumInventoryMoney:N0}.", AdminOperationErrorKind.InvalidInput);
+                                throw OutOfRange("Zen", 0, config.MaximumInventoryMoney);
                             }
 
                             var inv = lockedChar.Inventory ?? throw new AdminOperationException("Character inventory is missing.");
@@ -371,13 +369,44 @@ public sealed class CharacterToolsOperations(
                             inv.Money = targetZen;
                         }
 
-                        if (requestedClass is not null)
+                        lockedChar.CharacterClass = targetClass;
+                        AddMissingStats(edit, lockedChar);
+                        foreach (var (stat, value) in changes)
                         {
-                            lockedChar.CharacterClass = config.CharacterClasses.Single(c => c.GetId() == requestedClass.GetId());
+                            foreach (var attribute in lockedChar.Attributes.Where(a => a.Definition?.Id == stat.Id))
+                            {
+                                attribute.Value = value;
+                            }
+                        }
+
+                        var level = ReadStat(lockedChar, Stats.Level);
+                        var masterLevel = ReadStat(lockedChar, Stats.MasterLevel);
+                        if (level != beforeLevel)
+                        {
+                            lockedChar.Experience = ResetApplier.ExperienceOfLevel(GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel), level);
+                        }
+
+                        if (masterLevel != beforeMasterLevel)
+                        {
+                            // Master levels start at 0, so the first one needs experience as well.
+                            var table = GameContext.BuildMasterExperienceTable(config.MasterExperienceFormula, config.MaximumMasterLevel);
+                            lockedChar.MasterExperience = masterLevel < 1 ? 0 : table[Math.Min(masterLevel, table.Length - 1)];
+                        }
+
+                        var points = 0;
+                        var masterPoints = 0;
+                        if (request.GivePointsForAddedLevels)
+                        {
+                            points = PointsOfLevels(lockedChar, config, Stats.PointsPerLevelUp, level - beforeLevel, lockedChar.LevelUpPoints);
+                            lockedChar.LevelUpPoints += points;
+                            masterPoints = PointsOfLevels(lockedChar, config, Stats.MasterPointsPerLevelUp, masterLevel - beforeMasterLevel, lockedChar.MasterLevelUpPoints);
+                            lockedChar.MasterLevelUpPoints += masterPoints;
                         }
 
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
-                        summary = $"EditOffline L:{beforeLevel}->{ReadStat(lockedChar, Stats.Level)} Z:{beforeZen}->{lockedChar.Inventory?.Money ?? 0} C:{beforeClass}->{lockedChar.CharacterClass?.Name} | Reason: {cleanReason}";
+                        var masterText = masterLevel != beforeMasterLevel ? $" M:{beforeMasterLevel}->{masterLevel}" : string.Empty;
+                        var pointsText = (points > 0 ? $" Points:+{points}" : string.Empty) + (masterPoints > 0 ? $" MasterPoints:+{masterPoints}" : string.Empty);
+                        summary = $"EditOffline L:{beforeLevel}->{level}{masterText} Z:{beforeZen}->{lockedChar.Inventory?.Money ?? 0} C:{beforeClass}->{lockedChar.CharacterClass?.Name}{pointsText} | Reason: {cleanReason}";
                     }).ConfigureAwait(false);
 
                 this.RecordActivity(account.LoginName, trimmedName, actor.Name, zenDelta, summary);
@@ -414,6 +443,7 @@ public sealed class CharacterToolsOperations(
         return trimmed;
     }
 
+    // The points for added levels need no check of their own: they are given only when a level is raised.
     private static bool RaisesValue(Character character, CharacterEditRequest request)
     {
         bool Above(AttributeDefinition def, int? target) => target is { } value && value > ReadStat(character, def);
@@ -431,22 +461,84 @@ public sealed class CharacterToolsOperations(
     private static int ReadStat(Character character, AttributeDefinition def)
         => (int)(character.Attributes.FirstOrDefault(a => a.Definition?.Id == def.Id)?.Value ?? 0);
 
-    private static void ApplyStatIfSet(Character character, AttributeDefinition def, int? target, int min, int max, string label)
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static AdminOperationException OutOfRange(string label, int min, int max) => new(
+        L($"{label} must be between {min:N0} and {max:N0}. Nothing was saved.", $"{label} phải từ {min:N0} đến {max:N0}. Chưa lưu gì cả."),
+        AdminOperationErrorKind.InvalidInput);
+
+    /// <summary>Gets the values which differ from those of the character, and refuses the ones it can't have.</summary>
+    private static List<(AttributeDefinition Stat, int Value)> GetStatChanges(Character character, CharacterClass? characterClass, GameConfiguration config, CharacterEditRequest request)
     {
-        // The page sends every value. An unchanged one is kept, also above a maximum which the host lowered.
-        if (target is not { } value || value == ReadStat(character, def))
+        // The labels are those of the page.
+        var fields = new (AttributeDefinition Stat, int? Target, int Min, int Max, string Label)[]
         {
-            return;
+            (Stats.Level, request.Level, 1, config.MaximumLevel, L("Level", "Cấp")),
+            (Stats.MasterLevel, request.MasterLevel, 0, config.MaximumMasterLevel, L("Master", "Cấp Master")),
+            (Stats.Resets, request.Resets, 0, int.MaxValue, L("Resets", "Số lần reset")),
+            (Stats.BaseStrength, request.Strength, 0, short.MaxValue, "STR"),
+            (Stats.BaseAgility, request.Agility, 0, short.MaxValue, "AGI"),
+            (Stats.BaseVitality, request.Vitality, 0, short.MaxValue, "VIT"),
+            (Stats.BaseEnergy, request.Energy, 0, short.MaxValue, "ENE"),
+            (Stats.BaseLeadership, request.Leadership, 0, short.MaxValue, "CMD"),
+        };
+
+        var changes = new List<(AttributeDefinition Stat, int Value)>();
+        foreach (var (stat, target, min, max, label) in fields)
+        {
+            // An unchanged value is kept, also above a maximum which the host lowered.
+            if (target is not { } value || value == ReadStat(character, stat))
+            {
+                continue;
+            }
+
+            if (characterClass?.StatAttributes.Any(a => a.Attribute?.Id == stat.Id) is not true)
+            {
+                var className = characterClass?.Name.ToString() ?? "-";
+                throw new AdminOperationException(
+                    L($"{label} can't be set: the class {className} doesn't have it. Nothing was saved.", $"Không thể đặt {label}: lớp {className} không có chỉ số này. Chưa lưu gì cả."),
+                    AdminOperationErrorKind.InvalidInput);
+            }
+
+            if (value < min || value > max)
+            {
+                throw OutOfRange(label, min, max);
+            }
+
+            changes.Add((stat, value));
         }
 
-        if (value < min || value > max)
+        return changes;
+    }
+
+    /// <summary>Adds the stats which the class has and the character doesn't, as the game does when the character enters.</summary>
+    private static void AddMissingStats(IContext context, Character character)
+    {
+        var missing = character.CharacterClass?.StatAttributes
+            .Where(a => a.Attribute is not null)
+            .DistinctBy(a => a.Attribute!.Id)
+            .Where(a => character.Attributes.All(c => c.Definition?.Id != a.Attribute!.Id))
+            .ToList() ?? [];
+        missing.ForEach(a => character.Attributes.Add(context.CreateNew<StatAttribute>(a.Attribute!, a.BaseValue)));
+    }
+
+    /// <summary>
+    /// Gets the points for added levels, with the points per level which the game would use: the value of the character,
+    /// which quests raise, and the fixed values of its class.
+    /// </summary>
+    private static int PointsOfLevels(Character character, GameConfiguration config, AttributeDefinition pointsPerLevel, int addedLevels, int currentPoints)
+    {
+        if (addedLevels <= 0)
         {
-            throw new AdminOperationException($"{label} must be between {min:N0} and {max:N0}.", AdminOperationErrorKind.InvalidInput);
+            return 0;
         }
 
-        var existing = character.Attributes.SingleOrDefault(a => a.Definition?.Id == def.Id)
-            ?? throw new AdminOperationException($"Stat attribute '{label}' is missing on this character.", AdminOperationErrorKind.InvalidInput);
-        existing.Value = value;
+        var perLevel = ReadStat(character, pointsPerLevel)
+            + (character.CharacterClass?.BaseAttributeValues ?? []).Concat(config.GlobalBaseAttributeValues)
+                .Where(a => a.Definition?.Id == pointsPerLevel.Id)
+                .Sum(a => a.Value);
+        return (int)Math.Clamp((long)perLevel * addedLevels, 0, int.MaxValue - Math.Max(0, currentPoints));
     }
 
     private static CharacterToolSnapshot BuildSnapshot(Character ch, Account account, bool isOnline, int? serverId)
