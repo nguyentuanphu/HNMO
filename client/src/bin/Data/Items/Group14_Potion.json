@@ -9,7 +9,8 @@
         "de": "Apfel",
         "es": "Manzana",
         "pl": "Jabłko",
-        "pt": "Maçã"
+        "pt": "Maçã",
+        "vi": "Táo"
       },
       "tags": ["healingPotion"],
       "description": [
@@ -32,7 +33,8 @@
         "de": "Kleiner Heiltrank",
         "es": "Pócima de Curación Pequeña",
         "pl": "Mała mikstura leczenia",
-        "pt": "Pequena poção de cura"
+        "pt": "Pequena poção de cura",
+        "vi": "Bình Máu Nhỏ"
       },
       "tags": ["healingPotion"],
       "description": [
@@ -55,7 +57,8 @@
         "de": "Heiltrank",
         "es": "Pócima de Curación",
         "pl": "Mikstura leczenia",
-        "pt": "Poção de cura"
+        "pt": "Poção de cura",
+        "vi": "Bình Máu Vừa"
       },
       "tags": ["healingPotion"],
       "description": [
@@ -78,7 +81,8 @@
         "de": "Großer Heiltrank",
         "es": "Pócima de Curación Grande",
         "pl": "Duża mikstura leczenia",
-        "pt": "Grande poção de cura"
+        "pt": "Grande poção de cura",
+        "vi": "Bình Máu Lớn"
       },
       "tags": ["healingPotion"],
       "description": [
@@ -101,7 +105,8 @@
         "de": "Kleiner Manatrank",
         "es": "Pócima de Maná Pequeña",
         "pl": "Mała mikstura many",
-        "pt": "Pequena poção de mana"
+        "pt": "Pequena poção de mana",
+        "vi": "Bình Mana Nhỏ"
       },
       "tags": ["manaPotion"],
       "description": [
@@ -124,7 +129,8 @@
         "de": "Manatrank",
         "es": "Pócima de Maná",
         "pl": "Mikstura many",
-        "pt": "Poção de mana"
+        "pt": "Poção de mana",
+        "vi": "Bình Mana Vừa"
       },
       "tags": ["manaPotion"],
       "description": [
@@ -147,7 +153,8 @@
         "de": "Großer Manatrank",
         "es": "Pócima de Maná Grande",
         "pl": "Duża mikstura many",
-        "pt": "Grande poção de mana"
+        "pt": "Grande poção de mana",
+        "vi": "Bình Mana Lớn"
       },
       "tags": ["manaPotion"],
       "description": [
@@ -170,7 +177,8 @@
         "de": "Belagerungstrank",
         "es": "Pócima de Asedio",
         "pl": "Mikstura oblężnicza",
-        "pt": "Poção de sítio"
+        "pt": "Poção de sítio",
+        "vi": "Thuốc Công Thành"
       },
       "description": [
         {
@@ -323,7 +331,8 @@
         "de": "Gegengift",
         "es": "Antídoto",
         "pl": "Antidotum",
-        "pt": "Antídoto"
+        "pt": "Antídoto",
+        "vi": "Thuốc giải độc"
       },
       "description": [
         {
@@ -344,7 +353,8 @@
         "de": "Bier",
         "es": "Cerveza",
         "pl": "Piwo",
-        "pt": "Cerveja"
+        "pt": "Cerveja",
+        "vi": "Bia"
       },
       "nameLines": [
         {
@@ -372,7 +382,8 @@
         "de": "Stadtportal-Schriftrolle",
         "es": "Rollo del Portal del Pueblo",
         "pl": "Zwój portalu do miasta",
-        "pt": "Perg. de Portal para a Cidade"
+        "pt": "Perg. de Portal para a Cidade",
+        "vi": "Cuộn Về Thành"
       },
       "description": [
         {
@@ -405,7 +416,8 @@
         "de": "Glücksbox",
         "es": "Caja de la Suerte",
         "pl": "Szkatuła Szczęścia",
-        "pt": "Caixa da sorte"
+        "pt": "Caixa da sorte",
+        "vi": "Hộp may mắn"
       },
       "description": [
         {
@@ -833,7 +845,8 @@
         "de": "Juwel des Segens",
         "es": "Joya de Bendición",
         "pl": "Klejnot Błogosławieństwa",
-        "pt": "Joia da bênção"
+        "pt": "Joia da bênção",
+        "vi": "Ngọc Ước Nguyện"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -874,7 +887,8 @@
         "de": "Juwel der Seele",
         "es": "Joya de Alma",
         "pl": "Klejnot Duszy",
-        "pt": "Joia da alma"
+        "pt": "Joia da alma",
+        "vi": "Ngọc Tâm Linh"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -929,7 +943,8 @@
         "de": "Juwel des Lebens",
         "es": "Joya de Vida",
         "pl": "Klejnot Życia",
-        "pt": "Joia da vida"
+        "pt": "Joia da vida",
+        "vi": "Ngọc Sinh Mệnh"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -969,7 +984,8 @@
         "de": "Auge des Teufels",
         "es": "Ojo del Diablo",
         "pl": "Oko Diabła",
-        "pt": "Olho do diabo"
+        "pt": "Olho do diabo",
+        "vi": "Mắt quỷ"
       },
       "description": [
         {
@@ -994,7 +1010,8 @@
         "de": "Schlüssel des Teufels",
         "es": "Llave del Diablo",
         "pl": "Klucz Diabła",
-        "pt": "Chave do diabo"
+        "pt": "Chave do diabo",
+        "vi": "Chìa khóa của quỷ"
       },
       "description": [
         {
@@ -1019,7 +1036,8 @@
         "de": "Einladung des Teufels",
         "es": "Invitación del Diablo",
         "pl": "Zaproszenie Diabła",
-        "pt": "Convite do diabo"
+        "pt": "Convite do diabo",
+        "vi": "Lời mời của quỷ"
       },
       "description": [
         {
@@ -1194,7 +1212,8 @@
         "de": "Juwel der Schöpfung",
         "es": "Joya de la Creación",
         "pl": "Klejnot Stworzenia",
-        "pt": "Joia da criação"
+        "pt": "Joia da criação",
+        "vi": "Ngọc Sáng Tạo"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -1234,7 +1253,8 @@
         "de": "Schriftrolle des Imperators",
         "es": "Rollo del Emperador",
         "pl": "Zwój Cesarza",
-        "pt": "Pergaminho do Imperador"
+        "pt": "Pergaminho do Imperador",
+        "vi": "Cuộn giấy của Hoàng đế"
       },
       "tags": ["secondClassQuestItem"],
       "description": [
@@ -1295,7 +1315,8 @@
         "de": "Zerbrochenes Schwert",
         "es": "Espada Quebrada",
         "pl": "Złamany Miecz",
-        "pt": "Espada quebrada"
+        "pt": "Espada quebrada",
+        "vi": "Kiếm gãy"
       },
       "tags": ["secondClassQuestItem"],
       "description": [
@@ -1356,7 +1377,8 @@
         "de": "Träne der Elfe",
         "es": "Lágrima de Elfa",
         "pl": "Łza Elfa",
-        "pt": "Lágrima do elfo"
+        "pt": "Lágrima do elfo",
+        "vi": "Nước Mắt Tiên Nữ"
       },
       "nameForms": {
         "pl": {
@@ -1400,7 +1422,8 @@
         "de": "Seelensplitter des Zauberers",
         "es": "Fragmento de Alma de Mago",
         "pl": "Odłamek Duszy Czarodzieja",
-        "pt": "Fragmento da alma do Mago"
+        "pt": "Fragmento da alma do Mago",
+        "vi": "Mảnh Hồn Phù Thủy"
       },
       "tags": ["secondClassQuestItem"],
       "description": [
@@ -1442,7 +1465,8 @@
         "de": "Verlorene Karte",
         "es": "Mapa Perdido",
         "pl": "Zagubiona mapa",
-        "pt": "Mapa perdido"
+        "pt": "Mapa perdido",
+        "vi": "Bản Đồ Thất Lạc"
       },
       "nameLines": [
         {
@@ -1471,7 +1495,8 @@
         "de": "Symbol des Kundun",
         "es": "Símbolo de Kundun",
         "pl": "Symbol Kunduna",
-        "pt": "Símbolo de Kundun"
+        "pt": "Símbolo de Kundun",
+        "vi": "Biểu tượng của Kundun"
       },
       "nameLines": [
         {
@@ -1498,7 +1523,8 @@
         "de": "Juwel des Wächters",
         "es": "Joya de Guardián",
         "pl": "Klejnot Strażnika",
-        "pt": "Joia do guardião"
+        "pt": "Joia do guardião",
+        "vi": "Ngọc Hộ Mệnh"
       },
       "tags": ["jewel", "valuable"],
       "description": [
@@ -1538,7 +1564,8 @@
         "de": "Rosa Pralinenschachtel",
         "es": "Caja de Chocolate Rosa",
         "pl": "Różowe pudełko czekoladek",
-        "pt": "Caixa de chocolate rosa"
+        "pt": "Caixa de chocolate rosa",
+        "vi": "Hộp sô cô la hồng"
       },
       "description": [
         {
@@ -1587,7 +1614,8 @@
         "de": "Rote Pralinenschachtel",
         "es": "Caja de Chocolate Roja",
         "pl": "Czerwone pudełko czekoladek",
-        "pt": "Caixa de chocolate vermelha"
+        "pt": "Caixa de chocolate vermelha",
+        "vi": "Hộp Sô Cô La Đỏ"
       },
       "description": [
         {
@@ -1636,7 +1664,8 @@
         "de": "Blaue Pralinenschachtel",
         "es": "Caja de Chocolate Azul",
         "pl": "Niebieskie pudełko czekoladek",
-        "pt": "Caixa de chocolate azul"
+        "pt": "Caixa de chocolate azul",
+        "vi": "Hộp Sô Cô La Xanh Dương"
       },
       "description": [
         {
@@ -1685,7 +1714,8 @@
         "de": "Kleiner SD-Trank",
         "es": "Pócima de SD Pequeña",
         "pl": "Mała mikstura SD",
-        "pt": "Pequena poção de SD"
+        "pt": "Pequena poção de SD",
+        "vi": "Bình SD Nhỏ"
       },
       "tags": ["shieldPotion"],
       "description": [
@@ -1707,7 +1737,8 @@
         "de": "SD-Trank",
         "es": "Pócima de SD",
         "pl": "Mikstura SD",
-        "pt": "Poção de SD"
+        "pt": "Poção de SD",
+        "vi": "Bình SD Vừa"
       },
       "tags": ["shieldPotion"],
       "description": [
@@ -1729,7 +1760,8 @@
         "de": "Großer SD-Trank",
         "es": "Pócima de SD Grande",
         "pl": "Duża mikstura SD",
-        "pt": "Grande poção de SD"
+        "pt": "Grande poção de SD",
+        "vi": "Bình SD Lớn"
       },
       "tags": ["shieldPotion"],
       "description": [
@@ -1751,7 +1783,8 @@
         "de": "Kleiner Komplextrank",
         "es": "Pócima Compleja Pequeña",
         "pl": "Mała mikstura złożona",
-        "pt": "Pequena poção complexa"
+        "pt": "Pequena poção complexa",
+        "vi": "Bình Hỗn Hợp Nhỏ"
       },
       "tags": ["complexPotion"],
       "description": [
@@ -1774,7 +1807,8 @@
         "de": "Komplextrank",
         "es": "Pócima Compleja",
         "pl": "Mikstura złożona",
-        "pt": "Poção complexa"
+        "pt": "Poção complexa",
+        "vi": "Bình Hỗn Hợp Vừa"
       },
       "tags": ["complexPotion"],
       "description": [
@@ -1797,7 +1831,8 @@
         "de": "Großer Komplextrank",
         "es": "Pócima Compleja Grande",
         "pl": "Duża mikstura złożona",
-        "pt": "Grande poção complexa"
+        "pt": "Grande poção complexa",
+        "vi": "Bình Hỗn Hợp Lớn"
       },
       "tags": ["complexPotion"],
       "description": [
@@ -1820,7 +1855,8 @@
         "de": "Edelstein",
         "es": "Gema",
         "pl": "Kamień szlachetny",
-        "pt": "Pedra preciosa"
+        "pt": "Pedra preciosa",
+        "vi": "Đá quý"
       },
       "tags": ["valuable"],
       "description": [
@@ -1864,7 +1900,8 @@
         "de": "Juwel der Harmonie",
         "es": "Joya de la Armonía",
         "pl": "Klejnot Harmonii",
-        "pt": "Joia da harmonia"
+        "pt": "Joia da harmonia",
+        "vi": "Đá Tạo Hóa"
       },
       "tags": ["valuable"],
       "description": [
@@ -1956,7 +1993,8 @@
         "de": "Glückskürbis",
         "es": "Calabaza de la Suerte",
         "pl": "Dynia Szczęścia",
-        "pt": "Abóbora da sorte"
+        "pt": "Abóbora da sorte",
+        "vi": "Bí ngô may mắn"
       },
       "description": [
         {
@@ -1984,7 +2022,8 @@
         "de": "Segen von Jack O'Lantern",
         "es": "Bendiciones de Jack O'Lantern",
         "pl": "Błogosławieństwo Jack O'Lantern",
-        "pt": "Bênçãos do Jack O'Lantern"
+        "pt": "Bênçãos do Jack O'Lantern",
+        "vi": "Lời chúc phúc của Jack O'Lantern"
       },
       "description": [
         {
@@ -2027,7 +2066,8 @@
         "de": "Wut von Jack O'Lantern",
         "es": "Ira de Jack O'Lantern",
         "pl": "Gniew Jack O'Lantern",
-        "pt": "Ira do Jack O'Lantern"
+        "pt": "Ira do Jack O'Lantern",
+        "vi": "Cơn thịnh nộ của Jack O'Lantern"
       },
       "description": [
         {
@@ -2070,7 +2110,8 @@
         "de": "Schrei von Jack O'Lantern",
         "es": "Grito de Jack O'Lantern",
         "pl": "Krzyk Jack O'Lantern",
-        "pt": "Grito do Jack O'Lantern"
+        "pt": "Grito do Jack O'Lantern",
+        "vi": "Jack O'Lantern Khóc"
       },
       "description": [
         {
@@ -2113,7 +2154,8 @@
         "de": "Essen von Jack O'Lantern",
         "es": "Alimento de Jack O'Lantern",
         "pl": "Jedzenie Jack O'Lantern",
-        "pt": "Comida do Jack O'Lantern"
+        "pt": "Comida do Jack O'Lantern",
+        "vi": "Thức ăn của Jack O'Lantern"
       },
       "description": [
         {
@@ -2156,7 +2198,8 @@
         "de": "Getränk von Jack O'Lantern",
         "es": "Trago de Jack O'Lantern",
         "pl": "Napój Jack O'Lantern",
-        "pt": "Bebida do Jack O'Lantern"
+        "pt": "Bebida do Jack O'Lantern",
+        "vi": "Nước uống Jack O'Lantern"
       },
       "description": [
         {
@@ -2199,7 +2242,8 @@
         "de": "Weihnachtsstern",
         "es": "Estrella de Navidad",
         "pl": "Gwiazda Bożonarodzeniowa",
-        "pt": "Estrela de Natal"
+        "pt": "Estrela de Natal",
+        "vi": "Ngôi sao Giáng sinh"
       },
       "description": [
         {
@@ -2219,7 +2263,8 @@
         "de": "GM-Geschenk",
         "es": "Regalo de GM",
         "pl": "Prezent od GM",
-        "pt": "Presente de GM"
+        "pt": "Presente de GM",
+        "vi": "Quà tặng GM"
       },
       "description": [
         {
@@ -2255,7 +2300,8 @@
         "de": "Talisman des Glücks",
         "es": "Talismán de la Suerte",
         "pl": "Talizman Szczęścia",
-        "pt": "Talismã da sorte"
+        "pt": "Talismã da sorte",
+        "vi": "Bùa may mắn"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2309,7 +2355,8 @@
         "de": "Chaoskarte",
         "es": "Tarjeta de Caos",
         "pl": "Karta Chaosu",
-        "pt": "Cartão do caos"
+        "pt": "Cartão do caos",
+        "vi": "Thẻ Hỗn Nguyên"
       },
       "tags": ["cashShop"],
       "description": [
@@ -2504,7 +2551,8 @@
         "de": "Knallkörper",
         "es": "Petardo",
         "pl": "Petarda",
-        "pt": "Fogos de artifício"
+        "pt": "Fogos de artifício",
+        "vi": "Pháo nổ"
       },
       "description": [
         {
@@ -2523,7 +2571,8 @@
         "de": "Verfluchtes Burgwasser",
         "es": "Agua de Castillo Maldito",
         "pl": "Woda z Przeklętego Zamku",
-        "pt": "Água do Castelo Amaldiçoado"
+        "pt": "Água do Castelo Amaldiçoado",
+        "vi": "Nước Lâu Đài Nguyền Rủa"
       },
       "description": [
         {
@@ -2556,7 +2605,8 @@
         "de": "Flamme des Death Beam Knight",
         "es": "Llama Caballero Haz Mortal",
         "pl": "Płomień Rycerza Promienia Śmierci",
-        "pt": "Chama do Cav. Raio da Morte"
+        "pt": "Chama do Cav. Raio da Morte",
+        "vi": "Ngọn Lửa Hiệp Sĩ Tia Tử Thần"
       },
       "tags": ["thirdClassQuestItem"],
       "description": [
@@ -2592,7 +2642,8 @@
         "de": "Horn des Hell Maine",
         "es": "Cuerno de Minero Infiernal",
         "pl": "Róg Piekielnego Górnika",
-        "pt": "Chifre do Mineiro do Inferno"
+        "pt": "Chifre do Mineiro do Inferno",
+        "vi": "Sừng Hell Maine"
       },
       "tags": ["thirdClassQuestItem"],
       "description": [
@@ -2628,7 +2679,8 @@
         "de": "Feder des Dunkelphönix",
         "es": "Pluma de Fénix Oscuro",
         "pl": "Pióro Mrocznego Feniksa",
-        "pt": "Pena de fênix negra"
+        "pt": "Pena de fênix negra",
+        "vi": "Lông Vũ Phượng Hoàng Bóng Tối"
       },
       "tags": ["thirdClassQuestItem"],
       "description": [
@@ -2664,7 +2716,8 @@
         "de": "Auge des Abgrunds",
         "es": "Ojo Abismal",
         "pl": "Oko Otchłani",
-        "pt": "Olho abissal"
+        "pt": "Olho abissal",
+        "vi": "Mắt Vực Thẳm"
       },
       "tags": ["thirdClassQuestItem"],
       "description": [
@@ -2700,7 +2753,8 @@
         "de": "Elite-Heiltrank",
         "es": "Pócima de Curación de Élite",
         "pl": "Elitarna mikstura leczenia",
-        "pt": "Poção de cura de elite"
+        "pt": "Poção de cura de elite",
+        "vi": "Bình Máu Tinh Anh"
       },
       "tags": ["elitePotion", "cashShop"],
       "description": [
@@ -2742,7 +2796,8 @@
         "de": "Elite-Manatrank",
         "es": "Pócima de Maná de Élite",
         "pl": "Elitarna mikstura many",
-        "pt": "Poção de mana de elite"
+        "pt": "Poção de mana de elite",
+        "vi": "Bình Mana Tinh Anh"
       },
       "tags": ["elitePotion", "cashShop"],
       "description": [
@@ -2784,7 +2839,8 @@
         "de": "Schriftrolle der Schnelligkeit",
         "es": "Rollo de Rapidez",
         "pl": "Zwój Szybkości",
-        "pt": "Pergaminho da rapidez"
+        "pt": "Pergaminho da rapidez",
+        "vi": "Cuộn Nhanh Nhẹn"
       },
       "tags": ["buffScroll", "cashShop"],
       "description": [
@@ -2826,7 +2882,8 @@
         "de": "Schriftrolle der Verteidigung",
         "es": "Rollo de Defensa",
         "pl": "Zwój Obrony",
-        "pt": "Pergaminho da defesa"
+        "pt": "Pergaminho da defesa",
+        "vi": "Cuộn phòng thủ"
       },
       "tags": ["buffScroll", "cashShop"],
       "description": [
@@ -2868,7 +2925,8 @@
         "de": "Schriftrolle des Zorns",
         "es": "Rollo de Ira",
         "pl": "Zwój Gniewu",
-        "pt": "Pergaminho da ira"
+        "pt": "Pergaminho da ira",
+        "vi": "Cuộn giận dữ"
       },
       "tags": ["buffScroll", "cashShop"],
       "description": [
@@ -2910,7 +2968,8 @@
         "de": "Schriftrolle der Zauberkraft",
         "es": "Rollo de Magia",
         "pl": "Zwój Magii",
-        "pt": "Pergaminho do poder de magia"
+        "pt": "Pergaminho do poder de magia",
+        "vi": "Cuộn phép thuật"
       },
       "tags": ["buffScroll", "cashShop"],
       "description": [
@@ -2952,7 +3011,8 @@
         "de": "Schriftrolle des Lebens",
         "es": "Rollo de Salud",
         "pl": "Zwój Zdrowia",
-        "pt": "Pergaminho de vida"
+        "pt": "Pergaminho de vida",
+        "vi": "Cuộn sức khỏe"
       },
       "tags": ["buffScroll", "cashShop"],
       "description": [
@@ -2994,7 +3054,8 @@
         "de": "Schriftrolle des Manas",
         "es": "Rollo de Maná",
         "pl": "Zwój Many",
-        "pt": "Pergaminho de mana"
+        "pt": "Pergaminho de mana",
+        "vi": "Cuộn Mana"
       },
       "tags": ["buffScroll", "cashShop"],
       "description": [
@@ -3036,7 +3097,8 @@
         "de": "Elixier der Stärke",
         "es": "Elixir de Fuerza",
         "pl": "Eliksir Siły",
-        "pt": "Elixir da força"
+        "pt": "Elixir da força",
+        "vi": "Tiên Dược Sức Mạnh"
       },
       "tags": ["elixir", "cashShop"],
       "description": [
@@ -3095,7 +3157,8 @@
         "de": "Elixier der Beweglichkeit",
         "es": "Elixir de Agilidad",
         "pl": "Eliksir Zwinności",
-        "pt": "Elixir da agilidade"
+        "pt": "Elixir da agilidade",
+        "vi": "Tiên Dược Nhanh Nhẹn"
       },
       "tags": ["elixir", "cashShop"],
       "description": [
@@ -3154,7 +3217,8 @@
         "de": "Elixier der Vitalität",
         "es": "Elixir de Salud",
         "pl": "Eliksir Witalności",
-        "pt": "Elixir da vida"
+        "pt": "Elixir da vida",
+        "vi": "Tiên Dược Sinh Lực"
       },
       "tags": ["elixir", "cashShop"],
       "description": [
@@ -3213,7 +3277,8 @@
         "de": "Elixier der Energie",
         "es": "Elixir de Energía",
         "pl": "Eliksir Energii",
-        "pt": "Elixir da energia"
+        "pt": "Elixir da energia",
+        "vi": "Tiên Dược Năng Lượng"
       },
       "tags": ["elixir", "cashShop"],
       "description": [
@@ -3272,7 +3337,8 @@
         "de": "Elixier der Führung",
         "es": "Elixir de Control",
         "pl": "Eliksir Dowodzenia",
-        "pt": "Elixir do controle"
+        "pt": "Elixir do controle",
+        "vi": "Tiên Dược Mệnh Lệnh"
       },
       "tags": ["elixir", "cashShop"],
       "description": [
@@ -3366,7 +3432,8 @@
         "de": "Kirschblüten-Spielbox",
         "es": "Caja Juegos Flor de Cerezo",
         "pl": "Szkatuła kwiatu wiśni",
-        "pt": "Cx. de Brinq. Flor de Cereja"
+        "pt": "Cx. de Brinq. Flor de Cereja",
+        "vi": "Hộp Hoa Anh Đào"
       },
       "description": [
         {
@@ -3386,7 +3453,8 @@
         "de": "Kirschblütenwein",
         "es": "Vino de Flor de Cerezo",
         "pl": "Wino z kwiatu wiśni",
-        "pt": "Vinho de flor de cereja"
+        "pt": "Vinho de flor de cereja",
+        "vi": "Rượu hoa anh đào"
       },
       "description": [
         {
@@ -3424,7 +3492,8 @@
         "de": "Kirschblüten-Reiskuchen",
         "es": "Pastel Arroz Flor de Cerezo",
         "pl": "Ryżowe ciastko z kwiatu wiśni",
-        "pt": "Bolo de Arroz Flor de Cereja"
+        "pt": "Bolo de Arroz Flor de Cereja",
+        "vi": "Bánh gạo hoa anh đào"
       },
       "description": [
         {
@@ -3462,7 +3531,8 @@
         "de": "Kirschblütenblatt",
         "es": "Pétalo de Flor de Cerezo",
         "pl": "Płatek kwiatu wiśni",
-        "pt": "Pétala da flor de cereja"
+        "pt": "Pétala da flor de cereja",
+        "vi": "Cánh hoa anh đào"
       },
       "description": [
         {
@@ -3548,7 +3618,8 @@
         "de": "Goldener Kirschblütenzweig",
         "es": "Rama Dorada Flor de Cerezo",
         "pl": "Złota gałązka kwitnącej wiśni",
-        "pt": "Galho de cereja dourado"
+        "pt": "Galho de cereja dourado",
+        "vi": "Nhánh hoa anh đào vàng"
       },
       "description": [
         {
@@ -3572,7 +3643,8 @@
         "de": "Charakterkarte: Beschwörer",
         "es": "Tarjeta Personaje Invocador",
         "pl": "Karta postaci: Summoner",
-        "pt": "Cartão do Pers. Invocador"
+        "pt": "Cartão do Pers. Invocador",
+        "vi": "Thẻ nhân vật Thuật sư"
       },
       "tags": ["cashShop"],
       "groundLabels": [{"style": "cashShopItem"}],
@@ -3592,7 +3664,8 @@
         "de": "Chaoskarte (Gold)",
         "es": "Tarjeta de Caos Oro",
         "pl": "Złota Karta Chaosu",
-        "pt": "Cartão dourado do caos"
+        "pt": "Cartão dourado do caos",
+        "vi": "Thẻ Hỗn Nguyên Vàng"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3618,7 +3691,8 @@
         "de": "Chaoskarte (Selten)",
         "es": "Tarjeta de Caos Rara",
         "pl": "Rzadka Karta Chaosu",
-        "pt": "Cartão raro do caos"
+        "pt": "Cartão raro do caos",
+        "vi": "Thẻ Hỗn Nguyên Hiếm"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3644,7 +3718,8 @@
         "de": "Mittlerer Elite-Heiltrank",
         "es": "Pócima Curación Élite Media",
         "pl": "Średnia elitarna mikstura leczenia",
-        "pt": "Poção média de cura de elite"
+        "pt": "Poção média de cura de elite",
+        "vi": "Bình Máu Tinh Anh Vừa"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3686,7 +3761,8 @@
         "de": "Chaoskarte (Mini)",
         "es": "Tarjeta de Caos Mini",
         "pl": "Mini Karta Chaosu",
-        "pt": "Mini cartão do caos"
+        "pt": "Mini cartão do caos",
+        "vi": "Thẻ Hỗn Nguyên Nhỏ"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3712,7 +3788,8 @@
         "de": "Talisman der Chaos-Kombination",
         "es": "Ensamble Talismán del Caos",
         "pl": "Talizman Kombinacji Chaosu",
-        "pt": "Talismã do Agrup. do Caos"
+        "pt": "Talismã do Agrup. do Caos",
+        "vi": "Bùa Ghép Hỗn Nguyên"
       },
       "tags": ["cashShop"],
       "description": [
@@ -3782,7 +3859,8 @@
         "de": "Schriftrolle des Kampfes",
         "es": "Rollo de Batalla",
         "pl": "Zwój Bitwy",
-        "pt": "Pergaminho da batalha"
+        "pt": "Pergaminho da batalha",
+        "vi": "Cuộn chiến đấu"
       },
       "tags": ["battleOrStrengthScroll", "cashShop"],
       "description": [
@@ -3824,7 +3902,8 @@
         "de": "Schriftrolle der Stärke",
         "es": "Rollo de Fuerza",
         "pl": "Zwój Siły",
-        "pt": "Pergaminho da força"
+        "pt": "Pergaminho da força",
+        "vi": "Cuộn sức mạnh"
       },
       "tags": ["battleOrStrengthScroll", "cashShop"],
       "description": [
@@ -3866,7 +3945,8 @@
         "de": "Weihnachtsknallkörper",
         "es": "Petardo de Navidad",
         "pl": "Świąteczna petarda",
-        "pt": "Fogos de artifício de Natal"
+        "pt": "Fogos de artifício de Natal",
+        "vi": "Pháo giáng sinh"
       },
       "width": 1,
       "height": 1,
@@ -3921,7 +4001,8 @@
         "de": "Verdächtiger Papierfetzen",
         "es": "Trozo de Papel Sospechoso",
         "pl": "Podejrzany skrawek papieru",
-        "pt": "Pedaço de papel suspeito"
+        "pt": "Pedaço de papel suspeito",
+        "vi": "Mảnh Giấy Đáng Ngờ"
       },
       "description": [
         {
@@ -3967,7 +4048,8 @@
         "de": "Gaions Befehl",
         "es": "Órden de Gaion",
         "pl": "Rozkaz Gaiona",
-        "pt": "Ordem de Gaion"
+        "pt": "Ordem de Gaion",
+        "vi": "Mệnh lệnh của Gaion"
       },
       "description": [
         {
@@ -4036,7 +4118,8 @@
         "de": "Erstes Secromicon-Fragment",
         "es": "1er Fragmento de Secromicon",
         "pl": "Pierwszy fragment Secromiconu",
-        "pt": "Prim. Frag. de Secromicon"
+        "pt": "Prim. Frag. de Secromicon",
+        "vi": "Mảnh Secromicon 1"
       },
       "description": [
         {
@@ -4063,7 +4146,8 @@
         "de": "Zweites Secromicon-Fragment",
         "es": "2do Fragmento de Secromicon",
         "pl": "Drugi fragment Secromiconu",
-        "pt": "Seg. Frag. de Secromicon"
+        "pt": "Seg. Frag. de Secromicon",
+        "vi": "Mảnh Secromicon 2"
       },
       "description": [
         {
@@ -4090,7 +4174,8 @@
         "de": "Drittes Secromicon-Fragment",
         "es": "3er Fragmento de Secromicon",
         "pl": "Trzeci fragment Secromiconu",
-        "pt": "Ter. Frag. de Secromicon"
+        "pt": "Ter. Frag. de Secromicon",
+        "vi": "Mảnh Secromicon 3"
       },
       "description": [
         {
@@ -4117,7 +4202,8 @@
         "de": "Viertes Secromicon-Fragment",
         "es": "4to Fragmento de Secromicon",
         "pl": "Czwarty fragment Secromiconu",
-        "pt": "Quarto Frag. de Secromicon"
+        "pt": "Quarto Frag. de Secromicon",
+        "vi": "Mảnh Secromicon 4"
       },
       "description": [
         {
@@ -4144,7 +4230,8 @@
         "de": "Fünftes Secromicon-Fragment",
         "es": "5to Fragmento de Secromicon",
         "pl": "Piąty fragment Secromiconu",
-        "pt": "Quinto Frag. de Secromicon"
+        "pt": "Quinto Frag. de Secromicon",
+        "vi": "Mảnh Secromicon 5"
       },
       "description": [
         {
@@ -4171,7 +4258,8 @@
         "de": "Sechstes Secromicon-Fragment",
         "es": "6to Fragmento de Secromicon",
         "pl": "Szósty fragment Secromiconu",
-        "pt": "Sexto Frag. de Secromicon"
+        "pt": "Sexto Frag. de Secromicon",
+        "vi": "Mảnh Secromicon 6"
       },
       "description": [
         {
@@ -4198,7 +4286,8 @@
         "de": "Vollständiges Secromicon",
         "es": "Secromicon Completo",
         "pl": "Kompletny Secromicon",
-        "pt": "Secromicon completo"
+        "pt": "Secromicon completo",
+        "vi": "Secromicon Hoàn Chỉnh"
       },
       "description": [
         {
@@ -4252,7 +4341,8 @@
         "de": "Zeichen der Dimensionen",
         "es": "Signo de Dimensiones",
         "pl": "Znak Wymiarów",
-        "pt": "Sinal das dimensões"
+        "pt": "Sinal das dimensões",
+        "vi": "Dấu Hiệu Không Gian"
       },
       "width": 1,
       "height": 1,
@@ -4266,7 +4356,8 @@
         "de": "Spiegel der Dimensionen",
         "es": "Espejo de Dimensiones",
         "pl": "Lustro Wymiarów",
-        "pt": "Espelho das dimensões"
+        "pt": "Espelho das dimensões",
+        "vi": "Gương Không Gian"
       },
       "description": [
         {
@@ -4322,7 +4413,8 @@
         "de": "Silberschlüssel",
         "es": "Llave de Plata",
         "pl": "Srebrny klucz",
-        "pt": "Chave prateada"
+        "pt": "Chave prateada",
+        "vi": "Chìa khóa bạc"
       },
       "tags": ["cashShop", "valuable"],
       "description": [
@@ -4359,7 +4451,8 @@
         "de": "Goldschlüssel",
         "es": "Llave de Oro",
         "pl": "Złoty klucz",
-        "pt": "Chave dourada"
+        "pt": "Chave dourada",
+        "vi": "Chìa Khóa Vàng"
       },
       "tags": ["cashShop", "valuable"],
       "description": [
@@ -4546,7 +4639,8 @@
         "de": "Versiegelte goldene Box",
         "es": "Caja Dorada Sellada",
         "pl": "Zapieczętowana złota szkatuła",
-        "pt": "Caixa dourada lacrada"
+        "pt": "Caixa dourada lacrada",
+        "vi": "Hộp vàng niêm phong"
       },
       "tags": ["valuable"],
       "description": [
@@ -4579,7 +4673,8 @@
         "de": "Versiegelte silberne Box",
         "es": "Caja Plateada Sellada",
         "pl": "Zapieczętowana srebrna szkatuła",
-        "pt": "Caixa prateada lacrada"
+        "pt": "Caixa prateada lacrada",
+        "vi": "Hộp Bạc Niêm Phong"
       },
       "tags": ["valuable"],
       "description": [
@@ -4612,7 +4707,8 @@
         "de": "Goldene Box",
         "es": "Caja Dorada",
         "pl": "Złota szkatuła",
-        "pt": "Caixa dourada"
+        "pt": "Caixa dourada",
+        "vi": "Hộp Vàng"
       },
       "tags": ["cashShop"],
       "description": [
@@ -4636,7 +4732,8 @@
         "de": "Silberne Box",
         "es": "Caja Plateada",
         "pl": "Srebrna szkatuła",
-        "pt": "Caixa prateada"
+        "pt": "Caixa prateada",
+        "vi": "Hộp Bạc"
       },
       "tags": ["cashShop"],
       "description": [
@@ -4806,7 +4903,8 @@
         "de": "Elite-SD-Trank",
         "es": "Pócima de SD de Élite",
         "pl": "Elitarna mikstura SD",
-        "pt": "Poção de SD de elite"
+        "pt": "Poção de SD de elite",
+        "vi": "Bình SD Tinh Anh"
       },
       "tags": ["cashShop"],
       "description": [
@@ -4991,7 +5089,8 @@
         "de": "Schriftrolle der Heilung",
         "es": "Rollo de Curación",
         "pl": "Zwój Leczenia",
-        "pt": "Pergaminho da cura"
+        "pt": "Pergaminho da cura",
+        "vi": "Cuộn Hồi Máu"
       },
       "tags": ["cashShop"],
       "description": [
@@ -5031,7 +5130,8 @@
         "de": "Glänzendes Schmuckkästchen",
         "es": "Joyero Brillante",
         "pl": "Lśniąca szkatułka na biżuterię",
-        "pt": "Estojo de joias brilhante"
+        "pt": "Estojo de joias brilhante",
+        "vi": "Hộp đựng đồ trang sức sáng bóng"
       },
       "description": [
         {
@@ -5055,7 +5155,8 @@
         "de": "Elegantes Schmuckkästchen",
         "es": "Joyero Elegante",
         "pl": "Elegancka szkatułka na biżuterię",
-        "pt": "Estojo de joias elegante"
+        "pt": "Estojo de joias elegante",
+        "vi": "Hộp đựng trang sức thanh lịch"
       },
       "description": [
         {
@@ -5079,7 +5180,8 @@
         "de": "Stählernes Schmuckkästchen",
         "es": "Joyero de Acero",
         "pl": "Stalowa szkatułka na biżuterię",
-        "pt": "Estojo de joias de aço"
+        "pt": "Estojo de joias de aço",
+        "vi": "Hộp đựng đồ trang sức bằng thép"
       },
       "description": [
         {
@@ -5103,7 +5205,8 @@
         "de": "Altes Schmuckkästchen",
         "es": "Joyero Antiguo",
         "pl": "Stara szkatułka na biżuterię",
-        "pt": "Estojo de joias antigo"
+        "pt": "Estojo de joias antigo",
+        "vi": "Hộp đựng đồ trang sức cũ"
       },
       "description": [
         {
@@ -5309,7 +5412,8 @@
         "de": "Sternenstaub",
         "es": "Polvo estelar",
         "pl": "Gwiezdny pył",
-        "pt": "Poeira estelar"
+        "pt": "Poeira estelar",
+        "vi": "Bụi sao"
       },
       "description": [
         {
@@ -5431,7 +5535,8 @@
         "de": "Juwel der Erweiterung",
         "es": "Joya de Extensión",
         "pl": "Klejnot Rozszerzenia",
-        "pt": "Jóia de Extensão"
+        "pt": "Jóia de Extensão",
+        "vi": "Ngọc Mở Rộng"
       },
       "description": [
         {
@@ -5471,7 +5576,8 @@
         "de": "Juwel der Erhebung",
         "es": "Joya de Elevación",
         "pl": "Klejnot Wyniesienia",
-        "pt": "Jóia de Elevação"
+        "pt": "Jóia de Elevação",
+        "vi": "Ngọc Nâng Cấp"
       },
       "description": [
         {
@@ -5497,7 +5603,8 @@
         "de": "Magischer Rucksack",
         "es": "Morral Mágico",
         "pl": "Magiczny plecak",
-        "pt": "Mochila Mágica"
+        "pt": "Mochila Mágica",
+        "vi": "Ba lô ma thuật"
       },
       "width": 1,
       "height": 1,
@@ -5510,7 +5617,8 @@
         "de": "Tresorerweiterungs-Zertifikat",
         "es": "Certificado de Expansión de Bóveda",
         "pl": "Certyfikat powiększenia skrytki",
-        "pt": "Certificado de Expansão de Cofre"
+        "pt": "Certificado de Expansão de Cofre",
+        "vi": "Giấy Mở Rộng Kho"
       },
       "width": 1,
       "height": 1,
@@ -5578,7 +5686,8 @@
         "de": "Charakterkarte: Wutkämpfer",
         "es": "Tarjeta - Peleador Feroz",
         "pl": "Karta postaci: Rage Fighter",
-        "pt": "Carta de Person-RageFighter"
+        "pt": "Carta de Person-RageFighter",
+        "vi": "Thẻ nhân vật Thiết binh"
       },
       "width": 1,
       "height": 1,
@@ -6055,7 +6164,8 @@
     {
       "number": 215,
       "name": {
-        "en": "Card Piece"
+        "en": "Card Piece",
+        "vi": "Mảnh Bài"
       },
       "width": 1,
       "height": 1,
@@ -6067,7 +6177,8 @@
     {
       "number": 216,
       "name": {
-        "en": "Card Deck"
+        "en": "Card Deck",
+        "vi": "Bộ Bài"
       },
       "width": 1,
       "height": 1,

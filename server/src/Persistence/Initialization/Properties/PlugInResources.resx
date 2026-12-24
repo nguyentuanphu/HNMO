@@ -524,4 +524,6 @@
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Adds name-only reserved staff/admin terms with WholeOrPrefix and Substring match modes once across existing databases without re-enabling a disabled filter.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Fixed item options: keep the same excellent options</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
+  <data name="UpdateVietnameseNamesUpdatePlugIn_Name" xml:space="preserve"><value>Corrected Vietnamese names</value></data>
+  <data name="UpdateVietnameseNamesUpdatePlugIn_Description" xml:space="preserve"><value>Gives items, monsters, maps and other game data the corrected Vietnamese names. Names which you changed yourself stay as they are.</value></data>
 </root>

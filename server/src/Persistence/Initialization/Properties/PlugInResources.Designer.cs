@@ -1284,5 +1284,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized ConvertFixedItemOptionsUpdatePlugIn_Description text.</summary>
         public static string ConvertFixedItemOptionsUpdatePlugIn_Description => ResourceManager.GetString("ConvertFixedItemOptionsUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized UpdateVietnameseNamesUpdatePlugIn_Name text.</summary>
+        public static string UpdateVietnameseNamesUpdatePlugIn_Name => ResourceManager.GetString("UpdateVietnameseNamesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized UpdateVietnameseNamesUpdatePlugIn_Description text.</summary>
+        public static string UpdateVietnameseNamesUpdatePlugIn_Description => ResourceManager.GetString("UpdateVietnameseNamesUpdatePlugIn_Description", resourceCulture)!;
     }
 }
