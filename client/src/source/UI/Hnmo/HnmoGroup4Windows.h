@@ -236,7 +236,7 @@ class CHnmoMarketWindow
 {
 public:
     using CommandSender = std::function<void(const MarketCommand&)>;
-    static constexpr std::int64_t kHighestPrice = 2'000'000'000;
+    static constexpr std::int64_t kHighestPrice = 2000000000;
     enum class Tab
     {
         Browse,
