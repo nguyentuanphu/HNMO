@@ -234,7 +234,7 @@ public class GiftBoxCollectionTests
     private Guid Send(GiftCodeReward? reward = null)
     {
         var letter = Guid.NewGuid();
-        this._box.Send(letter, "host", "event compensation", [this._account.GetId()], "Event gift", "Quà sự kiện", "Thanks for joining.", "Cảm ơn bạn tham gia.", reward ?? new() { Coins = 50, CoinType = CashShopCoinType.WCoinC, Zen = 1000, Items = [new() { Count = 2, Level = 3 }] }, Now, Now.AddHours(1));
+        this._box.Send(letter, "host", "event compensation", [this._account.GetId()], "Event gift", "Quà sự kiện", "Thanks for joining.", "Cảm ơn bạn tham gia.", reward ?? new() { Coins = 50, CoinType = CashShopCoinType.WCoinC, Zen = 1000, Items = [new() { Count = 2, Level = 3, Durability = 100 }] }, Now, Now.AddHours(1));
         return letter;
     }
 

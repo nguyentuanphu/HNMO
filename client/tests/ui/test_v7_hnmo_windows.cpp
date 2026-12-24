@@ -108,6 +108,8 @@ TEST_CASE("CHnmoVipWindow sends nonzero RequestId, parses C2 F5 26 state at offs
     REQUIRE(vip.HandlePacket(validReply.data(), validReply.size()));
     CHECK(vip.LastAccountKey() == "acc1");
     REQUIRE(vip.ModelForTesting().tiers.size() == 2);
+    CHECK(vip.ModelForTesting().tiers[0].priceText == "100 W Coin (C)");
+    CHECK(vip.ModelForTesting().tiers[1].priceText == "350 W Coin (P)");
     CHECK(vip.ModelForTesting().canBuy);
 
     // Selecting offer 1 and clicking Buy sends purchase with UUID v4 operationId <= 247 bytes
@@ -232,12 +234,12 @@ TEST_CASE("CHnmoVipWindow localizes Vietnamese diacritics, unknown status, UTF-8
         return std::string(R"({"enabled":true,"accountKey":"acc1","active":null,"legacyLevel":null,"offers":[{"levelId":1,"nameEn":"Ultra Tier","nameVi":")")
             + longViName
             + R"(","days":30,"price":100,"coinType":"WCoinC","offerToken":")" + tok
-            + R"(","experiencePercent":120,"zenPercent":110,"dailyCoins":10,"dailyCoinType":"GoblinPoint"}],)"
+            + R"(","experiencePercent":120,"zenPercent":110,"dailyCoins":10,"dailyCoinType":"GoblinPoints"}],)"
             + R"("pending":null,"daily":{"available":false,"claimed":false},"status":")" + status + R"(","rule":null})";
     };
 
     // 1. Vietnamese diacritics + UTF-8-safe tier truncation + VI unknown status localization
-    cfg.SetLanguageSelection(L"Vietnamese");
+    cfg.SetUILocale(L"vi");
     vip.RequestState();
     REQUIRE(sentIds.size() == 1);
     const auto appliedViPkt = BuildVipStatePacket(sentIds.back(), makeReplyJson("Applied"));
@@ -256,7 +258,7 @@ TEST_CASE("CHnmoVipWindow localizes Vietnamese diacritics, unknown status, UTF-8
     CHECK(vip.ModelForTesting().statusText == "Tr\xE1\xBA\xA1ng th\xC3\xA1i VIP kh\xC3\xB4ng x\xC3\xA1""c \xC4\x91\xE1\xBB\x8Bnh.");
 
     // 2. English unknown status localization
-    cfg.SetLanguageSelection(L"Eng");
+    cfg.SetUILocale(L"en");
     vip.RequestState();
     const auto unkEnPkt = BuildVipStatePacket(sentIds.back(), makeReplyJson("FutureServerCode"));
     REQUIRE(vip.HandlePacket(unkEnPkt.data(), unkEnPkt.size()));

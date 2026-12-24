@@ -1,0 +1,296 @@
+{
+  "v": 1,
+  "now": 1794697200000,
+  "day": "2026-11-15",
+  "week": "2026-11-09",
+  "nextDaily": 1794747600000,
+  "nextWeekly": 1794747600000,
+  "missions": [
+    {
+      "id": "daily-kill",
+      "period": "daily",
+      "kind": "KillMonsters",
+      "titleEn": "Defeat 300 monsters",
+      "titleVi": "H\u1EA1 g\u1EE5c 300 qu\u00E1i v\u1EADt",
+      "value": 12,
+      "target": 300,
+      "claimed": false,
+      "reward": {
+        "zen": 500000,
+        "coins": 10,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "daily-event",
+      "period": "daily",
+      "kind": "FinishEvent",
+      "titleEn": "Take part in an event to the end (Blood Castle, Devil Square or Chaos Castle)",
+      "titleVi": "Tham gia m\u1ED9t s\u1EF1 ki\u1EC7n \u0111\u1EBFn cu\u1ED1i (Huy\u1EBFt L\u00E2u, Qu\u1EA3ng Tr\u01B0\u1EDDng Qu\u1EF7 ho\u1EB7c H\u1ED7n Nguy\u00EAn L\u00E2u)",
+      "value": 0,
+      "target": 1,
+      "claimed": false,
+      "reward": {
+        "zen": 0,
+        "coins": 10,
+        "coinType": "GoblinPoints",
+        "items": [
+          {
+            "group": 14,
+            "number": 13,
+            "level": 0,
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "daily-mix",
+      "period": "daily",
+      "kind": "ChaosMachineMix",
+      "titleEn": "Make 3 successful mixes at the chaos machine",
+      "titleVi": "Pha ch\u1EBF th\u00E0nh c\u00F4ng 3 l\u1EA7n \u1EDF m\u00E1y Chaos",
+      "value": 0,
+      "target": 3,
+      "claimed": false,
+      "reward": {
+        "zen": 300000,
+        "coins": 5,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "daily-zen",
+      "period": "daily",
+      "kind": "PickUpZen",
+      "titleEn": "Pick up 1,000,000 zen",
+      "titleVi": "Nh\u1EB7t 1.000.000 Zen",
+      "value": 0,
+      "target": 1000000,
+      "claimed": false,
+      "reward": {
+        "zen": 0,
+        "coins": 5,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "daily-online",
+      "period": "daily",
+      "kind": "PlayMinutes",
+      "titleEn": "Play for 60 minutes",
+      "titleVi": "Ch\u01A1i 60 ph\u00FAt",
+      "value": 0,
+      "target": 60,
+      "claimed": false,
+      "reward": {
+        "zen": 200000,
+        "coins": 5,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    },
+    {
+      "id": "weekly-kill",
+      "period": "weekly",
+      "kind": "KillMonsters",
+      "titleEn": "Defeat 3,000 monsters",
+      "titleVi": "H\u1EA1 g\u1EE5c 3.000 qu\u00E1i v\u1EADt",
+      "value": 12,
+      "target": 3000,
+      "claimed": false,
+      "reward": {
+        "zen": 0,
+        "coins": 40,
+        "coinType": "GoblinPoints",
+        "items": [
+          {
+            "group": 14,
+            "number": 14,
+            "level": 0,
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "weekly-win",
+      "period": "weekly",
+      "kind": "WinEvent",
+      "titleEn": "Win an event",
+      "titleVi": "Chi\u1EBFn th\u1EAFng m\u1ED9t s\u1EF1 ki\u1EC7n",
+      "value": 0,
+      "target": 1,
+      "claimed": false,
+      "reward": {
+        "zen": 0,
+        "coins": 40,
+        "coinType": "GoblinPoints",
+        "items": [
+          {
+            "group": 12,
+            "number": 15,
+            "level": 0,
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "weekly-mix",
+      "period": "weekly",
+      "kind": "ChaosMachineMix",
+      "titleEn": "Make 15 successful mixes at the chaos machine",
+      "titleVi": "Pha ch\u1EBF th\u00E0nh c\u00F4ng 15 l\u1EA7n \u1EDF m\u00E1y Chaos",
+      "value": 0,
+      "target": 15,
+      "claimed": false,
+      "reward": {
+        "zen": 0,
+        "coins": 30,
+        "coinType": "GoblinPoints",
+        "items": [
+          {
+            "group": 14,
+            "number": 16,
+            "level": 0,
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "weekly-level",
+      "period": "weekly",
+      "kind": "LevelUp",
+      "titleEn": "Gain 30 levels",
+      "titleVi": "L\u00EAn 30 c\u1EA5p",
+      "value": 0,
+      "target": 30,
+      "claimed": false,
+      "reward": {
+        "zen": 2000000,
+        "coins": 30,
+        "coinType": "GoblinPoints",
+        "items": []
+      }
+    }
+  ],
+  "streak": {
+    "days": 0,
+    "todayCounted": false,
+    "required": 5,
+    "bonusDay": 7,
+    "bonusClaimable": false,
+    "bonus": {
+      "zen": 0,
+      "coins": 50,
+      "coinType": "GoblinPoints",
+      "items": [
+        {
+          "group": 14,
+          "number": 13,
+          "level": 0,
+          "count": 1
+        }
+      ]
+    }
+  },
+  "calendar": {
+    "enabled": true,
+    "month": "2026-11",
+    "claimedDays": 0,
+    "claimedToday": false,
+    "daysInMonth": 30,
+    "coinType": "GoblinPoints",
+    "rewards": [
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      20,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      30,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      5,
+      60,
+      5,
+      5
+    ]
+  },
+  "online": {
+    "enabled": true,
+    "coinsToday": 0,
+    "cap": 40,
+    "minutesToday": 0,
+    "coinsPerHour": 5,
+    "coinType": "GoblinPoints",
+    "autoPlayHalf": true
+  },
+  "earned": {
+    "today": 0,
+    "cap": 300,
+    "owed": 0
+  },
+  "milestones": {
+    "enabled": true,
+    "coinType": "GoblinPoints",
+    "levels": [
+      {
+        "level": 100,
+        "coins": 20
+      },
+      {
+        "level": 200,
+        "coins": 30
+      },
+      {
+        "level": 300,
+        "coins": 50
+      },
+      {
+        "level": 400,
+        "coins": 80
+      }
+    ],
+    "coinsPerReset": 50
+  },
+  "invite": {
+    "enabled": true,
+    "code": "generated-1",
+    "rewarded": false,
+    "requiredLevel": 150,
+    "inviterCoins": 100,
+    "invitedCoins": 30,
+    "coinType": "GoblinPoints"
+  },
+  "event": {
+    "type": "claim",
+    "result": "BagFull",
+    "ids": [
+      "daily-kill"
+    ],
+    "coins": 0
+  }
+}

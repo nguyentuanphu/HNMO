@@ -44,6 +44,45 @@ public sealed class InventoryPlacementService
     }
 
     /// <summary>
+    /// Moves an item with the keys to the next free place in a direction, with the same check as a move with the mouse.
+    /// Places which are taken are passed over. At the upper and lower edge, it goes on in the neighbouring section.
+    /// </summary>
+    /// <param name="item">The item to move.</param>
+    /// <param name="section">The storage section which shows the item.</param>
+    /// <param name="columnStep">The step per column: -1 for left, 1 for right, otherwise 0.</param>
+    /// <param name="rowStep">The step per row: -1 for up, 1 for down, otherwise 0.</param>
+    /// <returns><c>true</c> when the item was moved; otherwise, <c>false</c>.</returns>
+    public static bool TryStepItem(Item item, StorageViewModel section, int columnStep, int rowStep)
+    {
+        if ((columnStep == 0) == (rowStep == 0))
+        {
+            throw new ArgumentException("The item moves either by columns or by rows.", nameof(columnStep));
+        }
+
+        if (!section.IsIncluded(item))
+        {
+            return false;
+        }
+
+        var placement = new InventoryPlacementService(section.StorageType, 0);
+        var relativeSlot = item.ItemSlot - section.StartIndex;
+        var column = relativeSlot % InventoryConstants.RowSize;
+        var row = relativeSlot / InventoryConstants.RowSize;
+        if (placement.TryMoveAlong(item, column + columnStep, row + rowStep, columnStep, rowStep, section.Storage.Items, section.StartIndex, section.Rows))
+        {
+            return true;
+        }
+
+        if (rowStep == 0 || GetNeighbour(section, rowStep) is not { } neighbour)
+        {
+            return false;
+        }
+
+        var firstRow = rowStep > 0 ? 0 : neighbour.Rows - 1;
+        return placement.TryMoveAlong(item, column, firstRow, 0, rowStep, section.Storage.Items, neighbour.StartIndex, neighbour.Rows);
+    }
+
+    /// <summary>
     /// Finds the first available slot where the item can be placed.
     /// </summary>
     /// <param name="item">The item to place.</param>
@@ -233,6 +272,43 @@ public sealed class InventoryPlacementService
 
         item.ItemSlot = slot;
         return true;
+    }
+
+    /// <summary>
+    /// Gets the section above or below. Only the inventory of a character has some: its box, its extensions and its personal store.
+    /// </summary>
+    private static (int StartIndex, int Rows)? GetNeighbour(StorageViewModel section, int rowStep)
+    {
+        if (rowStep > 0 && section.StorageType is StorageType.Inventory or StorageType.InventoryExtension)
+        {
+            var start = section.StartIndex + ((section.Rows + (section.EmptyRowsToNextStorage ?? 0)) * InventoryConstants.RowSize);
+            return (start, start == InventoryConstants.FirstStoreItemSlotIndex ? InventoryConstants.StoreRows : InventoryConstants.RowsOfOneExtension);
+        }
+
+        if (rowStep < 0 && section.StorageType is StorageType.InventoryExtension or StorageType.PersonalStore)
+        {
+            var end = section.StartIndex - ((section.EmptyRowsToPreviousStorage ?? 0) * InventoryConstants.RowSize);
+            int rows = end == InventoryConstants.FirstExtensionItemSlotIndex ? InventoryConstants.InventoryRows : InventoryConstants.RowsOfOneExtension;
+            return (end - (rows * InventoryConstants.RowSize), rows);
+        }
+
+        return null;
+    }
+
+    private bool TryMoveAlong(Item item, int column, int row, int columnStep, int rowStep, IEnumerable<Item> existingItems, int startIndex, int rows)
+    {
+        while (column >= 0 && column < InventoryConstants.RowSize && row >= 0 && row < rows)
+        {
+            if (this.TryMoveItem(item, column, row, existingItems, startIndex, rows))
+            {
+                return true;
+            }
+
+            column += columnStep;
+            row += rowStep;
+        }
+
+        return false;
     }
 
     private byte GetMaxSlot()

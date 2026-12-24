@@ -1207,6 +1207,12 @@ Inventory Extensions: {18}</value>
   <data name="SkillLearned" xml:space="preserve">
     <value>You have learned {0}.</value>
   </data>
+  <data name="GiftBoxGiftsWaiting" xml:space="preserve">
+    <value>Gifts waiting for you: {0}. Open the Gift Box (Alt+G) to collect them.</value>
+  </data>
+  <data name="GiftBoxNewGift" xml:space="preserve">
+    <value>You have a new gift: {0}. Open the Gift Box (Alt+G) to collect it.</value>
+  </data>
   <data name="OfflineWhisperStored" xml:space="preserve">
     <value>{0} is offline: your message will be delivered when they log in.</value>
   </data>
@@ -1283,5 +1289,8 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="NpcAlreadyInGuild" xml:space="preserve">
     <value>You already belong to a guild</value>
+  </data>
+  <data name="MessageCommandUsage" xml:space="preserve">
+    <value>Usage: {0} [your message]</value>
   </data>
 </root>

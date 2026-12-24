@@ -67,8 +67,18 @@ public class BinaryAsHexJsonConverter : JsonConverter<byte[]>
 
         if (reader.TokenType == JsonTokenType.String)
         {
-            var prefixSize = ByteArrayPrefix.Length + 1; // +1 for escaping
-            var hexData = reader.ValueSpan.Slice(prefixSize);
+            // The prefix of the raw value has one more character, because the backslash is escaped.
+            if (!reader.ValueSpan.StartsWith(@"\\x"u8))
+            {
+                throw new JsonException($"The binary value doesn't start with '{ByteArrayPrefix}'.");
+            }
+
+            var hexData = reader.ValueSpan.Slice(ByteArrayPrefix.Length + 1);
+            if (hexData.Length % 2 != 0)
+            {
+                throw new JsonException("The binary value has an odd number of hex digits.");
+            }
+
             var data = new byte[hexData.Length / 2];
             for (var i = 0; i < data.Length; i++)
             {
@@ -81,7 +91,7 @@ public class BinaryAsHexJsonConverter : JsonConverter<byte[]>
             return data;
         }
 
-        throw new Exception($"Unexpected token parsing binary. Expected String, got {reader.TokenType}.");
+        throw new JsonException($"Unexpected token parsing binary. Expected String, got {reader.TokenType}.");
     }
 
     /// <inheritdoc />
@@ -92,7 +102,7 @@ public class BinaryAsHexJsonConverter : JsonConverter<byte[]>
         var value = this._characterToValue[character];
         if (value == int.MaxValue)
         {
-            throw new ArgumentException($"invalid character: {character}", nameof(character));
+            throw new JsonException($"The binary value contains an invalid character with the code {character}.");
         }
 
         return value;

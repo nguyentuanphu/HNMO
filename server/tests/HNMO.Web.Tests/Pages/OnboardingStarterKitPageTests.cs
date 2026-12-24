@@ -71,6 +71,15 @@ public sealed class OnboardingStarterKitPageTests
         sword.IsActive = true;
         sword.Name = "Short Sword";
         this._config.Items.Add(sword);
+        var potion = setup.CreateNew<HNMO.DataModel.Configuration.Items.ItemDefinition>();
+        potion.Group = 14;
+        potion.Number = 3;
+        potion.Width = 1;
+        potion.Height = 1;
+        potion.Durability = 9;
+        potion.IsActive = true;
+        potion.Name = "Large Healing Potion";
+        this._config.Items.Add(potion);
         await setup.SaveChangesAsync().ConfigureAwait(false);
 
         this._source = new Mock<IDataSource<GameConfiguration>>();
@@ -156,6 +165,21 @@ public sealed class OnboardingStarterKitPageTests
         {
             K3TestHostSetup.UseHost(K3TestHostSetup.HostLogin);
         }
+    }
+
+    /// <summary>
+    /// A potion which is added with the picker counts single pieces: its stack size isn't written into the kit.
+    /// </summary>
+    [Test]
+    public void APickedPotionCountsSinglePieces()
+    {
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("[data-item='14:3'] .picker-add").Count == 1, LoadTimeout);
+        var before = cut.FindAll("#kit-items tbody tr").Count;
+        cut.Find("[data-item='14:3'] .picker-add").Click();
+        cut.WaitForState(() => cut.FindAll("#kit-items tbody tr").Count == before + 1, LoadTimeout);
+        cut.Find("#onboarding-save").Click();
+        cut.WaitForAssertion(() => Assert.That(JsonSerializer.Deserialize<OnboardingConfiguration>(this._plugin.CustomConfiguration!)!.StarterKit.Items.Last(), Has.Property("Durability").EqualTo(0).And.Property("Count").EqualTo(1).And.Property("Number").EqualTo(3)), LoadTimeout);
     }
 
     /// <summary>

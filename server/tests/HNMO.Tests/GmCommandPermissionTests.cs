@@ -128,6 +128,42 @@ public sealed class GmCommandPermissionTests
         Assert.That(activityEntries, Has.Count.EqualTo(8));
     }
 
+    /// <summary>
+    /// A command which doesn't exist, is switched off or isn't for the player gives the same answer, and capitals don't matter.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task UnknownCommandIsAnsweredAndCapitalsAreAcceptedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        context.PlugInManager.RegisterPlugInAtPlugInPoint<IChatCommandPlugIn>(new NoticeChatCommandPlugIn());
+        var character = PlayerTestHelper.CreateCharacter(context);
+        character.Name = "CapsGM";
+        var player = new GmTestPlayer(context);
+        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+        var messages = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(m => m.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Callback<string, MessageType>((text, _) => messages.Add(text))
+            .Returns(ValueTask.CompletedTask);
+        var store = new GmPermissionStore(this._stateFile, this._activityFile);
+        var processor = new ChatMessageCommandProcessor(store);
+
+        await processor.ProcessMessageAsync(player, ("/nosuchcommand", player.Name)).ConfigureAwait(false);
+        await processor.ProcessMessageAsync(player, ("/goldnotice Hello", player.Name)).ConfigureAwait(false);
+        Assert.That(messages, Is.EqualTo(new[]
+        {
+            "The command '/nosuchcommand' doesn't exist or is switched off.",
+            "The command '/goldnotice' doesn't exist or is switched off.",
+        }));
+
+        character.CharacterStatus = CharacterStatus.GameMaster;
+        store.UpsertAssignment(new GmAssignment { CharacterName = "CapsGM", AccountLogin = string.Empty, Permissions = GmPermission.Announce });
+        await processor.ProcessMessageAsync(player, ("/GoldNotice Hello", player.Name)).ConfigureAwait(false);
+        Assert.That(messages, Has.Count.EqualTo(2), string.Join(" | ", messages));
+        Assert.That(store.ListAuditEntries(1)[0].Allowed, Is.True);
+    }
+
     /// <summary>Verifies strict allowlist denies unlisted GameMasters when enabled.</summary>
     /// <returns>Async test task.</returns>
     [Test]

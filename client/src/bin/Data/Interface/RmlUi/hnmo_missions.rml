@@ -38,7 +38,7 @@
 			<div class="mi-day hnmo-day" data-for="d : days" data-class-claimed="d.claimed" data-class-next="d.next" data-class-big="d.big">{{d.label}}<br/>{{d.coins}}</div>
 		</div>
 		<div class="mi-buttons hnmo-actions" data-if="calendar_on &amp;&amp; calendar_claimable"><div class="mi-btn hnmo-btn claim hnmo-btn-primary mi-calendar-claim" data-event-click="mi_calendar">{{claim_label}}</div></div>
-		<span class="mi-head hnmo-section-head hnmo-gap">{{earned_head}}</span>
+		<span class="mi-head hnmo-section-head hnmo-gap" data-if="earned_head != ''">{{earned_head}}</span>
 		<span class="mi-line hnmo-line" data-if="online_on">{{online_text}}</span>
 		<span class="mi-line hnmo-line">{{earned_text}}</span>
 		<span class="mi-line hnmo-line" data-if="milestones_on">{{milestones_text}}</span>
