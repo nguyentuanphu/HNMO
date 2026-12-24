@@ -1,0 +1,40 @@
+// <copyright file="BanCharChatCommandPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlugIns.ChatCommands;
+
+using System.Runtime.InteropServices;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
+
+/// <summary>Bans the account of a character.</summary>
+[Guid("7AD1E5F4-4B07-4165-B9A4-188614F00F7C")]
+[PlugIn]
+[ChatCommandHelp(Command, typeof(BanCharChatCommandArgs))]
+public class BanCharChatCommandPlugIn : ChatCommandPlugInBase<BanCharChatCommandArgs>
+{
+    private const string Command = "/banchar";
+
+    /// <inheritdoc />
+    public override string Key => Command;
+
+    /// <inheritdoc />
+    public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
+
+    /// <inheritdoc />
+    protected override async ValueTask DoHandleCommandAsync(Player player, BanCharChatCommandArgs arguments)
+    {
+        await StoredAccounts.ChangeByCharacterNameAsync(player, arguments.CharacterName, x => x.State = AccountState.Banned, async target =>
+        {
+            Show(player, () => PlayerMessage.AccountOfHasBeenBanned, this.Key, arguments.CharacterName);
+            if (target is not null)
+            {
+                target.ShowMessage(() => PlayerMessage.DisconnectedByGameMaster);
+                await target.DisconnectAsync().ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+}

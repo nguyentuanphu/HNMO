@@ -22,6 +22,9 @@ internal static class PlayerLanguage
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .ToFrozenDictionary(x => x, x => IsVietnamese(x) ? Vietnamese : English, StringComparer.OrdinalIgnoreCase));
 
+    /// <summary>Gets the languages which have texts.</summary>
+    public static IReadOnlyList<CultureInfo> Supported { get; } = [English, Vietnamese];
+
     /// <summary>Finds the language.</summary>
     /// <param name="isoCode">The code with two or three letters.</param>
     /// <returns>The language; if there's no code or an unknown one, that of the process.</returns>

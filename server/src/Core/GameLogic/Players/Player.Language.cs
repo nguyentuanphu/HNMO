@@ -50,6 +50,21 @@ public partial class Player
     /// <returns>The text.</returns>
     public string GetText(string english, string vietnamese) => this.Culture.TwoLetterISOLanguageName == "vi" ? vietnamese : english;
 
+    /// <summary>Changes the language, also in the account.</summary>
+    /// <param name="isoCode">The code of the language.</param>
+    /// <returns>The new language; <c>null</c> if there are no texts in this language, or no account.</returns>
+    internal CultureInfo? TrySetLanguage(string isoCode)
+    {
+        if (this._account is not { } account
+            || PlayerLanguage.Supported.FirstOrDefault(x => x.TwoLetterISOLanguageName.Equals(isoCode, StringComparison.OrdinalIgnoreCase)) is not { } language)
+        {
+            return null;
+        }
+
+        account.LanguageIsoCode = language.TwoLetterISOLanguageName;
+        return this._culture = language;
+    }
+
     /// <summary>Shows a message, without waiting for the client.</summary>
     /// <param name="make">Makes the text.</param>
     /// <param name="type">The type of the message.</param>

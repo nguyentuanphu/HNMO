@@ -4,32 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
-using System.Globalization;
 using HNMO.DataModel.Entities;
-using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
 
 /// <summary>Shows a text of a game master to all players.</summary>
 /// <param name="type">The type of the message.</param>
 /// <remarks>Missing: the players of the other servers.</remarks>
-public abstract class NoticeChatCommandPlugInBase(MessageType type) : IChatCommandPlugIn
+public abstract class NoticeChatCommandPlugInBase(MessageType type) : MessageChatCommandPlugInBase
 {
     /// <inheritdoc />
-    public abstract string Key { get; }
+    public sealed override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
 
     /// <inheritdoc />
-    public CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
-
-    /// <inheritdoc />
-    public async ValueTask HandleCommandAsync(Player player, string command)
-    {
-        var text = command[this.Key.Length..].Trim();
-        if (text.Length == 0)
-        {
-            player.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.CommandExtensionsInvalidArgumentCount, 1, 0));
-            return;
-        }
-
-        (await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => text, type);
-    }
+    protected sealed override async ValueTask HandleMessageAsync(Player player, string message)
+        => (await player.GameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.SelectedCharacter is not null).ShowMessage(() => message, type);
 }
