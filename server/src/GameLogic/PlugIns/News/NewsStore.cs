@@ -121,6 +121,52 @@ public sealed class NewsStore
         return string.Empty;
     }
 
+    /// <summary>Gets the posts which players see, in the order in which they see them.</summary>
+    /// <param name="posts">The posts.</param>
+    /// <param name="nowUtc">The time at which the players look.</param>
+    /// <param name="maxCount">The most posts to show.</param>
+    /// <returns>The posts which are out, pinned ones first, then the newest first.</returns>
+    public static IReadOnlyList<NewsPost> Published(IEnumerable<NewsPost> posts, DateTime nowUtc, int maxCount)
+    {
+        ArgumentNullException.ThrowIfNull(posts);
+        return posts
+            .Where(p => p.PublishAtUtc <= nowUtc)
+            .OrderByDescending(p => p.IsPinned)
+            .ThenByDescending(p => p.PublishAtUtc)
+            .ThenByDescending(p => p.UpdatedAtUtc)
+            .Take(Math.Clamp(maxCount, 1, 100))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Gets the texts of a post as they're stored and shown: trimmed, an empty title or text filled from the other
+    /// language, and without an unusable picture address.
+    /// </summary>
+    /// <param name="input">The post as it was entered.</param>
+    /// <returns>A new post; <c>null</c>, when it has no title in any language and can't be stored.</returns>
+    public static NewsPost? Complete(NewsPost input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        var titleEn = (input.TitleEn ?? string.Empty).Trim();
+        var titleVi = (input.TitleVi ?? string.Empty).Trim();
+        var bodyEn = (input.BodyEn ?? string.Empty).Trim();
+        var bodyVi = (input.BodyVi ?? string.Empty).Trim();
+        if (titleEn.Length == 0 && titleVi.Length == 0)
+        {
+            return null;
+        }
+
+        var post = Clone(input);
+        post.TitleEn = titleEn.Length == 0 ? titleVi : titleEn;
+        post.TitleVi = titleVi.Length == 0 ? titleEn : titleVi;
+        post.BodyEn = bodyEn.Length == 0 ? bodyVi : bodyEn;
+        post.BodyVi = bodyVi.Length == 0 ? bodyEn : bodyVi;
+        post.ImageUrl = SanitizeImageUrl(input.ImageUrl);
+        post.Author = string.IsNullOrWhiteSpace(input.Author) ? "Admin" : input.Author.Trim();
+        return post;
+    }
+
     /// <summary>Returns all posts sorted by pinned flag then publish time descending.</summary>
     /// <returns>Cloned post list.</returns>
     public IReadOnlyList<NewsPost> ListAll()
@@ -142,17 +188,9 @@ public sealed class NewsStore
     /// <returns>Cloned published posts.</returns>
     public IReadOnlyList<NewsPost> ListPublished(DateTime nowUtc, int maxCount = 20)
     {
-        var limit = Math.Clamp(maxCount, 1, 100);
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
-            return this._posts.Values
-                .Where(p => p.PublishAtUtc <= nowUtc)
-                .OrderByDescending(p => p.IsPinned)
-                .ThenByDescending(p => p.PublishAtUtc)
-                .ThenByDescending(p => p.UpdatedAtUtc)
-                .Take(limit)
-                .Select(Clone)
-                .ToList();
+            return Published(this._posts.Values, nowUtc, maxCount).Select(Clone).ToList();
         }
     }
 
@@ -179,34 +217,8 @@ public sealed class NewsStore
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var titleEn = (input.TitleEn ?? string.Empty).Trim();
-        var titleVi = (input.TitleVi ?? string.Empty).Trim();
-        var bodyEn = (input.BodyEn ?? string.Empty).Trim();
-        var bodyVi = (input.BodyVi ?? string.Empty).Trim();
-        if (titleEn.Length == 0 && titleVi.Length == 0)
-        {
-            throw new ArgumentException("At least one headline (English or Vietnamese) is required.", nameof(input));
-        }
-
-        if (titleEn.Length == 0)
-        {
-            titleEn = titleVi;
-        }
-
-        if (titleVi.Length == 0)
-        {
-            titleVi = titleEn;
-        }
-
-        if (bodyEn.Length == 0)
-        {
-            bodyEn = bodyVi;
-        }
-
-        if (bodyVi.Length == 0)
-        {
-            bodyVi = bodyEn;
-        }
+        var saved = Complete(input)
+            ?? throw new ArgumentException("At least one headline (English or Vietnamese) is required.", nameof(input));
 
         var nowUtc = DateTime.UtcNow;
         var publishUtc = input.PublishAtUtc == default ? nowUtc : DateTime.SpecifyKind(input.PublishAtUtc, DateTimeKind.Utc);
@@ -214,23 +226,10 @@ public sealed class NewsStore
 
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
-            var createdAt = this._posts.TryGetValue(id, out var existing) ? existing.CreatedAtUtc : nowUtc;
-            var saved = new NewsPost
-            {
-                Id = id,
-                TitleEn = titleEn,
-                TitleVi = titleVi,
-                BodyEn = bodyEn,
-                BodyVi = bodyVi,
-                ImageUrl = SanitizeImageUrl(input.ImageUrl),
-                PublishAtUtc = publishUtc,
-                IsPinned = input.IsPinned,
-                NotifyInChat = input.NotifyInChat,
-                Author = string.IsNullOrWhiteSpace(input.Author) ? "Admin" : input.Author.Trim(),
-                CreatedAtUtc = createdAt,
-                UpdatedAtUtc = nowUtc,
-            };
-
+            saved.Id = id;
+            saved.PublishAtUtc = publishUtc;
+            saved.CreatedAtUtc = this._posts.TryGetValue(id, out var existing) ? existing.CreatedAtUtc : nowUtc;
+            saved.UpdatedAtUtc = nowUtc;
             this._posts[id] = saved;
             this.SaveKeyLocked(id);
             return Clone(saved);
