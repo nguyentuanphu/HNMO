@@ -964,6 +964,9 @@ Mở rộng hành trang: {18}</value>
   <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
     <value>Trận chiến pháo đài Crywolf diễn ra ở máy chủ khác.</value>
   </data>
+  <data name="CastleSiegeRunsOnOtherServer" xml:space="preserve">
+    <value>Trận Công thành chiến diễn ra trên game server {0}.</value>
+  </data>
   <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
     <value>Sự kiện Crywolf chạy trên game server {0}.</value>
   </data>

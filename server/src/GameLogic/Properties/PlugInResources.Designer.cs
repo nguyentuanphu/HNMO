@@ -403,6 +403,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Game server of the siege.
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_GameServerId_Name {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_GameServerId_Name", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The number of the game server on which the Castle Siege battle takes place. Registration, taxes and the treasury are shared by all game servers of the season. A change applies after a running battle..
+        /// </summary>
+        public static string CastleSiegeServerConfiguration_GameServerId_Description {
+            get {
+                return ResourceManager.GetString("CastleSiegeServerConfiguration_GameServerId_Description", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Castle Siege.
         /// </summary>
         public static string CastleSiegePlugIn_Name {

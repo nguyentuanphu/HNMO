@@ -24,6 +24,12 @@
   <data name="CastleSiegeMachineTalkPlugIn_Description" xml:space="preserve">
     <value>Mở máy công thành cho người chơi có quyền.</value>
   </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Name" xml:space="preserve">
+    <value>Game server diễn ra Công thành chiến</value>
+  </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Description" xml:space="preserve">
+    <value>Số của game server nơi diễn ra trận Công thành chiến. Đăng ký, thuế và ngân khố dùng chung cho mọi game server của season. Thay đổi có hiệu lực sau khi trận đang diễn ra kết thúc.</value>
+  </data>
   <data name="CastleSiegePlugIn_Name" xml:space="preserve">
     <value>Công thành chiến</value>
   </data>

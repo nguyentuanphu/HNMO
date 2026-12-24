@@ -12,11 +12,11 @@ using HNMO.GameLogic.Views.CastleSiege;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Holds the runtime state of Castle Siege for one game context.
+/// Holds the runtime state of the Castle Siege of a season.
 /// </summary>
 /// <remarks>
-/// Runtime registrations and <see cref="ExecutionLock"/> are scoped to this game context. Deployments which run
-/// multiple game-server processes require external coordination when registrations are changed concurrently.
+/// The battle takes place on the game context which runs it. The players of the other game servers of the season use the
+/// same instance, and therefore the same <see cref="ExecutionLock"/>, for registrations, taxes and the treasury.
 /// </remarks>
 public class CastleSiegeContext : IEventStateProvider
 {
@@ -178,6 +178,16 @@ public class CastleSiegeContext : IEventStateProvider
     internal IGameContext GameContext => this._gameContext;
 
     /// <summary>
+    /// Gets the function which returns the game contexts of all game servers of the season.
+    /// </summary>
+    internal Func<IReadOnlyCollection<IGameContext>>? AllGameContexts { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether another instance took over the siege, so that this one must not change anything anymore.
+    /// </summary>
+    internal bool IsRetired { get; private set; }
+
+    /// <summary>
     /// Gets the clock used by Castle Siege runtime operations.
     /// </summary>
     internal TimeProvider TimeProvider => this._timeProvider;
@@ -236,13 +246,21 @@ public class CastleSiegeContext : IEventStateProvider
     public bool IsSpawnWaveActive(byte waveNumber) => false;
 
     /// <summary>
+    /// Determines whether the battle takes place on the game context.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns><see langword="true"/> if the game context runs the siege.</returns>
+    public bool IsRunningOn(IGameContext gameContext) => ReferenceEquals(this._gameContext, gameContext);
+
+    /// <summary>
     /// Gets the side of a player in the current Castle Siege.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns>The assigned side, or <see cref="CastleSiegeJoinSide.None"/>.</returns>
     public CastleSiegeJoinSide GetPlayerJoinSide(Player player)
     {
-        if (this.Configuration.CastleSiegeMapDefinition?.Number != player.CurrentMap?.Definition.Number)
+        if (!this.IsRunningOn(player.GameContext)
+            || this.Configuration.CastleSiegeMapDefinition?.Number != player.CurrentMap?.Definition.Number)
         {
             return CastleSiegeJoinSide.None;
         }
@@ -459,6 +477,63 @@ public class CastleSiegeContext : IEventStateProvider
 
         await context.SaveChangesAsync().ConfigureAwait(false);
         this.RegisteredGuilds.Clear();
+    }
+
+    /// <summary>
+    /// Gets the players of all game servers of the season.
+    /// </summary>
+    /// <returns>The players.</returns>
+    internal async ValueTask<IReadOnlyList<Player>> GetPlayersOfAllServersAsync()
+    {
+        var players = new List<Player>();
+        foreach (var gameContext in this.GetAllGameContexts())
+        {
+            players.AddRange(await gameContext.GetPlayersAsync().ConfigureAwait(false));
+        }
+
+        return players;
+    }
+
+    /// <summary>
+    /// Sends a notification to the players of all game servers of the season.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    internal async ValueTask SendNotificationToAllServersAsync(string message)
+    {
+        foreach (var gameContext in this.GetAllGameContexts())
+        {
+            await gameContext.SendGlobalNotificationAsync(message).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Saves the state and removes the structures, before another game server takes over the siege.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    internal async ValueTask RetireAsync()
+    {
+        await this.ExecutionLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (this.IsInitialized)
+            {
+                if (this.IsEconomyPersistencePending)
+                {
+                    await this.SaveOwnerAsync().ConfigureAwait(false);
+                }
+
+                await this.SaveNpcStatesAsync().ConfigureAwait(false);
+                await this.NpcController.DespawnAllAsync().ConfigureAwait(false);
+            }
+
+            this.IsRetired = true;
+            this._isInitialized = false;
+        }
+        finally
+        {
+            this.ExecutionLock.Release();
+        }
     }
 
     /// <summary>
@@ -968,6 +1043,8 @@ public class CastleSiegeContext : IEventStateProvider
             .ConfigureAwait(false);
     }
 
+    private IReadOnlyCollection<IGameContext> GetAllGameContexts() => this.AllGameContexts?.Invoke() ?? [this._gameContext];
+
     private async ValueTask InitializeSiegeMapPlayersAsync()
     {
         this._siegeMapPlayers.Clear();
@@ -988,7 +1065,13 @@ public class CastleSiegeContext : IEventStateProvider
     private async ValueTask<CastleSiegeData?> LoadDataAsync()
     {
         using var context = this._gameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this._gameContext.Configuration);
-        return (await context.GetAsync<CastleSiegeData>().ConfigureAwait(false)).FirstOrDefault();
+
+        // Older versions could create more than one entry when several game servers started at the same time.
+        return (await context.GetAsync<CastleSiegeData>().ConfigureAwait(false))
+            .OrderByDescending(data => data.IsOccupied)
+            .ThenByDescending(data => data.TributeMoney)
+            .ThenBy(data => data.Id)
+            .FirstOrDefault();
     }
 
     private async ValueTask<CastleSiegeData> CreateDataAsync()
