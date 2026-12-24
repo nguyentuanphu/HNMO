@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Guild;
 
 using HNMO.GameLogic.PlayerActions.Vault;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.Interfaces;
@@ -43,7 +44,8 @@ public class GuildKickPlayerAction
         }
 
         var isEnd = isMaster && isSelf;
-        if (isEnd && await player.GameContext.GuildRules.OwnsCastleAsync(guildId).ConfigureAwait(false))
+        if (isEnd && (await player.GameContext.GuildRules.OwnsCastleAsync(guildId).ConfigureAwait(false)
+            || (CastleSiegePlugIn.GetContext(player.GameContext) is { } siege && await siege.IsOwnerAsync(guildId).ConfigureAwait(false))))
         {
             player.ShowMessage(PlayerMessage.GuildOwnsCastleCantDisband);
             return GuildKickSuccess.Failed;

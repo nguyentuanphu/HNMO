@@ -144,6 +144,32 @@ internal class PacketHandlerCatalogTests
         CashShopItemGiftRequestHandlerPlugIn 7C363101-6708-4787-9762-9FECF78D7710 D2:04 - - C1
         CashShopStorageListRequestHandlerPlugIn F4068073-8FA2-4F02-B80C-2FFF76B384FA D2:05 - - C1
         CashShopStorageItemConsumeRequestHandlerPlugIn 2D189ACC-EA7D-4816-83CD-9B5C04E45D67 D2:0B - - C1
+        CastleSiegeGroupHandlerPlugIn 2438FBA6-4962-4BC7-8784-69F89AB53D8F B2 - - C1
+        CastleSiegeStatusHandlerPlugIn 3E5E1A6A-A064-4F3E-8E96-B52860931601 B2:00 - - C1
+        CastleSiegeRegistrationHandlerPlugIn 7315C1FD-EE79-490E-B9ED-E0ECC6E87F37 B2:01 - - C1
+        CastleSiegeUnregisterHandlerPlugIn F8DFF1B0-1DDA-4988-AAC4-65004A7FF087 B2:02 - - C1
+        CastleSiegeRegistrationStateHandlerPlugIn 94E8D09A-7DBC-41B0-8A85-CA31F032B0FF B2:03 - - C1
+        CastleSiegeMarkRegistrationHandlerPlugIn 676913C3-502D-409D-84FA-6BA283ACF349 B2:04 - - C1
+        CastleSiegeDefenseBuyHandlerPlugIn 1FCBF012-63CA-4B76-971F-F5848D2281CF B2:05 - - C1
+        CastleSiegeDefenseRepairHandlerPlugIn 2FDCA492-97D6-4972-B094-D94A71871717 B2:06 - - C1
+        CastleSiegeDefenseUpgradeHandlerPlugIn 6522CF58-6103-47D7-9ECF-B326EF2C9D88 B2:07 - - C1
+        CastleSiegeTaxInfoHandlerPlugIn 190A4CCF-F15E-483D-886A-7E960E7750D6 B2:08 - - C1
+        CastleSiegeTaxChangeHandlerPlugIn 52F0F2F3-643A-433A-9A1A-7F70B827E18D B2:09 - - C1
+        CastleSiegeTributeWithdrawHandlerPlugIn 79B23122-5450-4CEB-AA6F-9FD879BCCB0C B2:10 - - C1
+        CastleSiegeGateOperateHandlerPlugIn 8B4ADE95-4BA9-4425-99AA-B2DBA03ACD88 B2:12 - - C1
+        CastleSiegeCommandHandlerPlugIn DF41BA2B-8C50-4783-8332-8AC58ABF1FFD B2:1D - - C1
+        CastleSiegeHuntZoneToggleHandlerPlugIn A97C3953-BE03-4C03-AB5A-C4FED16A629E B2:1F - - C1
+        CastleSiegeNpcGroupHandlerPlugIn F40FD671-43DE-46B4-9527-F17B9A8A5A0D B3 - - C1
+        CastleSiegeGateListHandlerPlugIn 904BE911-B46C-4C7A-BBC2-C5B845592C65 B3:01 - - C1
+        CastleSiegeStatueListHandlerPlugIn BC11A3E4-A72F-4484-8388-5A252B448B62 B3:02 - - C1
+        CastleSiegeRegisteredGuildListHandlerPlugIn 1AA08B91-FD60-41EE-A927-C3A82793221D B4 - - C1
+        CastleSiegeGuildListHandlerPlugIn 34BBD48A-1992-4F24-8A9E-6742D18E8C24 B5 - - C1
+        CastleSiegeMachineGroupHandlerPlugIn C517DA3B-C4EB-4807-9D7C-AED3CB396A38 B7 - - C1
+        CastleSiegeMachineUseHandlerPlugIn A65E70D4-4BF9-4A03-A640-7B329FC1582D B7:01 - - C1
+        CastleSiegeWeaponExplosionHandlerPlugIn 22FD0175-4E27-4286-9BED-2C08CE99FD2A B7:04 - - C1
+        CastleSiegeHuntZoneGroupHandlerPlugIn 87916020-23B1-494A-AC41-58AF2BB19DE1 B9 - - C1
+        CastleSiegeOwnerLogoHandlerPlugIn 1B6F3EBB-D858-4785-8AE0-921659B9E748 B9:02 - - C1
+        CastleSiegeHuntZoneEnterHandlerPlugIn 9D8A4C2C-44E2-4FA3-9991-DA9FA8DED2AD B9:05 - - C1
         CrywolfGroupHandlerPlugIn 5D2C8E14-6A9B-4F37-8C1E-9B4A7D2F6E03 BD - - C1
         CrywolfInfoRequestHandlerPlugIn A8C3F517-2B6D-4E90-9F4A-1D7E3C5B8A26 BD:00 - - C1
         CrywolfContractRequestHandlerPlugIn 6F1B9A28-4D7C-4E53-B8A2-3C9E5F1D7B48 BD:03 - - C1

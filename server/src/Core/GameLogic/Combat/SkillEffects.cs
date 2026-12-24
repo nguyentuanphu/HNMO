@@ -103,6 +103,11 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
             }
         }
 
+        if (target is CastleSiege.CastleSiegeLifeStone && (Changes(powerUps, Stats.IsPoisoned) || Changes(powerUps, Stats.IsBleeding) || definition.Number == EffectRules.StrongBleeding))
+        {
+            return null;
+        }
+
         if (Changes(powerUps, Stats.IsPoisoned))
         {
             return new PoisonMagicEffect(definition, time, powerUps, this._lateDamage, target, attacker);

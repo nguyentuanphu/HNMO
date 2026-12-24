@@ -83,7 +83,9 @@ public class GuildRelationshipChangeAction
             return;
         }
 
-        var result = requester.GuildStatus is { Position: GuildPosition.GuildMaster } first && player.GuildStatus is { Position: GuildPosition.GuildMaster } second
+        var result = relationshipType == GuildRelationshipType.Alliance && IsSiegeRunning(player)
+            ? GuildRelationshipChangeResultType.FailedDuringCastleSiege
+            : requester.GuildStatus is { Position: GuildPosition.GuildMaster } first && player.GuildStatus is { Position: GuildPosition.GuildMaster } second
             ? await ChangeAsync(guilds, first.GuildId, second.GuildId, relationshipType, requestType).ConfigureAwait(false)
             : GuildRelationshipChangeResultType.Failed;
         Show(requester, relationshipType, requestType, result, requester.Id);
@@ -109,6 +111,10 @@ public class GuildRelationshipChangeAction
         else if (status.Position != GuildPosition.GuildMaster)
         {
             ShowNoAuthorization(player);
+        }
+        else if (IsSiegeRunning(player))
+        {
+            Show(player, GuildRelationshipType.Alliance, GuildRelationshipRequestType.Leave, GuildRelationshipChangeResultType.FailedDuringCastleSiege, null);
         }
         else
         {
@@ -186,8 +192,16 @@ public class GuildRelationshipChangeAction
         };
     }
 
+    /// <remarks>Unconfirmed: alliances can't change only as long as the battle for the castle lasts, no matter who takes part.</remarks>
+    private static bool IsSiegeRunning(Player player) => CastleSiegePlugIn.GetContext(player.GameContext) is { IsEventRunning: true };
+
     private static async ValueTask<GuildRelationshipChangeResultType?> FindAllianceRefusalAsync(Player player, IGuildServer guilds, uint guildId, uint targetId)
     {
+        if (IsSiegeRunning(player))
+        {
+            return GuildRelationshipChangeResultType.FailedDuringCastleSiege;
+        }
+
         if (await guilds.GetPersistentAllianceMasterGuildIdAsync(targetId).ConfigureAwait(false) is not null)
         {
             return GuildRelationshipChangeResultType.AlreadyInAlliance;

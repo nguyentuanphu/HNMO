@@ -11,10 +11,7 @@ using HNMO.GameLogic.Views.World;
 
 /// <summary>Shows monsters and other characters of the game which come into sight. Summoned monsters come last.</summary>
 /// <param name="player">The player who sees them.</param>
-/// <remarks>
-/// The number of objects in a packet is not limited. Missing: marks in the number of the kind which depend on the player;
-/// the things of the castle siege which have them don't exist yet.
-/// </remarks>
+/// <remarks>The number of objects in a packet is not limited.</remarks>
 public abstract class NewNpcsInScopePlugInBase(RemotePlayer player) : INewNpcsInScopePlugIn
 {
     /// <summary>Gets the player who sees them.</summary>
@@ -23,7 +20,7 @@ public abstract class NewNpcsInScopePlugInBase(RemotePlayer player) : INewNpcsIn
     /// <inheritdoc />
     public async ValueTask NewNpcsInScopeAsync(IEnumerable<NonPlayerCharacter> newObjects, bool isSpawned = true)
     {
-        var shown = newObjects.Select(x => new ShownNpc(x, x.GetId(this.Player).WithSpawnMark(isSpawned))).ToLookup(x => x.IsSummoned);
+        var shown = newObjects.Select(x => new ShownNpc(x, x.GetId(this.Player).WithSpawnMark(isSpawned), this.Player)).ToLookup(x => x.IsSummoned);
         if (shown[false].ToArray() is { Length: > 0 } npcs)
         {
             await this.SendNpcsAsync(npcs).ConfigureAwait(false);

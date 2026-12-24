@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView.World;
 
 using HNMO.GameLogic;
+using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views;
 using HNMO.Pathfinding;
@@ -12,13 +13,19 @@ using HNMO.Pathfinding;
 /// <summary>What a player sees of a monster or another character of the game at one moment.</summary>
 /// <param name="npc">The character.</param>
 /// <param name="id">The number for the client.</param>
-internal sealed class ShownNpc(NonPlayerCharacter npc, ushort id)
+/// <param name="observer">The player who sees it.</param>
+internal sealed class ShownNpc(NonPlayerCharacter npc, ushort id, Player observer)
 {
+    private const ushort FriendMark = 0x8000;
+    private const int BuildTimeShift = 12;
+
     /// <summary>Gets the number for the client.</summary>
     public ushort Id { get; } = id;
 
-    /// <summary>Gets the number of the kind.</summary>
-    public short TypeNumber { get; } = npc.Definition.Number;
+    /// <summary>Gets the number of the kind. A life stone has marks for how far it's built and whether it's on the side of the player.</summary>
+    public short TypeNumber { get; } = npc is CastleSiegeLifeStone stone
+        ? unchecked((short)((ushort)npc.Definition.Number | ((stone.BuildTime & 7) << BuildTimeShift) | (stone.IsOnSideOf(observer) ? FriendMark : 0)))
+        : npc.Definition.Number;
 
     /// <summary>Gets the position.</summary>
     public Point Position { get; } = npc.Position;

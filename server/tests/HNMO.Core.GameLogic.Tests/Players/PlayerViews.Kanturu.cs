@@ -6,16 +6,17 @@ namespace HNMO.GameLogic.Tests.Players;
 
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.GameLogic.Views.NPC;
 
 /// <summary>What the player sees of the Kanturu event.</summary>
-internal sealed partial class PlayerViews : IKanturuEventViewPlugIn
+internal sealed partial class PlayerViews : IKanturuEventViewPlugIn, IShowMessageOfObjectPlugIn
 {
     /// <inheritdoc />
     public ValueTask ShowStateInfoAsync(KanturuState state, byte detailState, bool canEnter, int userCount, TimeSpan remainTime)
         => this.Write($"kanturu info {(int)state}/{detailState} {canEnter} {userCount} {remainTime.TotalSeconds}");
 
     /// <inheritdoc />
-    public ValueTask ShowEnterResultAsync(bool success) => this.Write($"kanturu enter {success}");
+    ValueTask IKanturuEventViewPlugIn.ShowEnterResultAsync(bool success) => this.Write($"kanturu enter {success}");
 
     /// <inheritdoc />
     public ValueTask ShowStateChangeAsync(KanturuState state, byte detailState) => this.Write($"kanturu {(int)state}/{detailState}");
@@ -31,4 +32,7 @@ internal sealed partial class PlayerViews : IKanturuEventViewPlugIn
 
     /// <inheritdoc />
     public ValueTask ShowMayaWideAreaAttackAsync(bool isStorm) => this.Write($"kanturu {(isStorm ? "storm" : "stones")}");
+
+    /// <inheritdoc />
+    public ValueTask ShowMessageOfObjectAsync(string message, IIdentifiable sender) => this.Write($"says {message}");
 }

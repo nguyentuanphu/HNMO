@@ -12,7 +12,7 @@ using HNMO.GameLogic.Skills;
 
 /// <summary>Stands in for the rules of HNMO for attacks and skills.</summary>
 /// <remarks>
-/// Missing: fights of families and sieges, and which weapon a skill needs. Unconfirmed: without fights between players on this server
+/// Missing: fights of families, and which weapon a skill needs. Unconfirmed: without fights between players on this server
 /// only opponents of a duel or of a war between guilds and members of hostile guilds can hurt each other, members of a party can't
 /// attack each other otherwise, and which item each mounted skill needs is taken from its description.
 /// </remarks>
@@ -40,6 +40,11 @@ public sealed class SkillRules(bool arePlayersHostile = true) : ISkillRules
     /// <inheritdoc />
     public bool IsHostile(Player player, IAttackable target)
     {
+        if (PlugIns.CastleSiegePlugIn.GetContext(player.GameContext)?.Battle.IsEnemy(player, target) is { } isEnemy)
+        {
+            return isEnemy;
+        }
+
         var opponent = target.Owner ?? target;
         return opponent != player
             && (opponent is not Player other
