@@ -204,8 +204,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
     [Test]
     public async Task RepairAsync()
     {
-        await this.AddStructureAsync(CastleSiegeRules.GateNumber, 1, 1_500_000, 2, 0, 2).ConfigureAwait(false);
-        await this.AddStructureAsync(CastleSiegeRules.StatueNumber, 1, 2_000_000, 3, 2, 3).ConfigureAwait(false);
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 1_500_000, 2, 0, 2), (CastleSiegeRules.StatueNumber, 1, 2_000_000, 3, 2, 3)).ConfigureAwait(false);
         var (assistant, views) = await this.ComeAsync("Assistant", 1, GuildPosition.AssistantMaster, 25_999_999).ConfigureAwait(false);
         var (ally, allyViews) = await this.ComeAsync("Ally", 2).ConfigureAwait(false);
         await this.Siege.RepairStructureAsync(ally, 277, 1).ConfigureAwait(false);
@@ -226,8 +225,8 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
             "structure repaired Success 277/1 3500000/3500000", "structure repaired InsufficientMoney 283/1 2000000/5000000", "structure repaired Success 283/1 5000000/5000000",
-            "structure repaired Failed 283/1 5000000/5000000", "structure repaired Failed 277/2 0/0", "structure repaired Failed 277/9 0/0",
-            "structures 277/1 2+0 3500000/3500000 True, 277/2 0+0 0/1900000 False", "structure repaired Failed 277/1 0/0",
+            "structure repaired Failed 283/1 5000000/5000000", "structure repaired Failed 277/2 1900000/1900000", "structure repaired Failed 277/9 0/0",
+            "structures 277/1 2+0 3500000/3500000 True, 277/2 0+0 1900000/1900000 True", "structure repaired Failed 277/1 0/0",
         }));
     }
 
@@ -236,7 +235,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
     [Test]
     public async Task BuyAsync()
     {
-        await this.AddStructureAsync(CastleSiegeRules.GateNumber, 1, 0, 2, 0, 2).ConfigureAwait(false);
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 0, 2, 0, 2), (CastleSiegeRules.GateNumber, 2, 0, 0, 0, 0), (CastleSiegeRules.StatueNumber, 1, 0, 0, 0, 0)).ConfigureAwait(false);
         var (master, views) = await this.ComeAsync("Master", 1, money: 14_000_000).ConfigureAwait(false);
         await this.Siege.BuyStructureAsync(master, 277, 1).ConfigureAwait(false);
         await this.Siege.BuyStructureAsync(master, 277, 1).ConfigureAwait(false);
@@ -250,7 +249,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That(master.Money, Is.Zero);
         Assert.That((await this.LoadAsync().ConfigureAwait(false)).NpcStates.Select(x => (x.MonsterNumber, x.InstanceId, x.CurrentHp, x.DefenseLevel, x.LifeLevel)), Is.EquivalentTo(new[]
         {
-            (CastleSiegeRules.GateNumber, (byte)1, 1_900_000, (byte)0, (byte)0), (CastleSiegeRules.StatueNumber, (byte)1, 1_500_000, (byte)0, (byte)0),
+            (CastleSiegeRules.GateNumber, (byte)1, 1_900_000, (byte)0, (byte)0), (CastleSiegeRules.GateNumber, (byte)2, 0, (byte)0, (byte)0), (CastleSiegeRules.StatueNumber, (byte)1, 1_500_000, (byte)0, (byte)0),
         }));
     }
 
@@ -259,8 +258,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
     [Test]
     public async Task UpgradeAsync()
     {
-        await this.AddStructureAsync(CastleSiegeRules.GateNumber, 1, 1_000_000, 0, 0, 0).ConfigureAwait(false);
-        await this.AddStructureAsync(CastleSiegeRules.StatueNumber, 1, 1_000_000, 0, 0, 0).ConfigureAwait(false);
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 1_000_000, 0, 0, 0), (CastleSiegeRules.StatueNumber, 1, 1_000_000, 0, 0, 0)).ConfigureAwait(false);
         var (master, views) = await this.ComeAsync("Master", 1, money: 1500).ConfigureAwait(false);
         for (byte slot = 12; slot < 14; slot++)
         {
@@ -271,7 +269,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         views.TakeLog();
         foreach (var (number, instance, type, level) in new[]
         {
-            (277u, 1u, CastleSiegeUpgradeType.Regen, 1), (277u, 1u, (CastleSiegeUpgradeType)255, 1), (277u, 1u, CastleSiegeUpgradeType.Defense, 2), (277u, 2u, CastleSiegeUpgradeType.Defense, 1),
+            (277u, 1u, CastleSiegeUpgradeType.Regen, 1), (277u, 1u, (CastleSiegeUpgradeType)255, 1), (277u, 1u, CastleSiegeUpgradeType.Defense, 2), (277u, 3u, CastleSiegeUpgradeType.Defense, 1),
             (277u, 1u, CastleSiegeUpgradeType.Life, 1), (283u, 1u, CastleSiegeUpgradeType.Regen, 1), (277u, 1u, CastleSiegeUpgradeType.Life, 2),
         })
         {
@@ -285,11 +283,11 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
             "structure upgraded InvalidUpgradeType 277/1 Regen 1", "structure upgraded InvalidUpgradeType 277/1 255 1", "structure upgraded InvalidUpgradeValue 277/1 Defense 2",
-            "structure upgraded NpcNotFound 277/2 Defense 1", "structure upgraded Success 277/1 Life 1", "structure upgraded InsufficientMoney 283/1 Regen 1", "structure upgraded InsufficientMoney 277/1 Life 2",
+            "structure upgraded NpcNotFound 277/3 Defense 1", "structure upgraded Success 277/1 Life 1", "structure upgraded InsufficientMoney 283/1 Regen 1", "structure upgraded InsufficientMoney 277/1 Life 2",
             "structure upgraded RequirementNotMet 277/1 Life 2",
         }));
         Assert.That((master.Money, master.Inventory!.Items.Count()), Is.EqualTo((500, 1)));
-        var gate = (await this.LoadAsync().ConfigureAwait(false)).NpcStates.Single(x => x.MonsterNumber == 277);
+        var gate = (await this.LoadAsync().ConfigureAwait(false)).NpcStates.Single(x => x is { MonsterNumber: 277, InstanceId: 1 });
         Assert.That((gate.LifeLevel, gate.DefenseLevel, gate.CurrentHp), Is.EqualTo(((byte)1, (byte)0, 1_600_000)));
     }
 
@@ -298,7 +296,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
     [Test]
     public async Task UpgradeWithStackAsync()
     {
-        await this.AddStructureAsync(CastleSiegeRules.GateNumber, 1, 1_000_000, 1, 0, 0).ConfigureAwait(false);
+        await this.AddStructuresAsync((CastleSiegeRules.GateNumber, 1, 1_000_000, 1, 0, 0)).ConfigureAwait(false);
         var (master, _) = await this.ComeAsync("Master", 1, money: 5000).ConfigureAwait(false);
         var kind = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 31, Width = 1, Height = 1, Durability = 10 };
         foreach (var (slot, pieces) in new[] { ((byte)12, 1), ((byte)13, 5) })
@@ -315,14 +313,24 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That((master.Inventory.Items.Single().Durability, master.Money), Is.EqualTo((1.0, 0)));
     }
 
-    private async Task AddStructureAsync(short number, byte instance, int health, byte defense, byte regeneration, byte life)
+    private async Task AddStructuresAsync(params (short Number, int Instance, int Health, int Defense, int Regeneration, int Life)[] structures)
     {
         await this.StoreAsync((data, context) =>
         {
-            var state = context.CreateNew<CastleSiegeNpcState>();
-            (state.MonsterNumber, state.InstanceId, state.CurrentHp, state.DefenseLevel, state.RegenLevel, state.LifeLevel) = (number, instance, health, defense, regeneration, life);
-            data.NpcStates.Add(state);
+            foreach (var (number, instance, health, defense, regeneration, life) in structures)
+            {
+                if (data.NpcStates.FirstOrDefault(x => x.MonsterNumber == number && x.InstanceId == instance) is not { } state)
+                {
+                    state = context.CreateNew<CastleSiegeNpcState>();
+                    data.NpcStates.Add(state);
+                }
+
+                (state.MonsterNumber, state.InstanceId, state.CurrentHp, state.DefenseLevel, state.RegenLevel, state.LifeLevel) = (number, (byte)instance, health, (byte)defense, (byte)regeneration, (byte)life);
+            }
         }).ConfigureAwait(false);
-        await this.GoToAsync(DayOfWeek.Sunday, this.World.Clock.UtcNow.AddMinutes(1).ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+
+        // The siege reads them when it begins.
+        await this.ReplaceGameAsync(0).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Sunday, "12:00").ConfigureAwait(false);
     }
 }

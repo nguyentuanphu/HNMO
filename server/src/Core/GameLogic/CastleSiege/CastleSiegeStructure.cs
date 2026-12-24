@@ -41,6 +41,17 @@ public abstract class CastleSiegeStructure : AttackableNpcBase
     public override ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
         => (attacker as Player ?? attacker.Owner as Player) is { } player && this._battle.IsEnemy(player, this) is true ? base.TakeHitAsync(hit, attacker) : default;
 
+    /// <summary>Takes over what was bought or repaired. The health can only grow.</summary>
+    /// <param name="maximumHealth">The highest health.</param>
+    /// <param name="health">The health.</param>
+    /// <param name="defense">The defense.</param>
+    internal void Improve(int maximumHealth, int health, int defense)
+    {
+        this.Attributes.AddElement(new SimpleElement(maximumHealth - this.Attributes[Stats.MaximumHealth], AggregateType.AddRaw), Stats.MaximumHealth);
+        this.Attributes.AddElement(new SimpleElement(defense - this.Attributes[Stats.DefenseBase], AggregateType.AddRaw), Stats.DefenseBase);
+        this.Heal((uint)Math.Max(0, health - this.CurrentHealth));
+    }
+
     /// <inheritdoc />
     protected override int GetStartHealth(int maximum) => Math.Min(maximum, this._startHealth);
 

@@ -16,14 +16,15 @@ using HNMO.Persistence;
 
 /// <summary>The castle siege of a running game: its week, the guilds which take part, and the castle with its owner.</summary>
 /// <remarks>
-/// The server with the number 0 decides and stores. The others follow it, and read the data again every ten seconds.
+/// One server of the process decides and stores: the lowest number among those which have the map of the castle. The others follow it, and read
+/// the data again every ten seconds. Unconfirmed: the servers don't start at the same moment, so the choice stays open for half a minute.
 /// Whoever has the turn of a player can take the one of the siege, but not the other way around.
 /// </remarks>
 public sealed partial class CastleSiegeContext : IEventStateProvider
 {
-    private const byte StoringServer = 0;
     private const int TeamCount = 7;
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan ChoiceTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan CommandInterval = TimeSpan.FromSeconds(1);
 
     // After a longer break the server begins like a new one.
@@ -50,6 +51,12 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         this._storage = new(gameContext);
         this.Battle = new(this, gameContext);
         this._shared = SharedStates.GetValue(gameContext.PersistenceContextProvider, _ => new());
+        if (gameContext is IGameServerContext server)
+        {
+            var castle = this.Configuration?.CastleSiegeMapDefinition;
+            var hasCastle = castle is not null && server.ServerConfiguration.Maps.Any(x => x.Number == castle.Number && x.Discriminator == castle.Discriminator);
+            this._shared.Register(server.Id, hasCastle, gameContext.Clock.UtcNow);
+        }
     }
 
     /// <summary>Gets the battle.</summary>
@@ -76,8 +83,11 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     /// <inheritdoc />
     public bool IsEventRunning => this.State == CastleSiegeState.Start;
 
-    /// <summary>Gets a value indicating whether this server stores the siege.</summary>
-    internal bool IsStoring => this._gameContext is not IGameServerContext { Id: not StoringServer };
+    /// <summary>Gets a value indicating whether this server decides about the siege and stores it.</summary>
+    public bool IsDeciding => this._gameContext is not IGameServerContext server || this._shared.IsDeciding(server.Id);
+
+    /// <summary>Gets the battle of the server which decides. Only there is something on the map.</summary>
+    private CastleSiegeBattle LeadingBattle => this.IsDeciding ? this.Battle : this._shared.LeadingBattle ?? this.Battle;
 
     private DateTime LocalNow => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(this._gameContext.Clock.UtcNow, DateTimeKind.Utc), this.TimeZone);
 
@@ -106,7 +116,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
             }
 
             await this.AnnounceStateAsync().ConfigureAwait(false);
-            if (this._gameContext.PlugInManager.GetPlugInPoint<ICastleSiegeStateChangedPlugIn>() is { } plugIn)
+            if (this.IsDeciding && this._gameContext.PlugInManager.GetPlugInPoint<ICastleSiegeStateChangedPlugIn>() is { } plugIn)
             {
                 await plugIn.CastleSiegeStateChangedAsync(this._gameContext, this, previous).ConfigureAwait(false);
             }
@@ -264,7 +274,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     {
         this.Period = this.FindLeadingPeriod() ?? CastleSiegePeriod.FindUsual(this.Configuration!.StateSchedule.ToList(), this.LocalNow);
         (this._isShifted, this._timetable) = (false, this.DescribeTimetable());
-        if (this.IsStoring)
+        if (this.IsDeciding)
         {
             if (this.State >= CastleSiegeState.Notify)
             {
@@ -275,6 +285,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
                 await this.ForgetGuildsAsync().ConfigureAwait(false);
             }
 
+            await this.CreateMissingStructuresAsync().ConfigureAwait(false);
             this.TellState();
         }
 
@@ -292,11 +303,11 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
 
         var (now, before, timetable) = (this.LocalNow, this.Period, this.DescribeTimetable());
         var schedule = settings.StateSchedule.ToList();
-        if (!this.IsStoring && this.FindLeadingPeriod() is { } leading)
+        if (!this.IsDeciding && this.FindLeadingPeriod() is { } leading)
         {
             this.Period = leading;
         }
-        else if (this.IsStoring && this._shared.TakeForcedState() is { } forced && (forced != CastleSiegeState.Start || !this.IsEventRunning))
+        else if (this.IsDeciding && this._shared.TakeForcedState() is { } forced && (forced != CastleSiegeState.Start || !this.IsEventRunning))
         {
             (this.Period, this._isShifted) = (CastleSiegePeriod.Shift(schedule, forced, now), true);
         }
@@ -317,7 +328,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         }
 
         this._timetable = timetable;
-        if (!this.IsStoring)
+        if (!this.IsDeciding)
         {
             var hasChanged = this.Period != before;
             this._nextRefresh = hasChanged ? default : this._nextRefresh;
@@ -383,23 +394,23 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     }
 
     /// <summary>Tells the other servers of this process the state.</summary>
-    private void TellState() => this._shared.Leading = new(this.Period, this._gameContext.Clock.UtcNow);
+    private void TellState() => (this._shared.Leading, this._shared.LeadingBattle) = (new(this.Period, this._gameContext.Clock.UtcNow), this.Battle);
 
     /// <summary>Finds the state of the server which decides. Without it, or if it runs somewhere else, there is only the timetable.</summary>
     private CastleSiegePeriod? FindLeadingPeriod()
-        => !this.IsStoring && this._shared.Leading is { } leading && (this._gameContext.Clock.UtcNow - leading.Seen).Duration() <= RefreshInterval ? leading.Period : null;
+        => !this.IsDeciding && this._shared.Leading is { } leading && (this._gameContext.Clock.UtcNow - leading.Seen).Duration() <= RefreshInterval ? leading.Period : null;
 
-    private ValueTask ChangeDataAsync(Action<CastleSiegeData> change) => this.TakeTurnAsync(() => this.StoreChangeAsync(change));
+    private ValueTask ChangeDataAsync(Action<CastleSiegeData> change) => this.TakeTurnAsync(() => this.StoreChangeAsync((_, data) =>
+    {
+        change(data);
+        return default;
+    }));
 
     /// <remarks>Only the one who has the turn may call it.</remarks>
-    private async ValueTask StoreChangeAsync(Action<CastleSiegeData> change)
+    private async ValueTask StoreChangeAsync(Func<IContext, CastleSiegeData, ValueTask> change)
     {
         await this.StoreTributeAsync().ConfigureAwait(false);
-        this._data = await this._storage.ChangeAsync((_, data) =>
-        {
-            change(data);
-            return default;
-        }).ConfigureAwait(false);
+        this._data = await this._storage.ChangeAsync(change).ConfigureAwait(false);
     }
 
     private async ValueTask TakeTurnAsync(Func<ValueTask> work)
@@ -418,12 +429,47 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     /// <summary>What the servers of one process have in common.</summary>
     private sealed class SharedState
     {
+        private readonly Lock _lock = new();
         private int _forcedState = -1;
+        private DateTime _firstRegistration;
+        private (bool HasCastle, byte Id)? _deciding;
 
         public SemaphoreSlim Turn { get; } = new(1);
 
         /// <summary>Gets or sets the state of the server which decides, and when it was told.</summary>
         public Lead? Leading { get; set; }
+
+        /// <summary>Gets or sets the battle of the server which decides.</summary>
+        public CastleSiegeBattle? LeadingBattle { get; set; }
+
+        /// <summary>Adds a server which runs. In the time of the start the best one is chosen, and later nobody else anymore.</summary>
+        /// <param name="id">The number of the server.</param>
+        /// <param name="hasCastle">Whether it has the map of the castle.</param>
+        /// <param name="now">The time.</param>
+        public void Register(byte id, bool hasCastle, DateTime now)
+        {
+            lock (this._lock)
+            {
+                if (this._deciding is null)
+                {
+                    this._firstRegistration = now;
+                }
+
+                if (this._deciding is not { } deciding
+                    || (now - this._firstRegistration <= ChoiceTime && (hasCastle != deciding.HasCastle ? hasCastle : id < deciding.Id)))
+                {
+                    this._deciding = (hasCastle, id);
+                }
+            }
+        }
+
+        public bool IsDeciding(byte id)
+        {
+            lock (this._lock)
+            {
+                return this._deciding?.Id == id;
+            }
+        }
 
         public void Force(CastleSiegeState state) => Interlocked.Exchange(ref this._forcedState, (int)state);
 

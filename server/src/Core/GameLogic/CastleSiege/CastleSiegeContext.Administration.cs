@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.Persistence;
 
 /// <content>What the administration can do.</content>
 public partial class CastleSiegeContext
@@ -46,13 +47,20 @@ public partial class CastleSiegeContext
     /// <param name="guildId">The guild.</param>
     /// <param name="guildName">Its name.</param>
     /// <returns>What was wrong.</returns>
-    /// <remarks>Unconfirmed: if guilds were already chosen for the battle, they keep their sides.</remarks>
+    /// <remarks>If the guilds for the battle are already chosen, the new owner defends, and the former one doesn't take part.</remarks>
     internal async ValueTask<CastleSiegeAdministrationError> SetOwnerAsync(Guid guildId, string guildName)
     {
         var result = await this.ChangeIfAsync(
             () => this.IsEventRunning ? CastleSiegeAdministrationError.OwnerChangeDuringBattle : CastleSiegeAdministrationError.None,
             data => data is not { IsOccupied: true } || data.OwnerGuildId != guildId,
-            data => CastleSiegeRules.SetOwner(data, guildId)).ConfigureAwait(false);
+            async (storage, data) =>
+            {
+                CastleSiegeRules.SetOwner(data, guildId);
+                if (this.State is CastleSiegeState.Notify or CastleSiegeState.Ready)
+                {
+                    await new CastleSiegeAttackerChoice(this._gameContext).ReplaceDefenderAsync(guildId, storage, data).ConfigureAwait(false);
+                }
+            }).ConfigureAwait(false);
         if (result.HasChanged)
         {
             await this.ShowTaxRatesAsync().ConfigureAwait(false);
@@ -94,7 +102,11 @@ public partial class CastleSiegeContext
         var result = await this.ChangeIfAsync(
             () => this.IsEventRunning ? CastleSiegeAdministrationError.TaxChangeDuringBattle : CastleSiegeAdministrationError.None,
             _ => true,
-            data => (data.TaxChaos, data.TaxStore, data.TaxHunt) = (chaosTax, storeTax, huntTax)).ConfigureAwait(false);
+            (_, data) =>
+            {
+                (data.TaxChaos, data.TaxStore, data.TaxHunt) = (chaosTax, storeTax, huntTax);
+                return default;
+            }).ConfigureAwait(false);
         if (result.HasChanged)
         {
             await this.ShowTaxRatesAsync().ConfigureAwait(false);
@@ -108,7 +120,11 @@ public partial class CastleSiegeContext
     internal async ValueTask<CastleSiegeAdministrationError> ClearTributeAsync() => (await this.ChangeIfAsync(
         () => this.IsEventRunning ? CastleSiegeAdministrationError.TributeClearDuringBattle : CastleSiegeAdministrationError.None,
         _ => true,
-        data => data.TributeMoney = 0).ConfigureAwait(false)).Error;
+        (_, data) =>
+        {
+            data.TributeMoney = 0;
+            return default;
+        }).ConfigureAwait(false)).Error;
 
     /// <summary>Removes a registration.</summary>
     /// <param name="guildId">The guild.</param>
@@ -141,7 +157,7 @@ public partial class CastleSiegeContext
     {
         var (number, instance) = (definition.MonsterDefinition!.Number, definition.InstanceId);
         var state = this.GetStructure(number, instance);
-        var npc = this.Battle.Find(number, instance);
+        var npc = this.LeadingBattle.Find(number, instance);
         var structure = npc as CastleSiegeStructure;
         var maximum = structure?.MaximumHealth ?? CastleSiegeRules.GetMaximumHealth(this.Configuration!, number, state?.LifeLevel ?? 0);
         var health = structure?.CurrentHealth ?? state?.CurrentHp ?? 0;
@@ -149,7 +165,7 @@ public partial class CastleSiegeContext
     }
 
     /// <summary>Changes the data, if nothing is wrong.</summary>
-    private async ValueTask<(CastleSiegeAdministrationError Error, bool HasChanged)> ChangeIfAsync(Func<CastleSiegeAdministrationError> check, Func<CastleSiegeData?, bool> isNeeded, Action<CastleSiegeData> change)
+    private async ValueTask<(CastleSiegeAdministrationError Error, bool HasChanged)> ChangeIfAsync(Func<CastleSiegeAdministrationError> check, Func<CastleSiegeData?, bool> isNeeded, Func<IContext, CastleSiegeData, ValueTask> change)
     {
         var (error, hasChanged) = (CastleSiegeAdministrationError.None, false);
         await this.TakeTurnAsync(async () =>

@@ -67,6 +67,11 @@ public static class CastleSiegeRules
         _ => false,
     };
 
+    /// <summary>Determines whether something can be destroyed and has a stored state.</summary>
+    /// <param name="number">The number of the kind.</param>
+    /// <returns><c>true</c> for gates and statues.</returns>
+    public static bool IsStructure(short number) => number is GateNumber or StatueNumber;
+
     /// <summary>Gets the upgrades of a kind of structure.</summary>
     /// <param name="settings">The settings.</param>
     /// <param name="number">The number of the structure.</param>
@@ -135,17 +140,48 @@ public static class CastleSiegeRules
     /// <param name="area">The tiles of the closed gate.</param>
     /// <param name="from">The start.</param>
     /// <param name="to">The target.</param>
-    /// <returns><c>true</c> if the gate is between both.</returns>
-    /// <remarks>Unconfirmed: a teleport beside the gate is possible.</remarks>
+    /// <returns><c>true</c> if a tile of the straight line, with its ends, belongs to the gate.</returns>
     public static bool IsBetween((byte StartX, byte StartY, byte EndX, byte EndY) area, Point from, Point to)
-        => Math.Min(from.Y, to.Y) <= area.EndY && Math.Max(from.Y, to.Y) >= area.StartY
-            && Math.Min(from.X, to.X) <= area.EndX && Math.Max(from.X, to.X) >= area.StartX;
+        => GetLine(from, to).Any(tile => tile.X >= area.StartX && tile.X <= area.EndX && tile.Y >= area.StartY && tile.Y <= area.EndY);
 
-    /// <summary>Gets the health which a statue recovers each second.</summary>
+    /// <summary>Gets all tiles which a straight line touches. Where it goes exactly through a corner, both tiles beside it count, too.</summary>
+    /// <param name="from">The first tile.</param>
+    /// <param name="to">The last tile.</param>
+    /// <returns>The tiles.</returns>
+    public static IEnumerable<(int X, int Y)> GetLine(Point from, Point to)
+    {
+        var (x, y) = ((int)from.X, (int)from.Y);
+        var (width, height) = (Math.Abs(to.X - x), Math.Abs(to.Y - y));
+        var (stepX, stepY) = (Math.Sign(to.X - x), Math.Sign(to.Y - y));
+        yield return (x, y);
+        for (var (column, row) = (0, 0); column < width || row < height;)
+        {
+            // Which border of the tile comes first.
+            var difference = (((2 * column) + 1) * height) - (((2 * row) + 1) * width);
+            if (difference == 0)
+            {
+                yield return (x + stepX, y);
+                yield return (x, y + stepY);
+            }
+
+            if (difference <= 0)
+            {
+                (x, column) = (x + stepX, column + 1);
+            }
+
+            if (difference >= 0)
+            {
+                (y, row) = (y + stepY, row + 1);
+            }
+
+            yield return (x, y);
+        }
+    }
+
+    /// <summary>Gets the health which a statue recovers each time.</summary>
     /// <param name="maximumHealth">The highest health.</param>
     /// <param name="percent">The percentage of its upgrade.</param>
     /// <returns>The health.</returns>
-    /// <remarks>Unconfirmed: nothing without an upgrade, although the formula gives at least one.</remarks>
     public static int GetRegeneration(int maximumHealth, int percent) => percent <= 0 ? 0 : (int)Math.Max(1, (long)maximumHealth * percent / 100);
 
     /// <summary>Creates the place of something which the siege sets up. It doesn't come back by itself.</summary>

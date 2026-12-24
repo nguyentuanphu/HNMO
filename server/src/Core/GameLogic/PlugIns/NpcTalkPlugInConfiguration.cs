@@ -9,6 +9,6 @@ using HNMO.DataModel.Configuration;
 /// <summary>The settings of a plug-in which answers for an NPC.</summary>
 public class NpcTalkPlugInConfiguration
 {
-    /// <summary>Gets or sets the NPC. Without one it's the usual one of the plug-in.</summary>
+    /// <summary>Gets or sets the NPC. Without one it's the usual one of the plug-in, if it has one.</summary>
     public MonsterDefinition? Npc { get; set; }
 }

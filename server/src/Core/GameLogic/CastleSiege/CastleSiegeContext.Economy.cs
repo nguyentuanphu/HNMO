@@ -176,6 +176,24 @@ public partial class CastleSiegeContext
         player.Show<ICastleSiegeHuntZoneResultPlugIn>(x => x.ShowEnterResultAsync(result));
     }
 
+    /// <summary>Determines whether a player belongs to the guild of the castle or to its alliance.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if so.</returns>
+    internal async ValueTask<bool> IsOfOwnerAllianceAsync(Player player)
+    {
+        if (this.OwnerGuildId is not { } owner
+            || this._gameContext is not IGameServerContext { GuildServer: { } guilds }
+            || await CastleSiegeMember.FindAsync(player).ConfigureAwait(false) is not { } member)
+        {
+            return false;
+        }
+
+        return member.GuildId == owner
+            || member.AllianceMasterId == owner
+            || (await guilds.GetGuildIdAsync(owner).ConfigureAwait(false) is not 0 and var id
+                && await guilds.GetPersistentAllianceMasterGuildIdAsync(id).ConfigureAwait(false) == member.AllianceMasterId);
+    }
+
     private async ValueTask<bool> TryEnterHuntZoneAsync(Player player)
     {
         if (player.OpenedNpc?.Definition.Number != HuntZoneGuard

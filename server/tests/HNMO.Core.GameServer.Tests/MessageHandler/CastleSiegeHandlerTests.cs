@@ -171,6 +171,9 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
         Assert.That(await this.AskAsync($"C1 B2 12 01 {id[..2]}", 0xB2).ConfigureAwait(false), Is.Empty);
         Assert.That(gate.IsOpen, Is.False);
         var answers = await this.AskAsync($"C1 B2 12 01 {id}", 0xB2).ConfigureAwait(false);
+        Assert.That((gate.IsOpen, Convert.ToHexString(GetContent(answers.Single()))), Is.EqualTo((false, $"B2120000{gate.Id:X4}")));
+        await this.TalkAsync(219).ConfigureAwait(false);
+        answers = await this.AskAsync($"C1 B2 12 01 {id}", 0xB2).ConfigureAwait(false);
         Assert.That(gate.IsOpen, Is.True);
         Assert.That(GetContent(answers[^1]), Is.EqualTo(Hex($"B2 12 01 01 {id}")));
         answers = await this.AskAsync($"C1 B2 12 00 {id}", 0xB2).ConfigureAwait(false);
@@ -188,6 +191,7 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
         var id = $"{machine.Id >> 8:X2} {machine.Id & 0xFF:X2}";
         await this.Player.MoveAsync(new(100, 100)).ConfigureAwait(false);
         Assert.That(await this.AskAsync($"C1 B7 01 {id}", 0xB7).ConfigureAwait(false), Is.Empty);
+        await this.TalkAsync(222).ConfigureAwait(false);
         var answers = await this.AskAsync($"C1 B7 01 {id} 01", 0xB7).ConfigureAwait(false);
         Assert.That(GetContent(answers[0]), Is.EqualTo(Hex($"B7 01 01 {id} 02 3C 3D")));
         answers = await this.AskAsync($"C1 B7 01 {id} 02", 0xB7).ConfigureAwait(false);
@@ -224,8 +228,12 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
         }
 
         settings.GateLifeUpgrades.Add(new Model.CastleSiegeUpgradeDefinition { Id = Guid.NewGuid(), Level = 0, Value = 1000 });
+        settings.GateDefenseUpgrades.Add(new Model.CastleSiegeUpgradeDefinition { Id = Guid.NewGuid(), Level = 0, Value = 10 });
         settings.DefenseMachineZones.Add(new Model.CastleSiegeZoneDefinition { Id = Guid.NewGuid(), X1 = 60, X2 = 60, Y1 = 61, Y2 = 61 });
         this.World.Configuration.CastleSiegeConfiguration = settings;
+        this.World.ServerConfiguration.Maps.Add(settings.CastleSiegeMapDefinition);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeLeverTalkPlugIn());
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeMachineTalkPlugIn());
         using (var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this.World.Configuration))
         {
             var data = context.CreateNew<CastleSiegeData>();
@@ -255,7 +263,8 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
     private async Task TalkAsync(short number)
     {
         var definition = new Model.MonsterDefinition { Id = Guid.NewGuid(), NpcWindow = NpcWindow.CastleSiegeGuardsman, Number = number, Designation = "Guard" };
-        await new TalkNpcAction().TalkToNpcAsync(this.Player, new NonPlayerCharacter(new Model.MonsterSpawnArea(), definition, this.Player.CurrentMap!) { Position = this.Player.Position }).ConfigureAwait(false);
+        var npc = CastleSiegePlugIn.GetContext(this.Player.GameContext)?.Battle.Npcs.FirstOrDefault(x => x.Definition.Number == number) ?? new NonPlayerCharacter(new Model.MonsterSpawnArea(), definition, this.Player.CurrentMap!) { Position = this.Player.Position };
+        await new TalkNpcAction().TalkToNpcAsync(this.Player, npc).ConfigureAwait(false);
         Assert.That(this.Player.OpenedNpc?.Definition.Number, Is.EqualTo(number));
     }
 

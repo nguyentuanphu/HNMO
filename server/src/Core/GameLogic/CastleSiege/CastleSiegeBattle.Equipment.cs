@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.CastleSiege;
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
@@ -35,74 +36,91 @@ public sealed partial class CastleSiegeBattle
     [
         (Stats.CurrentHealth, Stats.MaximumHealth),
         (Stats.CurrentMana, Stats.MaximumMana),
-        (Stats.CurrentShield, Stats.MaximumShield),
         (Stats.CurrentAbility, Stats.MaximumAbility),
     ];
 
     private readonly ConcurrentDictionary<Guid, CastleSiegeLifeStone> _lifeStones = new();
     private readonly ConcurrentDictionary<NonPlayerCharacter, bool> _busyMachines = new();
+    private readonly ConditionalWeakTable<NonPlayerCharacter, Player> _operators = [];
 
-    /// <summary>Opens the dialog of a lever.</summary>
+    /// <summary>Determines whether an NPC is a lever of the gates.</summary>
+    /// <param name="npc">The NPC.</param>
+    /// <returns><c>true</c> if it is.</returns>
+    public bool IsLever(NonPlayerCharacter npc) => npc is CastleSiegeNpc { Runtime.Number: LeverNumber };
+
+    /// <summary>Determines whether an NPC is a siege machine.</summary>
+    /// <param name="npc">The NPC.</param>
+    /// <returns><c>true</c> if it is.</returns>
+    public bool IsMachine(NonPlayerCharacter npc) => npc is CastleSiegeNpc siegeNpc && IsMachine(siegeNpc.Runtime.Number);
+
+    /// <summary>Opens the dialog of a lever. It moves the gate with the same instance number.</summary>
     /// <param name="player">The player.</param>
     /// <param name="lever">The lever.</param>
-    /// <remarks>Unconfirmed: a lever moves the gate with the same instance number, and every defender can use it.</remarks>
-    public void OpenLever(Player player, NonPlayerCharacter lever)
+    /// <returns><c>true</c> if the dialog is open now.</returns>
+    public async ValueTask<bool> TryOpenLeverAsync(Player player, NonPlayerCharacter lever)
     {
-        if (this._placed.FirstOrDefault(x => x.Npc == lever) is not { } placed)
-        {
-            return;
-        }
-
-        var gate = this.FindGate(placed.InstanceId);
-        var result = this.GetSide(player) != CastleSiegeJoinSide.Defense ? CastleSiegeNpcOperationResult.NotAuthorized
-            : gate is null ? CastleSiegeNpcOperationResult.NpcNotFound
+        var gate = this.FindGateOf(lever);
+        var result = !this.IsStanding || this._map is null ? CastleSiegeNpcOperationResult.Failed
+            : !await this.CanUseLeversAsync(player).ConfigureAwait(false) ? CastleSiegeNpcOperationResult.NotAuthorized
+            : gate is null ? CastleSiegeNpcOperationResult.Failed
             : CastleSiegeNpcOperationResult.Success;
         player.Show<ICastleSiegeNpcOperationResultPlugIn>(x => x.ShowGateInterfaceAsync(result, gate?.Id ?? 0));
+        return result == CastleSiegeNpcOperationResult.Success;
     }
 
-    /// <summary>Opens or closes a gate. The player must stand at its lever.</summary>
+    /// <summary>Opens or closes a gate. The dialog of its lever must be open.</summary>
     /// <param name="player">The player.</param>
-    /// <param name="gateId">The number of the gate on the map.</param>
+    /// <param name="gateId">The number of the gate on the map, or its instance number.</param>
     /// <param name="isOpen">If set to <c>true</c>, it opens.</param>
     /// <returns>The task.</returns>
-    public ValueTask OperateGateAsync(Player player, ushort gateId, bool isOpen) => this.TakeTurnAsync(() =>
+    public ValueTask OperateGateAsync(Player player, ushort gateId, bool isOpen) => this.TakeTurnAsync(async () =>
     {
-        if (!this._placed.Any(x => x.Npc.Definition.Number == LeverNumber && this.IsNear(player, x.Npc) && (this.FindGate(x.InstanceId)?.Id ?? gateId) == gateId))
+        var (result, isShownOpen) = (CastleSiegeNpcOperationResult.Failed, isOpen);
+        if (this.IsStanding && this._map is not null)
         {
-            return default;
+            var gate = this.Gates.FirstOrDefault(x => x.Id == gateId) ?? this.Gates.FirstOrDefault(x => x.Runtime.Definition.InstanceId == gateId);
+            if (!await this.CanUseLeversAsync(player).ConfigureAwait(false))
+            {
+                result = CastleSiegeNpcOperationResult.NotAuthorized;
+            }
+            else if (gate is not null && (player.OpenedNpc is not { } lever || this.FindGateOf(lever) != gate))
+            {
+                isShownOpen = gate.IsOpen;
+            }
+            else if (gate is not null)
+            {
+                result = CastleSiegeNpcOperationResult.Success;
+                if (gate.IsOpen != isOpen)
+                {
+                    gate.IsOpen = isOpen;
+                    this.Block(gate, !isOpen);
+                    this.ShowOnMap(x => ShowGate(x, gate, isOpen));
+                }
+            }
         }
 
-        var gate = this.Gates.FirstOrDefault(x => x.Id == gateId);
-        var result = this.GetSide(player) != CastleSiegeJoinSide.Defense || this._siege.State is not (CastleSiegeState.Ready or CastleSiegeState.Start) ? CastleSiegeNpcOperationResult.NotAuthorized
-            : gate is null ? CastleSiegeNpcOperationResult.NpcNotFound
-            : CastleSiegeNpcOperationResult.Success;
-        if (result == CastleSiegeNpcOperationResult.Success && gate!.IsOpen != isOpen)
-        {
-            gate.IsOpen = isOpen;
-            this.Block(gate, !isOpen);
-            this.ShowOnMap(x => ShowGate(x, gate, isOpen));
-        }
-
-        player.Show<ICastleSiegeNpcOperationResultPlugIn>(x => x.ShowGateOperationResultAsync(result, isOpen, gateId));
-        return default;
+        player.Show<ICastleSiegeNpcOperationResultPlugIn>(x => x.ShowGateOperationResultAsync(result, isShownOpen, gateId));
     });
 
-    /// <summary>Opens the dialog of a machine.</summary>
+    /// <summary>Opens the dialog of a machine. Only one player at a time can operate it.</summary>
     /// <param name="player">The player.</param>
     /// <param name="machine">The machine.</param>
-    public void OpenMachine(Player player, NonPlayerCharacter machine)
+    /// <returns><c>true</c> if the dialog is open now.</returns>
+    public bool TryOpenMachine(Player player, NonPlayerCharacter machine)
     {
-        var isAllowed = this.CanUseMachine(player, machine);
-        player.Show<ICastleSiegeMachineInterfacePlugIn>(x => x.ShowMachineInterfaceAsync(isAllowed, GetMachineType(machine), machine.Id));
+        var isOperator = this.CanUseMachine(player, machine) && this.TryTakeMachine(player, machine);
+        player.Show<ICastleSiegeMachineInterfacePlugIn>(x => x.ShowMachineInterfaceAsync(isOperator, GetMachineType(machine), machine.Id));
+        return isOperator;
     }
 
     /// <summary>Fires with a machine.</summary>
     /// <param name="player">The player.</param>
     /// <param name="machineId">The number of the machine on the map.</param>
     /// <param name="zoneNumber">The number of the zone, which begins at one.</param>
-    public void Fire(Player player, ushort machineId, byte zoneNumber)
+    /// <returns>The task.</returns>
+    public async ValueTask FireAsync(Player player, ushort machineId, byte zoneNumber)
     {
-        if (this._placed.FirstOrDefault(x => x.Npc.Id == machineId && x.Npc.Definition.Number is AttackMachineNumber or DefenseMachineNumber)?.Npc is not { } machine || this._map is not { } map)
+        if (this._placed.FirstOrDefault(x => IsMachine(x.Number) && x.Npc?.Id == machineId)?.Npc is not { } machine || this._map is not { } map)
         {
             return;
         }
@@ -111,6 +129,9 @@ public sealed partial class CastleSiegeBattle
         var zones = type == CastleSiegeMachineType.Attack ? this.Settings.AttackMachineZones : this.Settings.DefenseMachineZones;
         if (zoneNumber == 0
             || zones.ElementAtOrDefault(zoneNumber - 1) is not { } zone
+            || player.OpenedNpc != machine
+            || !this._operators.TryGetValue(machine, out var machineOperator)
+            || machineOperator != player
             || !this.CanUseMachine(player, machine)
             || !this._busyMachines.TryAdd(machine, true))
         {
@@ -118,22 +139,21 @@ public sealed partial class CastleSiegeBattle
             return;
         }
 
+        // The time begins before anything is shown.
         var target = new Point((byte)Rand.NextInt(zone.X1, zone.X2 + 1), (byte)Rand.NextInt(zone.Y1, zone.Y2 + 1));
-        player.Show<ICastleSiegeMachineUseResultPlugIn>(x => x.ShowMachineUseResultAsync(true, machineId, type, target));
+        var time = this.Clock.Delay(ShotTime);
+        _ = player.RunLoggedAsync(() => this.HitAsync(player, machine, map, target, time));
+        await map.NotifyAsync(machine, x => x.ShowAsync<ICastleSiegeMachineUseResultPlugIn>(p => p.ShowMachineUseResultAsync(true, machineId, type, target))).ConfigureAwait(false);
         foreach (var observer in map.GetAttackablesInRange(target, ShotNoticeRange).OfType<Player>())
         {
             observer.Show<ICastleSiegeMachineRegionNotifyPlugIn>(x => x.ShowMachineRegionAsync(type, target));
         }
-
-        // The time begins before the method returns.
-        var time = this.Clock.Delay(ShotTime);
-        _ = player.RunLoggedAsync(() => this.HitAsync(player, machine, map, target, time));
     }
 
     /// <summary>Sets up a life stone at the place of a player.</summary>
     /// <param name="player">The player.</param>
     /// <returns><c>true</c> if it stands.</returns>
-    /// <remarks>Unconfirmed: a second one is refused, and so is one in a safezone.</remarks>
+    /// <remarks>A second one of the same guild is refused.</remarks>
     public async ValueTask<bool> SetUpLifeStoneAsync(Player player)
     {
         var result = false;
@@ -145,8 +165,9 @@ public sealed partial class CastleSiegeBattle
                 || player.CurrentMap != map
                 || !player.IsAlive
                 || map.Terrain.IsSafe(player.Position)
+                || !map.Terrain.WalkMap[player.Position.X, player.Position.Y]
+                || map.GetObjects().OfType<NonPlayerCharacter>().Any(x => x is not IAttackable { IsAlive: false } && x.Position == player.Position)
                 || this._members.GetValueOrDefault(player) is not { Side: not CastleSiegeJoinSide.None, Member: { } member } fighter
-                || !IsOfficer(fighter)
                 || this._gameContext.Configuration.Monsters.FirstOrDefault(x => x.Number == LifeStoneNumber) is not { } definition)
             {
                 return;
@@ -164,7 +185,29 @@ public sealed partial class CastleSiegeBattle
 
     private static CastleSiegeMachineType GetMachineType(NonPlayerCharacter machine) => machine.Definition.Number == AttackMachineNumber ? CastleSiegeMachineType.Attack : CastleSiegeMachineType.Defense;
 
-    private CastleSiegeGate? FindGate(byte instanceId) => this._placed.FirstOrDefault(x => x.InstanceId == instanceId && x.Npc is CastleSiegeGate { IsAlive: true })?.Npc as CastleSiegeGate;
+    private CastleSiegeGate? FindGateOf(NonPlayerCharacter lever)
+        => lever is CastleSiegeNpc { Runtime: { Number: LeverNumber, Definition.InstanceId: var instance } } ? this.Gates.FirstOrDefault(x => x.Runtime.Definition.InstanceId == instance) : null;
+
+    /// <summary>Determines whether a player can move gates. In the battle these are the defenders, otherwise the guild of the castle and its alliance.</summary>
+    private async ValueTask<bool> CanUseLeversAsync(Player player)
+        => this._siege.IsEventRunning
+            ? this.GetSide(player) == CastleSiegeJoinSide.Defense
+            : player.GuildStatus is not null && await this._siege.IsOfOwnerAllianceAsync(player).ConfigureAwait(false);
+
+    /// <summary>Makes a player the operator of a machine, unless somebody else is there.</summary>
+    private bool TryTakeMachine(Player player, NonPlayerCharacter machine)
+    {
+        lock (this._operators)
+        {
+            if (this._operators.TryGetValue(machine, out var other) && other != player && other.IsAlive && other.CurrentMap == machine.CurrentMap && other.OpenedNpc == machine)
+            {
+                return false;
+            }
+
+            this._operators.AddOrUpdate(machine, player);
+            return true;
+        }
+    }
 
     private bool CanUseMachine(Player player, NonPlayerCharacter machine)
         => this.IsRunning
@@ -185,20 +228,21 @@ public sealed partial class CastleSiegeBattle
 
         foreach (var victim in map.GetAttackablesInRange(target, ShotRange))
         {
-            if (victim != player && victim.IsAlive && !victim.IsInSafezone && this._gameContext.SkillRules.IsHostile(player, victim))
+            if (victim != player && victim.IsAlive && !victim.IsInSafezone && this.GetSide(victim) != this.GetSide(player))
             {
                 await player.AttackAsync(victim).ConfigureAwait(false);
             }
         }
     }
 
-    private void UpdateLifeStones(DateTime now)
+    private async ValueTask UpdateLifeStonesAsync(DateTime now)
     {
         foreach (var stone in this._lifeStones.Values.Where(x => x.IsAlive))
         {
             if (stone.Build(now))
             {
-                this.ShowOnMap(x => x.Show<ICastleSiegeLifeStoneStatePlugIn>(p => p.ShowLifeStoneBuildTimeAsync(stone.Id, stone.BuildTime)));
+                var step = stone.BuildTime;
+                await stone.CurrentMap.NotifyAsync(stone, x => x.ShowAsync<ICastleSiegeLifeStoneStatePlugIn>(p => p.ShowLifeStoneBuildTimeAsync(stone.Id, step))).ConfigureAwait(false);
             }
 
             if (stone.IsActive)

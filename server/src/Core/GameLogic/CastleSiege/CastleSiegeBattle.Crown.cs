@@ -7,13 +7,9 @@ namespace HNMO.GameLogic.CastleSiege;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.CastleSiege;
-using HNMO.Interfaces;
 
 /// <content>The switches and the crown.</content>
-/// <remarks>
-/// Unconfirmed: a player takes a switch or the crown by talking to it and keeps it by staying near; only the master of an attacking guild
-/// can take the crown; nobody can hold two of the three at once; the statues don't protect the crown.
-/// </remarks>
+/// <remarks>Everybody takes them by standing there. The three places are far from each other, so nobody can hold two of them.</remarks>
 public sealed partial class CastleSiegeBattle
 {
     /// <summary>The number of the crown.</summary>
@@ -25,86 +21,62 @@ public sealed partial class CastleSiegeBattle
     /// <summary>The number of the second switch.</summary>
     public const short SecondSwitchNumber = 218;
 
+    private const int StandingRange = 1;
     private readonly CastleSiegeCrown _crown = new();
     private readonly Player?[] _switchUsers = new Player?[2];
     private readonly CastleSiegeSwitchInfo?[] _shownSwitches = new CastleSiegeSwitchInfo?[2];
     private bool _isCrownAvailable;
     private Player? _crownUser;
+    private bool _isCrownHeld;
 
     /// <summary>Gets the time for which the crown was held so far.</summary>
     public TimeSpan CrownTime => this._crown.AccumulatedTime;
 
-    /// <summary>Lets a player use the crown or a switch.</summary>
-    /// <param name="player">The player.</param>
-    /// <param name="npc">The crown or the switch.</param>
-    /// <returns>The task.</returns>
-    public ValueTask TouchAsync(Player player, NonPlayerCharacter npc) => this.TakeTurnAsync(() =>
-    {
-        if (this._isRunning
-            && this._siege.IsEventRunning
-            && this._placed.Any(x => x.Npc == npc)
-            && IsAttacker(this.GetSide(player))
-            && this.IsNear(player, npc)
-            && player != this._crownUser
-            && !this._switchUsers.Contains(player))
-        {
-            this.ReleaseSwitches();
-            if (npc.Definition.Number == CrownNumber)
-            {
-                this.TryTakeCrown(player);
-            }
-            else
-            {
-                this._switchUsers[npc.Definition.Number - FirstSwitchNumber] ??= player;
-            }
-
-            this.ShowSwitches();
-        }
-
-        return default;
-    });
-
-    private void TryTakeCrown(Player player)
-    {
-        if (this._crownUser is null && this.GetSwitchSide() == this.GetSide(player) && this._members.GetValueOrDefault(player)?.Member?.Position == GuildPosition.GuildMaster)
-        {
-            this._crownUser = player;
-            this.ShowCrownAccess(player, CastleSiegeCrownAccessState.Attempt);
-        }
-    }
-
-    private NonPlayerCharacter? FindPlaced(short number) => this._placed.FirstOrDefault(x => x.Npc.Definition.Number == number)?.Npc;
+    private NonPlayerCharacter? FindPlaced(short number) => this._placed.FirstOrDefault(x => x.Number == number)?.Npc;
 
     /// <summary>Gets the attacking side which holds both switches.</summary>
     private CastleSiegeJoinSide GetSwitchSide()
         => this._switchUsers is [{ } first, { } second] && this.GetSide(first) is var side && IsAttacker(side) && this.GetSide(second) == side ? side : CastleSiegeJoinSide.None;
 
-    /// <summary>Frees the switches from which their players went away.</summary>
-    private void ReleaseSwitches()
+    /// <summary>Finds who stands at the crown or a switch. The one who has it keeps it; otherwise the lowest number on the map counts.</summary>
+    private Player? FindUser(Player? present, short number, Predicate<CastleSiegeJoinSide> canUse)
+    {
+        if (this.FindPlaced(number) is not { } place)
+        {
+            return null;
+        }
+
+        bool IsUser(Player player) => player.IsAlive && player.CurrentMap == this._map && canUse(this.GetSide(player)) && Skills.SkillUse.IsNear(player.Position, place.Position, StandingRange);
+        return present is not null && IsUser(present) ? present : this._members.Keys.Where(IsUser).MinBy(x => x.Id);
+    }
+
+    /// <summary>Goes on with the crown. The time only counts while its user and those of both switches are on the same side.</summary>
+    private async ValueTask UpdateCrownAsync(TimeSpan elapsed)
     {
         for (var i = 0; i < this._switchUsers.Length; i++)
         {
-            if (this._switchUsers[i] is { } user && !(this.FindPlaced((short)(FirstSwitchNumber + i)) is { } place && this.IsNear(user, place) && IsAttacker(this.GetSide(user))))
-            {
-                this._switchUsers[i] = null;
-            }
+            this._switchUsers[i] = this.FindUser(this._switchUsers[i], (short)(FirstSwitchNumber + i), x => x != CastleSiegeJoinSide.None);
         }
-    }
 
-    private async ValueTask UpdateCrownAsync(TimeSpan elapsed)
-    {
-        this.ReleaseSwitches();
-        var side = this.GetSwitchSide();
-        if (this._crownUser is { } user)
+        var (side, before) = (this.GetSwitchSide(), this._crownUser);
+        this._crownUser = this.FindUser(before, CrownNumber, IsAttacker);
+        var canHold = this._crownUser is not null && side != CastleSiegeJoinSide.None && this.GetSide(this._crownUser) == side;
+        if (this._isCrownHeld && before is not null && (!canHold || before != this._crownUser))
         {
-            if (side == CastleSiegeJoinSide.None || this.GetSide(user) != side || this.FindPlaced(CrownNumber) is not { } crown || !this.IsNear(user, crown))
-            {
-                this.InterruptCrown(user);
-            }
-            else if (this._crown.Hold(elapsed, this.Settings.CrownHoldTimeSeconds))
+            this.InterruptCrown(before);
+        }
+
+        if (canHold && this._crownUser is { } user)
+        {
+            var isTaken = this._isCrownHeld && this._crown.Hold(elapsed, this.Settings.CrownHoldTimeSeconds);
+            this._isCrownHeld = true;
+            if (isTaken)
             {
                 await this.CaptureAsync(user, side).ConfigureAwait(false);
+                return;
             }
+
+            this.ShowCrownAccess(user, CastleSiegeCrownAccessState.Attempt);
         }
 
         this.ShowSwitches();
@@ -112,7 +84,7 @@ public sealed partial class CastleSiegeBattle
 
     private void InterruptCrown(Player user)
     {
-        this._crownUser = null;
+        this._isCrownHeld = false;
         this._crown.Interrupt(this.Settings.CrownHoldTimeSeconds);
         this.ShowCrownAccess(user, CastleSiegeCrownAccessState.Fail);
     }
@@ -126,29 +98,26 @@ public sealed partial class CastleSiegeBattle
         }
 
         this.ShowCrownAccess(user, CastleSiegeCrownAccessState.Success);
-        this._crownUser = null;
-        this.ClearCrown();
-        this._crown.Reset();
-        var owner = this._siege.Guilds.FirstOrDefault(x => x.GuildId == this._siege.OwnerGuildId)?.GuildName ?? string.Empty;
-        this.ShowOnMap(x => x.Show<ICastleSiegeOwnershipChangePlugIn>(p => p.ShowOwnershipChangeAsync(owner)));
+        this._isCrownHeld = false;
         await this.DestroyLifeStonesAsync().ConfigureAwait(false);
         await this.RefreshMembersAsync(this._map!).ConfigureAwait(false);
-        if (this.CreateGate(this.Settings.AttackRespawnArea) is { } gate)
-        {
-            foreach (var attacker in this._members.Where(x => IsAttacker(x.Value.Side) && x.Key.IsAlive).Select(x => x.Key).ToList())
-            {
-                await attacker.RunLoggedAsync(async () => await attacker.WarpToAsync(gate).ConfigureAwait(false)).ConfigureAwait(false);
-            }
-        }
+
+        // Who is moved isn't on the map again before its client is ready.
+        var players = this.GetPlayers();
+        await this.MoveToStartAsync(IsAttacker).ConfigureAwait(false);
+        this.ClearCrown();
+        this._crown.Reset();
+        await this.ShowOwnerAsync(players).ConfigureAwait(false);
     }
 
     private void ClearCrown()
     {
-        if (this._crownUser is { } user)
+        if (this._isCrownHeld && this._crownUser is { } user)
         {
             this.InterruptCrown(user);
         }
 
+        this._crownUser = null;
         Array.Clear(this._switchUsers);
         this.ShowSwitches();
     }

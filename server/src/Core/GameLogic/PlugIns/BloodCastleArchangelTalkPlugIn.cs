@@ -15,7 +15,7 @@ using HNMO.GameLogic.NPC;
 public class BloodCastleArchangelTalkPlugIn : NpcTalkPlugInBase
 {
     /// <inheritdoc />
-    protected override short DefaultNpcNumber => BloodCastleGame.ArchangelNumber;
+    protected override short? DefaultNpcNumber => BloodCastleGame.ArchangelNumber;
 
     /// <inheritdoc />
     protected override async ValueTask AnswerAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)

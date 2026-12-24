@@ -6,31 +6,37 @@ namespace HNMO.GameLogic.CastleSiege;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.GameLogic.Views.MiniGames;
 using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
 
 /// <summary>The battle for the castle: everything which stands on the map from <see cref="CastleSiegeState.Ready"/> on, and who fights there.</summary>
 /// <remarks>
-/// Unconfirmed: it only takes place on the server which stores the siege; everything goes away at the end of the cycle, also the gates,
-/// because without their levers they would lock the castle. A battle which was interrupted by a restart of the server begins with the stored health.
+/// It only takes place on the server which decides about the siege. A battle which was interrupted by a restart of the server begins with the stored health.
+/// The turn of a player comes before the one of the battle, and that one before the turn of the siege, never the other way round.
 /// </remarks>
 public sealed partial class CastleSiegeBattle
 {
-    /// <summary>How near a player must be to use something.</summary>
+    /// <summary>How near a player must be to use a machine.</summary>
     public const int UseRange = 3;
 
+    private static readonly TimeSpan RegenerationInterval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StoreInterval = TimeSpan.FromMinutes(2);
     private readonly CastleSiegeContext _siege;
     private readonly IGameContext _gameContext;
 
-    // Whatever changes the battle takes turns. The turn of the context may be taken within it, but not the other way round.
+    // Whatever changes the battle takes turns.
     private readonly SemaphoreSlim _turn = new(1);
-    private volatile IReadOnlyList<Placed> _placed = [];
+    private volatile IReadOnlyList<CastleSiegeNpcRuntime> _placed = [];
     private volatile GameMap? _map;
     private bool _isRunning;
     private DateTime _lastStep;
+    private DateTime _nextRegeneration;
+    private DateTime _nextStore;
 
     /// <summary>Initializes a new instance of the <see cref="CastleSiegeBattle"/> class.</summary>
     /// <param name="siege">The siege.</param>
@@ -45,65 +51,52 @@ public sealed partial class CastleSiegeBattle
     public bool IsRunning => this._map is not null && this._siege.IsEventRunning;
 
     /// <summary>Gets everything which was set up for the battle and still stands.</summary>
-    public IReadOnlyList<NonPlayerCharacter> Npcs => [.. this._placed.Select(x => x.Npc).Where(x => x is not IAttackable { IsAlive: false }), .. this._lifeStones.Values.Where(x => x.IsAlive)];
+    public IReadOnlyList<NonPlayerCharacter> Npcs => [.. this._placed.Where(x => x.IsAlive).Select(x => x.Npc!), .. this._lifeStones.Values.Where(x => x.IsAlive)];
 
     /// <summary>Gets the clock.</summary>
     internal IClock Clock => this._gameContext.Clock;
 
     private CastleSiegeConfiguration Settings => this._siege.Configuration!;
 
-    private IEnumerable<CastleSiegeGate> Gates => this._placed.Select(x => x.Npc).OfType<CastleSiegeGate>().Where(x => x.IsAlive);
+    private IEnumerable<CastleSiegeGate> Gates => this._placed.Select(x => x.SpawnedInstance).OfType<CastleSiegeGate>().Where(x => x.IsAlive);
+
+    private bool IsStanding => this._siege.State is CastleSiegeState.Ready or CastleSiegeState.Start or CastleSiegeState.End && this._siege.IsDeciding;
 
     /// <summary>Goes on with the battle. It's called each second.</summary>
     /// <returns>The task.</returns>
-    public ValueTask UpdateAsync() => this.TakeTurnAsync(async () =>
+    public async ValueTask UpdateAsync()
     {
-        var now = this.Clock.UtcNow;
-        var elapsed = now - this._lastStep;
-        this._lastStep = now;
-        if (this._isRunning && !this._siege.IsEventRunning)
+        IReadOnlyCollection<Guid> rewarded = [];
+        await this.TakeTurnAsync(async () =>
         {
-            await this.FinishAsync().ConfigureAwait(false);
-        }
-
-        if (this._siege.State is not (CastleSiegeState.Ready or CastleSiegeState.Start or CastleSiegeState.End) || !this._siege.IsStoring)
-        {
-            await this.RemoveAsync().ConfigureAwait(false);
-            return;
-        }
-
-        if (this._map is null)
-        {
-            await this.SetUpAsync().ConfigureAwait(false);
-        }
-
-        if (this._map is not { } map)
-        {
-            return;
-        }
-
-        if (this._siege.IsEventRunning && !this._isRunning)
-        {
-            this._isRunning = true;
-            this._presence.Clear();
-            this._crown.Reset();
-            (elapsed, this._nextMiniMap) = (TimeSpan.Zero, now);
-        }
-
-        await this.RefreshMembersAsync(map).ConfigureAwait(false);
-        if (this._isRunning)
-        {
-            this.CountPresence(elapsed);
-            await this.UpdateCrownAsync(elapsed).ConfigureAwait(false);
-            this.UpdateLifeStones(now);
-            foreach (var statue in this._placed.Select(x => x.Npc).OfType<CastleSiegeStatue>())
+            var now = this.Clock.UtcNow;
+            var elapsed = now - this._lastStep;
+            this._lastStep = now;
+            if (this._isRunning && !this._siege.IsEventRunning)
             {
-                statue.Regenerate();
+                rewarded = await this.FinishAsync().ConfigureAwait(false);
             }
 
-            await this.ShowMiniMapAsync(now).ConfigureAwait(false);
-        }
-    });
+            if (!this.IsStanding)
+            {
+                await this.RemoveAsync().ConfigureAwait(false);
+                return;
+            }
+
+            if (this._map is null)
+            {
+                await this.SetUpAsync().ConfigureAwait(false);
+            }
+
+            if (this._map is { } map)
+            {
+                await this.GoOnAsync(map, now, elapsed).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+
+        // This needs the turns of the players.
+        await this.GiveRewardsAsync(rewarded).ConfigureAwait(false);
+    }
 
     /// <summary>Ends the battle without a result, because the siege was switched off.</summary>
     /// <returns>The task.</returns>
@@ -135,35 +128,44 @@ public sealed partial class CastleSiegeBattle
     /// <param name="from">The start.</param>
     /// <param name="to">The target.</param>
     /// <returns><c>true</c> if the teleport isn't possible.</returns>
-    public bool IsTeleportBlocked(GameMap map, Point from, Point to) => this.IsRunning && map == this._map && this.Gates.Any(x => !x.IsOpen && CastleSiegeRules.IsBetween(x.Area, from, to));
+    public bool IsTeleportBlocked(GameMap map, Point from, Point to) => map == this._map && this.Gates.Any(x => !x.IsOpen && CastleSiegeRules.IsBetween(x.Area, from, to));
 
     /// <summary>Selects the place to which a dead player comes back.</summary>
     /// <param name="player">The player.</param>
-    /// <returns>The place, or <c>null</c> if the siege has nothing to do with it.</returns>
-    /// <remarks>Unconfirmed: also players without a side come to the place of the attackers.</remarks>
-    public ExitGate? GetSpawnGate(Player player)
-        => this.IsRunning && player.CurrentMap == this._map
-            ? this.CreateGate(this.GetSide(player) == CastleSiegeJoinSide.Defense ? this.Settings.DefenseRespawnArea : this.Settings.AttackRespawnArea)
-            : null;
+    /// <returns>The place, or <c>null</c> if the siege has nothing to do with it. That's also so for players without a side.</returns>
+    public ExitGate? GetSpawnGate(Player player) => this.IsRunning && player.CurrentMap == this._map ? this.GetStartGate(this.GetSide(player)) : null;
 
-    /// <summary>Shows a player who enters the map how the battle stands.</summary>
+    /// <summary>Shows a player who enters a map how the battle stands.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
     public async ValueTask ShowStateAsync(Player player)
     {
         this._siege.ShowTaxRates(player);
-        if (this._map is not { } map || player.CurrentMap != map)
+        if (this._siege.Configuration?.CastleSiegeMapDefinition is not { } castle || player.CurrentMap is not { } current || current.Definition.Number != castle.Number)
         {
             return;
         }
 
-        await this.RefreshAsync(player, true).ConfigureAwait(false);
-        foreach (var gate in this.Gates)
+        if (this._map != current)
         {
-            ShowGate(player, gate, gate.IsOpen);
+            var side = await this._siege.GetSideAsync(player).ConfigureAwait(false);
+            player.Show<ICastleSiegeJoinSidePlugIn>(x => x.ShowJoinSideAsync(side));
+            return;
         }
 
-        this.ShowCrown(player);
+        if (this._siege.State is CastleSiegeState.Ready or CastleSiegeState.Start)
+        {
+            foreach (var gate in this.Gates)
+            {
+                ShowGate(player, gate, gate.IsOpen, !gate.IsOpen);
+            }
+        }
+
+        await this.RefreshAsync(player, true).ConfigureAwait(false);
+        if (this.IsRunning)
+        {
+            this.ShowCrown(player);
+        }
     }
 
     /// <summary>Answers to the end of a structure.</summary>
@@ -177,9 +179,9 @@ public sealed partial class CastleSiegeBattle
             this.ShowOnMap(x => ShowGate(x, gate, true));
         }
 
-        if (this._placed.FirstOrDefault(x => x.Npc == structure) is { } placed)
+        if (structure is ICastleSiegeNpc { Runtime: var runtime })
         {
-            await this._siege.StoreHealthAsync([(structure.Definition.Number, placed.InstanceId, 0)]).ConfigureAwait(false);
+            await this._siege.StoreHealthAsync([(runtime.Number, runtime.Definition.InstanceId, 0)]).ConfigureAwait(false);
         }
         else if (structure is CastleSiegeLifeStone stone)
         {
@@ -192,26 +194,86 @@ public sealed partial class CastleSiegeBattle
     /// <param name="instanceId">The number of the single one.</param>
     /// <returns>The NPC, or <c>null</c>.</returns>
     internal NonPlayerCharacter? Find(short number, byte instanceId)
-        => this._placed.FirstOrDefault(x => x.Npc.Definition.Number == number && x.InstanceId == instanceId && x.Npc is not IAttackable { IsAlive: false })?.Npc;
+        => this._placed.FirstOrDefault(x => x.Number == number && x.Definition.InstanceId == instanceId && x.IsAlive)?.Npc;
+
+    /// <summary>Changes the stored state of a gate or a statue, and then the one which stands on the map.</summary>
+    /// <param name="number">The number of the kind.</param>
+    /// <param name="instanceId">The number of the single one.</param>
+    /// <param name="change">Changes the stored state. It returns <c>null</c> if nothing has changed.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>The health of the one on the map is stored before, because the price can depend on it.</remarks>
+    internal ValueTask ChangeStructureAsync(short number, byte instanceId, Func<ValueTask<CastleSiegeNpcState?>> change) => this.TakeTurnAsync(async () =>
+    {
+        if (this.Find(number, instanceId) is CastleSiegeStructure standing)
+        {
+            await this._siege.StoreHealthAsync([(number, instanceId, standing.CurrentHealth)]).ConfigureAwait(false);
+        }
+
+        if (await change().ConfigureAwait(false) is not { } state
+            || this._map is not { } map
+            || this._placed.FirstOrDefault(x => x.Number == number && x.Definition.InstanceId == instanceId) is not { } runtime)
+        {
+            return;
+        }
+
+        if (runtime is { IsAlive: true, SpawnedInstance: CastleSiegeStructure structure } && this.GetValues(state) is var (maximum, defense, regeneration))
+        {
+            runtime.PersistedState = state;
+            structure.Improve(maximum, state.CurrentHp, defense);
+            if (structure is CastleSiegeStatue statue)
+            {
+                statue.RegenerationPercent = regeneration;
+            }
+        }
+        else
+        {
+            await this.PlaceAsync(map, runtime, state).ConfigureAwait(false);
+        }
+    });
 
     private static bool AreEnemies(CastleSiegeJoinSide side, CastleSiegeJoinSide other) => side != CastleSiegeJoinSide.None && other != CastleSiegeJoinSide.None && side != other;
 
+    private static bool IsMachine(short number) => number is AttackMachineNumber or DefenseMachineNumber;
+
+    private static async ValueTask RemoveAsync(CastleSiegeNpcRuntime runtime)
+    {
+        if (runtime.Npc is { } npc)
+        {
+            runtime.SpawnedInstance = null;
+            (npc as IDisposable)?.Dispose();
+            await npc.CurrentMap.RemoveAsync(npc).ConfigureAwait(false);
+        }
+    }
+
     private static bool IsAttacker(CastleSiegeJoinSide side) => side is CastleSiegeJoinSide.Attack1 or CastleSiegeJoinSide.Attack2 or CastleSiegeJoinSide.Attack3;
 
-    private static void ShowGate(Player player, CastleSiegeGate gate, bool isOpen)
+    /// <summary>Shows first which tiles are free or blocked, and then the gate.</summary>
+    private static void ShowGate(Player player, CastleSiegeGate gate, bool isOpen, bool areTilesShown = true)
     {
+        if (areTilesShown)
+        {
+            player.Show<IChangeTerrainAttributesViewPlugin>(x => x.ChangeAttributesAsync(TerrainAttributeType.Blocked, !isOpen, [gate.Area]));
+            if (isOpen && gate.FixedTiles.Count > 0)
+            {
+                player.Show<IChangeTerrainAttributesViewPlugin>(x => x.ChangeAttributesAsync(TerrainAttributeType.Blocked, true, [.. gate.FixedTiles.Select(tile => (tile.X, tile.Y, tile.X, tile.Y))]));
+            }
+        }
+
         player.Show<ICastleSiegeNpcOperationResultPlugIn>(x => x.ShowGateStateAsync(isOpen, gate.Id));
-        player.Show<IChangeTerrainAttributesViewPlugin>(x => x.ChangeAttributesAsync(TerrainAttributeType.Blocked, !isOpen, [gate.Area]));
     }
 
     private bool IsNear(Player player, NonPlayerCharacter npc) => player.IsAlive && player.CurrentMap == this._map && Skills.SkillUse.IsNear(player.Position, npc.Position, UseRange);
+
+    /// <summary>Gets the place where a side begins and comes back.</summary>
+    private ExitGate? GetStartGate(CastleSiegeJoinSide side)
+        => side == CastleSiegeJoinSide.None ? null : this.CreateGate(side == CastleSiegeJoinSide.Defense ? this.Settings.DefenseRespawnArea : this.Settings.AttackRespawnArea);
 
     private ExitGate? CreateGate(CastleSiegeZoneDefinition? area)
         => area is null || this._map is not { } map ? null : new() { Map = map.Definition, X1 = area.X1, Y1 = area.Y1, X2 = area.X2, Y2 = area.Y2 };
 
     private void ShowOnMap(Action<Player> show)
     {
-        foreach (var player in this._map?.GetObjects().OfType<Player>() ?? [])
+        foreach (var player in this.GetPlayers())
         {
             show(player);
         }
@@ -224,8 +286,53 @@ public sealed partial class CastleSiegeBattle
         {
             for (int y = startY; y <= endY; y++)
             {
-                gate.CurrentMap.Terrain.ApplyTerrainAttribute((byte)x, (byte)y, (byte)TerrainAttributeType.Blocked, isBlocked);
+                if (!gate.FixedTiles.Contains(((byte)x, (byte)y)))
+                {
+                    gate.CurrentMap.Terrain.ApplyTerrainAttribute((byte)x, (byte)y, (byte)TerrainAttributeType.Blocked, isBlocked);
+                }
             }
+        }
+    }
+
+    private async ValueTask GoOnAsync(GameMap map, DateTime now, TimeSpan elapsed)
+    {
+        var isBeginning = this._siege.IsEventRunning && !this._isRunning;
+        if (isBeginning)
+        {
+            this._isRunning = true;
+            this._presence.Clear();
+            this._crown.Reset();
+            (this._begin, this._nextMiniMap) = (now, now);
+            foreach (var machine in this._placed.Where(x => IsMachine(x.Number)))
+            {
+                await this.PlaceAsync(map, machine, null).ConfigureAwait(false);
+            }
+        }
+
+        await this.RefreshMembersAsync(map).ConfigureAwait(false);
+        if (now >= this._nextRegeneration)
+        {
+            this._nextRegeneration = now + RegenerationInterval;
+            foreach (var statue in this._placed.Select(x => x.SpawnedInstance).OfType<CastleSiegeStatue>())
+            {
+                statue.Regenerate();
+            }
+        }
+
+        if (this._isRunning)
+        {
+            if (isBeginning)
+            {
+                await this.MoveToStartAsync(_ => true).ConfigureAwait(false);
+            }
+
+            await this.UpdateCrownAsync(elapsed).ConfigureAwait(false);
+            await this.UpdateLifeStonesAsync(now).ConfigureAwait(false);
+            this.ShowMiniMap(now);
+        }
+        else if (now >= this._nextStore)
+        {
+            await this.StoreHealthAsync().ConfigureAwait(false);
         }
     }
 
@@ -237,71 +344,116 @@ public sealed partial class CastleSiegeBattle
         }
 
         await this._siege.EnsureStructuresAsync().ConfigureAwait(false);
-        var placed = new List<Placed>();
-        foreach (var place in this.Settings.NpcDefinitions.Where(x => x.MonsterDefinition is not null))
+        var now = this.Clock.UtcNow;
+        (this._map, this._nextRegeneration, this._nextStore) = (map, now + RegenerationInterval, now + StoreInterval);
+        this._placed = [.. this.Settings.NpcDefinitions.Where(x => x.MonsterDefinition is not null).Select(x => new CastleSiegeNpcRuntime(x))];
+        foreach (var runtime in this._placed.Where(x => !IsMachine(x.Number)))
         {
-            if (this.Create(map, place) is { } npc)
-            {
-                placed.Add(new(npc, place.InstanceId));
-            }
-        }
-
-        (this._map, this._placed) = (map, placed);
-        foreach (var npc in placed.Select(x => x.Npc))
-        {
-            if (npc is not CastleSiegeStructure structure)
-            {
-                await map.AddAsync(npc).ConfigureAwait(false);
-                continue;
-            }
-
-            await structure.SpawnAsync().ConfigureAwait(false);
-            if (npc is CastleSiegeGate gate)
-            {
-                this.Block(gate, true);
-                this.ShowOnMap(x => ShowGate(x, gate, false));
-            }
+            await this.PlaceAsync(map, runtime, this._siege.GetStructure(runtime.Number, runtime.Definition.InstanceId)).ConfigureAwait(false);
         }
     }
 
-    private NonPlayerCharacter? Create(GameMap map, CastleSiegeNpcDefinition place)
+    /// <summary>Sets up an NPC. A destroyed structure doesn't appear.</summary>
+    private async ValueTask PlaceAsync(GameMap map, CastleSiegeNpcRuntime runtime, CastleSiegeNpcState? state)
     {
+        var place = runtime.Definition;
         var (definition, position) = (place.MonsterDefinition!, new Point(place.SpawnX, place.SpawnY));
-        if (definition.Number is not (CastleSiegeRules.GateNumber or CastleSiegeRules.StatueNumber))
+        if (!CastleSiegeRules.IsStructure(runtime.Number))
         {
-            return new(CastleSiegeRules.CreateSpawnArea(definition, map.Definition, position, place.Direction), definition, map) { Position = position, Rotation = place.Direction };
+            var npc = new CastleSiegeNpc(runtime, CastleSiegeRules.CreateSpawnArea(definition, map.Definition, position, place.Direction), definition, map);
+            runtime.SpawnedInstance = npc;
+            await map.AddAsync(npc).ConfigureAwait(false);
+            return;
         }
 
-        if (this._siege.GetStructure(definition.Number, place.InstanceId) is not { CurrentHp: > 0 } state)
+        runtime.PersistedState = state;
+        if (state is not { CurrentHp: > 0 })
         {
-            return null;
+            return;
         }
 
-        int GetValue(CastleSiegeUpgradeType type, byte level) => CastleSiegeRules.GetUpgrades(this.Settings, definition.Number, type)?.FirstOrDefault(x => x.Level == level)?.Value ?? 0;
-        var area = CastleSiegeRules.CreateSpawnArea(definition, map.Definition, position, place.Direction, CastleSiegeRules.GetMaximumHealth(this.Settings, definition.Number, state.LifeLevel));
-        var defense = GetValue(CastleSiegeUpgradeType.Defense, state.DefenseLevel);
-        return definition.Number == CastleSiegeRules.GateNumber
-            ? new CastleSiegeGate(this, area, definition, map, state.CurrentHp, defense)
-            : new CastleSiegeStatue(this, area, definition, map, state.CurrentHp, defense, GetValue(CastleSiegeUpgradeType.Regen, state.RegenLevel));
+        if (this.GetValues(state) is not var (maximum, defense, regeneration))
+        {
+            this._gameContext.LoggerFactory.CreateLogger<CastleSiegeBattle>().LogWarning(
+                "The structure {Number} {Instance} of the castle isn't set up, because the settings have no upgrade for its life level {Life} or its defense level {Defense}.",
+                runtime.Number,
+                place.InstanceId,
+                state.LifeLevel,
+                state.DefenseLevel);
+            return;
+        }
+
+        var area = CastleSiegeRules.CreateSpawnArea(definition, map.Definition, position, place.Direction, maximum);
+        CastleSiegeStructure structure = runtime.Number == CastleSiegeRules.GateNumber
+            ? new CastleSiegeGate(this, runtime, area, definition, map, state.CurrentHp, defense)
+            : new CastleSiegeStatue(this, runtime, area, definition, map, state.CurrentHp, defense) { RegenerationPercent = regeneration };
+        runtime.SpawnedInstance = structure;
+        await structure.SpawnAsync().ConfigureAwait(false);
+        if (structure is CastleSiegeGate gate)
+        {
+            this.Block(gate, true);
+            this.ShowOnMap(x => ShowGate(x, gate, false));
+        }
     }
 
-    private async ValueTask FinishAsync()
+    /// <summary>Gets what the upgrades of a structure give; <c>null</c> if the settings don't have its level of life or defense.</summary>
+    private (int MaximumHealth, int Defense, int Regeneration)? GetValues(CastleSiegeNpcState state)
+    {
+        int? GetValue(CastleSiegeUpgradeType type, byte level) => CastleSiegeRules.GetUpgrades(this.Settings, state.MonsterNumber, type)?.FirstOrDefault(x => x.Level == level)?.Value;
+        return GetValue(CastleSiegeUpgradeType.Life, state.LifeLevel) is > 0 and { } maximum && GetValue(CastleSiegeUpgradeType.Defense, state.DefenseLevel) is { } defense
+            ? (maximum, defense, state.RegenLevel == 0 ? 0 : GetValue(CastleSiegeUpgradeType.Regen, state.RegenLevel) ?? 0)
+            : null;
+    }
+
+    /// <summary>Ends the fight. The structures stay for a while.</summary>
+    /// <returns>The characters which get a reward.</returns>
+    private async ValueTask<IReadOnlyCollection<Guid>> FinishAsync()
     {
         this._isRunning = false;
+        foreach (var fighter in this._members.Values)
+        {
+            this.CountPresence(fighter);
+        }
+
         this.ClearCrown();
         this._crown.Reset();
         await this.DestroyLifeStonesAsync().ConfigureAwait(false);
-        await this.RemoveEffectsAsync().ConfigureAwait(false);
+        await this.RemoveMachinesAsync().ConfigureAwait(false);
         await this.StoreHealthAsync().ConfigureAwait(false);
-        await this.RewardAsync().ConfigureAwait(false);
+        await this.IncreaseScoresAsync().ConfigureAwait(false);
+        await this.ShowOwnerAsync(this.GetPlayers()).ConfigureAwait(false);
+        return await this.StoreRewardsAsync().ConfigureAwait(false);
+    }
+
+    private IReadOnlyCollection<Player> GetPlayers() => [.. this._map?.GetObjects().OfType<Player>() ?? []];
+
+    /// <summary>Shows players who has the castle now.</summary>
+    private async ValueTask ShowOwnerAsync(IReadOnlyCollection<Player> players)
+    {
+        var name = (await this._siege.GetStatusAsync().ConfigureAwait(false)).OwnerGuildName;
+        foreach (var player in players)
+        {
+            player.Show<ICastleSiegeOwnershipChangePlugIn>(x => x.ShowOwnershipChangeAsync(name));
+        }
     }
 
     private ValueTask StoreHealthAsync()
-        => this._siege.StoreHealthAsync([.. this._placed.Where(x => x.Npc is CastleSiegeStructure).Select(x => (x.Npc.Definition.Number, x.InstanceId, ((CastleSiegeStructure)x.Npc).CurrentHealth))]);
+    {
+        this._nextStore = this.Clock.UtcNow + StoreInterval;
+        return this._siege.StoreHealthAsync([.. this._placed.Where(x => x.SpawnedInstance is CastleSiegeStructure).Select(x => (x.Number, x.Definition.InstanceId, ((CastleSiegeStructure)x.SpawnedInstance!).CurrentHealth))]);
+    }
+
+    private async ValueTask RemoveMachinesAsync()
+    {
+        foreach (var machine in this._placed.Where(x => IsMachine(x.Number)))
+        {
+            await RemoveAsync(machine).ConfigureAwait(false);
+        }
+    }
 
     private async ValueTask RemoveAsync()
     {
-        if (this._map is not { } map)
+        if (this._map is null)
         {
             return;
         }
@@ -315,12 +467,12 @@ public sealed partial class CastleSiegeBattle
             this.ShowOnMap(x => ShowGate(x, gate, true));
         }
 
-        foreach (var (npc, _) in this._placed)
+        foreach (var runtime in this._placed)
         {
-            (npc as IDisposable)?.Dispose();
-            await map.RemoveAsync(npc).ConfigureAwait(false);
+            await RemoveAsync(runtime).ConfigureAwait(false);
         }
 
+        this._crown.Reset();
         this._members.Clear();
         (this._placed, this._map) = ([], null);
     }
@@ -337,6 +489,4 @@ public sealed partial class CastleSiegeBattle
             this._turn.Release();
         }
     }
-
-    private sealed record Placed(NonPlayerCharacter Npc, byte InstanceId);
 }

@@ -17,7 +17,7 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 /// <remarks>Missing: the identifier of the original plug-in, so this one is new. The specifications don't name it.</remarks>
 [Guid("B7F62FA9-59E6-49E9-B499-0358A14957CF")]
 [PlugIn]
-public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IPlayerSpawnGateSelectionPlugIn, IPlayerTalkToNpcPlugIn
+public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IPlayerSpawnGateSelectionPlugIn
 {
     // Another instance of the same plug-in goes on with the same siege.
     private static readonly ConditionalWeakTable<IGameContext, Siege> Sieges = [];
@@ -82,20 +82,6 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectA
         }
 
         return default;
-    }
-
-    /// <inheritdoc />
-    /// <remarks>Only the crown and its switches; the lever and the machines have their own plug-ins.</remarks>
-    public async ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
-    {
-        if (!eventArgs.HasBeenHandled && npc.Definition.Number is CastleSiegeBattle.CrownNumber or CastleSiegeBattle.FirstSwitchNumber or CastleSiegeBattle.SecondSwitchNumber)
-        {
-            eventArgs.HasBeenHandled = true;
-            if (GetContext(player.GameContext) is { } siege)
-            {
-                await siege.Battle.TouchAsync(player, npc).ConfigureAwait(false);
-            }
-        }
     }
 
     /// <summary>Determines whether a player is on the map of the castle, and there is a siege.</summary>

@@ -11,9 +11,9 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
-/// <content>The gates and statues, as long as they don't stand on the map.</content>
-/// <remarks>Missing: those which stand on the map. The battle has to take their health from there, and to tell them about changes.</remarks>
+/// <content>The stored gates and statues.</content>
 public partial class CastleSiegeContext
 {
     private const byte JewelOfGuardianGroup = 14;
@@ -32,7 +32,7 @@ public partial class CastleSiegeContext
             {
                 var state = FindStructure(this._data!, number, definition.InstanceId);
                 var maximum = CastleSiegeRules.GetMaximumHealth(this.Configuration, number, state?.LifeLevel ?? 0);
-                var health = state?.CurrentHp ?? 0;
+                var health = (this.LeadingBattle.Find(number, definition.InstanceId) as CastleSiegeStructure)?.CurrentHealth ?? state?.CurrentHp ?? 0;
                 list.Add(new((uint)number, definition.InstanceId, state?.DefenseLevel ?? 0, state?.RegenLevel ?? 0, maximum, health, definition.SpawnX, definition.SpawnY, health > 0));
             }
         }
@@ -130,37 +130,13 @@ public partial class CastleSiegeContext
 
     /// <summary>Creates the gates and statues which were never there, with their full health.</summary>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: a castle without any stored state has all its gates and statues.</remarks>
-    internal async ValueTask EnsureStructuresAsync()
-    {
-        var missing = this.Configuration!.NpcDefinitions
-            .Where(x => x.MonsterDefinition?.Number is CastleSiegeRules.GateNumber or CastleSiegeRules.StatueNumber && this.GetStructure(x.MonsterDefinition.Number, x.InstanceId) is null)
-            .Select(x => (x.MonsterDefinition!.Number, x.InstanceId, CastleSiegeRules.GetMaximumHealth(this.Configuration, x.MonsterDefinition.Number, 0)))
-            .ToList();
-        await this.StoreHealthAsync(missing).ConfigureAwait(false);
-    }
+    internal ValueTask EnsureStructuresAsync() => this.TakeTurnAsync(this.CreateMissingStructuresAsync);
 
     /// <summary>Stores the health of gates and statues.</summary>
     /// <param name="structures">The gates and statues.</param>
     /// <returns>The task.</returns>
-    internal ValueTask StoreHealthAsync(IReadOnlyCollection<(short Number, byte InstanceId, int Health)> structures) => structures.Count == 0 ? default : this.TakeTurnAsync(async () =>
-        this._data = await this._storage.ChangeAsync((storage, data) =>
-        {
-            foreach (var (number, instanceId, health) in structures)
-            {
-                var state = FindStructure(data, number, instanceId);
-                if (state is null)
-                {
-                    state = storage.CreateNew<CastleSiegeNpcState>();
-                    (state.MonsterNumber, state.InstanceId) = (number, instanceId);
-                    data.NpcStates.Add(state);
-                }
-
-                state.CurrentHp = health;
-            }
-
-            return default;
-        }).ConfigureAwait(false));
+    internal ValueTask StoreHealthAsync(IReadOnlyCollection<(short Number, byte InstanceId, int Health)> structures)
+        => this.TakeTurnAsync(() => this.WriteHealthAsync(structures));
 
     /// <summary>Stores a reward for each of some characters. They get it as soon as they have room for it.</summary>
     /// <param name="characters">The characters.</param>
@@ -240,6 +216,58 @@ public partial class CastleSiegeContext
         await player.SaveProgressAsync().ConfigureAwait(false);
     }
 
+    /// <remarks>Only the one who has the turn may call it. Without a level 0 in the settings nothing is stored, because 0 means destroyed.</remarks>
+    private ValueTask CreateMissingStructuresAsync()
+    {
+        var missing = new List<(short, byte, int)>();
+        foreach (var definition in this.Configuration!.NpcDefinitions.Where(x => x.MonsterDefinition is { } kind && CastleSiegeRules.IsStructure(kind.Number)))
+        {
+            var number = definition.MonsterDefinition!.Number;
+            if (this.GetStructure(number, definition.InstanceId) is not null)
+            {
+                continue;
+            }
+
+            if (CastleSiegeRules.GetMaximumHealth(this.Configuration, number, 0) is > 0 and var health)
+            {
+                missing.Add((number, definition.InstanceId, health));
+            }
+            else
+            {
+                this._gameContext.LoggerFactory.CreateLogger<CastleSiegeContext>().LogWarning("The settings have no health for the structure {Number} {Instance} of the castle.", number, definition.InstanceId);
+            }
+        }
+
+        return this.WriteHealthAsync(missing);
+    }
+
+    /// <remarks>Only the one who has the turn may call it.</remarks>
+    private async ValueTask WriteHealthAsync(IReadOnlyCollection<(short Number, byte InstanceId, int Health)> structures)
+    {
+        if (structures.Count == 0)
+        {
+            return;
+        }
+
+        this._data = await this._storage.ChangeAsync((storage, data) =>
+        {
+            foreach (var (number, instanceId, health) in structures)
+            {
+                var state = FindStructure(data, number, instanceId);
+                if (state is null)
+                {
+                    state = storage.CreateNew<CastleSiegeNpcState>();
+                    (state.MonsterNumber, state.InstanceId) = (number, instanceId);
+                    data.NpcStates.Add(state);
+                }
+
+                state.CurrentHp = health;
+            }
+
+            return default;
+        }).ConfigureAwait(false);
+    }
+
     /// <summary>Lets an officer of the owner pay for a change of a structure.</summary>
     private ValueTask<(CastleSiegeNpcOperationResult Result, CastleSiegeNpcState? State)> ChangeStructureAsync(
         Player player,
@@ -269,7 +297,13 @@ public partial class CastleSiegeContext
         var (price, taken) = (0L, new List<TakenJewels>());
         try
         {
-            await this.TakeTurnAsync(async () => this._data = await this._storage.ChangeAsync(async (storage, data) =>
+            await this.LeadingBattle.ChangeStructureAsync((short)number, (byte)instanceId, async () =>
+            {
+                await this.TakeTurnAsync(async () => this._data = await this._storage.ChangeAsync(ChangeAsync).ConfigureAwait(false)).ConfigureAwait(false);
+                return isPaid ? result.State : null;
+            }).ConfigureAwait(false);
+
+            async ValueTask ChangeAsync(IContext storage, CastleSiegeData data)
             {
                 var state = FindStructure(data, (short)number, instanceId);
                 (result.Result, price, var jewels) = plan(state ?? new() { MonsterNumber = (short)number, InstanceId = (byte)instanceId });
@@ -295,7 +329,7 @@ public partial class CastleSiegeContext
                 }
 
                 change(state);
-            }).ConfigureAwait(false)).ConfigureAwait(false);
+            }
         }
         catch when (isPaid)
         {

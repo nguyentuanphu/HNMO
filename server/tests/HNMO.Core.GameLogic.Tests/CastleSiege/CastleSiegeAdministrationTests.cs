@@ -105,6 +105,33 @@ internal class CastleSiegeAdministrationTests : CastleSiegeTestBase
         Assert.That(nearViews.TakeLog(), Has.Exactly(3).Items.And.One.Contains("Bears"));
     }
 
+    /// <summary>After the choice of the guilds a new owner defends with its alliance, and the former one doesn't take part.</summary>
+    /// <param name="day">The day.</param>
+    /// <param name="time">The time.</param>
+    /// <param name="isChanged">Whether the sides change.</param>
+    /// <returns>The task.</returns>
+    [TestCase(DayOfWeek.Friday, "12:00", true)]
+    [TestCase(DayOfWeek.Saturday, "19:00", true)]
+    [TestCase(DayOfWeek.Saturday, "22:02", false)]
+    public async Task NewDefenderAsync(DayOfWeek day, string time, bool isChanged)
+    {
+        var lions = await this.AddGuildAsync("Lions").ConfigureAwait(false);
+        var cubs = await this.AddGuildAsync("Cubs", alliance: lions).ConfigureAwait(false);
+        var bears = await this.AddGuildAsync("Bears").ConfigureAwait(false);
+        var honey = await this.AddGuildAsync("Honey", alliance: bears).ConfigureAwait(false);
+        var wolves = await this.AddGuildAsync("Wolves").ConfigureAwait(false);
+        await this.StoreAsync((x, _) => (x.IsOccupied, x.OwnerGuildId) = (true, lions.Id)).ConfigureAwait(false);
+        await this.RegisterAsync((bears.Id, 5), (wolves.Id, 3)).ConfigureAwait(false);
+        await this.GoToAsync(day, time).ConfigureAwait(false);
+        string[] before = ["Bears Attack1", "Cubs Defense", "Honey Attack1", "Lions Defense", "Wolves Attack2"];
+        string[] Sides() => [.. this.Siege.Guilds.Select(x => $"{x.GuildName} {x.Side}").Order(StringComparer.Ordinal)];
+        Assert.That(Sides(), Is.EqualTo(before));
+        Assert.That(await this.SetOwnerAsync("Bears").ConfigureAwait(false), Is.EqualTo(CastleSiegeAdministrationError.None));
+        Assert.That(Sides(), Is.EqualTo(isChanged ? ["Bears Defense", "Honey Defense", "Wolves Attack2"] : before));
+        Assert.That((await this.LoadAsync().ConfigureAwait(false)).Guilds, Has.Count.EqualTo(isChanged ? 3 : 5));
+        Assert.That(new[] { cubs.Id, honey.Id }, Is.Unique);
+    }
+
     /// <summary>The taxes, the treasury and the registrations are changed, and shown.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -131,7 +158,7 @@ internal class CastleSiegeAdministrationTests : CastleSiegeTestBase
         Assert.That(snapshot.Registrations, Is.EqualTo(new CastleSiegeRegistrationSnapshot[] { new(bears.Id, "Bears", 5, 1), new(gone, "G1", 7, 2, true) }));
         Assert.That(snapshot.Npcs, Is.EqualTo(new CastleSiegeNpcAdministrationSnapshot[]
         {
-            new(CastleSiegeRules.GateNumber, 1, 0, 0, 0, 0, 1_900_000, false, false), new(CastleSiegeRules.GateNumber, 2, 2, 0, 1, 12, 2_500_000, true, true), new(CastleSiegeRules.StatueNumber, 1, 0, 0, 0, 0, 1_500_000, false, false),
+            new(CastleSiegeRules.GateNumber, 1, 0, 0, 0, 1_900_000, 1_900_000, true, true), new(CastleSiegeRules.GateNumber, 2, 2, 0, 1, 12, 2_500_000, true, true), new(CastleSiegeRules.StatueNumber, 1, 0, 0, 0, 1_500_000, 1_500_000, true, true),
         }));
 
         Assert.That((await this.Administration.ClearTributeAsync(this.Game).ConfigureAwait(false)).IsSuccess, Is.True);
@@ -224,16 +251,19 @@ internal class CastleSiegeAdministrationTests : CastleSiegeTestBase
     /// <param name="number">The number of the guard.</param>
     /// <param name="isInCastle">Whether they are there.</param>
     /// <param name="expected">What the player sees.</param>
+    /// <param name="isSet">Whether the settings name the guards.</param>
     /// <returns>The task.</returns>
     [TestCase((short)224, true, "window CastleSiegeGuardsman")]
     [TestCase((short)220, true, "hunt zone guard Guest False 5000 300000 10000")]
     [TestCase((short)224, false, "window Merchant2")]
     [TestCase((short)220, false, "window Merchant2")]
     [TestCase((short)225, true, "window Merchant2")]
-    public async Task GuardsAsync(short number, bool isInCastle, string expected)
+    [TestCase((short)224, true, "window Merchant2", false)]
+    [TestCase((short)220, true, "window Merchant2", false)]
+    public async Task GuardsAsync(short number, bool isInCastle, string expected, bool isSet = true)
     {
-        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeRegistrationGuardsmanTalkPlugIn());
-        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeLandOfTrialsGuardTalkPlugIn());
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeRegistrationGuardsmanTalkPlugIn { Configuration = isSet ? new() { Npc = Npc(224) } : new() });
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeLandOfTrialsGuardTalkPlugIn { Configuration = isSet ? new() { Npc = Npc(220) } : null });
         Guild guild = await this.AddGuildAsync("Lions").ConfigureAwait(false);
         await this.StoreAsync((x, _) => (x.IsOccupied, x.OwnerGuildId, x.TaxHunt) = (true, guild.Id, 5000)).ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Monday, "12:00").ConfigureAwait(false);

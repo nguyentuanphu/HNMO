@@ -96,6 +96,7 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
     [Test]
     public async Task OtherServerAsync()
     {
+        await this.GoToAsync(DayOfWeek.Thursday, "12:00:00").ConfigureAwait(false);
         await this.ReplaceGameAsync(1).ConfigureAwait(false);
         var guild = await this.AddGuildAsync("Lions").ConfigureAwait(false);
         await this.RegisterAsync((guild.Id, 5)).ConfigureAwait(false);
@@ -107,6 +108,43 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         Assert.That(this.Siege.OwnerGuildId, Is.EqualTo(guild.Id));
         await this.GoToAsync(DayOfWeek.Saturday, "22:10").ConfigureAwait(false);
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>The lowest server which has the map of the castle decides. In the time of the start another one can take it over, but not later.</summary>
+    /// <param name="servers">The numbers of the servers, in the order in which they come. A star marks one with the map.</param>
+    /// <param name="seconds">The time between them.</param>
+    /// <param name="expected">The one which decides.</param>
+    /// <returns>The task.</returns>
+    [TestCase("3* 1*", 30, 1)]
+    [TestCase("3* 1*", 31, 3)]
+    [TestCase("0 2*", 10, 2)]
+    [TestCase("2* 0", 10, 2)]
+    [TestCase("2 1", 10, 1)]
+    [TestCase("1* 2*", 1, 1)]
+    public async Task DecidingServerAsync(string servers, int seconds, int expected)
+    {
+        var sieges = new List<(int Id, CastleSiegeContext Siege)>();
+        var changes = new Changes();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<ICastleSiegeStateChangedPlugIn>(changes);
+        await this.GoToAsync(DayOfWeek.Thursday, "23:59:00", false).ConfigureAwait(false);
+        foreach (var server in servers.Split(' '))
+        {
+            var id = byte.Parse(server.TrimEnd('*'), System.Globalization.CultureInfo.InvariantCulture);
+            this.World.ServerConfiguration.Maps.Clear();
+            if (server.EndsWith('*'))
+            {
+                this.World.ServerConfiguration.Maps.Add(this.Castle);
+            }
+
+            this.StartGame(id);
+            await this.PlugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+            sieges.Add((id, this.Siege));
+            this.World.Clock.Shift += TimeSpan.FromSeconds(seconds);
+        }
+
+        Assert.That(sieges.Where(x => x.Siege.IsDeciding).Select(x => x.Id), Is.EqualTo(new[] { expected }));
+        await this.GoToAsync(DayOfWeek.Friday, "00:00:01").ConfigureAwait(false);
+        Assert.That(changes.Log, Has.Count.EqualTo(this.Siege.IsDeciding ? 1 : 0));
     }
 
     /// <summary>A server which begins on Saturday makes the choice up for. A forced battle lasts as long as planned, and so does what follows.</summary>

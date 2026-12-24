@@ -14,7 +14,7 @@ using HNMO.GameLogic.MiniGames;
 public class IllusionTempleIllusionStorageTalkPlugIn : IllusionTempleTeamStorageTalkPlugInBase
 {
     /// <inheritdoc />
-    protected override short DefaultNpcNumber => IllusionTempleGame.IllusionStorageNumber;
+    protected override short? DefaultNpcNumber => IllusionTempleGame.IllusionStorageNumber;
 
     /// <inheritdoc />
     protected override IllusionTempleTeam Team => IllusionTempleTeam.IllusionForces;

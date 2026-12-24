@@ -67,7 +67,6 @@ internal abstract class CastleSiegeBattleTestBase : CastleSiegeTestBase
         this.Settings.CrownHoldTimeSeconds = 30;
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IObjectAddedToMapPlugIn>(this.PlugIn);
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerSpawnGateSelectionPlugIn>(this.PlugIn);
-        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(this.PlugIn);
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeLeverTalkPlugIn());
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerTalkToNpcPlugIn>(new CastleSiegeMachineTalkPlugIn());
         var owner = await this.AddGuildAsync("Owner").ConfigureAwait(false);
@@ -122,6 +121,9 @@ internal abstract class CastleSiegeBattleTestBase : CastleSiegeTestBase
 
     protected async Task TouchAsync(Player player, short number)
         => await new PlayerActions.TalkNpcAction().TalkToNpcAsync(player, this.Find<NonPlayerCharacter>(number)).ConfigureAwait(false);
+
+    /// <summary>Closes the dialog of a player.</summary>
+    protected static ValueTask CloseAsync(Player player) => new PlayerActions.CloseNpcDialogAction().CloseNpcDialogAsync(player);
 
     /// <summary>Hits a structure or a player.</summary>
     protected static ValueTask HitAsync(IAttackable target, Player attacker, uint damage) => target.TakeHitAsync(new(new(damage, 0, default)), attacker);

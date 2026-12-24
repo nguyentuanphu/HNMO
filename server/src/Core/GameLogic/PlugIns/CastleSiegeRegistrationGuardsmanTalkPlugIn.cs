@@ -13,14 +13,12 @@ using HNMO.GameLogic.Views.NPC;
 /// <summary>Opens the window of the guardsman who registers guilds for the castle siege.</summary>
 [Guid("FD52C99B-4D0B-4547-B4B4-7DE66FA79819")]
 [PlugIn]
-public class CastleSiegeRegistrationGuardsmanTalkPlugIn : IPlayerTalkToNpcPlugIn
+public class CastleSiegeRegistrationGuardsmanTalkPlugIn : NpcTalkPlugInBase
 {
-    private const short Guardsman = 224;
-
     /// <inheritdoc />
-    public ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
+    protected override ValueTask AnswerAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
     {
-        if (!eventArgs.HasBeenHandled && npc.Definition.Number == Guardsman && CastleSiegePlugIn.IsOnCastleMap(player))
+        if (CastleSiegePlugIn.IsOnCastleMap(player))
         {
             (eventArgs.HasBeenHandled, eventArgs.LeavesDialogOpen) = (true, true);
             player.Show<IOpenNpcWindowPlugIn>(x => x.OpenNpcWindowAsync(NpcWindow.CastleSiegeGuardsman));

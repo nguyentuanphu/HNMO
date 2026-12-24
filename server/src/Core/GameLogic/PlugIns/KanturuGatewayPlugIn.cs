@@ -18,7 +18,7 @@ public class KanturuGatewayPlugIn : NpcTalkPlugInBase
     private static readonly ConditionalWeakTable<NonPlayerCharacter, object> Gateways = [];
 
     /// <inheritdoc />
-    protected override short DefaultNpcNumber => 367;
+    protected override short? DefaultNpcNumber => 367;
 
     /// <summary>Finds out whether an NPC has answered as the gateway.</summary>
     /// <param name="npc">The NPC.</param>

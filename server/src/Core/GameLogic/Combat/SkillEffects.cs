@@ -103,7 +103,7 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
             }
         }
 
-        if (target is CastleSiege.CastleSiegeLifeStone && (Changes(powerUps, Stats.IsPoisoned) || Changes(powerUps, Stats.IsBleeding) || definition.Number == EffectRules.StrongBleeding))
+        if (target is CastleSiege.CastleSiegeStructure && (Changes(powerUps, Stats.IsPoisoned) || Changes(powerUps, Stats.IsBleeding) || definition.Number == EffectRules.StrongBleeding))
         {
             return null;
         }

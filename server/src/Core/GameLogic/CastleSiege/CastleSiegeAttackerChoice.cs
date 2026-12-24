@@ -40,7 +40,7 @@ internal sealed class CastleSiegeAttackerChoice(IGameContext gameContext)
         using var guilds = gameContext.PersistenceContextProvider.CreateNewGuildContext();
         if (data is { IsOccupied: true, OwnerGuildId: { } ownerId } && await guilds.GetByIdAsync<Guild>(ownerId).ConfigureAwait(false) is { } owner)
         {
-            await AddAsync(owner, CastleSiegeJoinSide.Defense, 0).ConfigureAwait(false);
+            await AddAsync(guilds, owner, CastleSiegeJoinSide.Defense, 0, storage, data).ConfigureAwait(false);
         }
 
         var candidates = new List<(Guild Guild, int Score)>();
@@ -65,20 +65,42 @@ internal sealed class CastleSiegeAttackerChoice(IGameContext gameContext)
             if (data.Guilds.All(x => x.GuildId != guild.Id && x.GuildId != masterId)
                 && await guilds.GetByIdAsync<Guild>(masterId).ConfigureAwait(false) is { } master)
             {
-                await AddAsync(master, side++, score).ConfigureAwait(false);
+                await AddAsync(guilds, master, side++, score, storage, data).ConfigureAwait(false);
             }
         }
+    }
 
-        async ValueTask AddAsync(Guild master, CastleSiegeJoinSide side, int score)
+    /// <summary>Gives the defence to a new owner with its alliance. The former defenders don't take part anymore.</summary>
+    /// <param name="ownerId">The new owner.</param>
+    /// <param name="storage">The context of the data.</param>
+    /// <param name="data">The data.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask ReplaceDefenderAsync(Guid ownerId, IContext storage, CastleSiegeData data)
+    {
+        using var guilds = gameContext.PersistenceContextProvider.CreateNewGuildContext();
+        var owner = await guilds.GetByIdAsync<Guild>(ownerId).ConfigureAwait(false);
+        var alliance = owner is null ? [] : (await guilds.GetAlliancesAsync(ownerId).ConfigureAwait(false)).Select(x => x.Id).Append(ownerId).ToHashSet();
+        foreach (var guild in data.Guilds.Where(x => x.Side == CastleSiegeJoinSide.Defense || alliance.Contains(x.GuildId)).ToList())
         {
-            var others = (await guilds.GetAlliancesAsync(master.Id).ConfigureAwait(false)).Where(x => x.Id != master.Id);
-            foreach (var guild in others.Prepend(master).ToList())
-            {
-                var participant = storage.CreateNew<CastleSiegeGuild>();
-                (participant.GuildId, participant.GuildName, participant.Side, participant.Score, participant.IsAllianceMaster)
-                    = (guild.Id, guild.Name ?? string.Empty, side, score, guild == master);
-                data.Guilds.Add(participant);
-            }
+            data.Guilds.Remove(guild);
+            await storage.DeleteAsync(guild).ConfigureAwait(false);
+        }
+
+        if (owner is not null)
+        {
+            await AddAsync(guilds, owner, CastleSiegeJoinSide.Defense, 0, storage, data).ConfigureAwait(false);
+        }
+    }
+
+    private static async ValueTask AddAsync(IGuildServerContext guilds, Guild master, CastleSiegeJoinSide side, int score, IContext storage, CastleSiegeData data)
+    {
+        var others = (await guilds.GetAlliancesAsync(master.Id).ConfigureAwait(false)).Where(x => x.Id != master.Id);
+        foreach (var guild in others.Prepend(master).ToList())
+        {
+            var participant = storage.CreateNew<CastleSiegeGuild>();
+            (participant.GuildId, participant.GuildName, participant.Side, participant.Score, participant.IsAllianceMaster)
+                = (guild.Id, guild.Name ?? string.Empty, side, score, guild == master);
+            data.Guilds.Add(participant);
         }
     }
 

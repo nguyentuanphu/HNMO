@@ -7,23 +7,24 @@ namespace HNMO.GameLogic.CastleSiege;
 using HNMO.DataModel.Configuration;
 
 /// <summary>A guardian statue, which recovers by itself.</summary>
-public sealed class CastleSiegeStatue : CastleSiegeStructure
+public sealed class CastleSiegeStatue : CastleSiegeStructure, ICastleSiegeNpc
 {
-    private readonly int _regenerationPercent;
-
     /// <summary>Initializes a new instance of the <see cref="CastleSiegeStatue"/> class.</summary>
     /// <param name="battle">The battle.</param>
-    /// <param name="spawnArea">Its place, with its highest health.</param>
+    /// <param name="runtime">Its place in the siege.</param>
+    /// <param name="spawnArea">Its place on the map, with its highest health.</param>
     /// <param name="definition">What it is.</param>
     /// <param name="map">The map.</param>
     /// <param name="startHealth">The health with which it comes.</param>
     /// <param name="defense">Its defense.</param>
-    /// <param name="regenerationPercent">The part of the highest health which it recovers each second.</param>
-    internal CastleSiegeStatue(CastleSiegeBattle battle, MonsterSpawnArea spawnArea, MonsterDefinition definition, GameMap map, int startHealth, int defense, int regenerationPercent)
+    internal CastleSiegeStatue(CastleSiegeBattle battle, CastleSiegeNpcRuntime runtime, MonsterSpawnArea spawnArea, MonsterDefinition definition, GameMap map, int startHealth, int defense)
         : base(battle, spawnArea, definition, map, startHealth, defense)
     {
-        this._regenerationPercent = regenerationPercent;
+        this.Runtime = runtime;
     }
+
+    /// <inheritdoc />
+    public CastleSiegeNpcRuntime Runtime { get; }
 
     /// <inheritdoc />
     public override CombatantKind Kind => CombatantKind.SiegeStructure;
@@ -31,6 +32,9 @@ public sealed class CastleSiegeStatue : CastleSiegeStructure
     /// <inheritdoc />
     public override CastleSiegeJoinSide Side => CastleSiegeJoinSide.Defense;
 
+    /// <summary>Gets or sets the part of the highest health which it recovers each time.</summary>
+    internal int RegenerationPercent { get; set; }
+
     /// <summary>Recovers.</summary>
-    internal void Regenerate() => this.Heal((uint)CastleSiegeRules.GetRegeneration(this.MaximumHealth, this._regenerationPercent));
+    internal void Regenerate() => this.Heal((uint)CastleSiegeRules.GetRegeneration(this.MaximumHealth, this.RegenerationPercent));
 }

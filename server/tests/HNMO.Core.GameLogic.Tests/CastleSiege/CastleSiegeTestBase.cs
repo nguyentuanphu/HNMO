@@ -63,6 +63,7 @@ internal abstract class CastleSiegeTestBase : GameContextTestBase
         this.World.SecondMap.Definition.ExitGates.Add(new Model.ExitGate { Id = Guid.NewGuid(), Map = this.World.SecondMap.Definition, X1 = 20, X2 = 20, Y1 = 30, Y2 = 30, IsSpawnGate = true });
         this.Settings = CreateSettings(this.Castle, this.HuntZone);
         this.World.Configuration.CastleSiegeConfiguration = this.Settings;
+        this.World.ServerConfiguration.Maps.Add(this.Castle);
         this.PlugIn = new();
         await this.ReplaceGameAsync(0).ConfigureAwait(false);
         this.FakeGuildServer();
@@ -130,17 +131,26 @@ internal abstract class CastleSiegeTestBase : GameContextTestBase
     protected async Task ReplaceGameAsync(byte serverId, RealmKind realm = RealmKind.SeasonSix)
     {
         await this.Game.DisposeAsync().ConfigureAwait(false);
-        this.Game = new ServerGame(this.World, serverId, realm) { ServerTimeZone = TimeZoneInfo.Utc };
+        this.StartGame(serverId, realm);
     }
+
+    /// <summary>Goes on with another server.</summary>
+    /// <param name="serverId">Its number.</param>
+    /// <param name="realm">Its kind.</param>
+    protected void StartGame(byte serverId, RealmKind realm = RealmKind.SeasonSix) => this.Game = new ServerGame(this.World, serverId, realm) { ServerTimeZone = TimeZoneInfo.Utc };
 
     /// <summary>Lets the siege go on at a time of the week.</summary>
     /// <param name="day">The day.</param>
     /// <param name="time">The time.</param>
+    /// <param name="isContinued">Whether the server does something then.</param>
     /// <returns>The task.</returns>
-    protected async Task GoToAsync(DayOfWeek day, string time)
+    protected async Task GoToAsync(DayOfWeek day, string time, bool isContinued = true)
     {
         this.World.Clock.Shift += At(day, time) - this.World.Clock.UtcNow;
-        await this.PlugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        if (isContinued)
+        {
+            await this.PlugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Makes a guild with its master and members, whose number is the place in the list, beginning with 1.</summary>

@@ -15,7 +15,7 @@ using HNMO.GameLogic.NPC;
 public class IllusionTempleStoneStatueTalkPlugIn : NpcTalkPlugInBase
 {
     /// <inheritdoc />
-    protected override short DefaultNpcNumber => IllusionTempleGame.StatueNumber;
+    protected override short? DefaultNpcNumber => IllusionTempleGame.StatueNumber;
 
     /// <inheritdoc />
     protected override async ValueTask AnswerAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)

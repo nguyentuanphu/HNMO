@@ -13,8 +13,8 @@ public abstract class NpcTalkPlugInBase : IPlayerTalkToNpcPlugIn, ISupportCustom
     /// <inheritdoc />
     public NpcTalkPlugInConfiguration? Configuration { get; set; }
 
-    /// <summary>Gets the number of the NPC, if the settings have none.</summary>
-    protected abstract short DefaultNpcNumber { get; }
+    /// <summary>Gets the number of the NPC, if the settings have none; <c>null</c> if the plug-in does nothing then.</summary>
+    protected virtual short? DefaultNpcNumber => null;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new NpcTalkPlugInConfiguration();

@@ -13,6 +13,7 @@ using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
+using Guild = HNMO.DataModel.Entities.Guild;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for the life stones, the machines, the small map and what the winners get.</summary>
@@ -68,16 +69,24 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
     public async Task LifeStoneRefusedAsync()
     {
         await this.PrepareAsync().ConfigureAwait(false);
-        var (owner, _) = await this.FightAsync("Guard", Owner, new(60, 60), GuildPosition.AssistantMaster).ConfigureAwait(false);
-        var (member, _) = await this.FightAsync("Member", Owner, new(60, 60), GuildPosition.NormalMember).ConfigureAwait(false);
-        var (guest, _) = await this.FightAsync("Guest", 0, new(60, 60)).ConfigureAwait(false);
+        var (owner, _) = await this.FightAsync("Guard", Owner, new(60, 60), GuildPosition.NormalMember).ConfigureAwait(false);
         Assert.That(await this.Battle.SetUpLifeStoneAsync(owner).ConfigureAwait(false), Is.False);
         await this.BeginAsync().ConfigureAwait(false);
-        Assert.That(await this.Battle.SetUpLifeStoneAsync(member).ConfigureAwait(false), Is.False);
+        await owner.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await owner.MoveAsync(new(60, 60)).ConfigureAwait(false);
+        var (guest, _) = await this.FightAsync("Guest", 0, new(60, 60)).ConfigureAwait(false);
         Assert.That(await this.Battle.SetUpLifeStoneAsync(guest).ConfigureAwait(false), Is.False);
         owner.CurrentMap!.Terrain.SafezoneMap[60, 60] = true;
         Assert.That(await this.Battle.SetUpLifeStoneAsync(owner).ConfigureAwait(false), Is.False);
         owner.CurrentMap.Terrain.SafezoneMap[60, 60] = false;
+        owner.CurrentMap.Terrain.ApplyTerrainAttribute(60, 60, (byte)TerrainAttributeType.Blocked, true);
+        Assert.That(await this.Battle.SetUpLifeStoneAsync(owner).ConfigureAwait(false), Is.False);
+        owner.CurrentMap.Terrain.ApplyTerrainAttribute(60, 60, (byte)TerrainAttributeType.Blocked, false);
+
+        // Nothing else may stand there.
+        await owner.MoveAsync(StatuePlace).ConfigureAwait(false);
+        Assert.That(await this.Battle.SetUpLifeStoneAsync(owner).ConfigureAwait(false), Is.False);
+        await owner.MoveAsync(new(60, 60)).ConfigureAwait(false);
         Assert.That(await this.Battle.SetUpLifeStoneAsync(owner).ConfigureAwait(false), Is.True);
     }
 
@@ -107,15 +116,15 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         views.TakeLog();
         guardViews.TakeLog();
         await this.TouchAsync(wolf, 221).ConfigureAwait(false);
-        this.Battle.Fire(wolf, attack, 0);
-        this.Battle.Fire(wolf, attack, 3);
-        this.Battle.Fire(wolf, defense, 1);
-        this.Battle.Fire(wolf, wolf.Id, 1);
+        await this.Battle.FireAsync(wolf, attack, 0).ConfigureAwait(false);
+        await this.Battle.FireAsync(wolf, attack, 3).ConfigureAwait(false);
+        await this.Battle.FireAsync(wolf, defense, 1).ConfigureAwait(false);
+        await this.Battle.FireAsync(wolf, wolf.Id, 1).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { $"machine True Attack {attack}", $"machine used False {attack} Attack 0,0", $"machine used False {attack} Attack 0,0", $"machine used False {defense} Defense 0,0" }));
-        this.Battle.Fire(wolf, attack, 1);
-        this.Battle.Fire(wolf, attack, 1);
+        await this.Battle.FireAsync(wolf, attack, 1).ConfigureAwait(false);
+        await this.Battle.FireAsync(wolf, attack, 1).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { $"machine used True {attack} Attack 100,100", $"machine used False {attack} Attack 0,0" }));
-        Assert.That(guardViews.TakeLog(), Is.EqualTo(new[] { "shot Attack 100,100" }));
+        Assert.That(guardViews.TakeLog(), Is.EqualTo(new[] { $"machine used True {attack} Attack 100,100", "shot Attack 100,100" }));
         Assert.That((farViews.TakeLog().Contains("shot Attack 100,100"), friendViews.TakeLog().Contains("shot Attack 100,100")), Is.EqualTo((false, true)));
         this.World.Clock.Advance(1499);
         await Task.Delay(50).ConfigureAwait(false);
@@ -130,13 +139,21 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
 
         Assert.That(log, Has.Some.StartsWith("me hit"));
         Assert.That(friendViews.TakeLog(), Has.None.StartsWith("me hit"));
-        this.Battle.Fire(wolf, attack, 1);
+        await this.Battle.FireAsync(wolf, attack, 1).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Does.Contain($"machine used True {attack} Attack 100,100"));
+
+        // Too far away, or without the dialog, nothing works.
         await wolf.MoveAsync(new(80, 94)).ConfigureAwait(false);
         views.TakeLog();
+        await this.Battle.FireAsync(wolf, attack, 1).ConfigureAwait(false);
+        await CloseAsync(wolf).ConfigureAwait(false);
         await this.TouchAsync(wolf, 221).ConfigureAwait(false);
+        Assert.That(wolf.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        await wolf.MoveAsync(AttackMachinePlace).ConfigureAwait(false);
+        await this.Battle.FireAsync(wolf, attack, 1).ConfigureAwait(false);
+        Assert.That(views.TakeLog().Where(x => x.StartsWith("machine", StringComparison.Ordinal)), Is.EqualTo(new[] { $"machine used False {attack} Attack 0,0", $"machine False Attack {attack}", $"machine used False {attack} Attack 0,0" }));
         await this.TouchAsync(guard, 222).ConfigureAwait(false);
-        Assert.That(views.TakeLog(), Is.EqualTo(new[] { $"machine False Attack {attack}" }));
+        Assert.That(guard.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
     }
 
     [Test]
@@ -149,9 +166,30 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         wolfViews.TakeLog();
         await this.TouchAsync(wolf, 222).ConfigureAwait(false);
         await this.TouchAsync(guard, 222).ConfigureAwait(false);
-        this.Battle.Fire(guard, id, 1);
-        Assert.That(wolfViews.TakeLog(), Is.EqualTo(new[] { $"machine False Defense {id}" }));
+        await this.Battle.FireAsync(guard, id, 1).ConfigureAwait(false);
+        Assert.That(wolfViews.TakeLog(), Is.EqualTo(new[] { $"machine False Defense {id}", $"machine used True {id} Defense 60,60" }));
         Assert.That(guardViews.TakeLog()[^2..], Is.EqualTo(new[] { $"machine True Defense {id}", $"machine used True {id} Defense 60,60" }));
+    }
+
+    /// <summary>A machine has one operator, until the dialog is closed. Who sees it learns about each shot.</summary>
+    [Test]
+    public async Task MachineOperatorAsync()
+    {
+        await this.BeginAsync().ConfigureAwait(false);
+        var (first, firstViews) = await this.FightAsync("Wolf", Wolves, AttackMachinePlace).ConfigureAwait(false);
+        var (second, secondViews) = await this.FightAsync("Bear", Bears, AttackMachinePlace).ConfigureAwait(false);
+        var id = this.Find<NonPlayerCharacter>(221).Id;
+        await this.TouchAsync(first, 221).ConfigureAwait(false);
+        secondViews.TakeLog();
+        await this.TouchAsync(second, 221).ConfigureAwait(false);
+        await this.Battle.FireAsync(first, id, 1).ConfigureAwait(false);
+        Assert.That(secondViews.TakeLog(), Is.EqualTo(new[] { $"machine False Attack {id}", $"machine used True {id} Attack 100,100" }));
+        await CloseAsync(first).ConfigureAwait(false);
+        await this.TouchAsync(second, 221).ConfigureAwait(false);
+        Assert.That(secondViews.TakeLog(), Does.Contain($"machine True Attack {id}"));
+        firstViews.TakeLog();
+        await this.TouchAsync(first, 221).ConfigureAwait(false);
+        Assert.That(firstViews.TakeLog(), Is.EqualTo(new[] { $"machine False Attack {id}" }));
     }
 
     [Test]
@@ -161,7 +199,8 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         var (wolf, views) = await this.FightAsync("Wolf", Wolves, new(60, 61)).ConfigureAwait(false);
         await this.FightAsync("Wolf2", Wolves, new(62, 63), GuildPosition.NormalMember).ConfigureAwait(false);
         var (_, guardViews) = await this.FightAsync("Ally", Ally, new(64, 65)).ConfigureAwait(false);
-        var (_, absent) = await this.ComeAsync("Owner", Owner).ConfigureAwait(false);
+        var (_, ownerViews) = await this.FightAsync("Owner", Owner, new(66, 67)).ConfigureAwait(false);
+        var (_, absent) = await this.ComeAsync("Owner2", Owner).ConfigureAwait(false);
         await HitAsync(this.Find<CastleSiegeGate>(277), wolf, 5_000_000).ConfigureAwait(false);
         await this.TickAsync(6).ConfigureAwait(false);
         List<string> Take(PlayerViews x) => [.. x.TakeLog().Where(line => line.StartsWith("map ", StringComparison.Ordinal))];
@@ -169,8 +208,11 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         Assert.That(log, Has.Count.EqualTo(4));
         Assert.That(log[0], Is.EqualTo("map players 60,61 62,63").Or.EqualTo("map players 62,63 60,61"));
         Assert.That(log[1], Is.EqualTo("map npcs gate 120,161 statue 95,130"));
-        Assert.That(Take(absent)[^2..], Is.EqualTo(new[] { "map players 64,65", "map npcs gate 120,161 statue 95,130" }));
-        Assert.That(Take(guardViews), Is.Empty);
+        Assert.That(Take(ownerViews)[^2..], Is.EqualTo(new[] { "map players 64,65 66,67", "map npcs gate 120,161 statue 95,130" }).Or.EqualTo(new[] { "map players 66,67 64,65", "map npcs gate 120,161 statue 95,130" }));
+        Assert.That(Take(guardViews).Concat(Take(absent)), Is.Empty);
+        await this.EndAsync().ConfigureAwait(false);
+        await this.TickAsync(6).ConfigureAwait(false);
+        Assert.That(Take(views), Is.Empty);
     }
 
     [Test]
@@ -180,13 +222,17 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         var (guard, _) = await this.FightAsync("Guard", Ally, new(60, 60)).ConfigureAwait(false);
         var (bear, _) = await this.FightAsync("Bear", Bears, new(60, 60)).ConfigureAwait(false);
         var (guest, _) = await this.FightAsync("Guest", 0, new(60, 60)).ConfigureAwait(false);
-        Assert.That(guard.HasEffect(14), Is.False);
-        await this.BeginAsync().ConfigureAwait(false);
+        await this.TickAsync().ConfigureAwait(false);
         Assert.That((guard.HasEffect(14), bear.HasEffect(16), guest.MagicEffectList.ActiveEffects.Count), Is.EqualTo((true, true, 0)));
+        Assert.That(guard.MagicEffectList.ActiveEffects.Select(x => (x.Definition.InformObservers, x.Definition.StopByDeath, x.Definition.SendDuration)), Is.EqualTo(new[] { (true, false, false) }));
         Assert.That(await bear.WarpToAsync(this.World.SecondMap.Definition.ExitGates.First()).ConfigureAwait(false), Is.True);
         await this.TickAsync().ConfigureAwait(false);
         Assert.That((guard.HasEffect(14), bear.HasEffect(16), this.Battle.GetSide(bear)), Is.EqualTo((true, false, CastleSiegeJoinSide.None)));
+        await this.BeginAsync().ConfigureAwait(false);
+        await guard.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         await this.EndAsync().ConfigureAwait(false);
+        Assert.That(guard.HasEffect(14), Is.True);
+        await this.GoToAsync(DayOfWeek.Saturday, "22:05").ConfigureAwait(false);
         Assert.That(guard.HasEffect(14), Is.False);
     }
 
@@ -205,20 +251,32 @@ internal class CastleSiegeEquipmentTests : CastleSiegeBattleTestBase
         await this.BeginAsync().ConfigureAwait(false);
         var (guard, _) = await this.FightAsync("Guard", Ally, new(60, 60), GuildPosition.NormalMember).ConfigureAwait(false);
         var (wolf, _) = await this.FightAsync("Wolf", Wolves, new(60, 60)).ConfigureAwait(false);
+        var (guest, _) = await this.FightAsync("Guest", 0, new(60, 60)).ConfigureAwait(false);
         var (gone, _) = await this.FightAsync("Gone", Owner, new(60, 60)).ConfigureAwait(false);
-        await this.TickAsync(30).ConfigureAwait(false);
-        var (late, _) = await this.FightAsync("Late", Owner, new(60, 60)).ConfigureAwait(false);
-        await this.TickAsync(30).ConfigureAwait(false);
-        var goneId = gone.SelectedCharacter!.Id;
+        var (early, _) = await this.FightAsync("Early", Owner, new(60, 60)).ConfigureAwait(false);
+        await this.TickAsync(58).ConfigureAwait(false);
+        var (goneId, earlyId) = (gone.SelectedCharacter!.Id, early.SelectedCharacter!.Id);
+        await early.DisconnectAsync().ConfigureAwait(false);
+        await this.TickAsync(2).ConfigureAwait(false);
         await gone.DisconnectAsync().ConfigureAwait(false);
-        await this.TickAsync(29).ConfigureAwait(false);
+        await this.TickAsync().ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Saturday, "21:59:01").ConfigureAwait(false);
+        var (late, _) = await this.FightAsync("Late", Owner, new(60, 60)).ConfigureAwait(false);
+
+        // Nobody of this guild is there, so its score is stored directly.
+        var getId = this.World.Servers.Answers["GetGuildIdAsync"];
+        var ally = this.Siege.Guilds.Single(x => x.GuildName == "Ally").GuildId;
+        this.World.Servers.Answers["GetGuildIdAsync"] = x => (Guid)x[0]! == ally ? 0u : getId(x);
         await this.EndAsync().ConfigureAwait(false);
         int Count(Player x) => x.Inventory!.Items.Count(item => item.Definition == reward);
-        Assert.That((Count(guard), Count(wolf), Count(late)), Is.EqualTo((1, 0, 0)));
+        Assert.That((Count(guard), Count(wolf), Count(late), Count(guest)), Is.EqualTo((1, 1, 0, 0)));
         using var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegePendingReward), false, this.World.Configuration);
         Assert.That((await context.GetAsync<CastleSiegePendingReward>().ConfigureAwait(false)).Select(x => (x.CharacterId, x.ItemDefinitionId)), Is.EqualTo(new[] { (goneId, reward.Id) }));
-        Assert.That(scores, Is.EquivalentTo(new[] { (Owner, 70), (Ally, 30) }));
+        Assert.That(earlyId, Is.Not.EqualTo(goneId));
+        Assert.That(scores, Is.EqualTo(new[] { (Owner, 70) }));
+        using var guilds = this.World.PersistenceContextProvider.CreateNewGuildContext();
+        Assert.That((await guilds.GetByIdAsync<Guild>(ally).ConfigureAwait(false))!.Score, Is.EqualTo(30));
         await this.TickAsync(3).ConfigureAwait(false);
-        Assert.That((Count(guard), scores.Count), Is.EqualTo((1, 2)));
+        Assert.That((Count(guard), scores.Count), Is.EqualTo((1, 1)));
     }
 }

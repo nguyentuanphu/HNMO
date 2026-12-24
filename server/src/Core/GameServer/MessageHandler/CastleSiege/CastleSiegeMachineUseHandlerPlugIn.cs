@@ -26,7 +26,6 @@ public class CastleSiegeMachineUseHandlerPlugIn : CastleSiegePacketHandler, ISub
     protected override ValueTask HandleAsync(Player player, CastleSiegeContext siege, Memory<byte> packet)
     {
         FireCatapultRequest request = packet;
-        siege.Battle.Fire(player, request.CatapultId, request.TargetAreaIndex);
-        return default;
+        return siege.Battle.FireAsync(player, request.CatapultId, request.TargetAreaIndex);
     }
 }

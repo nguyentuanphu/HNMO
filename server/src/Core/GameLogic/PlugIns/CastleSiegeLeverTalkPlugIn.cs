@@ -6,23 +6,20 @@ namespace HNMO.GameLogic.PlugIns;
 
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
-using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.NPC;
 
 /// <summary>Opens the dialog of a lever of the castle gates.</summary>
-/// <remarks>Missing: the identifier of the original plug-in, so this one is new.</remarks>
 [Guid("92DC9090-A4B1-4431-BF12-280DCDB8877B")]
 [PlugIn]
-public class CastleSiegeLeverTalkPlugIn : NpcTalkPlugInBase
+public class CastleSiegeLeverTalkPlugIn : IPlayerTalkToNpcPlugIn
 {
     /// <inheritdoc />
-    protected override short DefaultNpcNumber => CastleSiegeBattle.LeverNumber;
-
-    /// <inheritdoc />
-    protected override ValueTask AnswerAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
+    public async ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
     {
-        eventArgs.HasBeenHandled = true;
-        CastleSiegePlugIn.GetContext(player.GameContext)?.Battle.OpenLever(player, npc);
-        return default;
+        if (!eventArgs.HasBeenHandled && CastleSiegePlugIn.GetContext(player.GameContext) is { } siege && siege.Battle.IsLever(npc))
+        {
+            eventArgs.HasBeenHandled = true;
+            eventArgs.LeavesDialogOpen = await siege.Battle.TryOpenLeverAsync(player, npc).ConfigureAwait(false);
+        }
     }
 }
