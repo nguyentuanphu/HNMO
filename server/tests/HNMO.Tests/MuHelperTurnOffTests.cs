@@ -109,6 +109,33 @@ public class MuHelperTurnOffTests
         Assert.That(player.Money, Is.EqualTo(money));
     }
 
+    /// <summary>A change of the settings right after the start doesn't change the interval of the running helper.</summary>
+    [Test]
+    public async ValueTask TheIntervalOfTheStartCountsAsync()
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            var (player, plugIn) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 1 }, PayInterval = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
+            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+            plugIn.Configuration = new MuHelperConfiguration { Enabled = false, PayInterval = TimeSpan.FromHours(1) };
+
+            Assert.That(() => IsRunning(player), Is.False.After(5_000, 20));
+        }
+    }
+
+    /// <summary>A helper which became free goes on.</summary>
+    [Test]
+    public async ValueTask AFreeHelperGoesOnAsync()
+    {
+        var (player, _) = await CreatePlayerAsync(new MuHelperConfiguration { MinLevel = 0, CostPerStage = new List<int> { 0 }, PayInterval = TimeSpan.FromMilliseconds(50) }).ConfigureAwait(false);
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+
+        await Task.Delay(500).ConfigureAwait(false);
+        Assert.That(IsRunning(player), Is.True);
+        Assert.That(player.Money, Is.EqualTo(1000));
+        await player.MuHelper.StopAsync().ConfigureAwait(false);
+    }
+
     /// <summary>A helper whose fee can't be paid any more stops and tells the client.</summary>
     [Test]
     public async ValueTask TheHelperStopsWhenTheFeeCannotBePaidAsync()

@@ -114,7 +114,9 @@ public class MuHelper : AsyncDisposable
         var cts = this._stopCts.Token;
 
         // Detached: the loop must not inherit that the starting request holds the player's lock, because it takes the lock itself.
-        this._runTask = DetachedTask.Run(() => this.RunLoopAsync(cts), CancellationToken.None);
+        // The timer starts here with the settings of the start, not when the loop gets its turn.
+        var timer = configuration.PayInterval > TimeSpan.Zero ? new PeriodicTimer(configuration.PayInterval) : null;
+        this._runTask = DetachedTask.Run(() => this.RunLoopAsync(timer, cts), CancellationToken.None);
         return true;
     }
 
@@ -171,18 +173,17 @@ public class MuHelper : AsyncDisposable
             ? this._startedWithFeature
             : !this.CurrentConfiguration.Enabled;
 
-    private async Task RunLoopAsync(CancellationToken cancellationToken)
+    private async Task RunLoopAsync(PeriodicTimer? payTimer, CancellationToken cancellationToken)
     {
         try
         {
-            var payInterval = this.CurrentConfiguration.PayInterval;
-            if (payInterval <= TimeSpan.Zero)
+            using var timer = payTimer;
+            if (timer is null)
             {
-                this._player.Logger.LogDebug("MU Helper PayInterval is {PayInterval}. Stopping for {CharacterName}.", payInterval, this._player.Name);
+                this._player.Logger.LogDebug("MU Helper has no PayInterval. Stopping for {CharacterName}.", this._player.Name);
                 return;
             }
 
-            using var timer = new PeriodicTimer(payInterval);
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -230,8 +231,9 @@ public class MuHelper : AsyncDisposable
                     return ValueTask.FromResult<int?>(0);
                 }
 
-                var required = this.CalculateRequiredMoney();
-                return ValueTask.FromResult<int?>(required > 0 && this._player.TryRemoveMoney(required) ? required : null);
+                // When the host made it free, the helper goes on.
+                var required = Math.Max(0, this.CalculateRequiredMoney());
+                return ValueTask.FromResult<int?>(required == 0 || this._player.TryRemoveMoney(required) ? required : null);
             },
             cancellationToken).ConfigureAwait(false);
         if (amount > 0)
