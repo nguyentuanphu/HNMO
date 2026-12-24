@@ -132,16 +132,17 @@ internal class SplitSeasonSixReturnPostgresTests
         }
 
         var account = await TextAsync($"""SELECT concat_ws('|', "PasswordHash", "WCoinC", "WCoinP", "GoblinPoints", "VaultPassword", "TimeZone") FROM data."Account" WHERE "Id" = '{Legacy}'""").ConfigureAwait(false);
-        var characters = await TextAsync("""SELECT string_agg(a."LoginName" || ':' || c."Name" || ':' || c."Experience", ',' ORDER BY c."Name") FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId" """).ConfigureAwait(false);
-        var accounts = await TextAsync("""SELECT string_agg("LoginName", ',' ORDER BY "LoginName") FROM data."Account" """).ConfigureAwait(false);
+        // Sorted by the character codes: the sorting of a language differs between the databases.
+        var characters = await TextAsync("""SELECT string_agg(a."LoginName" || ':' || c."Name" || ':' || c."Experience", ',' ORDER BY c."Name" COLLATE "C") FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId" """).ConfigureAwait(false);
+        var accounts = await TextAsync("""SELECT string_agg("LoginName", ',' ORDER BY "LoginName" COLLATE "C") FROM data."Account" """).ConfigureAwait(false);
         var newId = await TextAsync("""SELECT "Id" FROM data."Account" WHERE "LoginName" = 'newbie'""").ConfigureAwait(false);
-        var items = await TextAsync("""SELECT string_agg(COALESCE(c."Name", a."LoginName") || ':' || i."ItemSlot", ',' ORDER BY i."ItemSlot", c."Name") FROM data."Item" i LEFT JOIN data."Character" c ON c."InventoryId" = i."ItemStorageId" LEFT JOIN data."Account" a ON a."VaultId" = i."ItemStorageId" """).ConfigureAwait(false);
-        var vaults = await TextAsync("""SELECT string_agg(a."LoginName" || ':' || s."Money", ',' ORDER BY a."LoginName") FROM data."Account" a JOIN data."ItemStorage" s ON s."Id" = a."VaultId" """).ConfigureAwait(false);
+        var items = await TextAsync("""SELECT string_agg(COALESCE(c."Name", a."LoginName") || ':' || i."ItemSlot", ',' ORDER BY i."ItemSlot", c."Name" COLLATE "C") FROM data."Item" i LEFT JOIN data."Character" c ON c."InventoryId" = i."ItemStorageId" LEFT JOIN data."Account" a ON a."VaultId" = i."ItemStorageId" """).ConfigureAwait(false);
+        var vaults = await TextAsync("""SELECT string_agg(a."LoginName" || ':' || s."Money", ',' ORDER BY a."LoginName" COLLATE "C") FROM data."Account" a JOIN data."ItemStorage" s ON s."Id" = a."VaultId" """).ConfigureAwait(false);
         var jewels = await TextAsync("""SELECT a."LoginName" || ':' || j."Count" FROM data."JewelBankBalance" j JOIN data."Account" a ON a."Id" = j."AccountId" """).ConfigureAwait(false);
-        var grants = await TextAsync("""SELECT string_agg("Reference" || ':' || ("AppliedAt" IS NOT NULL), ',' ORDER BY "Reference") FROM data."CashShopCoinGrant" """).ConfigureAwait(false);
+        var grants = await TextAsync("""SELECT string_agg("Reference" || ':' || ("AppliedAt" IS NOT NULL), ',' ORDER BY "Reference" COLLATE "C") FROM data."CashShopCoinGrant" """).ConfigureAwait(false);
         var reason = await TextAsync("""SELECT "Reason" FROM data."CashShopCoinGrant" WHERE "Reference" LIKE 'vipdaily:%2026-12-23' """).ConfigureAwait(false);
-        var features = await TextAsync("SELECT string_agg(feature || ':' || scope_id || ':' || (payload_json ->> 'v'), ',' ORDER BY feature, scope_id) FROM hnmo.player_feature_state WHERE payload_json ? 'v'").ConfigureAwait(false);
-        var operations = await TextAsync("""SELECT string_agg("Kind" || ':' || "PendingCount", ',' ORDER BY "Kind") FROM data."AssetOperation" """).ConfigureAwait(false);
+        var features = await TextAsync("""SELECT string_agg(feature || ':' || scope_id || ':' || (payload_json ->> 'v'), ',' ORDER BY feature COLLATE "C", scope_id COLLATE "C") FROM hnmo.player_feature_state WHERE payload_json ? 'v'""").ConfigureAwait(false);
+        var operations = await TextAsync("""SELECT string_agg("Kind" || ':' || "PendingCount", ',' ORDER BY "Kind" COLLATE "C") FROM data."AssetOperation" """).ConfigureAwait(false);
         var guild = await TextAsync("""SELECT count(*) || ':' || (SELECT "Score" FROM guild."Guild") || ':' || (SELECT count(*) FROM friend."Friend") || ':' || (SELECT count(*) FROM data."LetterBody") FROM guild."GuildMember" """).ConfigureAwait(false);
         var arena = await TextAsync("""SELECT "Login" || ':' || "Points" FROM data."HnmoArenaAccount" """).ConfigureAwait(false);
         var ledger = await TextAsync("SELECT status FROM hnmo.hnmo_split_migration").ConfigureAwait(false);
@@ -261,7 +262,7 @@ internal class SplitSeasonSixReturnPostgresTests
             Assert.That(File.Exists(Path.Combine(this._save, "s6", "hnmo-state.json")), Is.True);
             Assert.That(await this.ListOldAsync().ConfigureAwait(false), Is.Empty, "the unused copies don't pile up");
         });
-        Assert.That(await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithTwoPartners, "newbie")).Or.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithTwoPartners, "Newbie, newbie")));
+        Assert.That(await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithTwoPartners, "newbie")).Or.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithTwoPartners, "Newbie, newbie")).Or.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.AccountWithTwoPartners, "newbie, Newbie")));
     }
 
     /// <summary>A login name which was changed in the shared account list keeps its characters, vault and letters on the way back.</summary>

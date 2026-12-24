@@ -731,72 +731,39 @@ public class HostUpdateI301Al2Tests
     [Test]
     public void TraySettingsRoundTripsSharedHostPreferencesAndNormalizesLanguage()
     {
-        var trayDll = TryFindBuiltTrayAssemblyPath();
-        if (trayDll is null)
-        {
-            Assert.Ignore("HNMO.Tray assembly is not built in this test run; run dotnet build on client/web/tray/HNMO.Tray.csproj to exercise TraySettings directly.");
-            return;
-        }
-
         var dir = CreateTempRoot();
         try
         {
-            var trayAsm = System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(trayDll);
-            var settingsType = trayAsm.GetType("HNMO.Tray.TraySettings", throwOnError: true)!;
-            var settings = Activator.CreateInstance(settingsType)!;
-
-            settingsType.GetProperty("Language")!.SetValue(settings, "VI");
-            settingsType.GetProperty("OpenGameOnStart")!.SetValue(settings, true);
-            settingsType.GetProperty("AlertSharedHostIssue")!.SetValue(settings, false);
-            settingsType.GetProperty("OpenAdminOnZeroSeasonStart")!.SetValue(settings, true);
-            settingsType.GetProperty("ShowSharedHostInOverview")!.SetValue(settings, false);
-
-            var resolveAutoOpen = settingsType.GetMethod("ResolveAutoOpenAction")!;
+            var settings = new TraySettings
+            {
+                Language = "VI",
+                OpenGameOnStart = true,
+                AlertSharedHostIssue = false,
+                OpenAdminOnZeroSeasonStart = true,
+                ShowSharedHostInOverview = false,
+            };
             Assert.Multiple(() =>
             {
-                Assert.That(resolveAutoOpen.Invoke(settings, [true]), Is.EqualTo("admin-seasons"));
-                Assert.That(resolveAutoOpen.Invoke(settings, [false]), Is.EqualTo("game"));
+                Assert.That(settings.ResolveAutoOpenAction(true), Is.EqualTo("admin-seasons"));
+                Assert.That(settings.ResolveAutoOpenAction(false), Is.EqualTo("game"));
             });
 
-            settingsType.GetMethod("Save")!.Invoke(null, [dir, settings]);
-            var loaded = settingsType.GetMethod("Load")!.Invoke(null, [dir])!;
+            TraySettings.Save(dir, settings);
+            var loaded = TraySettings.Load(dir);
 
             Assert.Multiple(() =>
             {
-                Assert.That(settingsType.GetProperty("Language")!.GetValue(loaded), Is.EqualTo("vi"));
-                Assert.That(settingsType.GetProperty("OpenGameOnStart")!.GetValue(loaded), Is.EqualTo(true));
-                Assert.That(settingsType.GetProperty("AlertSharedHostIssue")!.GetValue(loaded), Is.EqualTo(false));
-                Assert.That(settingsType.GetProperty("OpenAdminOnZeroSeasonStart")!.GetValue(loaded), Is.EqualTo(true));
-                Assert.That(settingsType.GetProperty("ShowSharedHostInOverview")!.GetValue(loaded), Is.EqualTo(false));
+                Assert.That(loaded.Language, Is.EqualTo("vi"));
+                Assert.That(loaded.OpenGameOnStart, Is.True);
+                Assert.That(loaded.AlertSharedHostIssue, Is.False);
+                Assert.That(loaded.OpenAdminOnZeroSeasonStart, Is.True);
+                Assert.That(loaded.ShowSharedHostInOverview, Is.False);
             });
         }
         finally
         {
             CleanupDir(dir);
         }
-    }
-
-    private static string? TryFindBuiltTrayAssemblyPath()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            var binDir = Path.Combine(dir.FullName, "client", "web", "tray", "bin");
-            if (Directory.Exists(binDir))
-            {
-                var found = Directory.EnumerateFiles(binDir, "Start HNMO.dll", SearchOption.AllDirectories)
-                    .OrderByDescending(File.GetLastWriteTimeUtc)
-                    .FirstOrDefault();
-                if (found is not null)
-                {
-                    return found;
-                }
-            }
-
-            dir = dir.Parent;
-        }
-
-        return null;
     }
 
     [Test]
