@@ -30,6 +30,35 @@ public class GameMapTest
     }
 
     /// <summary>
+    /// The first drop of a map has the id 0. Its removal is reported like any other, its id is used again, and a player who
+    /// has already left doesn't remove it.
+    /// </summary>
+    [Test]
+    public async ValueTask TheFirstDropIsRemovedLikeAnyOtherAsync()
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var removed = new List<ILocateable>();
+        map.ObjectRemoved += args =>
+        {
+            removed.Add(args.Object);
+            return ValueTask.CompletedTask;
+        };
+        var first = new DroppedMoney(1, new Point(100, 100), map);
+        await map.AddAsync(first).ConfigureAwait(false);
+        Assert.That(first.Id, Is.Zero);
+
+        var formerPlayer = this.GetPlayer();
+        formerPlayer.Object.Position = new Point(100, 100);
+        await map.RemoveAsync(formerPlayer.Object).ConfigureAwait(false);
+        Assert.That(map.GetObject(0), Is.SameAs(first));
+        Assert.That(removed, Is.Empty);
+
+        await map.RemoveAsync(first).ConfigureAwait(false);
+        Assert.That(map.GetObject(0), Is.Null);
+        Assert.That(removed, Is.EqualTo(new ILocateable[] { first }));
+    }
+
+    /// <summary>
     /// Tests if the discovery of players works when a new player is entering the map in the view range.
     /// </summary>
     [Test]

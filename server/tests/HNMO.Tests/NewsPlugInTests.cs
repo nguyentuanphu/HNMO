@@ -143,6 +143,22 @@ public class NewsPlugInTests
         }
     }
 
+    /// <summary>The notice as the desktop game's news window reads it.</summary>
+    [Test]
+    public void TheNoticeHoldsTheNewestPost()
+    {
+        var post = new NewsPost
+        {
+            Id = "post-1",
+            TitleEn = "Weekend Double EXP",
+            TitleVi = "Cuối tuần x2 EXP",
+            BodyEn = "Starts 20:00 Sydney.\nHave fun!",
+            BodyVi = "Bắt đầu 20:00 giờ Sydney.\nChúc vui!",
+            PublishAtUtc = new DateTime(2026, 12, 24, 9, 0, 0, DateTimeKind.Utc),
+        };
+        DesktopAnswerFiles.Check("news", NewsStateWriter.WriteNotice(post, fresh: true));
+    }
+
     /// <summary>Verifies <see cref="NewsStore.ParseSydneyToUtc"/> does not throw on a Sydney DST spring-forward invalid local time.</summary>
     [Test]
     public void ParseSydneyToUtcHandlesDstSpringForwardGapSafely()

@@ -122,6 +122,7 @@ public sealed partial class ActivityLogPlugIn
         }
 
         if (CastleSiegeContextResolver.GetContext(defeated) is { CurrentState: CastleSiegeState.Start } siege
+            && siege.IsRunningOn(defeated.GameContext)
             && siege.Configuration.CastleSiegeMapDefinition is { } map
             && defeated.CurrentMap?.Definition.Number == map.Number)
         {

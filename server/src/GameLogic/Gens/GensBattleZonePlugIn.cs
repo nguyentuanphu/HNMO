@@ -49,7 +49,7 @@ public class GensBattleZonePlugIn : IPlayerKillPenaltyExemptionPlugIn, IWarpGate
     public async ValueTask AttackableGotKilledAsync(IAttackable attackable, IAttacker? killer)
     {
         if (attackable is not Player victim
-            || (killer as Player ?? (killer as Monster)?.SummonedBy) is not { } killerPlayer
+            || (killer as Player ?? (killer as Monster)?.SummonedBy ?? (killer as IPlayerSurrogate)?.Owner) is not { } killerPlayer
             || killerPlayer == victim
             || killerPlayer.DuelRoom is not null
             || GensFeaturePlugIn.GetConfiguration(victim.GameContext) is not { } configuration

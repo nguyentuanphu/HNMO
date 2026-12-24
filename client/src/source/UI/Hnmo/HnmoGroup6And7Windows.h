@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Hnmo/HnmoMoneyAnswer.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
 #include <chrono>
@@ -16,7 +17,10 @@ namespace mu::ui::hnmo
 struct SeasonPlanRowItem
 {
     Rml::String title;
+    Rml::String state;
     Rml::String summary;
+    Rml::String needs;
+    bool open = false;
     bool operator==(const SeasonPlanRowItem&) const = default;
 };
 
@@ -39,6 +43,8 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    bool IsOpen() const { return m_Open; }
+    const SeasonPlanRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoSeasonPlanWindow() = default;
@@ -54,18 +60,32 @@ private:
 
 struct MountChainRowItem
 {
+    Rml::String id;
     Rml::String name;
     Rml::String state;
+    Rml::String cost;
+    Rml::String bonus;
+    bool canCraft = false;
+    bool canActivate = false;
+    bool canSalvage = false;
     bool operator==(const MountChainRowItem&) const = default;
 };
 
 struct MountChainRmlModel
 {
     bool loading = true;
+    bool ready = false;
+    bool isOff = false;
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String offLabel;
     Rml::String statusText;
-    Rml::String claimLabel;
+    Rml::String shardsText;
+    Rml::String helpText;
+    Rml::String craftLabel;
+    Rml::String activateLabel;
+    Rml::String salvageLabel;
+    Rml::String refreshLabel;
     Rml::String closeLabel;
     std::vector<MountChainRowItem> rows;
 };
@@ -73,17 +93,36 @@ struct MountChainRmlModel
 class CHnmoMountChainWindow
 {
 public:
+    using CommandSender = std::function<void(const IdCommand&)>;
+    // The actions as the server reads them (HnmoMountChainCommandHandlerPlugIn).
+    enum Action
+    {
+        Request = 0,
+        Craft = 1,
+        Activate = 2,
+        Salvage = 3,
+    };
+
     static CHnmoMountChainWindow& Instance();
     void Open();
     void Close();
+    bool IsOpen() const { return m_Open; }
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+
+    void Refresh();
+    void Act(int action, const std::string& id);
+
+    void SetCommandSenderForTesting(CommandSender sender) { m_CommandSenderForTesting = std::move(sender); }
+    const MountChainRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoMountChainWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, MountChainRmlModel& model);
     void RefreshLabels();
+    void Send(const IdCommand& command);
 
     bool m_Open = false;
+    CommandSender m_CommandSenderForTesting;
     UI::RmlBridge::ThemedView<MountChainRmlModel> m_View{
         "mount_chain_window",
         [this](Rml::DataModelConstructor& c, MountChainRmlModel& m) { BindModel(c, m); },
@@ -222,15 +261,45 @@ private:
         {{"Data/Interface/RmlUi/vip_window.rml"}}};
 };
 
-struct BugReportRmlModel
+struct BugCategoryItem
+{
+    Rml::String id;
+    Rml::String name;
+    bool chosen = false;
+    bool operator==(const BugCategoryItem&) const = default;
+};
+
+struct BugReportRowItem
 {
     Rml::String title;
+    Rml::String text;
+    Rml::String reply;
+    bool operator==(const BugReportRowItem&) const = default;
+};
+
+struct BugReportRmlModel
+{
+    bool loading = true;
+    bool on = false;
+    bool canSend = false;
+    bool noneYet = false;
+    Rml::String title;
+    Rml::String loadingLabel;
     Rml::String promptText;
+    Rml::String kindLabel;
     Rml::String reportInput;
+    Rml::String reportPlaceholder;
+    Rml::String leftText;
     Rml::String statusText;
     Rml::String submitLabel;
+    Rml::String mineHead;
+    Rml::String noneLabel;
     Rml::String closeLabel;
+    std::vector<BugCategoryItem> categories;
+    std::vector<BugReportRowItem> mine;
 };
+
+std::string BugReportPayload(const std::string& category, const std::string& text, const std::string& info);
 
 class CHnmoBugReportWindow
 {
@@ -239,11 +308,18 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    bool IsOpen() const { return m_Open; }
+    const BugReportRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoBugReportWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, BugReportRmlModel& model);
     void RefreshLabels();
+    void ChooseCategory(const std::string& id);
+    void Submit();
+
+    std::string m_Category = "other";
+    std::size_t m_MaxLength = 0;
 
     bool m_Open = false;
     UI::RmlBridge::ThemedView<BugReportRmlModel> m_View{
@@ -275,6 +351,10 @@ public:
     void Open();
     void Close();
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    /// The chat line about the newest post, once; empty when there is none to show.
+    std::string TakeNotice();
+    bool IsOpen() const { return m_Open; }
+    const NewsRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoNewsWindow() = default;
@@ -282,6 +362,8 @@ private:
     void RefreshLabels();
 
     bool m_Open = false;
+    std::string m_SeenId;
+    std::string m_Notice;
     UI::RmlBridge::ThemedView<NewsRmlModel> m_View{
         "news_window",
         [this](Rml::DataModelConstructor& c, NewsRmlModel& m) { BindModel(c, m); },
@@ -303,6 +385,7 @@ public:
     static CHnmoSettingsWindow& Instance();
     void Open();
     void Close();
+    bool IsOpen() const { return m_Open; }
 
 private:
     CHnmoSettingsWindow() = default;

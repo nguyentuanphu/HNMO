@@ -25,8 +25,12 @@ public class SecondWingsCrafting : SimpleItemCraftingHandler
     /// <inheritdoc/>
     protected override void AddRandomItemOption(Item resultItem, Player player, byte successRate)
     {
-        if (resultItem.Definition!.PossibleItemOptions.Where(o => o.PossibleOptions.Any(p => p.OptionType == ItemOptionTypes.Option))
-                is { } options && options.Any())
+        // A wing has one definition which holds all of its additional options.
+        var options = resultItem.Definition!.PossibleItemOptions
+            .SelectMany(o => o.PossibleOptions)
+            .Where(o => o.OptionType == ItemOptionTypes.Option)
+            .ToList();
+        if (options.Count > 0)
         {
             (int chance, int level) = Rand.NextInt(0, 3) switch
             {
@@ -39,14 +43,7 @@ public class SecondWingsCrafting : SimpleItemCraftingHandler
             {
                 var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
                 link.Level = level;
-                if (options.Count() > 1)
-                {
-                    link.ItemOption = options.ElementAt(Rand.NextInt(0, 2)).PossibleOptions.First();
-                }
-                else
-                {
-                    link.ItemOption = options.ElementAt(0).PossibleOptions.First(); // Cape of Lord
-                }
+                link.ItemOption = options[Rand.NextInt(0, options.Count)]; // The Cape of Lord has only one
 
                 resultItem.ItemOptions.Add(link);
             }

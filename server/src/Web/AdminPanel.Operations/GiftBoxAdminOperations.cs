@@ -97,7 +97,7 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
             }
 
             var totalItems = draft.Reward.Items.Sum(i => i.Count) * recipients.Count;
-            var totalCoins = draft.Reward.Coins * recipients.Count;
+            var totalCoins = (long)draft.Reward.Coins * recipients.Count;
             var totalZen = (long)draft.Reward.Zen * recipients.Count;
 
             // K3: the preview only checks who may send; the sent gift (items, coins and zen) counts towards a

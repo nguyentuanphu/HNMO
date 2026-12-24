@@ -471,6 +471,8 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve"><value>添加全局受击硬直概率和伤害阈值设置，以及独角兽标记，使骑乘独角兽的玩家免受受击硬直效果。</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve"><value>修正卡鲁坦 1 和 2 的地面</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>将卡鲁坦 1 和卡鲁坦 2 的可行走地面移动一格，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>第九季：血色城堡、赤色要塞、罗兰市集和乌鲁克山脉的地面</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>封闭这些第九季地图外围的地面，并修正罗兰市集的可行走格子，使其与游戏中显示的一致。已编辑过地面的地图保持不变。</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>修正坎特鲁废墟 3 的传送落点区域</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>将坎特鲁废墟 3 的原始传送落点区域缩小至可行走地形。自定义目的地和无关设置保持不变。</value></data>
   <data name="FieldMonsterSpawnsUpdatePlugInSeason6_Name" xml:space="preserve"><value>冰风谷、仙踪林和幻术园的第六季怪物刷新点</value></data>
@@ -537,4 +539,8 @@
   <data name="AddChaosCardMixesUpdatePlugIn_Description" xml:space="preserve"><value>添加四种玛雅卡片（14-54、14-92、14-93、14-95），接入玛雅卡片大师合成（MixType 40），并启用商城中的对应礼包。</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Name" xml:space="preserve"><value>第 6 赛季：第 1/2 章任务与第 19 章奖励</value></data>
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>为 NPC 257 补充缺失的第 1 章新手引导/补给任务与第 2 章赤色要塞准备任务，并将全部 120 个第 19 章随机任务的经验与金币奖励同步至第 6 赛季服务端套件。</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>套装、任务奖励与合成的参考数据</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>修正古代套装 Karis 与 Berserker，添加幸运防具的套装加成，并修正任务奖励、八个大师技能的显示数值、一个大师技能的位置以及三代翅膀的卓越属性几率（第 9 赛季除外）。主机修改过的数值保持不变。</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>第 9 赛季：古代套装 50 至 63</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>添加第 9 赛季的 14 个古代套装，并停止掉落两件未使用的物品（Gem of Secret 与 Blind Parchment）。</value></data>
 </root>

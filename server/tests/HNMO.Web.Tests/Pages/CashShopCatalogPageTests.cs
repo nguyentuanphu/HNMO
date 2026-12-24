@@ -388,10 +388,10 @@ public class CashShopCatalogPageTests
 
     /// <summary>
     /// Adding an item via the shared ItemPicker inside a package appends a product with the chosen item definition,
-    /// and reordering updates sequences reliably while preserving configuration schema.
+    /// and the page offers nothing which changes the number of a saved package.
     /// </summary>
     [Test]
-    public void ItemPickerAddsProductToPackageAndReorderingUpdatesSequences()
+    public void ItemPickerAddsProductToPackageAndNumbersStay()
     {
         var bless = CreateItem(14, 13, "Jewel of Bless", "Ngọc Ước Nguyện", GameVersion.Version097d);
         this._gameConfiguration.Items.Add(bless);
@@ -399,29 +399,23 @@ public class CashShopCatalogPageTests
         var cut = this._context.Render<CashShopCatalog>();
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-card-grid .cashshop-card"), Has.Count.EqualTo(2)));
 
-        cut.Find("[data-package-seq='20'] .cashshop-move-earlier").Click();
-        var sequences = this._gameConfiguration.CashShopConfiguration!.Packages
-            .OrderBy(p => p.PackageSequence)
-            .Select(p => (p.Name.ValueInNeutralLanguage, p.PackageSequence))
-            .ToList();
-        Assert.That(sequences[0].ValueInNeutralLanguage, Is.EqualTo("Pet for a day"));
-        Assert.That(sequences[0].PackageSequence, Is.LessThan(sequences[1].PackageSequence));
-
-        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        Assert.That(cut.FindAll(".cashshop-move-earlier, .cashshop-move-later, [data-drag-kind]"), Is.Empty);
+        cut.Find("[data-package-seq='20'] .cashshop-edit-btn").Click();
+        Assert.That(cut.Find("#packageSequence").HasAttribute("disabled"), Is.True);
         var picker = cut.FindComponent<ItemPicker>();
         picker.Find(".picker-add").Click();
-        var pkg = this._gameConfiguration.CashShopConfiguration.Packages.First(p => p.Name.ValueInNeutralLanguage == "Pet for a day");
+        var pkg = this._gameConfiguration.CashShopConfiguration!.Packages.First(p => p.Name.ValueInNeutralLanguage == "Pet for a day");
         Assert.That(pkg.Products.Any(p => p.ItemDefinition == bless), Is.True);
+        Assert.That(pkg.PackageSequence, Is.EqualTo(20));
         Assert.That(cut.Markup, Does.Not.Contain("save/"));
     }
 
     /// <summary>
-    /// JS drag-and-drop reorder callbacks, product delete inline confirmation, Classic item filtering checks,
+    /// Product delete inline confirmation, Classic item filtering checks,
     /// and persisted CashShop schema serialization work cleanly without data migration changes.
     /// </summary>
-    /// <returns>The async task.</returns>
     [Test]
-    public async Task ReorderCallbacksClassicCheckAndSchemaRoundTripWorkAsync()
+    public void DeleteConfirmationClassicCheckAndSchemaRoundTripWork()
     {
         var bless = CreateItem(14, 13, "Jewel of Bless", "Ngọc Ước Nguyện", GameVersion.Version097d);
         var panda = CreateItem(13, 80, "Pet Panda", "Thú Nuôi Gấu Trúc", GameVersion.Season6Episode3);
@@ -444,22 +438,12 @@ public class CashShopCatalogPageTests
         Assert.That(cut.Markup, Does.Not.Contain("||"));
         Assert.That(cut.Markup, Does.Not.Contain("@src="));
 
-        var firstPkg = config.Packages.First(p => p.PackageSequence == 10);
         var thirdPkg = config.Packages.First(p => p.PackageSequence == 30);
-        await cut.InvokeAsync(() => cut.Instance.OnPackageReorderedAsync(((IIdentifiable)thirdPkg).Id.ToString("N"), ((IIdentifiable)firstPkg).Id.ToString("N"))).ConfigureAwait(true);
 
-        var ordered = config.Packages.OrderBy(p => p.PackageSequence).ToList();
-        Assert.That(ordered[0], Is.SameAs(thirdPkg));
-        Assert.That(ordered[0].PackageSequence, Is.EqualTo(10));
-
-        // Add a second product inside a package, test product inline delete confirm & reorder, and verify schema fields serialize cleanly.
-        cut.Find("[data-package-seq='10'] .cashshop-edit-btn").Click();
+        // Add a second product inside a package, test product inline delete confirm, and verify schema fields serialize cleanly.
+        cut.Find("[data-package-seq='30'] .cashshop-edit-btn").Click();
         cut.FindComponent<ItemPicker>().Find(".picker-add").Click();
         Assert.That(thirdPkg.Products, Has.Count.EqualTo(2));
-
-        var prodList = thirdPkg.Products.OrderBy(p => p.PriceSequence).ToList();
-        await cut.InvokeAsync(() => cut.Instance.OnProductReorderedAsync(((IIdentifiable)prodList[1]).Id.ToString("N"), ((IIdentifiable)prodList[0]).Id.ToString("N"))).ConfigureAwait(true);
-        Assert.That(thirdPkg.Products.OrderBy(p => p.PriceSequence).First(), Is.SameAs(prodList[1]));
 
         cut.Find(".cashshop-product-delete-btn").Click();
         Assert.That(thirdPkg.Products, Has.Count.EqualTo(2));
@@ -478,6 +462,39 @@ public class CashShopCatalogPageTests
         });
         Assert.That(json, Does.Contain("\"ScriptSaleZone\":512"));
         Assert.That(json, Does.Contain("\"PackageSequence\":10"));
+    }
+
+    /// <summary>
+    /// A new package doesn't get the number of a deleted one. A number which is typed twice blocks the save, with
+    /// a text in the language of the page.
+    /// </summary>
+    /// <param name="language">The language of the page.</param>
+    /// <param name="expectedText">A part of the expected message.</param>
+    [TestCase("en", "Package number 10 is used twice")]
+    [TestCase("vi", "Số gói 10 bị dùng hai lần")]
+    public void NumbersAreNeitherReusedNorSavedTwice(string language, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var packages = this._gameConfiguration.CashShopConfiguration!.Packages;
+        var cut = this._context.Render<CashShopCatalog>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-card-grid .cashshop-card"), Has.Count.EqualTo(2)));
+
+        cut.Find("[data-package-seq='20'] .cashshop-delete-btn").Click();
+        cut.Find("[data-package-seq='20'] .cashshop-delete-confirm").Click();
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.CashShopAddPackage)).Click();
+
+        var added = packages.Single(p => p.PackageSequence != 10);
+        Assert.That(added.PackageSequence, Is.GreaterThan(21));
+
+        cut.Find("#packageSequence").Change("10");
+        cut.Find("form").Submit();
+        Assert.That(cut.Find("#cashshop-save-error").TextContent, Does.Contain(expectedText));
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.Find("#packageSequence").Change("30");
+        cut.Find("form").Submit();
+        this._persistenceContext.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.That(cut.Find("#packageSequence").HasAttribute("disabled"), Is.True, "a saved number is fixed");
     }
 
     /// <summary>

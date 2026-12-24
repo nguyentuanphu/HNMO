@@ -85,6 +85,13 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
                 continue;
             }
 
+            // The same rules as at a gate, e.g. the closed hatchery of Raklion. The refusing rule tells the player why.
+            if (targetPlayer.CurrentMap != player.CurrentMap
+                && await PlugIns.WarpGateRules.RefuseAsync(targetPlayer, new ExitGate { Map = player.CurrentMap!.Definition }).ConfigureAwait(false))
+            {
+                continue;
+            }
+
             await targetPlayer.TeleportToMapAsync(player.CurrentMap!, targetPoint).ConfigureAwait(false);
         }
     }

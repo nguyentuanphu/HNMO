@@ -102,7 +102,7 @@ crafting ref. = rule.CraftingReferencePrice ?? final buying
 | `Quantity` | written into each dictionary function (`* item.Durability()`) | declared by the rule: none, per piece, or by fill ratio |
 | `OptionModifiers` | the `else` branch: skill, luck, option level, wing options, excellent options | applied by convention; a rule decides which kinds apply |
 | `GlobalModifiers` | guardian (380) option +16 % | unchanged, applied by convention |
-| `Cap` | 3,000,000,000 | unchanged |
+| `Cap` | 3,000,000,000 | 2,000,000,000 since 1.0.9, so that every client can show it |
 
 The order of the modifiers matters. Each one adds a truncated integer amount,
 like the client does, so a different order can change the price by a few zen.
@@ -533,7 +533,7 @@ updated. In short:
 * **Missing update:** a game server doesn't start without item price
   definitions (§6).
 * **Overflows:** every step after the quantity scaling is limited to the
-  maximum price of 3,000,000,000, and the quantity scaling uses 128 bit, so a
+  maximum price of 2,000,000,000, and the quantity scaling uses 128 bit, so a
   very large configured price can't overflow, e.g. to 0. The automatic price is
   calculated with 64 bit: the old 32 bit calculation overflowed for wings with a
   high drop level, e.g. +15 excellent wings, which got negative prices. Such

@@ -685,6 +685,39 @@ public class ItemConsumptionTest
         Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(p => p.ShowMessageAsync(It.IsAny<string>(), It.IsAny<HNMO.Interfaces.MessageType>()), Times.Once);
     }
 
+    /// <summary>
+    /// Tests that a refine stone never raises the minimum damage of a weapon up to its maximum damage. The stone stays then.
+    /// </summary>
+    /// <param name="nextBoost">The minimum damage which the next option level adds to the 10 of the weapon; its maximum is 12.</param>
+    /// <param name="isUpgraded">Whether the option is upgraded.</param>
+    [TestCase(1, true)]
+    [TestCase(2, false)]
+    public async ValueTask RefineStoneKeepsMinimumBelowMaximumDamageAsync(float nextBoost, bool isUpgraded)
+    {
+        var consumeHandler = new LowerRefineStoneConsumeHandlerPlugIn { Configuration = new ItemUpgradeConfiguration(ItemOptionTypes.HarmonyOption, false, true, 1, ItemUpgradeConsumeHandlerPlugIn.ItemFailResult.SetOptionToBaseLevel) };
+        var player = await this.GetPlayerAsync().ConfigureAwait(false);
+        var target = this.GetItemWithPossibleOption();
+        target.Definition!.BasePowerUpAttributes.Add(new() { TargetAttribute = Stats.MinimumPhysBaseDmgByWeapon, BaseValue = 10 });
+        target.Definition.BasePowerUpAttributes.Add(new() { TargetAttribute = Stats.MaximumPhysBaseDmgByWeapon, BaseValue = 12 });
+        var option = target.Definition.PossibleItemOptions.Single().PossibleOptions.Single();
+        option.OptionType = ItemOptionTypes.HarmonyOption;
+        foreach (var level in option.LevelDependentOptions)
+        {
+            level.PowerUpDefinition = new HNMO.DataModel.Attributes.PowerUpDefinition { TargetAttribute = Stats.MinimumPhysBaseDmg, Boost = new ConstantBoost(level.Level == 2 ? nextBoost : 0) };
+        }
+
+        target.ItemOptions.Add(new ItemOptionLink { ItemOption = option, Level = 1 });
+        await player.Inventory!.AddItemAsync((byte)(ItemSlot + 1), target).ConfigureAwait(false);
+        var stone = this.GetItem();
+        await player.Inventory.AddItemAsync(ItemSlot, stone).ConfigureAwait(false);
+
+        var consumed = await consumeHandler.ConsumeItemAsync(player, stone, target, FruitUsage.Undefined).ConfigureAwait(false);
+
+        Assert.That(consumed, Is.EqualTo(isUpgraded));
+        Assert.That(target.ItemOptions.Single().Level, Is.EqualTo(isUpgraded ? 2 : 1));
+        Assert.That(stone.Durability, Is.EqualTo(isUpgraded ? 0 : 1));
+    }
+
     private Item GetItemWithPossibleOption(bool hasLevelDependentOptions = true)
     {
         var item = new Mock<Item>();
@@ -724,5 +757,10 @@ public class ItemConsumptionTest
 
         item.Object.Definition.PossibleItemOptions.Add(option.Object);
         return item.Object;
+    }
+
+    private sealed class ConstantBoost : HNMO.DataModel.Attributes.PowerUpDefinitionValue
+    {
+        public ConstantBoost(float value) => this.ConstantValue = new SimpleElement(value, AggregateType.AddRaw);
     }
 }

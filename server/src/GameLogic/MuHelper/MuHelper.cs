@@ -48,6 +48,11 @@ public class MuHelper : AsyncDisposable
     }
 
     /// <summary>
+    /// Gets or sets the clock of the payments; tests use their own.
+    /// </summary>
+    internal TimeProvider Clock { get; set; } = TimeProvider.System;
+
+    /// <summary>
     /// Gets the current configuration, so that changes of the host count for a helper which already exists.
     /// </summary>
     private MuHelperConfiguration CurrentConfiguration =>
@@ -115,7 +120,7 @@ public class MuHelper : AsyncDisposable
 
         // Detached: the loop must not inherit that the starting request holds the player's lock, because it takes the lock itself.
         // The timer starts here with the settings of the start, not when the loop gets its turn.
-        var timer = configuration.PayInterval > TimeSpan.Zero ? new PeriodicTimer(configuration.PayInterval) : null;
+        var timer = configuration.PayInterval > TimeSpan.Zero ? new PeriodicTimer(configuration.PayInterval, this.Clock) : null;
         this._runTask = DetachedTask.Run(() => this.RunLoopAsync(timer, cts), CancellationToken.None);
         return true;
     }
@@ -137,12 +142,8 @@ public class MuHelper : AsyncDisposable
 
             await stopCts.CancelAsync().ConfigureAwait(false);
 
-            // Skip awaiting the loop task if we are currently executing inside it
-            // (i.e. CollectAsync triggered StopAsync), to avoid a self-deadlock.
-            if (runTask.Id != Task.CurrentId)
-            {
-                await runTask.ConfigureAwait(false);
-            }
+            // The loop itself never waits for this method, otherwise both would wait for each other.
+            await runTask.ConfigureAwait(false);
 
             this._runTask = null;
             stopCts.Dispose();
@@ -212,6 +213,9 @@ public class MuHelper : AsyncDisposable
         catch (Exception ex)
         {
             this._player.Logger.LogError(ex, "Unexpected error in MU Helper pay loop for {Character}.", this._player.Name);
+
+            // Without payments the helper doesn't stay on. Not awaited, as above.
+            _ = this.StopAsync().AsTask();
         }
     }
 

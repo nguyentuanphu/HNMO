@@ -4,20 +4,32 @@
 	<link type="text/template" href="hnmo_window.rml"/>
 </head>
 <body template="hnmo_window" data-model="gift_box_window">
+	<!-- The letters, then the chosen one with its gifts and the button which collects them (CHnmoGiftBoxWindow). -->
 	<div class="hnmo-close" data-event-click="gb_close"></div>
 	<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
 	<div class="hnmo-scroll scroll-pane" data-if="loading == false">
 		<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
-		<div class="hnmo-row" data-for="r : rows">
+		<div class="hnmo-row hnmo-offer" data-for="r : rows" data-class-selected="r.chosen" data-event-click="gb_choose(r.id)">
+			<div class="hnmo-check"></div>
 			<div class="hnmo-row-text">
 				<span class="hnmo-row-title">{{r.title}}</span>
-				<span class="hnmo-row-sub">{{r.reward}}</span>
+				<span class="hnmo-row-sub">{{r.sent}}</span>
 			</div>
-			<div class="hnmo-btn" data-event-click="gb_claim(r.id)">{{claim_label}}</div>
+			<div class="hnmo-row-side">{{r.state}}</div>
+		</div>
+		<div id="gb_detail" class="hnmo-section" data-if="has_detail">
+			<span class="hnmo-section-head">{{detail_title}}</span>
+			<span class="hnmo-line hnmo-muted">{{detail_times}}</span>
+			<div class="hnmo-letter">{{detail_message}}</div>
+			<span class="hnmo-line hnmo-hint" data-for="g : rewards">{{g.line}}</span>
 		</div>
 	</div>
+	<div id="gb_status" class="hnmo-status" data-if="has_status">{{status_text}}</div>
 	<div class="hnmo-footer">
-		<div class="hnmo-btn" data-event-click="gb_refresh">{{refresh_label}}</div>
+		<div id="gb_btn_claim" class="hnmo-btn hnmo-btn-primary" data-class-disabled="!can_claim" data-event-click="gb_claim">{{claim_label}}</div>
+		<div class="hnmo-btn" data-if="has_previous" data-class-disabled="busy" data-event-click="gb_previous">{{previous_label}}</div>
+		<div class="hnmo-btn" data-if="has_next" data-class-disabled="busy" data-event-click="gb_next">{{next_label}}</div>
+		<div class="hnmo-btn" data-class-disabled="busy" data-event-click="gb_refresh">{{refresh_label}}</div>
 		<div class="hnmo-btn" data-event-click="gb_close">{{close_label}}</div>
 	</div>
 </body>

@@ -103,6 +103,7 @@ public static class TimetableSourceCollector
             && gameContext is IGameServerContext server
             && gameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<CastleSiegePlugIn>().FirstOrDefault()
                 ?.GetContext(gameContext) is { Configuration: { Enabled: true, CastleSiegeMapDefinition: { IsActive: true } siegeMap } } siege
+            && siege.IsRunningOn(gameContext)
             && server.ServerConfiguration.Maps.Any(map => map.IsActive && map.Number == siegeMap.Number)
             && FromCastleSiege(siege, utcNow) is { } battle)
         {

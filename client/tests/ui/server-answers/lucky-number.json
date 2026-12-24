@@ -1,0 +1,83 @@
+{
+  "v": 1,
+  "enabled": true,
+  "allowWebsite": true,
+  "now": 1794819900000,
+  "timeZone": "Australia/Sydney",
+  "drawTime": "20:00",
+  "roundKey": "2026-11-17",
+  "nextDrawAt": 1794906000000,
+  "minNumber": 0,
+  "maxNumber": 99,
+  "maxPicksPerDay": 1,
+  "entryCostZen": 0,
+  "odds": {
+    "exactPercent": 1,
+    "lastDigitPercent": 9
+  },
+  "prizes": {
+    "exact": {
+      "coins": 200,
+      "coinType": "WCoinC",
+      "jewelCount": 2,
+      "jewelName": "Jewel of Bless"
+    },
+    "lastDigit": {
+      "enabled": true,
+      "coins": 20,
+      "coinType": "GoblinPoints",
+      "jewelCount": 1,
+      "jewelName": "Jewel of Bless"
+    }
+  },
+  "totalPicksToday": 1,
+  "myPicks": [
+    {
+      "number": 7,
+      "source": "game",
+      "at": 1794819900000
+    }
+  ],
+  "owed": [
+    {
+      "id": "generated-1",
+      "dateKey": "2026-11-16",
+      "tier": "exact",
+      "group": 14,
+      "number": 13,
+      "count": 2,
+      "name": "Jewel of Bless"
+    }
+  ],
+  "recentDraws": [
+    {
+      "dateKey": "2026-11-16",
+      "winningNumber": 42,
+      "drawnAt": 1794819600000,
+      "pickCount": 3,
+      "winners": [
+        {
+          "name": "ExactHero",
+          "number": 42,
+          "tier": "exact",
+          "coins": 200,
+          "coinType": "WCoinC",
+          "jewelCount": 2
+        },
+        {
+          "name": "LastHero",
+          "number": 82,
+          "tier": "lastDigit",
+          "coins": 20,
+          "coinType": "GoblinPoints",
+          "jewelCount": 1
+        }
+      ]
+    }
+  ],
+  "event": {
+    "result": "Success",
+    "textEn": "You picked 7.",
+    "textVi": "B\u1EA1n \u0111\u00E3 ch\u1ECDn s\u1ED1 7."
+  }
+}

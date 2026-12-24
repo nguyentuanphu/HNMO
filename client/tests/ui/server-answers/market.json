@@ -1,0 +1,110 @@
+{
+  "v": 1,
+  "enabled": true,
+  "accessPaid": false,
+  "buyerAccessPaid": false,
+  "allowWebsite": true,
+  "now": 1798160520000,
+  "rules": {
+    "allowZen": true,
+    "allowWCoinC": true,
+    "allowWCoinP": false,
+    "allowGoblinPoints": true,
+    "feePercent": 2.5,
+    "accessFee": 1000,
+    "buyerAccessFee": 200,
+    "accessCoin": "WCoinC",
+    "listingZenFee": 10000,
+    "maxListings": 10
+  },
+  "listings": [
+    {
+      "id": "generated-2",
+      "sellerName": "Elf",
+      "isMine": true,
+      "currency": "GoblinPoints",
+      "currencyCode": 3,
+      "price": 75,
+      "listedAt": 1798160460000,
+      "expiresAt": 1798765260000,
+      "item": {
+        "Group": 4,
+        "Number": 0,
+        "Level": 0,
+        "Durability": 20,
+        "Skill": false,
+        "Luck": false,
+        "OptionLevel": 0,
+        "ExcellentOptions": 0,
+        "NameEn": "Short Bow",
+        "NameVi": "Cung Ng\u1EAFn"
+      }
+    },
+    {
+      "id": "generated-1",
+      "sellerName": "Knight",
+      "isMine": false,
+      "currency": "Zen",
+      "currencyCode": 0,
+      "price": 1500000,
+      "listedAt": 1798160400000,
+      "expiresAt": 1798765200000,
+      "item": {
+        "Group": 0,
+        "Number": 3,
+        "Level": 7,
+        "Durability": 20,
+        "Skill": true,
+        "Luck": true,
+        "OptionLevel": 3,
+        "ExcellentOptions": 4,
+        "NameEn": "Katana",
+        "NameVi": "Ki\u1EBFm Katana"
+      }
+    }
+  ],
+  "deliveries": [],
+  "pendingZen": 9750,
+  "history": [
+    {
+      "atUtc": "2026-12-25T01:01:00Z",
+      "timestampUtc": "2026-12-25T01:01:00Z",
+      "action": "List",
+      "role": "actor",
+      "listingId": "generated-2",
+      "itemSummary": "Short Bow",
+      "itemName": "Short Bow",
+      "currency": "GoblinPoints",
+      "amount": 75,
+      "grossAmount": 75,
+      "feeAmount": 0,
+      "netAmount": 0,
+      "source": "game"
+    }
+  ],
+  "bagItems": [
+    {
+      "slot": 12,
+      "group": 7,
+      "number": 0,
+      "level": 3,
+      "nameEn": "Bronze Helm",
+      "nameVi": "M\u0169 \u0110\u1ED3ng",
+      "banned": false
+    },
+    {
+      "slot": 30,
+      "group": 14,
+      "number": 13,
+      "level": 0,
+      "nameEn": "Jewel of Bless",
+      "nameVi": "Ng\u1ECDc \u01AF\u1EDBc Nguy\u1EC7n",
+      "banned": true
+    }
+  ],
+  "event": {
+    "result": "Listed",
+    "textEn": "Listed.",
+    "textVi": "\u0110\u00E3 \u0111\u0103ng b\u00E1n."
+  }
+}

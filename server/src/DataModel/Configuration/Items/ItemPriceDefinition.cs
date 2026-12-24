@@ -18,7 +18,7 @@ using HNMO.Interfaces;
 ///         Otherwise, it's the result of the <see cref="BasePriceFormula"/>. Without a formula, it's the automatic equipment price.</item>
 ///   <item>It's scaled by the quantity of the item, see <see cref="QuantityScaling"/>.</item>
 ///   <item>The price modifiers of the options are applied, see <see cref="Modifiers"/>.</item>
-///   <item>The guardian option increases the price by 16 percent, and the price is limited to 3,000,000,000.</item>
+///   <item>The guardian option increases the price by 16 percent, and the price is limited to 2,000,000,000.</item>
 /// </list>
 /// The selling price is a third of the buying price, reduced by the missing durability and rounded, see <see cref="SellingPriceRounding"/>.
 /// </remarks>

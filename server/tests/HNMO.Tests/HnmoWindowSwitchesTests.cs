@@ -1,0 +1,71 @@
+// <copyright file="HnmoWindowSwitchesTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.Linq;
+using System.Text.Json;
+using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PlayerRanking;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
+
+/// <summary>
+/// Tests the list of HNMO windows which are off, which the desktop game's window menu leaves out.
+/// </summary>
+[TestFixture]
+public sealed class HnmoWindowSwitchesTests
+{
+    /// <summary>A window goes from the list when its feature runs, and comes back when the host switches it off.</summary>
+    [Test]
+    public void AWindowFollowsItsFeature()
+    {
+        var game = GameContextTestHelper.CreateGameContext();
+        if (MissionsPlugIn.Get(game) is null)
+        {
+            game.PlugInManager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, MissionsPlugIn>();
+        }
+
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Not.Contain("missions"));
+        game.PlugInManager.DeactivatePlugIn<MissionsPlugIn>();
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("missions"));
+    }
+
+    /// <summary>The host can switch the rankings off and keep the plug-in for the stat points window.</summary>
+    [Test]
+    public void TheRankingsFollowTheirOwnSwitch()
+    {
+        var game = GameContextTestHelper.CreateGameContext();
+        if (PlayerRankingPlugIn.Get(game) is null)
+        {
+            game.FeaturePlugIns.AddPlugIn(new PlayerRankingPlugIn(), true);
+        }
+
+        var plugIn = PlayerRankingPlugIn.Get(game)!;
+        plugIn.Configuration = new PlayerRankingConfiguration();
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Not.Contain("rankings"));
+        Assert.That(HnmoWindowSwitches.Off(game, true), Does.Not.Contain("rankings"));
+        plugIn.Configuration.EnableRankings = false;
+        Assert.That(HnmoWindowSwitches.Off(game, false), Does.Contain("rankings"));
+    }
+
+    /// <summary>Classic doesn't have these windows, whatever the host switched on.</summary>
+    [Test]
+    public void ClassicLeavesItsMissingWindowsOut()
+    {
+        var off = HnmoWindowSwitches.Off(GameContextTestHelper.CreateGameContext(), true);
+        Assert.That(new[] { "jewelBank", "market", "escrow", "marriage", "seasonPlan", "leftovers", "mountChain", "vip" }, Is.SubsetOf(off));
+        Assert.That(off, Is.Unique);
+    }
+
+    /// <summary>The desktop game reads the list from the realm's settings.</summary>
+    [Test]
+    public void TheRealmSettingsNameTheWindows()
+    {
+        var json = SeasonNineSystemsPlugIn.BuildRealmClientStateJson(GameContextTestHelper.CreateGameContext());
+        using var state = JsonDocument.Parse(json);
+        var off = state.RootElement.GetProperty("windowsOff").EnumerateArray().Select(name => name.GetString()).ToList();
+        Assert.That(off, Is.Not.Empty);
+        DesktopAnswerFiles.Check("client-settings", json);
+    }
+}

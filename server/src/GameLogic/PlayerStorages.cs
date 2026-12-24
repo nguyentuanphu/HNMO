@@ -102,7 +102,8 @@ internal sealed class PlayerStorages
                 string.Join(", ", items.Select(i => $"{i.Definition?.Name.ValueInNeutralLanguage ?? "Unknown"}(Slot:{i.ItemSlot})")));
 
             // Try one more time to force-add items individually using the captured list
-            foreach (var item in items)
+            // The biggest ones first, because the small ones would take their place.
+            foreach (var item in items.OrderByDescending(i => (i.Definition?.Width ?? 1) * (i.Definition?.Height ?? 1)))
             {
                 await temporaryStorage.RemoveItemAsync(item).ConfigureAwait(false);
                 if (!await inventory.AddItemAsync(item).ConfigureAwait(false))

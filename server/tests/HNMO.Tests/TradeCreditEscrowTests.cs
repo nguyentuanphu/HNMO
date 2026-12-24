@@ -142,4 +142,57 @@ public class TradeCreditEscrowTests
         Assert.That(mismatch.IsBalanced, Is.False);
         Assert.That(mismatch.VarianceUnits, Is.EqualTo(50));
     }
+
+    /// <summary>The host can correct a wrong bank account, and refuse a request: every unit comes back, the fee too, and the books agree.</summary>
+    [Test]
+    public void TheHostCorrectsTheBankAndRefusesACashOut()
+    {
+        var cfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            TradeCreditEnabled = true,
+            TradeCreditComplianceAcknowledged = true,
+            TradeCreditVndPerUnit = 1000,
+            TradeCreditCashOutFeePercent = 5.0,
+            TradeCreditCashOutMinFeeUnits = 5,
+            TradeCreditCashOutDailyLimitUnits = 100,
+            TradeCreditCashOutMonthlyLimitUnits = 100,
+        };
+        var store = EscrowStore.Open(this._tempFile);
+        var tc = new EscrowTradeCreditEngine(cfg, store);
+        var now = new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
+        Assert.That(tc.ChangeBankAccount("seller1", "970407", "TCB", "1", "S", now).Error, Is.EqualTo("NoBankYet"));
+        Assert.That(tc.TopUpCredit("seller1", 200, "REF", now).Error, Is.EqualTo("Ok"));
+        Assert.That(tc.RegisterVerifiedBankOnce("seller1", "970407", "TCB", "wrong", "SELLER", now), Is.EqualTo("Ok"));
+        store.Mutate(d =>
+        {
+            var account = d.TradeCreditAccounts["seller1"];
+            account.GeneralUnits = 0;
+            account.ProceedLots.Add(new TradeCreditProceedLot { OriginalUnits = 200, RemainingUnits = 200, EarnedAtUtc = now, EligibleAtUtc = now });
+            return (true, true);
+        });
+
+        var request = tc.RequestCashOut("seller1", 100, now).Request!;
+        Assert.That(tc.RequestCashOut("seller1", 100, now).Error, Is.EqualTo("DailyCashOutLimitExceeded"));
+        Assert.That(tc.ChangeBankAccount("SELLER1", "970422", "MB", "right", "SELLER", now), Is.EqualTo(("Ok", 1)));
+        Assert.That(store.Read(d => d.TradeCreditCashOuts.Single().BankAccountNumber), Is.EqualTo("right"));
+        Assert.That(tc.GetAccount("seller1").VerifiedBankAccountNumber, Is.EqualTo("right"));
+
+        Assert.That(tc.RefuseCashOut(request.RequestId, " ", now).Error, Is.EqualTo("ReasonRequired"));
+        Assert.That(tc.RefuseCashOut(request.RequestId, "wrong name", now).Error, Is.EqualTo("Ok"));
+        Assert.That(tc.RefuseCashOut(request.RequestId, "again", now).Error, Is.EqualTo("AlreadyProcessed"));
+        Assert.That(tc.MarkCashOutPaid(request.RequestId, "P", now).Error, Is.EqualTo("AlreadyProcessed"));
+
+        var after = tc.GetAccount("seller1");
+        Assert.That((after.SpendableUnits, after.EligibleCashOutUnits(now), after.LockedCashOutUnits), Is.EqualTo((200L, 200L, 0L)));
+        Assert.That(tc.Reconcile(now).VarianceUnits, Is.Zero);
+        Assert.That(store.Read(d => d.CumulativeFeeTotals.Values.Sum()), Is.Zero, "the fee isn't the host's any more");
+
+        var second = tc.RequestCashOut("seller1", 100, now);
+        Assert.That(second.Error, Is.EqualTo("Ok"), "a refused request doesn't count for the limits");
+        Assert.That(tc.MarkCashOutPaid(second.Request!.RequestId, "P", now).Error, Is.EqualTo("Ok"));
+        Assert.That(tc.ChangeBankAccount("seller1", "970407", "TCB", "third", "SELLER", now), Is.EqualTo(("Ok", 0)));
+        Assert.That(store.Read(d => d.TradeCreditCashOuts.Single(r => r.Status == "Paid").BankAccountNumber), Is.EqualTo("right"), "a paid request keeps the account it was paid to");
+        Assert.That(tc.Reconcile(now).VarianceUnits, Is.Zero);
+    }
 }

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Administration;
 
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.Interfaces;
 
 /// <summary>Shared item construction for GM commands and live administration.</summary>
@@ -32,15 +33,33 @@ public static class GameMasterItemFactory
             return false;
         }
 
-        var excellentMask = options.Where(o => o.OptionType == ItemOptionTypes.Excellent && o.Number is >= 1 and <= 8)
-            .Aggregate(0, (mask, o) => mask | (1 << (o.Number - 1)));
-        if ((item.ExcellentOptions & ~excellentMask) != 0)
+        if ((item.ExcellentOptions & ~GetExcellentMask(options)) != 0)
         {
             return false;
         }
 
-        return item.AncientSet == 0 || (item.AncientBonusLevel is 1 or 2
-            && definition.PossibleItemSetGroups.Any(g => g.Items.Any(i => i.ItemDefinition == definition && i.AncientSetDiscriminator == item.AncientSet)));
+        return item.AncientSet == 0 || IsValidAncient(definition, item);
+    }
+
+    /// <summary>
+    /// Leaves out only the options which the definition doesn't allow, so that one wrong field doesn't take away
+    /// the luck and the other options too. The result is always valid.
+    /// </summary>
+    /// <param name="definition">The configured item definition.</param>
+    /// <param name="item">The requested item.</param>
+    /// <returns>The specification with the valid parts of the requested item.</returns>
+    public static ItemSpecification KeepValidParts(ItemDefinition definition, ItemSpecification item)
+    {
+        var options = definition.PossibleItemOptions.SelectMany(o => o.PossibleOptions).ToArray();
+        return item with
+        {
+            Level = Math.Min(item.Level, definition.MaximumItemLevel),
+            Skill = item.Skill && definition.Skill is not null,
+            Luck = item.Luck && options.Any(o => o.OptionType == ItemOptionTypes.Luck),
+            OptionLevel = item.OptionLevel > 0 && IsValidOption(options, item.OptionLevel) ? item.OptionLevel : (byte)0,
+            ExcellentOptions = (byte)(item.ExcellentOptions & GetExcellentMask(options)),
+            AncientSet = item.AncientSet != 0 && IsValidAncient(definition, item) ? item.AncientSet : (byte)0,
+        };
     }
 
     /// <summary>Creates a detached item after the caller validates the specification.</summary>
@@ -51,7 +70,6 @@ public static class GameMasterItemFactory
     {
         var item = new TemporaryItem();
         item.Definition = itemDefinition;
-        item.Durability = item.IsStackable() ? 1 : item.Definition.Durability;
         item.HasSkill = item.Definition.Skill != null && arguments.Skill;
         item.Level = arguments.Level;
         item.SocketCount = item.Definition.MaximumSockets;
@@ -61,8 +79,61 @@ public static class GameMasterItemFactory
         AddExcellentOptions(item, arguments);
         AddAncientBonusOption(item, arguments);
 
+        AddElement(item);
+
+        // The level and the options raise the maximum, so the durability comes last.
+        item.Durability = GetFullDurability(item);
+
         return item;
     }
+
+    /// <summary>
+    /// Pentagrams and errtels work only with an element, and an errtel only with an option. They are random like
+    /// the ones of a drop.
+    /// </summary>
+    private static void AddElement(TemporaryItem item)
+    {
+        if (!Pentagram.IsPentagram(item.Definition) && !Pentagram.IsErrtel(item.Definition))
+        {
+            return;
+        }
+
+        var element = (PentagramElement)(1 + PentagramActions.NextRandom(5));
+        item.PentagramElement = (byte)element;
+        if (Pentagram.IsErrtel(item.Definition))
+        {
+            var number = item.Definition!.Number;
+            var firstRank = PentagramData.Options(null).Where(o => o.ErrtelNumber == number && o.Rank == 1).ToList();
+            if (firstRank.Count > 0)
+            {
+                Pentagram.WriteErrtel(item, new ErrtelInfo(number, element, [(firstRank[PentagramActions.NextRandom(firstRank.Count)].Index, 0)]));
+            }
+        }
+    }
+
+    private static double GetFullDurability(TemporaryItem item)
+    {
+        if (item.IsStackable())
+        {
+            return 1;
+        }
+
+        return item.IsWearable() ? item.GetMaximumDurabilityOfOnePiece() : item.Definition!.Durability;
+    }
+
+    /// <summary>
+    /// Gets the bits of the options which can be chosen like excellent options. Wings have their own kind of them.
+    /// </summary>
+    private static int GetExcellentMask(IEnumerable<IncreasableItemOption> options)
+        => options.Where(o => IsExcellentOrWing(o) && o.Number is >= 1 and <= 8)
+            .Aggregate(0, (mask, o) => mask | (1 << (o.Number - 1)));
+
+    private static bool IsExcellentOrWing(IncreasableItemOption option)
+        => option.OptionType == ItemOptionTypes.Excellent || option.OptionType == ItemOptionTypes.Wing;
+
+    private static bool IsValidAncient(ItemDefinition definition, ItemSpecification item)
+        => item.AncientBonusLevel is 1 or 2
+           && definition.PossibleItemSetGroups.Any(g => g.Items.Any(i => i.ItemDefinition == definition && i.AncientSetDiscriminator == item.AncientSet));
 
     private static bool IsValidOption(IncreasableItemOption[] options, byte level)
     {
@@ -123,7 +194,7 @@ public static class GameMasterItemFactory
         {
             var excellentOptions = item.Definition.PossibleItemOptions
                 .SelectMany(o => o.PossibleOptions)
-                .Where(o => o.OptionType == ItemOptionTypes.Excellent)
+                .Where(IsExcellentOrWing)
                 .Where(o => ((1 << (o.Number - 1)) & arguments.ExcellentOptions) > 0)
                 .ToList();
 
@@ -146,8 +217,12 @@ public static class GameMasterItemFactory
                                     && item.Definition.PossibleItemSetGroups.FirstOrDefault(g => g.Items.Any(i => i.ItemDefinition == item.Definition && i.AncientSetDiscriminator == arguments.AncientSet)) is { } ancientSet
                                     && ancientSet.Items.FirstOrDefault(i => i.ItemDefinition == item.Definition) is { } itemOfItemSet)
         {
-            var optionLink = new ItemOptionLink { ItemOption = itemOfItemSet.BonusOption, Level = arguments.AncientBonusLevel };
-            item.ItemOptions.Add(optionLink);
+            // Some items of a set, like the Pendant of Ability, have no bonus option. An empty link breaks the item.
+            if (itemOfItemSet.BonusOption is { } bonusOption)
+            {
+                item.ItemOptions.Add(new ItemOptionLink { ItemOption = bonusOption, Level = arguments.AncientBonusLevel });
+            }
+
             item.ItemSetGroups.Add(itemOfItemSet);
         }
     }
