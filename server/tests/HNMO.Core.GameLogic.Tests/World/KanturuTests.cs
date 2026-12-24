@@ -127,6 +127,7 @@ internal class KanturuTests : MiniGameRunTestBase
         }));
         var nightmare = settings.Phases[^1].Nightmare!;
         Assert.That((nightmare.SpawnTimeout, nightmare.HealthCheckInterval, nightmare.TeleportDelay, nightmare.SpecialAttackSkillNumber, nightmare.SpecialAttackInterval, nightmare.BattleDetailState), Is.EqualTo((TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(500), 14, TimeSpan.FromSeconds(20), 3)));
+        Assert.That(nightmare.HpPhases.Select(x => $"{x.HealthPercentage} {x.TeleportTargetX}/{x.TeleportTargetY} {x.SummonWaveNumber}"), Is.EqualTo(new[] { "75 79/100 9", "50 78/124 10", "25 78/141 11" }));
     }
 
     /// <summary>The settings with an own event survive the storage.</summary>
@@ -357,17 +358,18 @@ internal class KanturuTests : MiniGameRunTestBase
     }
 
     /// <summary>An attack of Maya hurts everybody, and whoever wears no pendant dies. The attacker is a hand, if there is one.</summary>
-    /// <param name="hasHand">Whether there is a hand.</param>
+    /// <param name="hand">The number of the hand which is there; 0 without one.</param>
     /// <returns>The task.</returns>
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task MayaKillsAsync(bool hasHand)
+    [TestCase(LeftHand)]
+    [TestCase(RightHand)]
+    [TestCase((short)0)]
+    public async Task MayaKillsAsync(short hand)
     {
         this.EventMap.MonsterSpawns.Where(x => x.WaveNumber is 0 or 1).ToList().ForEach(x => this.EventMap.MonsterSpawns.Remove(x));
         this.Wave(1, (354, 2));
-        if (hasHand)
+        if (hand > 0)
         {
-            this.Wave(1, (RightHand, 1));
+            this.Wave(1, (hand, 1));
         }
 
         var (player, views, game) = await this.OpenAsync().ConfigureAwait(false);
@@ -378,7 +380,7 @@ internal class KanturuTests : MiniGameRunTestBase
         this.WearPendant(other, -1);
         await this.PassAsync(15 * Second).ConfigureAwait(false);
         await this.UntilAsync(() => other.LastDeath is not null).ConfigureAwait(false);
-        Assert.That((player.IsAlive, ((Monster)other.LastDeath!.Killer).Definition.Number), Is.EqualTo((true, hasHand ? RightHand : (short)354)));
+        Assert.That((player.IsAlive, ((Monster)other.LastDeath!.Killer).Definition.Number), Is.EqualTo((true, hand > 0 ? hand : (short)354)));
         Assert.That(views.Lines, Does.Contain("kanturu storm"));
         await this.LetPassAsync(5 * Second).ConfigureAwait(false);
         await this.UntilAsync(() => game.PlayerCount == 1).ConfigureAwait(false);
@@ -424,6 +426,30 @@ internal class KanturuTests : MiniGameRunTestBase
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         Assert.That(player.CurrentMap!.Definition, Is.SameAs(this._outside));
         Assert.That(this.World.Logger.Errors, Is.Empty);
+    }
+
+    /// <summary>Without a limit of the time a phase goes on until all monsters are dead.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WithoutLimitAsync()
+    {
+        var settings = this.WithoutMaya();
+        settings.Phases = [settings.Phases[0], settings.Phases[1]];
+        foreach (var phase in settings.Phases)
+        {
+            (phase.TimeLimit, phase.TimeLimitGroup) = (null, null);
+        }
+
+        this._start.Configuration!.EventDefinition = settings;
+        var (player, views, game) = await this.OpenAsync().ConfigureAwait(false);
+        await this.BeginBattleAsync(player).ConfigureAwait(false);
+        Take(views);
+        await this.PassAsync(3 * Second).ConfigureAwait(false);
+        await this.SeesAsync(views, "kanturu 2/3", "kanturu left 40/1", "The first part of the battle begins. Kill all monsters!").ConfigureAwait(false);
+        await this.LetPassAsync(30 * Minute).ConfigureAwait(false);
+        Assert.That((Take(views).Length, Numbers(game).Contains(LeftHand)), Is.EqualTo((0, false)));
+        await this.KillAllAsync(game, player, Fighters).ConfigureAwait(false);
+        await this.UntilAsync(() => Numbers(game).Contains(LeftHand)).ConfigureAwait(false);
     }
 
     /// <summary>If the time of the whole game is over, it's lost, too.</summary>

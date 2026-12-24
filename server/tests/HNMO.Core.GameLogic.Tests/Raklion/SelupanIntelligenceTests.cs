@@ -91,6 +91,7 @@ internal class SelupanIntelligenceTests : RaklionTestBase, ISelupanEvent
     {
         var (_, views) = await this.ComeAsync(x: 112, y: 100).ConfigureAwait(false);
         var (selupan, intelligence) = await this.MakeAsync(hasFallen: false).ConfigureAwait(false);
+        Assert.That((selupan.Attributes[Stats.MinimumPhysBaseDmg], selupan.Attributes[Stats.MaximumPhysBaseDmg]), Is.EqualTo((10, 10)));
         var stun = new AttributeSystem.ConstantElement(1);
         selupan.Attributes.AddElement(stun, Stats.IsStunned);
         await intelligence.ActAsync().ConfigureAwait(false);
@@ -100,6 +101,16 @@ internal class SelupanIntelligenceTests : RaklionTestBase, ISelupanEvent
         Assert.That((this._patterns, Skills(views)), Is.EqualTo((new[] { 1 }, new[] { "selupan uses Fall" })));
         await intelligence.ActAsync().ConfigureAwait(false);
         Assert.That((this._patterns.Count, Skills(views)), Is.EqualTo((1, Array.Empty<string>())));
+    }
+
+    /// <summary>One point of health can be all of it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OnePointAsync()
+    {
+        await this.ComeAsync(x: 120, y: 100).ConfigureAwait(false);
+        await this.MakeAsync(1).ConfigureAwait(false);
+        Assert.That(this._patterns, Is.EqualTo(new[] { 1 }));
     }
 
     /// <summary>It can lose several patterns at once.</summary>
@@ -174,7 +185,7 @@ internal class SelupanIntelligenceTests : RaklionTestBase, ISelupanEvent
             var ranges = new List<int>();
             this._random.Draw = (min, max) =>
             {
-                ranges.Add(max);
+                ranges.Add(max - min);
                 return ranges.Count == 1 ? total - expected.Length + i : min;
             };
             await intelligence.ActAsync().ConfigureAwait(false);
@@ -295,6 +306,19 @@ internal class SelupanIntelligenceTests : RaklionTestBase, ISelupanEvent
         await intelligence.UseAsync(SelupanSkill.Fall, null).ConfigureAwait(false);
         Assert.That(Skills(views), Is.EqualTo(new[] { "selupan uses Fall" }));
         Assert.That((player.Attributes![Stats.CurrentHealth] < Health, player.Position), Is.EqualTo((isHit, new Point((byte)(100 + distance + push), 100))));
+    }
+
+    /// <summary>A push can also be one tile far.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ShortPushAsync()
+    {
+        this.World.Class.Number = 4;
+        this.Settings.FallPushDistance = 1;
+        var (player, _) = await this.ComeAsync(x: 103, y: 100).ConfigureAwait(false);
+        var (_, intelligence) = await this.MakeAsync().ConfigureAwait(false);
+        await intelligence.UseAsync(SelupanSkill.Fall, null).ConfigureAwait(false);
+        Assert.That(player.Position, Is.EqualTo(new Point(104, 100)));
     }
 
     /// <summary>The higher one of the factor of the skill and that of Selupan counts. Without the skill in the data it's the usual damage.</summary>

@@ -35,6 +35,7 @@ internal class RaklionContextTests : RaklionTestBase
         Assert.That(Take(views), Is.Empty);
         await this.KillEggsAsync(1, player).ConfigureAwait(false);
         Assert.That((this.Event.State, this.Count(Egg)), Is.EqualTo((RaklionState.Idle, 5)));
+        Assert.That(Take(views), Is.EqualTo(new[] { "raklion Notify1", "raklion Idle" }));
         await this.KillEggsAsync(5, player).ConfigureAwait(false);
         Assert.That((this.Event.State, this.Event.SelupanState, this.Event.RemainingTime.TotalSeconds), Is.EqualTo((RaklionState.Standby, SelupanState.None, 5)));
         await this.UpdateAsync(4.9).ConfigureAwait(false);
@@ -51,7 +52,7 @@ internal class RaklionContextTests : RaklionTestBase
             Take(views).Where(x => !x.StartsWith("selupan P", StringComparison.Ordinal)),
             Is.EqualTo(new[]
             {
-                "raklion Notify1", "raklion Idle", "raklion Standby", "raklion Notify2", Text(PlayerMessage.RaklionSelupanAppeared, 5), "raklion Ready", "selupan Standby", "raklion StartBattle",
+                "raklion Standby", "raklion Notify2", Text(PlayerMessage.RaklionSelupanAppeared, 5), "raklion Ready", "selupan Standby", "raklion StartBattle",
                 "raklion Notify3", Text(PlayerMessage.RaklionHatcheryClosed), "raklion CloseGate",
             }));
     }
@@ -120,6 +121,7 @@ internal class RaklionContextTests : RaklionTestBase
         await this.UpdateAsync(300).ConfigureAwait(false);
         Assert.That((this.Event.State, this.Event.SelupanState, this.Event.RemainingTime.TotalHours), Is.EqualTo((RaklionState.Notify4, SelupanState.None, 12)));
         Assert.That((this.Count(Selupan), this.Count(Summoned)), Is.EqualTo((0, 0)));
+        Assert.That(this.Game.Maps.Single(x => x.Definition == this.EventMap).GetObjects().OfType<AttackableNpcBase>(), Is.Empty);
         var result = string.Format(System.Globalization.CultureInfo.InvariantCulture, PlayerMessage.RaklionBattleFailed, RaklionContext.GetText(TimeSpan.FromHours(12)));
         Assert.That(Take(views), Is.EqualTo(new[]
         {
@@ -289,6 +291,82 @@ internal class RaklionContextTests : RaklionTestBase
         await this.ForceAsync(RaklionState.End).ConfigureAwait(false);
         await this.UpdateAsync(1).ConfigureAwait(false);
         Assert.That(this.Event.State, Is.EqualTo(RaklionState.Idle));
+    }
+
+    /// <summary>Whoever leaves another map is still a fighter.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherMapAsync()
+    {
+        this.AddSpawns(1);
+        var (player, _) = await this.StartAsync().ConfigureAwait(false);
+        var other = (await this.Game.GetMapAsync(this.World.SecondMap.Definition).ConfigureAwait(false))!;
+        this.Event.OnLeft(player, other);
+        await this.UpdateAsync(1).ConfigureAwait(false);
+        Assert.That((this.Event.State, player.CurrentMap?.Definition), Is.EqualTo((RaklionState.CloseGate, this.EventMap)));
+    }
+
+    /// <summary>The time until the next state counts to its end.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LastMomentAsync()
+    {
+        this.AddSpawns(1);
+        var (player, _) = await this.ComeAsync().ConfigureAwait(false);
+        await this.UpdateAsync().ConfigureAwait(false);
+        await this.KillEggsAsync(1, player).ConfigureAwait(false);
+        this.Settings.SelupanAppearanceDelay = TimeSpan.FromTicks(1);
+        await this.UpdateAsync(5).ConfigureAwait(false);
+        await KillAsync(this.Get(Selupan).Single(), player).ConfigureAwait(false);
+        await this.ForceAsync(RaklionState.End).ConfigureAwait(false);
+        await this.UpdateAsync().ConfigureAwait(false);
+        await this.KillEggsAsync(1, player).ConfigureAwait(false);
+        Assert.That((this.Event.State, this.Event.RemainingTime), Is.EqualTo((RaklionState.Standby, TimeSpan.FromTicks(1))));
+    }
+
+    /// <summary>What is left of the last fight goes before the next eggs come.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LeftOverAsync()
+    {
+        this.AddSpawns(1);
+        var (player, _) = await this.StartAsync().ConfigureAwait(false);
+        await KillAsync(this.Get(Selupan).Single(), player).ConfigureAwait(false);
+        var area = this.EventMap.MonsterSpawns.Single(x => x.WaveNumber == 3);
+        await this.Game.MapInitializer.InitializeMonsterAsync(player.CurrentMap!, area, this.Event, null, _ => { }).ConfigureAwait(false);
+        Assert.That(this.Count(Summoned), Is.EqualTo(1));
+        await this.ForceAsync(RaklionState.End).ConfigureAwait(false);
+        await this.UpdateAsync(1).ConfigureAwait(false);
+        Assert.That((this.Event.State, this.Count(Summoned), this.Count(Egg)), Is.EqualTo((RaklionState.Idle, 0, 1)));
+    }
+
+    /// <summary>Only one thing happens at a time, so never too many helpers come.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OneAtATimeAsync()
+    {
+        this.AddSpawns(1);
+        await this.StartAsync().ConfigureAwait(false);
+        var selupan = (ISelupanEvent)this.Event;
+        for (var round = 0; round < 20; round++)
+        {
+            using var start = new System.Threading.Barrier(4);
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(
+                () =>
+                {
+                    start.SignalAndWait();
+                    return selupan.SummonAsync().AsTask();
+                },
+                System.Threading.CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default).Unwrap())).ConfigureAwait(false);
+            Assert.That(this.Count(Summoned), Is.EqualTo(2));
+            foreach (var helper in this.Get(Summoned))
+            {
+                helper.Dispose();
+                await helper.CurrentMap.RemoveAsync(helper).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>Changed settings count from the next step on.</summary>
