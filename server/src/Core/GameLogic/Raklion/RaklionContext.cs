@@ -12,26 +12,32 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
+using Microsoft.Extensions.Logging;
 
 /// <summary>What goes on in the hatchery: the players destroy the eggs, fight against Selupan, and then the hatchery is closed for a long time.</summary>
 /// <remarks>
-/// Unconfirmed: everybody on both maps hears of it; the monsters which Selupan called go with it; new ones only come when none of them is
-/// left; without any eggs in the configuration nothing happens. The state <see cref="RaklionState.CloseGate"/> isn't used.
+/// Unconfirmed: the state of Selupan changes to dead before its helpers go, and to none with a lost fight or the next event; without a player
+/// who killed it the name in the text stays empty; the first area counts if Selupan has several ones; a changed number of the hatchery
+/// counts after a restart; the first tile of a gate decides whether it lies in the safe zone. Missing: the texts in the language of each player.
 /// </remarks>
-public sealed class RaklionContext : IEventStateProvider, IDeathObserver
+public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelupanEvent
 {
     private readonly SemaphoreSlim _turn = new(1);
+    private readonly Lock _fighterLock = new();
+    private readonly HashSet<Player> _fighters = [];
     private readonly GameContext _gameContext;
-    private readonly RaklionEventDefinition _settings;
     private readonly GameMap _hatchery;
+    private volatile RaklionEventDefinition _settings;
     private volatile RaklionState _state;
     private volatile SelupanState _selupanState;
     private volatile Monster? _selupan;
     private volatile string? _winner;
-    private SelupanIntelligence? _newSelupan;
     private DateTime _nextState;
     private DateTime _removal;
-    private bool _hasEggs;
+    private bool _hasBegun;
+    private bool _hasNotified;
+    private bool _isMissingLogged;
 
     /// <summary>Initializes a new instance of the <see cref="RaklionContext"/> class.</summary>
     /// <param name="gameContext">The running game.</param>
@@ -50,61 +56,111 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver
     public SelupanState SelupanState => this._selupanState;
 
     /// <summary>Gets a value indicating whether players can come to the hatchery.</summary>
-    public bool CanEnterHatchery => this._state < RaklionState.StartBattle;
+    public bool CanEnterHatchery => this._state < RaklionState.CloseGate;
 
     /// <summary>Gets the time until the next state; 0 if it doesn't depend on the time.</summary>
-    public TimeSpan RemainingTime
-        => this._state is RaklionState.Standby or RaklionState.Ready or RaklionState.End && this._nextState - this._gameContext.Clock.UtcNow is { Ticks: > 0 } time ? time : TimeSpan.Zero;
+    public TimeSpan RemainingTime => this.IsWaiting && this._nextState - this._gameContext.Clock.UtcNow is { Ticks: > 0 } time ? time : TimeSpan.Zero;
 
     /// <inheritdoc />
-    public bool IsEventRunning => this._state != RaklionState.End;
+    public bool IsEventRunning => this._hasBegun && this._state < RaklionState.AllUserDie;
+
+    /// <inheritdoc />
+    bool ISelupanEvent.IsHelperMissing => this.GetMissingHelpers().Any(x => x.Count > 0);
+
+    private bool IsWaiting => this._state is RaklionState.Standby or RaklionState.StartBattle or RaklionState.Notify4;
 
     /// <summary>Makes the text for a duration.</summary>
     /// <param name="time">The duration.</param>
     /// <returns>Hours and minutes, rounded up; only minutes for less than an hour.</returns>
     public static string GetText(TimeSpan time)
     {
-        var minutes = (int)Math.Ceiling(time.TotalMinutes);
+        var minutes = GetMinutes(time);
         return minutes >= 60
-            ? string.Format(CultureInfo.InvariantCulture, PlayerMessage.RaklionDurationHoursMinutes, minutes / 60, minutes % 60)
-            : string.Format(CultureInfo.InvariantCulture, PlayerMessage.RaklionDurationMinutes, minutes);
+            ? Format(PlayerMessage.RaklionDurationHoursMinutes, minutes / 60, minutes % 60)
+            : Format(PlayerMessage.RaklionDurationMinutes, minutes);
     }
 
     /// <inheritdoc />
     public bool IsSpawnWaveActive(byte waveNumber)
-        => waveNumber == this._settings.EggWaveNumber ? this._state is RaklionState.Idle or RaklionState.Notify1
-            : (waveNumber == this._settings.SelupanWaveNumber || waveNumber == this._settings.SummonWaveNumber) && this._state is RaklionState.Ready or RaklionState.StartBattle;
+        => waveNumber == this._settings.SpiderEggWaveNumber ? this._hasBegun && this._state is RaklionState.Idle or RaklionState.Notify1
+            : (waveNumber == this._settings.SelupanWaveNumber || waveNumber == this._settings.SummonWaveNumber) && this._state is >= RaklionState.Ready and <= RaklionState.CloseGate;
 
-    /// <summary>Looks what has changed. It's called again and again.</summary>
+    /// <summary>Lets the event go on, and brings out who isn't allowed to be there. It's called each second.</summary>
+    /// <param name="settings">The settings from now on.</param>
+    /// <param name="isForced">Whether the current waiting time ends.</param>
     /// <returns>The task.</returns>
-    public async ValueTask UpdateAsync()
+    public async ValueTask UpdateAsync(RaklionEventDefinition settings, bool isForced = false)
     {
-        await this._turn.WaitAsync().ConfigureAwait(false);
-        try
+        await this.TakeTurnAsync(async () =>
         {
-            RaklionState before;
-            do
+            this._settings = settings;
+            var now = this._gameContext.Clock.UtcNow;
+            if (isForced && this.IsWaiting)
             {
-                before = this._state;
-                await this.UpdateStateAsync(this._gameContext.Clock.UtcNow).ConfigureAwait(false);
+                this._nextState = now;
             }
-            while (before != this._state);
-        }
-        finally
-        {
-            this._turn.Release();
-        }
 
-        // A player can reflect the hit, so Selupan could die by it. That needs a turn of its own.
-        await (Interlocked.Exchange(ref this._newSelupan, null)?.UseAsync(SelupanSkill.Fall) ?? default).ConfigureAwait(false);
+            await this.GoOnAsync(now).ConfigureAwait(false);
+            if (!this.CanEnterHatchery)
+            {
+                await this.BringOutAsync(now).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
     }
 
     /// <summary>Tells a player why it can't enter.</summary>
     /// <param name="player">The player.</param>
     public void ShowRefusal(Player player)
-        => player.ShowMessage(this._state == RaklionState.End
-            ? string.Format(CultureInfo.InvariantCulture, PlayerMessage.RaklionHatcheryOpensIn, GetText(this.RemainingTime))
-            : PlayerMessage.RaklionHatcheryIsClosed);
+    {
+        player.ShowMessage(PlayerMessage.RaklionHatcheryIsClosed);
+        if (this._state == RaklionState.Notify4)
+        {
+            player.ShowMessage(Format(PlayerMessage.RaklionHatcheryOpensIn, GetText(this.RemainingTime)));
+        }
+    }
+
+    /// <summary>Shows a player who has come to one of the two maps how far the event is.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="map">The map.</param>
+    public void OnArrived(Player player, GameMap map)
+    {
+        var (state, selupanState) = (this._state, this._selupanState);
+        player.Show<IRaklionEventViewPlugIn>(x => x.ShowCurrentStateAsync(state));
+        if (selupanState != SelupanState.None)
+        {
+            player.Show<IRaklionEventViewPlugIn>(x => x.ShowSelupanStateAsync(selupanState));
+        }
+
+        if (map != this._hatchery)
+        {
+            return;
+        }
+
+        lock (this._fighterLock)
+        {
+            if (this.CanEnterHatchery)
+            {
+                this._fighters.Add(player);
+                return;
+            }
+        }
+
+        this.ShowRefusal(player);
+    }
+
+    /// <summary>A player who has left the hatchery isn't a fighter anymore.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="map">The map.</param>
+    public void OnLeft(Player player, GameMap map)
+    {
+        if (map == this._hatchery)
+        {
+            lock (this._fighterLock)
+            {
+                this._fighters.Remove(player);
+            }
+        }
+    }
 
     /// <inheritdoc />
     async ValueTask IDeathObserver.OnDeathAsync(IAttackable killed, DeathInformation death)
@@ -114,44 +170,90 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver
             this._winner = (death.Killer as Player ?? death.Killer.Owner as Player)?.Name ?? string.Empty;
         }
 
-        await this.UpdateAsync().ConfigureAwait(false);
+        await this.TakeTurnAsync(() => this.GoOnAsync(this._gameContext.Clock.UtcNow)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    ValueTask ISelupanEvent.SummonAsync() => this.TakeTurnAsync(async () =>
+    {
+        if (this._state is not (RaklionState.StartBattle or RaklionState.CloseGate) || this._selupan is not { IsAlive: true })
+        {
+            return;
+        }
+
+        foreach (var (area, count) in this.GetMissingHelpers())
+        {
+            for (var i = 0; i < count; i++)
+            {
+                await this._gameContext.MapInitializer.InitializeMonsterAsync(this._hatchery, area, this, null, _ => { }).ConfigureAwait(false);
+            }
+        }
+    });
+
+    /// <inheritdoc />
+    ValueTask ISelupanEvent.ShowPatternAsync(int pattern) => this.TakeTurnAsync(
+        () => this._selupan is { IsAlive: true } ? this.SetSelupanStateAsync(SelupanPattern.ToState(pattern)) : default);
+
+    private static int GetMinutes(TimeSpan time) => (int)Math.Ceiling(time.TotalMinutes);
+
+    private static string Format(string text, params object?[] values) => string.Format(CultureInfo.InvariantCulture, text, values);
+
+    private async ValueTask TakeTurnAsync(Func<ValueTask> action)
+    {
+        await this._turn.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        finally
+        {
+            this._turn.Release();
+        }
+    }
+
+    private async ValueTask GoOnAsync(DateTime now)
+    {
+        (RaklionState State, bool HasBegun) before;
+        do
+        {
+            before = (this._state, this._hasBegun);
+            await this.UpdateStateAsync(now).ConfigureAwait(false);
+        }
+        while (before != (this._state, this._hasBegun) && this._state != RaklionState.End);
     }
 
     private async ValueTask UpdateStateAsync(DateTime now)
     {
         switch (this._state)
         {
-            case RaklionState.Idle when !this._hasEggs:
-                // The first eggs come with the map.
-                this._hasEggs = true;
-                await this.SpawnAsync(this._settings.EggWaveNumber).ConfigureAwait(false);
-                this._hasEggs = this.CountEggs() > 0;
+            case RaklionState.Idle when !this._hasBegun:
+            case RaklionState.End:
+                await this.BeginAsync().ConfigureAwait(false);
                 break;
-            case RaklionState.Idle when this.CountEggs() <= this._settings.SpiderEggNotifyCount:
-                await this.SetStateAsync(RaklionState.Notify1).ConfigureAwait(false);
-                break;
-            case RaklionState.Notify1 when this.CountEggs() == 0:
+            case RaklionState.Idle when this.CountEggs() == 0:
                 this._nextState = now + this._settings.SelupanAppearanceDelay;
                 await this.SetStateAsync(RaklionState.Standby).ConfigureAwait(false);
-                await this.SetSelupanStateAsync(SelupanState.Standby).ConfigureAwait(false);
+                break;
+            case RaklionState.Idle when !this._hasNotified && this.CountEggs() <= this._settings.SpiderEggNotifyCount:
+                this._hasNotified = true;
+                await this.SetStateAsync(RaklionState.Notify1).ConfigureAwait(false);
+                await this.SetStateAsync(RaklionState.Idle).ConfigureAwait(false);
                 break;
             case RaklionState.Standby when now >= this._nextState:
                 await this.StartFightAsync(now).ConfigureAwait(false);
                 break;
-            case RaklionState.Ready or RaklionState.StartBattle when this._winner is not null:
+            case RaklionState.StartBattle or RaklionState.CloseGate when this._winner is not null:
                 await this.EndFightAsync(now, true).ConfigureAwait(false);
                 break;
-            case RaklionState.Ready when now >= this._nextState:
-                await this.SetStateAsync(RaklionState.StartBattle).ConfigureAwait(false);
-                await this.TellAsync(PlayerMessage.RaklionHatcheryClosed).ConfigureAwait(false);
+            case RaklionState.StartBattle when now >= this._nextState:
+                await this.CloseAsync().ConfigureAwait(false);
                 break;
-            case RaklionState.StartBattle when !this._hatchery.GetObjects().OfType<Player>().Any(x => x.IsAlive):
+            case RaklionState.CloseGate when !this.HasFighters():
                 await this.SetStateAsync(RaklionState.AllUserDie).ConfigureAwait(false);
-                await this.SetStateAsync(RaklionState.Notify4).ConfigureAwait(false);
                 await this.EndFightAsync(now, false).ConfigureAwait(false);
                 break;
-            case RaklionState.End:
-                await this.WaitAsync(now).ConfigureAwait(false);
+            case RaklionState.Notify4 when now >= this._nextState:
+                await this.SetStateAsync(RaklionState.End).ConfigureAwait(false);
                 break;
             default:
                 // It goes on as before.
@@ -159,91 +261,158 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver
         }
     }
 
-    private int CountEggs() => this._hatchery.GetObjects().OfType<AttackableNpcBase>().Count(x => x.IsAlive && x.SpawnArea.WaveNumber == this._settings.EggWaveNumber);
+    private async ValueTask BeginAsync()
+    {
+        await this.RemoveMonstersAsync().ConfigureAwait(false);
+        if (this.GetSelupanArea() is null)
+        {
+            if (!this._isMissingLogged)
+            {
+                this._isMissingLogged = true;
+                this._gameContext.LoggerFactory.CreateLogger<RaklionContext>().LogError("The event in the hatchery of Raklion can't take place, because Selupan has no spawn area there.");
+            }
+
+            this._hasBegun = false;
+            this._state = RaklionState.Idle;
+            return;
+        }
+
+        this._isMissingLogged = false;
+        this._hasBegun = true;
+        this._hasNotified = false;
+        this._winner = null;
+        if (this._selupanState != SelupanState.None)
+        {
+            await this.SetSelupanStateAsync(SelupanState.None).ConfigureAwait(false);
+        }
+
+        await this._gameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this._hatchery, this, this._settings.SpiderEggWaveNumber).ConfigureAwait(false);
+        await this.SetStateAsync(RaklionState.Idle).ConfigureAwait(false);
+        await this.TellAsync(PlayerMessage.RaklionHatcheryOpened).ConfigureAwait(false);
+    }
 
     private async ValueTask StartFightAsync(DateTime now)
     {
+        var settings = this._settings;
         this._winner = null;
-        this._nextState = now + this._settings.HatcheryCloseDelay;
+        this._nextState = now + settings.HatcheryCloseDelay;
         await this.SetStateAsync(RaklionState.Notify2).ConfigureAwait(false);
+        await this.TellAsync(Format(PlayerMessage.RaklionSelupanAppeared, GetMinutes(settings.HatcheryCloseDelay))).ConfigureAwait(false);
         await this.SetStateAsync(RaklionState.Ready).ConfigureAwait(false);
-        foreach (var area in this.GetAreas(this._settings.SelupanWaveNumber))
+        if (this.GetSelupanArea() is { } area)
         {
             await this._gameContext.MapInitializer.InitializeMonsterAsync(
                 this._hatchery,
                 area,
                 this,
-                x => this._newSelupan = new SelupanIntelligence(x, this._settings, this._gameContext.Clock, pattern => this.SetSelupanStateAsync(SelupanPattern.ToState(pattern)), this.SummonAsync),
+                x => new SelupanIntelligence(x, settings, this._gameContext.Clock, this._gameContext.Configuration.Skills, this),
                 x => this._selupan = x).ConfigureAwait(false);
         }
 
-        await this.TellAsync(string.Format(CultureInfo.InvariantCulture, PlayerMessage.RaklionSelupanAppeared, (int)Math.Ceiling(this._settings.HatcheryCloseDelay.TotalMinutes))).ConfigureAwait(false);
+        await this.SetSelupanStateAsync(SelupanState.Standby).ConfigureAwait(false);
+        await this.SetStateAsync(RaklionState.StartBattle).ConfigureAwait(false);
+        if (this._selupan is null or { IsAlive: false, LastDeath: null })
+        {
+            // It couldn't come, so the fight is won. If somebody has already killed it, the name is or will be there.
+            this._winner = string.Empty;
+        }
+    }
+
+    private async ValueTask CloseAsync()
+    {
+        await this.SetStateAsync(RaklionState.Notify3).ConfigureAwait(false);
+        await this.TellAsync(PlayerMessage.RaklionHatcheryClosed).ConfigureAwait(false);
+        lock (this._fighterLock)
+        {
+            // Some can have been there before the event.
+            this._fighters.UnionWith(this._hatchery.GetObjects().OfType<Player>());
+            this._state = RaklionState.CloseGate;
+        }
+
+        await this.SetStateAsync(RaklionState.CloseGate).ConfigureAwait(false);
     }
 
     private async ValueTask EndFightAsync(DateTime now, bool isWon)
     {
         this._nextState = now + this._settings.HatcheryOpenDelay;
         this._removal = now + this._settings.PlayerRemovalDelay;
-        if (isWon)
-        {
-            await this.SetStateAsync(RaklionState.Notify3).ConfigureAwait(false);
-        }
-
         await this.SetSelupanStateAsync(isWon ? SelupanState.Dead : SelupanState.None).ConfigureAwait(false);
+
+        // The dead ones go by themselves, after their drops.
+        await this.RemoveMonstersAsync().ConfigureAwait(false);
         await this.ShowAsync<IRaklionEventViewPlugIn>(x => x.ShowBattleResultAsync(isWon)).ConfigureAwait(false);
-        await this.SetStateAsync(RaklionState.End).ConfigureAwait(false);
+        await this.SetStateAsync(RaklionState.Notify4).ConfigureAwait(false);
         var time = GetText(this._settings.HatcheryOpenDelay);
-        await this.TellAsync(isWon
-            ? string.Format(CultureInfo.InvariantCulture, PlayerMessage.RaklionSelupanDefeated, this._winner, time)
-            : string.Format(CultureInfo.InvariantCulture, PlayerMessage.RaklionBattleFailed, time)).ConfigureAwait(false);
-
-        // The dead Selupan stays until its drops are there.
-        foreach (var monster in this.GetMonsters(this._settings.SummonWaveNumber).Concat(isWon ? [] : this.GetMonsters(this._settings.SelupanWaveNumber)).ToList())
-        {
-            monster.Dispose();
-            await this._hatchery.RemoveAsync(monster).ConfigureAwait(false);
-        }
-
+        var text = isWon ? Format(PlayerMessage.RaklionSelupanDefeated, this._winner, time).TrimStart() : Format(PlayerMessage.RaklionBattleFailed, time);
+        await this.TellAsync(text).ConfigureAwait(false);
+        await this.TellAsync(text, MessageType.BlueNormal).ConfigureAwait(false);
         this._selupan = null;
     }
 
-    private async ValueTask WaitAsync(DateTime now)
+    private async ValueTask BringOutAsync(DateTime now)
     {
-        if (now >= this._nextState)
+        List<Player> strangers;
+        lock (this._fighterLock)
         {
-            this._hasEggs = false;
-            await this.SetSelupanStateAsync(SelupanState.None).ConfigureAwait(false);
-            await this.SetStateAsync(RaklionState.Idle).ConfigureAwait(false);
-            await this.TellAsync(PlayerMessage.RaklionHatcheryOpened).ConfigureAwait(false);
+            if (this._state >= RaklionState.Notify4 && now >= this._removal)
+            {
+                this._fighters.Clear();
+            }
+
+            strangers = [.. this._hatchery.GetObjects().OfType<Player>().Where(x => !this._fighters.Contains(x) && x.IsAlive && x.PlayerState.CurrentState == PlayerState.EnteredWorld)];
+        }
+
+        if (strangers.Count == 0
+            || this._gameContext.Configuration.Maps.FirstOrDefault(x => x.Number == this._settings.RaklionMapNumber) is not { } definition
+            || await this._gameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } raklion)
+        {
             return;
         }
 
-        var raklion = this._gameContext.Configuration.Maps.FirstOrDefault(x => x.Number == this._settings.RaklionMapNumber);
-        if (now < this._removal || (raklion?.ExitGates.FirstOrDefault(x => x.IsSpawnGate) ?? raklion?.ExitGates.FirstOrDefault()) is not { } gate)
+        var gates = definition.ExitGates.Where(x => x.IsSpawnGate).ToList();
+        if ((gates.Find(x => raklion.Terrain.SafezoneMap[x.X1, x.Y1]) ?? gates.FirstOrDefault()) is not { } gate)
         {
             return;
         }
 
-        foreach (var player in this._hatchery.GetObjects().OfType<Player>().ToList())
+        foreach (var player in strangers)
         {
             await player.RunLoggedAsync(async () => await player.WarpToAsync(gate).ConfigureAwait(false)).ConfigureAwait(false);
         }
     }
 
-    private async ValueTask SummonAsync()
+    private bool HasFighters()
     {
-        if (this._state is RaklionState.Ready or RaklionState.StartBattle && !this.GetMonsters(this._settings.SummonWaveNumber).Any(x => x.IsAlive))
+        lock (this._fighterLock)
         {
-            await this.SpawnAsync(this._settings.SummonWaveNumber).ConfigureAwait(false);
+            this._fighters.RemoveWhere(x => x.CurrentMap != this._hatchery);
+            return this._fighters.Count > 0;
         }
     }
 
-    private IEnumerable<AttackableNpcBase> GetMonsters(byte wave) => this._hatchery.GetObjects().OfType<AttackableNpcBase>().Where(x => x.SpawnArea.WaveNumber == wave);
+    private IEnumerable<AttackableNpcBase> GetMonsters() => this._hatchery.GetObjects().OfType<AttackableNpcBase>().Where(x => x.IsAlive && x.Event == this);
 
-    private List<MonsterSpawnArea> GetAreas(byte wave)
-        => [.. this._hatchery.Definition.MonsterSpawns.Where(x => x.WaveNumber == wave && x.SpawnTrigger is SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave)];
+    private int CountEggs() => this.GetMonsters().Count(x => x.SpawnArea.WaveNumber == this._settings.SpiderEggWaveNumber);
 
-    private ValueTask SpawnAsync(byte wave) => this._gameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this._hatchery, this, wave);
+    private IEnumerable<MonsterSpawnArea> GetAreas(byte wave)
+        => this._hatchery.Definition.MonsterSpawns.Where(x => x.WaveNumber == wave && x.MonsterDefinition is not null && x.SpawnTrigger is SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave);
+
+    private MonsterSpawnArea? GetSelupanArea() => this.GetAreas(this._settings.SelupanWaveNumber).FirstOrDefault();
+
+    private List<(MonsterSpawnArea Area, int Count)> GetMissingHelpers()
+    {
+        var helpers = this.GetMonsters().ToLookup(x => x.SpawnArea);
+        return [.. this.GetAreas(this._settings.SummonWaveNumber).Select(x => (x, x.Quantity - helpers[x].Count()))];
+    }
+
+    private async ValueTask RemoveMonstersAsync()
+    {
+        foreach (var monster in this.GetMonsters().ToList())
+        {
+            monster.Dispose();
+            await this._hatchery.RemoveAsync(monster).ConfigureAwait(false);
+        }
+    }
 
     private ValueTask SetStateAsync(RaklionState state)
     {
@@ -257,23 +426,25 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver
         return this.ShowAsync<IRaklionEventViewPlugIn>(x => x.ShowSelupanStateAsync(state));
     }
 
-    private async ValueTask TellAsync(string message)
+    /// <summary>Shows a text to everybody on the server.</summary>
+    private async ValueTask TellAsync(string text, MessageType type = MessageType.GoldenCenter)
     {
-        foreach (var player in await this.GetListenersAsync().ConfigureAwait(false))
+        foreach (var player in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
-            player.ShowMessage(message);
+            player.Show<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, type));
         }
     }
 
+    /// <summary>Shows something to everybody on the two maps.</summary>
     private async ValueTask ShowAsync<T>(Func<T, ValueTask> action)
         where T : class, IViewPlugIn
     {
-        foreach (var player in await this.GetListenersAsync().ConfigureAwait(false))
+        foreach (var player in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
-            player.Show(action);
+            if (player.CurrentMap?.Definition.Number is { } number && (number == this._settings.HatcheryMapNumber || number == this._settings.RaklionMapNumber))
+            {
+                player.Show(action);
+            }
         }
     }
-
-    private async ValueTask<IReadOnlyList<Player>> GetListenersAsync()
-        => [.. (await this._gameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => x.CurrentMap?.Definition.Number is { } number && (number == this._settings.HatcheryMapNumber || number == this._settings.RaklionMapNumber))];
 }

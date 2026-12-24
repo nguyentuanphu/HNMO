@@ -4,13 +4,13 @@
 
 namespace HNMO.GameLogic.Raklion;
 
-/// <summary>How far the fight against Selupan is. Unconfirmed: all names and numbers.</summary>
+/// <summary>How far the fight against Selupan is.</summary>
 public enum SelupanState
 {
     /// <summary>Selupan is not there.</summary>
     None,
 
-    /// <summary>Selupan is about to come.</summary>
+    /// <summary>Selupan has just come.</summary>
     Standby,
 
     /// <summary>Selupan fights with its pattern 1.</summary>

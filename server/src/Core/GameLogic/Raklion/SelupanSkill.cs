@@ -4,34 +4,33 @@
 
 namespace HNMO.GameLogic.Raklion;
 
-/// <summary>The skills of Selupan, with their numbers for the client.</summary>
-/// <remarks>Unconfirmed: all numbers except the one of <see cref="Fall"/>. They follow it in the order in which the specification names the skills.</remarks>
+/// <summary>The skills of Selupan, with the numbers of their animations.</summary>
 public enum SelupanSkill : ushort
 {
+    /// <summary>Poison on everybody around the target.</summary>
+    Poison = 34,
+
+    /// <summary>A storm of ice on everybody around the target.</summary>
+    IceStorm = 35,
+
+    /// <summary>A strike which pushes everybody around the target away.</summary>
+    IceStrike = 36,
+
     /// <summary>Selupan falls onto the ground.</summary>
-    Fall = 0xD5,
+    Fall = 37,
 
-    /// <summary>Poison.</summary>
-    Poison,
-
-    /// <summary>A storm of ice.</summary>
-    IceStorm,
-
-    /// <summary>A strike which pushes the players away.</summary>
-    IceStrike,
-
-    /// <summary>Selupan goes to a player.</summary>
-    Teleport,
-
-    /// <summary>The players freeze.</summary>
-    Freeze,
+    /// <summary>Selupan calls its helpers.</summary>
+    Summon = 38,
 
     /// <summary>Selupan heals itself.</summary>
-    Heal,
+    Heal = 39,
 
-    /// <summary>Selupan calls other monsters.</summary>
-    Summon,
+    /// <summary>The target freezes.</summary>
+    Freeze = 40,
 
-    /// <summary>Selupan can't be hurt.</summary>
-    Invincibility,
+    /// <summary>Selupan goes to another place.</summary>
+    Teleport = 41,
+
+    /// <summary>Nobody can hurt Selupan.</summary>
+    Invincibility = 42,
 }

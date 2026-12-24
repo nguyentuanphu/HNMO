@@ -21,16 +21,17 @@ public static class SkillPush
     /// <param name="distance">The number of tiles.</param>
     /// <param name="terrain">The terrain.</param>
     /// <param name="random">The random source.</param>
+    /// <param name="isKeptOutOfSafezone">Whether the push also ends before a tile of the safezone.</param>
     /// <returns>The new position.</returns>
     /// <remarks>Assumptions: the target moves in the direction from the attacker to it, and the push ends at the border of the map or before the first tile which can't be walked on.</remarks>
-    public static Point GetPosition(Point attacker, Point target, int distance, GameMapTerrain terrain, IRandomizer random)
+    public static Point GetPosition(Point attacker, Point target, int distance, GameMapTerrain terrain, IRandomizer random, bool isKeptOutOfSafezone = false)
     {
         var direction = attacker == target ? (Direction)random.NextInt(1, 9) : attacker.GetDirectionTo(target);
         var (stepX, stepY) = GetStep(direction);
         for (var i = 0; i < distance; i++)
         {
             var (x, y) = (target.X + stepX, target.Y + stepY);
-            if (x is < byte.MinValue or > byte.MaxValue || y is < byte.MinValue or > byte.MaxValue || !terrain.WalkMap[x, y])
+            if (x is < byte.MinValue or > byte.MaxValue || y is < byte.MinValue or > byte.MaxValue || !terrain.WalkMap[x, y] || (isKeptOutOfSafezone && terrain.SafezoneMap[x, y]))
             {
                 break;
             }

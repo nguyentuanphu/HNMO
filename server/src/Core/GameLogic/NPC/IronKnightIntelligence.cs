@@ -4,19 +4,18 @@
 
 namespace HNMO.GameLogic.NPC;
 
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.World;
 
 /// <summary>Decides for an Iron Knight, which sometimes stabs instead of its usual attack.</summary>
 /// <param name="monster">The Iron Knight.</param>
-/// <remarks>Unconfirmed: a stab hurts as much as the usual attack.</remarks>
+/// <remarks>A stab hurts as much as the usual attack. Unconfirmed: without a way to stab it attacks as usual, and nothing is drawn.</remarks>
 public class IronKnightIntelligence(Monster monster) : BasicMonsterIntelligence(monster)
 {
-    private const int StabChance = 30;
-
     /// <inheritdoc />
     protected override async ValueTask AttackAsync(IAttackable target)
     {
-        if (!this.Monster.Random.NextRandomBool(StabChance))
+        if (!this.CanStab(target) || !this.Monster.Random.NextRandomBool(RaklionPlugIn.GetStabChance(this.Monster.CurrentMap.GameContext)))
         {
             await base.AttackAsync(target).ConfigureAwait(false);
             return;
@@ -28,4 +27,9 @@ public class IronKnightIntelligence(Monster monster) : BasicMonsterIntelligence(
             x => x.ShowAsync<IRaklionEventViewPlugIn>(view => view.ShowIronKnightStabAsync(this.Monster, target))).ConfigureAwait(false);
         await this.Monster.HitAsync(target).ConfigureAwait(false);
     }
+
+    private bool CanStab(IAttackable target)
+        => target.Kind == CombatantKind.Player
+            && !this.Monster.IsInSafezone
+            && this.Monster.CurrentMap.Terrain.HasLineOfSight(this.Monster.Position, target.Position);
 }

@@ -6,48 +6,65 @@ namespace HNMO.GameLogic.PlugIns;
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Raklion;
-using HNMO.GameLogic.Views.World;
 
 /// <summary>Lets the event in the hatchery of Raklion go on, as long as this map exists. The classic realm doesn't have it.</summary>
-/// <remarks>Unconfirmed: it's the target of a gate which counts, so nobody can come in by any way. A new character of a closed hatchery isn't sent away before the others.</remarks>
+/// <remarks>Missing: a way to Raklion with an NPC or with the marriage. Whoever makes them has to ask <see cref="IWarpGateEnteringPlugIn"/> first.</remarks>
 [Guid("C5A1E7D3-8B24-4F69-9E0A-6D3B2F7C4E18")]
 [PlugIn]
-public class RaklionPlugIn : IPeriodicTaskPlugIn, IWarpGateEnteringPlugIn, IObjectAddedToMapPlugIn, ISupportCustomConfiguration<RaklionEventDefinition>, ISupportDefaultCustomConfiguration
+public class RaklionPlugIn : IPeriodicTaskPlugIn, IWarpGateEnteringPlugIn, IObjectAddedToMapPlugIn, IObjectRemovedFromMapPlugIn,
+    ISupportCustomConfiguration<RaklionEventDefinition>, ISupportDefaultCustomConfiguration
 {
     // Another instance of the same plug-in, for example after a change of its settings, goes on with the same event.
-    private static readonly ConditionalWeakTable<IGameContext, RaklionContext> Contexts = [];
+    private static readonly ConditionalWeakTable<IGameContext, World> Worlds = [];
+    private int _forcedStarts;
 
     /// <inheritdoc />
     public RaklionEventDefinition? Configuration { get; set; }
 
-    private RaklionEventDefinition Settings => this.Configuration ??= CreateSettings();
+    private static RaklionEventDefinition Defaults { get; } = new();
+
+    private RaklionEventDefinition Settings => this.Configuration ??= RaklionEventDefinition.CreateDefault();
 
     /// <summary>Gets the event of a running game.</summary>
     /// <param name="gameContext">The running game.</param>
     /// <returns>The event; <c>null</c> if it isn't there.</returns>
-    public static RaklionContext? GetContext(IGameContext gameContext) => Contexts.TryGetValue(gameContext, out var context) ? context : null;
+    public static RaklionContext? GetContext(IGameContext gameContext) => Worlds.TryGetValue(gameContext, out var world) ? world.Context : null;
+
+    /// <summary>Gets how often an Iron Knight stabs.</summary>
+    /// <param name="gameContext">The running game, if there is one.</param>
+    /// <returns>The chance in percent.</returns>
+    public static int GetStabChance(IGameContext? gameContext)
+        => (gameContext is not null && Worlds.TryGetValue(gameContext, out var world) ? world.Settings : Defaults).IronKnightStabChance;
 
     /// <inheritdoc />
-    public object CreateDefaultConfig() => CreateSettings();
+    public object CreateDefaultConfig() => RaklionEventDefinition.CreateDefault();
 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        if (gameContext.Realm == RealmKind.Classic || gameContext.Maps.FirstOrDefault(x => x.Definition.Number == this.Settings.HatcheryMapNumber) is not { } hatchery)
+        if (gameContext.Realm == RealmKind.Classic)
         {
             return;
         }
 
-        await Contexts.GetValue(gameContext, _ => new(gameContext, this.Settings, hatchery)).UpdateAsync().ConfigureAwait(false);
+        var forcedStarts = Volatile.Read(ref this._forcedStarts);
+        var world = Worlds.GetValue(gameContext, _ => new() { SeenForcedStarts = forcedStarts });
+        var isForced = world.SeenForcedStarts != forcedStarts;
+        (world.Settings, world.SeenForcedStarts) = (this.Settings, forcedStarts);
+        if (world.Context is null && gameContext.Maps.FirstOrDefault(x => x.Definition.Number == this.Settings.HatcheryMapNumber) is { } hatchery)
+        {
+            world.Context = new(gameContext, this.Settings, hatchery);
+        }
+
+        await (world.Context?.UpdateAsync(this.Settings, isForced) ?? default).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
-    public void ForceStart()
-    {
-        // The event always goes on by itself.
-    }
+    /// <remarks>It ends the current waiting time of the event.</remarks>
+    public void ForceStart() => Interlocked.Increment(ref this._forcedStarts);
 
     /// <inheritdoc />
     public ValueTask WarpGateEnteringAsync(WarpGateEnteringArgs args)
@@ -68,11 +85,30 @@ public class RaklionPlugIn : IPeriodicTaskPlugIn, IWarpGateEnteringPlugIn, IObje
             && (map.Definition.Number == this.Settings.HatcheryMapNumber || map.Definition.Number == this.Settings.RaklionMapNumber)
             && GetContext(player.GameContext) is { } context)
         {
-            player.Show<IRaklionEventViewPlugIn>(x => x.ShowCurrentStateAsync(context.State));
+            context.OnArrived(player, map);
         }
 
         return default;
     }
 
-    private static RaklionEventDefinition CreateSettings() => new() { FullyPushedCharacterClassNumbers = [4, 6, 7, 12, 13, 16, 17] };
+    /// <inheritdoc />
+    public ValueTask ObjectRemovedFromMapAsync(GameMap map, ILocateable removedObject)
+    {
+        if (removedObject is Player player)
+        {
+            GetContext(player.GameContext)?.OnLeft(player, map);
+        }
+
+        return default;
+    }
+
+    /// <summary>What the plug-in knows of a running game.</summary>
+    private sealed class World
+    {
+        public RaklionContext? Context { get; set; }
+
+        public RaklionEventDefinition Settings { get; set; } = Defaults;
+
+        public int SeenForcedStarts { get; set; }
+    }
 }

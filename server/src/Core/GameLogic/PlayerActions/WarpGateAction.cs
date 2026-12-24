@@ -55,17 +55,22 @@ public class WarpGateAction
 
         if (args.Cancel)
         {
-            return false;
+            return await StayAsync(player).ConfigureAwait(false);
         }
 
         if (map.Number == LandOfTrials && !await player.GameContext.CastleSiegeTaxes.TryPayHuntEntryFeeAsync(player).ConfigureAwait(false))
         {
-            // The client is already on its way. So it loads the map again where the player stands.
-            var here = player.Position;
-            return player.CurrentMap is { } current
-                && await player.WarpToAsync(new ExitGate { Map = current.Definition, X1 = here.X, Y1 = here.Y, X2 = here.X, Y2 = here.Y, Direction = player.Rotation }).ConfigureAwait(false);
+            return await StayAsync(player).ConfigureAwait(false);
         }
 
         return await player.WarpToAsync(target).ConfigureAwait(false);
+    }
+
+    /// <summary>Lets the client, which is already on its way, load the map again where the player stands. Otherwise its loading screen wouldn't end.</summary>
+    private static async ValueTask<bool> StayAsync(Player player)
+    {
+        var here = player.Position;
+        return player.CurrentMap is { } current
+            && await player.WarpToAsync(new ExitGate { Map = current.Definition, X1 = here.X, Y1 = here.Y, X2 = here.X, Y2 = here.Y, Direction = player.Rotation }).ConfigureAwait(false);
     }
 }

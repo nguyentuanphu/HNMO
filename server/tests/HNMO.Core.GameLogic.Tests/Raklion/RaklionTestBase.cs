@@ -50,6 +50,7 @@ internal abstract class RaklionTestBase : MiniGameRunTestBase
 
         this.PlugIn = new() { Configuration = (RaklionEventDefinition)new RaklionPlugIn().CreateDefaultConfig() };
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IObjectAddedToMapPlugIn>(this.PlugIn);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IObjectRemovedFromMapPlugIn>(this.PlugIn);
     }
 
     /// <summary>Lets the eggs, Selupan and its helpers appear in the event.</summary>

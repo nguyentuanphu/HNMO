@@ -182,8 +182,11 @@ internal sealed class WarpTests : ActionTestBase
         var plugIn = new Listener { IsCancelled = isCancelled };
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IWarpGateEnteringPlugIn>(plugIn);
         await this.EnterAsync(this.Gate(100, 100)).ConfigureAwait(false);
-        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { isCancelled ? "map failed" : "map" }));
+
+        // The client loads the map again where the player stands, so that its loading screen ends.
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "map" }));
         await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((this.Player.CurrentMap, this.Player.Position == new Point(100, 100)), Is.EqualTo((isCancelled ? this.World.FirstMap : this.World.SecondMap, isCancelled)));
         await this.WarpAsync(5).ConfigureAwait(false);
         Assert.That(this.Player.Inventory!.ItemStorage.Money, Is.EqualTo(isCancelled ? 500 : 495));
         Assert.That(plugIn.Maps, Is.EqualTo(new[] { this.World.SecondMap.Definition, this.World.SecondMap.Definition }));

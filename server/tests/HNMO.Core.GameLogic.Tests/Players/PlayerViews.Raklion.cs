@@ -27,7 +27,7 @@ internal sealed partial class PlayerViews : IRaklionEventViewPlugIn
     public ValueTask ShowBattleResultAsync(bool success) => this.Write($"raklion won {success}");
 
     /// <inheritdoc />
-    public ValueTask ShowSelupanSkillAsync(IAttacker selupan, IAttackable? target, SelupanSkill skill) => this.Write($"selupan uses {skill}");
+    public ValueTask ShowSelupanSkillAsync(IAttacker selupan, IAttackable? target, SelupanSkill skill) => this.Write($"selupan uses {skill}{(target is null ? string.Empty : $" on {this.NameOf(target)}")}");
 
     /// <inheritdoc />
     public ValueTask ShowIronKnightStabAsync(IAttacker ironKnight, IAttackable target) => this.Write("stab");

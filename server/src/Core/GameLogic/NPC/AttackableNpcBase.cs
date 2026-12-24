@@ -202,7 +202,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     {
         if (this._clock.UtcNow < this.InvulnerableUntil)
         {
-            hit = hit with { Hit = hit.Hit with { HealthDamage = 0, ShieldDamage = 0 } };
+            hit = hit with { Hit = hit.Hit with { HealthDamage = 0, ShieldDamage = 0 }, ElementalDamage = 0 };
         }
 
         // It's shown what killed it. Unconfirmed: this is the owner for a pet, but the summoned monster itself.

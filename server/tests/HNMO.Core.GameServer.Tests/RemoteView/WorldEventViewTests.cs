@@ -112,8 +112,8 @@ internal class WorldEventViewTests : ViewTestBase
     {
         await this.EnterAsync(SeasonSix).ConfigureAwait(false);
         var selupan = await this.EnterOtherAsync(0x0304).ConfigureAwait(false);
-        Assert.That(await ShowAsync(x => x.ShowSelupanSkillAsync(selupan, this.Player, SelupanSkill.Fall)).ConfigureAwait(false), Is.EqualTo(Hex("C1 0A 69 00D5 00 0403 0002")));
-        Assert.That(await ShowAsync(x => x.ShowSelupanSkillAsync(selupan, null, SelupanSkill.Fall)).ConfigureAwait(false), Is.EqualTo(Hex("C1 0A 69 00D5 00 0403 0403")));
+        Assert.That(await ShowAsync(x => x.ShowSelupanSkillAsync(selupan, this.Player, SelupanSkill.Fall)).ConfigureAwait(false), Is.EqualTo(Hex("C1 0A 69 0025 00 0403 0002")));
+        Assert.That(await ShowAsync(x => x.ShowSelupanSkillAsync(selupan, null, SelupanSkill.Fall)).ConfigureAwait(false), Is.EqualTo(Hex("C1 0A 69 0025 00 0403 0403")));
         Assert.That(await ShowAsync(x => x.ShowIronKnightStabAsync(selupan, this.Player)).ConfigureAwait(false), Is.EqualTo(Hex("C1 0A 69 0021 00 0403 0002")));
 
         Task<byte[]> ShowAsync(Func<IRaklionEventViewPlugIn, ValueTask> action) => this.ShowOneAsync(action);

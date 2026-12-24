@@ -62,13 +62,28 @@ internal static class NpcAttack
         await HitAsync(attacker, target, skill, effects, DamageCalculator.CalculateHit(attack, randomizer)).ConfigureAwait(false);
     }
 
-    private static async Task HitAsync<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill? skill, SkillEffects effects, HitResult hit)
+    /// <summary>Hits a target with a skill which only does damage, without showing the attack. An error is logged.</summary>
+    /// <typeparam name="TAttacker">The type of the attacker.</typeparam>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="skill">The skill.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="randomizer">The random source.</param>
+    /// <returns>The task, which ends after the hit.</returns>
+    public static async ValueTask HitAsync<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill skill, RealmKind realm, IRandomizer randomizer)
+        where TAttacker : NonPlayerCharacter, IAttacker
+    {
+        var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
+        await HitAsync(attacker, target, skill, null, DamageCalculator.CalculateHit(attack, randomizer)).ConfigureAwait(false);
+    }
+
+    private static async Task HitAsync<TAttacker>(TAttacker attacker, IAttackable target, AttackSkill? skill, SkillEffects? effects, HitResult hit)
         where TAttacker : NonPlayerCharacter, IAttacker
     {
         try
         {
             await target.TakeHitAsync(hit, attacker).ConfigureAwait(false);
-            if (skill is not null)
+            if (skill is not null && effects is not null)
             {
                 await effects.ApplyAsync(skill, attacker, target, hit.Hit).ConfigureAwait(false);
             }

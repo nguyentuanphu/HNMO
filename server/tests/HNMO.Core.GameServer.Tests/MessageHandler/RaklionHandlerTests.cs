@@ -34,6 +34,7 @@ internal class RaklionHandlerTests : HandlerTestBase
         var egg = new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = 460, ObjectKind = NpcObjectKind.Monster };
         egg.Attributes.Add(new Model.MonsterAttribute { Id = Guid.NewGuid(), AttributeDefinition = GameLogic.Attributes.Stats.MaximumHealth, Value = 10 });
         hatchery.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), GameMap = hatchery, MonsterDefinition = egg, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Quantity = 1, WaveNumber = 1, SpawnTrigger = SpawnTrigger.OnceAtWaveStart });
+        hatchery.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), GameMap = hatchery, MonsterDefinition = egg, X1 = 70, X2 = 70, Y1 = 60, Y2 = 60, Quantity = 1, WaveNumber = 2, SpawnTrigger = SpawnTrigger.OnceAtWaveStart });
         this.World.Configuration.Maps.Add(hatchery);
         var game = new ServerGame(this.World);
         await using (game.ConfigureAwait(false))
@@ -48,7 +49,7 @@ internal class RaklionHandlerTests : HandlerTestBase
             await plugIn.ExecuteTaskAsync(game).ConfigureAwait(false);
             Assert.That(await this.AskAsync().ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 0C D1 10 00 00 01 00 00 00 00 00") }));
             await ((IAttackable)map!.GetObjects().Single()).TakeHitAsync(new HitResult(new HitInfo(100, 0, 0)), this.Player).ConfigureAwait(false);
-            Assert.That(await this.AskAsync().ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 0C D1 10 02 01 01 00 05 00 00 00") }));
+            Assert.That(await this.AskAsync().ConfigureAwait(false), Is.EqualTo(new[] { Hex("C1 0C D1 10 02 00 01 00 05 00 00 00") }));
         }
     }
 

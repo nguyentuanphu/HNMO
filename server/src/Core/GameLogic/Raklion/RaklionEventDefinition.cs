@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.Raklion;
 
-/// <summary>The settings of the hatchery of Raklion. Unconfirmed: the names which the specification doesn't have.</summary>
+/// <summary>The settings of the hatchery of Raklion. All names are stored. <see cref="CreateDefault"/> fills the lists.</summary>
 public class RaklionEventDefinition
 {
     /// <summary>Gets or sets the number of the hatchery.</summary>
@@ -14,7 +14,7 @@ public class RaklionEventDefinition
     public short RaklionMapNumber { get; set; } = 57;
 
     /// <summary>Gets or sets the number of the wave with the eggs.</summary>
-    public byte EggWaveNumber { get; set; } = 1;
+    public byte SpiderEggWaveNumber { get; set; } = 1;
 
     /// <summary>Gets or sets the number of the wave with Selupan.</summary>
     public byte SelupanWaveNumber { get; set; } = 2;
@@ -38,10 +38,10 @@ public class RaklionEventDefinition
     public TimeSpan PlayerRemovalDelay { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>Gets or sets the time between two skills of Selupan.</summary>
-    public TimeSpan SkillInterval { get; set; } = TimeSpan.FromMilliseconds(1500);
+    public TimeSpan SelupanSkillDelay { get; set; } = TimeSpan.FromMilliseconds(1500);
 
-    /// <summary>Gets or sets how far the skills of Selupan reach.</summary>
-    public int SkillRadius { get; set; } = 6;
+    /// <summary>Gets or sets how far from the target of Selupan its area skills hit players.</summary>
+    public int AreaSkillRadius { get; set; } = 6;
 
     /// <summary>Gets or sets how far players can be from Selupan at the most when it falls onto the ground. At this distance they aren't hit any more.</summary>
     public int FallRadius { get; set; } = 4;
@@ -58,11 +58,11 @@ public class RaklionEventDefinition
     /// <summary>Gets or sets the numbers of the classes which are pushed the whole distance.</summary>
     public IList<byte> FullyPushedCharacterClassNumbers { get; set; } = [];
 
-    /// <summary>Gets or sets the shortest way of a teleport.</summary>
-    public int MinimumTeleportDistance { get; set; } = 3;
+    /// <summary>Gets or sets the shortest way of a teleport, in columns and in rows.</summary>
+    public int TeleportMinimumDistance { get; set; } = 3;
 
     /// <summary>Gets or sets the longest way of a teleport.</summary>
-    public int MaximumTeleportDistance { get; set; } = 6;
+    public int TeleportMaximumDistance { get; set; } = 6;
 
     /// <summary>Gets or sets how long players are frozen.</summary>
     public TimeSpan FreezeDuration { get; set; } = TimeSpan.FromSeconds(5);
@@ -74,7 +74,37 @@ public class RaklionEventDefinition
     public TimeSpan InvincibilityDuration { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Gets or sets by how much each level of its rage makes Selupan stronger.</summary>
-    public int DamagePerBerserkLevel { get; set; } = 300;
+    public int BerserkDamagePerLevel { get; set; } = 300;
+
+    /// <summary>Gets or sets how much health Selupan has at the most in the patterns from 2 on, in percent.</summary>
+    public IList<int> PatternHealthThresholds { get; set; } = [];
+
+    /// <summary>Gets or sets the levels of its rage in the patterns from 1 on.</summary>
+    public IList<int> PatternBerserkLevels { get; set; } = [];
+
+    /// <summary>Gets or sets the first pattern in which it freezes a player.</summary>
+    public int FreezeStartPattern { get; set; } = 2;
+
+    /// <summary>Gets or sets the first pattern in which it heals itself.</summary>
+    public int HealStartPattern { get; set; } = 4;
+
+    /// <summary>Gets or sets the first pattern in which it calls its helpers.</summary>
+    public int SummonStartPattern { get; set; } = 5;
+
+    /// <summary>Gets or sets the first pattern in which it makes itself invincible.</summary>
+    public int InvincibilityStartPattern { get; set; } = 7;
+
+    /// <summary>Gets or sets how often an Iron Knight stabs instead of its usual attack, in percent.</summary>
+    public int IronKnightStabChance { get; set; } = 30;
+
+    /// <summary>Makes the settings of a new server.</summary>
+    /// <returns>The settings.</returns>
+    public static RaklionEventDefinition CreateDefault() => new()
+    {
+        PatternHealthThresholds = [80, 60, 50, 40, 20, 10],
+        PatternBerserkLevels = [0, 1, 2, 2, 3, 4, 4],
+        FullyPushedCharacterClassNumbers = [4, 6, 7, 12, 13, 16, 17],
+    };
 
     /// <summary>Gets how far a skill pushes a player.</summary>
     /// <param name="characterClass">The number of the class.</param>

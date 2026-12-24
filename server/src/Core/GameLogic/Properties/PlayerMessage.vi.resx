@@ -907,7 +907,7 @@
     <value>Cửa hàng này không mở.</value>
   </data>
   <data name="RaklionBattleFailed" xml:space="preserve">
-    <value>Đã thua trận chiến với Selupan. Có thể đánh lại sau {0}.</value>
+    <value>Trận chiến với Selupan đã thất bại. Cổng hang ấp trứng sẽ mở sau {0}.</value>
   </data>
   <data name="RaklionDurationHoursMinutes" xml:space="preserve">
     <value>{0} giờ {1} phút</value>
@@ -916,22 +916,22 @@
     <value>{0} phút</value>
   </data>
   <data name="RaklionHatcheryClosed" xml:space="preserve">
-    <value>Cổng vào hang ấp trứng đã đóng.</value>
+    <value>Cổng hang ấp trứng đã đóng.</value>
   </data>
   <data name="RaklionHatcheryIsClosed" xml:space="preserve">
-    <value>Hang ấp trứng hiện đang đóng.</value>
+    <value>Cổng hang ấp trứng đã đóng, bạn không thể vào.</value>
   </data>
   <data name="RaklionHatcheryOpened" xml:space="preserve">
-    <value>Cổng vào hang ấp trứng đã mở!</value>
+    <value>Cổng hang ấp trứng đã mở.</value>
   </data>
   <data name="RaklionHatcheryOpensIn" xml:space="preserve">
-    <value>Hang ấp trứng sẽ mở sau {0}.</value>
+    <value>Cổng hang ấp trứng sẽ mở sau {0}.</value>
   </data>
   <data name="RaklionSelupanAppeared" xml:space="preserve">
-    <value>Selupan đã xuất hiện! Bạn có {0} phút.</value>
+    <value>Selupan đã xuất hiện. Cổng hang ấp trứng sẽ đóng sau {0} phút.</value>
   </data>
   <data name="RaklionSelupanDefeated" xml:space="preserve">
-    <value>{0} đã đánh bại Selupan! Selupan sẽ trở lại sau {1}.</value>
+    <value>{0} đã đánh bại Selupan! Cổng hang ấp trứng sẽ mở sau {1}.</value>
   </data>
   <data name="QuestItemNotNeeded" xml:space="preserve">
     <value>Bạn chỉ có thể nhặt vật phẩm này khi nhiệm vụ cần nó.</value>

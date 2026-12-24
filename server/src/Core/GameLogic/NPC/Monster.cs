@@ -190,6 +190,12 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <returns>The task. An error is logged.</returns>
     internal ValueTask HitAsync(IAttackable target) => NpcAttack.HitAsync(this, target, this._realm, this._effects, this.Randomizer);
 
+    /// <summary>Hits a target with a skill whose animation is shown elsewhere, and waits until it's done. The skill only does damage.</summary>
+    /// <param name="target">The target.</param>
+    /// <param name="skill">The skill.</param>
+    /// <returns>The task. An error is logged.</returns>
+    internal ValueTask HitAsync(IAttackable target, AttackSkill skill) => NpcAttack.HitAsync(this, target, skill, this._realm, this.Randomizer);
+
     /// <inheritdoc />
     protected override void OnRevived()
     {
