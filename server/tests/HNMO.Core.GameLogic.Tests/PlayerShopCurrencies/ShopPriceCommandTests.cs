@@ -43,10 +43,14 @@ internal sealed class ShopPriceCommandTests : ChatCommandTestBase
         {
             ("1 10 bless", first, new(10, this._bless), "Horn now costs 10 Jewel of Bless."),
             ("1 1000 BLESS", first, new(1000, this._bless), "Horn now costs 1000 Jewel of Bless."),
-            ("2 3 bighorn", second, new(3, this._horn), "Horn now costs 3 Big Horn."),
+            ("1 11 job", first, new(11, this._bless), "Horn now costs 11 Jewel of Bless."),
+            ("2 6 WCC", second, new(6, CoinType: CashShopCoinType.WCoinC), "Horn now costs 6 WCoin (C)."),
+            ("2 6 wcp", second, new(6, CoinType: CashShopCoinType.WCoinP), "Horn now costs 6 WCoin (P)."),
+            ("2 6 gp", second, new(6, CoinType: CashShopCoinType.GoblinPoints), "Horn now costs 6 Goblin Points."),
+            ("2 3 13/2", second, new(3, this._horn), "Horn now costs 3 Big Horn."),
             ("2 5000 wcoinc", second, new(5000, CoinType: CashShopCoinType.WCoinC), "Horn now costs 5000 WCoin (C)."),
             ("2 5 wcoinp", second, new(5, CoinType: CashShopCoinType.WCoinP), "Horn now costs 5 WCoin (P)."),
-            ("2 5 goblinpoints", second, new(5, CoinType: CashShopCoinType.GoblinPoints), "Horn now costs 5 Goblin Points."),
+            ("2 5 goblin", second, new(5, CoinType: CashShopCoinType.GoblinPoints), "Horn now costs 5 Goblin Points."),
             ("32 7", last, new(7), "Horn now costs 7 Zen."),
             ("32 2000000000 zen", last, new(2_000_000_000), "Horn now costs 2000000000 Zen."),
             ("1 0", first, null, "Horn has no price anymore."),
@@ -67,8 +71,9 @@ internal sealed class ShopPriceCommandTests : ChatCommandTestBase
     /// <returns>The task.</returns>
     [TestCase("1", "Use it like this: /shopprice")]
     [TestCase("1 -1", "Use it like this: /shopprice")]
-    [TestCase("1 5 soul", "There is no currency soul. You can use: zen, bless, bighorn, wcoinc, wcoinp, goblinpoints")]
-    [TestCase("0 5", "There is no item in slot 0 of your shop.")]
+    [TestCase("1 5 soul", "There is no currency soul. You can use: zen, bless, 13/2, wcoinc, wcoinp, goblin")]
+    [TestCase("-1 5", "There is no item in slot -1 of your shop.")]
+    [TestCase("0 5", "1: Horn - 1 Zen")]
     [TestCase("2 5", "There is no item in slot 2 of your shop.")]
     [TestCase("33 5", "There is no item in slot 33 of your shop.")]
     [TestCase("1 1001 bless", "The price can be 1000 Jewel of Bless at most.")]

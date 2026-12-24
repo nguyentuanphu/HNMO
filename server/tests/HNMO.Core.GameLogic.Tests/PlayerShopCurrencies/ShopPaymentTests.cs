@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlayerActions.CashShop;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
@@ -75,14 +76,53 @@ internal sealed class ShopPaymentTests : ActionTestBase
         Assert.That(await ReceiptsAsync(this.Player).ConfigureAwait(false), Is.EqualTo(new[] { $"{coin} 100 PlayerStoreSale B True" }));
     }
 
-    /// <summary>Without enough coins, or if the seller would have too many, nothing changes.</summary>
+    /// <summary>If the account of the seller has no room for the coins, they wait until there is some, and come only once, also after a new login.</summary>
+    [Test]
+    public async Task WaitingCoinsAsync()
+    {
+        this.SetCoins(CashShopCoinType.WCoinP, 100, int.MaxValue - 99);
+        ShopPrice.Set(this._item, new(100, CoinType: CashShopCoinType.WCoinP));
+        Assert.That(await this.BuyAsync().ConfigureAwait(false), Is.EqualTo("Success"));
+        var account = this.Player.Account!;
+        Assert.That((this._buyer.Account!.WCoinP, account.WCoinP), Is.EqualTo((0, int.MaxValue - 99)));
+        Assert.That(this.Views.TakeLog(), Has.One.EqualTo("BlueNormal: 100 WCoin (P) of your sale wait until your account has room for them."));
+        Assert.That(await ReceiptsAsync(this.Player).ConfigureAwait(false), Is.EqualTo(new[] { "WCoinP 100 PlayerStoreSale B False" }));
+
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(new CashShopFeaturePlugIn { Configuration = (CashShopSettings)new CashShopFeaturePlugIn().CreateDefaultConfig() });
+        this.World.Configuration.CashShopConfiguration = new Model.CashShopConfiguration { Id = Guid.NewGuid() };
+        this.World.Restrictions = PlayerRestrictions.Instance;
+        this.World.FirstMap.Terrain.SafezoneMap[100, 100] = true;
+        await LookAsync(this.Player).ConfigureAwait(false);
+        Assert.That(account.WCoinP, Is.EqualTo(int.MaxValue - 99), "There is still no room.");
+        account.WCoinP = 5;
+        await LookAsync(this.Player).ConfigureAwait(false);
+        await LookAsync(this.Player).ConfigureAwait(false);
+        Assert.That(account.WCoinP, Is.EqualTo(105));
+        Assert.That(await ReceiptsAsync(this.Player).ConfigureAwait(false), Is.EqualTo(new[] { "WCoinP 100 PlayerStoreSale B True" }));
+
+        await this.Player.DisposeAsync().ConfigureAwait(false);
+        var (again, _) = await this.World.LogInAsync().ConfigureAwait(false);
+        await using var end = again.ConfigureAwait(false);
+        again.Account = account;
+        Assert.That(await again.EnterWorldAsync(this.World.Character()).ConfigureAwait(false), Is.True);
+        await LookAsync(again).ConfigureAwait(false);
+        Assert.That(account.WCoinP, Is.EqualTo(105));
+
+        static async Task LookAsync(Player player)
+        {
+            var shop = new CashShopActions();
+            await shop.OpenAsync(player).ConfigureAwait(false);
+            await shop.ShowPointsAsync(player).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Without enough coins, nothing changes.</summary>
     /// <param name="ofBuyer">The coins of the buyer.</param>
     /// <param name="ofSeller">The coins of the seller.</param>
     /// <param name="isAllowed">Whether the coins are still allowed.</param>
     /// <param name="expected">The result.</param>
     /// <param name="message">What the buyer is told.</param>
     [TestCase(99, 0, true, "LackOfPriceCurrency", "BlueNormal: You don't have enough WCoin (C). You need 100.")]
-    [TestCase(100, int.MaxValue - 99, true, "MoneyOverflowOrNotEnoughSpace", null)]
     [TestCase(100, 0, false, "LackOfPriceCurrency", null)]
     public async Task NoCoinsAsync(int ofBuyer, int ofSeller, bool isAllowed, string expected, string? message)
     {
@@ -106,10 +146,12 @@ internal sealed class ShopPaymentTests : ActionTestBase
 
     /// <summary>If the database refuses, coins, items and receipts are as before.</summary>
     /// <param name="isPaidWithItems">Whether items are the price.</param>
+    /// <param name="isSellerFull">Whether the coins would have to wait.</param>
     [Test]
-    public async Task NotSavedAsync([Values] bool isPaidWithItems)
+    public async Task NotSavedAsync([Values] bool isPaidWithItems, [Values] bool isSellerFull)
     {
-        this.SetCoins(CashShopCoinType.WCoinC, 150, 7);
+        var coins = isSellerFull ? int.MaxValue - 99 : 7;
+        this.SetCoins(CashShopCoinType.WCoinC, 150, coins);
         var (whole, stack) = (await this.GiveAsync(20, 3).ConfigureAwait(false), await this.GiveAsync(30, 50).ConfigureAwait(false));
         ShopPrice.Set(this._item, isPaidWithItems ? new(10, this._jewel) : new(100, CoinType: CashShopCoinType.WCoinC));
         var saver = new WaitingSaver();
@@ -119,7 +161,7 @@ internal sealed class ShopPaymentTests : ActionTestBase
         Assert.That(await this.BuyAsync().ConfigureAwait(false), Is.EqualTo("NotAvailable"));
         Assert.That(await this.CountStoredAsync().ConfigureAwait(false), Is.EqualTo(stored));
         Assert.That(saver.Saving.Task.IsCompleted, Is.True);
-        await this.AssertNothingChangedAsync(isPaidWithItems ? 10 : 100, 150, 7).ConfigureAwait(false);
+        await this.AssertNothingChangedAsync(isPaidWithItems ? 10 : 100, 150, coins).ConfigureAwait(false);
         Assert.That((whole.ItemSlot, whole.Durability, stack.ItemSlot, stack.Durability), Is.EqualTo(((byte)20, 3d, (byte)30, 50d)));
         Assert.That(this._buyer.Inventory!.Items, Is.EquivalentTo(new[] { whole, stack }));
         Assert.That(this.Player.Inventory!.Items, Is.Empty);

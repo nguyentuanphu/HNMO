@@ -433,6 +433,36 @@
   <data name="DiscordChatCommandPlugIn_Name" xml:space="preserve">
     <value>Discord command</value>
   </data>
+  <data name="DiscordIntegrationConfiguration_InviteUrl_Caption" xml:space="preserve">
+    <value>Invitation link</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_InviteUrl_Description" xml:space="preserve">
+    <value>The address of the invitation to your Discord server.</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceApplicationId_Caption" xml:space="preserve">
+    <value>Application ID</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceApplicationId_Description" xml:space="preserve">
+    <value>The Discord application with which the client shows what the user plays.</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Caption" xml:space="preserve">
+    <value>Large picture</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Description" xml:space="preserve">
+    <value>The name of the large picture of the Discord application.</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Caption" xml:space="preserve">
+    <value>Small picture</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Description" xml:space="preserve">
+    <value>The name of the small picture of the Discord application.</value>
+  </data>
+  <data name="DiscordIntegrationFeaturePlugIn_Description" xml:space="preserve">
+    <value>Players can link their accounts with Discord, and their clients can show there what they play.</value>
+  </data>
+  <data name="DiscordIntegrationFeaturePlugIn_Name" xml:space="preserve">
+    <value>Discord Integration</value>
+  </data>
   <data name="DoppelgangerFeaturePlugIn_Description" xml:space="preserve">
     <value>Switches the Doppelganger event on, and has its settings.</value>
   </data>
@@ -654,6 +684,12 @@
   </data>
   <data name="GuildBattleSoccerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Guild battle soccer chat command</value>
+  </data>
+  <data name="GuildChatBridgeNoticePlugIn_Description" xml:space="preserve">
+    <value>Tells players who enter the game when the chat of their guild or alliance is mirrored to Discord.</value>
+  </data>
+  <data name="GuildChatBridgeNoticePlugIn_Name" xml:space="preserve">
+    <value>Guild Chat Bridge Notice</value>
   </data>
   <data name="GuildDisconnectChatCommandPlugIn_Description" xml:space="preserve">
     <value>Handles the chat command '/guilddisconnect &lt;guild&gt;'. Disconnect the guild members.</value>

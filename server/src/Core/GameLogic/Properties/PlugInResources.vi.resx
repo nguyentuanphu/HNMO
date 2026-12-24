@@ -432,6 +432,36 @@
   <data name="DiscordChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh Discord</value>
   </data>
+  <data name="DiscordIntegrationConfiguration_InviteUrl_Caption" xml:space="preserve">
+    <value>Liên kết mời</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_InviteUrl_Description" xml:space="preserve">
+    <value>Địa chỉ lời mời vào máy chủ Discord của bạn.</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceApplicationId_Caption" xml:space="preserve">
+    <value>ID ứng dụng</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceApplicationId_Description" xml:space="preserve">
+    <value>Ứng dụng Discord mà client dùng để hiện người dùng đang chơi gì.</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Caption" xml:space="preserve">
+    <value>Ảnh lớn</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Description" xml:space="preserve">
+    <value>Tên ảnh lớn của ứng dụng Discord.</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Caption" xml:space="preserve">
+    <value>Ảnh nhỏ</value>
+  </data>
+  <data name="DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Description" xml:space="preserve">
+    <value>Tên ảnh nhỏ của ứng dụng Discord.</value>
+  </data>
+  <data name="DiscordIntegrationFeaturePlugIn_Description" xml:space="preserve">
+    <value>Người chơi liên kết được tài khoản với Discord, và client hiện ở đó họ đang chơi gì.</value>
+  </data>
+  <data name="DiscordIntegrationFeaturePlugIn_Name" xml:space="preserve">
+    <value>Kết nối Discord</value>
+  </data>
   <data name="DoppelgangerFeaturePlugIn_Description" xml:space="preserve">
     <value>Bật sự kiện Doppelganger và chứa cài đặt của nó.</value>
   </data>
@@ -653,6 +683,12 @@
   </data>
   <data name="GuildBattleSoccerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat bóng đá guild</value>
+  </data>
+  <data name="GuildChatBridgeNoticePlugIn_Description" xml:space="preserve">
+    <value>Báo cho người chơi vào game khi chat guild hoặc liên minh của họ được chuyển sang Discord.</value>
+  </data>
+  <data name="GuildChatBridgeNoticePlugIn_Name" xml:space="preserve">
+    <value>Thông báo chat guild nối ra ngoài</value>
   </data>
   <data name="GuildDisconnectChatCommandPlugIn_Description" xml:space="preserve">
     <value>Xử lý lệnh chat '/guilddisconnect &lt;guild&gt;'. Ngắt kết nối các thành viên guild.</value>

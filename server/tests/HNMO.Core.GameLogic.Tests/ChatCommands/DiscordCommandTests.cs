@@ -7,9 +7,13 @@ namespace HNMO.GameLogic.Tests.ChatCommands;
 using System.Text.RegularExpressions;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.AccountLinking;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlayerActions.Discord;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Actions;
+using HNMO.GameLogic.Views;
 using HNMO.Persistence;
 
 /// <summary>Tests for the command which links an account with a user of Discord, and for the codes.</summary>
@@ -37,7 +41,8 @@ internal sealed class DiscordCommandTests : ChatCommandTestBase
 
         Assert.That(
             await this.WriteAsync(this.Bob, "/discord").ConfigureAwait(false),
-            Is.EqualTo("BlueNormal: Your account is linked to the Discord user bobby, who appears as Bob. Use /discord unlink to remove the link.|" + string.Format(null, Notifications, "-")));
+            Is.EqualTo("BlueNormal: Your account is linked to the Discord user bobby, who appears as Bob. Use /discord unlink to remove the link."));
+        Assert.That(await this.WriteAsync(this.Bob, "/discord notify").ConfigureAwait(false), Is.EqualTo(string.Format(null, Notifications, "-")));
         Assert.That(await this.WriteAsync(this.Admin, "/discord").ConfigureAwait(false), Is.EqualTo(NotLinked));
         Assert.That(await this.WriteAsync(this.Admin, "/discord unlink").ConfigureAwait(false), Is.EqualTo(NotLinked));
         Assert.That(await this.WriteAsync(this.Bob, "/discord unlink").ConfigureAwait(false), Is.EqualTo("BlueNormal: Your account isn't linked to Discord anymore."));
@@ -66,10 +71,13 @@ internal sealed class DiscordCommandTests : ChatCommandTestBase
     [Test]
     public async Task CooldownAsync()
     {
-        const string wait = "BlueNormal: Please wait 30 seconds before you ask for a new code.";
         await this.GetCodeAsync(this.Bob).ConfigureAwait(false);
-        this.World.Clock.Advance(29_999);
-        Assert.That(await this.WriteAsync(this.Bob, "/discord link").ConfigureAwait(false), Is.EqualTo(wait));
+        foreach (var (time, seconds) in new[] { (0, 30), (1_000, 29), (500, 29), (27_500, 1), (999, 1) })
+        {
+            this.World.Clock.Advance(time);
+            Assert.That(await this.WriteAsync(this.Bob, "/discord link").ConfigureAwait(false), Is.EqualTo($"BlueNormal: Please wait {seconds} seconds before you ask for a new code."));
+        }
+
         Assert.That(new DiscordIntegrationAction().TryStartLinkCode(this.Bob), Is.False, "The packet shares it.");
         await this.GetCodeAsync(this.Admin).ConfigureAwait(false);
         this.World.Clock.Advance(1);
@@ -190,6 +198,43 @@ internal sealed class DiscordCommandTests : ChatCommandTestBase
         Assert.That(await this.WriteAsync(this.Admin, "/discord").ConfigureAwait(false), Does.Contain("bobby, who appears as Admin."));
     }
 
+    /// <summary>A user without a name is shown by the id, and a link without a character by a dash.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NamelessAsync()
+    {
+        await this.Service.CompleteLinkAsync("discord", await this.GetCodeAsync(this.Bob).ConfigureAwait(false), "77", null).ConfigureAwait(false);
+        Assert.That(await this.WriteAsync(this.Bob, "/discord").ConfigureAwait(false), Does.Contain("Discord user 77, who appears as Bob."));
+        using (var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(AccountExternalLink), false, this.World.Configuration))
+        {
+            (await context.GetAsync<AccountExternalLink>().ConfigureAwait(false)).Single().CharacterName = null;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(await this.WriteAsync(this.Bob, "/discord").ConfigureAwait(false), Does.Contain("who appears as -."));
+    }
+
+    /// <summary>Who comes from the list of the characters is told which chats can be read in Discord, but not after a dialog.</summary>
+    /// <param name="isGuild">Whether it's the chat of the guild.</param>
+    /// <param name="isAlliance">Whether it's the chat of the alliance.</param>
+    /// <returns>The task.</returns>
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public async Task NoticeAsync(bool isGuild, bool isAlliance)
+    {
+        this.World.DiscordSettings = new Mirrored(new() { IsGuildChatBridged = isGuild, IsAllianceChatBridged = isAlliance });
+        var plugIn = new GuildChatBridgeNoticePlugIn();
+        Log(this.Bob);
+        await plugIn.PlayerStateChangedAsync(this.Bob, PlayerState.NpcDialogOpened, PlayerState.EnteredWorld).ConfigureAwait(false);
+        await plugIn.PlayerStateChangedAsync(this.Bob, PlayerState.CharacterSelection, PlayerState.Disconnected).ConfigureAwait(false);
+        Assert.That(Log(this.Bob), Is.Empty);
+        await plugIn.PlayerStateChangedAsync(this.Bob, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        var expected = new[] { isGuild ? PlayerMessage.GuildChatMirrored : null, isAlliance ? PlayerMessage.AllianceChatMirrored : null }.OfType<string>();
+        Assert.That(Log(this.Bob), Is.EqualTo(string.Join('|', expected.Select(x => $"BlueNormal: {x}"))));
+    }
+
     /// <inheritdoc />
     protected override void Prepare() => this.Add<DiscordChatCommandPlugIn>();
 
@@ -199,5 +244,10 @@ internal sealed class DiscordCommandTests : ChatCommandTestBase
         var match = Regex.Match(text, "^BlueNormal: Your code to link Discord is ([A-HJ-NP-Z2-9]{8})\\. .* within 10 minutes\\.$");
         Assert.That(match.Success, Is.True, text);
         return match.Groups[1].Value;
+    }
+
+    private sealed class Mirrored(DiscordIntegrationInfo info) : IDiscordSettings
+    {
+        public ValueTask<DiscordIntegrationInfo> GetInfoAsync(Player player) => new(info);
     }
 }

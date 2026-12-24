@@ -49,8 +49,8 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
         var service = new AccountLinkService(player.GameContext);
         switch (arguments.Action)
         {
-            case "link" when !Action.TryStartLinkCode(player):
-                Show(player, () => PlayerMessage.DiscordLinkCodeCooldown, (int)DiscordIntegrationAction.LinkCodeCooldown.TotalSeconds);
+            case "link" when !Action.TryStartLinkCode(player, out var remaining):
+                Show(player, () => PlayerMessage.DiscordLinkCodeCooldown, Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds)));
                 break;
             case "link":
                 var code = await Action.CreateLinkCodeAsync(player).ConfigureAwait(false);
@@ -67,10 +67,14 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
                 var link = await service.FindAsync(AccountLinkService.Discord, account.GetAccountId()).ConfigureAwait(false);
                 if (link is not null && arguments.Action is null)
                 {
-                    Show(player, () => PlayerMessage.DiscordLinked, link.ExternalUserName, link.CharacterName);
+                    Show(player, () => PlayerMessage.DiscordLinked, link.ExternalUserName ?? link.ExternalUserId, link.CharacterName ?? "-");
+                }
+                else
+                {
+                    // Unconfirmed: an unknown action, or an unknown kind, shows what is switched on.
+                    ShowNotifications(player, link?.Notifications);
                 }
 
-                ShowNotifications(player, link?.Notifications);
                 break;
         }
     }

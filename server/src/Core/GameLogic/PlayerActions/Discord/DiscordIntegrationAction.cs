@@ -8,8 +8,8 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using HNMO.GameLogic.AccountLinking;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
-using Microsoft.Extensions.Logging;
 
 /// <summary>Lets players link their account with a user of Discord.</summary>
 public class DiscordIntegrationAction
@@ -48,17 +48,17 @@ public class DiscordIntegrationAction
     public async ValueTask RequestLinkCodeAsync(Player player)
     {
         var (result, code) = (LinkCodeResult.TooSoon, string.Empty);
-        if (this.TryStartLinkCode(player))
+        if (player.Account is null || GetSettings(player) is null)
         {
-            try
-            {
-                (result, code) = (LinkCodeResult.Success, await this.CreateLinkCodeAsync(player).ConfigureAwait(false));
-            }
-            catch (Exception exception)
-            {
-                player.Logger.LogError(exception, "The code to link an account couldn't be made.");
-                result = LinkCodeResult.NotAvailable;
-            }
+            result = LinkCodeResult.NotAvailable;
+        }
+        else if (this.TryStartLinkCode(player))
+        {
+            (result, code) = (LinkCodeResult.Success, await this.CreateLinkCodeAsync(player).ConfigureAwait(false));
+        }
+        else
+        {
+            // The last code is too new.
         }
 
         await player.InvokeViewPlugInAsync<IDiscordIntegrationViewPlugIn>(x => x.ShowLinkCodeAsync(result, code, AccountLinkService.CodeLifetime)).ConfigureAwait(false);
@@ -78,7 +78,15 @@ public class DiscordIntegrationAction
     /// <returns>All about it.</returns>
     public async ValueTask<DiscordIntegrationInfo> GetIntegrationInfoAsync(Player player)
     {
-        var info = await player.GameContext.DiscordSettings.GetInfoAsync(player).ConfigureAwait(false);
+        var info = GetSettings(player) is { } settings
+            ? await player.GameContext.DiscordSettings.GetInfoAsync(player).ConfigureAwait(false) with
+            {
+                InviteUrl = settings.InviteUrl,
+                RichPresenceApplicationId = settings.RichPresenceApplicationId,
+                RichPresenceLargeImageKey = settings.RichPresenceLargeImageKey,
+                RichPresenceSmallImageKey = settings.RichPresenceSmallImageKey,
+            }
+            : new();
         var link = player.Account is { } account ? await new AccountLinkService(player.GameContext).FindAsync(AccountLinkService.Discord, account.GetAccountId()).ConfigureAwait(false) : null;
         return info with { IsAccountLinked = link is not null, LinkedUserName = link?.ExternalUserName ?? string.Empty };
     }
@@ -86,8 +94,15 @@ public class DiscordIntegrationAction
     /// <summary>Reserves the next code for a player, if the last one isn't too new.</summary>
     /// <param name="player">The player.</param>
     /// <returns><c>true</c> if a code can be made.</returns>
-    public bool TryStartLinkCode(Player player)
+    public bool TryStartLinkCode(Player player) => this.TryStartLinkCode(player, out _);
+
+    /// <summary>Reserves the next code for a player, if the last one isn't too new.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="remaining">How long the player has to wait.</param>
+    /// <returns><c>true</c> if a code can be made.</returns>
+    internal bool TryStartLinkCode(Player player, out TimeSpan remaining)
     {
+        remaining = TimeSpan.Zero;
         var now = player.GameContext.Clock.GetTimestamp();
         lock (Starts)
         {
@@ -95,6 +110,7 @@ public class DiscordIntegrationAction
             {
                 if (OtherStarts.TryGetValue(player, out var last) && IsNew(last.Value))
                 {
+                    remaining = GetRemaining(last.Value);
                     return false;
                 }
 
@@ -104,6 +120,7 @@ public class DiscordIntegrationAction
 
             if (Starts.TryGetValue(id, out var start) && IsNew(start))
             {
+                remaining = GetRemaining(start);
                 return false;
             }
 
@@ -117,6 +134,7 @@ public class DiscordIntegrationAction
 
             if (Starts.Count >= MaximumStarts)
             {
+                remaining = LinkCodeCooldown;
                 return false;
             }
 
@@ -124,7 +142,9 @@ public class DiscordIntegrationAction
             return true;
         }
 
-        bool IsNew(long start) => Stopwatch.GetElapsedTime(start, now) < LinkCodeCooldown;
+        TimeSpan GetRemaining(long start) => LinkCodeCooldown - Stopwatch.GetElapsedTime(start, now);
+
+        bool IsNew(long start) => GetRemaining(start) > TimeSpan.Zero;
     }
 
     /// <summary>Makes the reserved code. If that fails, the player doesn't have to wait.</summary>
@@ -148,6 +168,11 @@ public class DiscordIntegrationAction
             throw;
         }
     }
+
+    /// <summary>Gets the settings.</summary>
+    /// <returns><c>null</c> if the feature is switched off.</returns>
+    private static DiscordIntegrationConfiguration? GetSettings(Player player)
+        => new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<DiscordIntegrationFeaturePlugIn>() is { } feature ? feature.Configuration ?? new() : null;
 
     private static Guid? GetId(Player player) => player.Account?.GetAccountId() is { } id && id != Guid.Empty ? id : null;
 }

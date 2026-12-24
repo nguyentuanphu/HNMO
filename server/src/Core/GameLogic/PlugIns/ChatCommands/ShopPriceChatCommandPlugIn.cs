@@ -15,7 +15,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.PlayerShop;
 
 /// <summary>Sets a price in the own store in any possible currency, or lists the prices.</summary>
-/// <remarks>Unconfirmed: a price of 0 removes it, a price without a currency is in money, and the places are counted from 1.</remarks>
+/// <remarks>The places are counted from 1; 0 lists the prices, too. A price of 0 removes it, and one without a currency is in money.</remarks>
 [Guid("A5A3B2CE-7D58-43D6-81F3-804F078F0990")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ShopPriceChatCommandPlugIn_Name), Description = nameof(PlugInResources.ShopPriceChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -35,7 +35,7 @@ public class ShopPriceChatCommandPlugIn : ChatCommandPlugInBase<ShopPriceChatCom
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, ShopPriceChatCommandArgs arguments)
     {
-        if (arguments.Slot is not { } place)
+        if (arguments.Slot is not { } place || place == 0)
         {
             ShowPrices(player);
             return;
@@ -51,10 +51,10 @@ public class ShopPriceChatCommandPlugIn : ChatCommandPlugInBase<ShopPriceChatCom
         if (amount > 0)
         {
             var currencies = ShopPrices.GetCurrencies(player.GameContext);
-            var index = arguments.Currency is null ? 0 : currencies.Select(x => x.Alias).ToList().FindIndex(x => x.Equals(arguments.Currency, StringComparison.OrdinalIgnoreCase));
+            var index = arguments.Currency is null ? 0 : currencies.ToList().FindIndex(x => x.Aliases.Contains(arguments.Currency, StringComparer.OrdinalIgnoreCase));
             if (index < 0)
             {
-                Show(player, () => PlayerMessage.PlayerShopUnknownCurrency, arguments.Currency, string.Join(", ", currencies.Select(x => x.Alias)));
+                Show(player, () => PlayerMessage.PlayerShopUnknownCurrency, arguments.Currency, string.Join(", ", currencies.Select(x => x.Aliases[0])));
                 return;
             }
 

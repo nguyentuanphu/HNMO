@@ -13,7 +13,7 @@ using HNMO.Network.Packets.ServerToClient;
 /// <param name="player">The player.</param>
 /// <remarks>
 /// A text which doesn't fit into one packet isn't shown, because it isn't divided.
-/// Missing: messages which come from outside of the game, and the mark in the chat of players with a VIP status, because both are HNMO originals.
+/// Missing: the mark in the chat of players with a VIP status, because it's an HNMO original.
 /// </remarks>
 [PlugIn]
 [Guid("F0B5BAD4-B97C-49F1-84E0-25EDC796B0E4")]
@@ -22,9 +22,28 @@ public class ChatViewPlugIn(RemotePlayer player) : IChatViewPlugIn
     /// <summary>The client takes one mark away from the messages of a gens.</summary>
     private const string GensMark = "$";
 
+    /// <summary>The marks of the messages for a guild or an alliance.</summary>
+    private const char GuildMark = '@';
+
     /// <inheritdoc />
-    public ValueTask ChatMessageAsync(string message, string sender, ChatMessageType type) => player.Connection.SendChatMessageAsync(
-        type == ChatMessageType.Whisper ? ChatMessage.ChatMessageType.Whisper : ChatMessage.ChatMessageType.Normal,
-        sender,
-        type == ChatMessageType.Gens && message.StartsWith(GensMark, StringComparison.Ordinal) ? GensMark + message : message);
+    public async ValueTask ChatMessageAsync(string message, string sender, ChatMessageType type)
+    {
+        if (type is ChatMessageType.Guild or ChatMessageType.Alliance
+            && BridgedChatSender.IsBridged(sender)
+            && player.ViewPlugIns.GetPlugIn<IDiscordIntegrationViewPlugIn>() is { } view
+            && await view.TryShowExternalChatMessageAsync(
+                type == ChatMessageType.Guild ? ExternalChatScope.Guild : ExternalChatScope.Alliance,
+                BridgedChatSender.GetName(sender),
+                RemoveMark(message, type == ChatMessageType.Guild ? 1 : 2)).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await player.Connection.SendChatMessageAsync(
+            type == ChatMessageType.Whisper ? ChatMessage.ChatMessageType.Whisper : ChatMessage.ChatMessageType.Normal,
+            sender,
+            type == ChatMessageType.Gens && message.StartsWith(GensMark, StringComparison.Ordinal) ? GensMark + message : message).ConfigureAwait(false);
+    }
+
+    private static string RemoveMark(string message, int length) => message.StartsWith(new string(GuildMark, length), StringComparison.Ordinal) ? message[length..] : message;
 }

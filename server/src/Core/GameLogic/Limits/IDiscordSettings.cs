@@ -12,8 +12,8 @@ public interface IDiscordSettings
     /// <summary>Gets a value indicating whether another part of HNMO already posts the rare items which monsters drop.</summary>
     bool PostsDrops => false;
 
-    /// <summary>Gets which chats of a player are mirrored, and what its client needs to know.</summary>
+    /// <summary>Gets which chats of a player are mirrored.</summary>
     /// <param name="player">The player.</param>
-    /// <returns>All but the link of the account.</returns>
+    /// <returns>The mirrored chats. The rest comes from the account and from <see cref="PlugIns.DiscordIntegrationFeaturePlugIn"/>.</returns>
     ValueTask<DiscordIntegrationInfo> GetInfoAsync(Player player);
 }

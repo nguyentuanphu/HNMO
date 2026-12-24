@@ -8,6 +8,7 @@ using System.Text;
 using HNMO.GameLogic;
 using HNMO.GameLogic.AccountLinking;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 
@@ -21,6 +22,18 @@ internal class DiscordHandlerTests : HandlerTestBase
     {
         this.World.DiscordSettings = new Settings();
         await this.EnterAsync(Extended).ConfigureAwait(false);
+        Assert.That((await this.SendAsync("C1 F5 02").ConfigureAwait(false)).Single(), Is.EqualTo(Hex("C1 E0 F5 03").Concat(new byte[220])), "It's switched off.");
+        Assert.That((await this.SendAsync("C1 F5 04").ConfigureAwait(false)).Single()[4], Is.EqualTo((byte)LinkCodeResult.NotAvailable));
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(new DiscordIntegrationFeaturePlugIn
+        {
+            Configuration = new()
+            {
+                RichPresenceApplicationId = "123456789012345678901",
+                RichPresenceLargeImageKey = "large",
+                RichPresenceSmallImageKey = "small",
+                InviteUrl = "https://example.org/invite",
+            },
+        });
         var info = (await this.SendAsync("C1 F5 02").ConfigureAwait(false)).Single();
         Assert.That(info[..8], Is.EqualTo(Hex("C1 E0 F5 03 00 01 00 01")));
         Assert.That((info.Length, Read(info, 8, 20), Read(info, 28, 32), Read(info, 60, 32)), Is.EqualTo((224, "12345678901234567890", "large", "small")));
@@ -65,6 +78,37 @@ internal class DiscordHandlerTests : HandlerTestBase
         Assert.That((packet.Length, Read(packet, 7, 48), Read(packet, 55, 3)), Is.EqualTo((58, "bobby", "Hi")));
     }
 
+    /// <summary>In the chat of a guild or an alliance, a name with a mark is one from Discord. Its message loses the mark of the chat.</summary>
+    /// <param name="type">The kind of chat.</param>
+    /// <param name="sender">The sender.</param>
+    /// <param name="message">The message.</param>
+    /// <param name="scope">The scope in the packet; <c>null</c> for a usual message.</param>
+    /// <param name="expected">The message which is sent.</param>
+    /// <returns>The task.</returns>
+    [TestCase(ChatMessageType.Guild, "@bobby", "@Hi", 0, "Hi")]
+    [TestCase(ChatMessageType.Guild, "@bobby", "Hi", 0, "Hi")]
+    [TestCase(ChatMessageType.Alliance, "@bobby", "@@Hi", 1, "Hi")]
+    [TestCase(ChatMessageType.Alliance, "@bobby", "@Hi", 1, "@Hi")]
+    [TestCase(ChatMessageType.Guild, "bobby", "@Hi", null, "@Hi")]
+    [TestCase(ChatMessageType.Party, "@bobby", "~Hi", null, "~Hi")]
+    public async Task ChatAsync(ChatMessageType type, string sender, string message, int? scope, string expected)
+    {
+        await this.EnterAsync(Extended).ConfigureAwait(false);
+        Assert.That((await ShowAsync().ConfigureAwait(false))[2], Is.Zero, "The client doesn't know the packet yet.");
+        await this.SendAsync("C1 F5 02").ConfigureAwait(false);
+        var packet = await ShowAsync().ConfigureAwait(false);
+        if (scope is null)
+        {
+            Assert.That((packet[2], Read(packet, 13, expected.Length)), Is.EqualTo(((byte)0, expected)));
+        }
+        else
+        {
+            Assert.That((packet[3], packet[6], Read(packet, 7, 48), Read(packet, 55, packet.Length - 55)), Is.EqualTo(((byte)0xF5, (byte)scope, "bobby", expected)));
+        }
+
+        async Task<byte[]> ShowAsync() => (await this.ShowAsync<IChatViewPlugIn>(x => x.ChatMessageAsync(message, sender, type)).ConfigureAwait(false)).Single();
+    }
+
     /// <summary>The numbers are the same in the game and in the packets.</summary>
     [Test]
     public void Numbers()
@@ -102,10 +146,6 @@ internal class DiscordHandlerTests : HandlerTestBase
         {
             IsGuildChatBridged = true,
             IsWorldChatBridged = true,
-            RichPresenceApplicationId = "123456789012345678901",
-            RichPresenceLargeImageKey = "large",
-            RichPresenceSmallImageKey = "small",
-            InviteUrl = "https://example.org/invite",
         });
     }
 }

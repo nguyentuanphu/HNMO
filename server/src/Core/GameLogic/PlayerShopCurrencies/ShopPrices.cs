@@ -12,13 +12,20 @@ using HNMO.GameLogic.Properties;
 
 /// <summary>Knows which prices are possible in personal stores.</summary>
 /// <remarks>
-/// Unconfirmed: the short names of the currencies. A jewel has the last part of its English name, other items all of it, without spaces.
+/// The most common jewels have a short name and an abbreviation, all other items their group and number.
 /// </remarks>
 public static class ShopPrices
 {
     private const string Money = "zen";
 
-    private const string JewelPrefix = "Jewel of ";
+    private static readonly IReadOnlyDictionary<(byte Group, short Number), string[]> Jewels = new Dictionary<(byte Group, short Number), string[]>
+    {
+        [(14, 13)] = ["bless", "job"],
+        [(14, 14)] = ["soul", "jos"],
+        [(12, 15)] = ["chaos", "joc"],
+        [(14, 22)] = ["creation", "jocr"],
+        [(14, 16)] = ["life", "jol"],
+    };
 
     /// <summary>Gets a value indicating whether a price is in a currency which the server allows.</summary>
     /// <param name="gameContext">The running game.</param>
@@ -55,15 +62,15 @@ public static class ShopPrices
 
     /// <summary>Gets all possible currencies with their short names.</summary>
     /// <param name="gameContext">The running game.</param>
-    /// <returns>The names, each with a price of 0 in the currency.</returns>
-    internal static IReadOnlyList<(string Alias, ShopPrice Price)> GetCurrencies(IGameContext gameContext)
+    /// <returns>The names of each currency, the usual one first, with a price of 0 in it.</returns>
+    internal static IReadOnlyList<(IReadOnlyList<string> Aliases, ShopPrice Price)> GetCurrencies(IGameContext gameContext)
     {
         var settings = GetSettings(gameContext) ?? new();
         return
         [
-            (Money, default),
-            .. settings.PriceItems.Select(x => (GetAlias(x), new ShopPrice(0, x))),
-            .. GetCoins(settings).Select(x => (x.ToString().ToLowerInvariant(), new ShopPrice(0, CoinType: x))),
+            ([Money], default),
+            .. settings.PriceItems.Select(x => (GetAliases(x), new ShopPrice(0, x))),
+            .. GetCoins(settings).Select(x => (GetAliases(x), new ShopPrice(0, CoinType: x))),
         ];
     }
 
@@ -105,6 +112,13 @@ public static class ShopPrices
 
     private static bool IsSame(ItemDefinition one, ItemDefinition other) => (one.Group, one.Number) == (other.Group, other.Number);
 
-    private static string GetAlias(ItemDefinition item)
-        => item.Name.ValueInNeutralLanguage.Replace(JewelPrefix, string.Empty, StringComparison.OrdinalIgnoreCase).Replace(" ", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+    private static IReadOnlyList<string> GetAliases(CashShopCoinType coin) => coin switch
+    {
+        CashShopCoinType.WCoinC => ["wcoinc", "wcc"],
+        CashShopCoinType.WCoinP => ["wcoinp", "wcp"],
+        _ => ["goblin", "gp"],
+    };
+
+    private static IReadOnlyList<string> GetAliases(ItemDefinition item)
+        => Jewels.GetValueOrDefault((item.Group, item.Number)) ?? [string.Create(CultureInfo.InvariantCulture, $"{item.Group}/{item.Number}")];
 }

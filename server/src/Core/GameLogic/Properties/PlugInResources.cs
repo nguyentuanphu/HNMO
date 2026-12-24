@@ -445,6 +445,36 @@ public class PlugInResources
     /// <summary>Gets the text <c>DiscordChatCommandPlugIn_Name</c>.</summary>
     public static string DiscordChatCommandPlugIn_Name => GetText(nameof(DiscordChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_InviteUrl_Caption</c>.</summary>
+    public static string DiscordIntegrationConfiguration_InviteUrl_Caption => GetText(nameof(DiscordIntegrationConfiguration_InviteUrl_Caption));
+
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_InviteUrl_Description</c>.</summary>
+    public static string DiscordIntegrationConfiguration_InviteUrl_Description => GetText(nameof(DiscordIntegrationConfiguration_InviteUrl_Description));
+
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_RichPresenceApplicationId_Caption</c>.</summary>
+    public static string DiscordIntegrationConfiguration_RichPresenceApplicationId_Caption => GetText(nameof(DiscordIntegrationConfiguration_RichPresenceApplicationId_Caption));
+
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_RichPresenceApplicationId_Description</c>.</summary>
+    public static string DiscordIntegrationConfiguration_RichPresenceApplicationId_Description => GetText(nameof(DiscordIntegrationConfiguration_RichPresenceApplicationId_Description));
+
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Caption</c>.</summary>
+    public static string DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Caption => GetText(nameof(DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Caption));
+
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Description</c>.</summary>
+    public static string DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Description => GetText(nameof(DiscordIntegrationConfiguration_RichPresenceLargeImageKey_Description));
+
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Caption</c>.</summary>
+    public static string DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Caption => GetText(nameof(DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Caption));
+
+    /// <summary>Gets the text <c>DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Description</c>.</summary>
+    public static string DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Description => GetText(nameof(DiscordIntegrationConfiguration_RichPresenceSmallImageKey_Description));
+
+    /// <summary>Gets the text <c>DiscordIntegrationFeaturePlugIn_Description</c>.</summary>
+    public static string DiscordIntegrationFeaturePlugIn_Description => GetText(nameof(DiscordIntegrationFeaturePlugIn_Description));
+
+    /// <summary>Gets the text <c>DiscordIntegrationFeaturePlugIn_Name</c>.</summary>
+    public static string DiscordIntegrationFeaturePlugIn_Name => GetText(nameof(DiscordIntegrationFeaturePlugIn_Name));
+
     /// <summary>Gets the text <c>DoppelgangerFeaturePlugIn_Description</c>.</summary>
     public static string DoppelgangerFeaturePlugIn_Description => GetText(nameof(DoppelgangerFeaturePlugIn_Description));
 
@@ -666,6 +696,12 @@ public class PlugInResources
 
     /// <summary>Gets the text <c>GuildBattleSoccerChatCommandPlugIn_Name</c>.</summary>
     public static string GuildBattleSoccerChatCommandPlugIn_Name => GetText(nameof(GuildBattleSoccerChatCommandPlugIn_Name));
+
+    /// <summary>Gets the text <c>GuildChatBridgeNoticePlugIn_Description</c>.</summary>
+    public static string GuildChatBridgeNoticePlugIn_Description => GetText(nameof(GuildChatBridgeNoticePlugIn_Description));
+
+    /// <summary>Gets the text <c>GuildChatBridgeNoticePlugIn_Name</c>.</summary>
+    public static string GuildChatBridgeNoticePlugIn_Name => GetText(nameof(GuildChatBridgeNoticePlugIn_Name));
 
     /// <summary>Gets the text <c>GuildDisconnectChatCommandPlugIn_Description</c>.</summary>
     public static string GuildDisconnectChatCommandPlugIn_Description => GetText(nameof(GuildDisconnectChatCommandPlugIn_Description));
