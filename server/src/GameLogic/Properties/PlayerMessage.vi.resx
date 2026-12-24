@@ -1090,6 +1090,12 @@ Mở rộng hành trang: {18}</value>
   <data name="SkillLearned" xml:space="preserve">
     <value>Bạn đã học {0}.</value>
   </data>
+  <data name="GiftBoxGiftsWaiting" xml:space="preserve">
+    <value>Bạn có {0} món quà đang chờ. Mở Hộp quà (Alt+G) để nhận.</value>
+  </data>
+  <data name="GiftBoxNewGift" xml:space="preserve">
+    <value>Bạn có quà mới: {0}. Mở Hộp quà (Alt+G) để nhận.</value>
+  </data>
   <data name="OfflineWhisperStored" xml:space="preserve">
     <value>{0} đang ngoại tuyến: tin nhắn của bạn sẽ được gửi khi họ đăng nhập.</value>
   </data>
@@ -1138,5 +1144,8 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="ItemRegistrationNotAvailable" xml:space="preserve">
     <value>NPC này hiện chưa nhận đăng ký vật phẩm.</value>
+  </data>
+  <data name="MessageCommandUsage" xml:space="preserve">
+    <value>Cách dùng: {0} [nội dung tin nhắn]</value>
   </data>
 </root>

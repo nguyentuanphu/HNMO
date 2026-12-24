@@ -347,8 +347,8 @@ public static class GiftCodeRewards
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(definition, specification))
             {
-                player.Logger.LogWarning("Gift codes: the options of the item {Group} {Number} don't fit it; it's given without them.", entry.Group, entry.Number);
-                specification = new ItemSpecification((byte)entry.Group, entry.Number, level, entry.Skill && definition.Skill is not null);
+                player.Logger.LogWarning("Gift codes: the options of the item {Group} {Number} don't fit it; only the wrong ones are left out.", entry.Group, entry.Number);
+                specification = GameMasterItemFactory.KeepValidParts(definition, specification);
             }
 
             for (var i = 0; i < Math.Min(entry.Count, 50); i++)
@@ -356,7 +356,10 @@ public static class GiftCodeRewards
                 var temporary = GameMasterItemFactory.CreateItem(definition, specification);
                 if (temporary.IsStackable())
                 {
-                    temporary.Durability = Math.Clamp(entry.Durability == 0 ? definition.Durability : entry.Durability, 1, Math.Max(1, (int)definition.Durability));
+                    // The wanted pieces come first: the size of a stack is limited by the rule for all stacks,
+                    // not by the pieces with which the item is sold.
+                    temporary.Durability = Math.Max(1d, entry.Durability == 0 ? definition.Durability : entry.Durability);
+                    temporary.Durability = Math.Min(temporary.Durability, Math.Max(1, temporary.MaximumStackSize()));
                 }
                 else
                 {

@@ -1760,6 +1760,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Usage: {0} [your message].
+        /// </summary>
+        public static string MessageCommandUsage {
+            get {
+                return ResourceManager.GetString("MessageCommandUsage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Usage: {0} [position 1-32] [amount] [currency]. Without arguments, the prices of your store are listed..
         /// </summary>
         public static string PlayerShopPriceCommandUsage {
@@ -3295,6 +3304,24 @@ namespace HNMO.GameLogic.Properties {
         public static string SkillLearned {
             get {
                 return ResourceManager.GetString("SkillLearned", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Gifts waiting for you: {0}. Open the Gift Box (Alt+G) to collect them..
+        /// </summary>
+        public static string GiftBoxGiftsWaiting {
+            get {
+                return ResourceManager.GetString("GiftBoxGiftsWaiting", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to You have a new gift: {0}. Open the Gift Box (Alt+G) to collect it..
+        /// </summary>
+        public static string GiftBoxNewGift {
+            get {
+                return ResourceManager.GetString("GiftBoxNewGift", resourceCulture);
             }
         }
 

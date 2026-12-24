@@ -362,6 +362,10 @@
     {
         var duplicate = this.PersistenceContext.CreateNew<Item>();
         duplicate.AssignValues(this._selectedItem!);
+
+        // The copy is an item of its own. With the same serial, the check for duplicated items locks both.
+        duplicate.Serial = null;
+        duplicate.EnsureSerial();
         return duplicate;
     }
 

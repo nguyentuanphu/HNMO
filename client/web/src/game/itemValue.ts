@@ -772,7 +772,7 @@ export function itemValue(item: Item, goldType: 0 | 1 | 2, petLevel?: number): n
     }
     gold += socketBonus(item, gold);
   }
-  gold = Math.min(gold, 3000000000);
+  gold = Math.min(gold, 2000000000);
 
   if (goldType === 2) gold = roundGold(gold);
   if (goldType) gold = div(gold, 3);

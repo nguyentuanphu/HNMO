@@ -419,8 +419,8 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel), entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(definition, specification))
             {
-                player.Logger.LogWarning("Onboarding: the options of the item {Group} {Number} don't fit it; it's given without them.", entry.Group, entry.Number);
-                specification = new ItemSpecification((byte)entry.Group, entry.Number, Math.Min(entry.Level, definition.MaximumItemLevel), entry.Skill && definition.Skill is not null);
+                player.Logger.LogWarning("Onboarding: the options of the item {Group} {Number} don't fit it; only the wrong ones are left out.", entry.Group, entry.Number);
+                specification = GameMasterItemFactory.KeepValidParts(definition, specification);
             }
 
             for (var i = 0; i < Math.Min(entry.Count, 50); i++)

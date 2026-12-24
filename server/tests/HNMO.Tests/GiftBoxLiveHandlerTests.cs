@@ -15,6 +15,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.GiftBox;
 using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -93,6 +94,51 @@ public class GiftBoxLiveHandlerTests
         Assert.That(activities, Has.Count.EqualTo(1));
         Assert.That(activities[0].Account, Is.EqualTo("AnnLive"));
         Assert.That(activities[0].Character, Is.EqualTo("AnnLiveDk"));
+    }
+
+    /// <summary>A player hears about waiting gifts at entering the game, and once about each new gift while playing.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PlayersAreToldAboutWaitingAndNewGiftsAsync()
+    {
+        var rows = new InMemoryHnmoPlayerStateRowBackend();
+        var (player, account, character) = await CreateLivePlayerAsync("AnnLive").ConfigureAwait(false);
+        var gameContext = (GameContext)player.GameContext;
+        await gameContext.AddPlayerAsync(player).ConfigureAwait(false);
+        var time = new FixedTimeProvider(Now);
+        var plugIn = new GiftBoxNoticePlugIn(rows, time);
+        var dispatch = new GiftBoxDispatch(rows);
+        var first = Guid.NewGuid();
+        Send(first, "First", null);
+        Send(Guid.NewGuid(), "Other character", Guid.NewGuid());
+        Send(Guid.NewGuid(), "Other account", null, Guid.NewGuid());
+
+        await plugIn.TellWaitingGiftsAsync(player).ConfigureAwait(false);
+        await plugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+        Assert.That(Messages(), Is.EqualTo(new[] { "Gifts waiting for you: 1. Open the Gift Box (Alt+G) to collect them." }));
+
+        Send(Guid.NewGuid(), "Second", null);
+        await plugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+        Assert.That(Messages(), Has.Length.EqualTo(1), "checked twice a minute only");
+        for (var i = 0; i < 2; i++)
+        {
+            time.UtcNow = time.UtcNow.AddMinutes(1);
+            await plugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+        }
+
+        Assert.That(Messages(), Has.Length.EqualTo(2));
+        Assert.That(Messages()[1], Is.EqualTo("You have a new gift: Second. Open the Gift Box (Alt+G) to collect it."));
+
+        await new GiftBoxGameActions(rows, time).HandleAsync(player, new GiftBoxRequest("collect", 0, first, character.GetId(), "en")).ConfigureAwait(false);
+        await plugIn.TellWaitingGiftsAsync(player).ConfigureAwait(false);
+        Assert.That(Messages()[2], Does.StartWith("Gifts waiting for you: 1."), "a collected gift isn't waiting");
+
+        void Send(Guid id, string title, Guid? character, Guid? receiver = null) => dispatch.Send(
+            id, "host", "test", [receiver ?? account.GetId()], title, title, "Enjoy", "Enjoy", new GiftCodeReward { Zen = 1000 }, time.UtcNow, targetCharacterId: character);
+
+        string[] Messages() => Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Invocations
+            .Where(call => call.Method.Name == nameof(IShowMessagePlugIn.ShowMessageAsync))
+            .Select(call => (string)call.Arguments[0]).Where(text => text.Contains("gift", StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
     /// <summary>A season whose cash shop is off gives a letter's zen and items, but not its coins (owner 2026-11-28, classic play).</summary>
