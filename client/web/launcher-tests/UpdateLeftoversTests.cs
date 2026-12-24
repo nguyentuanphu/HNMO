@@ -134,18 +134,13 @@ public class UpdateLeftoversTests
     [Test]
     public void ALinkIsNeverFollowedOutOfTheUpdates()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            Assert.Ignore("Making a link needs a right on Windows.");
-        }
-
         var outside = Path.Combine(this._root, "save", "outside");
         Directory.CreateDirectory(outside);
         File.WriteAllText(Path.Combine(outside, "aa"), "the host's own");
         this.MakeUpdate("1.0.8", Now.AddDays(-30));
         var files = Path.Combine(this._updates, "1.0.8", "files");
-        Directory.CreateSymbolicLink(Path.Combine(files, "inner"), outside);
-        Directory.CreateSymbolicLink(Path.Combine(this._updates, "1.0.7"), outside);
+        Assert.That(DataLayoutMigrationTests.TryCreateDirectoryLink(Path.Combine(files, "inner"), outside), Is.True);
+        Assert.That(DataLayoutMigrationTests.TryCreateDirectoryLink(Path.Combine(this._updates, "1.0.7"), outside), Is.True);
         Directory.CreateDirectory(Path.Combine(outside, "files"));
 
         UpdateLeftovers.Clean(this._root, runsWell: true, Now);
