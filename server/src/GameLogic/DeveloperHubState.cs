@@ -180,6 +180,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the Hub account bearer token used only for host-side Hub link refresh/unlink requests.</summary>
     public string? HostAccountToken { get; set; }
 
+    /// <summary>
+    /// Gets or sets when the hub refused the account's sign-in (UTC): it ended there, or the computer isn't linked to it any more.
+    /// The host has to sign in once more; <c>null</c> while it holds.
+    /// </summary>
+    public DateTime? HostAccountRefusedUtc { get; set; }
+
     /// <summary>Gets or sets the monotonic minimum accepted Hub link revision for anti-rollback protection.</summary>
     public long HostAccountLinkMinRevision { get; set; }
 

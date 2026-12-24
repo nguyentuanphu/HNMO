@@ -1114,7 +1114,7 @@ public sealed class LicencePageTests
         }
         else
         {
-            Assert.That(page.Find("#license-request-signin").GetAttribute("href"), Is.EqualTo("login"));
+            Assert.That(page.Find("#license-request-signin").GetAttribute("href"), Is.EqualTo("login?returnUrl=server-plan"));
         }
 
         AssertNoOldWords(page.Markup, language, "asking for a plan");
@@ -1182,6 +1182,30 @@ public sealed class LicencePageTests
         await page.Find("#license-request-send").ClickAsync(new());
         page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain("Sign in with Google or e-mail again")));
         Assert.That(DeveloperHub.ReadState().Request, Is.Null);
+        Assert.That(page.FindAll("#license-request-signin, #license-request-ended"), Has.Count.EqualTo(2), "the way back is on the page");
+        Assert.That(page.FindAll("#license-request-send, #license-request-check"), Is.Empty);
+    }
+
+    /// <summary>"Check now" tells an ended sign-in, a hub that can't answer and "nothing new" apart.</summary>
+    /// <param name="status">The hub's answer.</param>
+    /// <param name="expected">What the page says.</param>
+    /// <param name="signIn">Whether the way to the sign-in is shown.</param>
+    /// <returns>The task.</returns>
+    [TestCase(200, "no new plan for this server", false)]
+    [TestCase(401, "Sign in with Google or e-mail again", true)]
+    [TestCase(409, "Sign in with Google or e-mail again", true)]
+    [TestCase(503, "couldn't be asked now", false)]
+    public async Task CheckNowSaysWhatHappenedAsync(int status, string expected, bool signIn)
+    {
+        await using var hub = new LocalHub("""{"ok":true,"state":"none"}""", status);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", hub.Url);
+        DeveloperHub.ChangeState(s => (s.PackagesJson, s.PackagesFetchedUtc) = (Catalogue, DateTime.UtcNow));
+        this.LinkServer(true);
+
+        var page = this._context.Render<Licence>();
+        await page.Find("#license-request-check").ClickAsync(new());
+        page.WaitForAssertion(() => Assert.That(page.Find("#licence-message").TextContent, Does.Contain(expected)));
+        Assert.That(page.FindAll("#license-request-signin"), Has.Count.EqualTo(signIn ? 1 : 0));
     }
 
     /// <summary>"Check now" uses a given plan at once, but never one that gives less than the plan in use.</summary>

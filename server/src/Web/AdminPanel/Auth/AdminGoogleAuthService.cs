@@ -744,8 +744,7 @@ public sealed class AdminGoogleAuthService
                 effective,
                 tx,
                 queryCode,
-                cancellationToken,
-                omitAccountToken: tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false);
             if (hubResult.RefusalErrorCode is { } refusalCode)
             {
                 var flowActor = tx.FlowKind switch
@@ -1351,7 +1350,8 @@ public sealed class AdminGoogleAuthService
         var hostSettings = this.LoadHostSettingsSafely();
         if (exchangeOutcome.PendingHostLink is { } hostLink && IsEligibleHostLinkAdmin(user, hostSettings))
         {
-            TryPersistPendingHostLink(hostLink with { AccountToken = null }, this._logger);
+            // With the account's sign-in, as at a later login: without it a plan given on the hub couldn't come by itself.
+            TryPersistPendingHostLink(hostLink, this._logger);
         }
 
         await this.WriteAuditAsync(
@@ -1360,7 +1360,7 @@ public sealed class AdminGoogleAuthService
             "admin_auth_google_first_host_created",
             new { mode = nameof(AdminGoogleSignInMode.HubRelay), email = MaskEmail(identity.Email) },
             "Succeeded",
-            new { userId = user.Id, passwordless = true, accountTokenEmitted = false },
+            new { userId = user.Id, passwordless = true },
             cancellationToken).ConfigureAwait(false);
 
         var wizardService = httpContext.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
@@ -1639,8 +1639,7 @@ public sealed class AdminGoogleAuthService
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         string code,
-        CancellationToken cancellationToken,
-        bool omitAccountToken)
+        CancellationToken cancellationToken)
     {
         if (settings.HubOrigin is null)
         {
@@ -1737,9 +1736,7 @@ public sealed class AdminGoogleAuthService
                 return new HubExchangeResult(null, "hub_jti_missing_or_replayed", null, UpstreamUnavailable: false);
             }
 
-            var accountToken = omitAccountToken
-                ? null
-                : (TryGetJsonString(root, "accountToken", out var tok) ? tok : null);
+            var accountToken = TryGetJsonString(root, "accountToken", out var tok) ? tok : null;
             var pendingHostLink = await this.TryVerifyReturnedHostLinkAsync(
                 settings,
                 root,

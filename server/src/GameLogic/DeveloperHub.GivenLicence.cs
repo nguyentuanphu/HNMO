@@ -27,13 +27,18 @@ public static partial class DeveloperHub
     /// <summary>Asks the hub for this server's own licence.</summary>
     /// <param name="nowUtc">The time now.</param>
     /// <param name="client">The HTTP client (tests).</param>
-    /// <returns>The licence file when it is another or a newer one than the one in use; otherwise null.</returns>
-    public static async Task<string?> FetchGivenLicenceAsync(DateTime nowUtc, HttpClient? client = null)
+    /// <returns>What came of it, with the licence file when it is another or a newer one than the one in use.</returns>
+    public static async Task<GivenLicenceAnswer> FetchGivenLicenceAsync(DateTime nowUtc, HttpClient? client = null)
     {
         var token = ReadState().HostAccountToken;
-        if (string.IsNullOrWhiteSpace(token) || !IsSecureOrLoopbackHubUrl(Url))
+        if (string.IsNullOrWhiteSpace(token))
         {
-            return null;
+            return new(GivenLicenceOutcome.SignInEnded);
+        }
+
+        if (!IsSecureOrLoopbackHubUrl(Url))
+        {
+            return new(GivenLicenceOutcome.NotAnswered);
         }
 
         var ask = new JsonObject
@@ -50,17 +55,57 @@ public static partial class DeveloperHub
             wait = TimeSpan.FromSeconds(seconds);
         }
 
-        ChangeState(s => s.GivenLicenceNextUtc = nowUtc + wait);
-        if (!ok
-            || answer?["licence"] is not JsonValue value
+        // The sign-in ends some time after its last renewal: the hub sends a new one while it still holds.
+        var renewed = ok && answer?["accountToken"] is JsonValue fresh && fresh.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
+        ChangeState(s =>
+        {
+            s.GivenLicenceNextUtc = nowUtc + wait;
+            if (s.HostAccountToken == token)
+            {
+                // Otherwise the host signed in again or unlinked the server meanwhile, and this answer is about the old sign-in.
+                s.HostAccountToken = renewed ?? token;
+                NoteAccountAnswer(s, ok, status, nowUtc);
+            }
+        });
+        if (!ok)
+        {
+            return new(IsAccountRefusal(status) ? GivenLicenceOutcome.SignInEnded : GivenLicenceOutcome.NotAnswered);
+        }
+
+        if (answer?["licence"] is not JsonValue value
             || !value.TryGetValue<string>(out var licence)
             || LicenceIdOf(licence) is null
             || !MayReplace(LicenceFile, licence))
         {
-            return null;
+            return new(GivenLicenceOutcome.NothingNew);
         }
 
-        return licence;
+        return new(GivenLicenceOutcome.Given, licence);
+    }
+
+    /// <summary>Whether the host has to sign in with the hub account once more before the hub gives or takes anything for this server.</summary>
+    /// <param name="state">The state.</param>
+    /// <returns><c>true</c>, when the sign-in is missing or the hub refused it.</returns>
+    public static bool IsAccountSignInNeeded(DeveloperHubState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return string.IsNullOrWhiteSpace(state.HostAccountToken) || state.HostAccountRefusedUtc is not null;
+    }
+
+    /// <summary>The hub refuses the account: not signed in any more (401), not allowed (403) or not linked to this computer (409).</summary>
+    private static bool IsAccountRefusal(int status) => status is 401 or 403 or 409;
+
+    /// <summary>Remembers whether the hub took the account's sign-in; an answer that says nothing about it changes nothing.</summary>
+    private static void NoteAccountAnswer(DeveloperHubState state, bool ok, int status, DateTime nowUtc)
+    {
+        if (ok)
+        {
+            state.HostAccountRefusedUtc = null;
+        }
+        else if (IsAccountRefusal(status))
+        {
+            state.HostAccountRefusedUtc ??= nowUtc;
+        }
     }
 
     /// <summary>Whether the licence in use stays although the hub holds another one nobody asked for here.</summary>
