@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Bots;
 
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -486,6 +487,283 @@ internal sealed class BotNavigatorTests
         await this.PassUntilAsync(() => bot.Navigator.Spot is not null, 15).ConfigureAwait(false);
     }
 
+    /// <summary>The first look comes after two to three and a half seconds, and then five times per second.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BeginningAsync()
+    {
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        var delays = new List<double> { await this.BeginAsync().ConfigureAwait(false) };
+        for (var i = 0; i < 12; i++)
+        {
+            Assert.That(await this._manager.RestartBotAsync(this._world, bot).ConfigureAwait(false), Is.True);
+            bot = this._manager.Bots.Single();
+            delays.Add(await this.BeginAsync().ConfigureAwait(false));
+        }
+
+        Assert.That(delays, Is.All.InRange(2000, 3499));
+        Assert.That((delays.Min() < 2500, delays.Max() > 3000), Is.EqualTo((true, true)));
+    }
+
+    /// <summary>A map is chosen for three minutes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MapIntervalAsync()
+    {
+        this.AddArea(this.First, 50, 105, 100, 105, 100);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.Navigator.Spot is not null, 1).ConfigureAwait(false);
+        this.AddWarp(this.Second, 7);
+        this.AddArea(this.Second, 90, 125, 125, 130, 130);
+        this._world.Clock.Shift += TimeSpan.FromSeconds(170);
+        Assert.That(await this.MeasureAsync(() => bot.CurrentMap == this.Second, 15).ConfigureAwait(false), Is.InRange(9, 11));
+    }
+
+    /// <summary>After it has given a spot to a player, the bot keeps the next one for 20 seconds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task YieldCooldownAsync()
+    {
+        this.AddArea(this.First, 50, 105, 100, 105, 100);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.Navigator.Spot is not null, 1).ConfigureAwait(false);
+        await this.MeasureAsync(() => MovementHandler.GetDistance(bot.Position, new(105, 100)) <= 3, 10).ConfigureAwait(false);
+        await this.MeasureAsync(() => false, 1, false).ConfigureAwait(false);
+        var first = bot.Navigator.Spot;
+        var next = this.AddArea(this.First, 50, 105, 112, 105, 112);
+        await this.EnterAsync(this.First, 106, 101).ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.Navigator.Spot != first, 2).ConfigureAwait(false);
+        var total = await this.MeasureAsync(() => bot.Navigator.Spot?.Area == next, 12).ConfigureAwait(false);
+        await this.EnterAsync(this.First, 106, 113).ConfigureAwait(false);
+        total += await this.MeasureAsync(() => bot.Navigator.Spot?.Area != next, 25).ConfigureAwait(false);
+        Assert.That(total, Is.InRange(19.5, 20.9));
+    }
+
+    /// <summary>It tries to reach a leader on another map every 20 seconds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FollowCooldownAsync()
+    {
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        var (leader, _) = await this.EnterAsync(this.Second, 120, 100).ConfigureAwait(false);
+        Assert.That(this._world.PartyManager.CreateParty(leader, bot), Is.Not.Null);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => false, 1, false).ConfigureAwait(false);
+        this.AddWarp(this.Second, 7);
+        Assert.That(await this.MeasureAsync(() => bot.CurrentMap == this.Second, 25).ConfigureAwait(false), Is.InRange(18.5, 19.9));
+    }
+
+    /// <summary>It tries to travel every ten seconds, and gives up after the third time.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TravelCooldownAsync()
+    {
+        this.AddGate(this.First, this.Second, 20);
+        this.AddArea(this.Second, 90, 125, 125, 130, 130);
+        this.AddArea(this.First, 30, 105, 105, 106, 106);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        Assert.That(await this.MeasureAsync(() => bot.Navigator.Spot is not null, 40).ConfigureAwait(false), Is.InRange(20, 22));
+    }
+
+    /// <summary>Without any spot, it looks again after ten seconds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SpotCooldownAsync()
+    {
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => false, 1, false).ConfigureAwait(false);
+        this.AddArea(this.First, 50, 105, 100, 105, 100);
+        Assert.That(await this.MeasureAsync(() => bot.Navigator.Spot is not null, 15).ConfigureAwait(false), Is.InRange(8.5, 9.9));
+    }
+
+    /// <summary>It's there as soon as it's within three tiles.</summary>
+    /// <param name="column">The column of the spot.</param>
+    /// <param name="isMoving">Whether the bot has to walk.</param>
+    /// <returns>The task.</returns>
+    [TestCase(103, false)]
+    [TestCase(104, true)]
+    public async Task ArrivalAsync(int column, bool isMoving)
+    {
+        this.AddArea(this.First, 50, (byte)column, 100, (byte)column, 100);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => false, 4, false).ConfigureAwait(false);
+        Assert.That(bot.HuntingOrigin, Is.EqualTo(new Point((byte)column, 100)));
+        Assert.That(bot.Position != new Point(100, 100), Is.EqualTo(isMoving));
+    }
+
+    /// <summary>Who can't move for 30 seconds gives up the spot.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StuckAsync()
+    {
+        this.AddArea(this.First, 50, 130, 100, 130, 100);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        bot.Attributes![Stats.IsFrozen] = 1;
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.Navigator.Spot is not null, 1).ConfigureAwait(false);
+        Assert.That(await this.MeasureAsync(() => bot.Navigator.Spot is null, 40).ConfigureAwait(false), Is.InRange(29.5, 30.5));
+        Assert.That(bot.Position, Is.EqualTo(new Point(100, 100)));
+    }
+
+    /// <summary>If something comes in its way, it looks for another way after eight seconds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NewWayAsync()
+    {
+        this.AddArea(this.First, 50, 140, 100, 140, 100);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.Navigator.Spot is not null, 1).ConfigureAwait(false);
+        for (byte y = 80; y <= 120; y++)
+        {
+            this.First.Terrain.ApplyTerrainAttribute(120, y, 4, true);
+        }
+
+        var (last, still, pause) = (bot.Position, 0d, 0d);
+        for (var i = 0; i < 300 && MovementHandler.GetDistance(bot.Position, new(140, 100)) > 3; i++)
+        {
+            await this.MeasureAsync(() => false, 0.2, false).ConfigureAwait(false);
+            still = bot.Position == last ? still + 0.2 : 0;
+            (last, pause) = (bot.Position, Math.Max(pause, still));
+        }
+
+        Assert.That(MovementHandler.GetDistance(bot.Position, new(140, 100)), Is.LessThanOrEqualTo(3));
+        Assert.That(pause, Is.InRange(7.5, 8.9));
+    }
+
+    /// <summary>Whoever brings it to another map, it arrives there without a client, and looks for a spot there.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BroughtAwayAsync()
+    {
+        this._settings.MapsForbiddenForBots.Add(this.First.Definition);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        Assert.That(await bot.WarpToAsync(PlayerWorld.Gate(this.Second, 100, 100, 100, 100)).ConfigureAwait(false), Is.True);
+        await this.MeasureAsync(() => bot.CurrentMap == this.Second, 1).ConfigureAwait(false);
+        Assert.That(bot.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+    }
+
+    /// <summary>It goes only as near to the leader as it has to.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NearLeaderAsync()
+    {
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        var (leader, _) = await this.EnterAsync(this.First, 124, 100).ConfigureAwait(false);
+        Assert.That(this._world.PartyManager.CreateParty(leader, bot), Is.Not.Null);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => MovementHandler.GetDistance(bot.Position, leader.Position) <= 8, 15).ConfigureAwait(false);
+        await this.MeasureAsync(() => false, 5, false).ConfigureAwait(false);
+        Assert.That(MovementHandler.GetDistance(bot.Position, leader.Position), Is.EqualTo(8));
+    }
+
+    /// <summary>A gate which is several walks away is reached at the first attempt.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FarGateAsync()
+    {
+        this.AddGate(this.First, this.Second, 150);
+        this.AddArea(this.Second, 90, 125, 125, 130, 130);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.CurrentMap == this.Second, 60).ConfigureAwait(false);
+    }
+
+    /// <summary>After it has arrived on a map, it goes on at once, and has three new attempts for the next step.</summary>
+    /// <param name="hasGate">Whether the first step is a gate and not a warp.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task NextStepAsync(bool hasGate)
+    {
+        var third = this.AddMap(2);
+        if (hasGate)
+        {
+            this.AddGate(this.First, this.Second, 110);
+        }
+        else
+        {
+            this.AddWarp(this.Second, 7);
+        }
+
+        this.AddGate(this.Second, third, 20);
+        this.AddArea(third, 90, 125, 125, 130, 130);
+        this.AddArea(this.Second, 30, 125, 125, 130, 130);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.CurrentMap == this.Second, 15).ConfigureAwait(false);
+        Assert.That(await this.MeasureAsync(() => bot.Navigator.Spot is not null, 40).ConfigureAwait(false), Is.InRange(20, 22));
+        Assert.That(bot.CurrentMap, Is.EqualTo(this.Second));
+    }
+
+    /// <summary>If it isn't let through three times, it gives up the map.</summary>
+    /// <param name="hasGate">Whether there is a gate and no warp.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RefusedAsync(bool hasGate)
+    {
+        var guard = new Guard { IsRefusing = true };
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IWarpGateEnteringPlugIn>(guard);
+        if (hasGate)
+        {
+            this.AddGate(this.First, this.Second, 110);
+        }
+        else
+        {
+            this.AddWarp(this.Second, 7);
+        }
+
+        this.AddArea(this.Second, 90, 125, 125, 130, 130);
+        this.AddArea(this.First, 30, 105, 105, 106, 106);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.Navigator.Spot is not null, 40).ConfigureAwait(false);
+        Assert.That((guard.Count, bot.CurrentMap), Is.EqualTo((3, this.First)));
+    }
+
+    /// <summary>The end of a bot waits for what it does.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EndAsync()
+    {
+        var guard = new Guard();
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IWarpGateEnteringPlugIn>(guard);
+        this.AddWarp(this.Second, 7);
+        this.AddArea(this.Second, 90, 125, 125, 130, 130);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        guard.Release = new();
+        this._world.Clock.Advance(3500);
+        Assert.That(() => guard.Count, Is.EqualTo(1).After(5000, 5));
+        var end = bot.Navigator.DisposeAsync().AsTask();
+        await Task.Delay(30).ConfigureAwait(false);
+        Assert.That(end.IsCompleted, Is.False);
+        guard.Release.SetResult();
+        await end.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+    }
+
+    /// <summary>The more monsters a spot has, the likelier it's chosen, wherever it stands in the list.</summary>
+    /// <param name="first">The number of monsters of the first one.</param>
+    /// <param name="second">The number of monsters of the second one.</param>
+    /// <returns>The task.</returns>
+    [TestCase(1, 30000)]
+    [TestCase(30000, 1)]
+    public async Task DrawAsync(int first, int second)
+    {
+        var areas = new[] { this.AddArea(this.First, 50, 105, 100, 105, 100), this.AddArea(this.First, 50, 105, 112, 105, 112) };
+        (areas[0].Quantity, areas[1].Quantity) = ((short)first, (short)second);
+        var bot = await this.SpawnAsync().ConfigureAwait(false);
+        await this.BeginAsync().ConfigureAwait(false);
+        await this.MeasureAsync(() => bot.Navigator.Spot is not null, 1).ConfigureAwait(false);
+        Assert.That(bot.Navigator.Spot!.Area, Is.EqualTo(areas[first > second ? 0 : 1]));
+    }
+
     private static bool IsIn(Point point, byte x1, byte y1, byte x2, byte y2) => point.X >= x1 && point.X <= x2 && point.Y >= y1 && point.Y <= y2;
 
     private Model.MonsterSpawnArea AddArea(GameMap map, int level, byte x1 = 20, byte y1 = 20, byte x2 = 21, byte y2 = 21)
@@ -563,6 +841,40 @@ internal sealed class BotNavigatorTests
         return this._manager.Bots.Single();
     }
 
+    /// <summary>Lets the time pass until the first look of the bot.</summary>
+    /// <returns>The milliseconds.</returns>
+    private async Task<double> BeginAsync()
+    {
+        double Get() => Enumerable.Range(1900, 2700).FirstOrDefault(x => this._world.Clock.IsWaiting(x));
+        Assert.That(Get, Is.GreaterThan(0).After(5000, 5));
+        var result = Get();
+        this._world.Clock.Advance(result);
+        await Task.Yield();
+        return result;
+    }
+
+    /// <summary>Lets the time pass from look to look of the bot, so that it's exact also on a busy machine.</summary>
+    /// <param name="condition">What ends it.</param>
+    /// <param name="seconds">The longest time.</param>
+    /// <param name="hasToEnd">Whether the condition has to come.</param>
+    /// <returns>The seconds.</returns>
+    private async Task<double> MeasureAsync(Func<bool> condition, double seconds, bool hasToEnd = true)
+    {
+        for (var i = 0; ; i++)
+        {
+            Assert.That(() => this._world.Clock.IsWaiting(200), Is.True.After(5000, 1));
+            await Task.Delay(1).ConfigureAwait(false);
+            var isEnd = condition();
+            if (isEnd || i >= Math.Round(seconds * 5))
+            {
+                Assert.That(isEnd, Is.EqualTo(hasToEnd));
+                return i / 5d;
+            }
+
+            this._world.Clock.Advance(200);
+        }
+    }
+
     private async Task PassAsync(double seconds)
     {
         for (var i = 0; i < seconds * 10; i++)
@@ -581,5 +893,28 @@ internal sealed class BotNavigatorTests
         }
 
         Assert.That(condition(), Is.True, string.Join(", ", this._manager.Bots.Select(x => $"{x.Position} alive {x.IsAlive} spot {x.Navigator.Spot is not null} origin {x.HuntingOrigin}")));
+    }
+
+    /// <summary>Stands at all gates.</summary>
+    [System.Runtime.InteropServices.Guid("B1D7E0A4-52C6-4F3B-9A18-6E0C7D2F4B95")]
+    private sealed class Guard : IWarpGateEnteringPlugIn
+    {
+        private volatile int _count;
+
+        public bool IsRefusing { get; init; }
+
+        public TaskCompletionSource? Release { get; set; }
+
+        public int Count => this._count;
+
+        public async ValueTask WarpGateEnteringAsync(WarpGateEnteringArgs args)
+        {
+            Interlocked.Increment(ref this._count);
+            args.Cancel = this.IsRefusing;
+            if (this.Release is { } release)
+            {
+                await release.Task.ConfigureAwait(false);
+            }
+        }
     }
 }
