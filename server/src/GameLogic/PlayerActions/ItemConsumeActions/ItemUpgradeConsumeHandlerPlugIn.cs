@@ -131,9 +131,11 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
     /// Tries to upgrade the item option.
     /// </summary>
     /// <param name="item">The item to upgrade.</param>
-    /// <returns>Flag indicating whether the item option was upgraded.</returns>
-    protected virtual bool TryUpgradeItemOption(Item item) =>
-        this.TryUpgradeItemOptionWithSettings(item, this.GetBoostedSuccessChance(item, this._configuration.SuccessChance), null);
+    /// <param name="successChance">The success chance.</param>
+    /// <param name="maxOptionLevel">The highest level of the option, or <c>null</c> without a limit.</param>
+    /// <returns>Flag indicating whether the jewel was used. If not, nothing has been changed.</returns>
+    protected virtual bool TryUpgradeItemOption(Item item, double successChance, int? maxOptionLevel) =>
+        this.TryUpgradeItemOptionWithSettings(item, successChance, maxOptionLevel);
 
     private ItemUpgradeConfiguration NormalizeConfiguration(ItemUpgradeConfiguration? configuration)
     {
@@ -181,7 +183,7 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
 
         if (this.ItemHasOptionAlready(item))
         {
-            return this.TryUpgradeItemOptionWithSettings(item, successChance, maxOptionLevel);
+            return this.TryUpgradeItemOption(item, successChance, maxOptionLevel);
         }
 
         return this.TryAddItemOptionWithSettings(item, persistenceContext, successChance);

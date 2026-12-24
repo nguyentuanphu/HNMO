@@ -94,6 +94,8 @@ internal class ItemPricesAndSocketDropsDataTest
         var invitation = this.GetItem(14, 19).PriceDefinition!;
         invitation.PricePerLevel.Remove(invitation.PricePerLevel.Single(row => row.Level == 0));
 
+        Assert.That(new ItemPriceCalculator().CalculateSellingPrice(this.CreateItem(this.GetItem(14, 19), 0)), Is.Zero, "An NPC never takes money from the seller.");
+
         var update = new ClientItemPricesUpdatePlugIn();
         await update.ApplyUpdateAsync(this._context, this._configuration).ConfigureAwait(false);
         await update.ApplyUpdateAsync(this._context, this._configuration).ConfigureAwait(false);
@@ -108,6 +110,14 @@ internal class ItemPricesAndSocketDropsDataTest
             Assert.That(invitation.PricePerLevel.Count(row => row.Level == 0), Is.EqualTo(1));
             Assert.That(this.GetBuyingPrice(14, 19), Is.EqualTo(60_000));
         });
+    }
+
+    /// <summary>Classic has its own databases, so the update has a twin for them.</summary>
+    [Test]
+    public void ClassicDatabasesGetThePricesToo()
+    {
+        Assert.That(new ClientItemPricesUpdatePlugIn097d().DataInitializationKey, Is.EqualTo(HNMO.Persistence.Initialization.Version097d.DataInitialization.Id));
+        Assert.That(typeof(ClientItemPricesUpdatePlugIn097d).GUID, Is.Not.EqualTo(typeof(ClientItemPricesUpdatePlugIn).GUID));
     }
 
     /// <summary>The group for socket items is on the maps, and the update adds it once to an old database.</summary>

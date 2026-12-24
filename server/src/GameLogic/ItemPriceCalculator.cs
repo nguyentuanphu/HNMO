@@ -63,7 +63,7 @@ public class ItemPriceCalculator
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
 
-        var sellingPrice = CalculateBuyingPrice(item) / 3;
+        var sellingPrice = Math.Max(0, CalculateBuyingPrice(item) / 3); // a formula of a host may fall below zero
         if (item.Definition.PriceDefinition?.SellingPriceRounding == ItemPriceRounding.Tens)
         {
             return sellingPrice / 10 * 10;

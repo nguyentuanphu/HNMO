@@ -25,11 +25,11 @@ public class GiftCodeItem
     [Range(0, 15)]
     public byte Level { get; set; }
 
-    /// <summary>Gets or sets how many of the item are given (separate pieces).</summary>
+    /// <summary>Gets or sets how many pieces of the item are given; pieces which stack are given in stacks.</summary>
     [Range(1, 50)]
     public int Count { get; set; } = 1;
 
-    /// <summary>Gets or sets the durability of a piece; for stackable items (potions, arrows) the stack size. 0 is full.</summary>
+    /// <summary>Gets or sets the durability of a piece, 0 is full. When it is set for a stackable item (potions, jewels), it is the size of a stack, and <see cref="Count"/> is the number of stacks.</summary>
     [Range(0, 255)]
     public byte Durability { get; set; }
 

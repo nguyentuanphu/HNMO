@@ -118,7 +118,12 @@ public class BuyNpcItemAction
             newItem.AssignValues(itemTemplate);
             newItem.Serial = null; // the shop item is a template; each purchase is its own item (K4 origin below)
             newItem.ItemSlot = (byte)toSlot;
-            newItem.SetFullDurability();
+            if (itemTemplate.Durability >= itemTemplate.Definition?.Durability)
+            {
+                // The shop item is new, so the level and options raise its durability, too. A worn one, or a part of the arrows, is sold as it is.
+                newItem.SetFullDurability();
+            }
+
             await player.InvokeViewPlugInAsync<INpcItemBoughtPlugIn>(p => p.NpcItemBoughtAsync(newItem)).ConfigureAwait(false);
             await player.Inventory.AddItemAsync(newItem).ConfigureAwait(false);
             player.GameContext.PlugInManager.GetPlugInPoint<IItemBoughtFromMerchantPlugIn>()?.ItemBought(player, newItem, storeItem, merchant);

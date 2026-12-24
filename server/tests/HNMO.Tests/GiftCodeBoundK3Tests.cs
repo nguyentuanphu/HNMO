@@ -70,6 +70,32 @@ public class GiftCodeBoundK3Tests
         Assert.That(GiftItemRegistry.IsBound(item.Serial), Is.False);
     }
 
+    /// <summary>
+    /// The count of a gift code, a top-up milestone, a lucky number or an exchange means single pieces: 1 potion is one potion.
+    /// A stack which the market or the escrow stored keeps its size, and equipment is given one by one.
+    /// </summary>
+    /// <param name="number">The number of the item: 1 a potion which is sold as 3, 2 a sword.</param>
+    /// <param name="count">The count.</param>
+    /// <param name="durability">The durability of the entry.</param>
+    /// <param name="expected">The durability of each given item.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(1, 1, 0, new[] { 1 })]
+    [TestCase(1, 7, 0, new[] { 1, 3, 3 })]
+    [TestCase(1, 1, 2, new[] { 2 })]
+    [TestCase(1, 2, 3, new[] { 3, 3 })]
+    [TestCase(2, 2, 0, new[] { 20, 20 })]
+    public async Task CountMeansPiecesAsync(int number, int count, int durability, int[] expected)
+    {
+        var (player, _) = await CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.Items.Add(new BasicModel.ItemDefinition { Group = 9, Number = 1, Width = 1, Height = 1, Durability = 3 });
+        player.GameContext.Configuration.Items.Add(new BasicModel.ItemDefinition { Group = 9, Number = 2, Width = 1, Height = 1, Durability = 20, ItemSlot = new BasicModel.ItemSlotType() });
+        var reward = new GiftCodeOwedReward { Items = [new GiftCodeItem { Group = 9, Number = (short)number, Count = count, Durability = (byte)durability }] };
+
+        Assert.That(await GiftCodeRewards.GiveGoodsAsync(player, reward).ConfigureAwait(false), Is.True);
+
+        Assert.That(player.Inventory!.Items.Where(i => i.Definition?.Group == 9).Select(i => (int)i.Durability).Order(), Is.EqualTo(expected));
+    }
+
     private static async Task<(Player Player, BasicModel.ItemDefinition Bless)> CreatePlayerAsync()
     {
         var context = GameContextTestHelper.CreateGameContext([]);
