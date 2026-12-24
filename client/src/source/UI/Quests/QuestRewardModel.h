@@ -4,6 +4,11 @@
 
 #include <vector>
 
+namespace Rml
+{
+class ElementDocument;
+}
+
 struct tagITEM;
 typedef struct tagITEM ITEM;
 
@@ -63,4 +68,7 @@ struct RowData
     // Display row plus the "is this a clickable reward/request item" rule -- shared so no caller
     // hand-rolls it.
     Entry ToEntry(const RowData& row, int index);
+
+    // The quest windows' title in the player's language: their documents name it in English only.
+    void SyncQuestTitle(Rml::ElementDocument& document);
 }

@@ -202,8 +202,8 @@
 			</div>
 		</div>
 
-		<div id="btn_save" class="mh-btn-igs" data-event-click="muhelper_button('save')"></div><span id="btn_save_label" class="sharp-text mh-text native-fit mh-center mh-btn-label mh-btn-label-igs" data-style-font-size="text_px + 'px'">{{labels.save}}</span>
-		<div id="btn_init" class="mh-btn-igs" data-event-click="muhelper_button('init')"></div><span id="btn_init_label" class="sharp-text mh-text native-fit mh-center mh-btn-label mh-btn-label-igs" data-style-font-size="text_px + 'px'">{{labels.init}}</span>
+		<div id="btn_save" class="mh-btn-igs" data-event-click="muhelper_button('save')"></div><span id="btn_save_label" class="sharp-text mh-text mh-center mh-btn-label mh-btn-label-igs" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{labels.save}}</span></span>
+		<div id="btn_init" class="mh-btn-igs" data-event-click="muhelper_button('init')"></div><span id="btn_init_label" class="sharp-text mh-text mh-center mh-btn-label mh-btn-label-igs" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{labels.init}}</span></span>
 
 		<div id="btn_exit" data-event-click="muhelper_button('close')" data-attr-data-hint="labels.close_tip"></div>
 		<div id="frame_corner_close" data-event-click="muhelper_button('close')"></div>

@@ -19,8 +19,8 @@
 //         "family": "infinityArrow", "cancelSkill": 77 },
 //       { "number": 40, "name": "sealOfAscension", ..., "item": {"group": 13, "number": 43} } ] }
 //
-// "description" lines are separated by "\n". "item", "family", "hidden" and "cancelSkill" are left out when a buff has
-// none, and "tier" when it is 0.
+// "description" lines are separated by "\n". "icon", "item", "family", "hidden" and "cancelSkill" are left out when a
+// buff has none, and "tier" when it is 0.
 namespace Data::Buffs
 {
 constexpr int BuffsFormatVersion = 1;

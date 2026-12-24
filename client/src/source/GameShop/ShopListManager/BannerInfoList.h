@@ -8,7 +8,7 @@ public:
     CBannerInfoList(void);
     ~CBannerInfoList(void);
 
-    WZResult LoadBanner(std::wstring strDirPath, std::wstring strScriptFileName, bool bDonwLoad);
+    WZResult LoadBanner(std::wstring strDirPath, std::wstring strScriptFileName);
 
     void Clear();
     int GetSize();

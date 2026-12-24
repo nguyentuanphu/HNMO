@@ -91,7 +91,7 @@ const lineOf = (line: string | DialogLine): { text: string; bold: boolean; color
 
 class ConfirmDialog {
   private doc: RmlDocument | null = null;
-  private opening: Promise<RmlDocument> | null = null;
+  private opening: Promise<void> | null = null;
   private readonly queue: ConfirmEntry[] = [];
   private current: ConfirmEntry | null = null;
   private itemCanvas: HTMLCanvasElement | null = null;
@@ -163,27 +163,10 @@ class ConfirmDialog {
     m.canvas_top = canvasTop();
     // The next box of the queue reuses the open document; opening another one left it in the page for good, on top
     // of the box in use, where it caught the clicks meant for that box's buttons.
-    if (!this.doc) this.opening ??= openDocument('generic_confirm_dialog', m, { parent: document.body }).then((doc) => {
-      doc.root.addEventListener('pointerdown', (event) => { if (event.target !== doc.root) event.stopPropagation(); });
-      // Test hooks and the callers' names for the buttons and the field.
-      doc.$('#gcd_btn_primary')?.classList.add('confirm-ok');
-      doc.$('#gcd_btn_cancel')?.classList.add('confirm-cancel');
-      doc.$('#gcd_btn_secondary')?.classList.add('confirm-secondary');
-      doc.$('.gcd-header-title')?.classList.add('message-title');
-      const field = doc.$<HTMLInputElement>('#gcd_input');
-      field?.classList.add('ask-input', 'social-dialog-input');
-      field?.setAttribute('autocomplete', 'off');
-      field?.addEventListener('input', () => {
-        if (this.current?.config.input?.numericOnly) field.value = field.value.replace(/\D/g, '');
-        this.model.input_value = field.value;
-      });
-      return doc;
-    });
-    const doc = this.doc ?? await (this.opening ?? Promise.resolve(null)).catch((error: unknown) => { warn(error); return null; });
-    this.opening = null;
-    if (!doc) { entry.resolve({ button: 'cancel', text: '' }); this.current = null; void this.next(); return; }
+    if (!this.doc) await (this.opening ??= this.open());
     if (this.current !== entry) return;
-    this.doc = doc;
+    const doc = this.doc;
+    if (!doc) { entry.resolve({ button: 'cancel', text: '' }); this.current = null; void this.next(); return; }
     doc.host.className = `rml-document rml-generic_confirm_dialog confirm-dialog game-dialog ${c.tag ?? ''}`.trim();
     doc.host.setAttribute('role', 'dialog');
     this.place();
@@ -197,6 +180,28 @@ class ConfirmDialog {
     this.drawItem(c.item ?? null);
     doc.update();
     if (c.input) field?.focus();
+  }
+
+  /** Loads the document for the box that waits for it by then; when every box was dismissed meanwhile, it is closed. */
+  private async open(): Promise<void> {
+    const doc = await openDocument('generic_confirm_dialog', this.model, { parent: document.body }).catch((error: unknown) => { warn(error); return null; });
+    this.opening = null;
+    if (!doc) return;
+    if (!this.current) { doc.close(); return; }
+    doc.root.addEventListener('pointerdown', (event) => { if (event.target !== doc.root) event.stopPropagation(); });
+    // Test hooks and the callers' names for the buttons and the field.
+    doc.$('#gcd_btn_primary')?.classList.add('confirm-ok');
+    doc.$('#gcd_btn_cancel')?.classList.add('confirm-cancel');
+    doc.$('#gcd_btn_secondary')?.classList.add('confirm-secondary');
+    doc.$('.gcd-header-title')?.classList.add('message-title');
+    const field = doc.$<HTMLInputElement>('#gcd_input');
+    field?.classList.add('ask-input', 'social-dialog-input');
+    field?.setAttribute('autocomplete', 'off');
+    field?.addEventListener('input', () => {
+      if (this.current?.config.input?.numericOnly) field.value = field.value.replace(/\D/g, '');
+      this.model.input_value = field.value;
+    });
+    this.doc = doc;
   }
 
   private drawItem(item: Item | null): void {
@@ -276,7 +281,7 @@ interface MenuEntry { config: MenuConfig; resolve: (index: number | null) => voi
 
 class MenuDialog {
   private doc: RmlDocument | null = null;
-  private opening: Promise<RmlDocument> | null = null;
+  private opening: Promise<void> | null = null;
   private readonly queue: MenuEntry[] = [];
   private current: MenuEntry | null = null;
   readonly model: MenuModel = {
@@ -321,17 +326,11 @@ class MenuDialog {
       return { label: button.label, tooltip: '', lines, has_lines: lines.length > 0, enabled: button.enabled ?? true, compact: button.compact ?? false, cols2: false, narrow: false, lines_below: false };
     });
     m.canvas_top = canvasTop();
-    // The next box of the queue reuses the open document; opening another one left it in the page for good, on top
-    // of the box in use, where it caught the clicks meant for that box's buttons.
-    if (!this.doc) this.opening ??= openDocument('generic_menu_dialog', m, { parent: document.body }).then((doc) => {
-      doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());
-      return doc;
-    });
-    const doc = this.doc ?? await (this.opening ?? Promise.resolve(null)).catch((error: unknown) => { warn(error); return null; });
-    this.opening = null;
-    if (!doc) { entry.resolve(null); this.current = null; void this.next(); return; }
+    // One document for the queue, as the confirm box's.
+    if (!this.doc) await (this.opening ??= this.open());
     if (this.current !== entry) return;
-    this.doc = doc;
+    const doc = this.doc;
+    if (!doc) { entry.resolve(null); this.current = null; void this.next(); return; }
     doc.host.className = `rml-document rml-generic_menu_dialog choose-dialog game-dialog ${c.tag ?? ''}`.trim();
     doc.host.setAttribute('role', 'dialog');
     this.place();
@@ -342,6 +341,16 @@ class MenuDialog {
       element.classList.add(button?.compact ? 'choose-close' : 'choose-option', `choose-option-${index}`);
       if (button?.tag) element.classList.add(button.tag);
     });
+  }
+
+  /** As the confirm box's: a document no menu waits for any more (Escape while it loaded) is closed. */
+  private async open(): Promise<void> {
+    const doc = await openDocument('generic_menu_dialog', this.model, { parent: document.body }).catch((error: unknown) => { warn(error); return null; });
+    this.opening = null;
+    if (!doc) return;
+    if (!this.current) { doc.close(); return; }
+    doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());
+    this.doc = doc;
   }
 
   private place(): void {

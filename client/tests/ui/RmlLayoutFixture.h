@@ -3,12 +3,16 @@
 #include <RmlUi/Core.h>
 #include "UI/RmlBridge/ThemeFileInterface.h"
 #include <filesystem>
+#include <set>
 #include <string>
 
 namespace UI::Tests
 {
 std::string ReadFile(const std::filesystem::path& path);
 std::string AssetMarkup(const std::string& theme, const std::string& name);
+std::string Lower(std::string text);
+// Season 9's own files, lowercase and relative to its Data: those kept apart and those equal to Season 6.3's.
+const std::set<std::string>& SeasonNineFiles();
 class RmlLayoutFixture
 {
     struct NullRenderer : Rml::RenderInterface

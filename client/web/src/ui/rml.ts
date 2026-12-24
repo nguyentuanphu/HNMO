@@ -8,7 +8,7 @@ import { watchRoot } from '../i18n.js';
 import { decodeTGA } from '../formats.js';
 import { FONT_FAMILY, fitOverflowingLines, fitTextToBoxes, loadThemeFonts, nativeTextPx, runMarquees } from './nativeText.js';
 import { createDocumentScheduler } from './rmlScheduler.js';
-import { cssUrl, remToDocumentRem } from './rcssUnits.js';
+import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
 const ROOT = '/data/Interface/RmlUi';
@@ -434,9 +434,11 @@ async function imageCss(this: { sprites: Sprites; sheetUrl: string; limit?: Retr
   const name = tokens[0].replace(/["']/g, '');
   const sprite = this.sprites.get(name);
   const url = decoratorImageUrl(this.sprites, name, this.sheetUrl);
-  if (tokens.includes('cover')) {
+  const natural = tokens.find((t) => t === 'repeat-x' || t === 'no-repeat');
+  if (tokens.includes('cover') || natural) {
     const cut = await spriteUrl(url || null, sprite?.rect ?? null, this.limit);
     if (!cut) return 'background: none;';
+    if (natural) return `background: url("${cut}") ${tokens.slice(tokens.indexOf(natural) + 1).join(' ') || 'left top'} ${natural};`;
     const align = tokens.slice(tokens.indexOf('cover') + 1).filter((t) => t !== 'flip-horizontal').join(' ') || 'center center';
     return `background: url("${cut}") ${align} / cover no-repeat;`;
   }
@@ -465,7 +467,7 @@ async function tiledCss(kind: string, args: string, sprites: Sprites, limit?: Re
   const urls = await Promise.all(names.map((n) => { const sprite = sprites.get(n); return sprite ? spriteUrl(sprite.src, sprite.rect, limit) : null; }));
   const sizes = names.map((n) => sprites.get(n)?.rect ?? [0, 0, 0, 0]);
   if (kind === 'tiled-horizontal' && urls.length >= 3) {
-    return `background: ${cssUrl(urls[0])} left top / ${sizes[0][2]}px 100% no-repeat, ${cssUrl(urls[2])} right top / ${sizes[2][2]}px 100% no-repeat, ${cssUrl(urls[1])} left top / auto 100% repeat-x;`;
+    return tiledHorizontalCss(urls, sizes[0][2], sizes[2][2]);
   }
   if (kind === 'tiled-box' && urls.length >= 9) {
     const [tl, t, tr, l, c, r, bl, b, br] = urls;
@@ -572,7 +574,7 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     .replace(/token\(([\w-]+)\)/g, (_, name: string) => tokenValues[name] ?? 'inherit')
     .replace(/(\d)dp\b/g, '$1px');
   // A rem is the document's root font size (negative lengths too): a variable set on open (rcssUnits.ts).
-  text = remToDocumentRem(text)
+  text = screenLessDocument(remToDocumentRem(text))
     .replace(/rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+(?:\.\d+)?)\s*\)/g, (all: string, r: string, g: string, b: string, a: string) => (a.includes('.') ? all : `rgba(${r}, ${g}, ${b}, ${(Number(a) / 255).toFixed(3)})`))
     // RCSS colours with alpha 0-255 in four hex pairs are the same as CSS's #rrggbbaa.
     .replace(/font-effect:\s*outline\(\s*([\d.]+px)\s+([^)]+)\)\s*;/g, (_, w: string, c: string) => outlineShadow(w, c.trim()))
@@ -582,13 +584,22 @@ export async function rcssToCss(rcss: string, sheetUrl: string, sprites: Sprites
     .replace(/tab-index:[^;]*;/g, '')
     .replace(/drag:[^;]*;/g, '')
     .replace(/nav[\w-]*:[^;]*;/g, '');
-  text = await replaceAsync(text, /decorator:\s*([\w-]+)\(([^;]*)\)\s*;/g, async (_, kind, args) => {
+  text = await replaceAsync(text, /decorator:\s*([\w-]+)\(([^;()]*)\)\s*;/g, async (_, kind, args) => {
     if (kind === 'image' || kind === 'additive-image') {
       const css = await imageCss.call({ sprites, sheetUrl, limit }, args);
       return kind === 'additive-image' ? `${css} mix-blend-mode: screen;` : css;
     }
     if (kind === 'ninepatch') return ninepatchCss(args, sprites, limit);
     return tiledCss(kind, args, sprites, limit);
+  });
+  // Several decorators in one rule, or one with its own paint area (HNMO's window frame: the message box over its back).
+  text = await replaceAsync(text, /decorator:\s*([\w-]+\([^;]*)\s*;/g, async (_, value) => {
+    const layers = await Promise.all(decoratorList(value).map(async ({ kind, args, area }) => {
+      const css = kind === 'image' ? await imageCss.call({ sprites, sheetUrl, limit }, args.replace('scale-none', 'no-repeat')) : await tiledCss(kind, args, sprites, limit);
+      return /^background: (?!none;)/.test(css) ? onPaintArea(css, area) : '';
+    }));
+    const drawn = layers.filter(Boolean).join(', ');
+    return drawn ? `background: ${drawn};` : '';
   });
   return text.replace(/decorator:\s*none\s*;/g, 'background-image: none;');
 }
@@ -832,6 +843,9 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
   const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
   const templateName = xml.body.getAttribute('template');
   if (templateName) await applyTemplate(xml, templateName);
+  // The desktop fits a scaled panel's one-line text in a layer of its own (base.rcss, .fit-line). Here the text's outer
+  // layer is fitted (nativeText.ts), which needs the text as its only child.
+  for (const line of xml.querySelectorAll('.sharp-text > .text-fit.fit-line:only-child')) line.replaceWith(...line.childNodes);
   for (const img of xml.querySelectorAll('img[src]')) {
     const src = img.getAttribute('src') ?? '';
     if (GAME_IMAGE.test(src)) { img.setAttribute('data-rml-src', src); img.removeAttribute('src'); }

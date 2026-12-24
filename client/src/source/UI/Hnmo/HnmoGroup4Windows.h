@@ -19,6 +19,7 @@ struct GiftCodesRmlModel
     bool hasOwed = false;
     bool hasRecent = false;
     bool resultOk = false;
+    Rml::String title;
     Rml::String introText;
     Rml::String codeInput;
     Rml::String codePlaceholder;

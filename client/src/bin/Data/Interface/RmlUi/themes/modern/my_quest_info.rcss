@@ -36,6 +36,7 @@
 	white-space: nowrap;
 	overflow: hidden;
 }
+.tab-label { display: block; box-sizing: border-box; width: 100%; padding: 0 5px; white-space: nowrap; }
 .tab-btn.active { color: token(text-warm); background-color: token(accent-steel); border-radius: token(radius-sm)dp; }
 
 .quest-tab, .jobchange-tab, .castletemple-tab {

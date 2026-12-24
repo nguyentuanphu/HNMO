@@ -1042,4 +1042,10 @@ Inventarerweiterungen: {18}</value>
   <data name="AtlansNoRiding" xml:space="preserve">
     <value>Uniria und Dinorant können Atlans nicht betreten.</value>
   </data>
+  <data name="NoOptionAvailableForItem" xml:space="preserve">
+    <value>Dieser Gegenstand kann durch dieses Juwel keine Option erhalten. Das Juwel wurde nicht verbraucht.</value>
+  </data>
+  <data name="ProtectedItemsKept" xml:space="preserve">
+    <value>{0} geschützte Gegenstände wurden behalten (gesperrt, als mögliches Duplikat zurückgehalten, gebunden oder durch das zweite Passwort geschützt).</value>
+  </data>
 </root>

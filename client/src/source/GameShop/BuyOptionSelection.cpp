@@ -2,6 +2,11 @@
 
 namespace GameShop
 {
+const wchar_t* BuyOptionDetail(const BuyOption& option)
+{
+    return option.m_iQuantity > 0 || option.m_iPeriod > 0 ? option.m_szAttribute : L"";
+}
+
 void BuyOptionSelection::Clear()
 {
     m_Options.clear();

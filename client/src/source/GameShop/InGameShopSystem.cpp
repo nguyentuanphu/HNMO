@@ -5,6 +5,7 @@
 #include "I18N/All.h"
 #ifdef KJH_ADD_INGAMESHOP_UI_SYSTEM
 #include "InGameShopSystem.h"
+#include "GameShop/ScriptText.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "Network/Server/WSclient.h" // SocketClient
 #include "UI/Core/WindowCommon.h"
@@ -81,7 +82,7 @@ void CInGameShopSystem::Initalize()
     m_iTotalEventPackage = 0;
     m_iCntSelectEventZone = 0;
     m_bSelectEventCategory = false;
-    m_bIsRequestShopOpenning = false;
+    m_OpenRequest.Answered();
     m_bAbleRequestEventPackage = true;
     InitZoneInfo();
 }
@@ -117,21 +118,9 @@ bool CInGameShopSystem::ScriptDownload()
 {
     m_bFirstScriptDownloaded = true;
 
-    wchar_t szScriptRemotePathforDMZ[MAX_TEXT_LENGTH];
-    wcscpy(m_szScriptIPAddress, L"image.webzen.com");
-    wcscpy(m_szScriptRemotePath, L"/Global/Payment/ProductTransfer");
-    wcscpy(szScriptRemotePathforDMZ, L"/Global/Payment/DevScriptGB/ProductTransfer");
+    m_ShopManager.SetListManagerInfo(GetLocalShopFolder(kScriptFolder).c_str(), m_ScriptVerInfo);
 
-#ifdef FOR_WORK
-    if (std::filesystem::exists("dmz.ini"))
-    {
-        wcscpy(m_szScriptRemotePath, szScriptRemotePathforDMZ);
-    }
-#endif // FOR_WORK
-    m_ShopManager.SetListManagerInfo(HTTP, m_szScriptIPAddress, L"", L"", m_szScriptRemotePath,
-                                     GetLocalShopFolder(kScriptFolder).c_str(), m_ScriptVerInfo, 10000);
-
-    WZResult res = m_ShopManager.LoadScriptList(false);
+    WZResult res = m_ShopManager.LoadScriptList();
 
     if (!res.IsSuccess())
     {
@@ -168,31 +157,10 @@ bool CInGameShopSystem::BannerDownload()
 {
     m_bFirstBannerDownloaded = true;
 
-    wchar_t szBannerRemotePathforDMZ[MAX_TEXT_LENGTH];
+    m_BannerManager.SetListManagerInfo(GetLocalShopFolder(kBannerFolder).c_str(), m_BannerVerInfo);
 
-    wcscpy(m_szBannerIPAddress, L"image.webzen.com");
-    wcscpy(m_szBannerRemotePath, L"/Global/Payment/BannerTransfer");
-    wcscpy(szBannerRemotePathforDMZ, L"/Global/Payment/DevScriptGB/BannerTransfer");
+    WZResult res = m_BannerManager.LoadScriptList();
 
-#ifdef FOR_WORK
-    if (std::filesystem::exists("dmz.ini"))
-    {
-        wcscpy(m_szBannerRemotePath, szBannerRemotePathforDMZ);
-    }
-#endif // FOR_WORK
-
-#ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-    m_BannerManager.SetListManagerInfo(HTTP, m_szBannerIPAddress, L"", L"", m_szBannerRemotePath,
-                                       GetLocalShopFolder(kBannerFolder).c_str(), m_BannerVerInfo, 4000);
-#else // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-    m_BannerManager.SetListManagerInfo(HTTP, m_szIPAddress, "", "", m_szBannerRemotePath,
-                                       GetLocalShopFolder(kBannerFolder).c_str(), m_BannerVerInfo);
-#endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-
-    // DownLoad & Load
-    WZResult res = m_BannerManager.LoadScriptList(false);
-
-    // DownLoad & Load
     if (!res.IsSuccess())
     {
         m_pBannerList = NULL;
@@ -218,6 +186,16 @@ bool CInGameShopSystem::BannerDownload()
 }
 
 #ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
+bool CInGameShopSystem::LoadChangedFiles()
+{
+    if (IsScriptDownload() && !ScriptDownload())
+        return false;
+    // The shop opens without its banner too.
+    if (IsBannerDownload())
+        BannerDownload();
+    return true;
+}
+
 bool CInGameShopSystem::IsScriptDownload()
 {
 #ifdef CONSOLE_DEBUG
@@ -507,12 +485,15 @@ CShopPackage* CInGameShopSystem::GetDisplayPackage(int iIndex)
 
 void CInGameShopSystem::SetIsRequestShopOpenning(bool IsRequestShopOpenning)
 {
-    m_bIsRequestShopOpenning = IsRequestShopOpenning;
+    if (IsRequestShopOpenning)
+        m_OpenRequest.Ask(GameShop::OpenRequest::Clock::now());
+    else
+        m_OpenRequest.Answered();
 }
 
 bool CInGameShopSystem::GetIsRequestShopOpenning()
 {
-    return m_bIsRequestShopOpenning;
+    return m_OpenRequest.IsWaiting(GameShop::OpenRequest::Clock::now());
 }
 
 bool CInGameShopSystem::GetPackageInfo(int iPackageSeq, int iPackageAttrType, OUT int& iValue, OUT wchar_t* pszText)
@@ -558,6 +539,24 @@ bool CInGameShopSystem::GetPackageInfo(int iPackageSeq, int iPackageAttrType, OU
     }
 
     return false;
+}
+
+std::wstring CInGameShopSystem::ScriptText(const wchar_t* text)
+{
+    const char* locale = I18N::GetCurrentLocale();
+    return GameShop::ScriptText(text, locale != nullptr ? locale : "");
+}
+
+std::wstring CInGameShopSystem::GetPackagePeriodText(CShopPackage& package)
+{
+    int productSeq = 0;
+    int period = 0;
+    wchar_t unit[MAX_TEXT_LENGTH] = {};
+    package.SetProductSeqFirst();
+    if (!package.GetProductSeqNext(productSeq) ||
+        !GetProductInfoFromProductSeq(productSeq, IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, period, unit) || period <= 0)
+        return L"-";
+    return std::to_wstring(period) + L" " + unit;
 }
 
 bool CInGameShopSystem::GetProductInfoFromPriceSeq(int iProductSeq, int iPriceSeq, int iAttrType, OUT int& iValue, OUT wchar_t* pszUnitName)
@@ -665,7 +664,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
             }break;
             default:
             {
-                wcscpy(pszUnitName, pProduct->UnitName);
+                wcscpy(pszUnitName, ScriptText(pProduct->UnitName).c_str());
             }break;
             }
             return true;
@@ -676,7 +675,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
         if ((pProduct->PropertySeq == 46) || (pProduct->PropertySeq == 49) || (pProduct->PropertySeq == 48) || (pProduct->PropertySeq == 51) || (pProduct->PropertySeq == 52) || (pProduct->PropertySeq == 53) || (pProduct->PropertySeq == 50) || (pProduct->PropertySeq == 60))
         {
             iValue = _wtoi(pProduct->Value);
-            wcscpy(pszUnitName, pProduct->UnitName);
+            wcscpy(pszUnitName, ScriptText(pProduct->UnitName).c_str());
             return true;
         }
     }break;
@@ -685,7 +684,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
         if ((pProduct->PropertySeq == 30) || (pProduct->PropertySeq == 11) || (pProduct->PropertySeq == 7) || (pProduct->PropertySeq == 8) || (pProduct->PropertySeq == 9) || (pProduct->PropertySeq == 31))
         {
             iValue = _wtoi(pProduct->Value);
-            wcscpy(pszUnitName, pProduct->UnitName);
+            wcscpy(pszUnitName, ScriptText(pProduct->UnitName).c_str());
             return true;
         }
     }break;
@@ -704,7 +703,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
     case IGS_PRODUCT_ATT_TYPE_ITEMNAME:
     {
         iValue = -1;
-        wcscpy(pszUnitName, pProduct->ProductName);
+        wcscpy(pszUnitName, ScriptText(pProduct->ProductName).c_str());
         return true;
     }break;
     case IGS_PRODUCT_ATT_TYPE_PRICE_SEQUENCE:
