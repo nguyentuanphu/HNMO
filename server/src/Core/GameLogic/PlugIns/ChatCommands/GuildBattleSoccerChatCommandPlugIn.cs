@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.Guild;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Challenges a guild to a match of battle soccer.</summary>
 [Guid("A456F032-CE7D-4EA5-8EB2-96C2B04C70D1")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildBattleSoccerChatCommandPlugIn_Name), Description = nameof(PlugInResources.GuildBattleSoccerChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(GuildWarChatCommandArgs))]
 public class GuildBattleSoccerChatCommandPlugIn : ChatCommandPlugInBase<GuildWarChatCommandArgs>
 {

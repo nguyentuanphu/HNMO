@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
@@ -16,6 +17,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>A game master who only writes one name uses the warp list like everybody.</remarks>
 [Guid("4564AE2B-4819-4155-B5B2-FE2ED0CF7A7F")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.MoveChatCommandPlugIn_Name), Description = nameof(PlugInResources.MoveChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(MoveChatCommandArgs))]
 public class MoveChatCommandPlugIn : ChatCommandPlugInBase<MoveChatCommandArgs>
 {

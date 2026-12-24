@@ -9,5 +9,6 @@ public class ChangeLanguageChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the code of the language.</summary>
     [Argument("isoCode", false)]
+    [ValueReference(ChatCommandValueReference.LanguageIsoCode)]
     public string? IsoCode { get; set; }
 }

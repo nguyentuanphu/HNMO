@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Moves all members of a guild to a place.</summary>
 [Guid("9163C3EA-6722-4E55-A109-20C163C05266")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GuildMoveChatCommandPlugIn_Name), Description = nameof(PlugInResources.GuildMoveChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(GuildMoveChatCommandArgs))]
 public class GuildMoveChatCommandPlugIn : ChatCommandPlugInBase<GuildMoveChatCommandArgs>
 {

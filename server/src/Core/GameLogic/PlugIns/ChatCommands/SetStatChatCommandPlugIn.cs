@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -16,6 +17,7 @@ using HNMO.GameLogic.Views.Character;
 /// <remarks>The free points stay as they are.</remarks>
 [Guid("D074E8AB-9D6E-49A4-956F-1F4818188AF1")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SetStatChatCommandPlugIn_Name), Description = nameof(PlugInResources.SetStatChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(TargetStatValueChatCommandArgs))]
 public class SetStatChatCommandPlugIn : TargetChatCommandPlugInBase<TargetStatValueChatCommandArgs>, IDisabledByDefault
 {

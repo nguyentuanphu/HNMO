@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Ends the waiting in the mini game of a game master.</summary>
 [Guid("97C963ED-7CDC-4D46-90BF-26F6E45B83FF")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SkipMiniGameWaitChatCommandPlugIn_Name), Description = nameof(PlugInResources.SkipMiniGameWaitChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]
 public class SkipMiniGameWaitChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandArgs>
 {

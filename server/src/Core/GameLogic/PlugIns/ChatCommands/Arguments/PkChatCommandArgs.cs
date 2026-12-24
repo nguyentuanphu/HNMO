@@ -9,6 +9,7 @@ public class PkChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character.</summary>
     [Argument("char")]
+    [ValueReference(ChatCommandValueReference.CharacterName)]
     public string CharacterName { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the steps from the normal state; a hero has less than 0.</summary>

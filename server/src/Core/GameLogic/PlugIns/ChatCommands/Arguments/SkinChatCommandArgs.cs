@@ -9,5 +9,6 @@ public class SkinChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the number of the monster; 0 for the own look.</summary>
     [Argument("skin")]
+    [ValueReference(ChatCommandValueReference.MonsterNumber)]
     public short SkinNumber { get; set; }
 }

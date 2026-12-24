@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>The stages go from 1 to 3. The time is the one of the realm, so that the state fits it.</remarks>
 [Guid("30B7EFF0-33EE-4136-BEB0-BE503B748DC6")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PkChatCommandPlugIn_Name), Description = nameof(PlugInResources.PkChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(PkChatCommandArgs))]
 public class PkChatCommandPlugIn : ChatCommandPlugInBase<PkChatCommandArgs>
 {

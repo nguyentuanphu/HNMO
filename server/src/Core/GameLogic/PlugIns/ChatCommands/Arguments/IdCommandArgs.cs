@@ -9,5 +9,6 @@ public class IdCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the number of the object on its map.</summary>
     [Argument("id")]
+    [ValueReference(ChatCommandValueReference.ObjectId)]
     public ushort Id { get; set; }
 }

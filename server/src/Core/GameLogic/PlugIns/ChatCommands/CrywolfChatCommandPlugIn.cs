@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>It begins when it doesn't run. During the fight Balgass comes first; else the current state ends.</remarks>
 [Guid("2A7D4F95-8C31-4E6B-9A05-6F2E1B8D3C47")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CrywolfChatCommandPlugIn_Name), Description = nameof(PlugInResources.CrywolfChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]
 public class CrywolfChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandArgs>
 {

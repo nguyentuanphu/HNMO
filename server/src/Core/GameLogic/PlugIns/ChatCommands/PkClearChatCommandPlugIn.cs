@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>A player pays for at least one murder, a game master pays nothing.</remarks>
 [Guid("EB97A8F6-F6BD-460A-BCBE-253BF679361A")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PkClearChatCommandPlugIn_Name), Description = nameof(PlugInResources.PkClearChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(PkClearChatCommandArgs))]
 public class PkClearChatCommandPlugIn : ChatCommandPlugInBase<PkClearChatCommandArgs>, ISupportCustomConfiguration<PKClearConfiguration>, ISupportDefaultCustomConfiguration
 {

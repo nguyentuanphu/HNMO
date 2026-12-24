@@ -59,7 +59,7 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
     [Test]
     public void Usage()
     {
-        Assert.That(typeof(TestCommand).GetCustomAttribute<ChatCommandHelpAttribute>()!.Usage, Is.EqualTo("/test {color: red|blue} {count: 1-10} {flag} {name} {plain} {item: Item}"));
+        Assert.That(typeof(TestCommand).GetCustomAttribute<ChatCommandHelpAttribute>()!.Usage, Is.EqualTo("/test {color: red|blue} {count: 1-10} {flag} {name} {plain} {item: ItemNumber}"));
         Assert.That(new ChatCommandHelpAttribute("/none").Usage, Is.EqualTo("/none"));
     }
 
@@ -124,7 +124,7 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
 
         /// <summary>Gets or sets an item.</summary>
         [Argument("item", false)]
-        [ValueReference(ChatCommandValueReference.Item)]
+        [ValueReference(ChatCommandValueReference.ItemNumber)]
         public string? Item { get; set; }
 
         /// <summary>Gets or sets what players can't write.</summary>

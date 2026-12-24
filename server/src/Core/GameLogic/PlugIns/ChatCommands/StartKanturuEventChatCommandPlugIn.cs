@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Starts the Kanturu event.</summary>
 /// <remarks>An open tower of refinement closes before the event.</remarks>
 [Guid("D20A5A0E-993D-48BA-882B-9E7D54B31529")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.StartKanturuEventChatCommandPlugIn_Name), Description = nameof(PlugInResources.StartKanturuEventChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]
 public class StartKanturuEventChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandArgs>
 {

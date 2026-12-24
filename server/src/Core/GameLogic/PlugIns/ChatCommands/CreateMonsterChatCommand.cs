@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -15,6 +16,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Creates a monster near a game master.</summary>
 [Guid("BF4DA282-8CFE-4110-B1C5-A01D3F224FAB")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.CreateMonsterChatCommand_Name), Description = nameof(PlugInResources.CreateMonsterChatCommand_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(CreateMonsterChatCommandArgs))]
 public class CreateMonsterChatCommand : ChatCommandPlugInBase<CreateMonsterChatCommandArgs>
 {

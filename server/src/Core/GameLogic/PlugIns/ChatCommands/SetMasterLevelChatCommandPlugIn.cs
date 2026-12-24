@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Lets a game master change the master level of a character.</summary>
 [Guid("E401CA16-7827-495B-9DD0-EABDFF39901E")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SetMasterLevelChatCommandPlugIn_Name), Description = nameof(PlugInResources.SetMasterLevelChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(TargetValueChatCommandArgs))]
 public class SetMasterLevelChatCommandPlugIn : TargetChatCommandPlugInBase<TargetValueChatCommandArgs>, IDisabledByDefault
 {

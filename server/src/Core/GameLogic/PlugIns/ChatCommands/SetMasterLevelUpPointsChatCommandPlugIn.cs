@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -15,6 +16,7 @@ using HNMO.GameLogic.Views.Character;
 /// <summary>Lets a game master change the free master points of a character.</summary>
 [Guid("69AC0B9E-1063-448E-ABD6-C5837A1E8A4B")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.SetMasterLevelUpPointsChatCommandPlugIn_Name), Description = nameof(PlugInResources.SetMasterLevelUpPointsChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(TargetValueChatCommandArgs))]
 public class SetMasterLevelUpPointsChatCommandPlugIn : TargetChatCommandPlugInBase<TargetValueChatCommandArgs>, IDisabledByDefault
 {

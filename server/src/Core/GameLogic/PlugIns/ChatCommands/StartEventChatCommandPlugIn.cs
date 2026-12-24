@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Starts an event by its short name.</summary>
 [Guid("9E10C7A1-4F6D-4B58-902A-31E84A810F02")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.StartEventChatCommandPlugIn_Name), Description = nameof(PlugInResources.StartEventChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(StartEventChatCommandArgs))]
 public class StartEventChatCommandPlugIn : ChatCommandPlugInBase<StartEventChatCommandArgs>
 {

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>A command which the character may not use doesn't exist for it.</remarks>
 [Guid("EFE9399A-9A14-4B94-BBC1-20718584C4C2")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.HelpCommand_Name), Description = nameof(PlugInResources.HelpCommand_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(HelpChatCommandArgs))]
 public class HelpCommand : ChatCommandPlugInBase<HelpChatCommandArgs>
 {

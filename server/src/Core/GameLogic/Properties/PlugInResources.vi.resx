@@ -1,0 +1,453 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AddAgilityStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cộng số điểm Nhanh nhẹn đã chỉ định cho nhân vật.</value>
+  </data>
+  <data name="AddAgilityStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat cộng Nhanh nhẹn</value>
+  </data>
+  <data name="AddCommandStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cộng số điểm Mệnh lệnh đã chỉ định cho nhân vật.</value>
+  </data>
+  <data name="AddCommandStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat cộng Mệnh lệnh</value>
+  </data>
+  <data name="AddEnergyStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cộng số điểm Năng lượng đã chỉ định cho nhân vật.</value>
+  </data>
+  <data name="AddEnergyStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat cộng Năng lượng</value>
+  </data>
+  <data name="AddStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/add (ene|agi|vit|str|cmd) (amount)'. Cộng số điểm đã chỉ định vào chỉ số đã chọn của nhân vật.</value>
+  </data>
+  <data name="AddStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat cộng chỉ số</value>
+  </data>
+  <data name="AddStrengthStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cộng số điểm Sức mạnh đã chỉ định cho nhân vật.</value>
+  </data>
+  <data name="AddStrengthStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat cộng Sức mạnh</value>
+  </data>
+  <data name="AddVitalityStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cộng số điểm Thể lực đã chỉ định cho nhân vật.</value>
+  </data>
+  <data name="AddVitalityStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat cộng Thể lực</value>
+  </data>
+  <data name="BanAccChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/banacc &lt;acc&gt;'. Khóa một tài khoản khỏi game.</value>
+  </data>
+  <data name="BanAccChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh khóa tài khoản</value>
+  </data>
+  <data name="BanCharChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/banchar &lt;char&gt;'. Khóa tài khoản của một nhân vật khỏi game.</value>
+  </data>
+  <data name="BanCharChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh khóa nhân vật</value>
+  </data>
+  <data name="ChangeLanguageChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/language &lt;isoCode&gt;'. Đổi ngôn ngữ của tài khoản.</value>
+  </data>
+  <data name="ChangeLanguageChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đổi ngôn ngữ</value>
+  </data>
+  <data name="CharInfoChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/charinfo &lt;char&gt;'. Gửi lại thông tin về nhân vật cho người yêu cầu.</value>
+  </data>
+  <data name="CharInfoChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh thông tin nhân vật</value>
+  </data>
+  <data name="ChatBanCharChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/chatban &lt;characterName&gt; &lt;durationMinutes&gt;'. Cấm tài khoản của một nhân vật chat trong số phút đã chỉ định.</value>
+  </data>
+  <data name="ChatBanCharChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh cấm chat nhân vật</value>
+  </data>
+  <data name="ChatUnbanCharChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/chatunban &lt;characterName&gt;'. Bỏ cấm chat cho tài khoản của một nhân vật.</value>
+  </data>
+  <data name="ChatUnbanCharChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh bỏ cấm chat nhân vật</value>
+  </data>
+  <data name="ClearInventoryChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Dọn sạch hành trang. Cách dùng: /clearinv (optional:character)</value>
+  </data>
+  <data name="ClearInventoryChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat dọn hành trang</value>
+  </data>
+  <data name="CreateMonsterChatCommand_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/createmonster &lt;number&gt; &lt;intelligent&gt;'. Tạo một quái mà GM có thể điều khiển từ xa.</value>
+  </data>
+  <data name="CreateMonsterChatCommand_Name" xml:space="preserve">
+    <value>Lệnh chat tạo quái</value>
+  </data>
+  <data name="CrywolfChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cho sự kiện Crywolf tiến tiếp: bắt đầu sự kiện khi chưa chạy, và trong trận đánh thì Balgass xuất hiện nếu chưa xuất hiện. Nếu không, trạng thái hiện tại kết thúc.</value>
+  </data>
+  <data name="CrywolfChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat: /crywolf</value>
+  </data>
+  <data name="DisconnectChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/disconnect &lt;char&gt;'. Ngắt kết nối một người chơi khỏi game server.</value>
+  </data>
+  <data name="DisconnectChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat ngắt kết nối</value>
+  </data>
+  <data name="GetLevelChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem cấp của người chơi. Cách dùng: /getlevel (optional:character)</value>
+  </data>
+  <data name="GetLevelChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xem cấp</value>
+  </data>
+  <data name="GetLevelUpPointsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem điểm lên cấp của người chơi. Cách dùng: /getleveluppoints (optional:character)</value>
+  </data>
+  <data name="GetLevelUpPointsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xem điểm lên cấp</value>
+  </data>
+  <data name="GetMasterLevelChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem cấp Master của người chơi. Cách dùng: /getmasterlevel (optional:character)</value>
+  </data>
+  <data name="GetMasterLevelChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xem cấp Master</value>
+  </data>
+  <data name="GetMasterLevelUpPointsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem điểm Master của người chơi. Cách dùng: /getmasterleveluppoints (optional:character)</value>
+  </data>
+  <data name="GetMasterLevelUpPointsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xem điểm Master</value>
+  </data>
+  <data name="GetMoneyChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem zen của người chơi. Cách dùng: /getmoney (optional:character)</value>
+  </data>
+  <data name="GetMoneyChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xem zen</value>
+  </data>
+  <data name="GetStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem điểm chỉ số. Cách dùng: /get (ene|agi|vit|str|cmd) (optional:character)</value>
+  </data>
+  <data name="GetStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat xem chỉ số</value>
+  </data>
+  <data name="GoToPlayerChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đưa Game Master đến bản đồ và tọa độ của một người chơi.</value>
+  </data>
+  <data name="GoToPlayerChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đến chỗ người chơi</value>
+  </data>
+  <data name="GuildBattleSoccerChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/battlesoccer &lt;guildname&gt;'. Gửi lời mời đến Guild Master của guild được chỉ định.</value>
+  </data>
+  <data name="GuildBattleSoccerChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bóng đá guild</value>
+  </data>
+  <data name="GuildDisconnectChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/guilddisconnect &lt;guild&gt;'. Ngắt kết nối các thành viên guild.</value>
+  </data>
+  <data name="GuildDisconnectChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat ngắt kết nối guild</value>
+  </data>
+  <data name="GuildMoveChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/guildmove &lt;guild&gt; &lt;map&gt; &lt;x?&gt; &lt;y?&gt;'. Di chuyển nhân vật của một guild đến bản đồ và tọa độ đã chỉ định.</value>
+  </data>
+  <data name="GuildMoveChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat di chuyển guild</value>
+  </data>
+  <data name="GuildWarChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/war &lt;guild&gt;'. Gửi lời mời đến Guild Master của guild được chỉ định.</value>
+  </data>
+  <data name="GuildWarChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat chiến tranh guild</value>
+  </data>
+  <data name="HelpCommand_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat /help &lt;command&gt;. Hiển thị thông tin về lệnh được hỏi.</value>
+  </data>
+  <data name="HelpCommand_Name" xml:space="preserve">
+    <value>Lệnh trợ giúp</value>
+  </data>
+  <data name="HideChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/hide'. Ẩn người chơi của mình khỏi người khác.</value>
+  </data>
+  <data name="HideChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh ẩn thân</value>
+  </data>
+  <data name="InspectInventoryChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xem zen, trang bị đang mặc và vật phẩm trong túi của một người chơi.</value>
+  </data>
+  <data name="InspectInventoryChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh xem hành trang</value>
+  </data>
+  <data name="ItemChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/item &lt;group&gt; &lt;number&gt; &lt;lvl?&gt; &lt;exc?&gt; &lt;sk?&gt; &lt;lu?&gt; &lt;opt?&gt; &lt;anc?&gt; &lt;ancBonuslvl?&gt;'. Thả một vật phẩm cụ thể cạnh nhân vật.</value>
+  </data>
+  <data name="ItemChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat vật phẩm</value>
+  </data>
+  <data name="KickChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Ngắt kết nối một người chơi ngay lập tức.</value>
+  </data>
+  <data name="KickChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh ngắt kết nối người chơi</value>
+  </data>
+  <data name="KillAllMonstersChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/killall'. Giết mọi quái trên bản đồ hiện tại.</value>
+  </data>
+  <data name="KillAllMonstersChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat giết mọi quái</value>
+  </data>
+  <data name="ListCommand_Description" xml:space="preserve">
+    <value>Liệt kê mọi lệnh.</value>
+  </data>
+  <data name="ListCommand_Name" xml:space="preserve">
+    <value>Lệnh liệt kê</value>
+  </data>
+  <data name="MoveChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/move &lt;target&gt; &lt;mapIdOrName?&gt; &lt;x?&gt; &lt;y?&gt;'. Di chuyển nhân vật đến đích đã chỉ định.</value>
+  </data>
+  <data name="MoveChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat di chuyển</value>
+  </data>
+  <data name="MoveMonsterChatCommand_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/movemonster &lt;id&gt; &lt;x&gt; &lt;y&gt;'. Di chuyển một quái đã tạo trước đó mà GM có thể điều khiển từ xa.</value>
+  </data>
+  <data name="MoveMonsterChatCommand_Name" xml:space="preserve">
+    <value>Lệnh chat di chuyển quái điều khiển</value>
+  </data>
+  <data name="MuteChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cấm một người chơi chat trong số phút đã chỉ định.</value>
+  </data>
+  <data name="MuteChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh cấm chat người chơi</value>
+  </data>
+  <data name="NoticeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/goldnotice message'. Gửi thông báo vàng toàn server đến mọi người chơi.</value>
+  </data>
+  <data name="NoticeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat thông báo</value>
+  </data>
+  <data name="NpcChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mở cửa hàng của NPC thương nhân.</value>
+  </data>
+  <data name="NpcChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat mở cửa hàng NPC</value>
+  </data>
+  <data name="OnlineChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/online'. Cho biết số Game Master và người chơi đang trực tuyến.</value>
+  </data>
+  <data name="OnlineChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat trực tuyến</value>
+  </data>
+  <data name="OpenWarehouseChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Mở kho đồ.</value>
+  </data>
+  <data name="OpenWarehouseChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat mở kho đồ</value>
+  </data>
+  <data name="PkChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/pk &lt;char&gt; &lt;pk_lvl&gt; &lt;pk_count&gt;'. Đặt cấp sát thủ và số lần giết người chơi của một nhân vật.</value>
+  </data>
+  <data name="PkChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat PK</value>
+  </data>
+  <data name="PkClearChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/pkclear &lt;char&gt;'. Xóa số lần giết người chơi.</value>
+  </data>
+  <data name="PkClearChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat xóa PK</value>
+  </data>
+  <data name="PostChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/post message'. Gửi thông báo hệ thống màu xanh toàn server đến mọi người chơi.</value>
+  </data>
+  <data name="PostChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat post</value>
+  </data>
+  <data name="RemoveNpcChatCommand_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/removenpc &lt;id&gt;'.</value>
+  </data>
+  <data name="RemoveNpcChatCommand_Name" xml:space="preserve">
+    <value>Lệnh chat xóa NPC</value>
+  </data>
+  <data name="SetLevelChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt cấp của người chơi. Cách dùng: /setlevel (level) (optional:character)</value>
+  </data>
+  <data name="SetLevelChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đặt cấp</value>
+  </data>
+  <data name="SetLevelUpPointsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt điểm lên cấp của người chơi. Cách dùng: /setleveluppoints (points) (optional:character)</value>
+  </data>
+  <data name="SetLevelUpPointsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đặt điểm lên cấp</value>
+  </data>
+  <data name="SetMasterLevelChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt cấp Master của người chơi. Cách dùng: /setmasterlevel (level) (optional:character)</value>
+  </data>
+  <data name="SetMasterLevelChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đặt cấp Master</value>
+  </data>
+  <data name="SetMasterLevelUpPointsChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt điểm Master của người chơi. Cách dùng: /setmasterleveluppoints (points) (optional:character)</value>
+  </data>
+  <data name="SetMasterLevelUpPointsChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đặt điểm Master</value>
+  </data>
+  <data name="SetMoneyChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt zen của người chơi. Cách dùng: /setmoney (amount) (optional:character)</value>
+  </data>
+  <data name="SetMoneyChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh đặt zen</value>
+  </data>
+  <data name="SetStatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đặt điểm chỉ số. Cách dùng: /set (ene|agi|vit|str|cmd) (amount) (optional:character)</value>
+  </data>
+  <data name="SetStatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat đặt chỉ số</value>
+  </data>
+  <data name="ShowFireworksEffectChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/fireworks &lt;x&gt; &lt;y&gt;'. Bắn pháo hoa tại tọa độ đã chỉ định.</value>
+  </data>
+  <data name="ShowFireworksEffectChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bắn pháo hoa</value>
+  </data>
+  <data name="ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/showids'.</value>
+  </data>
+  <data name="ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Name" xml:space="preserve">
+    <value>Lệnh chat hiện id NPC</value>
+  </data>
+  <data name="ShowXmasFireworksEffectChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/xmasfireworks &lt;x&gt; &lt;y&gt;'. Bắn pháo hoa Giáng sinh tại tọa độ đã chỉ định.</value>
+  </data>
+  <data name="ShowXmasFireworksEffectChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat pháo hoa Giáng sinh</value>
+  </data>
+  <data name="SkinChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/skin &lt;number&gt;'. Biến nhân vật của Game Master thành hình một quái vật.</value>
+  </data>
+  <data name="SkinChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat đổi hình</value>
+  </data>
+  <data name="SkipMiniGameWaitChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/skipwait'. Bỏ qua giai đoạn chờ hiện tại của sự kiện (vào cửa, đếm ngược, chờ); giai đoạn bị bỏ qua được tính là đã xong.</value>
+  </data>
+  <data name="SkipMiniGameWaitChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bỏ qua thời gian chờ sự kiện</value>
+  </data>
+  <data name="SlideNoticeChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/slidenotice message'. Gửi thông báo toàn server đến mọi người chơi, chạy ngang phía trên màn hình.</value>
+  </data>
+  <data name="SlideNoticeChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat thông báo chạy chữ</value>
+  </data>
+  <data name="SpawnMonsterChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Tạo quái hoặc boss tại tọa độ của Game Master.</value>
+  </data>
+  <data name="SpawnMonsterChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh tạo quái</value>
+  </data>
+  <data name="StartBloodCastleEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/startbc'. Bắt đầu sự kiện Huyết Lâu sớm nhất có thể.</value>
+  </data>
+  <data name="StartBloodCastleEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bắt đầu Huyết Lâu</value>
+  </data>
+  <data name="StartChaosCastleEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/startcc'. Bắt đầu sự kiện Hỗn Nguyên Lâu sớm nhất có thể.</value>
+  </data>
+  <data name="StartChaosCastleEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bắt đầu Hỗn Nguyên Lâu</value>
+  </data>
+  <data name="StartDevilSquareEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/startds'. Bắt đầu sự kiện Quảng Trường Quỷ sớm nhất có thể.</value>
+  </data>
+  <data name="StartDevilSquareEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bắt đầu Quảng Trường Quỷ</value>
+  </data>
+  <data name="StartEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Bắt đầu một sự kiện bằng mã ngắn (bc, cc, ds, it, kanturu).</value>
+  </data>
+  <data name="StartEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh bắt đầu sự kiện</value>
+  </data>
+  <data name="StartIllusionTempleEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/startit'. Bắt đầu sự kiện Đền Ảo Ảnh sớm nhất có thể.</value>
+  </data>
+  <data name="StartIllusionTempleEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bắt đầu Đền Ảo Ảnh</value>
+  </data>
+  <data name="StartKanturuEventChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/startkanturu'. Bắt đầu sự kiện Kanturu sớm nhất có thể.</value>
+  </data>
+  <data name="StartKanturuEventChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat bắt đầu Kanturu</value>
+  </data>
+  <data name="SummonPlayerChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Đưa một người chơi đến tọa độ của Game Master.</value>
+  </data>
+  <data name="SummonPlayerChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh gọi người chơi</value>
+  </data>
+  <data name="TeleportChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/teleport &lt;x&gt; &lt;y&gt;'. Dịch chuyển Game Master đến tọa độ đã chỉ định.</value>
+  </data>
+  <data name="TeleportChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat dịch chuyển</value>
+  </data>
+  <data name="TraceChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/trace &lt;char&gt;'. Đưa Game Master đến vị trí của nhân vật.</value>
+  </data>
+  <data name="TraceChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat đến chỗ người chơi</value>
+  </data>
+  <data name="TrackChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/track &lt;char&gt;'. Đưa người chơi đến vị trí của Game Master.</value>
+  </data>
+  <data name="TrackChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat gọi người chơi</value>
+  </data>
+  <data name="UnBanAccChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/unbanacc &lt;acc&gt;'. Mở khóa một tài khoản.</value>
+  </data>
+  <data name="UnBanAccChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh mở khóa tài khoản</value>
+  </data>
+  <data name="UnBanCharChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/unbanchar &lt;char&gt;'. Mở khóa tài khoản của một nhân vật.</value>
+  </data>
+  <data name="UnBanCharChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh mở khóa nhân vật</value>
+  </data>
+  <data name="UnHideChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/unhide'. Hiện lại người chơi của mình cho người khác thấy.</value>
+  </data>
+  <data name="UnHideChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh hiện thân</value>
+  </data>
+  <data name="WalkMonsterChatCommand_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/walkmonster &lt;id&gt; &lt;x&gt; &lt;y&gt;'. Cho một quái đã tạo trước đó mà GM điều khiển từ xa đi bộ đến vị trí.</value>
+  </data>
+  <data name="WalkMonsterChatCommand_Name" xml:space="preserve">
+    <value>Lệnh chat cho quái điều khiển đi bộ</value>
+  </data>
+  <data name="WorldChatChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Gửi tin nhắn vào kênh chat thế giới, mọi người chơi trên mọi game server đều đọc được, ví dụ '/world Hello!'. Có thể nối sang Discord.</value>
+  </data>
+  <data name="WorldChatChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat thế giới</value>
+  </data>
+</root>

@@ -419,7 +419,7 @@ namespace HNMO.Core.PlugIns
         public IStrategyPlugInProvider<byte, ISubPacketHandlerPlugIn> SubHandlers => this._subHandlers;
 
         /// <inheritdoc />
-        public ValueTask HandlePacketAsync(object player, Memory<byte> packet)
+        public virtual ValueTask HandlePacketAsync(object player, Memory<byte> packet)
         {
             return this._subHandlers.DispatchByIndexAsync(player, packet, oddOffset: 3, evenOffset: 4);
         }

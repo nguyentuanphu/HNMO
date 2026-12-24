@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -19,6 +20,7 @@ using HNMO.Interfaces;
 /// </remarks>
 [Guid("ED2523C1-F66D-4B53-814E-D2FC0C1F46C0")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PostChatCommandPlugIn_Name), Description = nameof(PlugInResources.PostChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command)]
 public class PostChatCommandPlugIn : MessageChatCommandPlugInBase, ISupportCustomConfiguration<PostChatCommandConfiguration>, ISupportDefaultCustomConfiguration
 {

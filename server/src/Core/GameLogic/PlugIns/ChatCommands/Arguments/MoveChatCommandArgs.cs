@@ -13,13 +13,16 @@ public class MoveChatCommandArgs : ArgumentsBase
 
     /// <summary>Gets or sets the number or the name of the map.</summary>
     [Argument("mapIdOrName", false)]
+    [ValueReference(ChatCommandValueReference.Map)]
     public string? Map { get; set; }
 
     /// <summary>Gets or sets the x-coordinate.</summary>
     [Argument("x", false)]
+    [ValueReference(ChatCommandValueReference.MapCoordinateX)]
     public byte? X { get; set; }
 
     /// <summary>Gets or sets the y-coordinate.</summary>
     [Argument("y", false)]
+    [ValueReference(ChatCommandValueReference.MapCoordinateY)]
     public byte? Y { get; set; }
 }

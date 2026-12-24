@@ -226,8 +226,8 @@ internal sealed class GameMasterCommandTests : ChatCommandTestBase
         this.Add<HelpCommand>();
         this.Add<TrackChatCommandPlugIn>();
         Assert.That(await this.WriteAsync(this.Bob, "/list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /help {command}|BlueNormal: /list"));
-        Assert.That(await this.WriteAsync(this.Admin, "/list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /help {command}|BlueNormal: /list|BlueNormal: /track {char}"));
-        Assert.That(await this.WriteAsync(this.Admin, "/help TRACK").ConfigureAwait(false), Is.EqualTo("BlueNormal: /track {char}"));
+        Assert.That(await this.WriteAsync(this.Admin, "/list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /help {command}|BlueNormal: /list|BlueNormal: /track {char: CharacterName}"));
+        Assert.That(await this.WriteAsync(this.Admin, "/help TRACK").ConfigureAwait(false), Is.EqualTo("BlueNormal: /track {char: CharacterName}"));
         Assert.That(await this.WriteAsync(this.Bob, "/help /list").ConfigureAwait(false), Is.EqualTo("BlueNormal: /list"));
         Assert.That(await this.WriteAsync(this.Bob, "/help /track").ConfigureAwait(false), Is.EqualTo("BlueNormal: There is no command /track."));
         Assert.That(await this.WriteAsync(this.Bob, "/help").ConfigureAwait(false), Is.EqualTo("BlueNormal: There is no command ."));

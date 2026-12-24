@@ -9,5 +9,6 @@ public class PkClearChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character. Without one it's the player who writes the command.</summary>
     [Argument("char", false)]
+    [ValueReference(ChatCommandValueReference.CharacterName)]
     public string? CharacterName { get; set; }
 }

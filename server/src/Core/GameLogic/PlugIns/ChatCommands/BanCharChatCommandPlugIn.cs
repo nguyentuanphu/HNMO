@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -13,6 +14,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Bans the account of a character.</summary>
 [Guid("7AD1E5F4-4B07-4165-B9A4-188614F00F7C")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.BanCharChatCommandPlugIn_Name), Description = nameof(PlugInResources.BanCharChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(BanCharChatCommandArgs))]
 public class BanCharChatCommandPlugIn : ChatCommandPlugInBase<BanCharChatCommandArgs>
 {

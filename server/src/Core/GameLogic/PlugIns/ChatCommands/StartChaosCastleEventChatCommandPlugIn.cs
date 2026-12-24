@@ -4,15 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Starts the Chaos Castle.</summary>
 [Guid("A990270E-B9C6-4445-BBA9-56367A90D31D")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.StartChaosCastleEventChatCommandPlugIn_Name), Description = nameof(PlugInResources.StartChaosCastleEventChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]
 public class StartChaosCastleEventChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandArgs>
 {

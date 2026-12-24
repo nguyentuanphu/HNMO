@@ -9,5 +9,6 @@ public class NpcChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the number of the merchant; only for game masters.</summary>
     [Argument("number", false)]
+    [ValueReference(ChatCommandValueReference.MonsterNumber)]
     public short? NpcNumber { get; set; }
 }

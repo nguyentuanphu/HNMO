@@ -11,11 +11,12 @@ public class ItemChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the group of the item.</summary>
     [Argument("group")]
+    [ValueReference(ChatCommandValueReference.ItemGroup)]
     public byte Group { get; set; }
 
     /// <summary>Gets or sets the number of the item in its group.</summary>
     [Argument("number")]
-    [ValueReference(ChatCommandValueReference.Item, GroupWith = nameof(Group))]
+    [ValueReference(ChatCommandValueReference.ItemNumber, GroupWith = nameof(Group))]
     public short Number { get; set; }
 
     /// <summary>Gets or sets the level.</summary>

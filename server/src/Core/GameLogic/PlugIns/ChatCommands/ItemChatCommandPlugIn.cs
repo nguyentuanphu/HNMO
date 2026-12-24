@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -15,6 +16,7 @@ using HNMO.GameLogic.Views.Inventory;
 /// <remarks>Unconfirmed: the text if there is no room.</remarks>
 [Guid("ABFE2440-E765-4F17-A588-BD9AE3799887")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ItemChatCommandPlugIn_Name), Description = nameof(PlugInResources.ItemChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(ItemChatCommandArgs))]
 public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
 {

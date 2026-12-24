@@ -9,9 +9,11 @@ public class CoordinatesCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the x-coordinate.</summary>
     [Argument("x")]
+    [ValueReference(ChatCommandValueReference.MapCoordinateX)]
     public byte X { get; set; }
 
     /// <summary>Gets or sets the y-coordinate.</summary>
     [Argument("y")]
+    [ValueReference(ChatCommandValueReference.MapCoordinateY)]
     public byte Y { get; set; }
 }

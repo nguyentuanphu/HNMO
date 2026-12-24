@@ -4,16 +4,19 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Items;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Shows a game master the money and the items of a player.</summary>
 /// <remarks>Unconfirmed: the texts. The slots are those of the storage: 0 to 11 are worn.</remarks>
 [Guid("8B31D2D0-50E7-4A24-8F84-9F57B20D5E11")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.InspectInventoryChatCommandPlugIn_Name), Description = nameof(PlugInResources.InspectInventoryChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(InspectInventoryChatCommandArgs))]
 public class InspectInventoryChatCommandPlugIn : ChatCommandPlugInBase<InspectInventoryChatCommandArgs>
 {

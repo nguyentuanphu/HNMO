@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
@@ -12,6 +13,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Disconnects a player, like the disconnect command.</summary>
 [Guid("B5F72E33-9D35-4CA0-90AC-59EF2640B302")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.KickChatCommandPlugIn_Name), Description = nameof(PlugInResources.KickChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(DisconnectChatCommandArgs))]
 public class KickChatCommandPlugIn : DisconnectChatCommandPlugInBase<DisconnectChatCommandArgs>
 {

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>Only a game master can choose another one than that of the settings.</remarks>
 [Guid("D8AC2F15-AB30-4432-A042-A41ACA1B274D")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.NpcChatCommandPlugIn_Name), Description = nameof(PlugInResources.NpcChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(NpcChatCommandArgs))]
 public class NpcChatCommandPlugIn : ChatCommandPlugInBase<NpcChatCommandArgs>, ISupportCustomConfiguration<NpcChatCommandConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {

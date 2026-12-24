@@ -9,5 +9,6 @@ public class UnBanAccChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the login name of the account.</summary>
     [Argument("acc")]
+    [ValueReference(ChatCommandValueReference.AccountName)]
     public string AccountName { get; set; } = string.Empty;
 }

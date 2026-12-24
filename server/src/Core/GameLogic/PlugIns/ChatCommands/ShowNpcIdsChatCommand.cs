@@ -4,17 +4,20 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.NPC;
 
 /// <summary>Shows a game master the numbers of the NPCs and monsters in sight, above each of them.</summary>
 [Guid("498D0205-388F-410A-A7C7-49069A64D3A9")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Name), Description = nameof(PlugInResources.ShowNpcIdsChatCommand_ShowNpcIdsChatCommand_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]
 public class ShowNpcIdsChatCommand : ChatCommandPlugInBase<EmptyChatCommandArgs>
 {

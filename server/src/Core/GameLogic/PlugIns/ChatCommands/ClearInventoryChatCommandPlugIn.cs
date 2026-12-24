@@ -4,18 +4,21 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Items;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>Destroys all items in the bag of a player.</summary>
 /// <remarks>Everything which isn't worn is destroyed, also what is in the extensions and in the personal store.</remarks>
 [Guid("1E895A6F-3056-4A78-BA64-96E24363B8BC")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.ClearInventoryChatCommandPlugIn_Name), Description = nameof(PlugInResources.ClearInventoryChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(ClearInventoryChatCommandArgs))]
 public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInventoryChatCommandArgs>, ISupportCustomConfiguration<ClearInventoryConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {

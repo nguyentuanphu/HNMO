@@ -9,5 +9,6 @@ public class ClearInventoryChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character; only for game masters.</summary>
     [Argument(isRequired: false)]
+    [ValueReference(ChatCommandValueReference.CharacterName)]
     public string? CharacterName { get; set; }
 }

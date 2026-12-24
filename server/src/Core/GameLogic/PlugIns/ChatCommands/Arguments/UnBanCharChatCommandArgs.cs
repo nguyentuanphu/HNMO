@@ -9,5 +9,6 @@ public class UnBanCharChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the character.</summary>
     [Argument("char")]
+    [ValueReference(ChatCommandValueReference.CharacterName)]
     public string CharacterName { get; set; } = string.Empty;
 }

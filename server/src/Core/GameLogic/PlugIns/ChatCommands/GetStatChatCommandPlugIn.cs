@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -14,6 +15,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Shows a stat of a character to a game master.</summary>
 [Guid("F8CACA47-D486-45AE-814F-C6218AD87652")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.GetStatChatCommandPlugIn_Name), Description = nameof(PlugInResources.GetStatChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(TargetStatChatCommandArgs))]
 public class GetStatChatCommandPlugIn : TargetChatCommandPlugInBase<TargetStatChatCommandArgs>, IDisabledByDefault
 {

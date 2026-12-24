@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlayerActions.Chat;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Shows a message to the players of all servers.</summary>
 [Guid("9529E0ED-9C80-4C00-9328-40D2E147B118")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.WorldChatChatCommandPlugIn_Name), Description = nameof(PlugInResources.WorldChatChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command)]
 public class WorldChatChatCommandPlugIn : MessageChatCommandPlugInBase
 {

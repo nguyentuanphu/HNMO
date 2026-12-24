@@ -49,6 +49,8 @@ internal class PacketHandlerCatalogTests
         CharacterStatIncreasePacketHandlerPlugIn 5DC06689-B2DD-4CA2-8F93-97FB1198BA70 F3:06 - - C1
         CharacterWalkHandlerPlugIn 19056DEB-4321-4D25-8615-EE49A453DF03 D4 1.0.Invariant - C1
         CharacterWalkHandlerPlugIn075 9FD41038-39D9-4D3D-A1DD-A87DB6388248 10 0.75.Invariant - C1
+        ChatCommandGroupHandlerPlugIn 2F1B5B26-2E22-4E7D-9C8B-1C6E5B7A9D40 F5 0.97.Invariant - C1
+        ChatCommandListRequestHandlerPlugIn B1E3C0F5-5D6A-4E52-9A73-8C0F1D2B4A66 F5:00 106.3.Invariant - C1
         ChatMessageHandlerPlugIn EDECCEC6-9DC7-499F-8658-EAF94498BDEE 00 - - C1
         ChatRequestHandlerPlugIn ACF9263F-BA71-4D84-B8F8-84E494EB4462 CA - - C1
         ChatRoomInvitationRequestPlugIn FC779867-7D2D-4409-83B4-B6616BB9234E CB - - C1

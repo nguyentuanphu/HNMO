@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -13,6 +14,7 @@ using HNMO.GameLogic.Properties;
 /// <summary>Ends the ban of the account of a character.</summary>
 [Guid("2830B01B-57A4-4925-AB6B-242C242B96C9")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.UnBanCharChatCommandPlugIn_Name), Description = nameof(PlugInResources.UnBanCharChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(UnBanCharChatCommandArgs))]
 public class UnBanCharChatCommandPlugIn : ChatCommandPlugInBase<UnBanCharChatCommandArgs>
 {

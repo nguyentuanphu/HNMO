@@ -11,6 +11,7 @@ public class SpawnMonsterChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the number of the kind of monster.</summary>
     [Argument("number")]
+    [ValueReference(ChatCommandValueReference.MonsterNumber)]
     public short MonsterNumber { get; set; }
 
     /// <summary>Gets or sets how many appear.</summary>

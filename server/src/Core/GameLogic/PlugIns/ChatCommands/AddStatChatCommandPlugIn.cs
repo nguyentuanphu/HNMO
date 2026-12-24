@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -16,6 +17,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>It adds all of the points, or none if there are too few of them or if the stat would be too high.</remarks>
 [Guid("042EC5C6-27C8-4E00-A48B-C5458EDEA0BC")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AddStatChatCommandPlugIn_Name), Description = nameof(PlugInResources.AddStatChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(AddStatChatCommandArgs))]
 public class AddStatChatCommandPlugIn : ChatCommandPlugInBase<AddStatChatCommandArgs>
 {

@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
@@ -15,6 +16,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>Unconfirmed: it doesn't come back until the map starts anew.</remarks>
 [Guid("34FAAD0A-FCA4-42E2-8F37-CEF48783BD78")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.RemoveNpcChatCommand_Name), Description = nameof(PlugInResources.RemoveNpcChatCommand_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(IdCommandArgs))]
 public class RemoveNpcChatCommand : ChatCommandPlugInBase<IdCommandArgs>
 {

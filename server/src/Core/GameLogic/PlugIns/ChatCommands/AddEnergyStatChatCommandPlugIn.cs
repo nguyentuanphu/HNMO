@@ -4,13 +4,16 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Adds free points to the energy.</summary>
 [Guid("A597B6E7-9395-4CF4-8439-A1D60134B63E")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.AddEnergyStatChatCommandPlugIn_Name), Description = nameof(PlugInResources.AddEnergyStatChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(AddSingleStatChatCommandArgs))]
 public class AddEnergyStatChatCommandPlugIn() : AddOneStatChatCommandPlugInBase("ene"), IDisabledByDefault
 {

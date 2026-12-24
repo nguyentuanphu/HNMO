@@ -9,13 +9,16 @@ public class MoveMonsterCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the x-coordinate.</summary>
     [Argument("x")]
+    [ValueReference(ChatCommandValueReference.MapCoordinateX)]
     public byte X { get; set; }
 
     /// <summary>Gets or sets the y-coordinate.</summary>
     [Argument("y")]
+    [ValueReference(ChatCommandValueReference.MapCoordinateY)]
     public byte Y { get; set; }
 
     /// <summary>Gets or sets the number of the object on its map.</summary>
     [Argument("id")]
+    [ValueReference(ChatCommandValueReference.ObjectId)]
     public ushort Id { get; set; }
 }

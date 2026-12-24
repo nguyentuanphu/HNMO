@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
@@ -16,6 +17,7 @@ using HNMO.GameLogic.Properties;
 /// <remarks>The game master counts as the killer. Summoned monsters, guards and traps stay.</remarks>
 [Guid("EFFFEE34-BA59-49F1-A8A3-174CFACEA13C")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.KillAllMonstersChatCommandPlugIn_Name), Description = nameof(PlugInResources.KillAllMonstersChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs))]
 public class KillAllMonstersChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandArgs>
 {

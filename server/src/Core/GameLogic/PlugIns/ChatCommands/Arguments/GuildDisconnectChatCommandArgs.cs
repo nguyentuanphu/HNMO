@@ -9,5 +9,6 @@ public class GuildDisconnectChatCommandArgs : ArgumentsBase
 {
     /// <summary>Gets or sets the name of the guild.</summary>
     [Argument("guild")]
+    [ValueReference(ChatCommandValueReference.GuildName)]
     public string GuildName { get; set; } = string.Empty;
 }
