@@ -279,9 +279,9 @@ public static class DatabasePath
 
             throw new InvalidOperationException(
                 $"HNMO can't use its database in this folder, because the folder's name has letters the database can't read: {full}. "
-                + "Stop HNMO, move the whole HNMO folder to a place with plain letters only (for example C:\\HNMO) and start it again. Your save game moves with it. / "
+                + "Stop HNMO, move the whole HNMO folder to a place with plain letters only (for example a folder HNMO directly on the drive) and start it again. Your save game moves with it. / "
                 + $"HNMO không dùng được cơ sở dữ liệu trong thư mục này, vì tên thư mục có chữ mà cơ sở dữ liệu không đọc được: {full}. "
-                + "Hãy dừng HNMO, chuyển cả thư mục HNMO đến nơi chỉ có chữ không dấu (ví dụ C:\\HNMO) rồi mở lại. Dữ liệu game đi theo thư mục."
+                + "Hãy dừng HNMO, chuyển cả thư mục HNMO đến nơi chỉ có chữ không dấu (ví dụ thư mục HNMO nằm ngay trong ổ đĩa) rồi mở lại. Dữ liệu game đi theo thư mục."
                 + (reason is null ? string.Empty : $" ({reason})"));
         }
 

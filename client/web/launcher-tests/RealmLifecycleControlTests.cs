@@ -1129,7 +1129,8 @@ public sealed class RealmLifecycleControlTests
         {
             var logger = new CapturingLogger<GameLauncher>();
             await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false, logger: logger).ConfigureAwait(false);
-            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var started = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(started.State, Is.EqualTo(RealmOperationState.Done), started.ToString());
 
             var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
             env.SetDirective("s6", "saved-player-count", "7");
@@ -1720,7 +1721,9 @@ public sealed class RealmLifecycleControlTests
         {
             for (var attempt = 0; attempt < 200; attempt++)
             {
-                var candidate = 47000 + Random.Shared.Next(0, 12000);
+                // Below the ports which Windows (from 49152) and Linux (from 32768) give to outgoing connections:
+                // another program can take one of those between this check and the start.
+                var candidate = 26_500 + Random.Shared.Next(0, 5_500);
                 var bound = new List<TcpListener>();
                 try
                 {

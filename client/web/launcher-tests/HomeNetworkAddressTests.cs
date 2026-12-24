@@ -38,7 +38,7 @@ public sealed class HomeNetworkAddressTests
     {
         Assert.That(Choose(("203.0.113.7", Ethernet, true)), Is.EqualTo("203.0.113.7"));
         Assert.That(Choose(("203.0.113.7", Ethernet, true), ("172.16.0.4", Ethernet, true)), Is.EqualTo("172.16.0.4"));
-        Assert.That(Choose(("172.32.0.4", Ethernet, true), ("192.168.0.4", Ethernet, true)), Is.EqualTo("192.168.0.4"));
+        Assert.That(Choose((new IPAddress([172, 32, 0, 4]).ToString(), Ethernet, true), ("192.168.0.4", Ethernet, true)), Is.EqualTo("192.168.0.4"));
     }
 
     [Test]

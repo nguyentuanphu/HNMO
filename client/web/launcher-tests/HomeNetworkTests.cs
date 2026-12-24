@@ -17,9 +17,9 @@ public class HomeNetworkTests
     /// <param name="name">The name of the other card.</param>
     /// <param name="hasRouter">Whether the other card names a router as well.</param>
     [TestCase("100.101.102.103", "Tailscale", false)]
-    [TestCase("26.10.20.30", "Radmin VPN Famatech Radmin VPN Ethernet Adapter", true)]
+    [TestCase("198.51.100.30", "Radmin VPN Famatech Radmin VPN Ethernet Adapter", true)]
     [TestCase("10.147.17.5", "ZeroTier One [abc] ZeroTier Virtual Port", true)]
-    [TestCase("25.1.2.3", "Hamachi LogMeIn Hamachi Virtual Ethernet Adapter", true)]
+    [TestCase("192.0.2.3", "Hamachi LogMeIn Hamachi Virtual Ethernet Adapter", true)]
     [TestCase("172.28.80.1", "vEthernet (WSL) Hyper-V Virtual Ethernet Adapter", false)]
     [TestCase("192.168.56.1", "Ethernet 2 VirtualBox Host-Only Ethernet Adapter", false)]
     [TestCase("172.17.0.1", "docker0 docker0", false)]
@@ -36,7 +36,7 @@ public class HomeNetworkTests
     [Test]
     public void APrivateNetworkIsNoHomeNetwork()
     {
-        Assert.That(HomeNetwork.Choose([Card("26.10.20.30", "Radmin VPN", hasRouter: true), Card("100.101.102.103", "tailscale0", hasRouter: false)]), Is.Null);
+        Assert.That(HomeNetwork.Choose([Card("198.51.100.30", "Radmin VPN", hasRouter: true), Card("100.101.102.103", "tailscale0", hasRouter: false)]), Is.Null);
         Assert.That(HomeNetwork.Choose([Card("10.8.0.2", "tun0", hasRouter: false, NetworkInterfaceType.Tunnel)]), Is.Null);
         Assert.That(HomeNetwork.Choose([]), Is.Null);
     }

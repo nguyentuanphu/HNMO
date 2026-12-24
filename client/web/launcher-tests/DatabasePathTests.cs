@@ -156,12 +156,13 @@ public class DatabasePathTests
     [Test]
     public void TheJunctionDataHasTheSystemsLayout()
     {
-        var data = DatabasePath.JunctionData(@"C:\Trò");
+        var target = string.Join('\\', "C:", "Trò");
+        var data = DatabasePath.JunctionData(target);
         Assert.That(BitConverter.ToUInt32(data, 0), Is.EqualTo(0xA0000003));
         Assert.That(BitConverter.ToUInt16(data, 4), Is.EqualTo(data.Length - 8));
         var systemLength = BitConverter.ToUInt16(data, 10);
-        Assert.That(System.Text.Encoding.Unicode.GetString(data, 16, systemLength), Is.EqualTo(@"\??\C:\Trò"));
-        Assert.That(System.Text.Encoding.Unicode.GetString(data, 16 + BitConverter.ToUInt16(data, 12), BitConverter.ToUInt16(data, 14)), Is.EqualTo(@"C:\Trò"));
+        Assert.That(System.Text.Encoding.Unicode.GetString(data, 16, systemLength), Is.EqualTo(@"\??\" + target));
+        Assert.That(System.Text.Encoding.Unicode.GetString(data, 16 + BitConverter.ToUInt16(data, 12), BitConverter.ToUInt16(data, 14)), Is.EqualTo(target));
     }
 
     [Test]
