@@ -12,7 +12,7 @@ import { itemDefinition } from '../game/items.js';
 import type { Item } from '../game/inventory.js';
 import type { Connection } from '../net/connection.js';
 import { read } from '../net/packets.js';
-import { CashShopScript, GIFT_ENABLED, isTopUpLink, productLabel, PACKAGES_PER_PAGE, convertGold, loadCashShopBanner, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
+import { CashShopScript, GIFT_ENABLED, isTopUpLink, productLabel, PACKAGES_PER_PAGE, convertGold, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, OWN_BANNER, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import type { ShopCategory, ShopPackage } from '../game/cashShopScript.js';
 import { drawItem } from './itemIcons.js';
@@ -253,9 +253,8 @@ export class CashShop {
   private dialog: RmlDocument | null = null;
   private readonly model: ShopModel;
   private readonly options: CashShopOptions;
-  /** The script and banner versions the server named (CashShopScriptVersion, CashShopBannerVersion). */
+  /** The script version the server named (CashShopScriptVersion). */
   scriptVersion: { zone: number; year: number; id: number } | null = null;
-  bannerVersion: { zone: number; year: number; id: number } | null = null;
   script: CashShopScript | null = null;
   /** The coins (SetCashCreditCard, SetCashPrepaid, SetTotalMileage). */
   coins = { wCoinC: 0, wCoinP: 0, goblinPoints: 0 };
@@ -299,7 +298,7 @@ export class CashShop {
       page: '1', total_pages: '1', storage_tabs: radio([IGS_TEXT.storage, IGS_TEXT.giftInventory], 0), storage_rows: [],
       storage_page: '0', storage_total_pages: '0', buy_label: IGS_TEXT.buy, use_label: IGS_TEXT.use, item_name_label: IGS_TEXT.itemName,
       duration_label: IGS_TEXT.duration, gift_hint: IGS_TEXT.sendGift, charge_hint: IGS_TEXT.topUp, refresh_hint: IGS_TEXT.update,
-      close_hint: IGS_TEXT.close, gift_mode: false, charge_shown: false, refresh_locked: false, banner_src: '', banner_rect: '0 0 153 63', banner_linked: false, script_version: '', banner_version: '',
+      close_hint: IGS_TEXT.close, gift_mode: false, charge_shown: false, refresh_locked: false, banner_src: '', banner_rect: '0 0 152 62', banner_linked: false, script_version: '', banner_version: '',
       igs_zone: (i) => this.selectZone(i), igs_category: (i) => this.selectCategory(i), igs_storage_tab: (i) => this.selectStorageBox(i),
       igs_buy: (i) => this.buyPackage(i), igs_page: (d) => this.turnPage(d > 0), igs_storage_page: (d) => this.turnStoragePage(d > 0),
       igs_gift: () => this.toggleGiftMode(), igs_charge: () => this.openTopUpPage(), igs_refresh: () => this.refreshBalance(),
@@ -369,8 +368,7 @@ export class CashShop {
     const turn = ++this.hostTurn;
     const banner = async (): Promise<void> => {
       const own = await loadHostCashShopBanner();
-      const b = this.bannerVersion;
-      const src = own?.imageUrl ?? (b ? await loadCashShopBanner(scriptFolder(b.zone, b.year, b.id)).catch(() => null) : null) ?? '';
+      const src = own?.imageUrl ?? OWN_BANNER;
       if (turn !== this.hostTurn) return;
       this.model.banner_src = src;
       this.bannerLink = own && !(inStoreMode() && isTopUpLink(own.linkPath)) ? own.linkPath : '';
@@ -1025,8 +1023,6 @@ export class CashShop {
       if (!this.available) return; // the realm's features say off; if they change, main.ts shows the buttons
       document.body.classList.remove(NO_CASH_SHOP_CLASS);
       this.options.onAvailable?.();
-    } else if (sub === 0x15 && bytes.length >= 10) {
-      this.bannerVersion = { zone: view.getUint16(4, true), year: view.getUint16(6, true), id: view.getUint16(8, true) };
     } else if (sub === 0x02) {
       // CashShopOpenStateResponse: the points, the storage's first page, and the window.
       if (u(bytes, 4) === 0) { this.openingDone(false); return; }

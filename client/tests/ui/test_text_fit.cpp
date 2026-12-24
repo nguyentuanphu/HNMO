@@ -7,6 +7,7 @@
 #include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/TextShapingContext.h>
 
@@ -207,7 +208,19 @@ TEST_CASE("fit-line keeps a centred label of a scaled panel inside its box [ui][
 
             Rml::Element* label = document->GetElementById("fit");
             CHECK(label->GetBox().GetSize(Rml::BoxArea::Content).x == doctest::Approx(43.f * rootScale));
-            CHECK(TextWidth(label) <= 43.f * rootScale + 1.f);
+            const float size = label->GetComputedValues().font_size();
+            // On one line it keeps at least three quarters of its size; the narrow box breaks it into two lines instead.
+            CHECK(label->IsClassSet("fit-wrap") == (rootScale == 1.f));
+            if (rootScale == 1.f)
+            {
+                CHECK(Rml::ElementUtilities::GetStringWidth(label, "Inventory") <= 43 + 1);
+                CHECK(label->GetBox().GetSize(Rml::BoxArea::Content).y == doctest::Approx(2.f * size));
+            }
+            else
+            {
+                CHECK(size >= 12.f);
+                CHECK(TextWidth(label) <= 43.f * rootScale + 1.f);
+            }
             // It stands on the middle of the 49 wide box.
             const float middle = label->GetAbsoluteOffset(Rml::BoxArea::Content).x + 43.f * rootScale / 2.f;
             CHECK(middle == doctest::Approx(24.5f));
@@ -216,6 +229,7 @@ TEST_CASE("fit-line keeps a centred label of a scaled panel inside its box [ui][
             fixture.Refresh();
             UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
             CHECK(FontSize(document) == doctest::Approx(16.f));
+            CHECK_FALSE(label->IsClassSet("fit-wrap"));
             document->Close();
         }
     }

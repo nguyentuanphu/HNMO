@@ -225,16 +225,11 @@ export function loadCashShopScript(folder: string): Promise<CashShopScript> {
   return scripts.get(folder)!;
 }
 
-/** The banner of a banner version (IBSBanner.txt: the image's file name from its address). */
-export async function loadCashShopBanner(folder: string): Promise<string | null> {
-  const text = await fetchWithin(WEBSITE_ANSWER_MS, `/data/InGameShopBanner/${folder}/IBSBanner.txt`, {}, async (response) =>
-    (response.ok ? new TextDecoder('windows-1252').decode(await response.arrayBuffer()) : null));
-  if (text === null) return null;
-  const line = lines(text)[0];
-  const url = line?.split('@')[2] ?? '';
-  const file = url.slice(url.lastIndexOf('/') + 1).replace(/\.jpg$/i, '.OZJ');
-  return file ? `/data/InGameShopBanner/${folder}/${file}` : null;
-}
+/**
+ * Shown while the host has no banner of its own: the game's own neutral picture (152 x 62, as a host's one). The banner
+ * of the shop's files advertises the shop of another service.
+ */
+export const OWN_BANNER = '/data/Interface/InGameShop/ingame_banner.OZJ';
 
 /**
  * The link of the host's banner as a path on the host's own website ("/topup.html"); '' for none and for anything that

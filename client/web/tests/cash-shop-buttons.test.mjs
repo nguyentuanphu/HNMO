@@ -44,7 +44,7 @@ globalThis.fetch = async (url, { signal } = {}) => {
   return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), text: async () => bytes.toString('latin1') };
 };
 
-const { isTopUpLink, sanitizeHostBannerLink } = await load('game/cashShopScript.js');
+const { isTopUpLink, OWN_BANNER, sanitizeHostBannerLink } = await load('game/cashShopScript.js');
 const { CashShop } = await load('ui/cashShop.js');
 const { write } = await load('net/packets.js');
 const { resetRealmFeatures } = await load('game/seasonNineClient.js');
@@ -164,7 +164,7 @@ test('a host banner whose picture can\'t be shown gives way to the built-in one,
   site.picture = false;
   const { shop, open, press } = makeShop();
   await open();
-  assert.match(shop.model.banner_src, /^\/data\/InGameShopBanner\//);
+  assert.equal(shop.model.banner_src, OWN_BANNER);
   assert.equal(shop.model.banner_linked, false);
   press('igs_banner');
   assert.equal(opened.length, 0);
@@ -184,7 +184,7 @@ test('a website that doesn\'t answer leaves the built-in banner', async () => {
       assert.equal(shop.model.banner_src, '', silent);
       mock.timers.tick(5_000);
       await settle(() => shop.model.banner_src !== '');
-      assert.match(shop.model.banner_src, /^\/data\/InGameShopBanner\//, silent);
+      assert.equal(shop.model.banner_src, OWN_BANNER, silent);
       assert.equal(shop.model.banner_linked, false);
     } finally { mock.timers.reset(); }
   }
@@ -293,7 +293,8 @@ test('the host\'s banner, its link, and the built-in one again after the host re
   site.banner = null;
   await open();
   await settle(() => shop.model.banner_src.startsWith('/data/'));
-  assert.match(shop.model.banner_src, /^\/data\/InGameShopBanner\/583\.2011\.001\/.+\.(OZJ|jpg)$/i);
+  assert.equal(shop.model.banner_src, OWN_BANNER, 'the game\'s own picture, not the advertisement in the shop\'s files');
+  assert.ok(fs.existsSync(path.join(data, OWN_BANNER.slice('/data/'.length))));
   assert.equal(shop.model.banner_linked, false);
 });
 

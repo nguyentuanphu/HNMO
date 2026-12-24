@@ -91,8 +91,6 @@ public:
     void StorageNextPage();
     void UpdateStorageItemList();
 
-    // The banner shipped with the client: shown while the host has none of its own, and never a link.
-    void SetBuiltInBanner(const wchar_t* pszFileName);
     void OnPointInfoReceived();
     // The player picked the price of the package to give.
     void EndGiftMode();
@@ -127,8 +125,6 @@ private:
     int m_SelectedCategory = 0;
     int m_StorageBox = IGS_SAFEKEEPING_LISTBOX;
 
-    // The shipped banner as the document loads it (relative to it).
-    std::string m_BuiltInBannerSource;
     GameShop::HostBanner m_HostBanner;
     GameShop::HostBannerRequest m_HostBannerRequest;
     UI::RmlBridge::MemoryImage m_HostBannerImage;

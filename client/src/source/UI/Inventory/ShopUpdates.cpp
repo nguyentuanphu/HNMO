@@ -193,9 +193,4 @@ void ReportCashShopBalance()
 {
     g_pInGameShop->OnPointInfoReceived();
 }
-
-void SetCashShopBanner(std::wstring_view fileName, std::wstring_view /*url*/)
-{
-    g_pInGameShop->SetBuiltInBanner(std::wstring(fileName).c_str());
-}
 }

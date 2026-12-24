@@ -13304,7 +13304,6 @@ bool ReceiveIGS_UpdateBanner(const BYTE* pReceiveBuffer)
         return false;
     }
 
-    UI::Shop::SetCashShopBanner(g_InGameShopSystem->GetBannerFileName(), g_InGameShopSystem->GetBannerURL());
 #endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
 
     return true;

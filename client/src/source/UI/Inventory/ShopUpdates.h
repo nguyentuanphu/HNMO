@@ -74,5 +74,4 @@ void RefreshCashShopStorage();
 void ReloadCashShopZones();
 // The balance came: the refresh button tells when it was what the player asked for.
 void ReportCashShopBalance();
-void SetCashShopBanner(std::wstring_view fileName, std::wstring_view url);
 }

@@ -284,7 +284,10 @@ std::optional<std::pair<std::string, std::string>> CaptionLines(const std::strin
 bool SetTwoLineCaption(Rml::Element* button, const std::pair<std::string, std::string>& lines)
 {
     const float height = button->GetBox().GetSize(Rml::BoxArea::Padding).y;
-    const float room = button->GetBox().GetSize(Rml::BoxArea::Content).x;
+    // The field's own side margins were for one line in the middle; two short lines may use the button's width.
+    constexpr float SideGap = 0.04f;
+    const float buttonWidth = button->GetBox().GetSize(Rml::BoxArea::Padding).x;
+    const float room = buttonWidth * (1.f - 2.f * SideGap);
     const float currentPx = button->GetComputedValues().font_size();
     const float width = static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(button, lines.first),
                                                     Rml::ElementUtilities::GetStringWidth(button, lines.second)));
@@ -296,6 +299,8 @@ bool SetTwoLineCaption(Rml::Element* button, const std::pair<std::string, std::s
     button->SetProperty("height", Number(height) + "px");
     button->SetProperty("padding-top", Number(height * 0.08f) + "px");
     button->SetProperty("padding-bottom", "0px");
+    button->SetProperty("padding-left", Number(buttonWidth * SideGap) + "px");
+    button->SetProperty("padding-right", Number(buttonWidth * SideGap) + "px");
     button->SetProperty("font-size", Number(std::min(height * 0.38f, currentPx * room / width)) + "px");
     const std::string line = "<span style=\"display: block; white-space: nowrap; line-height: " + Number(height * 0.42f) + "px;\">";
     button->SetInnerRML(line + lines.first + "</span>" + line + lines.second + "</span>");

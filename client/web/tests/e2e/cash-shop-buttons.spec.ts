@@ -12,7 +12,7 @@ type Win = Window & { __sent: Sent[]; __shop: Shop; __feed(name: string, values:
 
 const SHOP = '.rml-in_game_shop';
 const NOTICE = '.igs-button-notice';
-const BUILT_IN = '/data/InGameShopBanner/583.2011.001/20110314VG0RO1MJ5IMOVFML.OZJ';
+const BUILT_IN = '/data/Interface/InGameShop/ingame_banner.OZJ';
 
 interface Host { payments: boolean; banner: { version: string; linkPath: string } | null; delayMs?: number }
 

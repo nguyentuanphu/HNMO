@@ -604,6 +604,8 @@ body {
    which has the font size. It is centred, and the bridge draws it smaller when it is wider than
    --fit-w (reference px), however long a translation or a wide font makes it (RmlNativeTextFit.h). */
 .text-fit.fit-line { display: block; white-space: nowrap; margin-left: auto; margin-right: auto; width: calc(var(--fit-w, 0px) * var(--root-scale, 1)); }
+/* Set by the bridge: too long for one line at the smallest size. */
+.text-fit.fit-line.fit-wrap { white-space: normal; line-height: 1; }
 
 .anchor-top-left {
 	position: absolute;

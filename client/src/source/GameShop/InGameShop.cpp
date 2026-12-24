@@ -31,8 +31,6 @@
 #include <RmlUi/Core/Event.h>
 
 #include <algorithm>
-#include <cwctype>
-#include <filesystem>
 
 static_assert(GameShop::kStorageTextLength == MAX_TEXT_LENGTH);
 static_assert(GameShop::kStorageUserNameSize == MAX_USERNAME_SIZE);
@@ -56,18 +54,9 @@ std::vector<Rml::String> Names(const type_listName& names)
     return result;
 }
 
-// The banner as an <img> source: RmlUi reads a leading '/' as the working directory, which the
-// banners ship under (Data/InGameShopBanner), whichever theme folder the document came from.
-std::string BannerSource(const wchar_t* path)
-{
-    std::wstring generic = std::filesystem::path(path).generic_wstring();
-    std::wstring lower = generic;
-    std::transform(lower.begin(), lower.end(), lower.begin(), ::towlower);
-    const size_t folder = lower.find(L"/ingameshopbanner/");
-    if (folder == std::wstring::npos)
-        return {};
-    return "/Data" + StringUtils::WideToNarrow(generic.substr(folder).c_str());
-}
+// Shown while the host has no banner of its own: the game's own neutral picture. The script's banner advertises the
+// shop of another service. RmlUi reads a leading '/' as the working directory.
+constexpr const char* OwnBannerSource = "/Data/Interface/InGameShop/ingame_banner.jpg";
 
 // The website of the server the player is on.
 GameLogic::SeasonNine::MetadataEndpoint ResolveHostWebsiteEndpoint()
@@ -346,9 +335,9 @@ void CInGameShop::SyncRmlModel()
     SyncField(binder, &InGameShopRmlModel::itemNameLabel, "item_name_label", Narrow(I18N::Game::ItemName));
     SyncField(binder, &InGameShopRmlModel::durationLabel, "duration_label", Narrow(I18N::Game::Duration));
     const bool hostBanner = !m_HostBannerImage.Source().empty();
-    SyncField(binder, &InGameShopRmlModel::bannerSrc, "banner_src", hostBanner ? m_HostBannerImage.Source() : Rml::String(m_BuiltInBannerSource));
-    // The host's picture is 152 x 62; RenderImage() drew the built-in banner's top-left 153 x 63 texels.
-    SyncField(binder, &InGameShopRmlModel::bannerRect, "banner_rect", Rml::String(hostBanner ? "0 0 152 62" : "0 0 153 63"));
+    SyncField(binder, &InGameShopRmlModel::bannerSrc, "banner_src", hostBanner ? m_HostBannerImage.Source() : Rml::String(OwnBannerSource));
+    // The host's picture and the game's own one have this size.
+    SyncField(binder, &InGameShopRmlModel::bannerRect, "banner_rect", Rml::String("0 0 152 62"));
     SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", hostBanner && !m_HostBanner.Link().empty());
 
 #ifdef _DEBUG // for developers: not in a player's client
@@ -689,11 +678,6 @@ bool CInGameShop::IsInGameShop()
         return false;
 }
 
-void CInGameShop::SetBuiltInBanner(const wchar_t* pszFileName)
-{
-    m_BuiltInBannerSource = pszFileName != NULL ? BannerSource(pszFileName) : std::string{};
-}
-
 void CInGameShop::OpeningProcess()
 {
     g_ConsoleDebug->Write(MCD_NORMAL, L"InGameShopStatue.Txt CallStack - CInGameShop::OpeningProcess()");
@@ -704,7 +688,6 @@ void CInGameShop::OpeningProcess()
     g_InGameShopSystem->SelectCategory(0);
     InitCategoryBtn();
     g_InGameShopSystem->SetRequestEventPackge();
-    SetBuiltInBanner(g_InGameShopSystem->GetBannerFileName());
     if (SendsRequests())
     {
         // The host may have changed them since the character entered.
