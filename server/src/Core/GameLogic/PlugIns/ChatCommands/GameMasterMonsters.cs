@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Properties;
@@ -13,6 +14,12 @@ using HNMO.Pathfinding;
 /// <summary>Finds and makes monsters for a game master.</summary>
 internal static class GameMasterMonsters
 {
+    private static readonly ConditionalWeakTable<Monster, object> Created = [];
+
+    /// <summary>Remembers that a game master can move a monster.</summary>
+    /// <param name="monster">The monster.</param>
+    public static void MakeMovable(Monster monster) => Created.Add(monster, monster.Definition);
+
     /// <summary>Finds a kind of monster. If there is none, the game master is told.</summary>
     /// <param name="player">The game master.</param>
     /// <param name="number">The number of the kind.</param>
@@ -28,13 +35,13 @@ internal static class GameMasterMonsters
         return result;
     }
 
-    /// <summary>Finds a monster on the map of the game master. If there is none, the game master is told.</summary>
+    /// <summary>Finds a monster on the map of the game master which was created by a command. If there is none, the game master is told.</summary>
     /// <param name="player">The game master.</param>
     /// <param name="id">The number on the map.</param>
     /// <returns>The monster.</returns>
     public static Monster? FindOnMap(Player player, ushort id)
     {
-        if (player.CurrentMap?.GetObject(id) is Monster result)
+        if (player.CurrentMap?.GetObject(id) is Monster result && Created.TryGetValue(result, out _))
         {
             return result;
         }

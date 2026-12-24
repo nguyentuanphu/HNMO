@@ -65,7 +65,10 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
     {
         this.Add<MoveMonsterChatCommand>();
         this.Add<WalkMonsterChatCommand>();
-        using var monster = await this.SpawnAsync().ConfigureAwait(false);
+        this.Add<CreateMonsterChatCommand>();
+        await this.WriteAsync(this.Admin, "/createmonster 7 false").ConfigureAwait(false);
+        using var monster = this.World.FirstMap.GetObjects().OfType<Monster>().Single();
+        using var other = await this.SpawnAsync().ConfigureAwait(false);
         Assert.That(await this.WriteAsync(this.Admin, $"/movemonster {monster.Id} 110 111").ConfigureAwait(false), Does.EndWith("Instant 110/111"));
         Assert.That(monster.Position, Is.EqualTo(new Point(110, 111)));
         await this.WalkAsync(monster, 113, 111).ConfigureAwait(false);
@@ -73,7 +76,7 @@ internal sealed class MonsterCommandTests : ChatCommandTestBase
         await this.WalkAsync(monster, 143, 111).ConfigureAwait(false);
         Assert.That(monster.Position.X, Is.EqualTo(113 + Walker.MaximumSteps), "The way can lead sidewards.");
 
-        foreach (var id in new[] { this.Bob.Id, (ushort)4000 })
+        foreach (var id in new[] { this.Bob.Id, other.Id, (ushort)4000 })
         {
             Assert.That(await this.WriteAsync(this.Admin, $"/movemonster {id} 1 1").ConfigureAwait(false), Is.EqualTo($"BlueNormal: There is no monster with the number {id} on this map."));
             Assert.That(await this.WriteAsync(this.Admin, $"/walkmonster {id} 1 1").ConfigureAwait(false), Is.EqualTo($"BlueNormal: There is no monster with the number {id} on this map."));

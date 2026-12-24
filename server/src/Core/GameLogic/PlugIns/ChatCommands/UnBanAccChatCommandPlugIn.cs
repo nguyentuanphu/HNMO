@@ -11,7 +11,6 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Ends the ban of an account.</summary>
-/// <remarks>Unconfirmed: an account which isn't banned keeps its state.</remarks>
 [Guid("FCBC9CC0-3C8F-45E2-96DF-9C55BE30C5D9")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(UnBanAccChatCommandArgs))]
@@ -28,12 +27,10 @@ public class UnBanAccChatCommandPlugIn : ChatCommandPlugInBase<UnBanAccChatComma
     /// <inheritdoc />
     protected override async ValueTask DoHandleCommandAsync(Player player, UnBanAccChatCommandArgs arguments)
     {
-        await StoredAccounts.ChangeByLoginNameAsync(player, arguments.AccountName, Unban, _ =>
+        await StoredAccounts.ChangeByLoginNameAsync(player, arguments.AccountName, x => x.State = AccountState.Normal, _ =>
         {
             Show(player, () => PlayerMessage.UnbanAccountResult, this.Key, arguments.AccountName);
             return default;
         }).ConfigureAwait(false);
     }
-
-    private static void Unban(Account account) => account.State = account.State is AccountState.Banned or AccountState.TemporarilyBanned ? AccountState.Normal : account.State;
 }

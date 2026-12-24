@@ -10,7 +10,6 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 
 /// <summary>Puts a monster to another place.</summary>
-/// <remarks>Unconfirmed: each monster of the map can be moved.</remarks>
 [Guid("B3DE58F3-B604-4F59-9122-E686AD90BE7B")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(MoveMonsterCommandArgs))]

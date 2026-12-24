@@ -12,7 +12,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.Pathfinding;
 
 /// <summary>Lets a monster walk to a place.</summary>
-/// <remarks>Unconfirmed: each monster of the map can walk. Nothing is told if there is no way. It goes as far as one walk can be.</remarks>
+/// <remarks>Unconfirmed: nothing is told if there is no way. It goes as far as one walk can be.</remarks>
 [Guid("1852FED5-8184-431E-8C5F-5131356D348F")]
 [PlugIn]
 [ChatCommandHelp(Command, typeof(MoveMonsterCommandArgs))]

@@ -38,6 +38,7 @@ public class CreateMonsterChatCommand : ChatCommandPlugInBase<CreateMonsterChatC
         var context = player.GameContext;
         var area = GameMasterMonsters.MakeArea(player, map, definition, 1);
         var monster = new Monster(area, definition, map, context.Realm, arguments.IsIntelligent ? null : _ => new PassiveIntelligence(), context.Clock);
+        GameMasterMonsters.MakeMovable(monster);
         await monster.SpawnAsync().ConfigureAwait(false);
         Show(player, () => PlayerMessage.MonsterCreatedByGameMaster, definition.Number, monster.Id);
     }
