@@ -22,7 +22,7 @@ using Microsoft.Extensions.Logging;
 /// Sends the server's weekly report to the HNMO developer's hub (owner's choice, 2026-11-20): once a week, with the
 /// bug reports the server's owner forwarded, the licence, version, system, uptime, players (the most at once against the
 /// limit, accounts and characters), crashes, the file check and the features on. Never player accounts, e-mails or IPs.
-/// It also fetches a licence the developer issued for this server's request, and goes back to the free limit when the
+/// It also fetches a licence the developer issued for this server's request or gave its linked account, and goes back to the free limit when the
 /// developer withdrew the licence. Once, at the first setup, it sends the first-setup report (<see cref="HostSetupReport"/>).
 /// </summary>
 internal sealed class DeveloperHubWeeklyService : BackgroundService
@@ -123,6 +123,12 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             if (DeveloperHub.IsRequestCheckDue(now))
             {
                 await this.FetchLicenceAsync().ConfigureAwait(false);
+            }
+
+            if ((DeveloperHub.IsGivenLicenceCheckDue(now) || DeveloperHub.IsSignInRenewalDue(now))
+                && await DeveloperHub.FetchGivenLicenceAsync(now).ConfigureAwait(false) is { Licence: { } given })
+            {
+                await HubLicenceInstaller.InstallAsync(given, this._licences, this._logger, keepBetter: true).ConfigureAwait(false);
             }
 
             var state = DeveloperHub.ReadState();

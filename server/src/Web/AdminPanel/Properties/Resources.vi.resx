@@ -646,7 +646,7 @@
     <value>Đăng nhập với tên</value>
   </data>
   <data name="RememberMe" xml:space="preserve">
-    <value>Ghi nhớ đăng nhập</value>
+    <value>Giữ đăng nhập 7 ngày</value>
   </data>
   <data name="InvalidCredentials" xml:space="preserve">
     <value>Tên đăng nhập hoặc mật khẩu không đúng.</value>
