@@ -17,6 +17,10 @@ namespace HNMO.Security.Core;
 /// <param name="Folders">Allowed concurrent folders clamped to 1..50.</param>
 /// <param name="Features">Optional normalized list of licensed feature ids, or <c>null</c> for legacy licenses.</param>
 /// <param name="FeatureAddonOnly"><c>true</c> when the license is explicitly marked as a commercial feature add-on at the base player tier.</param>
+/// <param name="LicenceId">Optional signed licence identifier.</param>
+/// <param name="Revision">Optional monotonic signed licence revision.</param>
+/// <param name="LegacyAllowed">Optional signed flag governing legacy computer-name machine-ID compatibility (<c>false</c> forbids legacy IDs).</param>
+/// <param name="OtherMachine">The computer id a genuine licence is bound to when it is not this computer's.</param>
 public sealed record LicenseValidationResult(
     LicenseValidationStatus Status,
     bool IsValid,
@@ -27,4 +31,8 @@ public sealed record LicenseValidationResult(
     IReadOnlyList<string>? Seasons = null,
     int Folders = 1,
     IReadOnlyList<string>? Features = null,
-    bool FeatureAddonOnly = false);
+    bool FeatureAddonOnly = false,
+    string? LicenceId = null,
+    long? Revision = null,
+    bool? LegacyAllowed = null,
+    string? OtherMachine = null);

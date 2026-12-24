@@ -15,9 +15,9 @@ using HNMO.Security.Core;
 public static unsafe class SecurityNativeExports
 {
     /// <summary>Gets the native C-ABI protocol version.</summary>
-    /// <returns>The ABI version integer (<c>1</c>).</returns>
+    /// <returns>The ABI version integer (<c>2</c>).</returns>
     [UnmanagedCallersOnly(EntryPoint = "hnmo_security_abi_version", CallConvs = [typeof(CallConvCdecl)])]
-    public static int GetAbiVersion() => 1;
+    public static int GetAbiVersion() => NativeSecurityBridge.EntitlementAbiVersion;
 
     /// <summary>Verifies a raw 64-byte Ed25519 signature against a 32-byte raw public key.</summary>
     /// <param name="messagePtr">Pointer to message bytes (may be null only when <paramref name="messageLen"/> is 0).</param>
@@ -317,6 +317,120 @@ public static unsafe class SecurityNativeExports
         }
 
         return BuildStampValidator.IsValid(stamp, expectedProject) ? 0 : 2;
+    }
+
+    /// <summary>
+    /// Checks the program files of a folder: the library reads the signed list and the files itself, with the key built into it.
+    /// </summary>
+    /// <param name="queryPtr">The question, UTF-8 JSON (<c>listFolder</c>, <c>contentRoot</c>).</param>
+    /// <param name="queryLen">Its length in bytes.</param>
+    /// <returns>The <see cref="SecurityIntegrityStatus"/>, <c>-1</c> for an unreadable question, <c>-3</c> when a file is held by another program.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "hnmo_package_check_v2", CallConvs = [typeof(CallConvCdecl)])]
+    public static int PackageCheckV2(byte* queryPtr, int queryLen)
+    {
+        try
+        {
+            return TryAsSpan(queryPtr, queryLen, allowEmpty: false, out var text) && EntitlementWire.TryReadFolders(text, out var listFolder, out var contentRoot)
+                ? (int)PackageCheck.Check(listFolder, contentRoot)
+                : NativeSecurityBridge.Unreadable;
+        }
+        catch (Exception)
+        {
+            return NativeSecurityBridge.Busy;
+        }
+    }
+
+    /// <summary>Works out the limits of this server and why.</summary>
+    /// <param name="queryPtr">The question, UTF-8 JSON.</param>
+    /// <param name="queryLen">Its length in bytes.</param>
+    /// <param name="answerPtr">Receives the answer, UTF-8 JSON.</param>
+    /// <param name="answerCapacity">The bytes there is room for.</param>
+    /// <param name="answerLen">Receives the answer's length, also when there isn't enough room.</param>
+    /// <returns><c>0</c>, <c>-1</c> for an unreadable question, <c>-2</c> for too little room, <c>-3</c> when a file is held by another program.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "hnmo_entitlement_v2", CallConvs = [typeof(CallConvCdecl)])]
+    public static int EntitlementV2(byte* queryPtr, int queryLen, byte* answerPtr, int answerCapacity, int* answerLen)
+        => Answer(queryPtr, queryLen, answerPtr, answerCapacity, answerLen, static (query, _) => EntitlementWire.WriteAnswer(EntitlementRules.Evaluate(query)));
+
+    /// <summary>Decides whether one more player may enter. The arguments and results are those of <c>hnmo_entitlement_v2</c>.</summary>
+    /// <param name="queryPtr">The question, with <c>othersInGame</c>.</param>
+    /// <param name="queryLen">Its length in bytes.</param>
+    /// <param name="answerPtr">Receives the answer, with <c>admitted</c>.</param>
+    /// <param name="answerCapacity">The bytes there is room for.</param>
+    /// <param name="answerLen">Receives the answer's length.</param>
+    /// <returns>As <c>hnmo_entitlement_v2</c>.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "hnmo_admit_v2", CallConvs = [typeof(CallConvCdecl)])]
+    public static int AdmitV2(byte* queryPtr, int queryLen, byte* answerPtr, int answerCapacity, int* answerLen)
+        => Answer(queryPtr, queryLen, answerPtr, answerCapacity, answerLen, static (query, others) =>
+        {
+            if (others < 0)
+            {
+                return null;
+            }
+
+            var (admitted, limits) = EntitlementRules.Admit(query, others);
+            return EntitlementWire.WriteAnswer(limits, admitted);
+        });
+
+    /// <summary>Checks a signed document of the hub and gives its payload.</summary>
+    /// <param name="kind"><c>1</c> for the list of withdrawn licences, <c>2</c> for the note about a download.</param>
+    /// <param name="documentPtr">The document.</param>
+    /// <param name="documentLen">Its length in bytes.</param>
+    /// <param name="payloadPtr">Receives the payload.</param>
+    /// <param name="payloadCapacity">The bytes there is room for.</param>
+    /// <param name="payloadLen">Receives the payload's length, also when there isn't enough room.</param>
+    /// <returns><c>0</c> genuine, <c>1</c> not genuine or unreadable, <c>-1</c> bad arguments, <c>-2</c> too little room.</returns>
+    [UnmanagedCallersOnly(EntryPoint = "hnmo_verify_document_v2", CallConvs = [typeof(CallConvCdecl)])]
+    public static int VerifyDocumentV2(int kind, byte* documentPtr, int documentLen, byte* payloadPtr, int payloadCapacity, int* payloadLen)
+    {
+        if (payloadLen is null || kind is not (1 or 2) || !TryAsSpan(documentPtr, documentLen, allowEmpty: true, out var document))
+        {
+            return NativeSecurityBridge.Unreadable;
+        }
+
+        *payloadLen = 0;
+        try
+        {
+            return SignedHubDocument.Open(document, kind == 1 ? SignedHubDocument.WithdrawnLicences : SignedHubDocument.DownloadNote, SecurityKeys.Documents) is { } payload
+                ? Give(payload, payloadPtr, payloadCapacity, payloadLen)
+                : 1;
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    private static int Answer(byte* queryPtr, int queryLen, byte* answerPtr, int answerCapacity, int* answerLen, Func<EntitlementQuery, int, byte[]?> answer)
+    {
+        if (answerLen is null || !TryAsSpan(queryPtr, queryLen, allowEmpty: false, out var text))
+        {
+            return NativeSecurityBridge.Unreadable;
+        }
+
+        *answerLen = 0;
+        try
+        {
+            return EntitlementWire.TryReadQuery(text, out var query, out var others) && answer(query, others) is { } result
+                ? Give(result, answerPtr, answerCapacity, answerLen)
+                : NativeSecurityBridge.Unreadable;
+        }
+        catch (Exception)
+        {
+            // Nothing may leave a native entry point as an exception: it would end the server.
+            return NativeSecurityBridge.Busy;
+        }
+    }
+
+    private static int Give(byte[] result, byte* target, int capacity, int* length)
+    {
+        *length = result.Length;
+        if (target is null || capacity < result.Length)
+        {
+            return NativeSecurityBridge.TooLittleRoom;
+        }
+
+        result.CopyTo(new Span<byte>(target, capacity));
+        return 0;
     }
 
     private static bool TryAsSpan(byte* ptr, int length, bool allowEmpty, out ReadOnlySpan<byte> span)

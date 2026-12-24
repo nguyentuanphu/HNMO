@@ -249,6 +249,33 @@ public static class DatabaseConnectionLimits
         return primary + ((ProgramsPerServer - 1) * (primary + Pool(AdminCrossDatabasePoolSize)));
     }
 
+    /// <summary>The most connections one program opens, for the number of programs it was started for.</summary>
+    /// <param name="primary">Whether it is the Season 6.3 program; the others have one more pool (<see cref="AdminCrossDatabasePoolSize"/>).</param>
+    /// <param name="programCount">The number of programs it was started for.</param>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The connections.</returns>
+    public static int ProgramConnectionsFor(bool primary, int programCount, int serverConnections)
+    {
+        int Pool(int size) => ScaledPoolSize(size, serverConnections);
+        return Pool(MainPoolSizeFor(programCount))
+            + Pool(AccountPoolSizeFor(programCount))
+            + (3 * Pool(SmallPoolSizeFor(programCount)))
+            + Pool(SharedDatabasePoolSizeFor(programCount))
+            + (primary ? 0 : Pool(AdminCrossDatabasePoolSizeFor(programCount)));
+    }
+
+    /// <summary>
+    /// The most connections all programs together may open: the server's, without the reserved ones and without
+    /// <see cref="MinimumHeadroom"/> (in proportion below <see cref="ServerMaxConnections"/>) for backups, setup and tools.
+    /// </summary>
+    /// <param name="serverConnections">The server's <c>max_connections</c>.</param>
+    /// <returns>The connections.</returns>
+    public static int ProgramsBudgetFor(int serverConnections)
+    {
+        var available = Math.Max(1, serverConnections - ReservedConnections);
+        return available - Math.Min(MinimumHeadroom, MinimumHeadroom * available / (ServerMaxConnections - ReservedConnections));
+    }
+
     /// <summary>
     /// Whether the connection string sets the pool size itself (<c>Maximum Pool Size</c>, <c>Max Pool Size</c> or
     /// <c>MaxPoolSize</c>, in any case and spacing).

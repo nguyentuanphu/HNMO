@@ -51,7 +51,7 @@ title HNMO - close this window to stop the game
 cd /d "%~dp0"
 echo HNMO is starting. Please wait: the first start creates the save game database and can take
 echo several minutes (later starts take about a minute). This window will show each step; keep it open.
-echo A bar with a percentage shows how far the start is. When it says "HNMO is ready", the last lines
+echo A bar with a percentage shows how far the start is. When it reaches 100%%, the last lines
 echo name the address to open (no browser opens automatically; copy that address into your browser).
 echo.
 if not exist "web\HNMO.dll" if not exist "web\HNMO.exe" goto :notunzipped

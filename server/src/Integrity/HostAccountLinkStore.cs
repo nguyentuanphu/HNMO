@@ -333,7 +333,7 @@ public static class HostAccountLinkStore
 
         try
         {
-            var root = ReadRoot(stateFile!);
+            var root = ReadRootPatiently(stateFile!);
             var link = DeserializeLink(root);
             var minRevision = ReadInt64(root, MinRevisionPropertyName);
             var highWater = ReadDateTimeOffset(root, ClockHighWaterPropertyName);
@@ -616,6 +616,24 @@ public static class HostAccountLinkStore
     private static JsonObject ReadRoot(string stateFile)
         => JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? [];
 
+    /// <summary>Reads the file; one that is locked for a moment is tried again, so a linked host doesn't lose its seasons at a start.</summary>
+    /// <param name="stateFile">The state file.</param>
+    /// <returns>Its content.</returns>
+    internal static JsonObject ReadRootPatiently(string stateFile)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return ReadRoot(stateFile);
+            }
+            catch (Exception ex) when (attempt < 5 && ex is IOException or UnauthorizedAccessException)
+            {
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+    }
+
     private static JsonObject ReadRootOrEmpty(string stateFile)
     {
         if (!File.Exists(stateFile))
@@ -629,6 +647,7 @@ public static class HostAccountLinkStore
         }
         catch (JsonException)
         {
+            SharedStateFile.KeepDamagedCopy(stateFile);
             return [];
         }
     }

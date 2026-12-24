@@ -129,6 +129,48 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>
+    /// A dialog is scaled once, together with its content, and grows for a long text: the buttons are never cut off
+    /// (22 Dec: at 150 % the restart dialog kept its 96 dpi size). A design at 64 dpi stands for a screen at 150 %.
+    /// </summary>
+    /// <param name="scale">Screen scale.</param>
+    /// <param name="repeat">How often the text is repeated.</param>
+    [TestCase(1F, 1)]
+    [TestCase(1.25F, 1)]
+    [TestCase(1.5F, 1)]
+    [TestCase(2F, 1)]
+    [TestCase(1F, 12)]
+    [TestCase(1.5F, 12)]
+    public void ModalDialog_ScalesOnceWithItsContent_AndShowsItsButtons(float scale, int repeat)
+    {
+        T Call<T>(string name, params object[] args) =>
+            (T)typeof(HostWindowForm).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic, args.Select(a => a is Form ? typeof(Form) : a.GetType()).ToArray())!.Invoke(null, args)!;
+
+        using var dlg = Call<Form>("CreateModalDialog", "HNMO", 460, 175);
+        dlg.AutoScaleDimensions = new SizeF(96F / scale, 96F / scale);
+        var layout = Call<TableLayoutPanel>("DialogLayout", dlg);
+        var label = new Label { AutoSize = true, Dock = DockStyle.Fill, Text = string.Concat(Enumerable.Repeat("Khởi động lại HNMO? 3 người chơi đang online sẽ được lưu và ngắt kết nối. ", repeat)) };
+        var box = new TextBox { Width = 100 };
+        var button = new Button { Text = "Tiếp tục", AutoSize = true };
+        foreach (var control in new Control[] { label, box, button })
+        {
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(control, 0, layout.RowCount++);
+        }
+
+        dlg.ShowInTaskbar = false;
+        dlg.StartPosition = FormStartPosition.Manual;
+        dlg.Location = new Point(-2000, -2000);
+        dlg.Show();
+
+        var factor = scale * dlg.DeviceDpi / 96F;
+        Assert.That(dlg.ClientSize.Width, Is.EqualTo(460 * factor).Within(8), "The dialog is scaled exactly once");
+        Assert.That(dlg.ClientSize.Height, Is.GreaterThanOrEqualTo((int)(175 * factor) - 8));
+        Assert.That(box.Width, Is.EqualTo(100 * factor).Within(6), "The content is scaled exactly once (borders are not scaled)");
+        Assert.That(layout.Top + button.Bottom, Is.LessThanOrEqualTo(dlg.ClientSize.Height), "The button is cut off");
+        Assert.That(label.Height, Is.GreaterThanOrEqualTo(label.GetPreferredSize(new Size(label.Width, 0)).Height), "The text is cut off");
+    }
+
     /// <summary>H2: a failed status read shows the reason in the window instead of waiting forever.</summary>
     [Test]
     public void SummaryError_IsShownWithReason_AndClearsWhenStatusArrives()
@@ -1640,7 +1682,7 @@ public class HostWindowFormTests
             Assert.That(GetPrivateField<Control>(form, "_playersRowsPanel").Controls, Is.EqualTo(playerRows), "same rows");
 
             form.ApplySummary(Summary("stopped", null, 0, "port in use"));
-            Assert.That(Texts(GetPrivateField<Control>(form, "_realmsRowsPanel").Controls.Cast<Control>()), Does.Contain("port in use"), "a new line builds the rows anew");
+            Assert.That(Texts(GetPrivateField<Control>(form, "_realmsRowsPanel").Controls.Cast<Control>()), Does.Contain(TrayState.DownReasonText("port in use", "en")), "a new line builds the rows anew");
         }
         finally
         {
@@ -1762,6 +1804,49 @@ public class HostWindowFormTests
         """;
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.Clone();
+    }
+
+    /// <summary>The question before a season's switch names the seasons which restart for it with their players, and nothing when none does.</summary>
+    /// <param name="language">The language.</param>
+    /// <param name="arenaKnown">Whether Arena answered how many players it has.</param>
+    /// <param name="expected">The end of the question.</param>
+    [TestCase("en", true, "This also restarts: Season 9, Arena. 7 player(s) online there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", true, "Việc này cũng khởi động lại: Season 9, Đấu trường (Arena). 7 người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    [TestCase("en", false, "This also restarts: Season 9, Arena. Players there are saved and disconnected until their season runs again.")]
+    [TestCase("vi", false, "Việc này cũng khởi động lại: Season 9, Đấu trường (Arena). Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.")]
+    public void RealmSwitchQuestion_NamesTheRestartingSeasonsAndTheirPlayers(string language, bool arenaKnown, string expected)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var json = $$"""
+            {
+              "running": true,
+              "realmStatuses": [
+                { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 9, "onlineKnown": true },
+                { "season": "s9", "name": "Season 9", "state": "ready", "onlineCount": 5, "onlineKnown": true },
+                { "season": "arena", "name": "Arena", "state": "ready", "onlineCount": {{(arenaKnown ? 2 : 0)}}, "onlineKnown": {{(arenaKnown ? "true" : "false")}} },
+                { "season": "classic", "name": "Classic 0.97d", "state": "off", "onlineCount": 0, "onlineKnown": true }
+              ],
+              "realmSwitches": [
+                { "season": "s6", "enabled": true, "canToggle": true, "restarts": [] },
+                { "season": "classic", "enabled": false, "canToggle": true, "restarts": ["s9", "arena"] }
+              ]
+            }
+            """;
+            using var doc = JsonDocument.Parse(json);
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(doc.RootElement.Clone());
+
+            Assert.That(form.RealmSwitchQuestion(form.RealmSwitchItems.Single(s => s.Season == "classic")), Does.EndWith(" " + expected));
+            Assert.That(
+                form.RealmSwitchQuestion(form.RealmSwitchItems.Single(s => s.Season == "s6")),
+                Does.Not.Contain("also restarts").And.Not.Contain("cũng khởi động lại"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
     }
 
     [TestCase("en", "Check connection", "disconnected", "replaced")]
