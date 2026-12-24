@@ -60,6 +60,14 @@ public class RaklionEventDefinition
     public TimeSpan HatcheryOpenDelay { get; set; } = TimeSpan.FromHours(12);
 
     /// <summary>
+    /// Gets or sets the time (UTC) until which the hatchery stays closed after the last battle. The event sets it itself, so
+    /// that the waiting time survives a restart. It's a text, so that an unreadable value doesn't make the other settings
+    /// unreadable, too; the hatchery is open then.
+    /// </summary>
+    [System.ComponentModel.Browsable(false)]
+    public string? HatcheryClosedUntilUtc { get; set; }
+
+    /// <summary>
     /// Gets or sets the time after the end of the battle, until the players which are still in the
     /// hatchery are moved to the entrance of raklion.
     /// </summary>
