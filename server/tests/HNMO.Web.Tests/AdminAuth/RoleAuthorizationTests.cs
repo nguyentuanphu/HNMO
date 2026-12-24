@@ -227,6 +227,7 @@ public sealed class RoleAuthorizationTests : System.IDisposable
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Configuration.AddConfiguration(CreateConfiguration());
         builder.Services.AddSingleton<IAdminUserRepository>(users);
+        builder.Services.AddSingleton(HostAgreementTestSettings.Accepted());
         builder.Services.AddAdminPanelAuth(builder.Configuration);
 
         var app = builder.Build();

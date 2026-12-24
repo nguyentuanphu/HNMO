@@ -284,6 +284,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
                 env.Launcher.DownReason,
                 on.Contains("s6") && !runs.Contains("s6") ? Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason) : Is.Null,
                 $"start {start}, reason of Season 6.3");
+            Assert.That(on.Split(',').Except(runs.Split(',')).Where(env.WasStarted), Is.Empty, $"start {start}, never started");
 
             var primary = new[] { "s6", "s9", "classic" }.First(runs.Split(',').Contains);
             var adminUrl = $"http://127.0.0.1:{settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(primary)}";
@@ -293,6 +294,89 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             var stopped = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
             Assert.That(stopped.State, Is.EqualTo(RealmOperationState.Done), stopped.MessageEn);
         }
+    }
+
+    /// <summary>
+    /// A season whose old database can't be checked isn't started at all, not only named, and the Arena neither when that
+    /// was its only partner. The others run.
+    /// </summary>
+    /// <param name="unreadable">The season whose database can't be checked.</param>
+    /// <param name="on">The seasons which are switched on.</param>
+    /// <param name="runs">The seasons which run.</param>
+    [TestCase("s6", "s6,s9", "s9")]
+    [TestCase("s9", "s6,s9", "s6")]
+    [TestCase("classic", "s6,classic", "s6")]
+    [TestCase("arena", "s6,arena", "s6")]
+    [TestCase("s6", "s6,arena", "")]
+    public async Task RealPostgres_ASeasonTakenOutByTheDataCheckNeverStartsAsync(string unreadable, string on, string runs)
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(
+            PostgresBin(), on.Contains("s6"), on.Contains("s9"), on.Contains("arena"), on.Contains("classic")).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync([.. on.Split(',').Select(s => (DatabaseOf(s), true))]).ConfigureAwait(false);
+        env.MakeUnreadableForTheCheck(DatabaseOf(unreadable));
+        env.StopPostgresImmediate();
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().WaitAsync(TimeSpan.FromMinutes(3)).ConfigureAwait(false);
+
+        foreach (var season in on.Split(','))
+        {
+            Assert.That(env.WasStarted(season), Is.EqualTo(runs.Split(',').Contains(season)), $"{season}: {outcome.MessageEn}");
+        }
+
+        Assert.That(DownReasonOf(unreadable), Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
+        if (runs.Length == 0)
+        {
+            Assert.That(DownReasonOf("arena"), Is.EqualTo("arena-requires-running-realms"));
+        }
+
+        static string DatabaseOf(string season) => season == "s6" ? "hnmo" : $"hnmo_{season}";
+
+        string? DownReasonOf(string season) => season == "s6"
+            ? env.Launcher.DownReason
+            : env.Launcher.SecondaryStatusSnapshots()
+                .Single(s => s.GetType().GetProperty("season")?.GetValue(s)?.ToString() == season) is var status
+                ? status.GetType().GetProperty("downReason")?.GetValue(status)?.ToString()
+                : null;
+    }
+
+    /// <summary>A season which doesn't start is named at the end: the start isn't "ready".</summary>
+    [Test]
+    public async Task RealPostgres_NotReadyWhileASeasonDoesNotStartAsync()
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(PostgresBin(), s6Enabled: true, s9Enabled: true, arenaEnabled: false, classicEnabled: false).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(("hnmo", true), ("hnmo_s9", true)).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+        await File.WriteAllTextAsync(Path.Combine(env.ServerDir, "s9.fail-early-exit"), "1").ConfigureAwait(false);
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+
+        Assert.That(outcome.State, Is.Not.EqualTo(RealmOperationState.Failed), outcome.MessageEn);
+        Assert.That(env.Logger.Messages, Has.None.StartsWith("HNMO is ready"));
+        Assert.That(env.Logger.Messages, Has.Some.StartsWith("HNMO is running, but not everything is open yet: Season 9."));
+    }
+
+    /// <summary>Another program uses a season's port: the season and the port are named, also in the host window and the admin panel.</summary>
+    /// <param name="s6">Whether Season 6.3 is on; else the season which can't start is the first one, and Classic runs.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RealPostgres_ASeasonWhosePortIsTakenIsNamedAsync(bool s6)
+    {
+        await using var env = await UpgradeTestEnv.CreateAsync(PostgresBin(), s6Enabled: s6, s9Enabled: true, arenaEnabled: false, classicEnabled: true).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(("hnmo", true), ("hnmo_s9", true), ("hnmo_classic", true)).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+        var port = env.ConnectPortFor("s9");
+        using var other = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+        other.Start();
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().WaitAsync(TimeSpan.FromMinutes(3)).ConfigureAwait(false);
+
+        Assert.That(outcome.State, Is.Not.EqualTo(RealmOperationState.Failed), outcome.MessageEn);
+        Assert.That(env.Logger.Messages, Has.None.StartsWith("HNMO is ready"));
+        Assert.That(env.Logger.Messages, Has.Some.StartsWith($"HNMO is running, but not everything is open yet: Season 9 (port {port}). Not started: Season 9."));
+        var realm = System.Text.Json.JsonSerializer.SerializeToElement(env.Launcher.RealmStatusSnapshots()).EnumerateArray().Single(r => r.GetProperty("season").GetString() == "s9");
+        Assert.That(realm.GetProperty("notOpen").GetBoolean(), Is.True);
+        Assert.That(realm.GetProperty("closedPortsEn").GetString(), Does.Contain($"port {port}").And.Not.Contain("keeps trying"));
+        Assert.That(realm.GetProperty("closedPortsVi").GetString(), Does.Contain($"cổng {port}"));
     }
 
     private static string PostgresBin()
@@ -501,6 +585,22 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             }
 
             await Task.CompletedTask;
+        }
+
+        public void MakeUnreadableForTheCheck(string database)
+            => this.RunPsql(database, "ALTER TABLE public.\"__EFMigrationsHistory\" RENAME COLUMN \"MigrationId\" TO \"Unknown\";");
+
+        public bool WasStarted(string season)
+        {
+            var path = Path.Combine(this.ServerDir, $"{season}.events.log");
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().Contains("STARTED:", StringComparison.Ordinal);
         }
 
         public void StopPostgresImmediate()

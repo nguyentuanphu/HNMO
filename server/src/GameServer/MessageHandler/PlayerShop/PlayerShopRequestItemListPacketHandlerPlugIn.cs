@@ -32,6 +32,12 @@ internal class PlayerShopRequestItemListPacketHandlerPlugIn : ISubPacketHandlerP
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 6)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         PlayerShopItemListRequest message = packet;
         if (player.CurrentMap?.GetObject(message.PlayerId) is not Player requestedPlayer)
         {

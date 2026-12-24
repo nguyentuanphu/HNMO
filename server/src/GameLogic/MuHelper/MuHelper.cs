@@ -28,13 +28,14 @@ public class MuHelper : AsyncDisposable
     private readonly Player _player;
 
     /// <summary>
-    /// The current configuration.
+    /// The configuration of the time when this instance was created. It applies as long as there is no current one, see <see cref="CurrentConfiguration"/>.
     /// </summary>
     private readonly MuHelperConfiguration _configuration;
 
     private CancellationTokenSource? _stopCts;
     private Task? _runTask;
     private DateTime _startTimestamp;
+    private bool _startedWithFeature;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MuHelper"/> class.
@@ -47,11 +48,18 @@ public class MuHelper : AsyncDisposable
     }
 
     /// <summary>
+    /// Gets the current configuration, so that changes of the host count for a helper which already exists.
+    /// </summary>
+    private MuHelperConfiguration CurrentConfiguration =>
+        this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration ?? this._configuration;
+
+    /// <summary>
     /// Start Mu Helper.
     /// </summary>
     public async ValueTask<bool> TryStartAsync()
     {
-        if (!this._configuration.Enabled
+        var configuration = this.CurrentConfiguration;
+        if (!configuration.Enabled
             || (PlugIns.ClassicRules.Active && this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null))
         {
             await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperIsDisabled)).ConfigureAwait(false);
@@ -64,16 +72,16 @@ public class MuHelper : AsyncDisposable
             return false;
         }
 
-        var minimumLevel = this._configuration.GetMinimumLevel((this._player.Attributes?[Stats.IsVip] ?? 0) > 0);
+        var minimumLevel = configuration.GetMinimumLevel((this._player.Attributes?[Stats.IsVip] ?? 0) > 0);
         if (this._player.Level < minimumLevel)
         {
             await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperMinimumLevel), minimumLevel).ConfigureAwait(false);
             return false;
         }
 
-        if (this._player.Level > this._configuration.MaxLevel)
+        if (this._player.Level > configuration.MaxLevel)
         {
-            await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperMaximumLevel), this._configuration.MaxLevel).ConfigureAwait(false);
+            await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperMaximumLevel), configuration.MaxLevel).ConfigureAwait(false);
             return false;
         }
 
@@ -89,6 +97,7 @@ public class MuHelper : AsyncDisposable
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.StartAsync()).ConfigureAwait(false);
         await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)requiredMoney)).ConfigureAwait(false);
 
+        this._startedWithFeature = this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is not null;
         this._player.Attributes?.AddElement(ActiveElement, Stats.IsMuHelperActive);
         this._stopCts?.Dispose();
         this._stopCts = new CancellationTokenSource();
@@ -140,23 +149,41 @@ public class MuHelper : AsyncDisposable
     }
 
     private int CalculateRequiredMoney() =>
-        MuHelperZenCostCalculator.Calculate(this._player, this._configuration, this._startTimestamp);
+        MuHelperZenCostCalculator.Calculate(this._player, this.CurrentConfiguration, this._startTimestamp);
+
+    /// <summary>
+    /// Determines whether the host turned the feature off since the helper was started.
+    /// </summary>
+    private bool IsTurnedOff() =>
+        this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null
+            ? this._startedWithFeature
+            : !this.CurrentConfiguration.Enabled;
 
     private async Task RunLoopAsync(CancellationToken cancellationToken)
     {
         try
         {
-            if (this._configuration.PayInterval <= TimeSpan.Zero)
+            var payInterval = this.CurrentConfiguration.PayInterval;
+            if (payInterval <= TimeSpan.Zero)
             {
-                this._player.Logger.LogDebug("MU Helper PayInterval is {PayInterval}. Stopping for {CharacterName}.", this._configuration.PayInterval, this._player.Name);
+                this._player.Logger.LogDebug("MU Helper PayInterval is {PayInterval}. Stopping for {CharacterName}.", payInterval, this._player.Name);
                 return;
             }
 
-            using var timer = new PeriodicTimer(this._configuration.PayInterval);
+            using var timer = new PeriodicTimer(payInterval);
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
+                if (this.IsTurnedOff())
+                {
+                    await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperIsDisabled)).ConfigureAwait(false);
+
+                    // The stop may wait for the end of this loop, so the loop doesn't wait for the stop. It logs its own exceptions.
+                    _ = this.StopAsync().AsTask();
+                    return;
+                }
+
                 await this.CollectAsync().ConfigureAwait(false);
             }
         }

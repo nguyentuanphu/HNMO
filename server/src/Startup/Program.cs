@@ -410,11 +410,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            // At the same time: a connect server which waits for a taken port doesn't hold up the others.
+            var starts = this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask());
             if (ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
             {
-                await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+                starts = starts.Concat(this._gameServers.Values.Select(g => g.StartAsync().AsTask()));
             }
+
+            await Task.WhenAll(starts.ToList()).ConfigureAwait(false);
         }
     }
 
@@ -448,6 +451,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await this.StopStartingAdminHostAsync().ConfigureAwait(false);
+        var stoppedCompletely = false;
         if (this._serverHost is { } serverHost)
         {
             this._serverHost = null;
@@ -455,6 +459,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             try
             {
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+                stoppedCompletely = true;
             }
             catch (OperationCanceledException)
             {
@@ -472,6 +477,29 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (Interlocked.Exchange(ref this._sharedCoinUpkeep, null) is { } sharedCoinUpkeep)
         {
             await sharedCoinUpkeep.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (stoppedCompletely)
+        {
+            this.LeaveFolderSeat();
+        }
+    }
+
+    /// <summary>The last step of a complete stop: another HNMO folder may have the seat now, unless this one is back at once.</summary>
+    private void LeaveFolderSeat()
+    {
+        try
+        {
+            if (Environment.ExitCode == HostSettingsStore.RestartExitCode)
+            {
+                FolderSeat.KeepForRestart();
+            }
+
+            FolderSeat.Leave();
+        }
+        catch (Exception ex)
+        {
+            this._logger.Warning(ex, "HNMO licence: the folder seat couldn't be given back; it ends by itself after two minutes.");
         }
     }
 
@@ -633,24 +661,48 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
         candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
         var file = candidates.FirstOrDefault(File.Exists);
-        var fileBytes = file is null ? null : File.ReadAllBytes(file);
-        var license = PlayerLicense.CheckWithEmbeddedKeys(fileBytes, PlayerLicense.MachineId, DateOnly.FromDateTime(DateTime.UtcNow), PlayerLicense.LegacyMachineId);
+        var isUnreadable = false;
+        var fileBytes = file is null ? null : LicenceFileReader.Read(file, out isUnreadable);
         DeveloperHub.StateFile = isDemo
             ? null
             : Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
+        var held = isUnreadable ? DeveloperHub.HeldLicence(DateTime.UtcNow) : null;
+        if (isUnreadable)
+        {
+            this._logger.Warning(
+                "HNMO license: the licence file is there but another program holds it; it is tried again every 30 seconds. {Result}",
+                held is { } copy ? $"The plan stays on until {copy.UntilUtc:yyyy-MM-dd HH:mm} UTC." : "Until then the Community plan's limit applies.");
+        }
+
+        var checkedBytes = held is { } inUse ? System.Text.Encoding.UTF8.GetBytes(inUse.Licence) : fileBytes;
+        var licenseText = checkedBytes is null ? null : System.Text.Encoding.UTF8.GetString(checkedBytes);
         DeveloperHub.MachineId = PlayerLicense.MachineId;
         DeveloperHub.LegacyMachineId = PlayerLicense.LegacyMachineId;
-        DeveloperHub.LicenceFile = fileBytes is null ? null : System.Text.Encoding.UTF8.GetString(fileBytes);
+        DeveloperHub.LicenceFile = licenseText;
+        var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(licenseText));
+        var license = PlayerLicense.CheckWithEmbeddedKeys(
+            checkedBytes,
+            PlayerLicense.MachineId,
+            DeveloperHub.LicenceDay(licenseText, DateTime.UtcNow),
+            PlayerLicense.LegacyMachineId,
+            season: null,
+            legacyRetired: legacyRetired);
         if (license.IsValid && DeveloperHub.IsWithdrawn(DeveloperHub.LicenceFile))
         {
             license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
+        }
+
+        LicensedPlayerLimit.ConfigureLicenceReader(() => candidates.FirstOrDefault(File.Exists) is { } path ? File.ReadAllBytes(path) : null, isUnreadable);
+        if (!isDemo)
+        {
+            DeveloperHub.BeginHubContact(DateTime.UtcNow);
         }
 
         var enforced = LicensedPlayerLimit.ApplyLicence(fileBytes, DateTime.UtcNow);
         if (enforced > LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
         {
             var securityBackend = IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed";
-            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", license.Message, PlayerLicense.MachineId, securityBackend);
+            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", LicenceMessageAtStart(license), PlayerLicense.MachineId, securityBackend);
         }
 
         if (!isDemo)
@@ -658,6 +710,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this.StartFolderSeat();
         }
     }
+
+    /// <summary>What the log says about the licence at the start; one that is kept after a reinstall isn't reported as refused.</summary>
+    /// <param name="license">The result of the check for this computer.</param>
+    /// <returns>The message.</returns>
+    internal static string LicenceMessageAtStart(PlayerLicense license)
+        => !license.IsValid && LicensedPlayerLimit.HasVerifiedEntitlement
+            ? $"The license is for another computer id (a reinstalled system has a new one). It stays in use here: up to {LicensedPlayerLimit.Maximum} players at once. The admin panel's Server plan page says whether this computer has to be confirmed."
+            : license.Message;
 
     /// <summary>
     /// Returns <see langword="true"/> only in <c>DEBUG</c> builds when <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> is set to
@@ -713,10 +773,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
-    /// Verifies the signed HNMO build integrity manifest and enforces startup safety: invalid signatures,
-    /// corrupt manifests, and bad build stamps fail closed, while <see cref="IntegrityStatus.FileMismatch"/> keeps
-    /// running capped at <see cref="PlayerLicense.DefaultMaximumPlayers"/> via <see cref="LicensedPlayerLimit"/> with
-    /// admin warning.
+    /// Checks the signed list of this build's files. A build which was changed starts all the same, as the free server with
+    /// <see cref="PlayerLicense.DefaultMaximumPlayers"/> players and a warning for the host (<see cref="LicensedPlayerLimit"/>); only
+    /// changed credit files refuse the start.
     /// </summary>
     private void VerifyBuildIntegrity()
     {
@@ -727,20 +786,31 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var requireNative = StartupIntegrityGate.ParseRequireNative(
             this._configuration["Integrity:RequireNative"],
             Environment.GetEnvironmentVariable("HNMO_REQUIRE_NATIVE"));
+        if (requireNative && IntegrityVerifier.IsPackagedBuild)
+        {
+            // A released server always starts. Without the library it came with, it is the free server (EntitlementAuthority).
+            this._logger.Information("HNMO integrity: Integrity:RequireNative counts in developer builds only.");
+            requireNative = false;
+        }
+
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
-            if (!buildStampValid || requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
+            if (!buildStampValid)
             {
                 LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.ManifestInvalid);
                 LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            }
+
+            if (requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
+            {
                 throw new StartupCancelledException(
                     requireNative && !IntegrityVerifier.IsNativeSecurityLoaded
                         ? "HNMO integrity: native security library required (Integrity:RequireNative=true), but HNMO.Security.Native is not loaded; refusing startup."
-                        : "HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
+                        : "HNMO integrity: the embedded public key is missing (Integrity:RequireSigned=true); refusing startup.");
             }
 
             this._logger.Warning("HNMO integrity: embedded public key resource not found (unsigned build).");
@@ -753,6 +823,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
         var cachedAtUtc = DateTime.UtcNow;
         var runtimeCreditShutdownScheduled = 0;
+        var isUnreadableNoted = false;
+        NoteUnreadable(cachedResult);
+
+        void NoteUnreadable(IntegrityResult result)
+        {
+            var isHeld = result.UnreadableFiles is { Count: > 0 };
+            if (isHeld && !isUnreadableNoted)
+            {
+                var files = string.Join(", ", result.UnreadableFiles!.Take(5));
+                this._logger.Warning(
+                    "HNMO integrity: another program (a virus scanner or a backup?) holds {Files}, so HNMO couldn't check them. HNMO goes on and checks again every minute. / Một chương trình khác (phần mềm diệt virus hoặc sao lưu?) đang giữ {Files} nên HNMO chưa kiểm tra được. HNMO vẫn chạy và kiểm tra lại mỗi phút.",
+                    files,
+                    files);
+            }
+
+            isUnreadableNoted = isHeld;
+        }
 
         IntegrityStatus CheckIntegrity()
         {
@@ -762,8 +849,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 var refresh = StartupIntegrityGate.VerifyRuntimeRefresh(
                     () => IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem),
                     isPackagedBuild);
-                cachedResult = refresh.Result;
                 cachedAtUtc = now;
+                NoteUnreadable(refresh.Result);
+                if (refresh.Result.IsIncomplete && cachedResult.Status != IntegrityStatus.Ok)
+                {
+                    // What couldn't be read now doesn't undo what an earlier look found.
+                    return cachedResult.Status;
+                }
+
+                cachedResult = refresh.Result;
                 DeveloperHub.Integrity = refresh.TelemetryStatus;
                 DeveloperHub.CreditTamperDetected = refresh.CreditTamperConfirmed;
                 DeveloperHub.CreditTamperFiles = refresh.CreditTamperFiles ?? string.Empty;
@@ -814,13 +908,21 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             this._logger.Information("{Message} (security core: {Backend})", cachedResult.Message, IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed");
         }
-        else if (initialStatus == IntegrityStatus.FileMismatch)
+        else if (initialStatus is IntegrityStatus.FileMismatch or IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid)
         {
             this._logger.Warning("{Message} Keeping the server online with players capped at {DefaultLimit}.", cachedResult.Message, PlayerLicense.DefaultMaximumPlayers);
         }
         else
         {
             this._logger.Warning("{Message}", cachedResult.Message);
+        }
+
+        if (EntitlementAuthority.IsLibraryMissing)
+        {
+            this._logger.Warning(
+                "HNMO integrity: the security library of this release is missing or can't be loaded. Up to {DefaultLimit} players can play at once until it is back; please reinstall HNMO or check the virus scanner. / Thư viện bảo mật của bản phát hành này bị thiếu hoặc không nạp được. Tối đa {DefaultLimit} người chơi cùng lúc cho đến khi có lại; vui lòng cài lại HNMO hoặc kiểm tra phần mềm diệt virus.",
+                PlayerLicense.DefaultMaximumPlayers,
+                PlayerLicense.DefaultMaximumPlayers);
         }
     }
 
@@ -1299,7 +1401,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var resolved = ResolvePath(configuredPath);
             var exists = File.Exists(resolved);
-            return this.Describe(exists ? File.ReadAllBytes(resolved) : null, resolved, exists);
+            return this.Describe(exists ? ReadOrInUse(resolved, out _) : null, resolved, exists);
         }
 
         public LicenseStatusInfo Check(byte[] content) => this.Describe(content, string.Empty, true);
@@ -1307,7 +1409,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         public LicenseStatusInfo Apply(string? configuredPath)
         {
             var status = this.GetStatus(configuredPath);
-            var bytes = status.Exists ? File.ReadAllBytes(status.ResolvedPath) : null;
+            var isUnreadable = false;
+            var bytes = status.Exists ? ReadOrInUse(status.ResolvedPath, out isUnreadable) : null;
+            if (isUnreadable)
+            {
+                // Held by another program: what is in use stays, and the file is read once it can be.
+                return status;
+            }
+
             DeveloperHub.LicenceFile = bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
             var enforced = LicensedPlayerLimit.ApplyLicence(bytes, DateTime.UtcNow);
             if (!status.IsValid || !LicensedPlayerLimit.HasVerifiedEntitlement)
@@ -1327,6 +1436,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
             return status;
         }
+
+        /// <summary>Reads the licence file; while another program holds it, the licence in use stands for it.</summary>
+        private static byte[]? ReadOrInUse(string path, out bool isUnreadable)
+            => LicenceFileReader.Read(path, out isUnreadable, TimeSpan.FromMilliseconds(20))
+                ?? (isUnreadable && LicensedPlayerLimit.HasVerifiedEntitlement && DeveloperHub.LicenceFile is { Length: > 0 } inUse
+                    ? System.Text.Encoding.UTF8.GetBytes(inUse)
+                    : null);
 
         private static string ResolvePath(string? configuredPath)
         {
@@ -1353,10 +1469,27 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var contentText = content is null ? null : System.Text.Encoding.UTF8.GetString(content);
+            var today = DeveloperHub.LicenceDay(contentText, DateTime.UtcNow);
+            var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(contentText));
             var license = this._licenseEvaluator?.Invoke(content, today)
-                ?? PlayerLicense.CheckWithEmbeddedKeys(content, PlayerLicense.MachineId, today, PlayerLicense.LegacyMachineId);
-            if (license.IsValid && content is not null && DeveloperHub.IsWithdrawn(System.Text.Encoding.UTF8.GetString(content)))
+                ?? PlayerLicense.CheckWithEmbeddedKeys(
+                    content,
+                    PlayerLicense.MachineId,
+                    today,
+                    PlayerLicense.LegacyMachineId,
+                    season: null,
+                    legacyRetired: legacyRetired);
+
+            // The folder's own licence after a reinstalled system; a file that is only being checked never starts these days.
+            if (contentText is not null
+                && string.Equals(contentText, DeveloperHub.LicenceFile, StringComparison.Ordinal)
+                && LicensedPlayerLimit.KeepOnNewComputer(license, contentText, today, DateTime.UtcNow) is { IsOverdue: false } kept)
+            {
+                license = kept.License;
+            }
+
+            if (license.IsValid && contentText is not null && DeveloperHub.IsWithdrawn(contentText))
             {
                 license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
             }

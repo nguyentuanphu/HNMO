@@ -887,7 +887,9 @@ public partial class ServerControl : ComponentBase, IDisposable
         bool FirstStartNote,
         string? DownReason,
         string? WebReason,
-        string? LastError);
+        string? LastError,
+        string? ClosedPortsEn = null,
+        string? ClosedPortsVi = null);
 
     private sealed record ControlOperationDto(string? OperationId, string? State, bool Ok, string? Error, string? Message, string? MessageKey = null);
 

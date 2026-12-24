@@ -175,6 +175,7 @@ internal static class HostUpdateWiring
             () => updater.Start(() =>
             {
                 logger.LogInformation("Stopping HNMO for the update (host update flow).");
+                app.Services.GetService<GameLauncher>()?.MarkStopForUpdate();
                 lifetime.StopApplication();
                 return Task.CompletedTask;
             }),

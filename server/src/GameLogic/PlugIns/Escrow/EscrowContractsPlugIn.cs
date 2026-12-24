@@ -412,6 +412,11 @@ public sealed class EscrowContractsPlugIn :
             if (!string.IsNullOrWhiteSpace(payloadJson))
             {
                 doc = JsonDocument.Parse(payloadJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    doc.Dispose();
+                    doc = null;
+                }
             }
         }
         catch
@@ -925,7 +930,7 @@ public sealed class EscrowContractsPlugIn :
         el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() ?? string.Empty : string.Empty;
 
     private static long ReadLong(JsonElement el, string name) =>
-        el.TryGetProperty(name, out var prop) && prop.TryGetInt64(out var val) ? val : 0;
+        el.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var val) ? val : 0;
 
     private static bool ReadBool(JsonElement el, string name) =>
         el.TryGetProperty(name, out var prop) && (prop.ValueKind == JsonValueKind.True || (prop.ValueKind == JsonValueKind.String && bool.TryParse(prop.GetString(), out var b) && b));
@@ -985,13 +990,13 @@ public sealed class EscrowContractsPlugIn :
         {
             foreach (var s in slotsEl.EnumerateArray())
             {
-                if (s.TryGetInt32(out var slotNum) && slotNum is >= 0 and <= 255)
+                if (s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var slotNum) && slotNum is >= 0 and <= 255)
                 {
                     slotList.Add((byte)slotNum);
                 }
             }
         }
-        else if (json.TryGetProperty("slot", out var singleSlot) && singleSlot.TryGetInt32(out var singleNum) && singleNum is > 0 and <= 255)
+        else if (json.TryGetProperty("slot", out var singleSlot) && singleSlot.ValueKind == JsonValueKind.Number && singleSlot.TryGetInt32(out var singleNum) && singleNum is > 0 and <= 255)
         {
             slotList.Add((byte)singleNum);
         }

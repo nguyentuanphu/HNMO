@@ -1,0 +1,72 @@
+@* Stands before every page: an Administrator of a server whose host hasn't accepted the current agreement gets the
+   agreement page instead. Requests are held by HostAgreementService.GuardAsync; this holds the pages an open browser
+   connection changes to without a request. *@
+@using HNMO.Web.AdminPanel.Components.Layout
+@using HNMO.Web.AdminPanel.Pages
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+@if (this._isOpen)
+{
+    @this.ChildContent
+}
+else if (this._isErrorPage)
+{
+    <LayoutView Layout="@typeof(LoginLayout)"><Error /></LayoutView>
+}
+else
+{
+    <div class="p-4">@HNMO.Web.AdminPanel.Properties.Resources.Loading</div>
+}
+
+@code {
+    private static readonly Type[] OpenPages = [typeof(Pages.HostAgreementPage), typeof(Pages.Login), typeof(Pages.CreateHostAccount)];
+
+    private bool _isOpen;
+    private bool _isErrorPage;
+
+    /// <summary>Gets or sets the page about to be shown.</summary>
+    [Parameter]
+    [EditorRequired]
+    public Type PageType { get; set; } = null!;
+
+    /// <summary>Gets or sets what is shown when nothing stands in the way.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnParametersSetAsync()
+    {
+        if (OpenPages.Contains(this.PageType)
+            || this.AuthenticationStateTask is not { } stateTask
+            || this.Services.GetService<HostAgreementService>() is not { } agreement)
+        {
+            this._isOpen = true;
+            return;
+        }
+
+        if (!stateTask.IsCompleted)
+        {
+            this._isOpen = false;
+        }
+
+        var state = await stateTask.ConfigureAwait(true);
+        var isRequired = agreement.IsRequiredForAsync(state.User);
+        if (!isRequired.IsCompleted)
+        {
+            this._isOpen = false;
+        }
+
+        this._isOpen = !await isRequired.ConfigureAwait(true);
+        this._isErrorPage = !this._isOpen && this.PageType == typeof(Pages.Error);
+        if (!this._isOpen && !this._isErrorPage)
+        {
+            var back = this.Navigation.ToBaseRelativePath(this.Navigation.Uri);
+            this.Navigation.NavigateTo(HostAgreementService.PageAddress(back).TrimStart('/'), replace: true);
+        }
+    }
+}

@@ -184,11 +184,14 @@ internal sealed class HnmoUpdater
         this.ReadLastResult();
     }
 
+    /// <summary>Gets or sets what runs instead of the installer (tests: nothing is installed, HNMO is only asked to stop).</summary>
+    internal static Action? StartInstallerForTests { get; set; }
+
     private int CurrentAdminPort => this._resolveAdminPort?.Invoke() is int p and > 0 ? p : this._adminPort;
 
     /// <summary>
     /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
-    /// hub): "offered", "refused" (the hub answered 403 or 404: a withdrawn or unknown licence, no release for it),
+    /// hub): "offered", "refused" (the hub answered 403 or 404, also to the question without a licence),
     /// "invalid" (the offer was refused here), "unreachable", or <c>null</c> before the first check; and the detail.
     /// </summary>
     public (string? Kind, string? Detail) LastCheck { get; private set; }
@@ -429,6 +432,30 @@ internal sealed class HnmoUpdater
                 this._message = null;
             }
         }
+    }
+
+    /// <summary>Asks as a free host, after the hub refused this licence. It has its own ten seconds.</summary>
+    /// <returns>The answer; <c>null</c> when there is none, so the host sees the refusal and not "unreachable".</returns>
+    private async Task<HttpResponseMessage?> AskAsFreeHostAsync(string url, object request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var response = await this._clients.CreateClient().PostAsJsonAsync(url, request, timeout.Token).ConfigureAwait(false);
+            if ((int)response.StatusCode < 500)
+            {
+                return response;
+            }
+
+            response.Dispose();
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The refusal stands.
+        }
+
+        return null;
     }
 
     /// <summary>Refuses an offer: nothing of it is kept, and the host sees why.</summary>
@@ -773,13 +800,21 @@ internal sealed class HnmoUpdater
             return;
         }
 
-        // Without a licence file the folder asks as a free host (owner, 2026-11-27: the free build updates itself too);
-        // the hub still refuses a licence that is broken, another computer's or withdrawn.
+        // Without a licence file the folder asks as a free host (owner, 2026-11-27: the free build updates itself too).
+        // The hub refuses a licence that is broken, another computer's or withdrawn: such a server runs as a free one,
+        // and gets its updates as one too. Without them it could never get the version that repairs it.
         var licenceText = this.ReadLicenceText();
         var hasLicence = !string.IsNullOrWhiteSpace(licenceText);
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
         var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
         var target = CurrentHostTarget();
+        var freeRequest = new
+        {
+            machineId,
+            legacyMachineId,
+            buildStamp = this.ReadBuildStamp(),
+            target,
+        };
         object requestBody = hasLicence
             ? new
             {
@@ -790,25 +825,31 @@ internal sealed class HnmoUpdater
                 target,
                 licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
             }
-            : new
-            {
-                machineId,
-                legacyMachineId,
-                buildStamp = this.ReadBuildStamp(),
-                target,
-            };
+            : freeRequest;
 
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            using var response = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
-            var answer = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            this.RememberFolderLimits(response.StatusCode, answer, response.Headers.Date);
+            using var firstResponse = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
+            var answer = await firstResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+
+            // What the hub says about folders and features belongs to the licence, not to the second question.
+            this.RememberFolderLimits(firstResponse.StatusCode, answer, firstResponse.Headers.Date);
+            var refusal = firstResponse.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound ? HubRefusal(firstResponse.StatusCode, answer) : null;
+            using var secondResponse = refusal is not null && hasLicence
+                ? await this.AskAsFreeHostAsync(url, freeRequest, cancellationToken).ConfigureAwait(false)
+                : null;
+            var response = secondResponse ?? firstResponse;
+            if (secondResponse is not null)
+            {
+                answer = await secondResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
                 this.ClearAuthorizedOffer();
-                this.LastCheck = ("refused", HubRefusal(response.StatusCode, answer));
+                this.LastCheck = ("refused", refusal ?? HubRefusal(response.StatusCode, answer));
                 return;
             }
 
@@ -1264,7 +1305,11 @@ internal sealed class HnmoUpdater
             }
 
             HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
-            CopyFolder(AppContext.BaseDirectory, runner);
+            if (StartInstallerForTests is null)
+            {
+                CopyFolder(AppContext.BaseDirectory, runner);
+            }
+
             lock (this._gate)
             {
                 this._state = "installing";
@@ -1272,7 +1317,15 @@ internal sealed class HnmoUpdater
                 this._message = "Installing: HNMO restarts in a moment";
             }
 
-            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+            if (StartInstallerForTests is { } startInstaller)
+            {
+                startInstaller();
+            }
+            else
+            {
+                StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+            }
+
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -3907,8 +3960,7 @@ internal static class UpdateApplier
     {
         try
         {
-            using var client = new System.Net.Sockets.TcpClient();
-            return client.ConnectAsync(IPAddress.Loopback, port).Wait(300) && client.Connected;
+            return Task.Run(() => LocalPortProbe.IsOpenAsync("127.0.0.1", port, TimeSpan.FromMilliseconds(300), CancellationToken.None)).GetAwaiter().GetResult();
         }
         catch (Exception)
         {
@@ -3987,7 +4039,7 @@ internal static class UpdateApplier
         var shutdownSucceeded = false;
         try
         {
-            using var response = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown", null).ConfigureAwait(false);
+            using var response = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown?update=1", null).ConfigureAwait(false);
             shutdownSucceeded = response.IsSuccessStatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

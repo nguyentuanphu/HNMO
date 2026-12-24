@@ -432,6 +432,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             ? slot.DownReason
             : season == HnmoSeasonInstance.SeasonSix ? this._downReason : null;
 
+    /// <summary>Whether the season doesn't run because the start left it off although the host has it on (no Hub link).</summary>
+    internal bool IsLeftOffAndDown(string season) => this.IsLeftOff(season) && !this.IsRealmRunningUnlocked(season);
+
     private bool IsLeftOff(string season) =>
         this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
 
@@ -564,6 +567,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     private readonly ConcurrentDictionary<string, bool> _testRunningRealms = new(StringComparer.OrdinalIgnoreCase);
     private bool _wasSeasonSixEnabled = options.SeasonSixEnabled;
     private int _primaryLaunchedProgramCount;
+
+    // With a Shared Host: the program count each season of the last planned start gets, so its pools (SeasonSwitchRestarts.PlanStarts).
+    private IReadOnlyDictionary<string, int>? _poolPlan;
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
 
@@ -578,6 +584,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     private int _lastPercent;
     private int _stopped;
     private volatile bool _intentionalStop;
+
+    /// <summary>Whether HNMO starts again after the current stop, although it isn't a restart (a restore, an update).</summary>
+    private volatile bool _startsAgainAfterStop;
+
     private volatile bool _primaryIntentionalStop;
     private volatile string? _downReason;
 
@@ -606,6 +616,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     /// <summary>How long a start waits for Season 6.3's web readiness before it says the web game can't connect.</summary>
     internal static TimeSpan WebReadyTimeout { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>How long a start waits for closed ports and for the other seasons: longer than the minute for which Linux keeps the port of a closed connection.</summary>
+    internal static TimeSpan AllSeasonsReadyTimeout { get; set; } = TimeSpan.FromSeconds(90);
 
     /// <summary>Gets or sets the web readiness of the Realms (set by Program.cs; none in tests).</summary>
     internal RealmReadiness? WebReadiness { get; set; }
@@ -705,6 +718,97 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     public string? DownReason => this._downReason;
 
     internal ShutdownOutcome? LastShutdown => this._lastShutdown ?? TryReadLastShutdown(this.SaveFullPath);
+
+    /// <summary>The last line of a start: "ready" only when every season is open, else the seasons and ports which are closed.</summary>
+    /// <param name="closed">The seasons which didn't start or have a closed port.</param>
+    /// <returns>The text in English and Vietnamese.</returns>
+    internal static (string En, string Vi) CompletionText(IReadOnlyList<ClosedSeason> closed)
+    {
+        if (closed.Count == 0)
+        {
+            return ("HNMO is ready", "HNMO đã sẵn sàng");
+        }
+
+        string List(string one, string many) => string.Join(", ", closed.Select(c => c.Ports.Count == 0 ? c.Name : $"{c.Name} ({(c.Ports.Count == 1 ? one : many)} {string.Join(", ", c.Ports)})"));
+        return ($"HNMO is running, but not everything is open yet: {List("port", "ports")}.", $"HNMO đang chạy, nhưng chưa mở hết: {List("cổng", "cổng")}.");
+    }
+
+    /// <summary>What happens next with the seasons which aren't open: a running one goes on trying, one which didn't start doesn't.</summary>
+    /// <param name="closed">The seasons which didn't start or have a closed port.</param>
+    /// <returns>The text in English and Vietnamese.</returns>
+    internal static (string En, string Vi) NextStepText(IReadOnlyList<ClosedSeason> closed)
+    {
+        var en = new List<string>();
+        var vi = new List<string>();
+        if (closed.Any(c => c.Running && c.Ports.Count > 0))
+        {
+            en.Add("HNMO keeps trying to open the closed ports.");
+            vi.Add("HNMO tiếp tục thử mở các cổng đang đóng.");
+        }
+
+        var opening = string.Join(", ", closed.Where(c => c.Running && c.Ports.Count == 0).Select(c => c.Name));
+        if (opening.Length > 0)
+        {
+            en.Add($"Still opening: {opening}. The Server control page of the admin panel shows when web players can enter.");
+            vi.Add($"Đang mở tiếp: {opening}. Trang Điều khiển máy chủ của trang quản trị cho biết khi nào người chơi web vào được.");
+        }
+
+        var notStarted = string.Join(", ", closed.Where(c => !c.Running).Select(c => c.Name));
+        if (notStarted.Length > 0)
+        {
+            en.Add($"Not started: {notStarted}. The Server control page of the admin panel shows why; start it there again afterwards.");
+            vi.Add($"Chưa khởi động: {notStarted}. Trang Điều khiển máy chủ của trang quản trị cho biết lý do; sau đó hãy bật lại tại đó.");
+        }
+
+        return (string.Join(" ", en), string.Join(" ", vi));
+    }
+
+    // A season which is off on purpose: the host stopped it, or it isn't allowed to run.
+    private static bool IsOffOnPurpose(string? downReason) =>
+        downReason is "stopped"
+            or "stop-failed"
+            or SeasonAdmissionRules.HubLinkRequiredDownReason
+            or SeasonSwitchEvaluator.SwitchedOffReasonKey
+            or SeasonSwitchEvaluator.ArenaDependencyReasonKey;
+
+    // It is on and should run, but its program doesn't.
+    internal static bool HasNotStarted(bool enabled, bool restarting, bool running, string? downReason) =>
+        enabled && !restarting && !running && !IsOffOnPurpose(downReason);
+
+    private static bool HasNotStarted(SecondaryProgram secondary) =>
+        HasNotStarted(secondary.Enabled(), secondary.Restarting, secondary.Process is { HasExited: false }, secondary.DownReason);
+
+    private static (string En, string Vi) DescribeTakenPort(int port) =>
+        ($"Not started: another program uses port {port}. Close that program, then start this season again.",
+            $"Chưa khởi động: chương trình khác đang dùng cổng {port}. Hãy đóng chương trình đó rồi bật lại season này.");
+
+    internal async Task<IReadOnlyList<ClosedSeason>> FindClosedSeasonsAsync(CancellationToken cancellationToken)
+    {
+        // A season which is on but didn't start: there is nothing to wait for.
+        var notStarted = this._secondary.Where(HasNotStarted)
+            .Select(s => new ClosedSeason(s.Name, s.DownReason == "port-in-use" && s.TakenPort > 0 ? [s.TakenPort] : [], false))
+            .ToList();
+        if (HasNotStarted(this.IsSeasonSixEnabled(), this._serverRestarting, this._server is { HasExited: false }, this._downReason))
+        {
+            notStarted.Insert(0, new ClosedSeason("Season 6.3", [], false));
+        }
+
+        if (this.WebReadiness is not { } readiness)
+        {
+            return notStarted;
+        }
+
+        // The first season had its own, longer wait: when it still isn't open, waiting on doesn't help.
+        var running = this._secondary.Select(s => s.Season).Prepend(HnmoSeasonInstance.SeasonSix).Where(this.IsRealmRunningUnlocked).ToList();
+        var states = await WithProgressAsync(
+            logger,
+            "Still checking that all seasons are open",
+            () => readiness.WaitAllAsync(running, this.WebIssue is null ? AllSeasonsReadyTimeout : TimeSpan.Zero, cancellationToken)).ConfigureAwait(false);
+        return states.Where(s => !s.WebReady || s.ClosedPorts.Count > 0)
+            .Select(s => new ClosedSeason(this._secondary.FirstOrDefault(x => string.Equals(x.Season, s.Realm, StringComparison.OrdinalIgnoreCase))?.Name ?? "Season 6.3", s.ClosedPorts, true))
+            .Concat(notStarted)
+            .ToList();
+    }
 
     internal IReadOnlyList<object> SecondaryStatusSnapshots() =>
         this.AllRealmSlots().Select(s => (object)new
@@ -1515,6 +1619,28 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     /// <returns>Running realm keys.</returns>
     internal IReadOnlySet<string> RunningRealmsForControl() => this.RunningRealmsSnapshot();
 
+    /// <summary>Gets the running seasons with the number of programs each was started for (<see cref="SeasonSwitchRestarts"/>).</summary>
+    /// <returns>The seasons and numbers.</returns>
+    internal IReadOnlyDictionary<string, int> StartedForPrograms()
+    {
+        var started = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (!this.IsStandaloneSharedHostMode() && this._server is { HasExited: false })
+        {
+            started[HnmoSeasonInstance.SeasonSix] = this._primaryLaunchedProgramCount;
+        }
+
+        // With a Shared Host, Season 6.3 is a program like the others; the Shared Host itself is no season.
+        foreach (var s in this.AllRealmSlots())
+        {
+            if (s.Process is { HasExited: false })
+            {
+                started[s.Season] = s.LaunchedProgramCount;
+            }
+        }
+
+        return started;
+    }
+
     internal Task<SeasonAdmissionDecision> CheckAdmissionForStartAsync(string? targetSeason, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -1527,6 +1653,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     /// <summary>Gets a value indicating whether seasons are being switched on or off: an enabled season that doesn't run yet waits for its turn.</summary>
     internal bool IsSwitchingSeasons => Volatile.Read(ref this._seasonSyncs) > 0;
 
+    /// <summary>Gets the state of every season, as the host windows and the admin panel show it.</summary>
+    /// <param name="onlineCounts">The players online by season, as far as the seasons were asked and answered.</param>
+    /// <returns>The states.</returns>
     internal IReadOnlyList<object> RealmStatusSnapshots(IReadOnlyDictionary<string, int>? onlineCounts = null)
     {
         var now = DateTimeOffset.UtcNow;
@@ -1558,8 +1687,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(s6StartedTicks, TimeSpan.Zero)).TotalSeconds)
             : null;
         var s6ConnectPort = live.ConnectServerPort;
+        var startedFor = this.StartedForPrograms();
         var s6Online = onlineCounts is not null && onlineCounts.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Cnt) ? s6Cnt : 0;
 
+        var s6Closed = s6Running && s6Readiness is not null ? RealmReadinessState.DescribeClosedPorts(s6Readiness.ClosedPorts) : null;
         var list = new List<object>(1 + this._secondary.Length)
         {
             new
@@ -1572,13 +1703,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 state = s6State,
                 waiting = switching && s6Enabled && (s6State is "stopped" or "failed"),
                 onlineCount = s6Online,
+                onlineKnown = !s6Running || onlineCounts?.ContainsKey(HnmoSeasonInstance.SeasonSix) is true,
                 elapsedSeconds = s6Elapsed,
                 firstStartNote = false,
                 downReason = !s6Enabled || s6Running ? null : s6DownReason,
                 lastError = !s6Enabled || s6Running ? null : (s6LastError ?? this.LastError),
                 webReason = s6Enabled || s6Running ? s6Readiness?.Reason : null,
+                closedPortsEn = s6Closed?.En,
+                closedPortsVi = s6Closed?.Vi,
+                notOpen = s6Closed is not null || (s6State == "failed" && !IsOffOnPurpose(this._downReason)),
                 connectServerPort = s6ConnectPort,
                 adminUrl = SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standalone), live),
+                startedForPrograms = startedFor.GetValueOrDefault(HnmoSeasonInstance.SeasonSix),
             },
         };
 
@@ -1604,6 +1740,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(startedTicks, TimeSpan.Zero)).TotalSeconds)
                 : null;
             var online = onlineCounts is not null && onlineCounts.TryGetValue(s.Season, out var secCnt) ? secCnt : 0;
+            var closed = running && readiness is not null
+                ? RealmReadinessState.DescribeClosedPorts(readiness.ClosedPorts)
+                : enabled && !running && s is { DownReason: "port-in-use", TakenPort: > 0 } ? DescribeTakenPort(s.TakenPort) : null;
             list.Add(new
             {
                 season = s.Season,
@@ -1614,13 +1753,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 state,
                 waiting = switching && enabled && (state is "stopped" or "failed"),
                 onlineCount = online,
+                onlineKnown = !running || onlineCounts?.ContainsKey(s.Season) is true,
                 elapsedSeconds = elapsed,
                 firstStartNote = s.Season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic && state is "starting" or "restarting",
                 downReason = running ? null : s.DownReason,
                 lastError = running ? null : s.LastError,
                 webReason = readiness?.Reason,
+                closedPortsEn = closed?.En,
+                closedPortsVi = closed?.Vi,
+                notOpen = closed is not null || HasNotStarted(s),
                 connectServerPort = s.ConnectPort(),
                 adminUrl = s.AdminUrl(),
+                startedForPrograms = startedFor.GetValueOrDefault(s.Season),
             });
         }
 
@@ -2590,7 +2734,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
                 await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
                 var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
-                var (_, restartedS6Siblings, s6PoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+                var (_, restartedS6Siblings, s6PoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync([normalized], cancellationToken).ConfigureAwait(false);
                 try
                 {
                     if (s6PoolStopFailure is { } psf)
@@ -2647,7 +2791,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             secondary.ZeroExitCount = 0;
             var secPoolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
-            var (restartPrimarySibling, restartedSiblings, secPoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(secPoolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+            var (restartPrimarySibling, restartedSiblings, secPoolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync([normalized], cancellationToken).ConfigureAwait(false);
             try
             {
                 async Task RestartCapturedSiblingsAsync(int targetPoolCount)
@@ -3195,12 +3339,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     {
                         try
                         {
-                            var reverted = HostSettingsStore.TryLoad(options.SettingsFilePath);
-                            if (reverted is null)
-                            {
-                                logger.LogWarning("Skipping persisting reverted season flags after failed sync because settings file could not be loaded.");
-                            }
-                            else if (reverted.SeasonSixEnabled != settings.SeasonSixEnabled
+                            var reverted = HostSettingsStore.LoadToSave(options.SettingsFilePath);
+                            if (reverted.SeasonSixEnabled != settings.SeasonSixEnabled
                                 || reverted.SeasonNineEnabled != settings.SeasonNineEnabled
                                 || reverted.ArenaEnabled != settings.ArenaEnabled
                                 || reverted.ClassicEnabled != settings.ClassicEnabled)
@@ -3533,7 +3673,13 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             var startSharedHost = standalone && toStart.Count > 0 && this._server is not { HasExited: false } && this.HasServerBinary();
             var targetPoolCount = this.ResolveRunningProgramCountForPoolsLocked(startS6 || startSharedHost, toStart);
-            var (restartPrimary, restartedSecondaries, poolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(targetPoolCount, cancellationToken).ConfigureAwait(false);
+            var starting = toStart.Select(s => s.Season).ToList();
+            if (startS6)
+            {
+                starting.Add(HnmoSeasonInstance.SeasonSix);
+            }
+
+            var (restartPrimary, restartedSecondaries, poolStopFailure) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(starting, cancellationToken).ConfigureAwait(false);
             if (restartPrimary)
             {
                 stoppedPrimary = true;
@@ -4004,7 +4150,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     Error: ex.Message);
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 var err = stopReport.Error
@@ -4168,7 +4314,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
                 return new RestoreExecutionOutcome(
@@ -4450,7 +4596,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     private string? _postgresBin;
 
-    private string PostgresTool(string name) => Path.Combine(this._postgresBin ??= this.FindPostgres(), OperatingSystem.IsWindows() ? name + ".exe" : name);
+    // Asked for at each use, so that a folder link which was removed meanwhile is made again.
+    private string PostgresTool(string name) => DatabasePath.For(this.PostgresToolFile(name));
+
+    private string PostgresToolFile(string name) => Path.Combine(this._postgresBin ??= this.FindPostgres(), OperatingSystem.IsWindows() ? name + ".exe" : name);
 
     // Use a configured PostgreSQL or the portable copy for this platform. Older
     // packages and saves from other PostgreSQL versions can use the system tools.
@@ -4524,6 +4673,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             return Task.CompletedTask;
         }
+
+        this.StopWhenTheHostStops();
 
         // Closing the window (Windows) or the terminal (SIGHUP) ends this program at once, without the
         // usual shutdown: stop the game server and the database right here, or they stay behind.
@@ -4914,6 +5065,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
+    /// <summary>
+    /// Saves the players and stops the seasons as soon as this program is asked to end (a service, Ctrl+C, the computer
+    /// shuts down). <see cref="StopAsync"/> alone is too late: before it, the web server waits until every open game page
+    /// is closed, and the players only leave when their season ends. That used up all the time a service gets.
+    /// </summary>
+    private void StopWhenTheHostStops()
+        => lifetime.ApplicationStopping.Register(() => _ = Task.Run(() => this.StopAsync(CancellationToken.None)));
+
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         var outcome = await this.RequestShutdownStopAsync(cancellationToken).ConfigureAwait(false);
@@ -4924,6 +5083,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     }
 
     public void RequestShutdownStop() => this.StopNowSync();
+
+    /// <summary>The next stop is for an update, which starts HNMO again.</summary>
+    internal void MarkStopForUpdate() => this._startsAgainAfterStop = true;
 
     internal Task<ShutdownOutcome> RequestShutdownStopAsync(CancellationToken cancellationToken = default)
     {
@@ -5169,7 +5331,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                     failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
                 }
-                else if (File.Exists(this.PostgresTool("pg_ctl")))
+                else if (File.Exists(this.PostgresToolFile("pg_ctl")))
                 {
                     logger.LogInformation("Stopping the database...");
                     var (dbOk, dbErr) = this.StopDatabase("fast");
@@ -5227,6 +5389,20 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         var report = await this.StopNowWithReportUnlockedAsync(stopDatabase, forRestart, cancellationToken).ConfigureAwait(false);
         return (report.Ok, report.Error);
+    }
+
+    /// <summary>Stops everything for a restore, which starts HNMO again afterwards.</summary>
+    private async Task<StopAllReport> StopForRestoreUnlockedAsync()
+    {
+        this._startsAgainAfterStop = true;
+        try
+        {
+            return await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._startsAgainAfterStop = false;
+        }
     }
 
     private async Task<StopAllReport> StopNowWithReportUnlockedAsync(bool stopDatabase, bool forRestart, CancellationToken cancellationToken)
@@ -5326,7 +5502,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                 failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
             }
-            else if (File.Exists(this.PostgresTool("pg_ctl")))
+            else if (File.Exists(this.PostgresToolFile("pg_ctl")))
             {
                 logger.LogInformation("Stopping the database...");
                 var (dbOk, dbErr) = this.StopDatabase("fast");
@@ -5515,6 +5691,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             this.IsStandaloneSharedHostMode() ? "Shared Host" : "Season 6.3",
             this.IsStandaloneSharedHostMode() ? this.SharedHostAdminUrl() : this.SeasonSixAdminUrl(),
             this._serverShutdownToken,
+            forRestart || this._startsAgainAfterStop,
             () => this.ResetPrimaryWebReadiness(forRestart ? "restarting" : "stopping"),
             cancellationToken,
             allowForceKill,
@@ -5576,6 +5753,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             secondary.Name,
             secondary.AdminUrl(),
             secondary.ShutdownToken,
+            forRestart || this._startsAgainAfterStop,
             () => this.WebReadiness?.Reset(secondary.Season, forRestart ? "restarting" : "stopping"),
             cancellationToken,
             allowForceKill,
@@ -5623,6 +5801,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         string name,
         string adminUrl,
         string? shutdownToken,
+        bool startsAgain,
         Action resetReadiness,
         CancellationToken cancellationToken,
         bool allowForceKill = true,
@@ -5809,6 +5988,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     {
                         var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
                         req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                        if (startsAgain)
+                        {
+                            // The server then keeps this folder's place on the computer (AdminPanelEdgeProtection.StartsAgainHeader).
+                            req.Headers.TryAddWithoutValidation("X-HNMO-Starts-Again", "1");
+                        }
+
                         return req;
                     },
                     process,
@@ -6236,7 +6421,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
             var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
-            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
+            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", DatabasePath.For(this.DatabaseDirectory), "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
             });
@@ -6299,7 +6484,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             return true;
         }
 
-        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory])
+        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", DatabasePath.For(this.DatabaseDirectory)])
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
         });
@@ -6848,6 +7033,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
             // and /api/readiness, /api/control/status and the control page show which endpoint fails.
             var primarySeason = this.PrimarySeason;
+            if (!this.IsRealmRunningUnlocked(primarySeason))
+            {
+                // It didn't start, but another one did: that one is what players can reach.
+                primarySeason = this._secondary.Select(s => s.Season).FirstOrDefault(this.IsRealmRunningUnlocked) ?? primarySeason;
+            }
+
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
@@ -6862,18 +7053,29 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
             }
 
+            var closedSeasons = await this.FindClosedSeasonsAsync(cancellationToken).ConfigureAwait(false);
+            var completion = CompletionText(closedSeasons);
+            if (closedSeasons.Count > 0)
+            {
+                var next = NextStepText(closedSeasons);
+                logger.LogWarning("{English} {EnglishNext} {Vietnamese} {VietnameseNext}", completion.En, next.En, completion.Vi, next.Vi);
+            }
+
             var primaryAdminUrl = this.PrimaryAdminUrl;
-            progress.Complete(this.WebIssue is null ? "HNMO is ready" : "HNMO is running; the web game can't connect yet");
+            progress.Complete(completion.En);
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
             var adminSetupUrl = $"{primaryAdminUrl.TrimEnd('/')}/create-host-account";
             var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
-            logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, adminControlUrl);
+
+            // Started as a service there is no address to open in a browser, but there is still one to play at.
+            var playUrl = options.OpenBrowserUrl ?? $"http://localhost:{options.WebPort}/";
+            logger.LogInformation("{State}. Play: {Play}  Admin panel: {Admin} (this computer only)", closedSeasons.Count == 0 ? "HNMO is ready" : "HNMO is running", playUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
             const bool opened = false;
             // The last lines of the window: the exact addresses, with no browser auto-open.
-            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
+            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, playUrl, primaryAdminUrl, opened))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
@@ -6946,6 +7148,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
     {
+        DatabasePath.RemoveLeftOverLinks(logger);
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
             if (IsNonEmptyDirectory(this.DatabaseDirectory))
@@ -6968,7 +7171,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 await WithProgressAsync(
                     logger,
                     "Still creating the save game database (the first time can take a few minutes on Windows)",
-                    () => RunAsync(this.PostgresTool("initdb"), ["-D", stagingDir, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+                    () => RunAsync(this.PostgresTool("initdb"), ["-D", DatabasePath.For(stagingDir), "-U", "postgres", "--pwfile", DatabasePath.For(passwordFile), "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
 
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -7024,7 +7227,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections);
             // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
+            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(
@@ -7459,7 +7662,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         try
         {
-            await RunAsync(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory], cancellationToken).ConfigureAwait(false);
+            await RunAsync(this.PostgresTool("pg_ctl"), ["status", "-D", DatabasePath.For(this.DatabaseDirectory)], cancellationToken).ConfigureAwait(false);
             return true; // exit code 0: running
         }
         catch (InvalidOperationException)
@@ -7468,8 +7671,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
+    /// <summary>Counts the programs which run after the planned starts, and with a Shared Host also decides which of the planned seasons get small pools.</summary>
+    /// <param name="includePrimaryStart">Whether the primary program (Season 6.3 or the Shared Host) starts, too.</param>
+    /// <param name="plannedSecondaries">The seasons which are about to start.</param>
+    /// <returns>The number of programs.</returns>
     private int ResolveRunningProgramCountForPoolsLocked(bool includePrimaryStart, IReadOnlyCollection<SecondaryProgram>? plannedSecondaries = null)
     {
+        this._poolPlan = this.IsStandaloneSharedHostMode() && plannedSecondaries is not null
+            ? SeasonSwitchRestarts.PlanStarts(
+                this.StartedForPrograms(),
+                plannedSecondaries.Where(s => s.Process is not { HasExited: false }).Select(s => s.Season).ToArray(),
+                this._databaseMaxConnections)
+            : null;
         var count = (includePrimaryStart || this._server is { HasExited: false }) ? 1 : 0;
         foreach (var sec in this.AllRealmSlots())
         {
@@ -7542,37 +7755,40 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
+    /// <summary>Stops the running seasons whose database pools have to become smaller before others start (<see cref="SeasonSwitchRestarts"/>).</summary>
+    /// <param name="starting">The seasons which are about to start.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The stopped seasons, for the caller to start again.</returns>
     internal async Task<(bool RestartPrimary, List<SecondaryProgram> RestartedSecondaries)> RestartMismatchedPoolProfileRealmsLockedAsync(
-        int targetProgramCount,
-        CancellationToken cancellationToken,
-        string? excludeSeason = null)
+        IReadOnlyCollection<string> starting,
+        CancellationToken cancellationToken)
     {
-        var (restartPrimary, restartedSecondaries, _) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(targetProgramCount, cancellationToken, excludeSeason).ConfigureAwait(false);
+        var (restartPrimary, restartedSecondaries, _) = await this.RestartMismatchedPoolProfileRealmsDetailedLockedAsync(starting, cancellationToken).ConfigureAwait(false);
         return (restartPrimary, restartedSecondaries);
     }
 
     private async Task<(bool RestartPrimary, List<SecondaryProgram> RestartedSecondaries, DetailedLifecycleOutcome? StopFailure)> RestartMismatchedPoolProfileRealmsDetailedLockedAsync(
-        int targetProgramCount,
-        CancellationToken cancellationToken,
-        string? excludeSeason = null)
+        IReadOnlyCollection<string> starting,
+        CancellationToken cancellationToken)
     {
-        var targetCompact = DatabaseConnectionLimits.IsCompactForProgramCount(targetProgramCount);
+        var startedFor = this.StartedForPrograms();
+        var on = startedFor.Keys.Union(starting, StringComparer.Ordinal).ToArray();
+        var keepRunning = startedFor.Keys
+            .Where(s => !(s == HnmoSeasonInstance.SeasonSix ? this.IsSeasonSixEnabled() : this.FindSecondary(s)?.Enabled() is true)
+                || this.CheckSeasonSwitchStartBlocked(s).Blocked)
+            .ToArray();
+        var standalone = this.IsStandaloneSharedHostMode();
+        var restarts = SeasonSwitchRestarts.Get(startedFor, on, this._databaseMaxConnections, keepRunning, standalone);
         var restartPrimary = false;
         var restartedSecondaries = new List<SecondaryProgram>();
-        var standalone = this.IsStandaloneSharedHostMode();
         var label = PrimaryDisplayName(standalone);
 
-        if ((standalone || (!string.Equals(excludeSeason, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase) && this.IsSeasonSixEnabled()))
-            && this._server is { HasExited: false }
-            && this._primaryLaunchedProgramCount > 0
-            && DatabaseConnectionLimits.IsCompactForProgramCount(this._primaryLaunchedProgramCount) != targetCompact
-            && !this.CheckPrimarySwitchStartBlocked().Blocked)
+        if (!standalone && restarts.Contains(HnmoSeasonInstance.SeasonSix) && this._server is { HasExited: false })
         {
             logger.LogWarning(
-                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting {Label} (was started for {PreviousCount}).",
-                targetProgramCount,
-                targetCompact,
-                label,
+                "The database pools of {TargetCount} running realms don't fit max_connections={MaxConnections}; restarting Season 6.3 with smaller ones (was started for {PreviousCount}).",
+                on.Length,
+                this._databaseMaxConnections,
                 this._primaryLaunchedProgramCount);
             this._serverRestarting = true;
             var stopRes = await this.StopPrimaryUnlockedAsync(forRestart: true, cancellationToken).ConfigureAwait(false);
@@ -7609,20 +7825,15 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         foreach (var sec in this.AllRealmSlots())
         {
-            if (string.Equals(excludeSeason, sec.Season, StringComparison.OrdinalIgnoreCase)
-                || !sec.Enabled()
-                || sec.Process is not { HasExited: false }
-                || sec.LaunchedProgramCount <= 0
-                || DatabaseConnectionLimits.IsCompactForProgramCount(sec.LaunchedProgramCount) == targetCompact
-                || this.CheckSeasonSwitchStartBlocked(sec.Season).Blocked)
+            if (!restarts.Contains(sec.Season) || sec.Process is not { HasExited: false })
             {
                 continue;
             }
 
             logger.LogWarning(
-                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting {Name} (was started for {PreviousCount}).",
-                targetProgramCount,
-                targetCompact,
+                "The database pools of {TargetCount} running realms don't fit max_connections={MaxConnections}; restarting {Name} with smaller ones (was started for {PreviousCount}).",
+                on.Length,
+                this._databaseMaxConnections,
                 sec.Name,
                 sec.LaunchedProgramCount);
             sec.Restarting = true;
@@ -7949,6 +8160,28 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         this._serverLogWriter = null;
     }
 
+    /// <summary>Tells a game server where the settings file is, and makes sure that it is there.</summary>
+    internal static void HandOverSettingsFile(IDictionary<string, string?> environment, string? settingsPath, ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPath))
+        {
+            return;
+        }
+
+        environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+        try
+        {
+            if (HostSettingsStore.PutBackIfMissing(settingsPath))
+            {
+                logger.LogWarning("The host's settings file was gone: HNMO wrote it again with the settings it last read.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The host's settings file is gone and couldn't be written again.");
+        }
+    }
+
     private Process StartServerUnlocked(long generation, string adminUrl, LaunchProgressReporter? launchProgress, int? programCount = null)
     {
         var serverDirectory = this.Full(options.ServerPath);
@@ -7982,10 +8215,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         this._primaryLaunchedProgramCount = effectiveProgramCount;
         start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = effectiveProgramCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         logger.LogInformation(
-            "Starting Season 6.3 with {Var}={ProgramCount} (poolProfile={Profile}).",
+            "Starting {Name} with {Var}={ProgramCount} (poolProfile={Profile}).",
+            PrimaryDisplayName(this.IsStandaloneSharedHostMode()),
             DatabaseConnectionLimits.ProgramCountVariableName,
             effectiveProgramCount,
-            DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
+            this.IsStandaloneSharedHostMode() ? "shared host" : DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
 
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
@@ -7999,10 +8233,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
         }
 
-        if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
-        {
-            start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
-        }
+        HandOverSettingsFile(start.Environment, options.SettingsFilePath, logger);
 
         var standalone = this.IsStandaloneSharedHostMode();
         if (standalone)
@@ -8148,6 +8379,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     var msg = $"{secondary.Name} isn't started: another program uses port {port}.";
                     secondary.DownReason = "port-in-use";
+                    secondary.TakenPort = port;
                     secondary.LastError = msg;
                     logger.LogWarning("{Message}", msg);
                     return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", msg, $"Một chương trình khác đang dùng cổng {secondary.Name} ({port}).");
@@ -8157,6 +8389,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     var msg = $"{secondary.Name} isn't started: another program uses port {adminPort}.";
                     secondary.DownReason = "port-in-use";
+                    secondary.TakenPort = adminPort;
                     secondary.LastError = msg;
                     logger.LogWarning("{Message}", msg);
                     return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", msg, $"Một chương trình khác đang dùng cổng {secondary.Name} ({adminPort}).");
@@ -8244,6 +8477,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
 
                 var effectiveProgramCount = Math.Max(1, programCount ?? this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]));
+                if (this._poolPlan?.TryGetValue(secondary.Season, out var plannedCount) is true)
+                {
+                    effectiveProgramCount = plannedCount;
+                }
+
                 secondary.LaunchedProgramCount = effectiveProgramCount;
                 start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = effectiveProgramCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 logger.LogInformation(
@@ -8263,10 +8501,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
                 }
 
-                if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
-                {
-                    start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
-                }
+                HandOverSettingsFile(start.Environment, options.SettingsFilePath, logger);
 
                 if (standalone)
                 {
@@ -8392,7 +8627,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 secondary.DownReason = cancelledByStop ? "stopped" : "failed";
                 secondary.LastError = errMsg;
                 this.WebReadiness?.Reset(secondary.Season, cancelledByStop ? "stopped" : "failed");
-                logger.LogError(ex, "{Name} couldn't start; Season 6.3 runs on.", secondary.Name);
+                logger.LogError(ex, "{Name} couldn't start{Rest}.", secondary.Name, this.IsSeasonSixRunning ? "; Season 6.3 runs on" : string.Empty);
                 return cancelledByStop
                     ? DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", errMsg, $"Đã hủy bật {secondary.Name} vì có yêu cầu dừng.")
                     : earlyExit
@@ -8971,12 +9206,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         try
         {
-            var disk = HostSettingsStore.TryLoad(options.SettingsFilePath);
-            if (disk is null)
-            {
-                return;
-            }
-
+            var disk = HostSettingsStore.LoadToSave(options.SettingsFilePath);
             if (observedSettings is not null
                 && (disk.SeasonSixEnabled != observedSettings.SeasonSixEnabled
                     || disk.SeasonNineEnabled != observedSettings.SeasonNineEnabled
@@ -9457,25 +9687,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
-    internal static async Task<bool> IsPortOpenAsync(int port, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var client = new TcpClient();
-            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            attemptCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-            await client.ConnectAsync("127.0.0.1", port, attemptCts.Token).ConfigureAwait(false);
-            return true;
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
-        catch (SocketException)
-        {
-            return false;
-        }
-    }
+    internal static Task<bool> IsPortOpenAsync(int port, CancellationToken cancellationToken) =>
+        LocalPortProbe.IsOpenAsync("127.0.0.1", port, TimeSpan.FromMilliseconds(500), cancellationToken);
 
     private static async Task WaitForPortAsync(int port, TimeSpan timeout, CancellationToken cancellationToken, Func<bool>? aborted = null)
     {
@@ -9488,25 +9701,32 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 throw new InvalidOperationException($"The game server stopped before opening port {port}.");
             }
 
-            try
+            if (await IsPortOpenAsync(port, cancellationToken).ConfigureAwait(false))
             {
-                using var client = new TcpClient();
-                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                attemptCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-                await client.ConnectAsync("127.0.0.1", port, attemptCts.Token).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
-            }
-            catch (SocketException)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
-            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
         }
 
-        throw new TimeoutException($"The game server didn't open port {port} in time.");
+        throw new TimeoutException(IsPortTaken(port)
+            ? $"The game server didn't open port {port} in time: another program uses this port."
+            : $"The game server didn't open port {port} in time.");
+    }
+
+    // Also true for a program which listens on another address of this computer only, so that a connection to 127.0.0.1 doesn't find it.
+    private static bool IsPortTaken(int port)
+    {
+        try
+        {
+            using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+            return false;
+        }
+        catch (SocketException ex)
+        {
+            return ex.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied;
+        }
     }
 
     /// <summary>
@@ -9579,6 +9799,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 }
 
 // A game server program next to Season 6.3's (Season 9 or the Arena) and what the launcher knows of it.
+/// <summary>A season which isn't open at the end of a start.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Ports">Its closed ports (none: another reason).</param>
+/// <param name="Running">Whether its program runs and goes on trying to open them.</param>
+internal sealed record ClosedSeason(string Name, IReadOnlyList<int> Ports, bool Running);
+
 internal sealed class SecondaryProgram(string season, string name, string logFile, Func<bool> enabled, Func<int> connectPort, Func<string> adminUrl)
 {
     public string Season { get; } = season;
@@ -9612,6 +9838,9 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public int LaunchedProgramCount;
 
     public volatile string? DownReason;
+
+    /// <summary>The port which another program uses, while <see cref="DownReason"/> is "port-in-use".</summary>
+    public volatile int TakenPort;
 
     public volatile string? LastError;
 

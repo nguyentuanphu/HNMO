@@ -241,10 +241,10 @@ test('vps-preflight scripts use expected line endings, EN/VI copy, Classic +300 
   const shText = fs.readFileSync(PREFLIGHT_SH, 'utf8');
   const psText = fs.readFileSync(PREFLIGHT_PS1, 'utf8');
   assert.ok(!shText.includes('\r\n'), 'vps-preflight.sh must use LF line endings');
-  for (const token of ['--include-classic', '44706', '46201', '46280', '8098', '54706', '56201', '56280', '-- HNMO_DB_BEGIN ', 'hnmo_classic', '[VI]']) {
+  for (const token of ['--include-classic', '44706', '46201', '46280', '8098', '30706', '32201', '32280', '-- HNMO_DB_BEGIN ', 'hnmo_classic', '[VI]']) {
     assert.ok(shText.includes(token), `vps-preflight.sh missing '${token}'`);
   }
-  for (const token of ['-IncludeClassicPorts', '44706', '46201', '46280', '8098', '54706', '56201', '56280', '-- HNMO_DB_BEGIN ', 'hnmo_classic', '[VI]']) {
+  for (const token of ['-IncludeClassicPorts', '44706', '46201', '46280', '8098', '30706', '32201', '32280', '-- HNMO_DB_BEGIN ', 'hnmo_classic', '[VI]']) {
     assert.ok(psText.includes(token), `vps-preflight.ps1 missing '${token}'`);
   }
 });
@@ -307,7 +307,7 @@ test('vps-preflight.sh fixture tests: bash syntax, EN/VI help, Classic +300, i27
     assert.ok(okReport.publicTcpPorts.includes(44706), 'Classic +300 connect port included');
     assert.ok(okReport.publicTcpPorts.includes(46280), 'Classic +300 chat port included');
     assert.ok(okReport.internalTcpPorts.includes(8098), 'Classic admin port 8098 included');
-    assert.ok(okReport.internalTcpPorts.includes(56201), 'Classic bridge port 56201 included');
+    assert.ok(okReport.internalTcpPorts.includes(32201), 'Classic bridge port 32201 included');
     assert.deepEqual(okReport.expectedDatabases, ['hnmo', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic']);
     for (const chk of okReport.checks) {
       assert.ok(chk.detail && chk.detailVi, `Check ${chk.name} must carry both EN and VI details`);
@@ -466,7 +466,7 @@ test('vps-preflight.ps1 fixture tests: EN/VI help, live socket port check, Class
     assert.ok(okReport.publicTcpPorts.includes(44706), 'Classic +300 connect port included');
     assert.ok(okReport.publicTcpPorts.includes(46280), 'Classic +300 chat port included');
     assert.ok(okReport.internalTcpPorts.includes(8098), 'Classic admin port 8098 included');
-    assert.ok(okReport.internalTcpPorts.includes(56201), 'Classic bridge port 56201 included');
+    assert.ok(okReport.internalTcpPorts.includes(32201), 'Classic bridge port 32201 included');
     assert.deepEqual(okReport.expectedDatabases, ['hnmo', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic']);
     const backupCheck = okReport.checks.find((c) => c.name === 'backup');
     assert.equal(backupCheck.status, 'PASS');
@@ -635,10 +635,10 @@ test('canonical host port guidance across README, vps.md, README.txt, checklist,
   const forbiddenGuidancePorts = [
     '8090',
     '8095', '8096', '8097', '8098', '55432',
-    '54405', '54406', '55901', '55980',
-    '54506', '56001', '56080',
-    '54606', '56101', '56180',
-    '54706', '56201', '56280',
+    '30405', '30406', '31901', '31980',
+    '30506', '32001', '32080',
+    '30606', '32101', '32180',
+    '30706', '32201', '32280',
   ];
 
   const expectedOptionalEn = `Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP ${optionalClassicClientPorts[0]} (+100 S9 ${optionalClassicClientPorts[1]} / +200 Arena ${optionalClassicClientPorts[2]} / +300 Classic ${optionalClassicClientPorts[3]}).`;
@@ -687,7 +687,7 @@ test('canonical host port guidance across README, vps.md, README.txt, checklist,
   const readmeTxtRhelMatch = readmeTxt.match(/RHEL \/ Oracle Linux \/ Fedora:[\s\S]*?restorecon -Rv \/opt\/hnmo[\s\S]*?\)/);
   const readmeTxtVpsMatch = readmeTxt.match(/VPS \/ public server[\s\S]*?LICENSES/);
   assert.ok(readmeTxtRhelMatch && readmeTxtVpsMatch, 'README.txt must contain RHEL firewalld and VPS sections');
-  for (const bad of ['8090', '55901', '54406', '55432']) {
+  for (const bad of ['8090', '31901', '30406', '55432']) {
     assert.ok(!new RegExp(`\\b${bad}\\b`).test(readmeTxt), `README.txt must not contain stale/bridge/DB port '${bad}'`);
   }
   for (const bad of forbiddenGuidancePorts) {

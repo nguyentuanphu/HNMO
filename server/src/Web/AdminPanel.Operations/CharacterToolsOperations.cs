@@ -359,7 +359,7 @@ public sealed class CharacterToolsOperations(
                         ApplyStatIfSet(lockedChar, Stats.BaseEnergy, request.Energy, 0, short.MaxValue, nameof(request.Energy));
                         ApplyStatIfSet(lockedChar, Stats.BaseLeadership, request.Leadership, 0, short.MaxValue, nameof(request.Leadership));
 
-                        if (request.Zen is { } targetZen)
+                        if (request.Zen is { } targetZen && targetZen != beforeZen)
                         {
                             if (targetZen < 0 || targetZen > config.MaximumInventoryMoney)
                             {
@@ -433,7 +433,8 @@ public sealed class CharacterToolsOperations(
 
     private static void ApplyStatIfSet(Character character, AttributeDefinition def, int? target, int min, int max, string label)
     {
-        if (target is not { } value)
+        // The page sends every value. An unchanged one is kept, also above a maximum which the host lowered.
+        if (target is not { } value || value == ReadStat(character, def))
         {
             return;
         }

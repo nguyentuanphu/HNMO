@@ -40,11 +40,15 @@ internal class MiniGameOpeningStateRequestHandlerPlugIn : IPacketHandlerPlugIn
         }
 
         MiniGameOpeningStateRequest request = packet;
-        var eventType = request.EventType;
-        await this._requestAction.HandleRequestAsync(player, Convert(eventType), request.EventLevel).ConfigureAwait(false);
+        if (Convert(request.EventType) is not { } eventType)
+        {
+            return;
+        }
+
+        await this._requestAction.HandleRequestAsync(player, eventType, request.EventLevel).ConfigureAwait(false);
     }
 
-    private static MiniGameType Convert(Network.Packets.MiniGameType type)
+    private static MiniGameType? Convert(Network.Packets.MiniGameType type)
     {
         return type switch
         {
@@ -56,7 +60,7 @@ internal class MiniGameOpeningStateRequestHandlerPlugIn : IPacketHandlerPlugIn
             // The Season 6 client asks with the cursed temple type when a Scroll of Blood is right-clicked.
             Network.Packets.MiniGameType.CursedTemple => MiniGameType.IllusionTemple,
             Network.Packets.MiniGameType.Doppelganger => MiniGameType.Doppelganger,
-            _ => throw new ArgumentOutOfRangeException($"Unknown mini game type {type}", nameof(type)),
+            _ => null,
         };
     }
 }

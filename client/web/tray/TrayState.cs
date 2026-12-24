@@ -141,6 +141,42 @@ public static class TrayState
     public static string FormatOrDash(object? value) =>
         value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
 
+    /// <summary>The server's time zone after its time. Some systems name it "(UTC+10:00) Sydney", which needs no second pair of brackets.</summary>
+    /// <param name="timeZone">The name HNMO answered.</param>
+    /// <returns>The name in brackets.</returns>
+    public static string TimeZoneText(string? timeZone) =>
+        timeZone?.TrimStart().StartsWith('(') == true ? timeZone.Trim() : $"({FormatOrDash(timeZone)})";
+
+    /// <summary>The result of a backup made by hand. One without the players' data is no success, whatever else it holds.</summary>
+    /// <param name="fileName">The file.</param>
+    /// <param name="hasPlayerData">Whether it holds the players' data.</param>
+    /// <param name="language">The language of the window.</param>
+    /// <returns>Whether it counts as a success, and the text.</returns>
+    public static (bool Ok, string Text) BackupResult(string? fileName, bool hasPlayerData, string language) => hasPlayerData
+        ? (true, L($"Backup created ({fileName}) with the players' data.", $"Đã tạo bản sao lưu ({fileName}) kèm dữ liệu người chơi.", language))
+        : (false, L($"The players' data was not saved: {fileName} holds the settings only. launcher.log says why.", $"Dữ liệu người chơi chưa được lưu: {fileName} chỉ có cài đặt. Xem lý do trong launcher.log.", language));
+
+    /// <summary>Says why a season doesn't run. Nothing for a season which was simply stopped or restarts: its state says so already.</summary>
+    /// <param name="reason">The reason key of the launcher.</param>
+    /// <param name="language">The language of the window.</param>
+    /// <returns>The text, or <c>null</c>.</returns>
+    public static string? DownReasonText(string? reason, string language) => reason?.Trim().ToLowerInvariant() switch
+    {
+        null or "" or "stopped" or "restarting" => null,
+        "grandfather-probe-failed" => L("The database for this realm could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.", language),
+        "hub-link-required" => L("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.", language),
+        "port-in-use" => L("Another program uses a port of this season. Close it, then start the season again.", "Một chương trình khác đang dùng cổng của season này. Hãy tắt chương trình đó rồi bật lại season.", language),
+        "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
+        "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình máy chủ game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),
+        "arena-requires-running-realms" => L("Arena runs only while one other season runs: Season 6.3, Season 9 or Classic.", "Đấu trường (Arena) chỉ chạy khi có thêm một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.", language),
+        "seasonswitchedoffbyhub" => L("HNMO turned this season off for now. The admin panel says why.", "HNMO đã tắt season này trong lúc này. Xem lý do trong trang quản trị.", language),
+        "arenadependencyturnedoff" => L("Arena can't run because HNMO turned off the seasons that Arena needs.", "Đấu trường (Arena) không chạy được vì HNMO đã tắt các season mà Arena cần.", language),
+        "pending-restore" => L("A restore stopped halfway. Finish or undo it first.", "Lần khôi phục trước bị dừng giữa chừng. Hãy hoàn tất hoặc hủy trước.", language),
+        "stop-failed" => L("The season did not stop properly. See the log.", "Season chưa dừng đúng cách. Hãy xem nhật ký.", language),
+        "failed" => L("The season ended by itself. See the log.", "Season tự dừng. Hãy xem nhật ký.", language),
+        _ => L("The season doesn't run. The log says why.", "Season này không chạy. Xem lý do trong nhật ký.", language),
+    };
+
     public static string FormatDuration(int? seconds)
     {
         if (seconds is null or < 0)
@@ -497,6 +533,43 @@ public static class TrayState
         }
     }
 
+    /// <summary>
+    /// The alert about a failed backup, once per failure: HNMO makes its daily backup by itself, so nobody sees it fail.
+    /// </summary>
+    /// <param name="rootDir">The HNMO folder; save/logs/backup-told.txt keeps what was told.</param>
+    /// <param name="summary">The host window's status.</param>
+    /// <param name="told">The failure told last by this window, also when the file can't be written (a full disk).</param>
+    /// <param name="language">The window's language.</param>
+    /// <returns>The text, or <c>null</c> when there is nothing new.</returns>
+    public static string? NewBackupAlert(string rootDir, JsonElement summary, ref string? told, string? language)
+    {
+        if (summary.ValueKind != JsonValueKind.Object || !summary.TryGetProperty("backupFailure", out var failure) || failure.ValueKind != JsonValueKind.Object
+            || !failure.TryGetProperty("at", out var atEl) || atEl.ValueKind != JsonValueKind.String || atEl.GetString() is not { Length: > 0 } at || at == told)
+        {
+            return null;
+        }
+
+        told = at;
+        try
+        {
+            var file = Path.Combine(rootDir, "save", "logs", "backup-told.txt");
+            if (File.Exists(file) && File.ReadAllText(file).Trim() == at)
+            {
+                return null;
+            }
+
+            File.WriteAllText(file, at);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Told again after the next start of the window at worst.
+        }
+
+        return failure.TryGetProperty("automatic", out var auto) && auto.ValueKind == JsonValueKind.True
+            ? L("The automatic backup failed: the players' data was not saved. Try \"Back up now\"; launcher.log says why.", "Sao lưu tự động thất bại: dữ liệu người chơi chưa được lưu. Hãy thử \"Sao lưu ngay\"; xem lý do trong launcher.log.", language)
+            : L("The backup failed: the players' data was not saved. launcher.log says why.", "Sao lưu thất bại: dữ liệu người chơi chưa được lưu. Xem lý do trong launcher.log.", language);
+    }
+
     public static string StatusText(TrayStatus status, CultureInfo? culture = null) => status switch
     {
         TrayStatus.Starting => L("HNMO is starting...", "HNMO đang khởi động...", culture),
@@ -587,6 +660,28 @@ public static class TrayState
             "classic" => "Classic 0.97d",
             _ => FormatOrDash(season),
         };
+
+    /// <summary>The notice at the end of a start: "ready" only when every season is open.</summary>
+    /// <param name="closedSeasons">The names of the seasons which didn't start or have a closed port.</param>
+    /// <param name="language">The host's language.</param>
+    /// <returns>The text.</returns>
+    public static string ReadyNotice(IReadOnlyList<string> closedSeasons, string? language)
+    {
+        var names = string.Join(", ", closedSeasons);
+        return closedSeasons.Count == 0
+            ? L("HNMO is ready.", "HNMO đã sẵn sàng.", language)
+            : L($"HNMO is running, but not everything is open: {names}. The host window shows why.", $"HNMO đang chạy, nhưng chưa mở hết: {names}. Cửa sổ quản lý cho biết lý do.", language);
+    }
+
+    /// <summary>The short status text of the tray icon and the list of recent events.</summary>
+    /// <param name="status">The status.</param>
+    /// <param name="closedSeasons">How many seasons didn't start or have a closed port.</param>
+    /// <param name="language">The host's language.</param>
+    /// <returns>The text.</returns>
+    public static string StatusText(TrayStatus status, int closedSeasons, string? language) =>
+        status == TrayStatus.Ready && closedSeasons > 0
+            ? L("HNMO is running, but not everything is open", "HNMO đang chạy, nhưng chưa mở hết", language)
+            : StatusText(status, language);
 
     public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
     {
@@ -695,6 +790,34 @@ public static class TrayState
     public static string RealmPlayersImpactText(int playersOnline, string? language = null) => playersOnline <= 0
         ? L("No players are online there.", "Không có người chơi online ở đó.", language)
         : L($"{playersOnline} player(s) online there will be saved and disconnected.", $"{playersOnline} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.", language);
+
+    /// <summary>What switching one season on or off does to the other running ones, to put behind the question.</summary>
+    /// <param name="seasonNames">The names of the seasons which restart for it.</param>
+    /// <param name="playersOnline">Players online in these seasons together, or <c>null</c> when unknown.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>Two sentences with a space before them, or nothing.</returns>
+    public static string SwitchRestartsText(IReadOnlyCollection<string> seasonNames, int? playersOnline, string? language = null)
+    {
+        if (seasonNames.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var names = string.Join(", ", seasonNames);
+        var players = playersOnline switch
+        {
+            null => L(
+                "Players there are saved and disconnected until their season runs again.",
+                "Người chơi ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
+                language),
+            <= 0 => RealmPlayersImpactText(0, language),
+            var n => L(
+                $"{n} player(s) online there are saved and disconnected until their season runs again.",
+                $"{n} người chơi đang online ở đó được lưu và ngắt kết nối cho đến khi season của họ chạy lại.",
+                language),
+        };
+        return " " + L($"This also restarts: {names}.", $"Việc này cũng khởi động lại: {names}.", language) + " " + players;
+    }
 
     /// <summary>A control operation as <c>/api/control/operations/{id}</c> and HTTP 202 answers report it.</summary>
     /// <param name="OperationId">Operation id (to poll).</param>

@@ -32,7 +32,17 @@ internal class GuildRelationshipChangeHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < GuildRelationshipChangeRequest.Length)
+        {
+            return;
+        }
+
         GuildRelationshipChangeRequest request = packet;
+        if (request.RelationshipType is not (GuildRelationshipType.Alliance or GuildRelationshipType.Hostility)
+            || request.RequestType is not (GuildRequestType.Join or GuildRequestType.Leave))
+        {
+            return;
+        }
 
         var targetPlayer = player.GetObject(request.TargetPlayerId);
         if (player == targetPlayer && request.RelationshipType == GuildRelationshipType.Alliance && request.RequestType == GuildRequestType.Leave)

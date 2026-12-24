@@ -153,7 +153,26 @@ public static class ConnectionConfigurator
     /// database: a pool of its own (<see cref="ConfigFileDatabaseConnectionStringProvider"/>).</param>
     /// <returns>The pool size.</returns>
     public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram)
-        => ShippedPoolSizeFor(contextType, secondaryProgram, DatabaseConnectionLimits.ActiveProgramCount);
+        => DatabaseConnectionLimits.IsSharedHostProgram
+            ? SharedHostPoolSizeFor(contextType)
+            : ShippedPoolSizeFor(contextType, secondaryProgram, DatabaseConnectionLimits.ActiveProgramCount);
+
+    /// <summary>Gets the pool size of the specified context type in the Shared Host, which has the same small pools for any number of seasons.</summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <returns>The pool size at <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.</returns>
+    public static int SharedHostPoolSizeFor(Type contextType)
+    {
+        if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
+        {
+            return DatabaseConnectionLimits.SharedHostAccountPoolSize;
+        }
+
+        return contextType.IsAssignableTo(typeof(ConfigurationContext))
+            || contextType.IsAssignableTo(typeof(FriendContext))
+            || contextType.IsAssignableTo(typeof(GuildContext))
+                ? DatabaseConnectionLimits.SharedHostSmallPoolSize
+                : DatabaseConnectionLimits.SharedHostMainPoolSize;
+    }
 
     /// <summary>
     /// Gets the pool size of the specified context type for <paramref name="programCount"/> enabled server programs.
@@ -213,7 +232,9 @@ public static class ConnectionConfigurator
         if (!hostSetsPoolSize)
         {
             builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(
-                DatabaseConnectionLimits.SharedDatabasePoolSizeFor(DatabaseConnectionLimits.ActiveProgramCount));
+                DatabaseConnectionLimits.IsSharedHostProgram
+                    ? DatabaseConnectionLimits.SharedHostSharedDatabasePoolSize
+                    : DatabaseConnectionLimits.SharedDatabasePoolSizeFor(DatabaseConnectionLimits.ActiveProgramCount));
         }
 
         return WithLockTimeout(builder.ToString());
@@ -432,8 +453,20 @@ public static class ConnectionConfigurator
     public static void LogPoolConfiguration(ILogger logger, bool? secondaryProgramOverride = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
-        var programCount = DatabaseConnectionLimits.ActiveProgramCount;
         var serverConnections = DatabaseConnectionLimits.ServerConnections;
+        if (secondaryProgramOverride is null && DatabaseConnectionLimits.IsSharedHostProgram)
+        {
+            logger.LogInformation(
+                "PostgreSQL connection pools (Shared Host): serverMaxConnections={MaxConnections} sizes=[Main={MainPool}, Account={AccountPool}, Small={SmallPool}, Shared={SharedPool}], the same for any number of seasons.",
+                serverConnections,
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostMainPoolSize),
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostAccountPoolSize),
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostSmallPoolSize),
+                DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedHostSharedDatabasePoolSize));
+            return;
+        }
+
+        var programCount = DatabaseConnectionLimits.ActiveProgramCount;
         var isSecondary = secondaryProgramOverride ?? HnmoSeasonInstance.IsSecondary;
         var isCompact = DatabaseConnectionLimits.IsCompactForProgramCount(programCount);
         var mainPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.MainPoolSizeFor(programCount));

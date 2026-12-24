@@ -84,8 +84,8 @@ show_gui_ready_dialog() {
     else
       primary_btn="Open admin panel"
     fi
-    msg="HNMO is ready. Open the admin panel to manage your server? / HNMO đã sẵn sàng. Mở trang quản trị để quản lý máy chủ?"
-    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
+    msg="HNMO is running. Open the admin panel to manage your server? / HNMO đang chạy. Mở trang quản trị để quản lý máy chủ?"
+    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
   else
     token=""
     if [ -r save/host-setup.token ]; then
@@ -101,8 +101,8 @@ show_gui_ready_dialog() {
     else
       primary_btn="Sign up as host"
     fi
-    msg="HNMO is ready. Sign up as host to finish setup (Google or offline account). / HNMO đã sẵn sàng. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
-    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
+    msg="HNMO is running. Sign up as host to finish setup (Google or offline account). / HNMO đang chạy. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
+    fallback_notice="HNMO is running. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đang chạy. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
   fi
 
   local osascript_bin="${HNMO_OSASCRIPT:-}"
@@ -180,11 +180,49 @@ show_gui_error_dialog() {
   fi
 }
 
+# With a screen, the host window starts HNMO and shows the start, the sign-up and every problem. When it can't open
+# or fails (no screen it can use, a missing system library, a faulty graphics driver), the dialogs below take its place.
+host_window="${HNMO_HOST_WINDOW:-launcher/HNMO.HostWindow}"
+if [ "$gui_mode" = "1" ] && [ -z "$foreground" ] && [ -x "$host_window" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+  mkdir -p save/logs
+  if "$host_window" "$(pwd -P)" > save/logs/window.log 2>&1; then exit 0; fi
+fi
+
+# After a restart of the computer the number in save/hnmo.pid can be another program's: HNMO's own runs in this folder.
+pid_is_this_hnmo() {
+  local place
+  place="$(readlink "/proc/$1/cwd" 2>/dev/null || true)"
+  [ -n "$place" ] || return 0 # a system which doesn't tell
+  case "$place/" in "$(pwd -P)"/*) return 0 ;; esac
+  return 1
+}
+
+# HNMO which was stopped a moment ago keeps its number until the system has cleared it away. It is waited for: a restart
+# would otherwise find HNMO "already running" and start nothing.
+pid_is_ending() {
+  if [ -e /proc/self/exe ]; then
+    [ -z "$(readlink "/proc/$1/exe" 2>/dev/null || true)" ]
+  else
+    case "$(ps -p "$1" -o state= 2>/dev/null || true)" in *Z*) return 0 ;; esac
+    return 1
+  fi
+}
+pid_runs() {
+  local ticks=50
+  while kill -0 "$1" 2>/dev/null; do
+    pid_is_ending "$1" || return 0
+    ticks=$((ticks - 1))
+    [ "$ticks" -gt 0 ] || return 1 # ended, only not cleared away
+    sleep 0.1
+  done
+  return 1
+}
+
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
     existing_pid="$(tr -d '[:space:]' < save/hnmo.pid 2>/dev/null || true)"
-    if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
+    if [ -n "$existing_pid" ] && pid_runs "$existing_pid" && pid_is_this_hnmo "$existing_pid"; then
       echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
       if [ -f save/host-account-ready.json ]; then
@@ -303,7 +341,7 @@ fi
 if [ -z "$cli" ]; then
 echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
-echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
+echo "A bar with a percentage shows how far the start is. When it reaches 100%, the last lines"
 echo "name the address to open (no browser opens automatically; copy that address into your browser)."
 if [ ! -f save/host-account-ready.json ]; then
   echo "Run ./start-hnmo.sh in another terminal once started to print the sign-up URL with the host token."

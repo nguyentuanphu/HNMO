@@ -105,16 +105,16 @@
   <data name="AngelicStaff" xml:space="preserve"><value>Quyền trượng thiên thần</value></data>
   <data name="SerpentStaff" xml:space="preserve"><value>Trượng Rắn</value></data>
   <data name="ThunderStaff" xml:space="preserve"><value>Trượng Sấm Sét</value></data>
-  <data name="GorgonStaff" xml:space="preserve"><value>nhân viên Gorgon</value></data>
-  <data name="LegendaryStaff" xml:space="preserve"><value>nhân viên huyền thoại</value></data>
-  <data name="StaffOfResurrection" xml:space="preserve"><value>Nhân viên phục sinh</value></data>
+  <data name="GorgonStaff" xml:space="preserve"><value>Trượng Gorgon</value></data>
+  <data name="LegendaryStaff" xml:space="preserve"><value>Trượng Huyền Thoại</value></data>
+  <data name="StaffOfResurrection" xml:space="preserve"><value>Trượng Phục Sinh</value></data>
   <data name="ChaosLightningStaff" xml:space="preserve"><value>Trượng Tia Chớp Hỗn Loạn</value></data>
-  <data name="StaffOfDestruction" xml:space="preserve"><value>Nhân viên hủy diệt</value></data>
+  <data name="StaffOfDestruction" xml:space="preserve"><value>Trượng Hủy Diệt</value></data>
   <data name="DragonSoulStaff" xml:space="preserve"><value>Trượng Hồn Rồng</value></data>
   <data name="DivineStaffOfArchangel" xml:space="preserve"><value>Quyền Trượng Thần Thánh của Tổng Lãnh Thiên Thần</value></data>
-  <data name="StaffOfKundun" xml:space="preserve"><value>Nhân viên Kundun</value></data>
+  <data name="StaffOfKundun" xml:space="preserve"><value>Trượng Kundun</value></data>
   <data name="GrandViperStaff" xml:space="preserve"><value>Trượng Viper Vĩ Đại</value></data>
-  <data name="PlatinaStaff" xml:space="preserve"><value>nhân viên bạch kim</value></data>
+  <data name="PlatinaStaff" xml:space="preserve"><value>Trượng Bạch Kim</value></data>
   <data name="MisteryStick" xml:space="preserve"><value>Cây gậy bí ẩn</value></data>
   <data name="ViolentWindStick" xml:space="preserve"><value>Gậy Gió Bạo Lực</value></data>
   <data name="RedWingStick" xml:space="preserve"><value>Gậy cánh đỏ</value></data>
@@ -125,9 +125,9 @@
   <data name="BookOfSahamutt" xml:space="preserve"><value>Sách Sahamutt</value></data>
   <data name="BookOfNeil" xml:space="preserve"><value>Cuốn sách của Neil</value></data>
   <data name="BookOfLagle" xml:space="preserve"><value>Sách Lagle</value></data>
-  <data name="DeadlyStaff" xml:space="preserve"><value>Nhân viên chết người</value></data>
-  <data name="ImperialStaff" xml:space="preserve"><value>nhân viên hoàng gia</value></data>
-  <data name="ChromaticStaff" xml:space="preserve"><value>Nhân viên màu sắc</value></data>
+  <data name="DeadlyStaff" xml:space="preserve"><value>Trượng Tử Thần</value></data>
+  <data name="ImperialStaff" xml:space="preserve"><value>Trượng Hoàng Gia</value></data>
+  <data name="ChromaticStaff" xml:space="preserve"><value>Trượng Sắc Màu</value></data>
   <data name="RavenStick" xml:space="preserve"><value>Cây gậy quạ</value></data>
   <data name="DivineStickOfArchangel" xml:space="preserve"><value>Cây gậy thần thánh của tổng lãnh thiên thần</value></data>
   <data name="SmallShield" xml:space="preserve"><value>Khiên nhỏ</value></data>

@@ -30,6 +30,12 @@ internal class CashShopItemGiftRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < 38)
+        {
+            // Shorter than the part which is always there. The rest may be missing, depending on the client.
+            return;
+        }
+
         CashShopItemGiftRequest message = packet;
         await this._cashShopActions.GiftAsync(
             player,

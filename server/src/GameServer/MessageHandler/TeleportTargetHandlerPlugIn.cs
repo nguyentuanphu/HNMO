@@ -30,6 +30,11 @@ internal class TeleportTargetHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < TeleportTarget.Length)
+        {
+            return;
+        }
+
         TeleportTarget message = packet;
 
         await this._teleportAction.TryTeleportTargetWithSkillAsync(

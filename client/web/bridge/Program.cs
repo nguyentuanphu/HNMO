@@ -393,6 +393,9 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     Environment.ExitCode = 1;
     return;
 }
+// Before HNMO opens its first own connection: none of them may take the port of a season.
+using var portReservation = launcherOptions.Enabled ? PortReservation.Start(LoadLiveSettings()?.ConnectServerPort ?? launcherOptions.ConnectServerPort, launcherOptions.DatabasePort, Path.Combine(resolvedSaveDir, "player-ports.json")) : null;
+
 if (HasArg("--Launcher:AdminUrl") && !HasArg("--Portal:ApiBaseUrl"))
 {
     portalOptions.ApiBaseUrl = launcherOptions.AdminUrl;
@@ -496,13 +499,41 @@ if (relayOffset.Error is { } relayOffsetError)
 }
 
 var relayBase = new Uri($"ws://127.0.0.1:{launcherOptions.WebPort}/");
-var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken, SharedHostSource);
+var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken, SharedHostSource)
+{
+    SnapshotRead = snapshot => portReservation?.SetSeason(snapshot.Realm, snapshot.Endpoints.Select(e => e.PrimaryPort)),
+};
 builder.Services.AddSingleton(services => new RealmReadiness(
     new WebSocketRelayChannelFactory(() => relayBase),
     realmCatalog,
     services.GetRequiredService<ILoggerFactory>().CreateLogger("WebReadiness"),
     relayOffset));
 builder.Services.AddHostedService<RealmReadinessService>();
+builder.Services.AddSingleton(services =>
+{
+    var upnpLogger = services.GetRequiredService<ILoggerFactory>().CreateLogger("UpnpPortForwarding");
+    var transport = new DefaultUpnpGatewayTransport(upnpLogger);
+    return new UpnpPortForwardingEngine(
+        () => HostSettingsStore.LoadOrCreateStrict(settingsPath),
+        updated =>
+        {
+            var latest = HostSettingsStore.LoadOrCreateStrict(settingsPath);
+            latest.UpnpEnabled = updated.UpnpEnabled;
+            latest.UpnpIncludeWebPort = updated.UpnpIncludeWebPort;
+            latest.UpnpIncludeGamePorts = updated.UpnpIncludeGamePorts;
+            latest.UpnpLeaseDurationSeconds = updated.UpnpLeaseDurationSeconds;
+            HostSettingsStore.Save(settingsPath, latest);
+            hostSettings = latest;
+        },
+        () => launcherOptions.WebPort,
+        () => realmCatalog.CurrentSnapshots(),
+        transport,
+        upnpLogger,
+        ownsTransport: true);
+});
+builder.Services.AddHostedService(services => new UpnpPortForwardingHostedService(
+    services.GetRequiredService<UpnpPortForwardingEngine>(),
+    services.GetRequiredService<ILogger<UpnpPortForwardingHostedService>>()));
 
 IReadOnlyList<RealmSource> RealmSources() => BuildRealmSources(LoadLiveSettings(), launcherOptions, AdminAt);
 
@@ -1188,7 +1219,8 @@ ControlEndpoints.Map(
         Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)),
         () => app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(HubLinkService.HttpClientName),
         app.Logger,
-        loopbackPortProvider: () => launcherOptions.WebPort));
+        loopbackPortProvider: () => launcherOptions.WebPort),
+    app.Services.GetRequiredService<UpnpPortForwardingEngine>());
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), ResolvePrimaryAdminUrl);
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",
@@ -1196,6 +1228,7 @@ app.Logger.LogInformation(
     gameFiles.Root,
     gameFiles.UsingPacks ? $"{gameFiles.PackCount} packs, {gameFiles.PackedEntryCount} entries" : "loose files");
 
+var relayRefusals = new RepeatedWarning(TimeProvider.System, TimeSpan.FromHours(1));
 app.Map("/relay", async context =>
 {
     if (!context.WebSockets.IsWebSocketRequest)
@@ -1222,7 +1255,11 @@ app.Map("/relay", async context =>
     var address = await ResolveAllowedAsync(host).ConfigureAwait(false);
     if (address is null)
     {
-        app.Logger.LogWarning("Refused relay to {Host}:{Port}, it isn't an allowed host.", host, port);
+        if (relayRefusals.ShouldLog(port, $"host {host[..Math.Min(host.Length, 253)]}"))
+        {
+            app.Logger.LogWarning("Refused relay to {Host}:{Port}, it isn't an allowed host.", host, port);
+        }
+
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
@@ -1239,7 +1276,11 @@ app.Map("/relay", async context =>
         IsRefusedRelayPort);
     if (decision.Target is null)
     {
-        app.Logger.LogWarning("Refused relay to {Host}:{Port}: {Reason}.", host, port, decision.Refusal);
+        if (relayRefusals.ShouldLog(port, decision.Refusal))
+        {
+            app.Logger.LogWarning("Refused relay to {Host}:{Port}: {Reason}.", host, port, decision.Refusal);
+        }
+
         context.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
@@ -1328,6 +1369,11 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(connectTimeout);
         pipe = await SocketConnection.ConnectAsync(target).WaitAsync(timeout.Token).ConfigureAwait(false);
+        if (SelfConnection.Reset(pipe.Socket))
+        {
+            pipe.Dispose();
+            throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused);
+        }
     }
     catch (Exception ex)
     {

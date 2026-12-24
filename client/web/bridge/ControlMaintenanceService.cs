@@ -101,6 +101,20 @@ internal sealed class ControlMaintenanceService(
 
                 this._lastBackupSydneyDay = todaySydney;
                 this.LastAutoBackupSydney = sydneyStr;
+                if (dumped)
+                {
+                    BackupAlarm.Worked(saveDir);
+                }
+                else if (launcher is not null)
+                {
+                    logger.LogWarning("The automatic backup {File} holds the settings only: the database could not be saved.", createdBackup.FileName);
+                    BackupAlarm.Failed(saveDir, automatic: true, now);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                BackupAlarm.Failed(saveDir, automatic: true, now);
+                throw;
             }
             finally
             {

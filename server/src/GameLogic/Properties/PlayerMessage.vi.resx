@@ -1115,4 +1115,22 @@ Mở rộng hành trang: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>Máy chủ khởi động lại để cập nhật ngay bây giờ. Tiến trình của bạn đã được lưu; hãy đăng nhập lại sau vài phút.</value>
   </data>
+  <data name="ItemRegistrationMissingItem" xml:space="preserve">
+    <value>Bạn không có vật phẩm cần thiết trong túi đồ.</value>
+  </data>
+  <data name="ItemRegistrationMoneyLimit" xml:space="preserve">
+    <value>Bạn đã đạt giới hạn Zen tối đa trong túi đồ.</value>
+  </data>
+  <data name="ItemRegistrationProgress" xml:space="preserve">
+    <value>Đã đăng ký {0}/{1} vật phẩm.</value>
+  </data>
+  <data name="ItemRegistrationReward" xml:space="preserve">
+    <value>Đã đăng ký {0}/{0} vật phẩm! Đã nhận phần thưởng.</value>
+  </data>
+  <data name="ItemRegistrationTotal" xml:space="preserve">
+    <value>Tổng số vật phẩm đã đăng ký từ trước đến nay: {0}.</value>
+  </data>
+  <data name="ItemRegistrationNotAvailable" xml:space="preserve">
+    <value>NPC này hiện chưa nhận đăng ký vật phẩm.</value>
+  </data>
 </root>

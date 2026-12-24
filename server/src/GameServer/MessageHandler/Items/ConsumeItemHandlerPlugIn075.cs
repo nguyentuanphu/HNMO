@@ -29,6 +29,11 @@ internal class ConsumeItemHandlerPlugIn075 : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < ConsumeItemRequest075.Length)
+        {
+            return;
+        }
+
         ConsumeItemRequest075 message = packet;
         await this._consumeAction.HandleConsumeRequestAsync(player, message.ItemSlot, message.TargetSlot, FruitUsage.Undefined).ConfigureAwait(false);
     }
