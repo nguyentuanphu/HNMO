@@ -31,5 +31,5 @@ public class CastleSiegeStatusHandlerPlugIn : CastleSiegePacketHandler, ISubPack
     }
 
     /// <inheritdoc />
-    protected override ValueTask HandleWithoutSiegeAsync(Player player) => player.InvokeViewPlugInAsync<ICastleSiegeStatusPlugIn>(x => x.ShowStatusAsync(null));
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet) => player.InvokeViewPlugInAsync<ICastleSiegeStatusPlugIn>(x => x.ShowStatusAsync(null));
 }

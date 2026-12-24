@@ -13,6 +13,13 @@ using HNMO.Interfaces;
 /// <content>The taxes, the treasury of the owner, and the hunting zone.</content>
 public partial class CastleSiegeContext
 {
+    /// <summary>The number of the guard of the hunting zone.</summary>
+    internal const short HuntZoneGuard = 220;
+
+    private static readonly TimeSpan TributeInterval = TimeSpan.FromSeconds(30);
+
+    private int HuntZonePrice => Math.Clamp(this._data?.TaxHunt ?? 0, 0, CastleSiegeRules.MaximumHuntZonePrice);
+
     /// <summary>Gets the taxes which a player has to pay.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The taxes; <c>null</c> if nobody owns the castle, or if the alliance of the player does.</returns>
@@ -24,7 +31,7 @@ public partial class CastleSiegeContext
     /// <summary>Takes the price for the hunting zone from a player.</summary>
     /// <param name="player">The player.</param>
     /// <returns><c>false</c> if the player doesn't have it.</returns>
-    /// <remarks>Unconfirmed: it goes into the treasury like the taxes.</remarks>
+    /// <remarks>It goes into the treasury like the taxes.</remarks>
     public async ValueTask<bool> TryPayHuntZoneAsync(Player player)
     {
         var price = await this.GetHuntZonePriceAsync(player).ConfigureAwait(false);
@@ -45,21 +52,29 @@ public partial class CastleSiegeContext
             && this._gameContext is IGameServerContext { GuildServer: { } guilds }
             && await guilds.GetPersistentGuildIdAsync(guildId).ConfigureAwait(false) == owner;
 
-    /// <summary>Shows the taxes and the treasury to the owner.</summary>
+    /// <summary>Shows a player the taxes. Only the master of the owner sees the treasury.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the assistant of the guild master may see them too, and others see nothing but the refusal.</remarks>
     public async ValueTask ShowTaxesAsync(Player player)
     {
-        if (this._data is { } data && await this.IsOwnerOfficerAsync(player).ConfigureAwait(false))
+        var (result, chaos, store, money) = (CastleSiegeRequestResult.Failed, (byte)0, (byte)0, 0L);
+        if (this._data is { IsOccupied: true } data)
         {
-            var money = data.TributeMoney + Interlocked.Read(ref this._openTribute);
-            player.Show<ICastleSiegeTaxInfoPlugIn>(x => x.ShowTaxInfoAsync(CastleSiegeRequestResult.Success, data.TaxChaos, data.TaxStore, money));
+            var isMaster = await this.IsOwnerMasterAsync(player).ConfigureAwait(false);
+            (result, chaos, store) = (isMaster ? CastleSiegeRequestResult.Success : CastleSiegeRequestResult.NotAuthorized, data.TaxChaos, data.TaxStore);
+            money = isMaster ? data.TributeMoney + Interlocked.Read(ref this._openTribute) : 0;
         }
-        else
-        {
-            player.Show<ICastleSiegeTaxInfoPlugIn>(x => x.ShowTaxInfoAsync(CastleSiegeRequestResult.NotAuthorized, 0, 0, 0));
-        }
+
+        player.Show<ICastleSiegeTaxInfoPlugIn>(x => x.ShowTaxInfoAsync(result, chaos, store, money));
+    }
+
+    /// <summary>Tells a player the rates, with which its client calculates the prices.</summary>
+    /// <param name="player">The player.</param>
+    public void ShowTaxRates(Player player)
+    {
+        var (chaos, store) = (this._data?.TaxChaos ?? 0, this._data?.TaxStore ?? 0);
+        player.Show<ICastleSiegeTaxChangeResultPlugIn>(x => x.ShowTaxRateUpdateAsync(CastleSiegeTaxType.ChaosMachine, chaos));
+        player.Show<ICastleSiegeTaxChangeResultPlugIn>(x => x.ShowTaxRateUpdateAsync(CastleSiegeTaxType.Store, store));
     }
 
     /// <summary>Changes a tax.</summary>
@@ -67,10 +82,11 @@ public partial class CastleSiegeContext
     /// <param name="type">The kind of tax.</param>
     /// <param name="value">The rate, or the price for the hunting zone.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: only the guild master of the owner may do it; everybody who has to pay learns the new rate, but not the price.</remarks>
+    /// <remarks>Everybody learns a new rate, but not the price.</remarks>
     public async ValueTask ChangeTaxAsync(Player player, CastleSiegeTaxType type, uint value)
     {
-        var result = !await this.IsOwnerMasterAsync(player).ConfigureAwait(false) ? CastleSiegeRequestResult.NotAuthorized
+        var result = this.IsEventRunning ? CastleSiegeRequestResult.Failed
+            : !await this.IsOwnerMasterAsync(player).ConfigureAwait(false) ? CastleSiegeRequestResult.NotAuthorized
             : CastleSiegeRules.IsTaxValid(type, value) ? CastleSiegeRequestResult.Success
             : CastleSiegeRequestResult.Failed;
         if (result == CastleSiegeRequestResult.Success)
@@ -100,10 +116,7 @@ public partial class CastleSiegeContext
 
         foreach (var other in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
-            if (!await this.IsOfOwnerAsync(other).ConfigureAwait(false))
-            {
-                other.Show<ICastleSiegeTaxChangeResultPlugIn>(x => x.ShowTaxRateUpdateAsync(type, (byte)value));
-            }
+            other.Show<ICastleSiegeTaxChangeResultPlugIn>(x => x.ShowTaxRateUpdateAsync(type, (byte)value));
         }
     }
 
@@ -111,57 +124,27 @@ public partial class CastleSiegeContext
     /// <param name="player">The player.</param>
     /// <param name="amount">The amount.</param>
     /// <returns>The task.</returns>
-    /// <remarks>
-    /// Unconfirmed: what was taken today is only known until the program ends, because the data have no place for it; and with a failure
-    /// the amount 0 is shown.
-    /// </remarks>
+    /// <remarks>If it can't be stored, both have what they had before. With a failure the amount 0 is shown.</remarks>
     public ValueTask WithdrawAsync(Player player, uint amount) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var result = CastleSiegeRequestResult.NotAuthorized;
         if (await this.IsOwnerMasterAsync(player).ConfigureAwait(false))
         {
-            result = CastleSiegeRequestResult.Failed;
-            await this.TakeTurnAsync(async () =>
-            {
-                await this.StoreTributeAsync().ConfigureAwait(false);
-                if (amount == 0 || amount > this.GetRemainingWithdrawal() || !await this.TryChangeTributeAsync(-amount).ConfigureAwait(false))
-                {
-                    return;
-                }
-
-                if (player.TryAddMoney((int)amount))
-                {
-                    this._shared.Withdrawn = (this._gameContext.Clock.UtcNow.Date, CastleSiegeRules.MaximumDailyWithdrawal - this.GetRemainingWithdrawal() + amount);
-                    result = CastleSiegeRequestResult.Success;
-                }
-                else
-                {
-                    await this.TryChangeTributeAsync(amount).ConfigureAwait(false);
-                }
-            }).ConfigureAwait(false);
-        }
-
-        if (result == CastleSiegeRequestResult.Success)
-        {
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            await this.TakeTurnAsync(async () => result = await this.TryWithdrawAsync(player, amount).ConfigureAwait(false) ? CastleSiegeRequestResult.Success : CastleSiegeRequestResult.Failed).ConfigureAwait(false);
         }
 
         player.Show<ICastleSiegeTributeWithdrawResultPlugIn>(x => x.ShowTributeWithdrawResultAsync(result, result == CastleSiegeRequestResult.Success ? amount : 0));
     });
 
-    /// <summary>Gets what can still be taken out of the treasury today. The day begins at midnight UTC.</summary>
-    /// <returns>The amount.</returns>
-    public long GetRemainingWithdrawal()
-        => CastleSiegeRules.MaximumDailyWithdrawal - (this._shared.Withdrawn.Day == this._gameContext.Clock.UtcNow.Date ? this._shared.Withdrawn.Amount : 0);
-
     /// <summary>Opens the hunting zone for guests, or closes it.</summary>
     /// <param name="player">The player.</param>
     /// <param name="isPublic">Whether guests can enter.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: only the guild master of the owner may do it.</remarks>
     public async ValueTask OpenHuntZoneAsync(Player player, bool isPublic)
     {
-        var result = await this.IsOwnerMasterAsync(player).ConfigureAwait(false) ? CastleSiegeRequestResult.Success : CastleSiegeRequestResult.NotAuthorized;
+        var result = this.IsEventRunning ? CastleSiegeRequestResult.Failed
+            : await this.IsOwnerMasterAsync(player).ConfigureAwait(false) ? CastleSiegeRequestResult.Success
+            : CastleSiegeRequestResult.NotAuthorized;
         if (result == CastleSiegeRequestResult.Success)
         {
             await this.ChangeDataAsync(data => data.IsHuntZoneEnabled = isPublic).ConfigureAwait(false);
@@ -173,23 +156,20 @@ public partial class CastleSiegeContext
     /// <summary>Shows what the guard of the hunting zone says.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Missing: the number of the guard, so nobody calls it yet.</remarks>
+    /// <remarks>The alliance of the owner enters for nothing, but the master still sees the price.</remarks>
     public async ValueTask ShowHuntZoneGuardAsync(Player player)
     {
-        var access = await this.IsOwnerMasterAsync(player).ConfigureAwait(false) ? CastleSiegeHuntZoneAccessType.OwnerGuildMaster
+        var access = this.OwnerGuildId is null ? CastleSiegeHuntZoneAccessType.Failed
+            : await this.IsOwnerMasterAsync(player).ConfigureAwait(false) ? CastleSiegeHuntZoneAccessType.OwnerGuildMaster
             : await this.IsOfOwnerAsync(player).ConfigureAwait(false) ? CastleSiegeHuntZoneAccessType.OwnerAllianceMember
             : CastleSiegeHuntZoneAccessType.Guest;
-        var (isPublic, price) = (this._data?.IsHuntZoneEnabled is true, this._data?.TaxHunt ?? 0);
+        var (isPublic, price) = (this._data?.IsHuntZoneEnabled is true, access is CastleSiegeHuntZoneAccessType.Guest or CastleSiegeHuntZoneAccessType.OwnerGuildMaster ? this.HuntZonePrice : 0);
         player.Show<ICastleSiegeHuntZoneGuardInfoPlugIn>(x => x.ShowHuntZoneGuardInfoAsync(access, isPublic, price, CastleSiegeRules.MaximumHuntZonePrice, CastleSiegeRules.HuntZonePriceStep));
     }
 
     /// <summary>Brings a player to the hunting zone.</summary>
     /// <param name="player">The player, who talks to its guard.</param>
     /// <returns>The task.</returns>
-    /// <remarks>
-    /// Unconfirmed: the player arrives at the spawn gate of the map, or else at any gate of it. Missing: the number of the guard, so any
-    /// NPC on the map of the castle will do.
-    /// </remarks>
     public async ValueTask EnterHuntZoneAsync(Player player)
     {
         var result = await this.TryEnterHuntZoneAsync(player).ConfigureAwait(false);
@@ -198,10 +178,11 @@ public partial class CastleSiegeContext
 
     private async ValueTask<bool> TryEnterHuntZoneAsync(Player player)
     {
-        if (player.OpenedNpc is null
+        if (player.OpenedNpc?.Definition.Number != HuntZoneGuard
+            || this.OwnerGuildId is null
             || !IsOn(player, this.Configuration?.CastleSiegeMapDefinition)
             || this.Configuration?.LandOfTrialsMapDefinition is not { } map
-            || (map.ExitGates.FirstOrDefault(x => x.IsSpawnGate) ?? map.ExitGates.FirstOrDefault()) is not { } gate
+            || map.ExitGates.FirstOrDefault() is not { } gate
             || (this._data?.IsHuntZoneEnabled is not true && !await this.IsOfOwnerAsync(player).ConfigureAwait(false))
             || await player.GameContext.Restrictions.RefuseInRealmAsync(player, RestrictedAction.Warp).ConfigureAwait(false))
         {
@@ -232,7 +213,7 @@ public partial class CastleSiegeContext
     }
 
     private async ValueTask<int> GetHuntZonePriceAsync(Player player)
-        => this.OwnerGuildId is null || await this.IsOfOwnerAsync(player).ConfigureAwait(false) ? 0 : Math.Clamp(this._data!.TaxHunt, 0, CastleSiegeRules.MaximumHuntZonePrice);
+        => this.OwnerGuildId is null || await this.IsOfOwnerAsync(player).ConfigureAwait(false) ? 0 : this.HuntZonePrice;
 
     private async ValueTask<bool> IsOfOwnerAsync(Player player)
         => this.OwnerGuildId is { } owner && (await CastleSiegeMember.FindAsync(player).ConfigureAwait(false))?.AllianceMasterId == owner;
@@ -243,12 +224,13 @@ public partial class CastleSiegeContext
     private async ValueTask<bool> IsOwnerOfficerAsync(Player player)
         => player.GuildStatus is { Position: GuildPosition.GuildMaster or GuildPosition.AssistantMaster } status && await this.IsOwnerAsync(status.GuildId).ConfigureAwait(false);
 
-    /// <summary>Counts a tax. It's stored with the next second.</summary>
+    /// <summary>Counts a tax. It's stored now and then.</summary>
     private void AddTribute(long amount) => Interlocked.Add(ref this._openTribute, amount);
 
     /// <remarks>Only the one who has the turn may call it.</remarks>
     private async ValueTask StoreTributeAsync()
     {
+        this._nextTributeStore = this._gameContext.Clock.UtcNow + TributeInterval;
         var amount = Interlocked.Exchange(ref this._openTribute, 0);
         if (amount == 0)
         {
@@ -266,6 +248,37 @@ public partial class CastleSiegeContext
             {
                 this.AddTribute(amount);
             }
+        }
+    }
+
+    private async ValueTask<bool> TryWithdrawAsync(Player player, uint amount)
+    {
+        await this.StoreTributeAsync().ConfigureAwait(false);
+        if (amount is 0 or > int.MaxValue || !await this.TryChangeTributeAsync(-amount).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        var hasMoney = player.TryAddMoney((int)amount);
+        if (hasMoney && await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (hasMoney)
+        {
+            player.TryRemoveMoney((int)amount);
+        }
+
+        await this.TryChangeTributeAsync(amount).ConfigureAwait(false);
+        return false;
+    }
+
+    private async ValueTask ShowTaxRatesAsync()
+    {
+        foreach (var player in await this._gameContext.GetPlayersAsync().ConfigureAwait(false))
+        {
+            this.ShowTaxRates(player);
         }
     }
 

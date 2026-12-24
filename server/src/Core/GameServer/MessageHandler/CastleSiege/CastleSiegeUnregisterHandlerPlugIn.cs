@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Takes the registration of the own guild back.</summary>
@@ -27,5 +28,13 @@ public class CastleSiegeUnregisterHandlerPlugIn : CastleSiegePacketHandler, ISub
     {
         CastleSiegeUnregisterRequest request = packet;
         return siege.UnregisterAsync(player, request.IsGivingUp);
+    }
+
+    /// <inheritdoc />
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet)
+    {
+        CastleSiegeUnregisterRequest request = packet;
+        var isGivingUp = request.IsGivingUp;
+        return player.InvokeViewPlugInAsync<ICastleSiegeRegistrationResultPlugIn>(x => x.ShowUnregistrationResultAsync(CastleSiegeUnregistrationResult.Failed, isGivingUp, string.Empty));
     }
 }

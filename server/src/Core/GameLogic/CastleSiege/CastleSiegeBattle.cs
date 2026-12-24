@@ -151,6 +151,7 @@ public sealed partial class CastleSiegeBattle
     /// <returns>The task.</returns>
     public async ValueTask ShowStateAsync(Player player)
     {
+        this._siege.ShowTaxRates(player);
         if (this._map is not { } map || player.CurrentMap != map)
         {
             return;
@@ -185,6 +186,13 @@ public sealed partial class CastleSiegeBattle
             this._lifeStones.TryRemove(new(stone.GuildId, stone));
         }
     }
+
+    /// <summary>Finds something which stands.</summary>
+    /// <param name="number">The number of its kind.</param>
+    /// <param name="instanceId">The number of the single one.</param>
+    /// <returns>The NPC, or <c>null</c>.</returns>
+    internal NonPlayerCharacter? Find(short number, byte instanceId)
+        => this._placed.FirstOrDefault(x => x.Npc.Definition.Number == number && x.InstanceId == instanceId && x.Npc is not IAttackable { IsAlive: false })?.Npc;
 
     private static bool AreEnemies(CastleSiegeJoinSide side, CastleSiegeJoinSide other) => side != CastleSiegeJoinSide.None && other != CastleSiegeJoinSide.None && side != other;
 

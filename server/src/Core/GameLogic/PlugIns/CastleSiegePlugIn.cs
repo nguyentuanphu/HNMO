@@ -15,13 +15,17 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 /// <summary>Lets the castle siege go through its week. The arena and the classic realm don't have it.</summary>
 /// <remarks>Missing: the identifier of the original plug-in, so this one is new. The specifications don't name it.</remarks>
-[Guid("0B7F6C52-8D13-4E4A-9C1B-6A52E0D9F374")]
+[Guid("B7F62FA9-59E6-49E9-B499-0358A14957CF")]
 [PlugIn]
 public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectAddedToMapPlugIn, IPlayerSpawnGateSelectionPlugIn, IPlayerTalkToNpcPlugIn
 {
     // Another instance of the same plug-in goes on with the same siege.
     private static readonly ConditionalWeakTable<IGameContext, Siege> Sieges = [];
     private int _forcedStarts;
+    private volatile IReadOnlyCollection<CastleSiegeStateScheduleEntry> _schedule = [];
+
+    /// <summary>Gets what the administration can do.</summary>
+    public CastleSiegeAdministration Administration { get; } = new();
 
     /// <summary>Gets the siege of a running game.</summary>
     /// <param name="gameContext">The running game.</param>
@@ -30,11 +34,14 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectA
         => Sieges.TryGetValue(gameContext, out var siege) && siege.Context is { IsReady: true, Configuration.Enabled: true } context ? context : null;
 
     /// <inheritdoc />
-    /// <remarks>It has no timetable in its own settings, so nobody can tell it without the running game. Unconfirmed: that this is empty.</remarks>
-    public DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone) => null;
+    /// <remarks>It's the next battle. The timetable belongs to the game, so it's only known after the first second.</remarks>
+    public DateTime? GetNextStartUtc(DateTime utcNow, TimeZoneInfo serverTimeZone)
+        => CastleSiegePeriod.FindNextStart(this._schedule, CastleSiegeState.Start, TimeZoneInfo.ConvertTimeFromUtc(utcNow, serverTimeZone)) is { } time
+            ? CastleSiegePeriod.ToUtc(time, serverTimeZone)
+            : null;
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: the siege goes to its next state, which stays until the timetable has another one.</remarks>
+    /// <remarks>The battle begins, and lasts as long as planned.</remarks>
     public void ForceStart() => Interlocked.Increment(ref this._forcedStarts);
 
     /// <inheritdoc />
@@ -47,22 +54,19 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectA
                 await old.Context.Battle.StopAsync().ConfigureAwait(false);
             }
 
+            this._schedule = [];
             return;
         }
 
         var forcedStarts = Volatile.Read(ref this._forcedStarts);
         var siege = Sieges.GetValue(gameContext, x => new(new(x), forcedStarts));
-        await siege.Context.UpdateAsync().ConfigureAwait(false);
-        if (siege.TrySee(forcedStarts) && siege.Context.IsReady)
+        this._schedule = CastleSiegePeriod.IsPossible(gameContext.Configuration.CastleSiegeConfiguration.StateSchedule) ? [.. gameContext.Configuration.CastleSiegeConfiguration.StateSchedule] : [];
+        if (siege.TrySee(forcedStarts) && !siege.Context.IsEventRunning)
         {
-            var next = siege.Context.State == CastleSiegeState.EndCycle ? CastleSiegeState.Idle1 : siege.Context.State + 1;
-            await siege.Context.ChangeStateAsync(next).ConfigureAwait(false);
+            siege.Context.ForceState(CastleSiegeState.Start);
         }
 
-        if (siege.Context.IsReady)
-        {
-            await siege.Context.Battle.UpdateAsync().ConfigureAwait(false);
-        }
+        await siege.Context.UpdateAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -93,6 +97,12 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectA
             }
         }
     }
+
+    /// <summary>Determines whether a player is on the map of the castle, and there is a siege.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if it's so.</returns>
+    internal static bool IsOnCastleMap(Player player)
+        => GetContext(player.GameContext)?.Configuration?.CastleSiegeMapDefinition is { } map && player.CurrentMap?.Definition.Number == map.Number;
 
     private sealed class Siege(CastleSiegeContext context, int seenForcedStarts)
     {

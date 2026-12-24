@@ -19,7 +19,7 @@ internal class CastleSiegeRulesTests : CastleSiegeTestBase
     /// <param name="time">The time.</param>
     /// <param name="state">The state.</param>
     /// <param name="hours">How long it still lasts.</param>
-    [TestCase(DayOfWeek.Sunday, "12:00", CastleSiegeState.Idle1, 12)]
+    [TestCase(DayOfWeek.Sunday, "12:00", CastleSiegeState.RegisterGuild, 36)]
     [TestCase(DayOfWeek.Monday, "00:00", CastleSiegeState.RegisterGuild, 24)]
     [TestCase(DayOfWeek.Monday, "08:00", CastleSiegeState.RegisterGuild, 16)]
     [TestCase(DayOfWeek.Tuesday, "00:00", CastleSiegeState.Idle2, 24)]
@@ -30,10 +30,10 @@ internal class CastleSiegeRulesTests : CastleSiegeTestBase
     [TestCase(DayOfWeek.Saturday, "18:30", CastleSiegeState.Ready, 1.5)]
     [TestCase(DayOfWeek.Saturday, "20:30", CastleSiegeState.Start, 1.5)]
     [TestCase(DayOfWeek.Saturday, "22:02", CastleSiegeState.End, 0.05)]
-    [TestCase(DayOfWeek.Saturday, "22:10", CastleSiegeState.EndCycle, 1.83)]
+    [TestCase(DayOfWeek.Saturday, "22:10", CastleSiegeState.RegisterGuild, 49.83)]
     public void Week(DayOfWeek day, string time, CastleSiegeState state, double hours)
     {
-        var period = CastleSiegePeriod.Find(CreateSchedule(), At(day, time))!.Value;
+        var period = CastleSiegePeriod.FindUsual(CreateSchedule(), At(day, time));
         Assert.That((period.State, (period.End - At(day, time)).TotalHours), Is.EqualTo((state, hours)).Within(0.01).Percent.Or.Matches<(CastleSiegeState State, double Hours)>(x => x.State == state && Math.Abs(x.Hours - hours) < 0.01));
         Assert.That(period.Start, Is.LessThanOrEqualTo(At(day, time)));
     }
@@ -45,7 +45,56 @@ internal class CastleSiegeRulesTests : CastleSiegeTestBase
         Assert.That(CastleSiegePeriod.FindNextStart(CreateSchedule(), CastleSiegeState.Start, At(DayOfWeek.Sunday, "12:00")), Is.EqualTo(At(DayOfWeek.Saturday, "20:00")));
         Assert.That(CastleSiegePeriod.FindNextStart(CreateSchedule(), CastleSiegeState.Start, At(DayOfWeek.Saturday, "20:00")), Is.EqualTo(At(DayOfWeek.Saturday, "20:00").AddDays(7)));
         Assert.That(CastleSiegePeriod.FindNextStart([], CastleSiegeState.Start, At(DayOfWeek.Sunday, "12:00")), Is.Null);
-        Assert.That(CastleSiegePeriod.Find([], At(DayOfWeek.Sunday, "12:00")), Is.Null);
+    }
+
+    /// <summary>A timetable needs two states, and each state and each time only once.</summary>
+    [Test]
+    public void PossibleTimetables()
+    {
+        var schedule = CreateSchedule();
+        Assert.That(CastleSiegePeriod.IsPossible(schedule), Is.True);
+        Assert.That(CastleSiegePeriod.IsPossible(schedule.Take(1)), Is.False);
+        Assert.That(CastleSiegePeriod.IsPossible(schedule.Take(2)), Is.True);
+        Assert.That(CastleSiegePeriod.IsPossible([.. schedule, new Model.CastleSiegeStateScheduleEntry { State = CastleSiegeState.Start, DayOfWeek = DayOfWeek.Monday, Hour = 1 }]), Is.False);
+        schedule[1].DayOfWeek = DayOfWeek.Sunday;
+        Assert.That(CastleSiegePeriod.IsPossible(schedule), Is.False);
+    }
+
+    /// <summary>The raw timetable, and what follows each state.</summary>
+    [Test]
+    public void NextPeriods()
+    {
+        var schedule = CreateSchedule();
+        Assert.That(CastleSiegePeriod.Find(schedule, At(DayOfWeek.Sunday, "12:00")), Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.Idle1, At(DayOfWeek.Sunday, "00:00"), At(DayOfWeek.Monday, "00:00"))));
+        Assert.That(CastleSiegePeriod.FindUsual(schedule, At(DayOfWeek.Monday, "08:00")).Start, Is.EqualTo(At(DayOfWeek.Saturday, "22:05").AddDays(-7)));
+        var period = CastleSiegePeriod.Find(schedule, At(DayOfWeek.Saturday, "22:00"));
+        var cycle = period.GetNext(schedule, false);
+        Assert.That(cycle, Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.EndCycle, At(DayOfWeek.Saturday, "22:05"), At(DayOfWeek.Saturday, "22:05"))));
+        Assert.That(cycle.GetNext(schedule, false), Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.RegisterGuild, At(DayOfWeek.Saturday, "22:05"), At(DayOfWeek.Tuesday, "00:00").AddDays(7))));
+
+        // A state which was forced lasts as long as usual, and so do the next ones until the week is over.
+        period = CastleSiegePeriod.Shift(schedule, CastleSiegeState.Ready, At(DayOfWeek.Wednesday, "10:00"));
+        var next = new List<(CastleSiegeState, DateTime)>();
+        for (var i = 0; i < 5; i++)
+        {
+            next.Add((period.State, period.End));
+            period = period.GetNext(schedule, true);
+        }
+
+        Assert.That(next, Is.EqualTo(new[]
+        {
+            (CastleSiegeState.Ready, At(DayOfWeek.Wednesday, "12:00")), (CastleSiegeState.Start, At(DayOfWeek.Wednesday, "14:00")), (CastleSiegeState.End, At(DayOfWeek.Wednesday, "14:05")),
+            (CastleSiegeState.EndCycle, At(DayOfWeek.Wednesday, "14:05")), (CastleSiegeState.RegisterGuild, At(DayOfWeek.Tuesday, "00:00").AddDays(7)),
+        }));
+    }
+
+    /// <summary>An hour which the clock leaves out, and a usual one.</summary>
+    [Test]
+    public void MissingHour()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
+        Assert.That(CastleSiegePeriod.ToUtc(new(2026, 10, 4, 2, 30, 0), zone), Is.EqualTo(new DateTime(2026, 10, 3, 16, 30, 0)));
+        Assert.That(CastleSiegePeriod.ToUtc(new(2026, 10, 4, 3, 30, 0), zone), Is.EqualTo(new DateTime(2026, 10, 3, 16, 30, 0)));
     }
 
     /// <summary>The score (RSS-22), and that it can't be too high.</summary>
@@ -79,8 +128,8 @@ internal class CastleSiegeRulesTests : CastleSiegeTestBase
     [TestCase(CastleSiegeTaxType.ChaosMachine, 0u, true)]
     [TestCase(CastleSiegeTaxType.ChaosMachine, 259u, false)]
     [TestCase(CastleSiegeTaxType.HuntingZoneEntranceFee, 300_000u, true)]
-    [TestCase(CastleSiegeTaxType.HuntingZoneEntranceFee, 310_000u, false)]
-    [TestCase(CastleSiegeTaxType.HuntingZoneEntranceFee, 15_000u, false)]
+    [TestCase(CastleSiegeTaxType.HuntingZoneEntranceFee, 300_001u, false)]
+    [TestCase(CastleSiegeTaxType.HuntingZoneEntranceFee, 15_000u, true)]
     [TestCase(CastleSiegeTaxType.Undefined, 0u, false)]
     public void ValidTaxes(CastleSiegeTaxType type, uint value, bool isValid) => Assert.That(CastleSiegeRules.IsTaxValid(type, value), Is.EqualTo(isValid));
 

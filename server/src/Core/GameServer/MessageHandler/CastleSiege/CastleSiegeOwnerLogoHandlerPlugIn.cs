@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the logo of the guild which owns the castle.</summary>
@@ -21,4 +22,8 @@ public class CastleSiegeOwnerLogoHandlerPlugIn : CastleSiegePacketHandler, ISubP
 
     /// <inheritdoc />
     protected override ValueTask HandleAsync(Player player, CastleSiegeContext siege, Memory<byte> packet) => siege.ShowOwnerLogoAsync(player);
+
+    /// <inheritdoc />
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet)
+        => player.InvokeViewPlugInAsync<ICastleSiegeOwnerLogoPlugIn>(x => x.ShowOwnerLogoAsync(ReadOnlyMemory<byte>.Empty));
 }

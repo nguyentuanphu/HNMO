@@ -39,7 +39,7 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
         }
     }
 
-    /// <summary>Without a siege only the questions for the state and the lists have an answer.</summary>
+    /// <summary>Without a siege the questions and the requests of guilds still have an answer.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task WithoutSiegeAsync()
@@ -49,12 +49,18 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
         Assert.That(await this.AskAsync("C1 B4", 0xB4).ConfigureAwait(false), Has.Count.EqualTo(1));
         Assert.That(await this.AskAsync("C1 B5", 0xB5).ConfigureAwait(false), Has.Count.EqualTo(1));
         Assert.That(await this.AskAsync("C1 B3 01", 0xB3).ConfigureAwait(false), Is.Empty);
-        foreach (var packet in new[] { "01", "02 01", "03", "04 00", "1D 00 0A 14 01" })
+        foreach (var (packet, answer) in new[]
         {
-            Assert.That(await this.AskAsync("C1 B2 " + packet, 0xB2).ConfigureAwait(false), Is.Empty, packet);
+            ("B2 01", "B2 01 00"), ("B2 02 01", "B2 02 00 01"), ("B2 03", "B2 03 02"), ("B2 04 00", "B2 04 00"), ("B2 12 01 01 02", "B2 12 00 01 01 02"),
+            ("B9 02", "B9 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"), ("B9 05 00 00 00 00", "B9 05 00"),
+        })
+        {
+            var answers = await this.AskAsync("C1 " + packet, Hex(packet)[0]).ConfigureAwait(false);
+            Assert.That(answers, Has.Count.EqualTo(1), packet);
+            Assert.That(GetContent(answers[0]).Take(Hex(answer).Length), Is.EqualTo(Hex(answer)), packet);
         }
 
-        Assert.That(await this.AskAsync("C1 B9 02", 0xB9).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.AskAsync("C1 B2 1D 00 0A 14 01", 0xB2).ConfigureAwait(false), Is.Empty);
         await this.TalkAsync(Senior).ConfigureAwait(false);
         Assert.That(await this.AskAsync("C1 B3 01", 0xB3).ConfigureAwait(false), Has.Count.EqualTo(1));
         Assert.That(await this.AskAsync("C1 B2 08", 0xB2).ConfigureAwait(false), Is.Empty);
@@ -104,7 +110,10 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
             Assert.That(await this.AskAsync("C1 " + packet[..^3], code).ConfigureAwait(false), Is.Empty);
         }
 
-        Assert.That(await this.AskAsync("C1 " + packet, code).ConfigureAwait(false), Has.Count.EqualTo(1));
+        // Everybody learns a new tax rate, so there is one more packet.
+        var answers = await this.AskAsync("C1 " + packet, code).ConfigureAwait(false);
+        Assert.That(answers.Where(x => GetContent(x)[1] != 0x1A), Has.Exactly(1).Items);
+        Assert.That(answers.Where(x => GetContent(x)[1] == 0x1A).Select(GetContent), Is.EqualTo(packet.StartsWith("B2 09", StringComparison.Ordinal) ? new[] { Hex("B2 1A 02 03") } : []));
     }
 
     /// <summary>A mark: the slot of the bag begins after the worn items (VP-CS-04).</summary>
@@ -138,15 +147,13 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
         Assert.That(answers.Select(x => x[4..]), Is.EqualTo(isSent ? new[] { Hex(command) } : []));
     }
 
-    /// <summary>The registration at the guardsman, and the explosion which only the server knows.</summary>
+    /// <summary>The registration, for which nobody has to talk to the guardsman, and the explosion which only the server knows.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task RegisterAsync()
     {
         await this.BeginAsync().ConfigureAwait(false);
         Assert.That(await this.AskAsync("C1 B7 04 01 00", 0xB7).ConfigureAwait(false), Is.Empty);
-        Assert.That(await this.AskAsync("C1 B2 01", 0xB2).ConfigureAwait(false), Is.Empty);
-        await this.TalkAsync(214).ConfigureAwait(false);
         Assert.That(await this.AskAsync("C1 B2 01", 0xB2).ConfigureAwait(false), Has.Count.EqualTo(1));
         Assert.That(await this.AskAsync("C1 B2 02 01", 0xB2).ConfigureAwait(false), Has.Count.EqualTo(1));
         Assert.That(await this.AskAsync("C1 B2 02", 0xB2).ConfigureAwait(false), Is.Empty);
@@ -204,10 +211,12 @@ internal class CastleSiegeHandlerTests : HandlerTestBase
 
     private static byte[] GetContent(byte[] packet) => packet[0] is 0xC2 or 0xC4 ? packet[3..] : packet[2..];
 
-    private async Task BeginAsync(CastleSiegeState state = CastleSiegeState.Idle1, params short[] npcs)
+    private async Task BeginAsync(CastleSiegeState state = CastleSiegeState.RegisterGuild, params short[] npcs)
     {
         var settings = new Model.CastleSiegeConfiguration { Id = Guid.NewGuid(), Enabled = true, CastleSiegeMapDefinition = (Model.GameMapDefinition)this.World.FirstMap.Definition };
-        settings.StateSchedule.Add(new Model.CastleSiegeStateScheduleEntry { Id = Guid.NewGuid(), State = state, DayOfWeek = DayOfWeek.Sunday });
+        var today = this.World.Clock.UtcNow;
+        settings.StateSchedule.Add(new Model.CastleSiegeStateScheduleEntry { Id = Guid.NewGuid(), State = state, DayOfWeek = today.AddDays(-2).DayOfWeek });
+        settings.StateSchedule.Add(new Model.CastleSiegeStateScheduleEntry { Id = Guid.NewGuid(), State = CastleSiegeState.Idle2, DayOfWeek = today.AddDays(2).DayOfWeek });
         foreach (var number in npcs)
         {
             var definition = new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = number, Designation = "Npc" };

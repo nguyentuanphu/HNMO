@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Opens or closes a gate of the castle.</summary>
@@ -27,5 +28,13 @@ public class CastleSiegeGateOperateHandlerPlugIn : CastleSiegePacketHandler, ISu
     {
         ToggleCastleGateRequest request = packet;
         return siege.Battle.OperateGateAsync(player, request.GateId, request.IsOpen);
+    }
+
+    /// <inheritdoc />
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet)
+    {
+        ToggleCastleGateRequest request = packet;
+        var (isOpen, gateId) = (request.IsOpen, request.GateId);
+        return player.InvokeViewPlugInAsync<ICastleSiegeNpcOperationResultPlugIn>(x => x.ShowGateOperationResultAsync(CastleSiegeNpcOperationResult.Failed, isOpen, gateId));
     }
 }

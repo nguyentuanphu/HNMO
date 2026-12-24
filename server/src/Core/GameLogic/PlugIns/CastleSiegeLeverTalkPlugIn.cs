@@ -11,7 +11,7 @@ using HNMO.GameLogic.NPC;
 
 /// <summary>Opens the dialog of a lever of the castle gates.</summary>
 /// <remarks>Missing: the identifier of the original plug-in, so this one is new.</remarks>
-[Guid("7CA4A7D6-340B-4EF3-9BA2-0A565FFA3E2B")]
+[Guid("92DC9090-A4B1-4431-BF12-280DCDB8877B")]
 [PlugIn]
 public class CastleSiegeLeverTalkPlugIn : NpcTalkPlugInBase
 {

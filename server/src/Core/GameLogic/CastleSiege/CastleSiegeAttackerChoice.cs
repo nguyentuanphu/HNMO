@@ -34,7 +34,6 @@ internal sealed class CastleSiegeAttackerChoice(IGameContext gameContext)
     /// <param name="storage">The context of the data.</param>
     /// <param name="data">The data.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the level of the guild master is the one which was saved last.</remarks>
     public async ValueTask SelectAsync(IReadOnlyList<CastleSiegeGuildRegistration> registrations, int maximumAttackers, IContext storage, CastleSiegeData data)
     {
         await ClearAsync(storage, data).ConfigureAwait(false);
@@ -88,6 +87,15 @@ internal sealed class CastleSiegeAttackerChoice(IGameContext gameContext)
         if (guild.Members.FirstOrDefault(x => x.Status == GuildPosition.GuildMaster) is not { } member)
         {
             return 0;
+        }
+
+        // As long as the master plays, the stored level is an old one.
+        foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
+        {
+            if (player.SelectedCharacter?.Id == member.Id && player.Attributes is { } attributes)
+            {
+                return (int)(attributes[Stats.Level] + attributes[Stats.MasterLevel]);
+            }
         }
 
         using var characters = gameContext.PersistenceContextProvider.CreateNewTypedContext(typeof(Character), false, gameContext.Configuration);

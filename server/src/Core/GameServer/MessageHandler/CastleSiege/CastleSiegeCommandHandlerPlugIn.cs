@@ -17,8 +17,6 @@ using HNMO.Network.Packets.ClientToServer;
 [BelongsToGroup(CastleSiegeGroupHandlerPlugIn.GroupKey)]
 public class CastleSiegeCommandHandlerPlugIn : CastleSiegePacketHandler, ISubPacketHandlerPlugIn
 {
-    private const int TeamCount = 7;
-
     /// <inheritdoc />
     public override byte Key => CastleGuildCommand.SubCode;
 
@@ -29,8 +27,6 @@ public class CastleSiegeCommandHandlerPlugIn : CastleSiegePacketHandler, ISubPac
     protected override ValueTask HandleAsync(Player player, CastleSiegeContext siege, Memory<byte> packet)
     {
         CastleGuildCommand request = packet;
-        return request.Team < TeamCount && Enum.IsDefined(request.Command)
-            ? siege.SendCommandAsync(player, request.Team, request.PositionX, request.PositionY, (CastleSiegeCommandType)request.Command)
-            : default;
+        return siege.SendCommandAsync(player, request.Team, request.PositionX, request.PositionY, (CastleSiegeCommandType)request.Command);
     }
 }

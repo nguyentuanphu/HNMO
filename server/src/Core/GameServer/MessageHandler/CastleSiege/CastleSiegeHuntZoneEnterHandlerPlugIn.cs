@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Enters the hunting zone. The price which the client names doesn't count.</summary>
@@ -24,4 +25,8 @@ public class CastleSiegeHuntZoneEnterHandlerPlugIn : CastleSiegePacketHandler, I
 
     /// <inheritdoc />
     protected override ValueTask HandleAsync(Player player, CastleSiegeContext siege, Memory<byte> packet) => siege.EnterHuntZoneAsync(player);
+
+    /// <inheritdoc />
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet)
+        => player.InvokeViewPlugInAsync<ICastleSiegeHuntZoneResultPlugIn>(x => x.ShowEnterResultAsync(false));
 }

@@ -24,5 +24,5 @@ public class CastleSiegeGateListHandlerPlugIn : CastleSiegeSeniorPacketHandler, 
     protected override ValueTask HandleAsync(Player player, CastleSiegeContext siege, Memory<byte> packet) => siege.ShowStructuresAsync(player, CastleSiegeRules.GateNumber);
 
     /// <inheritdoc />
-    protected override ValueTask HandleWithoutSiegeAsync(Player player) => player.InvokeViewPlugInAsync<ICastleSiegeNpcListPlugIn>(x => x.ShowNpcListAsync([]));
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet) => player.InvokeViewPlugInAsync<ICastleSiegeNpcListPlugIn>(x => x.ShowNpcListAsync([]));
 }

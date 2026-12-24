@@ -9,13 +9,11 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.Interfaces;
 
 /// <content>The registration of guilds, and their marks.</content>
 public partial class CastleSiegeContext
 {
-    /// <summary>The number of the guardsman who registers the guilds.</summary>
-    private const short RegistrationGuardsman = 214;
-
     private const byte SignOfLordGroup = 14;
     private const short SignOfLordNumber = 21;
 
@@ -26,14 +24,9 @@ public partial class CastleSiegeContext
     /// <summary>Registers the guild of a player.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the order of the checks, and that nothing is answered without the guardsman.</remarks>
+    /// <remarks>As before, nobody checks whether the player talks to the guardsman.</remarks>
     public async ValueTask RegisterAsync(Player player)
     {
-        if (player.OpenedNpc?.Definition.Number != RegistrationGuardsman)
-        {
-            return;
-        }
-
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
         var result = await this.FindRefusalAsync(player, member).ConfigureAwait(false);
         if (result == CastleSiegeRegistrationResult.Success)
@@ -45,30 +38,32 @@ public partial class CastleSiegeContext
                     return new ValueTask<CastleSiegeRegistrationResult>(CastleSiegeRegistrationResult.AlreadyRegistered);
                 }
 
+                if (member!.GuildId == this.OwnerGuildId)
+                {
+                    return new(CastleSiegeRegistrationResult.IsDefender);
+                }
+
                 var registration = storage.CreateNew<CastleSiegeGuildRegistration>();
-                (registration.GuildId, registration.GuildName, registration.RegistrationOrder) = (member!.GuildId, member.GuildName, (all.Count == 0 ? 0 : all[^1].RegistrationOrder) + 1);
+                (registration.GuildId, registration.GuildName, registration.RegistrationOrder) = (member.GuildId, member.GuildName, (all.Count == 0 ? 0 : all[^1].RegistrationOrder) + 1);
                 return new(CastleSiegeRegistrationResult.Success);
             }).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
-        player.Show<ICastleSiegeRegistrationResultPlugIn>(x => x.ShowRegistrationResultAsync(result, member?.GuildName ?? string.Empty));
+        // The name of the guild isn't told before its right is known.
+        var name = result is CastleSiegeRegistrationResult.NotRegistrationPeriod or CastleSiegeRegistrationResult.InvalidGuild ? string.Empty : member?.GuildName ?? string.Empty;
+        player.Show<ICastleSiegeRegistrationResultPlugIn>(x => x.ShowRegistrationResultAsync(result, name));
     }
 
     /// <summary>Takes the registration of a guild back.</summary>
     /// <param name="player">The player.</param>
-    /// <param name="isGivingUp">Whether the guild gives up, as the client says.</param>
+    /// <param name="isGivingUp">What the client says about giving up.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: without giving up it fails; the marks are lost; and nothing is answered without the guardsman.</remarks>
+    /// <remarks>The marks are lost. What the client says about giving up is only sent back.</remarks>
     public async ValueTask UnregisterAsync(Player player, bool isGivingUp)
     {
-        if (player.OpenedNpc?.Definition.Number != RegistrationGuardsman)
-        {
-            return;
-        }
-
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
-        var result = member is not { IsAllianceMaster: true } || !isGivingUp ? CastleSiegeUnregistrationResult.Failed
-            : this.State != CastleSiegeState.RegisterGuild ? CastleSiegeUnregistrationResult.WrongState
+        var result = this.State != CastleSiegeState.RegisterGuild ? CastleSiegeUnregistrationResult.WrongState
+            : member is not { IsAllianceMaster: true } ? CastleSiegeUnregistrationResult.Failed
             : CastleSiegeUnregistrationResult.Success;
         if (result == CastleSiegeUnregistrationResult.Success)
         {
@@ -84,25 +79,20 @@ public partial class CastleSiegeContext
             }).ConfigureAwait(false)).ConfigureAwait(false);
         }
 
-        player.Show<ICastleSiegeRegistrationResultPlugIn>(x => x.ShowUnregistrationResultAsync(result, isGivingUp, member?.GuildName ?? string.Empty));
+        var name = result is CastleSiegeUnregistrationResult.WrongState or CastleSiegeUnregistrationResult.Failed ? string.Empty : member?.GuildName ?? string.Empty;
+        player.Show<ICastleSiegeRegistrationResultPlugIn>(x => x.ShowUnregistrationResultAsync(result, isGivingUp, name));
     }
 
     /// <summary>Shows a player whether its alliance is registered.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: the place is the one in the order of the registration; without a guild it can't be found out.</remarks>
+    /// <remarks>It's the registration of the leading guild. The shown rank is its order number, so it doesn't move up when others give up.</remarks>
     public async ValueTask ShowRegistrationAsync(Player player)
     {
-        var (result, name, marks, rank) = (CastleSiegeRegistrationStateResult.Unavailable, string.Empty, 0, 0);
-        if (await CastleSiegeMember.FindAsync(player).ConfigureAwait(false) is { } member)
-        {
-            var all = (await this.GetRegistrationsAsync().ConfigureAwait(false)).ToList();
-            var index = all.FindIndex(x => x.GuildId == member.AllianceMasterId);
-            (result, name, marks, rank) = index < 0
-                ? (CastleSiegeRegistrationStateResult.NotRegistered, member.GuildName, 0, 0)
-                : (CastleSiegeRegistrationStateResult.Registered, all[index].GuildName, all[index].Marks, Math.Min(index + 1, byte.MaxValue));
-        }
-
+        var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
+        var registration = member is null ? null : (await this.GetRegistrationsAsync().ConfigureAwait(false)).FirstOrDefault(x => x.GuildId == member.AllianceMasterId);
+        var result = registration is null ? CastleSiegeRegistrationStateResult.NotRegistered : CastleSiegeRegistrationStateResult.Registered;
+        var (name, marks, rank) = registration is null ? (member?.GuildName ?? string.Empty, 0, 0) : (registration.GuildName, registration.Marks, Math.Clamp(registration.RegistrationOrder, 0, byte.MaxValue));
         player.Show<ICastleSiegeRegistrationStatePlugIn>(x => x.ShowRegistrationStateAsync(result, name, marks, false, (byte)rank));
     }
 
@@ -110,42 +100,39 @@ public partial class CastleSiegeContext
     /// <param name="player">The player.</param>
     /// <param name="slot">The slot of the item in the bag.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: one piece counts as one mark, also of a stack; and all guilds of the alliance can help. If storing the mark fails, the piece is lost.</remarks>
+    /// <remarks>Only the master of the registered guild can do it. The mark is stored first, so nobody loses a piece for nothing.</remarks>
     public ValueTask RegisterMarkAsync(Player player, byte slot) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
-        var (result, name, marks) = (CastleSiegeMarkRegistrationResult.Failed, member?.GuildName ?? string.Empty, 0);
-        if (member is not null && this.State == CastleSiegeState.RegisterMark)
+        var (result, marks) = (CastleSiegeMarkRegistrationResult.Failed, 0);
+        if (this.State == CastleSiegeState.RegisterMark)
         {
-            await this.TakeTurnAsync(async () => result = await this._storage.ChangeRegistrationsAsync(async (_, all) =>
+            var item = player.Inventory?.GetItem(slot);
+            await this.TakeTurnAsync(async () =>
             {
-                if (all.FirstOrDefault(x => x.GuildId == member.AllianceMasterId) is not { } registration)
+                result = await this.ChangeMarksAsync(member, x =>
                 {
-                    return CastleSiegeMarkRegistrationResult.GuildNotRegistered;
-                }
+                    marks = x.Marks;
+                    if (item is null || !this.IsSignOfLord(item))
+                    {
+                        return CastleSiegeMarkRegistrationResult.IncorrectItem;
+                    }
 
-                (name, marks) = (registration.GuildName, registration.Marks);
-                if (player.Inventory?.GetItem(slot) is not { } item || !this.IsSignOfLord(item))
+                    marks = ++x.Marks;
+                    return CastleSiegeMarkRegistrationResult.Success;
+                }).ConfigureAwait(false);
+                if (result == CastleSiegeMarkRegistrationResult.Success && !await TakePieceAsync(player, item!).ConfigureAwait(false))
                 {
-                    return CastleSiegeMarkRegistrationResult.IncorrectItem;
+                    result = await this.ChangeMarksAsync(member, x =>
+                    {
+                        marks = --x.Marks;
+                        return CastleSiegeMarkRegistrationResult.Failed;
+                    }).ConfigureAwait(false);
                 }
-
-                if (!await TakePieceAsync(player, item).ConfigureAwait(false))
-                {
-                    return CastleSiegeMarkRegistrationResult.Failed;
-                }
-
-                marks = ++registration.Marks;
-                return CastleSiegeMarkRegistrationResult.Success;
-            }).ConfigureAwait(false)).ConfigureAwait(false);
+            }).ConfigureAwait(false);
         }
 
-        if (result == CastleSiegeMarkRegistrationResult.Success)
-        {
-            await player.SaveProgressAsync().ConfigureAwait(false);
-        }
-
-        player.Show<ICastleSiegeMarkRegistrationResultPlugIn>(x => x.ShowMarkRegistrationResultAsync(result, name, marks));
+        player.Show<ICastleSiegeMarkRegistrationResultPlugIn>(x => x.ShowMarkRegistrationResultAsync(result, member?.GuildName ?? string.Empty, marks));
     });
 
     private static async ValueTask<bool> TakePieceAsync(Player player, Item item)
@@ -167,24 +154,25 @@ public partial class CastleSiegeContext
         return true;
     }
 
+    private ValueTask<CastleSiegeMarkRegistrationResult> ChangeMarksAsync(CastleSiegeMember? member, Func<CastleSiegeGuildRegistration, CastleSiegeMarkRegistrationResult> change)
+        => this._storage.ChangeRegistrationsAsync((_, all) => new ValueTask<CastleSiegeMarkRegistrationResult>(
+            member is { Position: GuildPosition.GuildMaster } && all.FirstOrDefault(x => x.GuildId == member.GuildId) is { } registration
+                ? change(registration)
+                : CastleSiegeMarkRegistrationResult.GuildNotRegistered));
+
     private async ValueTask<CastleSiegeRegistrationResult> FindRefusalAsync(Player player, CastleSiegeMember? member)
     {
-        if (member is null)
-        {
-            return player.GuildStatus is null ? CastleSiegeRegistrationResult.NoGuild : CastleSiegeRegistrationResult.InvalidGuild;
-        }
-
         if (this.State != CastleSiegeState.RegisterGuild)
         {
             return CastleSiegeRegistrationResult.NotRegistrationPeriod;
         }
 
-        if (member.AllianceMasterId == this.OwnerGuildId)
+        if (player.GuildStatus is null)
         {
-            return CastleSiegeRegistrationResult.IsDefender;
+            return CastleSiegeRegistrationResult.NoGuild;
         }
 
-        if (!member.IsAllianceMaster)
+        if (member is not { IsAllianceMaster: true })
         {
             return CastleSiegeRegistrationResult.InvalidGuild;
         }
@@ -194,7 +182,7 @@ public partial class CastleSiegeContext
             return CastleSiegeRegistrationResult.LevelInsufficient;
         }
 
-        var members = await ((IGameServerContext)player.GameContext).GuildServer.GetGuildListAsync(player.GuildStatus!.GuildId).ConfigureAwait(false);
+        var members = await ((IGameServerContext)player.GameContext).GuildServer.GetGuildListAsync(player.GuildStatus.GuildId).ConfigureAwait(false);
         return members.Count < this.Configuration.RegisterMinMembers ? CastleSiegeRegistrationResult.NotEnoughMembers : CastleSiegeRegistrationResult.Success;
     }
 

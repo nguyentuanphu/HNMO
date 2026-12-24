@@ -28,5 +28,5 @@ public class CastleSiegeRegisteredGuildListHandlerPlugIn : CastleSiegePacketHand
     }
 
     /// <inheritdoc />
-    protected override ValueTask HandleWithoutSiegeAsync(Player player) => player.InvokeViewPlugInAsync<ICastleSiegeRegisteredGuildListPlugIn>(x => x.ShowRegisteredGuildListAsync([]));
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet) => player.InvokeViewPlugInAsync<ICastleSiegeRegisteredGuildListPlugIn>(x => x.ShowRegisteredGuildListAsync([]));
 }

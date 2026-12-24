@@ -87,6 +87,24 @@
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>
   </data>
+  <data name="CastleSiegeBeginsAt" xml:space="preserve">
+    <value>Công Thành bắt đầu vào {0:dddd} lúc {0:HH:mm}.</value>
+    <comment>{0} = the time of the battle</comment>
+  </data>
+  <data name="CastleSiegeBeginsSoon" xml:space="preserve">
+    <value>Còn {0} phút nữa là Công Thành bắt đầu.</value>
+    <comment>{0} = the minutes</comment>
+  </data>
+  <data name="CastleSiegeGuildRegistrationOpen" xml:space="preserve">
+    <value>Các hội chủ đã có thể đăng ký Công Thành cho hội của mình.</value>
+  </data>
+  <data name="CastleSiegeIsRunning" xml:space="preserve">
+    <value>Công Thành còn kéo dài {0} phút.</value>
+    <comment>{0} = the minutes</comment>
+  </data>
+  <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
+    <value>Các hội đã đăng ký có thể nộp Dấu Ấn Lãnh Chúa ngay bây giờ.</value>
+  </data>
   <data name="CharacterClassNeedsLevel" xml:space="preserve">
     <value>Bạn cần có một nhân vật cấp cao hơn để tạo nhân vật lớp này.</value>
   </data>

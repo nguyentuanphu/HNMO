@@ -20,14 +20,13 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
     /// <param name="expected">What the player is told.</param>
     /// <returns>The task.</returns>
     [TestCase("no guild", "siege register NoGuild")]
-    [TestCase("member", "siege register InvalidGuild Lions")]
-    [TestCase("allied guild", "siege register InvalidGuild Lions")]
-    [TestCase("too late", "siege register NotRegistrationPeriod Lions")]
+    [TestCase("member", "siege register InvalidGuild")]
+    [TestCase("allied guild", "siege register InvalidGuild")]
+    [TestCase("too late", "siege register NotRegistrationPeriod")]
     [TestCase("owner", "siege register IsDefender Lions")]
     [TestCase("low level", "siege register LevelInsufficient Lions")]
     [TestCase("too small", "siege register NotEnoughMembers Lions")]
-    [TestCase("no guardsman", null)]
-    public async Task RefusedAsync(string reason, string? expected)
+    public async Task RefusedAsync(string reason, string expected)
     {
         var alliance = reason == "allied guild" ? await this.AddGuildAsync("Leaders").ConfigureAwait(false) : null;
         var guild = await this.AddGuildAsync("Lions", reason == "too small" ? 19 : 20, alliance: alliance).ConfigureAwait(false);
@@ -42,9 +41,8 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
             reason == "no guild" ? 0u : alliance is null ? 1u : 2u,
             reason == "member" ? GuildPosition.AssistantMaster : GuildPosition.GuildMaster,
             level: reason == "low level" ? 199 : 200).ConfigureAwait(false);
-        await TalkAsync(player, reason == "no guardsman" ? (short)215 : Guardsman).ConfigureAwait(false);
         await this.Siege.RegisterAsync(player).ConfigureAwait(false);
-        Assert.That(views.TakeLog().Select(x => x.Trim()), Is.EqualTo(expected is null ? Array.Empty<string>() : [expected]));
+        Assert.That(views.TakeLog().Select(x => x.Trim()), Is.EqualTo(new[] { expected }));
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Is.Empty);
     }
 
@@ -58,8 +56,7 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
         var (lion, lionViews) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
         var (bear, bearViews) = await this.ComeAsync("Bear", 2).ConfigureAwait(false);
-        await TalkAsync(lion, Guardsman).ConfigureAwait(false);
-        await TalkAsync(bear, Guardsman).ConfigureAwait(false);
+        lionViews.TakeLog();
         await this.Siege.ShowRegistrationAsync(lion).ConfigureAwait(false);
         await this.Siege.UnregisterAsync(lion, true).ConfigureAwait(false);
         await this.Siege.RegisterAsync(lion).ConfigureAwait(false);
@@ -72,16 +69,16 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         Assert.That(lionViews.TakeLog(), Is.EqualTo(new[]
         {
             "siege registration NotRegistered Lions 0 0", "siege unregister NotRegistered True Lions", "siege register Success Lions", "siege register AlreadyRegistered Lions",
-            "siege unregister Failed False Lions", "siege unregister Success True Lions", "siege register Success Lions",
+            "siege unregister Success False Lions", "siege unregister NotRegistered True Lions", "siege register Success Lions",
         }));
         Assert.That(bearViews.TakeLog(), Is.EqualTo(new[] { "siege register Success Bears", "siege registration Registered Bears 0 2" }));
         Assert.That((await this.Siege.GetRegistrationsAsync().ConfigureAwait(false)).Select(x => (x.GuildName, x.RegistrationOrder)), Is.EqualTo(new[] { ("Bears", 2), ("Lions", 3) }));
         await this.GoToAsync(DayOfWeek.Tuesday, "08:00").ConfigureAwait(false);
         await this.Siege.UnregisterAsync(lion, true).ConfigureAwait(false);
-        Assert.That(lionViews.TakeLog(), Is.EqualTo(new[] { "siege unregister WrongState True Lions" }));
+        Assert.That(lionViews.TakeLog().Select(x => x.Trim()), Is.EqualTo(new[] { "siege unregister WrongState True" }));
     }
 
-    /// <summary>All of the alliance can hand in marks, one after the other. Other items and other times don't count.</summary>
+    /// <summary>The master of the registered guild can hand in marks, one after the other. Other items and other times don't count.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task MarksAsync()
@@ -90,36 +87,37 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         await this.AddGuildAsync("Cubs", alliance: lions).ConfigureAwait(false);
         await this.AddGuildAsync("Bears").ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
-        var (master, _) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
-        await TalkAsync(master, Guardsman).ConfigureAwait(false);
+        var (master, views) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
         await this.Siege.RegisterAsync(master).ConfigureAwait(false);
-        var (cub, views) = await this.ComeAsync("Cub", 2, GuildPosition.NormalMember).ConfigureAwait(false);
-        await AddMarkAsync(cub, 12, 3, 2).ConfigureAwait(false);
-        await AddMarkAsync(cub, 13, 2, 1).ConfigureAwait(false);
-        await this.Siege.RegisterMarkAsync(cub, 12).ConfigureAwait(false);
-        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "siege mark Failed Cubs 0" }));
+        await AddMarkAsync(master, 12, 3, 2).ConfigureAwait(false);
+        await AddMarkAsync(master, 13, 2, 1).ConfigureAwait(false);
+        await this.Siege.RegisterMarkAsync(master, 12).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "siege mark Failed Lions 0" }));
 
         await this.GoToAsync(DayOfWeek.Wednesday, "15:00").ConfigureAwait(false);
         foreach (byte slot in new byte[] { 12, 13, 14, 12, 12 })
         {
-            await this.Siege.RegisterMarkAsync(cub, slot).ConfigureAwait(false);
+            await this.Siege.RegisterMarkAsync(master, slot).ConfigureAwait(false);
         }
 
         Assert.That(views.TakeLog().Where(x => x.StartsWith("siege", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
             "siege mark Success Lions 1", "siege mark IncorrectItem Lions 1", "siege mark IncorrectItem Lions 1", "siege mark Success Lions 2", "siege mark IncorrectItem Lions 2",
         }));
-        Assert.That(cub.Inventory!.Items.Select(x => x.ItemSlot), Is.EqualTo(new byte[] { 13 }));
+        Assert.That(master.Inventory!.Items.Select(x => x.ItemSlot), Is.EqualTo(new byte[] { 13 }));
         Assert.That((await this.Siege.GetRegistrationsAsync().ConfigureAwait(false)).Single().Marks, Is.EqualTo(2));
 
-        var (bear, bearViews) = await this.ComeAsync("Bear", 3).ConfigureAwait(false);
-        await AddMarkAsync(bear, 12, 3, 1).ConfigureAwait(false);
-        await this.Siege.RegisterMarkAsync(bear, 12).ConfigureAwait(false);
-        Assert.That(bearViews.TakeLog(), Is.EqualTo(new[] { "siege mark GuildNotRegistered Bears 0" }));
-        Assert.That(bear.Inventory!.Items, Has.Exactly(1).Items);
+        foreach (var (name, guild, position) in new[] { ("Lions", 1u, GuildPosition.AssistantMaster), ("Cubs", 2u, GuildPosition.GuildMaster), ("Bears", 3u, GuildPosition.GuildMaster) })
+        {
+            var (other, otherViews) = await this.ComeAsync("A" + name, guild, position).ConfigureAwait(false);
+            await AddMarkAsync(other, 12, 3, 1).ConfigureAwait(false);
+            await this.Siege.RegisterMarkAsync(other, 12).ConfigureAwait(false);
+            Assert.That(otherViews.TakeLog(), Is.EqualTo(new[] { $"siege mark GuildNotRegistered {name} 0" }));
+            Assert.That(other.Inventory!.Items, Has.Exactly(1).Items);
+        }
     }
 
-    /// <summary>Alliances can't change during the battle.</summary>
+    /// <summary>Alliances can change even during the battle.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task AlliancesAsync()
@@ -132,10 +130,7 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         this.World.Servers.TakeLog();
         await new GuildRelationshipChangeAction().RequestLeaveAllianceAsync(lion).ConfigureAwait(false);
         await new GuildRelationshipChangeAction().RequestAsync(lion, bear.Id, GuildRelationshipType.Alliance, GuildRelationshipRequestType.Join).ConfigureAwait(false);
-        Assert.That(views.TakeLog(), Has.Exactly(2).Contains("FailedDuringCastleSiege"));
-        Assert.That(this.World.Servers.TakeLog(), Has.None.StartsWith("RemoveAlliance"));
-        await this.GoToAsync(DayOfWeek.Saturday, "22:00").ConfigureAwait(false);
-        await new GuildRelationshipChangeAction().RequestLeaveAllianceAsync(lion).ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Has.None.Contains("FailedDuringCastleSiege"));
         Assert.That(this.World.Servers.TakeLog(), Has.One.StartsWith("RemoveAlliance"));
     }
 

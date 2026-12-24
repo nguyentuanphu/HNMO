@@ -36,9 +36,14 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
     [Test]
     public async Task SwitchedOffAsync()
     {
-        this.Settings.StateSchedule.Clear();
+        foreach (var entry in this.Settings.StateSchedule.Skip(1).ToList())
+        {
+            this.Settings.StateSchedule.Remove(entry);
+        }
+
         await this.GoToAsync(DayOfWeek.Sunday, "12:00").ConfigureAwait(false);
         Assert.That(this.Siege, Is.Null);
+        this.Settings.StateSchedule.Clear();
         CreateSchedule().ForEach(this.Settings.StateSchedule.Add);
         await this.GoToAsync(DayOfWeek.Sunday, "12:01").ConfigureAwait(false);
         Assert.That(this.Siege, Is.Not.Null);
@@ -83,7 +88,7 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         await this.GoToAsync(DayOfWeek.Saturday, "22:05").ConfigureAwait(false);
         Assert.That(this.Siege.Guilds, Is.Empty);
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Is.Empty);
-        Assert.That(changes.Log, Is.EqualTo(new[] { "Idle3 Notify", "Notify Ready", "Ready Start", "Start End", "End EndCycle" }));
+        Assert.That(changes.Log, Is.EqualTo(new[] { "Idle3 Notify", "Notify Ready", "Ready Start", "Start End", "End EndCycle", "EndCycle RegisterGuild" }));
     }
 
     /// <summary>Only the first server stores something. The others read it again after ten seconds.</summary>
@@ -104,7 +109,7 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Has.Count.EqualTo(1));
     }
 
-    /// <summary>A server which begins on Saturday makes the choice up for. A forced start goes to the next state until the timetable has another one.</summary>
+    /// <summary>A server which begins on Saturday makes the choice up for. A forced battle lasts as long as planned, and so does what follows.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task LateAndForcedAsync()
@@ -116,18 +121,21 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         this.PlugIn.ForceStart();
         await this.GoToAsync(DayOfWeek.Saturday, "18:31").ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Saturday, "18:32").ConfigureAwait(false);
-        Assert.That(this.Siege.Period, Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.Start, At(DayOfWeek.Saturday, "18:31"), At(DayOfWeek.Saturday, "20:00"))));
+        Assert.That(this.Siege.Period, Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.Start, At(DayOfWeek.Saturday, "18:31"), At(DayOfWeek.Saturday, "20:31"))));
+        await this.GoToAsync(DayOfWeek.Saturday, "20:32").ConfigureAwait(false);
+        Assert.That(this.Siege.Period, Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.End, At(DayOfWeek.Saturday, "20:31"), At(DayOfWeek.Saturday, "20:36"))));
         await this.GoToAsync(DayOfWeek.Saturday, "22:10").ConfigureAwait(false);
+        Assert.That(this.Siege.Period, Is.EqualTo(new CastleSiegePeriod(CastleSiegeState.RegisterGuild, At(DayOfWeek.Saturday, "20:36"), At(DayOfWeek.Tuesday, "00:00").AddDays(7))));
         this.PlugIn.ForceStart();
         await this.GoToAsync(DayOfWeek.Saturday, "22:11").ConfigureAwait(false);
-        Assert.That(this.Siege.State, Is.EqualTo(CastleSiegeState.Idle1));
-        Assert.That(this.PlugIn.GetNextStartUtc(this.World.Clock.UtcNow, TimeZoneInfo.Utc), Is.Null);
+        Assert.That(this.Siege.State, Is.EqualTo(CastleSiegeState.Start));
+        Assert.That(this.PlugIn.GetNextStartUtc(this.World.Clock.UtcNow, TimeZoneInfo.Utc), Is.EqualTo(At(DayOfWeek.Saturday, "20:00").AddDays(7)));
     }
 
-    /// <summary>Who doesn't defend the castle has to leave the hunting zone before the battle.</summary>
+    /// <summary>Nobody has to leave the hunting zone before the battle.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task LeaveHuntZoneAsync()
+    public async Task StayInHuntZoneAsync()
     {
         var owner = await this.AddGuildAsync("Owner").ConfigureAwait(false);
         await this.StoreAsync((data, _) => (data.IsOccupied, data.OwnerGuildId) = (true, owner.Id)).ConfigureAwait(false);
@@ -138,7 +146,7 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         await GoAsync(guest, this.HuntZone).ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Saturday, "18:00").ConfigureAwait(false);
         await guest.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
-        Assert.That((defender.CurrentMap?.Definition.Number, guest.CurrentMap?.Definition.Number), Is.EqualTo(((short?)31, (short?)1)));
+        Assert.That((defender.CurrentMap?.Definition.Number, guest.CurrentMap?.Definition.Number), Is.EqualTo(((short?)31, (short?)31)));
     }
 
     /// <summary>What players see: the times, the next battle and the owner.</summary>
@@ -148,7 +156,7 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
     {
         await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
         Assert.That(await this.Siege.GetStatusAsync().ConfigureAwait(false), Is.EqualTo(new CastleSiegeStatus(
-            CastleSiegeState.RegisterGuild, At(DayOfWeek.Monday, "00:00"), At(DayOfWeek.Tuesday, "00:00"), At(DayOfWeek.Saturday, "20:00"), string.Empty, string.Empty, TimeSpan.FromHours(16))));
+            CastleSiegeState.RegisterGuild, At(DayOfWeek.Saturday, "22:05").AddDays(-7), At(DayOfWeek.Tuesday, "00:00"), At(DayOfWeek.Saturday, "20:00"), string.Empty, string.Empty, TimeSpan.FromHours(16))));
         var (player, views) = await this.ComeAsync("Tester").ConfigureAwait(false);
         await this.Siege.ShowOwnerLogoAsync(player).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.EqualTo(new[] { "siege logo" }));
@@ -189,16 +197,30 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         await SendAsync(0).ConfigureAwait(false);
         Assert.That(GetReceivers(), Is.EqualTo(new[] { "Leader", "Ally" }));
         await SendAsync(1).ConfigureAwait(false);
+        await SendAsync(2).ConfigureAwait(false);
         await SendAsync(4).ConfigureAwait(false);
         Assert.That(GetReceivers(), Is.Empty);
         await SendAsync(3).ConfigureAwait(false);
         Assert.That(GetReceivers(), Is.EqualTo(new[] { "Enemy" }));
 
-        ValueTask SendAsync(int index) => this.Siege.SendCommandAsync(players[index].Player, 6, 10, 20, CastleSiegeCommandType.Defend);
+        // Only one command in a second, and the refused ones count, too.
+        await SendAsync(0).ConfigureAwait(false);
+        Assert.That(GetReceivers(), Is.Empty);
+        this.World.Clock.Shift += TimeSpan.FromSeconds(1);
+        await SendAsync(0, 7).ConfigureAwait(false);
+        await SendAsync(3, command: (CastleSiegeCommandType)3).ConfigureAwait(false);
+        await SendAsync(0).ConfigureAwait(false);
+        await SendAsync(3).ConfigureAwait(false);
+        Assert.That(GetReceivers(), Is.Empty);
+        this.World.Clock.Shift += TimeSpan.FromSeconds(1);
+        await SendAsync(0).ConfigureAwait(false);
+        Assert.That(GetReceivers(), Is.EqualTo(new[] { "Leader", "Ally" }));
+
+        ValueTask SendAsync(int index, byte team = 6, CastleSiegeCommandType command = CastleSiegeCommandType.Defend) => this.Siege.SendCommandAsync(players[index].Player, team, 10, 20, command);
         string[] GetReceivers() => [.. players.Where(x => x.Views.TakeLog().Contains("siege command 6 10 20 Defend")).Select(x => x.Player.Name)];
     }
 
-    /// <summary>A reward waits until there is space for it. The realm doesn't matter.</summary>
+    /// <summary>A reward comes with the entry into the world. One which nobody knows any more is removed. The realm doesn't matter.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task PendingRewardAsync()
@@ -228,22 +250,11 @@ internal class CastleSiegeContextTests : CastleSiegeTestBase
         }
 
         using var stored = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegePendingReward), false, this.World.Configuration);
-        Assert.That(await stored.GetAsync<CastleSiegePendingReward>().ConfigureAwait(false), Has.Exactly(2).Items);
+        Assert.That(await stored.GetAsync<CastleSiegePendingReward>().ConfigureAwait(false), Has.Exactly(1).Items);
+        this.World.Logger.Errors.Clear();
     }
 
     private static string Describe(CastleSiegeGuild guild) => $"{guild.GuildName} {guild.Side} {guild.Score} {guild.IsAllianceMaster}";
-
-    private async Task RegisterAsync(params (Guid GuildId, int Marks)[] guilds)
-    {
-        using var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeGuildRegistration), false, this.World.Configuration);
-        for (var i = 0; i < guilds.Length; i++)
-        {
-            var registration = context.CreateNew<CastleSiegeGuildRegistration>();
-            (registration.GuildId, registration.Marks, registration.RegistrationOrder) = (guilds[i].GuildId, guilds[i].Marks, i + 1);
-        }
-
-        await context.SaveChangesAsync().ConfigureAwait(false);
-    }
 
     /// <summary>Logs the changes.</summary>
     [System.Runtime.InteropServices.Guid("93E7B5E1-5F1E-4C67-8C16-0F6B5A0B4D11")]

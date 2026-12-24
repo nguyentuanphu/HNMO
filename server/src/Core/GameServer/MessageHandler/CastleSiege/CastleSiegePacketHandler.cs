@@ -13,7 +13,7 @@ public abstract class CastleSiegePacketHandler : PlayerPacketHandler
 {
     /// <inheritdoc />
     protected override ValueTask HandleAsync(Player player, Memory<byte> packet)
-        => CastleSiegePlugIn.GetContext(player.GameContext) is { } siege ? this.HandleAsync(player, siege, packet) : this.HandleWithoutSiegeAsync(player);
+        => CastleSiegePlugIn.GetContext(player.GameContext) is { } siege ? this.HandleAsync(player, siege, packet) : this.HandleWithoutSiegeAsync(player, packet);
 
     /// <summary>Handles a packet.</summary>
     /// <param name="player">The player whose client has sent it.</param>
@@ -24,6 +24,7 @@ public abstract class CastleSiegePacketHandler : PlayerPacketHandler
 
     /// <summary>Handles a packet if there is no castle siege, or if it isn't ready yet.</summary>
     /// <param name="player">The player whose client has sent it.</param>
+    /// <param name="packet">The whole packet.</param>
     /// <returns>The task.</returns>
-    protected virtual ValueTask HandleWithoutSiegeAsync(Player player) => default;
+    protected virtual ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet) => default;
 }

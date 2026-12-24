@@ -24,11 +24,8 @@ public static class CastleSiegeRules
     /// <summary>The highest price for the hunting zone.</summary>
     public const int MaximumHuntZonePrice = 300_000;
 
-    /// <summary>The step of the price for the hunting zone.</summary>
+    /// <summary>The step of the price for the hunting zone in the client. The server takes any number.</summary>
     public const int HuntZonePriceStep = 10_000;
-
-    /// <summary>What the owner can take out of the treasury on one day.</summary>
-    public const long MaximumDailyWithdrawal = 50_000_000;
 
     /// <summary>The highest number of alliances which attack.</summary>
     public const int MaximumAttackers = 3;
@@ -66,7 +63,7 @@ public static class CastleSiegeRules
     public static bool IsTaxValid(CastleSiegeTaxType type, uint value) => type switch
     {
         CastleSiegeTaxType.ChaosMachine or CastleSiegeTaxType.Store => value <= MaximumTaxPercent,
-        CastleSiegeTaxType.HuntingZoneEntranceFee => value <= MaximumHuntZonePrice && value % HuntZonePriceStep == 0,
+        CastleSiegeTaxType.HuntingZoneEntranceFee => value <= MaximumHuntZonePrice,
         _ => false,
     };
 
@@ -112,9 +109,17 @@ public static class CastleSiegeRules
                 : guild.Side;
         }
 
-        (data.IsOccupied, data.OwnerGuildId) = (true, master.GuildId);
-        (data.TaxChaos, data.TaxStore, data.TaxHunt, data.TributeMoney, data.IsHuntZoneEnabled) = (0, 0, 0, 0, false);
+        SetOwner(data, master.GuildId);
         return true;
+    }
+
+    /// <summary>Gives the castle to a guild, which begins without taxes and money.</summary>
+    /// <param name="data">The data of the castle.</param>
+    /// <param name="guildId">The guild.</param>
+    public static void SetOwner(CastleSiegeData data, Guid guildId)
+    {
+        (data.IsOccupied, data.OwnerGuildId) = (true, guildId);
+        (data.TaxChaos, data.TaxStore, data.TaxHunt, data.TributeMoney, data.IsHuntZoneEnabled) = (0, 0, 0, 0, false);
     }
 
     /// <summary>Gets the tiles which a gate blocks.</summary>

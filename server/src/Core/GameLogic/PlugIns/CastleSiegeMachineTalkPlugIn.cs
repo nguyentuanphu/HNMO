@@ -11,7 +11,7 @@ using HNMO.GameLogic.NPC;
 
 /// <summary>Opens the dialog of a siege machine.</summary>
 /// <remarks>Missing: the identifier of the original plug-in, so this one is new.</remarks>
-[Guid("65C43550-E101-4F13-AB95-5ED7BBD7573D")]
+[Guid("316BBCDB-1192-40CD-A159-7E8D1A25F449")]
 [PlugIn]
 public class CastleSiegeMachineTalkPlugIn : IPlayerTalkToNpcPlugIn
 {

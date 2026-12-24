@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.CastleSiege;
 
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -52,6 +53,7 @@ public partial class CastleSiegeContext
             player,
             number,
             instanceId,
+            CastleSiegeNpcOperationResult.Failed,
             state => state.CurrentHp > 0 ? (CastleSiegeNpcOperationResult.RequirementNotMet, 0, 0) : (CastleSiegeNpcOperationResult.Success, price, 0),
             state => (state.DefenseLevel, state.RegenLevel, state.LifeLevel, state.CurrentHp) = (0, 0, 0, CastleSiegeRules.GetMaximumHealth(settings, state.MonsterNumber, 0))).ConfigureAwait(false);
         player.Show<ICastleSiegeNpcOperationResultPlugIn>(x => x.ShowBuyResultAsync(result, number, instanceId));
@@ -62,7 +64,7 @@ public partial class CastleSiegeContext
     /// <param name="number">The number of the kind.</param>
     /// <param name="instanceId">The number of the structure.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: one without damage can't be repaired.</remarks>
+    /// <remarks>One without damage can't be repaired.</remarks>
     public async ValueTask RepairStructureAsync(Player player, uint number, uint instanceId)
     {
         var settings = this.Configuration!;
@@ -71,8 +73,9 @@ public partial class CastleSiegeContext
             player,
             number,
             instanceId,
+            CastleSiegeNpcOperationResult.Failed,
             state => state.CurrentHp <= 0 || state.CurrentHp >= GetMaximum(state)
-                ? (CastleSiegeNpcOperationResult.RequirementNotMet, 0, 0)
+                ? (CastleSiegeNpcOperationResult.Failed, 0, 0)
                 : (CastleSiegeNpcOperationResult.Success, CastleSiegeRules.GetRepairPrice(settings, state, GetMaximum(state)), 0),
             state => state.CurrentHp = GetMaximum(state)).ConfigureAwait(false);
         var (health, maximum) = changed is null ? (0, 0) : (changed.CurrentHp, GetMaximum(changed));
@@ -86,7 +89,7 @@ public partial class CastleSiegeContext
     /// <param name="type">The kind of upgrade.</param>
     /// <param name="level">The new level.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: only the next level is possible, and more life doesn't repair anything.</remarks>
+    /// <remarks>Only the next level is possible. More life doesn't repair anything, so the same health is missing as before.</remarks>
     public async ValueTask UpgradeStructureAsync(Player player, uint number, uint instanceId, CastleSiegeUpgradeType type, byte level)
     {
         var settings = this.Configuration!;
@@ -100,15 +103,21 @@ public partial class CastleSiegeContext
             player,
             number,
             instanceId,
-            state => CastleSiegeRules.GetUpgrades(settings, state.MonsterNumber, type) is not { } upgrades ? (CastleSiegeNpcOperationResult.InvalidUpgradeType, 0, 0)
+            CastleSiegeNpcOperationResult.NpcNotFound,
+            state => state.CurrentHp <= 0 ? (CastleSiegeNpcOperationResult.NpcNotFound, 0, 0)
+                : CastleSiegeRules.GetUpgrades(settings, state.MonsterNumber, type) is not { } upgrades ? (CastleSiegeNpcOperationResult.InvalidUpgradeType, 0, 0)
                 : level != GetLevel(state, type) + 1 || upgrades.FirstOrDefault(x => x.Level == level) is not { } upgrade ? (CastleSiegeNpcOperationResult.InvalidUpgradeValue, 0, 0)
-                : state.CurrentHp <= 0 ? (CastleSiegeNpcOperationResult.RequirementNotMet, 0, 0)
                 : (CastleSiegeNpcOperationResult.Success, upgrade.RequiredZen, upgrade.RequiredJewelOfGuardianCount),
-            state => (state.DefenseLevel, state.RegenLevel, state.LifeLevel) = type switch
+            state =>
             {
-                CastleSiegeUpgradeType.Defense => (level, state.RegenLevel, state.LifeLevel),
-                CastleSiegeUpgradeType.Regen => (state.DefenseLevel, level, state.LifeLevel),
-                _ => (state.DefenseLevel, state.RegenLevel, level),
+                var maximum = CastleSiegeRules.GetMaximumHealth(settings, state.MonsterNumber, state.LifeLevel);
+                (state.DefenseLevel, state.RegenLevel, state.LifeLevel) = type switch
+                {
+                    CastleSiegeUpgradeType.Defense => (level, state.RegenLevel, state.LifeLevel),
+                    CastleSiegeUpgradeType.Regen => (state.DefenseLevel, level, state.LifeLevel),
+                    _ => (state.DefenseLevel, state.RegenLevel, level),
+                };
+                state.CurrentHp += CastleSiegeRules.GetMaximumHealth(settings, state.MonsterNumber, state.LifeLevel) - maximum;
             }).ConfigureAwait(false);
         player.Show<ICastleSiegeNpcOperationResultPlugIn>(x => x.ShowUpgradeResultAsync(result, number, instanceId, type, level));
     }
@@ -162,42 +171,65 @@ public partial class CastleSiegeContext
     private static CastleSiegeNpcState? FindStructure(CastleSiegeData data, short number, uint instanceId)
         => data.NpcStates.FirstOrDefault(x => x.MonsterNumber == number && x.InstanceId == instanceId);
 
-    private static async ValueTask<CastleSiegeNpcOperationResult> TryPayAsync(Player player, long price, int jewels, List<(byte Slot, Item Copy)> taken)
-    {
-        var stones = player.Inventory?.Items.Where(x => x.Definition is { Group: JewelOfGuardianGroup, Number: JewelOfGuardianNumber }).OrderBy(x => x.ItemSlot).Take(jewels).ToList() ?? [];
-        if (stones.Count < jewels)
-        {
-            return CastleSiegeNpcOperationResult.RequirementNotMet;
-        }
+    private static int GetPieces(Item item) => item.IsStackable() ? item.Durability() : 1;
 
-        if (price > int.MaxValue || !player.TryRemoveMoney((int)price))
+    private static async ValueTask<CastleSiegeNpcOperationResult> TryPayAsync(Player player, long price, int jewels, List<TakenJewels> taken)
+    {
+        if (price > int.MaxValue || player.Money < price)
         {
             return CastleSiegeNpcOperationResult.InsufficientMoney;
         }
 
-        foreach (var stone in stones)
+        var stones = player.Inventory?.Items.Where(x => x.Definition is { Group: JewelOfGuardianGroup, Number: JewelOfGuardianNumber }).OrderBy(x => x.ItemSlot).ToList() ?? [];
+        if (stones.Sum(GetPieces) < jewels)
         {
-            var (slot, copy) = (stone.ItemSlot, new TemporaryItem());
+            return CastleSiegeNpcOperationResult.RequirementNotMet;
+        }
+
+        if (!player.TryRemoveMoney((int)price))
+        {
+            return CastleSiegeNpcOperationResult.InsufficientMoney;
+        }
+
+        for (var i = 0; jewels > 0; i++)
+        {
+            var (stone, pieces) = (stones[i], GetPieces(stones[i]));
+            var (slot, copy, amount) = (stone.ItemSlot, new TemporaryItem(), Math.Min(jewels, pieces));
             copy.AssignValues(stone);
-            if (!await player.TryUseUpAsync(stone).ConfigureAwait(false))
+            if (!await player.TryUseUpAsync(stone, amount < pieces ? amount : null).ConfigureAwait(false))
             {
                 player.TryRemoveMoney((int)-price);
                 await GiveBackAsync(player, taken).ConfigureAwait(false);
                 return CastleSiegeNpcOperationResult.Failed;
             }
 
-            taken.Add((slot, copy));
-            player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+            jewels -= amount;
+            taken.Add(new(slot, copy, amount < pieces ? stone : null));
+            if (amount < pieces)
+            {
+                player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(stone, false));
+            }
+            else
+            {
+                player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(slot));
+            }
         }
 
         await player.SaveProgressAsync().ConfigureAwait(false);
         return CastleSiegeNpcOperationResult.Success;
     }
 
-    private static async ValueTask GiveBackAsync(Player player, List<(byte Slot, Item Copy)> taken)
+    private static async ValueTask GiveBackAsync(Player player, List<TakenJewels> taken)
     {
-        foreach (var (slot, copy) in taken)
+        foreach (var (slot, copy, rest) in taken)
         {
+            if (rest is not null)
+            {
+                rest.Durability = copy.Durability;
+                player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(rest, false));
+                continue;
+            }
+
             var item = player.CreateStoredItem(copy);
             if (player.Inventory is { } inventory && await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
             {
@@ -209,32 +241,32 @@ public partial class CastleSiegeContext
     }
 
     /// <summary>Lets an officer of the owner pay for a change of a structure.</summary>
-    /// <remarks>Unconfirmed: buying and upgrading have the same conditions as repairing, so both are refused during the battle.</remarks>
     private ValueTask<(CastleSiegeNpcOperationResult Result, CastleSiegeNpcState? State)> ChangeStructureAsync(
         Player player,
         uint number,
         uint instanceId,
+        CastleSiegeNpcOperationResult unknown,
         Func<CastleSiegeNpcState, (CastleSiegeNpcOperationResult Result, long Price, int Jewels)> plan,
         Action<CastleSiegeNpcState> change) => player.RunPersistenceExclusiveAsync(async () =>
     {
+        if (this.IsEventRunning)
+        {
+            return (CastleSiegeNpcOperationResult.Failed, null);
+        }
+
         (CastleSiegeNpcOperationResult Result, CastleSiegeNpcState? State) result = (CastleSiegeNpcOperationResult.NotAuthorized, null);
         if (!await this.IsOwnerOfficerAsync(player).ConfigureAwait(false))
         {
             return result;
         }
 
-        if (this.IsEventRunning)
-        {
-            return (CastleSiegeNpcOperationResult.RequirementNotMet, null);
-        }
-
         if (this.Configuration!.NpcDefinitions.All(x => x.MonsterDefinition?.Number != number || x.InstanceId != instanceId))
         {
-            return (CastleSiegeNpcOperationResult.NpcNotFound, null);
+            return (unknown, null);
         }
 
         var isPaid = false;
-        var (price, taken) = (0L, new List<(byte Slot, Item Copy)>());
+        var (price, taken) = (0L, new List<TakenJewels>());
         try
         {
             await this.TakeTurnAsync(async () => this._data = await this._storage.ChangeAsync(async (storage, data) =>
@@ -274,4 +306,10 @@ public partial class CastleSiegeContext
 
         return result;
     });
+
+    /// <summary>What was taken from a slot.</summary>
+    /// <param name="Slot">The slot.</param>
+    /// <param name="Copy">What was there before.</param>
+    /// <param name="Rest">What is still there, if it wasn't the whole stack.</param>
+    private sealed record TakenJewels(byte Slot, Item Copy, Item? Rest);
 }

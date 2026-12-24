@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Asks for the registration of the own guild.</summary>
@@ -24,4 +25,8 @@ public class CastleSiegeRegistrationStateHandlerPlugIn : CastleSiegePacketHandle
 
     /// <inheritdoc />
     protected override ValueTask HandleAsync(Player player, CastleSiegeContext siege, Memory<byte> packet) => siege.ShowRegistrationAsync(player);
+
+    /// <inheritdoc />
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet)
+        => player.InvokeViewPlugInAsync<ICastleSiegeRegistrationStatePlugIn>(x => x.ShowRegistrationStateAsync(CastleSiegeRegistrationStateResult.Unavailable, string.Empty, 0, false, 0));
 }

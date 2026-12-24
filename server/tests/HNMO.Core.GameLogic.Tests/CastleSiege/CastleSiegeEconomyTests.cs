@@ -46,10 +46,15 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That(await taxes.TryPayStoreCostAsync(player, price + 1).ConfigureAwait(false), Is.False);
         Assert.That(await taxes.TryPayStoreCostAsync(player, price).ConfigureAwait(false), Is.True);
         Assert.That(player.Money, Is.Zero);
+        player.TryAddMoney(price);
+        Assert.That(await taxes.TryPayChaosCostAsync(player, price).ConfigureAwait(false), Is.True, "Only the chaos machine takes the tax.");
+        await TalkAsync(player, 238, NpcWindow.ChaosMachine).ConfigureAwait(false);
         player.TryAddMoney(price + chaosTax);
         Assert.That(await taxes.TryPayChaosCostAsync(player, price).ConfigureAwait(false), Is.True);
         Assert.That(player.Money, Is.Zero);
-        await this.GoToAsync(DayOfWeek.Sunday, "12:00:01").ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Sunday, "12:00:29").ConfigureAwait(false);
+        Assert.That((await this.LoadAsync().ConfigureAwait(false)).TributeMoney, Is.Zero);
+        await this.GoToAsync(DayOfWeek.Sunday, "12:00:30").ConfigureAwait(false);
         Assert.That((await this.LoadAsync().ConfigureAwait(false)).TributeMoney, Is.EqualTo(storeTax + chaosTax));
     }
 
@@ -77,11 +82,11 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That(await taxes.TryPayHuntEntryFeeAsync(guest).ConfigureAwait(false), Is.True);
         Assert.That(await taxes.TryPayHuntEntryFeeAsync(guest).ConfigureAwait(false), Is.False);
         Assert.That(guest.Money, Is.EqualTo(10_000));
-        await this.GoToAsync(DayOfWeek.Sunday, "12:00:01").ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Sunday, "12:00:30").ConfigureAwait(false);
         Assert.That((await this.LoadAsync().ConfigureAwait(false)).TributeMoney, Is.EqualTo(50_000));
     }
 
-    /// <summary>The treasury (RSS-26): on one day the owner can take 50 million, and not more than there is.</summary>
+    /// <summary>The treasury (RSS-26): the owner can take as much as there is, and as fits into the bag.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task WithdrawAsync()
@@ -92,31 +97,26 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         var (assistant, assistantViews) = await this.ComeAsync("Assistant", 1, GuildPosition.AssistantMaster).ConfigureAwait(false);
         await this.Siege.WithdrawAsync(assistant, 1).ConfigureAwait(false);
         Assert.That(assistantViews.TakeLog(), Is.EqualTo(new[] { "tribute NotAuthorized 0" }));
-        foreach (var amount in new uint[] { 35_000_000, 20_000_000, 0, 15_000_000, 1, uint.MaxValue })
-        {
-            await this.Siege.WithdrawAsync(master, amount).ConfigureAwait(false);
-            if (amount == 20_000_000)
-            {
-                Assert.That(this.Siege.GetRemainingWithdrawal(), Is.EqualTo(15_000_000));
-            }
-        }
-
-        Assert.That(TakeResults(), Is.EqualTo(new[] { "tribute Success 35000000", "tribute Failed 0", "tribute Failed 0", "tribute Success 15000000", "tribute Failed 0", "tribute Failed 0" }));
-        Assert.That(master.Money, Is.EqualTo(50_000_000));
-        await this.GoToAsync(DayOfWeek.Monday, "00:00").ConfigureAwait(false);
-        this.World.Configuration.MaximumInventoryMoney = 90_000_000;
-        foreach (var amount in new uint[] { 50_000_000, 40_000_000 })
+        foreach (var amount in new uint[] { 35_000_000, 0, 55_000_000, 30_000_001, uint.MaxValue })
         {
             await this.Siege.WithdrawAsync(master, amount).ConfigureAwait(false);
         }
 
-        Assert.That(TakeResults(), Is.EqualTo(new[] { "tribute Failed 0", "tribute Success 40000000" }));
-        Assert.That((await this.LoadAsync().ConfigureAwait(false)).TributeMoney, Is.EqualTo(30_000_000));
+        Assert.That(TakeResults(), Is.EqualTo(new[] { "tribute Success 35000000", "tribute Failed 0", "tribute Success 55000000", "tribute Failed 0", "tribute Failed 0" }));
+        Assert.That(master.Money, Is.EqualTo(90_000_000));
+        this.World.Configuration.MaximumInventoryMoney = 100_000_000;
+        foreach (var amount in new uint[] { 10_000_001, 10_000_000 })
+        {
+            await this.Siege.WithdrawAsync(master, amount).ConfigureAwait(false);
+        }
+
+        Assert.That(TakeResults(), Is.EqualTo(new[] { "tribute Failed 0", "tribute Success 10000000" }));
+        Assert.That((await this.LoadAsync().ConfigureAwait(false)).TributeMoney, Is.EqualTo(20_000_000));
 
         string[] TakeResults() => [.. views.TakeLog().Where(x => x.StartsWith("tribute", StringComparison.Ordinal))];
     }
 
-    /// <summary>The guild master of the owner changes the taxes, and the others are told.</summary>
+    /// <summary>The guild master of the owner changes the taxes, and everybody is told.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task ChangeTaxesAsync()
@@ -139,16 +139,27 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         await this.Siege.ShowHuntZoneGuardAsync(other).ConfigureAwait(false);
         Assert.That(views.TakeLog(), Is.EqualTo(new[]
         {
-            "siege tax Success Store 2", "siege tax Failed ChaosMachine 4", "siege tax Success ChaosMachine 3", "siege tax Success HuntingZoneEntranceFee 300000",
+            "siege tax Success Store 2", "new tax Store 2", "siege tax Failed ChaosMachine 4", "siege tax Success ChaosMachine 3", "new tax ChaosMachine 3", "siege tax Success HuntingZoneEntranceFee 300000",
             "hunt zone Success True", "hunt zone guard OwnerGuildMaster True 300000 300000 10000",
         }));
-        Assert.That(assistantViews.TakeLog(), Is.EqualTo(new[] { "siege tax NotAuthorized Store 0", "hunt zone NotAuthorized True", "siege taxes Success 3 2 0" }));
+        Assert.That(assistantViews.TakeLog(), Is.EqualTo(new[] { "new tax Store 2", "new tax ChaosMachine 3", "siege tax NotAuthorized Store 0", "hunt zone NotAuthorized True", "siege taxes NotAuthorized 3 2 0" }));
         Assert.That(otherViews.TakeLog(), Is.EqualTo(new[]
         {
-            "new tax Store 2", "new tax ChaosMachine 3", "siege tax NotAuthorized Store 0", "siege taxes NotAuthorized 0 0 0", "hunt zone guard Guest True 300000 300000 10000",
+            "new tax Store 2", "new tax ChaosMachine 3", "siege tax NotAuthorized Store 0", "siege taxes NotAuthorized 3 2 0", "hunt zone guard Guest True 300000 300000 10000",
         }));
         var data = await this.LoadAsync().ConfigureAwait(false);
         Assert.That((data.TaxStore, data.TaxChaos, data.TaxHunt, data.IsHuntZoneEnabled), Is.EqualTo(((byte)2, (byte)3, 300_000, true)));
+
+        // During the battle nobody can change something, and without an owner there is nothing to see.
+        await this.GoToAsync(DayOfWeek.Saturday, "20:30").ConfigureAwait(false);
+        views.TakeLog();
+        await this.Siege.ChangeTaxAsync(master, CastleSiegeTaxType.Store, 1).ConfigureAwait(false);
+        await this.Siege.OpenHuntZoneAsync(master, false).ConfigureAwait(false);
+        await this.StoreAsync((x, _) => x.IsOccupied = false).ConfigureAwait(false);
+        await this.GoToAsync(DayOfWeek.Saturday, "20:31").ConfigureAwait(false);
+        await this.Siege.ShowTaxesAsync(master).ConfigureAwait(false);
+        await this.Siege.ShowHuntZoneGuardAsync(master).ConfigureAwait(false);
+        Assert.That(views.TakeLog().Where(x => x.Contains("siege", StringComparison.Ordinal) || x.StartsWith("hunt", StringComparison.Ordinal)), Is.EqualTo(new[] { "siege tax Failed Store 1", "hunt zone Failed False", "siege taxes Failed 0 0 0", "hunt zone guard Failed True 0 300000 10000" }));
     }
 
     /// <summary>Guests enter the hunting zone for money and only if it's open. The alliance of the owner enters for nothing.</summary>
@@ -164,10 +175,12 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
     [TestCase(0u, false, 60_000, "", 60_000, false)]
     [TestCase(2u, false, 60_000, "", 60_000, true)]
     [TestCase(0u, true, 60_000, "no guard", 60_000, false)]
+    [TestCase(0u, true, 60_000, "other guard", 60_000, false)]
+    [TestCase(0u, true, 60_000, "no owner", 60_000, false)]
     [TestCase(0u, true, 60_000, "other map", 60_000, false)]
     public async Task EnterHuntZoneAsync(uint guild, bool isPublic, int money, string situation, int left, bool isInside)
     {
-        await this.StoreAsync((data, _) => data.IsHuntZoneEnabled = isPublic).ConfigureAwait(false);
+        await this.StoreAsync((data, _) => (data.IsHuntZoneEnabled, data.IsOccupied) = (isPublic, situation != "no owner")).ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Sunday, "12:01").ConfigureAwait(false);
         var (player, views) = await this.ComeAsync("Hunter", guild, GuildPosition.NormalMember, money).ConfigureAwait(false);
         if (situation != "other map")
@@ -177,7 +190,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
 
         if (situation != "no guard")
         {
-            await TalkAsync(player, 7).ConfigureAwait(false);
+            await TalkAsync(player, situation == "other guard" ? (short)219 : (short)220).ConfigureAwait(false);
         }
 
         await this.Siege.EnterHuntZoneAsync(player).ConfigureAwait(false);
@@ -213,8 +226,8 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
             "structure repaired Success 277/1 3500000/3500000", "structure repaired InsufficientMoney 283/1 2000000/5000000", "structure repaired Success 283/1 5000000/5000000",
-            "structure repaired RequirementNotMet 283/1 5000000/5000000", "structure repaired RequirementNotMet 277/2 0/0", "structure repaired NpcNotFound 277/9 0/0",
-            "structures 277/1 2+0 3500000/3500000 True, 277/2 0+0 0/1900000 False", "structure repaired RequirementNotMet 277/1 0/0",
+            "structure repaired Failed 283/1 5000000/5000000", "structure repaired Failed 277/2 0/0", "structure repaired Failed 277/9 0/0",
+            "structures 277/1 2+0 3500000/3500000 True, 277/2 0+0 0/1900000 False", "structure repaired Failed 277/1 0/0",
         }));
     }
 
@@ -229,9 +242,10 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         await this.Siege.BuyStructureAsync(master, 277, 1).ConfigureAwait(false);
         await this.Siege.BuyStructureAsync(master, 277, 2).ConfigureAwait(false);
         await this.Siege.BuyStructureAsync(master, 283, 1).ConfigureAwait(false);
+        await this.Siege.BuyStructureAsync(master, 283, 5).ConfigureAwait(false);
         Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
-            "structure bought Success 277/1", "structure bought RequirementNotMet 277/1", "structure bought InsufficientMoney 277/2", "structure bought Success 283/1",
+            "structure bought Success 277/1", "structure bought RequirementNotMet 277/1", "structure bought InsufficientMoney 277/2", "structure bought Success 283/1", "structure bought Failed 283/5",
         }));
         Assert.That(master.Money, Is.Zero);
         Assert.That((await this.LoadAsync().ConfigureAwait(false)).NpcStates.Select(x => (x.MonsterNumber, x.InstanceId, x.CurrentHp, x.DefenseLevel, x.LifeLevel)), Is.EquivalentTo(new[]
@@ -264,14 +278,41 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
             await this.Siege.UpgradeStructureAsync(master, number, instance, type, (byte)level).ConfigureAwait(false);
         }
 
+        master.TryAddMoney(2000);
+        await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Life, 2).ConfigureAwait(false);
+        master.TryRemoveMoney(2000);
+
         Assert.That(views.TakeLog().Where(x => x.StartsWith("structure", StringComparison.Ordinal)), Is.EqualTo(new[]
         {
             "structure upgraded InvalidUpgradeType 277/1 Regen 1", "structure upgraded InvalidUpgradeType 277/1 255 1", "structure upgraded InvalidUpgradeValue 277/1 Defense 2",
-            "structure upgraded RequirementNotMet 277/2 Defense 1", "structure upgraded Success 277/1 Life 1", "structure upgraded InsufficientMoney 283/1 Regen 1", "structure upgraded RequirementNotMet 277/1 Life 2",
+            "structure upgraded NpcNotFound 277/2 Defense 1", "structure upgraded Success 277/1 Life 1", "structure upgraded InsufficientMoney 283/1 Regen 1", "structure upgraded InsufficientMoney 277/1 Life 2",
+            "structure upgraded RequirementNotMet 277/1 Life 2",
         }));
         Assert.That((master.Money, master.Inventory!.Items.Count()), Is.EqualTo((500, 1)));
         var gate = (await this.LoadAsync().ConfigureAwait(false)).NpcStates.Single(x => x.MonsterNumber == 277);
-        Assert.That((gate.LifeLevel, gate.DefenseLevel, gate.CurrentHp), Is.EqualTo(((byte)1, (byte)0, 1_000_000)));
+        Assert.That((gate.LifeLevel, gate.DefenseLevel, gate.CurrentHp), Is.EqualTo(((byte)1, (byte)0, 1_600_000)));
+    }
+
+    /// <summary>Jewels on a stack count one by one, and the rest stays.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UpgradeWithStackAsync()
+    {
+        await this.AddStructureAsync(CastleSiegeRules.GateNumber, 1, 1_000_000, 1, 0, 0).ConfigureAwait(false);
+        var (master, _) = await this.ComeAsync("Master", 1, money: 5000).ConfigureAwait(false);
+        var kind = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 31, Width = 1, Height = 1, Durability = 10 };
+        foreach (var (slot, pieces) in new[] { ((byte)12, 1), ((byte)13, 5) })
+        {
+            var stack = ModelBuilder.Item(kind);
+            stack.Durability = pieces;
+            Assert.That(await master.Inventory!.AddItemAsync(slot, stack).ConfigureAwait(false), Is.True);
+        }
+
+        await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Defense, 2).ConfigureAwait(false);
+        Assert.That(master.Inventory!.Items.Select(x => (x.ItemSlot, x.Durability)), Is.EqualTo(new[] { ((byte)13, 4.0) }));
+        Assert.That(master.Money, Is.EqualTo(3000));
+        await this.Siege.UpgradeStructureAsync(master, 277, 1, CastleSiegeUpgradeType.Defense, 3).ConfigureAwait(false);
+        Assert.That((master.Inventory.Items.Single().Durability, master.Money), Is.EqualTo((1.0, 0)));
     }
 
     private async Task AddStructureAsync(short number, byte instance, int health, byte defense, byte regeneration, byte life)

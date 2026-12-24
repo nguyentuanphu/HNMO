@@ -25,7 +25,7 @@ using Model = HNMO.Persistence.BasicModel;
 internal abstract class CastleSiegeTestBase : GameContextTestBase
 {
     /// <summary>The guardsman who registers guilds.</summary>
-    protected const short Guardsman = 214;
+    protected const short Guardsman = 224;
 
     private readonly Dictionary<uint, Guild> _guilds = [];
 
@@ -102,10 +102,11 @@ internal abstract class CastleSiegeTestBase : GameContextTestBase
     /// <summary>Lets a player talk to an NPC.</summary>
     /// <param name="player">The player.</param>
     /// <param name="number">The number of the NPC.</param>
+    /// <param name="window">Its window.</param>
     /// <returns>The task.</returns>
-    protected static async Task TalkAsync(Player player, short number)
+    protected static async Task TalkAsync(Player player, short number, NpcWindow window = NpcWindow.CastleSiegeGuardsman)
     {
-        var definition = new Model.MonsterDefinition { Id = Guid.NewGuid(), NpcWindow = NpcWindow.CastleSiegeGuardsman, Number = number, Designation = "Guard" };
+        var definition = new Model.MonsterDefinition { Id = Guid.NewGuid(), NpcWindow = window, Number = number, Designation = "Guard" };
         await new TalkNpcAction().TalkToNpcAsync(player, new NonPlayerCharacter(new Model.MonsterSpawnArea(), definition, player.CurrentMap!) { Position = player.Position }).ConfigureAwait(false);
         Assert.That(player.OpenedNpc?.Definition.Number, Is.EqualTo(number));
         ((PlayerViews)player.ViewPlugIns).TakeLog();
@@ -221,6 +222,21 @@ internal abstract class CastleSiegeTestBase : GameContextTestBase
         return (player, views);
     }
 
+    /// <summary>Registers guilds, one after the other.</summary>
+    /// <param name="guilds">The guilds and their marks.</param>
+    /// <returns>The task.</returns>
+    protected async Task RegisterAsync(params (Guid GuildId, int Marks)[] guilds)
+    {
+        using var context = this.World.PersistenceContextProvider.CreateNewTypedContext(typeof(CastleSiegeGuildRegistration), false, this.World.Configuration);
+        for (var i = 0; i < guilds.Length; i++)
+        {
+            var registration = context.CreateNew<CastleSiegeGuildRegistration>();
+            (registration.GuildId, registration.GuildName, registration.Marks, registration.RegistrationOrder) = (guilds[i].GuildId, $"G{i}", guilds[i].Marks, i + 1);
+        }
+
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
     private static Model.CastleSiegeConfiguration CreateSettings(Model.GameMapDefinition castle, Model.GameMapDefinition huntZone)
     {
         var result = new Model.CastleSiegeConfiguration
@@ -254,6 +270,8 @@ internal abstract class CastleSiegeTestBase : GameContextTestBase
         answers["GetPersistentGuildIdAsync"] = x => this._guilds.GetValueOrDefault((uint)x[0]!)?.Id;
         answers["GetPersistentAllianceMasterGuildIdAsync"] = x => this._guilds.GetValueOrDefault((uint)x[0]!) is { AllianceGuild: Guild master } ? master.Id : null;
         answers["GetPersistentGuildNameAsync"] = x => this._guilds.Values.FirstOrDefault(guild => guild.Id == (Guid)x[0]!)?.Name;
+        answers["GetPersistentGuildIdByNameAsync"] = x => this._guilds.Values.FirstOrDefault(guild => guild.Name == (string)x[0]!)?.Id;
+        answers["GetPersistentGuildNamesAsync"] = x => this._guilds.Values.Where(guild => ((IEnumerable<Guid>)x[0]!).Contains(guild.Id)).ToDictionary(guild => guild.Id, guild => guild.Name!);
         answers["GetGuildIdAsync"] = x => this._guilds.FirstOrDefault(guild => guild.Value.Id == (Guid)x[0]!).Key;
         answers["GetGuildAsync"] = x => this._guilds.GetValueOrDefault((uint)x[0]!);
         answers["GetGuildListAsync"] = x => ImmutableList.CreateRange(this._guilds[(uint)x[0]!].Members.Select((member, i) => new GuildListEntry { PlayerName = $"M{i}", PlayerPosition = member.Status }));

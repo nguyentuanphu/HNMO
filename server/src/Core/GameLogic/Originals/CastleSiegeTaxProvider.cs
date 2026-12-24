@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.PlugIns;
 
@@ -18,7 +19,9 @@ public sealed class CastleSiegeTaxProvider(Func<Player, CastleSiegeTaxes?>? getT
     public async ValueTask<bool> TryPayStoreCostAsync(Player player, long cost) => TryPay(player, cost, await this.GetTaxesAsync(player).ConfigureAwait(false), x => x.Store);
 
     /// <inheritdoc />
-    public async ValueTask<bool> TryPayChaosCostAsync(Player player, long cost) => TryPay(player, cost, await this.GetTaxesAsync(player).ConfigureAwait(false), x => x.Chaos);
+    /// <remarks>Other NPCs which combine items don't take the tax.</remarks>
+    public async ValueTask<bool> TryPayChaosCostAsync(Player player, long cost)
+        => TryPay(player, cost, player.OpenedNpc?.Definition.NpcWindow == NpcWindow.ChaosMachine ? await this.GetTaxesAsync(player).ConfigureAwait(false) : null, x => x.Chaos);
 
     /// <inheritdoc />
     public ValueTask<bool> TryPayHuntEntryFeeAsync(Player player) => CastleSiegePlugIn.GetContext(player.GameContext)?.TryPayHuntZoneAsync(player) ?? new(true);

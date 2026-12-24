@@ -16,23 +16,30 @@ using HNMO.Persistence;
 
 /// <summary>The castle siege of a running game: its week, the guilds which take part, and the castle with its owner.</summary>
 /// <remarks>
-/// Unconfirmed: which server stores what belongs to a new state, here the one with the number 0;
-/// all servers know the data, and read them again every ten seconds.
+/// The server with the number 0 decides and stores. The others follow it, and read the data again every ten seconds.
 /// Whoever has the turn of a player can take the one of the siege, but not the other way around.
 /// </remarks>
 public sealed partial class CastleSiegeContext : IEventStateProvider
 {
     private const byte StoringServer = 0;
+    private const int TeamCount = 7;
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CommandInterval = TimeSpan.FromSeconds(1);
+
+    // After a longer break the server begins like a new one.
+    private static readonly TimeSpan LongestBreak = TimeSpan.FromDays(7);
 
     // The servers of one process change the same data, so they take turns.
     private static readonly ConditionalWeakTable<IPersistenceContextProvider, SharedState> SharedStates = [];
     private readonly SharedState _shared;
     private readonly IGameContext _gameContext;
     private readonly CastleSiegeStorage _storage;
+    private readonly ConditionalWeakTable<Player, StrongBox<DateTime>> _lastCommands = [];
     private CastleSiegeData? _data;
-    private DateTime _scheduledStart;
+    private string _timetable = string.Empty;
+    private bool _isShifted;
     private DateTime _nextRefresh;
+    private DateTime _nextTributeStore;
     private long _openTribute;
 
     /// <summary>Initializes a new instance of the <see cref="CastleSiegeContext"/> class.</summary>
@@ -64,7 +71,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     public Guid? OwnerGuildId => this._data is { IsOccupied: true } data ? data.OwnerGuildId : null;
 
     /// <summary>Gets the guilds which take part.</summary>
-    public IReadOnlyList<CastleSiegeGuild> Guilds => [.. (this._data?.Guilds ?? []).OrderBy(x => x.Side).ThenByDescending(x => x.IsAllianceMaster)];
+    public IReadOnlyList<CastleSiegeGuild> Guilds => [.. (this._data?.Guilds ?? []).OrderBy(x => x.Side).ThenByDescending(x => x.IsAllianceMaster).ThenBy(x => x.GuildName, StringComparer.Ordinal)];
 
     /// <inheritdoc />
     public bool IsEventRunning => this.State == CastleSiegeState.Start;
@@ -79,45 +86,36 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     /// <inheritdoc />
     public bool IsSpawnWaveActive(byte waveNumber) => false;
 
-    /// <summary>Goes on with the timetable. It's called every second.</summary>
+    /// <summary>Goes on with the timetable, and with the battle. It's called every second.</summary>
     /// <returns>The task.</returns>
     public async ValueTask UpdateAsync()
     {
-        CastleSiegeState? previous = null;
-        await this.TakeTurnAsync(async () =>
+        await this.TakeTurnAsync(this.RefreshAsync).ConfigureAwait(false);
+        for (var (isUpToDate, hasChanged) = (false, true); this.IsReady && hasChanged; isUpToDate = true)
         {
-            var now = this._gameContext.Clock.UtcNow;
-            if (this.Configuration is not { } settings || CastleSiegePeriod.Find(settings.StateSchedule, this.LocalNow) is not { } period)
+            var previous = this.State;
+            await this.TakeTurnAsync(async () => hasChanged = await this.TryGoOnAsync().ConfigureAwait(false)).ConfigureAwait(false);
+            if (hasChanged || !isUpToDate)
             {
-                return;
+                await this.Battle.UpdateAsync().ConfigureAwait(false);
             }
 
-            await this.StoreTributeAsync().ConfigureAwait(false);
-            if (!this.IsReady || now >= this._nextRefresh)
+            if (!hasChanged)
             {
-                this._data = await this._storage.LoadAsync().ConfigureAwait(false);
-                this._nextRefresh = now + RefreshInterval;
+                break;
             }
 
-            if (!this.IsReady || period.Start != this._scheduledStart)
+            await this.AnnounceStateAsync().ConfigureAwait(false);
+            if (this._gameContext.PlugInManager.GetPlugInPoint<ICastleSiegeStateChangedPlugIn>() is { } plugIn)
             {
-                previous = this.IsReady ? this.State : null;
-                await this.EnterStateAsync(period).ConfigureAwait(false);
-                this._scheduledStart = period.Start;
-                this.IsReady = true;
+                await plugIn.CastleSiegeStateChangedAsync(this._gameContext, this, previous).ConfigureAwait(false);
             }
-        }).ConfigureAwait(false);
-        await this.AfterChangeAsync(previous).ConfigureAwait(false);
-    }
+        }
 
-    /// <summary>Changes the state without the timetable. The new one stays until the timetable has another one.</summary>
-    /// <param name="state">The new state.</param>
-    /// <returns>The task.</returns>
-    public async ValueTask ChangeStateAsync(CastleSiegeState state)
-    {
-        var previous = this.State;
-        await this.TakeTurnAsync(() => this.EnterStateAsync(new(state, this.LocalNow, this.Period.End))).ConfigureAwait(false);
-        await this.AfterChangeAsync(previous).ConfigureAwait(false);
+        if (this.IsReady)
+        {
+            await this.AnnounceAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Gives the castle to the alliance which has captured it.</summary>
@@ -129,11 +127,13 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         await this.ChangeDataAsync(data =>
         {
             result = CastleSiegeRules.TryChangeOwner(data, capturingSide);
-            if (result)
-            {
-                Interlocked.Exchange(ref this._openTribute, 0);
-            }
         }).ConfigureAwait(false);
+        if (result)
+        {
+            Interlocked.Exchange(ref this._openTribute, 0);
+            await this.ShowTaxRatesAsync().ConfigureAwait(false);
+        }
+
         return result;
     }
 
@@ -157,10 +157,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
             }
         }
 
-        var battle = period.State == CastleSiegeState.Start
-            ? period.Start
-            : CastleSiegePeriod.FindNextStart(this.Configuration!.StateSchedule, CastleSiegeState.Start, now) ?? period.End;
-        return new(period.State, period.Start, period.End, battle, name, master, period.End > now ? period.End - now : TimeSpan.Zero);
+        return new(period.State, period.Start, period.End, this.GetBattleStart(now), name, master, period.End > now ? period.End - now : TimeSpan.Zero);
     }
 
     /// <summary>Shows the logo of the guild which owns the castle. It's empty if there is none.</summary>
@@ -176,23 +173,34 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         player.Show<ICastleSiegeOwnerLogoPlugIn>(x => x.ShowOwnerLogoAsync(logo));
     }
 
-    /// <summary>Sends a command of the leader of an alliance to its side on the battlefield.</summary>
+    /// <summary>Sends a command of the leader of an alliance to its side on the battlefield. A refused one isn't answered.</summary>
     /// <param name="player">The leader.</param>
-    /// <param name="team">The team, as the client says.</param>
+    /// <param name="team">The team.</param>
     /// <param name="x">The column.</param>
     /// <param name="y">The row.</param>
     /// <param name="command">The command.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: only during the battle, and only to those of the same side who are on its map.</remarks>
     public async ValueTask SendCommandAsync(Player player, byte team, byte x, byte y, CastleSiegeCommandType command)
     {
-        if (!this.IsEventRunning || await CastleSiegeMember.FindAsync(player).ConfigureAwait(false) is not { IsAllianceMaster: true } member)
+        // Refused ones count, too.
+        var last = this._lastCommands.GetValue(player, _ => new(DateTime.MinValue));
+        var now = this._gameContext.Clock.UtcNow;
+        lock (last)
         {
-            return;
+            if (now - last.Value < CommandInterval)
+            {
+                return;
+            }
+
+            last.Value = now;
         }
 
-        var side = this.GetSide(member);
-        if (side == CastleSiegeJoinSide.None)
+        if (!this.IsEventRunning
+            || team >= TeamCount
+            || !Enum.IsDefined(command)
+            || !IsOn(player, this.Configuration?.CastleSiegeMapDefinition)
+            || await CastleSiegeMember.FindAsync(player).ConfigureAwait(false) is not { IsAllianceMaster: true } member
+            || (this.GetSide(member) is var side && side == CastleSiegeJoinSide.None))
         {
             return;
         }
@@ -213,78 +221,186 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
 
     private static bool IsOn(Player player, GameMapDefinition? map) => map is not null && player.CurrentMap?.Definition.Number == map.Number;
 
-    /// <summary>Does what belongs to a new state.</summary>
-    /// <remarks>
-    /// If the server didn't run on the day of the choice, it's made up for later. Unconfirmed: that, and that the guilds are forgotten
-    /// together with their registrations.
-    /// </remarks>
-    private async ValueTask EnterStateAsync(CastleSiegePeriod period)
+    private DateTime GetBattleStart(DateTime now) => this.State switch
     {
-        if (this.IsStoring)
-        {
-            switch (period.State)
-            {
-                case CastleSiegeState.Notify:
-                case CastleSiegeState.Ready or CastleSiegeState.Start when this._data?.Guilds.Count is null or 0:
-                    var registrations = await this._storage.LoadRegistrationsAsync().ConfigureAwait(false);
-                    var selector = new CastleSiegeAttackerChoice(this._gameContext);
-                    this._data = await this._storage.ChangeAsync((storage, data) => selector.SelectAsync(registrations, this.Configuration!.MaxAttackingGuilds, storage, data)).ConfigureAwait(false);
-                    break;
-                case CastleSiegeState.EndCycle or CastleSiegeState.Idle1:
-                    await this._storage.ChangeRegistrationsAsync(async (storage, all) =>
-                    {
-                        foreach (var registration in all)
-                        {
-                            await storage.DeleteAsync(registration).ConfigureAwait(false);
-                        }
+        CastleSiegeState.Start => this.Period.Start,
+        CastleSiegeState.Ready => this.Period.End,
+        _ => CastleSiegePeriod.FindNextStart(this.Configuration!.StateSchedule, CastleSiegeState.Start, now) ?? this.Period.End,
+    };
 
-                        return true;
-                    }).ConfigureAwait(false);
-                    this._data = await this._storage.ChangeAsync(CastleSiegeAttackerChoice.ClearAsync).ConfigureAwait(false);
-                    break;
-                default:
-                    // Nothing is stored.
-                    break;
-            }
-        }
-        else
-        {
-            this._nextRefresh = default;
-        }
-
-        this.Period = period;
-    }
-
-    private async ValueTask AfterChangeAsync(CastleSiegeState? previous)
+    /// <summary>Reads and stores the data now and then, and begins with the present state.</summary>
+    private async ValueTask RefreshAsync()
     {
-        if (previous is not { } previousState)
+        if (this.Configuration is not { } settings || !CastleSiegePeriod.IsPossible(settings.StateSchedule))
         {
             return;
         }
 
-        if (this.State == CastleSiegeState.Ready)
+        var now = this._gameContext.Clock.UtcNow;
+        if (now >= this._nextTributeStore)
         {
-            foreach (var player in (await this._gameContext.GetPlayersAsync().ConfigureAwait(false)).Where(x => IsOn(x, this.Configuration?.LandOfTrialsMapDefinition)))
-            {
-                if (await this.GetSideAsync(player).ConfigureAwait(false) != CastleSiegeJoinSide.Defense)
-                {
-                    await player.WarpToSafezoneAsync().ConfigureAwait(false);
-                }
-            }
+            await this.StoreTributeAsync().ConfigureAwait(false);
         }
 
-        if (this._gameContext.PlugInManager.GetPlugInPoint<ICastleSiegeStateChangedPlugIn>() is { } plugIn)
+        if (!this.IsReady || now >= this._nextRefresh)
         {
-            await plugIn.CastleSiegeStateChangedAsync(this._gameContext, this, previousState).ConfigureAwait(false);
+            await this.LoadAsync().ConfigureAwait(false);
+        }
+
+        if (!this.IsReady)
+        {
+            await this.BeginAsync().ConfigureAwait(false);
         }
     }
 
-    private ValueTask ChangeDataAsync(Action<CastleSiegeData> change) => this.TakeTurnAsync(async () =>
+    private async ValueTask LoadAsync()
+    {
+        this._data = await this._storage.LoadAsync().ConfigureAwait(false);
+        this._nextRefresh = this._gameContext.Clock.UtcNow + RefreshInterval;
+    }
+
+    /// <summary>Begins with the state of the timetable. Guilds which are still chosen before the choice are those of a week whose end was missed.</summary>
+    private async ValueTask BeginAsync()
+    {
+        this.Period = this.FindLeadingPeriod() ?? CastleSiegePeriod.FindUsual(this.Configuration!.StateSchedule.ToList(), this.LocalNow);
+        (this._isShifted, this._timetable) = (false, this.DescribeTimetable());
+        if (this.IsStoring)
+        {
+            if (this.State >= CastleSiegeState.Notify)
+            {
+                await this.ChooseMissingAsync().ConfigureAwait(false);
+            }
+            else if (this._data?.Guilds.Count > 0)
+            {
+                await this.ForgetGuildsAsync().ConfigureAwait(false);
+            }
+
+            this.TellState();
+        }
+
+        this.IsReady = true;
+    }
+
+    /// <summary>Goes to the next state, if it's time for it.</summary>
+    /// <returns><c>false</c> if the present state stays.</returns>
+    private async ValueTask<bool> TryGoOnAsync()
+    {
+        if (this.Configuration is not { } settings || !CastleSiegePeriod.IsPossible(settings.StateSchedule))
+        {
+            return false;
+        }
+
+        var (now, before, timetable) = (this.LocalNow, this.Period, this.DescribeTimetable());
+        var schedule = settings.StateSchedule.ToList();
+        if (!this.IsStoring && this.FindLeadingPeriod() is { } leading)
+        {
+            this.Period = leading;
+        }
+        else if (this.IsStoring && this._shared.TakeForcedState() is { } forced && (forced != CastleSiegeState.Start || !this.IsEventRunning))
+        {
+            (this.Period, this._isShifted) = (CastleSiegePeriod.Shift(schedule, forced, now), true);
+        }
+        else if (timetable != this._timetable && !this._isShifted)
+        {
+            this.Period = CastleSiegePeriod.FindUsual(schedule, now);
+        }
+        else if (now >= before.End)
+        {
+            if (now - before.End > LongestBreak)
+            {
+                await this.BeginAsync().ConfigureAwait(false);
+                return this.Period != before;
+            }
+
+            this.Period = before.GetNext(schedule, this._isShifted);
+            this._isShifted &= before.State != CastleSiegeState.EndCycle;
+        }
+
+        this._timetable = timetable;
+        if (!this.IsStoring)
+        {
+            var hasChanged = this.Period != before;
+            this._nextRefresh = hasChanged ? default : this._nextRefresh;
+            return hasChanged;
+        }
+
+        if (this.Period != before)
+        {
+            await this.EnterStateAsync().ConfigureAwait(false);
+        }
+
+        this.TellState();
+        return this.Period != before;
+    }
+
+    private string DescribeTimetable() => string.Join(' ', this.Configuration!.StateSchedule.Select(x => $"{x.State} {x.DayOfWeek} {x.Hour}:{x.Minute}"));
+
+    /// <summary>Does what belongs to a new state.</summary>
+    private async ValueTask EnterStateAsync()
+    {
+        switch (this.State)
+        {
+            case CastleSiegeState.RegisterGuild:
+                await this.LoadAsync().ConfigureAwait(false);
+                break;
+            case CastleSiegeState.Notify:
+                await this.ChooseAsync().ConfigureAwait(false);
+                break;
+            case CastleSiegeState.Ready or CastleSiegeState.Start:
+                await this.ChooseMissingAsync().ConfigureAwait(false);
+                break;
+            case CastleSiegeState.EndCycle:
+                await this.ForgetGuildsAsync().ConfigureAwait(false);
+                break;
+            default:
+                // Nothing is stored.
+                break;
+        }
+    }
+
+    private ValueTask ChooseMissingAsync() => this._data?.Guilds.Count > 0 ? default : this.ChooseAsync();
+
+    private async ValueTask ChooseAsync()
+    {
+        var registrations = await this._storage.LoadRegistrationsAsync().ConfigureAwait(false);
+        var selector = new CastleSiegeAttackerChoice(this._gameContext);
+        this._data = await this._storage.ChangeAsync((storage, data) => selector.SelectAsync(registrations, this.Configuration!.MaxAttackingGuilds, storage, data)).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes the registrations and the chosen guilds.</summary>
+    private async ValueTask ForgetGuildsAsync()
+    {
+        await this._storage.ChangeRegistrationsAsync(async (storage, all) =>
+        {
+            foreach (var registration in all)
+            {
+                await storage.DeleteAsync(registration).ConfigureAwait(false);
+            }
+
+            return true;
+        }).ConfigureAwait(false);
+        this._data = await this._storage.ChangeAsync(CastleSiegeAttackerChoice.ClearAsync).ConfigureAwait(false);
+    }
+
+    /// <summary>Tells the other servers of this process the state.</summary>
+    private void TellState() => this._shared.Leading = new(this.Period, this._gameContext.Clock.UtcNow);
+
+    /// <summary>Finds the state of the server which decides. Without it, or if it runs somewhere else, there is only the timetable.</summary>
+    private CastleSiegePeriod? FindLeadingPeriod()
+        => !this.IsStoring && this._shared.Leading is { } leading && (this._gameContext.Clock.UtcNow - leading.Seen).Duration() <= RefreshInterval ? leading.Period : null;
+
+    private ValueTask ChangeDataAsync(Action<CastleSiegeData> change) => this.TakeTurnAsync(() => this.StoreChangeAsync(change));
+
+    /// <remarks>Only the one who has the turn may call it.</remarks>
+    private async ValueTask StoreChangeAsync(Action<CastleSiegeData> change)
+    {
+        await this.StoreTributeAsync().ConfigureAwait(false);
         this._data = await this._storage.ChangeAsync((_, data) =>
         {
             change(data);
             return default;
-        }).ConfigureAwait(false));
+        }).ConfigureAwait(false);
+    }
 
     private async ValueTask TakeTurnAsync(Func<ValueTask> work)
     {
@@ -302,9 +418,17 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     /// <summary>What the servers of one process have in common.</summary>
     private sealed class SharedState
     {
+        private int _forcedState = -1;
+
         public SemaphoreSlim Turn { get; } = new(1);
 
-        /// <summary>Gets or sets what was taken out of the treasury, and on which day.</summary>
-        public (DateTime Day, long Amount) Withdrawn { get; set; }
+        /// <summary>Gets or sets the state of the server which decides, and when it was told.</summary>
+        public Lead? Leading { get; set; }
+
+        public void Force(CastleSiegeState state) => Interlocked.Exchange(ref this._forcedState, (int)state);
+
+        public CastleSiegeState? TakeForcedState() => Interlocked.Exchange(ref this._forcedState, -1) is var state && state >= 0 ? (CastleSiegeState)state : null;
     }
+
+    private sealed record Lead(CastleSiegePeriod Period, DateTime Seen);
 }

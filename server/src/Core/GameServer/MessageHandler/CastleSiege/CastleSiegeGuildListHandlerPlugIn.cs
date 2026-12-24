@@ -25,7 +25,7 @@ public class CastleSiegeGuildListHandlerPlugIn : CastleSiegePacketHandler, IPack
         => ShowAsync(player, [.. siege.Guilds.Select(x => new CastleSiegeGuildParticipant(x.GuildName, x.Side, x.IsAllianceMaster, x.Score))]);
 
     /// <inheritdoc />
-    protected override ValueTask HandleWithoutSiegeAsync(Player player) => ShowAsync(player, []);
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet) => ShowAsync(player, []);
 
     private static ValueTask ShowAsync(Player player, IReadOnlyCollection<CastleSiegeGuildParticipant> guilds)
         => player.InvokeViewPlugInAsync<ICastleSiegeGuildListPlugIn>(x => x.ShowGuildListAsync(guilds.Count > 0 ? (byte)1 : (byte)2, guilds));

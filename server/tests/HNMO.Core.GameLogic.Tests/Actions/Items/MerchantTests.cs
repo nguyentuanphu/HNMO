@@ -53,6 +53,7 @@ internal class MerchantTests : ActionTestBase
     {
         var received = 0L;
         var taxes = new CastleSiegeTaxProvider(_ => new(1, 2, tax => received += tax));
+        await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         Assert.That(await taxes.TryPayChaosCostAsync(this.Player, 490).ConfigureAwait(false), Is.True);
         Assert.That((this.Player.Money, received), Is.EqualTo((1, 9L)));
         Assert.That(await taxes.TryPayChaosCostAsync(this.Player, 2).ConfigureAwait(false), Is.False);

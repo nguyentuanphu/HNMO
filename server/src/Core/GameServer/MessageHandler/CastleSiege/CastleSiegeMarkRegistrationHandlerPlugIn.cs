@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.Network.Packets.ClientToServer;
 
 /// <summary>Hands in a mark. The client counts the slots of the bag without the worn items.</summary>
@@ -30,4 +31,8 @@ public class CastleSiegeMarkRegistrationHandlerPlugIn : CastleSiegePacketHandler
         var slot = request.ItemIndex + InventoryConstants.LastEquippableItemSlotIndex + 1;
         return slot > byte.MaxValue ? default : siege.RegisterMarkAsync(player, (byte)slot);
     }
+
+    /// <inheritdoc />
+    protected override ValueTask HandleWithoutSiegeAsync(Player player, Memory<byte> packet)
+        => player.InvokeViewPlugInAsync<ICastleSiegeMarkRegistrationResultPlugIn>(x => x.ShowMarkRegistrationResultAsync(CastleSiegeMarkRegistrationResult.Failed, string.Empty, 0));
 }
