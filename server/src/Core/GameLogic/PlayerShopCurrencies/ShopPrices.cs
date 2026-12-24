@@ -83,6 +83,26 @@ public static class ShopPrices
     /// <returns>The text.</returns>
     internal static string GetRefusal(ShopPrice price) => string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerShopCurrencyNotAllowed, GetCurrencyName(price));
 
+    /// <summary>Gets the text for a player who can't pay a price.</summary>
+    /// <param name="price">The price.</param>
+    /// <returns>The text.</returns>
+    internal static string GetLack(ShopPrice price) => string.Format(CultureInfo.InvariantCulture, PlayerMessage.PlayerShopNotEnoughCurrency, GetCurrencyName(price), price.Amount);
+
+    /// <summary>Gets what pays a price.</summary>
+    /// <param name="buyer">The buyer.</param>
+    /// <param name="seller">The seller.</param>
+    /// <param name="price">The price.</param>
+    /// <returns>The way to pay it.</returns>
+    internal static IShopCurrencyExchange CreateExchange(Player buyer, Player seller, ShopPrice price)
+    {
+        if (price.CoinType is not null)
+        {
+            return new AccountCoinShopCurrencyExchange(buyer, seller, price);
+        }
+
+        return price.Item is null ? new ZenShopCurrencyExchange(buyer, seller, price.Amount) : new ItemShopCurrencyExchange(buyer, seller, price);
+    }
+
     private static bool IsSame(ItemDefinition one, ItemDefinition other) => (one.Group, one.Number) == (other.Group, other.Number);
 
     private static string GetAlias(ItemDefinition item)

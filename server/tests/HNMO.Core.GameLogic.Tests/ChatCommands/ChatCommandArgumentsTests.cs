@@ -44,6 +44,16 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
         Assert.That(await this.WriteAsync(this.Bob, message).ConfigureAwait(false), Is.EqualTo(expected.StartsWith("Blue", StringComparison.Ordinal) ? expected : $"BlueNormal: {expected}"));
     }
 
+    /// <summary>A name of one letter counts, too.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OneLetterAsync()
+    {
+        this.Add<ShortCommand>();
+        Assert.That(await this.WriteAsync(this.Bob, "/short 4").ConfigureAwait(false), Is.EqualTo("BlueNormal: The value of n has the wrong form. It needs: 1-3"));
+        Assert.That(await this.WriteAsync(this.Bob, "/short n=2").ConfigureAwait(false), Is.EqualTo("BlueNormal: 2"));
+    }
+
     /// <summary>An error of a command is only logged.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -129,6 +139,31 @@ internal sealed class ChatCommandArgumentsTests : ChatCommandTestBase
 
         /// <summary>Gets or sets what players can't write.</summary>
         public string? Hidden { get; set; }
+    }
+
+    /// <summary>One value with a very short name.</summary>
+    public class ShortArgs : ArgumentsBase
+    {
+        /// <summary>Gets or sets the count.</summary>
+        [Argument("n")]
+        [Range(1, 3)]
+        public byte Count { get; set; }
+    }
+
+    [PlugIn]
+    [Guid("0B6F2D0E-7C43-4B0A-9A55-6E1D9C2F8A47")]
+    [ChatCommandHelp("/short", typeof(ShortArgs))]
+    private sealed class ShortCommand : ChatCommandPlugInBase<ShortArgs>
+    {
+        public override string Key => "/short";
+
+        public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.Normal;
+
+        protected override ValueTask DoHandleCommandAsync(Player player, ShortArgs arguments)
+        {
+            Show(player, () => "{0}", arguments.Count);
+            return default;
+        }
     }
 
     [PlugIn]

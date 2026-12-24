@@ -104,6 +104,7 @@ internal sealed class GameMasterCommandTests : ChatCommandTestBase
     [TestCase("Kanturu Ruins 1", "KANTURU")]
     [TestCase("Peace Swamp", "swamp")]
     [TestCase("Karutan 1", "karutan")]
+    [TestCase("Q", "q")]
     public async Task OtherSpellingsAsync(string name, string text)
     {
         this.Add<MoveChatCommandPlugIn>();

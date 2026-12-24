@@ -152,6 +152,24 @@ internal sealed class WorldPlugInTests : GameContextTestBase
         Assert.That((defaults.MonsterNumber, defaults.HealthPerSecond, defaults.HealthPerInterval, defaults.Interval), Is.EqualTo(((short)275, 400, 15_000, TimeSpan.FromMinutes(10))));
     }
 
+    /// <summary>Without any health in the settings, or with less than nothing, Kundun gets none.</summary>
+    /// <param name="health">The health in the settings.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task KundunWithoutHealthAsync([Values(0, -5)] int health)
+    {
+        var plugIn = new KundunHealthRefillPlugIn { Configuration = new() { MonsterNumber = 5, HealthPerSecond = health, HealthPerInterval = health, Interval = TimeSpan.FromSeconds(1) } };
+        var monster = (await this.MakeMapAsync(1).ConfigureAwait(false)).GetObjects().OfType<Monster>().Single();
+        await monster.TakeHitAsync(new HitResult(new HitInfo(90, 0, 0)), await this.EnterAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        for (var i = 0; i < 3; i++)
+        {
+            await plugIn.ExecuteTaskAsync(this.Game).ConfigureAwait(false);
+            this.World.Clock.Advance(1000);
+        }
+
+        Assert.That(monster.CurrentHealth, Is.EqualTo(10));
+    }
+
     private async Task<GameMap> MakeMapAsync(short quantity)
     {
         var definition = Map(7);

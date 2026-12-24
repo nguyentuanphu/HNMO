@@ -152,6 +152,7 @@ internal sealed class AccountCommandTests : ChatCommandTestBase
 
         Assert.That(await this.WriteAsync(this.Admin, $"{command} Casper 5").ConfigureAwait(false), Is.EqualTo($"BlueNormal: {command}: Casper can't chat for 5 minutes."));
         Assert.That((await this.ReadGhostAsync().ConfigureAwait(false)).ChatBanUntil, Is.EqualTo(this.World.Clock.UtcNow.AddMinutes(5)));
+        Assert.That(await this.WriteAsync(this.Admin, $"{command} q 5").ConfigureAwait(false), Is.EqualTo("BlueNormal: There is no character q."));
         Assert.That(await this.WriteAsync(this.Admin, $"{command} Bob 0").ConfigureAwait(false), Is.EqualTo("BlueNormal: The duration must be longer than 0."));
         Assert.That(this.Bob.Account.ChatBanUntil, Is.Null);
     }

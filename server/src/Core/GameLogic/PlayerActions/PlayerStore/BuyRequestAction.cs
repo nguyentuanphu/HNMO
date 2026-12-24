@@ -16,7 +16,7 @@ using HNMO.GameLogic.Views.PlayerShop;
 /// <remarks>
 /// The request has no price, so what the buyer has last seen counts. If the seller has changed it since, nothing is bought, and the buyer
 /// sees the new list. Unconfirmed: which result belongs to which refusal where the specification names none, that space is checked before money, and that the
-/// buyer gets the new list afterwards. Missing: prices in items or coins, taxes on a sale, and sellers whose client is gone.
+/// buyer gets the new list afterwards. Missing: taxes on a sale, and sellers whose client is gone.
 /// </remarks>
 public class BuyRequestAction
 {
@@ -103,7 +103,7 @@ public class BuyRequestAction
         }
     }
 
-    /// <summary>Checks everything. It runs in the turn of both players.</summary>
+    /// <summary>Checks everything but the payment. It runs in the turn of both players.</summary>
     private static ItemBuyResult? GetRefusal(Player buyer, Player seller, IShopStorage store, byte slot, ShownOffer offer)
     {
         if (buyer.BackupInventory is not null || seller.BackupInventory is not null)
@@ -137,15 +137,12 @@ public class BuyRequestAction
         {
             var price when price != offer.Price => ItemBuyResult.NameMismatchOrPriceMissing,
             null => ItemBuyResult.NameMismatchOrPriceMissing,
-            { IsMoney: false } => ItemBuyResult.LackOfPriceCurrency,
-            _ when buyer.Inventory?.CheckInvSpace(item) is null => ItemBuyResult.MoneyOverflowOrNotEnoughSpace,
-            { Amount: var amount } when buyer.Money < amount => ItemBuyResult.LackOfMoney,
-            { Amount: var amount } when (long)seller.Money + amount > seller.MaximumMoney => ItemBuyResult.MoneyOverflowOrNotEnoughSpace,
-            _ => null,
+            { } price when !ShopPrices.IsAllowed(buyer.GameContext, price) => ItemBuyResult.LackOfPriceCurrency,
+            _ => buyer.Inventory?.CheckInvSpace(item) is null ? ItemBuyResult.MoneyOverflowOrNotEnoughSpace : null,
         };
     }
 
-    /// <summary>Exchanges the item and the money, and saves. It runs in the turn of both players.</summary>
+    /// <summary>Exchanges the item and the price, and saves. It runs in the turn of both players.</summary>
     /// <returns>The result; <c>null</c> if it's unknown what is stored.</returns>
     private static async ValueTask<ItemBuyResult?> ExchangeAsync(Player buyer, Player seller, IShopStorage store, byte slot, ShownOffer offer)
     {
@@ -155,27 +152,35 @@ public class BuyRequestAction
         }
 
         var (bag, item, price) = (buyer.Inventory!, offer.Item!, offer.Price!.Value);
+        var exchange = ShopPrices.CreateExchange(buyer, seller, price);
+        if (await exchange.GetRefusalAsync().ConfigureAwait(false) is { } reason)
+        {
+            return reason;
+        }
+
         if (!await store.RemoveItemAsync(item).ConfigureAwait(false))
         {
             return ItemBuyResult.ItemBlock;
         }
 
-        var (isPaid, isEarned, isKept) = (false, false, false);
+        var isKept = false;
         try
         {
             ShopPrice.Set(item, null);
-            isPaid = await bag.AddItemAsync(item).ConfigureAwait(false) && buyer.TryRemoveMoney(price.Amount);
-            isEarned = isPaid && seller.TryAddMoney(price.Amount);
-            if (!isEarned)
+            if (!await bag.AddItemAsync(item).ConfigureAwait(false) || !await exchange.PayAsync().ConfigureAwait(false))
             {
                 return ItemBuyResult.MoneyOverflowOrNotEnoughSpace;
             }
 
-            var saved = await PersistenceTurns.SaveAsync(buyer, seller, [item], []).ConfigureAwait(false);
+            var saved = await PersistenceTurns.SaveAsync(buyer, seller, [item], exchange.PaidItems).ConfigureAwait(false);
             isKept = saved != TradeSaveResult.NotSaved;
-            if (saved == TradeSaveResult.Saved && store.Items.Count == 0)
+            if (saved == TradeSaveResult.Saved)
             {
-                await new CloseStoreAction().CloseStoreAsync(seller).ConfigureAwait(false);
+                exchange.ShowPayment();
+                if (store.Items.Count == 0)
+                {
+                    await new CloseStoreAction().CloseStoreAsync(seller).ConfigureAwait(false);
+                }
             }
 
             return saved switch
@@ -189,11 +194,10 @@ public class BuyRequestAction
         {
             if (!isKept)
             {
+                await exchange.TakeBackAsync().ConfigureAwait(false);
                 await bag.RemoveItemAsync(item).ConfigureAwait(false);
                 ShopPrice.Set(item, price);
                 await store.AddItemAsync(slot, item).ConfigureAwait(false);
-                buyer.TryRemoveMoney(isPaid ? -price.Amount : 0);
-                seller.TryRemoveMoney(isEarned ? price.Amount : 0);
             }
         }
     }
