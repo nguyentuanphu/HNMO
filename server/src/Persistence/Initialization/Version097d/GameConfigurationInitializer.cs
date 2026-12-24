@@ -41,6 +41,13 @@ public class GameConfigurationInitializer : VersionSeasonSix.GameConfigurationIn
     protected override bool UseClassicPvp => true;
 
     /// <inheritdoc />
+    private protected override VersionSeasonSix.Items.EventTicketItems CreateEventTicketItems() => new(this.Context, this.GameConfiguration)
+    {
+        HighestBloodCastle = ClassicRules.HighestBloodCastle,
+        HighestDevilSquare = ClassicRules.HighestDevilSquare,
+    };
+
+    /// <inheritdoc />
     public override void Initialize()
     {
         base.Initialize();

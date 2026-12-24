@@ -34,6 +34,9 @@ namespace SEASON3A
         DWORD m_dwSpecialItem;
         int m_iCount;
         int m_iTestCount;
+        // The pieces of stacked jewels beyond one per item, and their value: a mix takes only the ones it needs.
+        int m_iMorePieces;
+        DWORD m_dwMorePiecesValue;
         BOOL m_bMixLuck;
         BOOL m_bIsEquipment;
         BOOL m_bCanStack;

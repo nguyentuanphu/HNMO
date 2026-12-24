@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlayerActions.Craftings;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Crafting for Devil Square Event Tickets.
 /// </summary>
@@ -16,6 +18,9 @@ public class DevilSquareTicketCrafting : BaseEventTicketCrafting
         : base("Devil's Invitation", "Devil's Eye", "Devil's Key")
     {
     }
+
+    /// <inheritdoc />
+    protected override MiniGameType EventType => MiniGameType.DevilSquare;
 
     /// <inheritdoc />
     protected override int GetPrice(int eventLevel)

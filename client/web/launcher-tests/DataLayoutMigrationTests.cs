@@ -660,7 +660,8 @@ public class DataLayoutMigrationTests
         return path;
     }
 
-    private static bool TryCreateDirectoryLink(string linkPath, string targetPath)
+    /// <summary>A link to a folder; on Windows without the right to make one, a junction, which needs none.</summary>
+    internal static bool TryCreateDirectoryLink(string linkPath, string targetPath)
     {
         try
         {

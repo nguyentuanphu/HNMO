@@ -79,6 +79,25 @@ public sealed class ItemStackRulesTest
         Assert.That(jewel.CanCompletelyStackOn(other), Is.False);
     }
 
+    /// <summary>
+    /// Items of which a full stack turns into another item keep their own limit: with a bigger one, two stacks would become
+    /// one result, and the pieces beyond the full stack would be lost.
+    /// </summary>
+    /// <param name="number">The number of the item.</param>
+    [TestCase(29)]
+    [TestCase(101)]
+    [TestCase(110)]
+    public void CollectedItemsKeepTheirOwnLimit(short number)
+    {
+        var stack = NewItem(14, number, definitionDurability: 5, durability: 4);
+        var other = NewItem(14, number, definitionDurability: 5, durability: 4);
+        other.Definition = stack.Definition;
+
+        Assert.That(stack.MaximumStackSize(), Is.EqualTo(5));
+        Assert.That(stack.CanCompletelyStackOn(other), Is.False);
+        Assert.That(stack.CanPartiallyStackOn(other), Is.True);
+    }
+
     /// <summary>A stack which holds more than one piece keeps stacking (and counting) where no player is known.</summary>
     [Test]
     public void AnExistingStackKeepsItsLimitWithoutAPlayer()

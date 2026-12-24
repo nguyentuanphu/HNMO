@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.Craftings;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.NPC;
 
 /// <summary>
@@ -44,6 +45,11 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
     protected virtual byte MaximumSuccessRate => 100;
 
     /// <summary>
+    /// Gets the event for which the ticket is.
+    /// </summary>
+    protected abstract MiniGameType EventType { get; }
+
+    /// <summary>
     /// Determines whether the item definitions are in the state this crafting expects. A crafting which finds its items by
     /// name must not run on data which is waiting for an update (it would make the wrong item).
     /// </summary>
@@ -75,17 +81,17 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
             return this.IncorrectMixItemsResult;
         }
 
+        if (!ClassicRules.IsMiniGameAllowed(this.EventType, item1.Level))
+        {
+            // No gate would take the ticket.
+            return this.IncorrectMixItemsResult;
+        }
+
         Item[] mixItems = [item1, item2, chaos];
         if (player.TemporaryStorage.Items.Any(item => !mixItems.Any(mixItem => ReferenceEquals(mixItem, item))))
         {
             // Other items have no part in this mix.
             return this.IncorrectMixItemsResult;
-        }
-
-        if (mixItems.Any(item => item.IsStackable() && item.Durability > 1))
-        {
-            // The mix takes exactly one piece of each item, and it uses up the whole stack.
-            return CraftingResult.TooManyItems;
         }
 
         itemLinks.Add(new CraftingRequiredItemLink(

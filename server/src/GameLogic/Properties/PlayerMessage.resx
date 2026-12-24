@@ -600,6 +600,9 @@
   <data name="ItemUnknown" xml:space="preserve">
     <value>Item Unknown</value>
   </data>
+  <data name="MixNeedsFreePlaces" xml:space="preserve">
+    <value>Not enough free places for the result and the rest of the stacks. Make room in your inventory first.</value>
+  </data>
   <data name="InventoryFull" xml:space="preserve">
     <value>Inventory is full</value>
   </data>
