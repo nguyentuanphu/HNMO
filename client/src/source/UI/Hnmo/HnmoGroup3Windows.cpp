@@ -2,8 +2,7 @@
 #include "UI/Hnmo/HnmoGroup3Windows.h"
 
 #include "Network/Server/WSclient.h"
-#include "Engine/Object/ZzzInventory.h"
-#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "UI/Hnmo/HnmoRewards.h"
 #include "UI/Hnmo/HnmoWindowCommon.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
@@ -19,45 +18,6 @@ void RegisterLineItem(Rml::DataModelConstructor& c)
     auto lineStruct = c.RegisterStruct<HnmoLineItem>();
     lineStruct.RegisterMember("line", &HnmoLineItem::line);
     c.RegisterArray<std::vector<HnmoLineItem>>();
-}
-
-std::string CoinName(const std::string& type)
-{
-    return type == "GoblinPoints" ? "Goblin Points" : type == "WCoinP" ? "W Coin (P)" : "W Coin (C)";
-}
-
-// A season without a cash shop (Classic) shows no coins.
-bool ShowsCoins()
-{
-    return GameLogic::SeasonNine::ClientState().CashShopEnabled();
-}
-
-std::string ItemLine(const nlohmann::json& item)
-{
-    std::string name = JsonStr(item, "name");
-    const int group = JsonInt(item, "group");
-    const int number = JsonInt(item, "number");
-    if (name.empty() && ItemAttribute != nullptr)
-        name = StringUtils::WideToNarrow(GetItemNameText(group * MAX_ITEM_INDEX + number, 0).c_str());
-    if (name.empty())
-        name = Tx("Item ", "Vật phẩm ") + std::to_string(group) + ":" + std::to_string(number);
-    if (const int level = JsonInt(item, "level"); level > 0)
-        name += " +" + std::to_string(level);
-    return name + " x" + std::to_string(JsonInt(item, "count", 1));
-}
-
-// "10,000 Zen, 50 W Coin (C), Jewel of Bless x1".
-std::string RewardText(const nlohmann::json& reward, bool withCoins)
-{
-    std::string text;
-    const auto add = [&text](const std::string& part) { text += (text.empty() ? "" : ", ") + part; };
-    if (const auto zen = JsonLong(reward, "zen"); zen > 0)
-        add(Grouped(zen) + " Zen");
-    if (const auto coins = JsonLong(reward, "coins"); withCoins && coins > 0 && ShowsCoins())
-        add(Grouped(coins) + " " + CoinName(JsonStr(reward, "coinType")));
-    for (const auto& item : JsonList(reward, "items"))
-        add(ItemLine(item));
-    return text;
 }
 
 std::string TierName(const std::string& tier)

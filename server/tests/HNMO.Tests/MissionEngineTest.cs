@@ -322,6 +322,8 @@ public class MissionEngineTest
         var engine = new MissionEngine(new MissionsConfiguration(), new MissionStore());
         engine.AddProgress(Hero, MissionKind.KillMonsters, 12, null, SundayMorning);
         var json = MissionBoardWriter.WriteBoard(engine, Hero, Login, SundayMorning, new MissionBoardEvent("finished", "Ok", ["daily-kill"]));
+        DesktopAnswerFiles.Check("missions", json);
+        DesktopAnswerFiles.Check("missions-bag-full", MissionBoardWriter.WriteBoard(engine, Hero, Login, SundayMorning, new MissionBoardEvent("claim", "BagFull", ["daily-kill"])));
         Assert.That(json.All(c => c < 128), Is.True);
         using var document = JsonDocument.Parse(json);
         var missions = document.RootElement.GetProperty("missions");
