@@ -21,8 +21,7 @@ using HNMO.Pathfinding;
 /// <param name="random">The random source; by default the static one.</param>
 /// <remarks>
 /// As before, a player belongs to its team only as long as the connection stands: whoever comes back has no team any more.
-/// Unconfirmed: the preparation is a part of the duration of the game, and until the battle begins nobody can hurt the others.
-/// Missing: the number of players in all temples isn't shown.
+/// Also as before, nothing here keeps the teams from fighting during the preparation; only the barriers of the client do.
 /// </remarks>
 public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameContext, IRandomizer? random = null) : HostedMiniGame(definition, gameContext)
 {
@@ -57,7 +56,6 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     private const short RelicNumber = 64;
     private const short RewardMapNumber = 2;
 
-    private static readonly TimeSpan PreparationDuration = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan StatueDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan SkillDuration = TimeSpan.FromSeconds(15);
     private static readonly Point[] StatuePlaces = [new(207, 47), new(134, 121)];
@@ -77,11 +75,14 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     public override bool AllowPlayerKilling => true;
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: a team has won, but only one player can be named, so it's the first one of it.</remarks>
+    /// <remarks>A team has won, but only one player can be named, so it's the first one of it.</remarks>
     public override Player? Winner => Volatile.Read(ref this._winners)?.FirstOrDefault();
 
     /// <summary>Gets a value indicating whether the teams fight.</summary>
     public bool IsBattleRunning => this._hasBattleBegun && this.IsEventRunning;
+
+    /// <inheritdoc />
+    protected override TimeSpan PreparationDuration => TimeSpan.FromSeconds(20);
 
     private byte TempleNumber => this.Definition.GameLevel;
 
@@ -131,7 +132,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     /// <param name="player">The player. It's called in its turn of the persistence.</param>
     /// <param name="statue">The statue.</param>
     /// <returns><c>false</c> if the player gets nothing.</returns>
-    /// <remarks>Unconfirmed: a player whose bag is full gets nothing, and the statue stays.</remarks>
+    /// <remarks>A player whose bag is full gets nothing, and the statue stays.</remarks>
     public async ValueTask<bool> TryTakeRelicAsync(Player player, NonPlayerCharacter statue)
     {
         if (!this.IsBattleRunning
@@ -148,6 +149,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         {
             await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             Interlocked.Exchange(ref this._hasStatueRelic, 1);
+            player.ShowMessage(PlayerMessage.InventoryFull);
             return false;
         }
 
@@ -195,7 +197,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     /// <param name="skillNumber">The number of the skill.</param>
     /// <param name="targetId">The number of the target, for the skills which have one.</param>
     /// <returns><c>false</c> if it's not possible. Then it costs nothing.</returns>
-    /// <remarks>Unconfirmed: everybody in the temple sees a skill, but only the player itself sees that it wasn't possible.</remarks>
+    /// <remarks>Only the player itself gets an answer.</remarks>
     public async ValueTask<bool> UseSkillAsync(Player player, short skillNumber, ushort targetId)
     {
         var target = this.FindTarget(player, skillNumber, targetId);
@@ -205,7 +207,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
             return false;
         }
 
-        this.ShowToAll<IIllusionTempleSkillUsageResultViewPlugin>(x => x.ShowSkillUsageResultAsync(true, (ushort)skillNumber, player.Id, target.Id));
+        player.Show<IIllusionTempleSkillUsageResultViewPlugin>(x => x.ShowSkillUsageResultAsync(true, (ushort)skillNumber, player.Id, target.Id));
         switch (skillNumber)
         {
             case Protection:
@@ -228,7 +230,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     /// <summary>Gives a winner its reward after the end, and brings the player away.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Unconfirmed: also those who haven't won go away.</remarks>
+    /// <remarks>Also those who haven't won go away.</remarks>
     public async ValueTask ClaimRewardAsync(Player player)
     {
         if (player.CurrentMiniGame != this || Volatile.Read(ref this._winners) is not { } winners)
@@ -260,7 +262,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
 
     /// <inheritdoc />
     internal override bool AreOpponents(Player attacker, Player target)
-        => this.IsBattleRunning && this.GetTeam(attacker) is { } own && this.GetTeam(target) is { } other && own != other;
+        => this.IsEventRunning && this.GetTeam(attacker) is { } own && this.GetTeam(target) is { } other && own != other;
 
     /// <inheritdoc />
     internal override ExitGate? GetReturnGate(Player player)
@@ -302,7 +304,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         }
 
         this.ShowEventState(IllusionTempleEventStatus.Preparation);
-        this.RunLater(PreparationDuration, this.BeginBattleAsync);
+        this.RunLater(this.PreparationDuration, this.BeginBattleAsync);
     }
 
     /// <inheritdoc />
@@ -379,15 +381,10 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     private MiniGameRewards CreateRewards(IReadOnlyList<Player> winners)
         => new(this, this.GameContext, winners.FirstOrDefault(), this.RemainingTime, new HashSet<MonsterDefinition>(), random, winners);
 
-    /// <summary>Gets the places of a team, one next to the other.</summary>
-    /// <remarks>Unconfirmed: whoever has died comes back at any of them.</remarks>
-    private ExitGate GetPlaces(IllusionTempleTeam team)
-    {
-        var last = (Math.Max(2, this.Definition.MaximumPlayerCount) - 1) / 2;
-        return team == IllusionTempleTeam.AlliedForces
-            ? new() { Map = this.Map.Definition, X1 = 141, X2 = (byte)(141 + last), Y1 = 41, Y2 = 41 }
-            : new() { Map = this.Map.Definition, X1 = 194, X2 = (byte)(194 + last), Y1 = 124, Y2 = 124 };
-    }
+    /// <summary>Gets the area of a team. At the beginning its players stand in the first row; whoever has died comes back anywhere in it.</summary>
+    private ExitGate GetPlaces(IllusionTempleTeam team) => team == IllusionTempleTeam.AlliedForces
+        ? new() { Map = this.Map.Definition, X1 = 141, X2 = 146, Y1 = 41, Y2 = 45 }
+        : new() { Map = this.Map.Definition, X1 = 194, X2 = 198, Y1 = 124, Y2 = 127 };
 
     private Player[] Mix(IReadOnlyCollection<Player> players)
     {
@@ -529,7 +526,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     /// <summary>Finds the player on whom a skill works, if it's possible at all.</summary>
     private Player? FindTarget(Player player, short skillNumber, ushort targetId)
     {
-        if (!this.IsBattleRunning || !player.IsAlive || player.CurrentMap != this.Map || this.GetTeam(player) is null)
+        if (!this.IsEventRunning || !player.IsAlive || player.CurrentMap != this.Map || this.GetTeam(player) is null)
         {
             return null;
         }

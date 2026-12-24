@@ -25,6 +25,10 @@ internal class IllusionTempleTests : MiniGameRunTestBase
     private const short Restraint = 211;
     private const short Tracking = 212;
     private const short Weaken = 213;
+
+    /// <summary>The preparation comes on top of the 20 minutes.</summary>
+    private const double TempleTime = 1_220_000;
+
     private TestRandom _random = null!;
     private Model.ItemDefinition _relic = null!;
 
@@ -77,7 +81,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
     public async Task StartAsync()
     {
         var (game, all) = await this.JoinAllAsync(4).ConfigureAwait(false);
-        await this.BeginAsync(game).ConfigureAwait(false);
+        await this.BeginAsync(game, TempleTime).ConfigureAwait(false);
         Assert.That(all.Select(x => game.GetTeam(x.Player)), Is.EqualTo(new IllusionTempleTeam?[] { IllusionTempleTeam.AlliedForces, IllusionTempleTeam.IllusionForces, IllusionTempleTeam.AlliedForces, IllusionTempleTeam.IllusionForces }));
         Assert.That(all.Select(x => x.Player.Position), Is.EqualTo(new Point[] { new(141, 41), new(194, 124), new(142, 41), new(195, 124) }));
         Assert.That(all.Select(x => game.GetSkillPoints(x.Player)), Has.All.EqualTo(10));
@@ -85,7 +89,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         Assert.That(all[0].Player.Party, Is.Not.Null.And.Not.SameAs(all[1].Player.Party));
         Assert.That(Temple(all[0].Views), Is.EqualTo(new[] { "temple points 10", "temple event 1 Preparation" }));
         Assert.That((game.IsBattleRunning, Statues(game).Length), Is.EqualTo((false, 0)));
-        Assert.That(await game.UseSkillAsync(all[0].Player, Protection, 0).ConfigureAwait(false), Is.False);
+        Assert.That(game.RemainingTime, Is.EqualTo(TimeSpan.FromMinutes(20)));
 
         all[0].Views.TakeLog();
         await this.PassAsync(20_000).ConfigureAwait(false);
@@ -96,8 +100,8 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         Assert.That(log, Does.Contain("GoldenCenter: " + PlayerMessage.IllusionTempleStatueSpawnedMessage));
         Assert.That((game.IsBattleRunning, Statues(game).Single().Position), Is.EqualTo((true, new Point(134, 121))));
         await this.TickAsync().ConfigureAwait(false);
-        Assert.That(Temple(all[0].Views), Is.EqualTo(new[] { $"temple 1179 0:0 AlliedForces [{all[2].Player.Id}@11/142/41] " }));
-        Assert.That(Temple(all[1].Views).Last(), Is.EqualTo($"temple 1179 0:0 IllusionForces [{all[3].Player.Id}@11/195/124] "));
+        Assert.That(Temple(all[0].Views), Is.EqualTo(new[] { $"temple 1199 0:0 AlliedForces [{all[2].Player.Id}@11/142/41] " }));
+        Assert.That(Temple(all[1].Views).Last(), Is.EqualTo($"temple 1199 0:0 IllusionForces [{all[3].Player.Id}@11/195/124] "));
         Assert.That(this.World.Logger.Errors, Is.Empty);
     }
 
@@ -120,7 +124,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
     {
         var (game, all) = await this.JoinAllAsync(3).ConfigureAwait(false);
         Assert.That(this.Game.PartyManager.CreateParty(all[0].Player, all[1].Player), Is.Not.Null);
-        await this.BeginAsync(game).ConfigureAwait(false);
+        await this.BeginAsync(game, TempleTime).ConfigureAwait(false);
         Assert.That(all.Select(x => x.Player.Party is not null), Is.EqualTo(new[] { true, false, true }));
         Assert.That(all[0].Player.Party, Is.SameAs(all[2].Player.Party));
     }
@@ -167,6 +171,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         await this.FillAsync(all[0].Player).ConfigureAwait(false);
         await TalkAsync(game, all[0].Player, 380).ConfigureAwait(false);
         Assert.That((HasRelic(all[0].Player), Statues(game).Length), Is.EqualTo((false, 1)));
+        Assert.That(all[0].Views.TakeLog(), Does.Contain("BlueNormal: " + PlayerMessage.InventoryFull));
         await TalkAsync(game, all[1].Player, 380).ConfigureAwait(false);
         Assert.That((HasRelic(all[1].Player), Statues(game).Length), Is.EqualTo((true, 0)));
     }
@@ -259,7 +264,9 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         await victim.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         await this.UntilAsync(() => victim.Player.CurrentMap == game.Map).ConfigureAwait(false);
         Assert.That((victim.Player.CurrentMiniGame, game.GetTeam(victim.Player), game.GetSkillPoints(victim.Player)), Is.EqualTo(((MiniGameContext?)game, (IllusionTempleTeam?)IllusionTempleTeam.IllusionForces, 10)));
-        Assert.That(((int)victim.Player.Position.X, (int)victim.Player.Position.Y), Is.EqualTo((Math.Clamp((int)victim.Player.Position.X, 194, 198), 124)));
+        Assert.That(((int)victim.Player.Position.X, (int)victim.Player.Position.Y), Is.EqualTo((Math.Clamp((int)victim.Player.Position.X, 194, 198), Math.Clamp((int)victim.Player.Position.Y, 124, 127))));
+        Assert.That(this.Gate(game, all[0].Player), Is.EqualTo(((short)11, 141, 41, 146, 45)));
+        Assert.That(this.Gate(game, victim.Player), Is.EqualTo(((short)11, 194, 124, 198, 127)));
 
         await mate.Player.MoveAsync(new(101, 100)).ConfigureAwait(false);
         await new PickupItemAction().PickupItemAsync(mate.Player, Drops(game).Single().Id).ConfigureAwait(false);
@@ -305,10 +312,12 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         var (game, all) = await this.BattleAsync(2).ConfigureAwait(false);
         await all[1].Player.MoveAsync(new(147, 41)).ConfigureAwait(false);
         var affected = all[target].Player;
+        all[0].Views.TakeLog();
         all[1].Views.TakeLog();
         Assert.That(await game.UseSkillAsync(all[0].Player, skill, all[1].Player.Id).ConfigureAwait(false), Is.True);
         Assert.That((affected.Attributes![Stats.DamageReceiveDecrement], affected.Attributes[Stats.IsFrozen], game.GetSkillPoints(all[0].Player)), Is.EqualTo((damage, frozen, 5)));
-        Assert.That(all[1].Views.TakeLog(), Does.Contain($"temple skill True {skill} {all[0].Player.Id}>{affected.Id}"));
+        Assert.That(all[0].Views.TakeLog(), Does.Contain($"temple skill True {skill} {all[0].Player.Id}>{affected.Id}"));
+        Assert.That(Temple(all[1].Views), Is.Empty);
         await this.UntilWaitingAsync(15_000).ConfigureAwait(false);
         this.World.Clock.Advance(14_999);
         await Task.Delay(30).ConfigureAwait(false);
@@ -413,16 +422,16 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         Assert.That((player.Position, game.GetSkillPoints(player)), Is.EqualTo(isPossible ? (new Point(100, 100), 0) : before));
     }
 
-    /// <summary>Only the two teams fight each other, and only during the battle.</summary>
+    /// <summary>Only the two teams fight each other. During the preparation only the client keeps them apart.</summary>
     [Test]
     public async Task OpponentsAsync()
     {
         var (game, all) = await this.JoinAllAsync(3).ConfigureAwait(false);
         Assert.That(SkillRules.Instance.IsHostile(all[0].Player, all[1].Player), Is.False);
-        await this.BeginAsync(game).ConfigureAwait(false);
-        Assert.That(SkillRules.Instance.IsHostile(all[0].Player, all[1].Player), Is.False);
-        await this.PassAsync(20_000).ConfigureAwait(false);
-        await this.UntilAsync(() => game.IsBattleRunning).ConfigureAwait(false);
+        await this.BeginAsync(game, TempleTime).ConfigureAwait(false);
+        Assert.That(game.IsBattleRunning, Is.False);
+        Assert.That(await game.UseSkillAsync(all[0].Player, Protection, 0).ConfigureAwait(false), Is.True);
+        Assert.That(await game.UseSkillAsync(all[0].Player, Tracking, 0).ConfigureAwait(false), Is.False);
         Assert.That((SkillRules.Instance.IsHostile(all[0].Player, all[1].Player), SkillRules.Instance.IsHostile(all[0].Player, all[2].Player)), Is.EqualTo((true, false)));
     }
 
@@ -487,6 +496,14 @@ internal class IllusionTempleTests : MiniGameRunTestBase
         }
     }
 
+    private (short Map, int X1, int Y1, int X2, int Y2) Gate(IllusionTempleGame game, Player player)
+    {
+        var args = new SpawnGateSelectionArgs();
+        Assert.That(new MiniGameSpawnGatePlugIn().SelectSpawnGateAsync(player, args).IsCompleted, Is.True);
+        Assert.That(args.Gate?.Map, Is.SameAs(game.Map.Definition));
+        return (args.Gate!.Map!.Number, args.Gate.X1, args.Gate.Y1, args.Gate.X2, args.Gate.Y2);
+    }
+
     private async Task TickAsync()
     {
         await this.PassAsync(1000).ConfigureAwait(false);
@@ -511,7 +528,7 @@ internal class IllusionTempleTests : MiniGameRunTestBase
     private async Task<(IllusionTempleGame Game, List<(Player Player, PlayerViews Views)> Players)> BattleAsync(int count, Action<Model.MiniGameDefinition>? change = null)
     {
         var result = await this.JoinAllAsync(count, change).ConfigureAwait(false);
-        await this.BeginAsync(result.Game).ConfigureAwait(false);
+        await this.BeginAsync(result.Game, TempleTime).ConfigureAwait(false);
         await this.PassAsync(20_000).ConfigureAwait(false);
         await this.UntilWaitingAsync(1000).ConfigureAwait(false);
         return result;

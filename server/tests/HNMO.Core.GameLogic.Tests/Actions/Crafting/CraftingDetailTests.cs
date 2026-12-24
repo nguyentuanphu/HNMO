@@ -165,7 +165,9 @@ internal sealed class CraftingDetailTests : CraftingTestBase
         var window = this.Window;
         await this.KillAsync().ConfigureAwait(false);
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.Empty);
-        Assert.That(window.Items.Count(), Is.EqualTo(1));
+
+        // The death also closes the window, which brings the item back.
+        Assert.That(() => window.Items.Concat(this.Player.Inventory!.Items).Count(), Is.EqualTo(1).After(2000, 5));
     }
 
     /// <summary>A weapon which has no skill gets none, and no draw is made for it.</summary>

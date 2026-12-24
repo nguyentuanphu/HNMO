@@ -95,11 +95,11 @@ internal abstract class MiniGameRunTestBase : GameContextTestBase
     }
 
     /// <summary>Lets the game begin.</summary>
-    protected async Task BeginAsync(HostedMiniGame game)
+    protected async Task BeginAsync(HostedMiniGame game, double duration = 20 * Minute)
     {
         await this.PassAsync(Minute).ConfigureAwait(false);
         await this.PassAsync(30_000).ConfigureAwait(false);
-        await this.UntilWaitingAsync(20 * Minute).ConfigureAwait(false);
+        await this.UntilWaitingAsync(duration).ConfigureAwait(false);
         Assert.That(game.State, Is.EqualTo(MiniGameState.Playing));
     }
 

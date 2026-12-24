@@ -71,8 +71,8 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     {
         get
         {
-            var left = this.Definition.GameDuration - (this._gameContext.Clock.UtcNow - this._startedAt);
-            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+            var left = this.Definition.GameDuration + this.PreparationDuration - (this._gameContext.Clock.UtcNow - this._startedAt);
+            return left < TimeSpan.Zero ? TimeSpan.Zero : left > this.Definition.GameDuration ? this.Definition.GameDuration : left;
         }
     }
 
@@ -81,6 +81,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
     /// <summary>Gets the time between the closing of the entrance and the beginning.</summary>
     protected virtual TimeSpan CountdownDuration => ShortestTime;
+
+    /// <summary>Gets a time after the beginning which isn't a part of the duration of the game.</summary>
+    protected virtual TimeSpan PreparationDuration => TimeSpan.Zero;
 
     /// <summary>Gets the lowest number of players with which the game begins.</summary>
     /// <remarks>Unconfirmed: a higher stored number counts, too.</remarks>
@@ -351,7 +354,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
 
         var waves = await this.BeginAsync().ConfigureAwait(false);
-        await this.WaitAsync(Longer(this.Definition.GameDuration, ShortestTime), this._isFinished).ConfigureAwait(false);
+        await this.WaitAsync(Longer(this.Definition.GameDuration, ShortestTime) + this.PreparationDuration, this._isFinished).ConfigureAwait(false);
         await this.EndAsync(waves).ConfigureAwait(false);
 
         // As before, it's never less than a minute.

@@ -253,7 +253,11 @@ internal class GuildActionTests : ActionTestBase
         await using var _ = master.ConfigureAwait(false);
         await this.KillAsync().ConfigureAwait(false);
         await this.RequestAsync(master).ConfigureAwait(false);
-        Assert.That((this.Views.TakeLog().Where(x => x.StartsWith("join")), views.TakeLog().Where(x => x.StartsWith("may"))), Is.EqualTo((new[] { "join GuildMasterOrRequesterIsBusy" }, Array.Empty<string>())));
+
+        // What follows the death is shown by another thread, and it can be the one which also shows this answer.
+        List<string> log = [];
+        Assert.That(() => log = [.. log, .. this.Views.TakeLog().Where(x => x.StartsWith("join"))], Is.EqualTo(new[] { "join GuildMasterOrRequesterIsBusy" }).After(2000, 5));
+        Assert.That(views.TakeLog().Where(x => x.StartsWith("may")), Is.Empty);
     }
 
     /// <summary>What has changed until the answer counts.</summary>

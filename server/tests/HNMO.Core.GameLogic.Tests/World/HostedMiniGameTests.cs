@@ -90,7 +90,13 @@ internal class HostedMiniGameTests : MiniGameRunTestBase
         Assert.That(player.Money - money, Is.EqualTo(250_000));
         Assert.That(Relevant(views), Is.EqualTo(new[] { "GoldenCenter: The event needs at least 2 players and doesn't start." }));
         Assert.That(this._recorder.Take(), Is.EqualTo(new[] { "opened" }));
-        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+        // The game is left before the client is told of the other map. Only then the client can be ready.
+        await this.UntilAsync(() =>
+        {
+            _ = player.ClientReadyAfterMapChangeAsync().AsTask();
+            return player.CurrentMap is { } map && map != game.Map;
+        }).ConfigureAwait(false);
         Assert.That((game.State, player.CurrentMiniGame, player.CurrentMap?.Definition), Is.EqualTo((MiniGameState.Disposed, (MiniGameContext?)null, this.World.SecondMap.Definition)));
     }
 
