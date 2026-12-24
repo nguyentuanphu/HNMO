@@ -58,6 +58,7 @@ internal class PacketHandlerCatalogTests
         CraftingDialogCloseRequestHandlerPlugIn 1857513C-D09C-4E03-8BF4-F4EAD19EA60F 87 - - C1
         DeleteFriendHandlerPlugIn 82D21573-64BD-439E-9368-8FC227475942 C3 - - C1
         DevilSquareEnterHandlerPlugIn 550FFF1B-E31C-44BA-8CC9-100D5649CC87 90 - - C1
+        DoppelgangerEnterRequestHandlerPlugIn B21E6F93-4C7A-4D18-8E5B-9A30C2D7F615 BF:0E - - C1
         DropItemHandlerPlugIn B79BC453-74A0-4EEA-8BC3-014D737AAA88 23 - - C3
         DuelChannelJoinRequestHandlerPlugIn 6A4DB859-A06E-4AA9-9E85-AAC712265492 AA:07 4.0.Invariant - C3
         DuelChannelQuitRequestHandlerPlugIn 47E7FBBD-F5FE-41D1-8086-934D4DE86828 AA:09 4.0.Invariant - C3
