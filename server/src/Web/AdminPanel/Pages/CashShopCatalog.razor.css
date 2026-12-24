@@ -100,17 +100,6 @@
     opacity: 0.82;
 }
 
-.cashshop-card.is-dragging,
-.cashshop-product-row.is-dragging {
-    opacity: 0.48;
-}
-
-.cashshop-card.is-drop-target,
-.cashshop-product-row.is-drop-target {
-    border-color: var(--hn-brand, #4f63e6);
-    box-shadow: 0 0 0 3px rgba(var(--hn-brand-rgb, 79, 99, 230), 0.25);
-}
-
 .cashshop-card-top {
     display: flex;
     justify-content: space-between;
@@ -124,20 +113,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
-}
-
-.cashshop-drag-handle {
-    cursor: grab;
-    user-select: none;
-    color: var(--hn-text-muted, #5d6676);
-    font-weight: 700;
-    padding: 0.1rem 0.35rem;
-    border-radius: 6px;
-    border: 1px dashed var(--hn-border-strong, #cfd4dd);
-}
-
-.cashshop-drag-handle:active {
-    cursor: grabbing;
 }
 
 .cashshop-seq-pill {

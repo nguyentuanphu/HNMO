@@ -333,7 +333,7 @@ public class CashShopActionsTest
         Assert.That(senderStorage, Is.Empty);
         var recipientStorage = await player.PersistenceContext.GetCashShopStorageItemsAsync(recipientAccountId).ConfigureAwait(false);
         Assert.That(recipientStorage.Select(item => item.PriceSequence), Is.EquivalentTo(new[] { 21, 22 }));
-        Assert.That(recipientStorage, Has.All.Matches<CashShopStorageItem>(item => item.IsGift && item.GiftSenderName == SenderName && item.GiftMessage == "Have fun"));
+        Assert.That(recipientStorage, Has.All.Matches<CashShopStorageItem>(item => item.IsGift && item.GiftSenderName == SenderName && CashShopBoughtProduct.GetGiftMessage(item) == "Have fun"));
         var receipts = await player.PersistenceContext.GetCashShopCoinHistoryAsync(player.Account.GetId(), 0, 21).ConfigureAwait(false);
         Assert.That(receipts.Single().Amount, Is.EqualTo(-80));
         Assert.That(CashShopPurchaseReceipt.Read(receipts.Single().Reason)?.GiftRecipient, Is.EqualTo(RecipientName));
