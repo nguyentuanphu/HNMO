@@ -173,11 +173,12 @@ public class I312HardenedPolicyTests
             Assert.That(firstStatus.HasSeat, Is.True);
         });
 
-        // Simulate a second process trying to acquire slot-0 while slot-0 is exclusively locked (using normalized lowercase MachineId for case-sensitive filesystems).
-        var fallbackLockPath = Path.Combine(FolderSeat.FallbackDirectoryOverrideForTests!, $"{first.MachineId}.slot-0.lock");
-        Assert.Throws<IOException>(() =>
-        {
-            using var secondAttempt = new FileStream(fallbackLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        });
+        // Another realm of the same folder shares its seat.
+        var realm = new FolderSeats(FolderSeat.FallbackDirectoryOverrideForTests!, "0123456789ABCDEF", "folder-a", Path.Combine(this._tempDir, "hnmo-a"), null, DateTime.UtcNow.AddMinutes(1));
+        Assert.That(realm.Refresh(1).HasSeat, Is.True);
+
+        // A second folder, started later.
+        var second = new FolderSeats(FolderSeat.FallbackDirectoryOverrideForTests!, "0123456789ABCDEF", "folder-b", Path.Combine(this._tempDir, "hnmo-b"), null, DateTime.UtcNow.AddMinutes(1));
+        Assert.That(second.Refresh(1).HasSeat, Is.False);
     }
 }

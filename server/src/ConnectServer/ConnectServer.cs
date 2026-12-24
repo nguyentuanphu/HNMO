@@ -11,6 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Network.Analyzer;
+using HNMO.Network;
 using HNMO.Network.PlugIns;
 using Microsoft.Extensions.Logging;
 
@@ -23,6 +24,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     private readonly ILogger _logger;
     private readonly ServerList _serverList;
     private readonly Lock _registrationLock = new();
+    private readonly LaterStart _laterStart = new();
     private ServerState _serverState;
 
     /// <summary>
@@ -66,6 +68,12 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             }
         }
     }
+
+    /// <inheritdoc />
+    public bool WaitsForPort => this._laterStart.IsPlanned;
+
+    /// <summary>Gets or sets after how long a start is tried again whose port was still taken.</summary>
+    internal TimeSpan StartAgainDelay { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <inheritdoc />
     public ServerType Type => ServerType.ConnectServer;
@@ -142,35 +150,77 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await this.StartAsyncCore(cancellationToken).ConfigureAwait(false);
+        await this.StartAsyncCore(cancellationToken, null).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public async ValueTask StartAsync()
     {
-        await this.StartAsyncCore(CancellationToken.None).ConfigureAwait(false);
+        await this.StartAsyncCore(CancellationToken.None, null).ConfigureAwait(false);
     }
 
-    private async ValueTask StartAsyncCore(CancellationToken cancellationToken)
+    private async ValueTask StartAsyncCore(CancellationToken cancellationToken, CancellationToken? planned)
     {
         if (this.ServerState != ServerState.Stopped)
         {
             return;
         }
 
+        CancellationToken stopped;
+        if (planned is not { } plannedToken)
+        {
+            stopped = this._laterStart.Begin();
+        }
+        else if (!this._laterStart.TryBeginAgain(plannedToken, out stopped))
+        {
+            return;
+        }
+
         this._logger.LogInformation("Begin starting");
-        var oldState = this.ServerState;
         this.ServerState = HNMO.Interfaces.ServerState.Starting;
         try
         {
-            await this.ClientListener.StartListenerAsync(cancellationToken).ConfigureAwait(false);
+            using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopped);
+            await this.ClientListener.StartListenerAsync(either.Token).ConfigureAwait(false);
+            if (stopped.IsCancellationRequested)
+            {
+                // Stopped in the moment in which the port opened.
+                this.EndCancelledStart(stopped);
+                return;
+            }
+
             this.ServerState = HNMO.Interfaces.ServerState.Started;
             this._logger.LogInformation("Finished starting");
+        }
+        catch (OperationCanceledException) when (stopped.IsCancellationRequested)
+        {
+            // Stopped while it waited for its port.
+            this.EndCancelledStart(stopped);
         }
         catch (Exception ex)
         {
             this._logger.LogError(ex, "ConnectServer failed to start on port {Port}: {Message}", this.Settings.ClientListenerPort, ex.Message);
-            this.ServerState = oldState;
+            this.ServerState = HNMO.Interfaces.ServerState.Stopped;
+            if (LaterStart.IsPortTaken(ex))
+            {
+                this._logger.LogInformation("ConnectServer goes on trying to open port {Port}. Another program uses it; players can't connect until it is free.", this.Settings.ClientListenerPort);
+                this._laterStart.Schedule(this.StartAgainDelay, () => this.StartAsyncCore(CancellationToken.None, stopped), stopped);
+                this.RaisePropertyChanged(nameof(this.WaitsForPort));
+            }
+        }
+    }
+
+    private void EndCancelledStart(CancellationToken stopped)
+    {
+        if (this._laterStart.HasNewerStart(stopped))
+        {
+            return;
+        }
+
+        this.ClientListener.StopListener();
+        if (this.ServerState == HNMO.Interfaces.ServerState.Starting)
+        {
+            this.ServerState = HNMO.Interfaces.ServerState.Stopped;
         }
     }
 
@@ -184,6 +234,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     public async ValueTask ShutdownAsync()
     {
         this._logger.LogInformation("Begin stopping");
+        this._laterStart.Cancel();
         this.ServerState = HNMO.Interfaces.ServerState.Stopping;
         this.ClientListener.StopListener();
         this.ServerState = HNMO.Interfaces.ServerState.Stopped;

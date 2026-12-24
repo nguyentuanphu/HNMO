@@ -57,6 +57,27 @@ public sealed class HostSettings
     public int GameAddressRefreshSeconds { get; set; } = 300;
 
     /// <summary>
+    /// Gets or sets a value indicating whether automatic router port forwarding (UPnP IGD / NAT-PMP / PCP) is enabled.
+    /// Defaults to <see langword="false"/> so no router requests occur until the host explicitly enables it.
+    /// </summary>
+    public bool UpnpEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the web game port is included in automatic router port forwarding.
+    /// </summary>
+    public bool UpnpIncludeWebPort { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether enabled realm game ports are included in automatic router port forwarding.
+    /// </summary>
+    public bool UpnpIncludeGamePorts { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the requested router port-mapping lease duration in seconds (300 to 86400, default 3600).
+    /// </summary>
+    public int UpnpLeaseDurationSeconds { get; set; } = 3600;
+
+    /// <summary>
     /// Gets or sets the URLs the web bridge listens on.
     /// </summary>
     public string WebUrls { get; set; } = "http://0.0.0.0:8080";
@@ -291,6 +312,13 @@ public sealed class HostSettings
     /// </summary>
     [JsonIgnore]
     public bool IsOldCopy { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether these settings come from memory, because the file was taken away while HNMO
+    /// runs. They may be saved while the file is missing, but not over one which was put back.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsFromMissingFile { get; set; }
 
     /// <summary>
     /// Gets a value indicating whether at least one runnable playable game realm is enabled

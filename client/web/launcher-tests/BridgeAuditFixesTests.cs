@@ -587,13 +587,13 @@ public sealed class BridgeAuditFixesTests
     [Test]
     public async Task RelayThroughLoopbackReverseProxySendsAReadablePROXYLineAsync()
     {
-        // The game port P, and a fake bridge listener at P + the default offset (the Realm catalog has no snapshot here).
+        // The game port P, and a fake bridge listener at P's bridge port (the Realm catalog has no snapshot here).
         TcpListener? fake = null;
         var gamePort = 0;
         for (var attempt = 0; attempt < 50 && fake is null; attempt++)
         {
             var candidate = Random.Shared.Next(20_000, 40_000);
-            var listener = new TcpListener(IPAddress.Loopback, candidate + ProxyHeader.DefaultBridgePortOffset);
+            var listener = new TcpListener(IPAddress.Loopback, ProxyHeader.BridgePortFor(candidate, ProxyHeader.DefaultBridgePortOffset)!.Value);
             try
             {
                 listener.Start();
@@ -720,13 +720,13 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
-    /// <summary>A listener at a game port's bridge port (the port plus the default offset), and that game port.</summary>
+    /// <summary>A listener at a game port's bridge port (a low port has another distance than the default one), and that game port.</summary>
     private static (TcpListener Listener, int GamePort) ListenAsGameServer()
     {
         for (var attempt = 0; attempt < 50; attempt++)
         {
             var candidate = Random.Shared.Next(20_000, 40_000);
-            var listener = new TcpListener(IPAddress.Loopback, candidate + ProxyHeader.DefaultBridgePortOffset);
+            var listener = new TcpListener(IPAddress.Loopback, ProxyHeader.BridgePortFor(candidate, ProxyHeader.DefaultBridgePortOffset)!.Value);
             try
             {
                 listener.Start();

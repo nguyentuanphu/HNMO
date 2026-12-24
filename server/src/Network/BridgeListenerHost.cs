@@ -67,9 +67,9 @@ public sealed class BridgeListenerHost : IDisposable
         {
             this.SetState(EndpointBindState.ConfigError, offsetError);
         }
-        else if (distance > 0)
+        else if (distance != 0)
         {
-            this.SetState(EndpointBindState.ConfigError, $"The bridge port of port {primaryPort} would be {(long)primaryPort + distance}, above 65535 ({ProxyHeader.BridgePortOffsetVariable}={distance}).");
+            this.SetState(EndpointBindState.ConfigError, $"The bridge port of port {primaryPort} would be {(long)primaryPort + distance}, which isn't a port ({ProxyHeader.BridgePortOffsetVariable}={distance}).");
         }
     }
 

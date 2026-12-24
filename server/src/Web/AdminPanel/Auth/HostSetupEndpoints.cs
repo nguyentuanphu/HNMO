@@ -195,6 +195,11 @@ public static class HostSetupEndpoints
                         return Results.Json(new { ok = false, saved, error = saveError }, statusCode: StatusCodes.Status500InternalServerError);
                     }
 
+                    if (context.Request.Headers.ContainsKey(AdminPanelEdgeProtection.StartsAgainHeader))
+                    {
+                        HNMO.GameLogic.FolderSeat.KeepForRestart();
+                    }
+
                     lifetime.StopApplication();
                     return Results.Ok(new { ok = true, saved });
                 })

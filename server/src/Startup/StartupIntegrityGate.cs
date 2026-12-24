@@ -8,18 +8,11 @@ using HNMO.Integrity;
 
 /// <summary>
 /// Evaluates build integrity and stamp validation at startup according to <c>Integrity:OnMismatch</c>.
-/// Fails closed on tampered signatures, invalid manifests, invalid build stamps, and unsigned builds when
-/// <c>RequireSigned</c> is enabled, while keeping <see cref="IntegrityStatus.FileMismatch"/> online capped at
-/// 10 players with an admin warning.
+/// A changed package starts too, as the free server with a warning. Refused are only changed credit files, and what the host's own
+/// <c>RequireSigned</c> and <c>RequireNative</c> settings ask to refuse.
 /// </summary>
 internal static class StartupIntegrityGate
 {
-    /// <summary>Parses <c>Integrity:OnMismatch</c> (<c>warn</c> logs modified-file warnings while keeping the server online capped at 10 players).</summary>
-    /// <param name="configuredValue">Raw configuration value.</param>
-    /// <returns><c>true</c> only when explicitly set to <c>warn</c>.</returns>
-    public static bool ParseAllowOnMismatch(string? configuredValue)
-        => string.Equals(configuredValue?.Trim(), "warn", StringComparison.OrdinalIgnoreCase);
-
     /// <summary>Parses <c>Integrity:RequireSigned</c> / <c>HNMO_REQUIRE_SIGNED</c>.</summary>
     /// <param name="configuredValue">Config string.</param>
     /// <param name="envValue">Environment variable override.</param>
@@ -36,8 +29,8 @@ internal static class StartupIntegrityGate
 
     /// <summary>Evaluates whether server startup may proceed for the given integrity result and settings.</summary>
     /// <param name="result">Build integrity verification result.</param>
-    /// <param name="onMismatchConfig">Configured <c>Integrity:OnMismatch</c> value (<c>warn</c>; non-credit <see cref="IntegrityStatus.FileMismatch"/> keeps running capped at 10 players with admin warning).</param>
-    /// <param name="requireSigned">Whether <see cref="IntegrityStatus.Unsigned"/> is also refused.</param>
+    /// <param name="onMismatchConfig">The value of <c>Integrity:OnMismatch</c> in older settings files; it changes nothing any more: changed files always mean the free server.</param>
+    /// <param name="requireSigned">Whether the host wants to run signed builds only: a build without a genuine signature is refused.</param>
     /// <param name="buildStampValid">Whether compiled-in <see cref="HnmoBuildStamp"/> validated cleanly.</param>
     /// <param name="isPackagedBuild">Optional packaged-build override; defaults to <see cref="IntegrityVerifier.IsPackagedBuild"/>.</param>
     /// <param name="requireNative">Whether <c>HNMO.Security.Native</c> is required to be loaded.</param>
@@ -53,14 +46,7 @@ internal static class StartupIntegrityGate
         bool? nativeLoaded = null)
     {
         ArgumentNullException.ThrowIfNull(result);
-
-        if (!buildStampValid)
-        {
-            return new StartupIntegrityDecision(
-                Allowed: false,
-                TelemetryStatus: "modified",
-                RefusalReason: "HNMO integrity: build stamp validation failed; refusing startup.");
-        }
+        _ = onMismatchConfig;
 
         var isNativeLoaded = nativeLoaded ?? IntegrityVerifier.IsNativeSecurityLoaded;
         if (requireNative && !isNativeLoaded)
@@ -71,24 +57,16 @@ internal static class StartupIntegrityGate
                 RefusalReason: "HNMO integrity: native security library required (Integrity:RequireNative=true), but HNMO.Security.Native is not loaded; refusing startup.");
         }
 
-        if (result.Status == IntegrityStatus.Unsigned)
+        // Only a host who asks for signed builds alone is refused one without a genuine signature; everybody else gets the free server.
+        if (requireSigned && result.Status is (IntegrityStatus.Unsigned or IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid))
         {
-            if (requireSigned)
-            {
-                return new StartupIntegrityDecision(
-                    Allowed: false,
-                    TelemetryStatus: "unsigned",
-                    RefusalReason: "HNMO integrity: signed manifest required (Integrity:RequireSigned=true); refusing unsigned build startup.");
-            }
-
             return new StartupIntegrityDecision(
-                Allowed: true,
-                TelemetryStatus: "unsigned",
-                RefusalReason: null);
+                Allowed: false,
+                TelemetryStatus: result.Status == IntegrityStatus.Unsigned ? "unsigned" : "modified",
+                RefusalReason: $"HNMO integrity: signed manifest required (Integrity:RequireSigned=true); refusing startup. {result.Message}");
         }
 
         var packaged = isPackagedBuild ?? IntegrityVerifier.IsPackagedBuild;
-        var allowOnMismatch = ParseAllowOnMismatch(onMismatchConfig);
         if (packaged && result.Status == IntegrityStatus.FileMismatch && result.HasCreditMismatch)
         {
             var creditFiles = result.MismatchedCreditFiles is { Count: > 0 }
@@ -102,19 +80,15 @@ internal static class StartupIntegrityGate
                     + $"HNMO integrity: các tệp ghi công nhà phát triển hoặc giao diện cố định đã bị sửa hoặc xóa; từ chối khởi động. Vui lòng khôi phục hoặc cài đặt lại HNMO. Tệp: {creditFiles}.");
         }
 
-        var refuseStartup = result.Status != IntegrityStatus.FileMismatch && result.ShouldRefuseStartup(allowOnMismatch, packaged);
-        if (refuseStartup)
+        var telemetry = result.Status switch
         {
-            var mismatchDetail = result.MismatchedFiles.Count > 0
-                ? $" Files: {string.Join(", ", result.MismatchedFiles)}"
-                : string.Empty;
-            return new StartupIntegrityDecision(
-                Allowed: false,
-                TelemetryStatus: "modified",
-                RefusalReason: $"{result.Message}{mismatchDetail}");
-        }
+            _ when !buildStampValid => "modified",
+            IntegrityStatus.Ok => "ok",
+            IntegrityStatus.Unsigned => "unsigned",
+            _ => "modified",
+        };
 
-        var telemetry = result.Status == IntegrityStatus.Ok ? "ok" : "modified";
+        // A changed program starts too, as the free server: LicensedPlayerLimit gives it nothing more.
         return new StartupIntegrityDecision(
             Allowed: true,
             TelemetryStatus: telemetry,

@@ -66,7 +66,7 @@ START
   The log (what the old window showed): the admin panel's "Server log" page, or
   save/logs (launcher.log, server.log, database.log).
 
-  When HNMO is ready, open the website in your browser at http://localhost:8080/: server
+  When HNMO has started, open the website in your browser at http://localhost:8080/: server
   information, rankings, the event schedule, accounts. The game loads in the background;
   "Enter the game" starts it (also at http://localhost:8080/index.html). The very
   first start sets up the save game and takes up to a few minutes.

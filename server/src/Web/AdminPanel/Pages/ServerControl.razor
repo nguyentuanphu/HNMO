@@ -221,7 +221,7 @@ else
                                             }
                                         </div>
                                     }
-                                    @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
+                                    @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason && !(realm.DownReason == "port-in-use" && realm.ClosedPortsEn is not null))
                                     {
                                         var downReason = FormatDownReason(realm.DownReason);
                                         var scrubbedDownReason = ScrubLauncherText(downReason);
@@ -236,7 +236,11 @@ else
                                             }
                                         </div>
                                     }
-                                @if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
+                                @if (realm.ClosedPortsEn is { } closedPortsEn)
+                                {
+                                    <div class="small text-danger mt-1" id="realm-closed-ports-@realm.Season">@L(closedPortsEn, realm.ClosedPortsVi ?? closedPortsEn)</div>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
                                 {
                                     var sanitizedWebReason = SanitizeDisplayText(realm.WebReason);
                                     var scrubbedWebReason = ScrubLauncherText(sanitizedWebReason);
