@@ -192,7 +192,9 @@ internal sealed class PlayerExperience
     private async ValueTask AddMasterExperienceCoreAsync(int experience, IAttackable? killedObject)
     {
         var player = this._player;
-        if (player.Attributes![Stats.MasterLevel] >= player.GameContext.Configuration.MaximumMasterLevel)
+        var expTable = player.GameContext.MasterExperienceTable;
+        if (player.Attributes![Stats.MasterLevel] >= player.GameContext.Configuration.MaximumMasterLevel
+            || !expTable.HasNextLevel((int)player.Attributes[Stats.MasterLevel]))
         {
             await player.InvokeViewPlugInAsync<IAddExperiencePlugIn>(p => p.AddExperienceAsync(0, killedObject, ExperienceType.MaxMasterLevelReached)).ConfigureAwait(false);
             return;
@@ -207,7 +209,6 @@ internal sealed class PlayerExperience
         long exp = experience;
 
         bool lvlup = false;
-        var expTable = player.GameContext.MasterExperienceTable;
         if (expTable[(int)player.Attributes[Stats.MasterLevel] + 1] - player.SelectedCharacter!.MasterExperience < exp)
         {
             exp = expTable[(int)player.Attributes[Stats.MasterLevel] + 1] - player.SelectedCharacter.MasterExperience;
@@ -241,7 +242,9 @@ internal sealed class PlayerExperience
         var remainingExperience = experience;
         while (remainingExperience > 0)
         {
-            if (player.Attributes![Stats.Level] >= CatchupCapPlugIn.GetEffectiveMaximumLevel(player.GameContext))
+            var expTable = player.GameContext.ExperienceTable;
+            if (player.Attributes![Stats.Level] >= CatchupCapPlugIn.GetEffectiveMaximumLevel(player.GameContext)
+                || !expTable.HasNextLevel((int)player.Attributes[Stats.Level]))
             {
                 await player.InvokeViewPlugInAsync<IAddExperiencePlugIn>(p => p.AddExperienceAsync(0, killedObject, ExperienceType.MaxLevelReached)).ConfigureAwait(false);
                 return;
@@ -249,7 +252,6 @@ internal sealed class PlayerExperience
 
             long gainedExperience = remainingExperience;
             bool isLevelUp = false;
-            var expTable = player.GameContext.ExperienceTable;
             var expForNextLevel = expTable[(int)player.Attributes[Stats.Level] + 1];
             if (expForNextLevel - player.SelectedCharacter!.Experience < gainedExperience)
             {
