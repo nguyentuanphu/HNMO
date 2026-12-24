@@ -302,7 +302,7 @@ export class OnlineWorld {
     const count = effects[APPEARANCE_LENGTH] ?? 0;
     if (willSpawn) {
       this.npcTypes.delete(id);
-      this.spawn(id, () => createPlayerCharacter({ id, name: player.Name, bodySet, equipment }), {
+      this.spawn(id, () => createPlayerCharacter({ id, name: player.Name, bodySet, equipment, mapNumber: this.world.mapNumber }), {
         x: player.CurrentPositionX, y: player.CurrentPositionY, targetX: player.TargetPositionX, targetY: player.TargetPositionY, rotation: player.Rotation,
       });
     }
