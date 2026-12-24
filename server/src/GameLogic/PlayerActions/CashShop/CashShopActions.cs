@@ -399,7 +399,10 @@ public class CashShopActions
 
             // The price and the products are read again, because they may have changed during the calls above.
             // Nothing is awaited between this check and the save.
-            if (!ShownCatalogs.TryGetValue(player, out var shownCatalog)
+            if (!package.IsForSale
+                || (initializeGift is not null && !package.IsGiftable)
+                || !configuration.Packages.Contains(package)
+                || !ShownCatalogs.TryGetValue(player, out var shownCatalog)
                 || !shownCatalog.IsUnchanged(package)
                 || !TryGetProducts(package, priceSequence, out products, out price))
             {

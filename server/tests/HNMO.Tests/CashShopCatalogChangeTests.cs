@@ -99,15 +99,35 @@ public class CashShopCatalogChangeTests
     /// <summary>
     /// A change while the purchase is already running is found as well.
     /// </summary>
-    [Test]
-    public async Task ChangeDuringPurchaseIsRefusedAsync()
+    /// <param name="change">The change of the server owner.</param>
+    [TestCase("price")]
+    [TestCase("not for sale")]
+    [TestCase("deleted")]
+    public async Task ChangeDuringPurchaseIsRefusedAsync(string change)
     {
         var player = await this.CreatePlayerAsync().ConfigureAwait(false);
-        var product = GetPackage(player.GameContext.Configuration.CashShopConfiguration!, JewelPackage).Products.Single();
+        var configuration = player.GameContext.Configuration.CashShopConfiguration!;
+        var package = GetPackage(configuration, JewelPackage);
+        void Change()
+        {
+            switch (change)
+            {
+                case "price":
+                    package.Products.Single().Price = 90;
+                    break;
+                case "not for sale":
+                    package.IsForSale = false;
+                    break;
+                default:
+                    configuration.Packages.Remove(package);
+                    break;
+            }
+        }
+
         var plugIn = new Mock<ICashShopPackageBuyingPlugIn>();
         plugIn
             .Setup(p => p.PackageBuyingAsync(It.IsAny<Player>(), It.IsAny<CashShopPackage>(), It.IsAny<IReadOnlyCollection<CashShopProduct>>(), It.IsAny<string?>(), It.IsAny<CancelEventArgs>()))
-            .Callback(() => product.Price = 90)
+            .Callback(Change)
             .Returns(ValueTask.CompletedTask);
         player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint(plugIn.Object);
 

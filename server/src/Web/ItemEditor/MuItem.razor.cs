@@ -100,7 +100,7 @@ public partial class MuItem
             case "a" or "ArrowLeft":
                 await this.MoveAsync(-1, 0).ConfigureAwait(false);
                 break;
-            case "Delete":
+            case "Delete" when !this.IsReadOnly:
                 await this.OnDelete.InvokeAsync().ConfigureAwait(false);
                 break;
             default:
