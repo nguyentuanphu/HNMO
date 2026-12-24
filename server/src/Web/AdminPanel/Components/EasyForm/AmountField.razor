@@ -2,10 +2,10 @@
 @typeparam TValue where TValue : struct, System.Numerics.INumber<TValue>
 @using System.Globalization
 <div class="amount-field">
-    <label class="form-label" for="@this._id" title="@this.Hint">@this.Label</label>
+    @if (this.HideLabel is false) { <label class="form-label" for="@this._id" title="@this.Hint">@this.Label</label> }
     <div class="input-group input-group-sm">
         @if (this.Picture is not null) { <span class="input-group-text p-1">@this.Picture</span> }
-        <input id="@this._id" type="number" class="form-control" title="@this.Hint" step="@(this.Step ?? "1")" min="@Text(this.Min)" max="@Text(this.Max)" @bind:get="@(this._typed ?? Text(this.Value))" @bind:set="this.InputAsync" @bind:event="oninput" disabled="@this.Disabled" @onchange="args => this.FinishAsync(args.Value?.ToString())" @onblur="() => this.FinishAsync(this._typed)" />
+        <input id="@this._id" type="number" class="form-control" title="@this.Hint" aria-label="@(this.HideLabel ? this.Label : null)" step="@(this.Step ?? "1")" min="@Text(this.Min)" max="@Text(this.Max)" @bind:get="@(this._typed ?? Text(this.Value))" @bind:set="this.InputAsync" @bind:event="oninput" disabled="@this.Disabled" @onchange="args => this.FinishAsync(args.Value?.ToString())" @onblur="() => this.FinishAsync(this._typed)" />
         @if (!string.IsNullOrEmpty(this.Unit)) { <span class="input-group-text">@this.Unit</span> }
     </div>
     @if (long.CreateTruncating(this.Value) is >= 10_000 and var amount) { <small class="text-muted">@EventText.Amount(amount)</small> }
@@ -22,6 +22,10 @@
     /// <summary>Gets or sets the label.</summary>
     [Parameter]
     public string Label { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether only screen readers get the label, such as in a table.</summary>
+    [Parameter]
+    public bool HideLabel { get; set; }
 
     /// <summary>Gets or sets the explanation.</summary>
     [Parameter]

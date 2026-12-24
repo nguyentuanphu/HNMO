@@ -54,7 +54,7 @@ else
                         {
                             var index = i;
                             var label = string.Format(this.T("Level {0} to {1}", "Cấp {0} lên {1}"), index + 1, index + 2);
-                            <span class="coin-steps__item"><span>@label</span><input type="number" min="0" class="form-control form-control-sm" aria-label="@label" value="@this._muunCosts[index]" @onchange="args => this.ChangeCost(index, args)" /></span>
+                            <span class="coin-steps__item"><span>@label</span><AmountField Id="@($"muun-cost-{index + 1}")" TValue="int" Label="@label" HideLabel="true" Min="0" Value="this._muunCosts[index]" ValueChanged="cost => this._muunCosts[index] = cost" /></span>
                         }
                         @if (this._muunCosts.Count > 0)
                         {
@@ -345,7 +345,7 @@ else
                                 @for (var r = 1; r <= 5; r++)
                                 {
                                     var rank = r;
-                                    <td><input type="number" step="0.01" min="0" max="100" class="form-control form-control-sm" aria-label="@string.Format(this.T("Rank {0}, level {1}", "Hạng {0}, cấp {1}"), rank, level)" value="@((this.ExtractionRate(rank, level)?.Rate / 100.0)?.ToString("0.##", CultureInfo.InvariantCulture))" @onchange="args => this.SetExtractionRate(rank, level, args)" /></td>
+                                    <td><AmountField Id="@($"errtel-rate-{rank}-{level}")" TValue="double" Label="@string.Format(this.T("Rank {0}, level {1}", "Hạng {0}, cấp {1}"), rank, level)" HideLabel="true" Step="0.01" Min="0d" Max="100d" Value="@((this.ExtractionRate(rank, level)?.Rate ?? 0) / 100.0)" ValueChanged="percent => this.SetExtractionRate(rank, level, percent)" /></td>
                                 }
                             </tr>
                         }

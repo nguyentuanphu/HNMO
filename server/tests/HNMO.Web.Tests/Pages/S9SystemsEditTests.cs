@@ -226,6 +226,35 @@ public sealed class S9SystemsEditTests
         });
     }
 
+    /// <summary>A number which isn't allowed is put right when the field is left, and the inner numbers can't be searched for.</summary>
+    [Test]
+    public void FieldsShowWhatIsSavedAndTheSearchIgnoresHiddenNumbers()
+    {
+        var pet = SeasonNineSystemsCatalog.Muuns[0] with { Id = 7001, Name = "Mine" };
+        var option = SeasonNineSystemsCatalog.MuunOptions[0] with { Index = 8001 };
+        var errtel = new ErrtelOptionSetting { Index = 9001, ErrtelNumber = 221, Rank = 1, Rate = 100, Name = "Mine %d" };
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { MuunPets = [pet], MuunOptions = [option], ErrtelOptions = [errtel] });
+        var cut = this.Render();
+        cut.Find("#muun-cost-1").Input("-5");
+        cut.Find("#muun-cost-1").Change("-5");
+        Assert.That(cut.Find("#muun-cost-1").GetAttribute("value"), Is.EqualTo("0"));
+        cut.Find("#rates-show").Click();
+        cut.Find("#errtel-rate-2-3").Input("150");
+        cut.Find("#errtel-rate-2-3").Change("150");
+        Assert.That(cut.Find("#errtel-rate-2-3").GetAttribute("value"), Is.EqualTo("100"));
+        foreach (var (show, row, search, number) in new[] { ("#muun-show", ".muun-pet", "Search a Muun", "7001"), ("#muun-options-show", ".muun-option", "Search an effect", "8001"), ("#errtel-show", ".errtel-option", "Search a bonus", "9001") })
+        {
+            cut.Find(show).Click();
+            Assert.That(cut.FindAll(row), Has.Count.EqualTo(1));
+            cut.Find($"input[aria-label^='{search}']").Input(number);
+            Assert.That(cut.FindAll(row), Is.Empty, search);
+        }
+
+        this.Save(cut);
+        Assert.That(this.Saved().MuunLevelUpEnergyCosts![0], Is.Zero);
+        Assert.That(this.Saved().ErrtelExtractionRates!.Single(rate => rate.Rank == 2 && rate.Level == 3).Rate, Is.EqualTo(10000));
+    }
+
     private IRenderedComponent<S9Systems> Render()
     {
         var cut = this._context.Render<S9Systems>();

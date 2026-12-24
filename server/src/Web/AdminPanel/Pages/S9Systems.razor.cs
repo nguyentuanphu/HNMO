@@ -53,6 +53,7 @@ public partial class S9Systems : ComponentBase
     ];
 
     private SeasonNineSystemsConfiguration? _configuration;
+    private PlugInSettingsEdit? _edit;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -107,6 +108,7 @@ public partial class S9Systems : ComponentBase
                 this.PersistenceContextProvider,
                 typeof(SeasonNineSystemsPlugIn),
                 default).ConfigureAwait(true);
+            this._edit = PlugInSettingsEdit.Of(typeof(SeasonNineSystemsPlugIn), saved, isActive);
             this._isActive = isActive;
             var cfg = saved ?? new SeasonNineSystemsConfiguration();
             this._configuration = JsonSerializer.Deserialize<SeasonNineSystemsConfiguration>(JsonSerializer.Serialize(cfg))
@@ -185,21 +187,18 @@ public partial class S9Systems : ComponentBase
         ? this._muunPets
         : this._muunPets.Where(p =>
             p.Name.Contains(this._muunSearch.Trim(), StringComparison.OrdinalIgnoreCase)
-            || p.Id.ToString(CultureInfo.InvariantCulture).Contains(this._muunSearch.Trim(), StringComparison.OrdinalIgnoreCase)
             || this._words.Name(GamePictureKind.Item, p.ItemGroup, p.ItemNumber).Contains(this._muunSearch.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private IEnumerable<EditableMuunOption> FilteredMuunOptions => string.IsNullOrWhiteSpace(this._muunOptionSearch)
         ? this._muunOptions
         : this._muunOptions.Where(o =>
-            o.Name.Contains(this._muunOptionSearch.Trim(), StringComparison.OrdinalIgnoreCase)
-            || o.Index.ToString(CultureInfo.InvariantCulture).Contains(this._muunOptionSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+            o.Name.Contains(this._muunOptionSearch.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private IEnumerable<ErrtelOptionSetting> FilteredErrtelOptions => string.IsNullOrWhiteSpace(this._errtelSearch)
         ? this._errtelOptions
         : this._errtelOptions.Where(o =>
             o.Name.Contains(this._errtelSearch.Trim(), StringComparison.OrdinalIgnoreCase)
-            || this._words.Name(GamePictureKind.Item, ErrtelGroup, o.ErrtelNumber).Contains(this._errtelSearch.Trim(), StringComparison.OrdinalIgnoreCase)
-            || o.Index.ToString(CultureInfo.InvariantCulture).Contains(this._errtelSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+            || this._words.Name(GamePictureKind.Item, ErrtelGroup, o.ErrtelNumber).Contains(this._errtelSearch.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private void AddMuunPet()
     {
@@ -387,14 +386,6 @@ public partial class S9Systems : ComponentBase
         }
     }
 
-    private void ChangeCost(int index, ChangeEventArgs args)
-    {
-        if (int.TryParse(args.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var cost))
-        {
-            this._muunCosts[index] = Math.Max(0, cost);
-        }
-    }
-
     /// <summary>How often a bonus is taken among those of its errtel and rank, in percent.</summary>
     private int ErrtelShare(ErrtelOptionSetting option)
     {
@@ -404,13 +395,8 @@ public partial class S9Systems : ComponentBase
 
     private ErrtelExtractionRateSetting? ExtractionRate(int rank, int level) => this._errtelExtractionRates.FirstOrDefault(rate => rate.Rank == rank && rate.Level == level);
 
-    private void SetExtractionRate(int rank, int level, ChangeEventArgs args)
+    private void SetExtractionRate(int rank, int level, double percent)
     {
-        if (!double.TryParse(args.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var percent))
-        {
-            return;
-        }
-
         var value = Math.Clamp(FromPercent(percent), 0, 10000);
         if (this.ExtractionRate(rank, level) is { } rate)
         {
@@ -505,32 +491,14 @@ public partial class S9Systems : ComponentBase
                 return;
             }
 
-            var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
-            var json = serialized.CustomConfiguration ?? "{}";
-            var id = typeof(SeasonNineSystemsPlugIn).GUID;
-
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
-            if (preview["confirmationToken"]?.GetValue<string>() is { } token)
-            {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
-            }
-
-            var (_, active, _) = await PlugInSettings.ReadStoredAsync<SeasonNineSystemsConfiguration>(
-                this.PersistenceContextProvider,
-                typeof(SeasonNineSystemsPlugIn),
-                default).ConfigureAwait(true);
-            if (active != this._isActive)
-            {
-                var activePreview = await this.PluginOperations.SetActiveAsync(id, this._isActive, false, null, default).ConfigureAwait(true);
-                if (activePreview["confirmationToken"]?.GetValue<string>() is { } activeToken)
-                {
-                    await this.PluginOperations.SetActiveAsync(id, this._isActive, true, activeToken, default).ConfigureAwait(true);
-                }
-            }
+            var hasOtherChanges = await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this._statusMessage = this.T("Season 9 systems settings saved.", "Đã lưu cấu hình hệ thống Season 9.");
             this.ToastService.ShowSuccess(this._statusMessage);
+            if (hasOtherChanges)
+            {
+                await this.LoadAsync().ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
