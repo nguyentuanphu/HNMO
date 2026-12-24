@@ -11,8 +11,10 @@ using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.Items;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Pet;
+using HNMO.GameLogic.PlayerActions.Duel;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Tests.Skills;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
@@ -203,6 +205,40 @@ internal sealed class RavenTests : SkillUseTestBase
         await this._order.RequestChangeAsync(this.Player, target.Id, PetBehaviour.AttackTarget).ConfigureAwait(false);
         await this.PassAsync().ConfigureAwait(false);
         Assert.That((Lost(target) > 0, Lost(far)), Is.EqualTo((true, 0f)));
+    }
+
+    /// <summary>In a duel a raven only does three fifths of its damage to the opponent, as its owner does.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DuelAsync()
+    {
+        var area = new Model.DuelArea { Id = Guid.NewGuid() };
+        area.FirstPlayerGate = area.SpectatorsGate = PlayerWorld.Gate(this.World.SecondMap, 100, 100, 100, 100);
+        area.SecondPlayerGate = PlayerWorld.Gate(this.World.SecondMap, 102, 100, 102, 100);
+        var settings = new Model.DuelConfiguration { Id = Guid.NewGuid(), MaximumScore = 3, MaximumSpectatorsPerDuelRoom = 1, Exit = PlayerWorld.Gate(this.World.FirstMap, 20, 20, 20, 20) };
+        settings.DuelAreas.Add(area);
+        this.World.Configuration.DuelConfiguration = settings;
+        var (other, _) = await this.EnterAsync("B", 102, 100).ConfigureAwait(false);
+        await using (other.ConfigureAwait(false))
+        {
+            var duels = new DuelActions();
+            await duels.HandleDuelRequestAsync(this.Player, other).ConfigureAwait(false);
+            await duels.HandleDuelResponseAsync(other, this.Player, true).ConfigureAwait(false);
+            for (var i = 0; i < 300 && this.Player.GetDuelOpponent() != other; i++)
+            {
+                await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+                await other.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+                this.World.Clock.Advance(100);
+                await Task.Delay(5).ConfigureAwait(false);
+            }
+
+            Assert.That((this.Player.GetDuelOpponent(), this.Player.CurrentMap, other.CurrentMap), Is.EqualTo((other, this.World.SecondMap, this.World.SecondMap)));
+            other.Attributes!.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.DamageReceiveDecrement);
+            other.Attributes[Stats.CurrentHealth] = 1000;
+            await this._order.RequestChangeAsync(this.Player, other.Id, PetBehaviour.AttackTarget).ConfigureAwait(false);
+            await this.PassAsync().ConfigureAwait(false);
+            Assert.That(1000 - other.Attributes[Stats.CurrentHealth], Is.EqualTo(152), "249 instead of 415, and of that the usual part of a raven: without a duel it would be 253.");
+        }
     }
 
     /// <summary>A raven stays with one target until it's gone, and rests then.</summary>

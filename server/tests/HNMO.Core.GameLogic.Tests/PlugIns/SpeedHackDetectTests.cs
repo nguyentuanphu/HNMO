@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.PlugIns;
 
 using System.ComponentModel;
+using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -15,7 +16,9 @@ using HNMO.GameLogic.PlugIns.SpeedChecks;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 using HNMO.GameLogic.Tests.Offline;
+using HNMO.GameLogic.Tests.Players;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests for the checks which find players who are too fast.</summary>
@@ -89,6 +92,8 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         double Add(int milliseconds) => window.Add(start.AddMilliseconds(milliseconds), 100, 1000);
         Assert.That(new[] { Add(0), Add(50), Add(101), Add(1000), Add(1001), Add(1102) }, Is.EqualTo(new[] { 100, 200, 300, 400, 300, 300 }));
         window.Clear();
+        Assert.That(new[] { Add(0), Add(51), Add(1001) }, Is.EqualTo(new[] { 100, 200, 200 }), "51 milliseconds are too long to count as one.");
+        window.Clear();
         Assert.That(Add(1102), Is.EqualTo(100));
     }
 
@@ -111,6 +116,7 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
         Assert.That(ClientClock.Compare(0, 3_600_000, 20000, 3000), Is.EqualTo((3_600_000u, false, true)));
         Assert.That(ClientClock.Compare(0, 23_000, 20000, 3000).IsAhead, Is.False);
         Assert.That(ClientClock.Compare(0, 20_000, 20000, -5).IsAhead, Is.False);
+        Assert.That(ClientClock.Compare(0, 20_001, 20000, -5).IsAhead, Is.True);
     }
 
     /// <summary>SH-POL-01: half of the score is gone after five minutes.</summary>
@@ -119,6 +125,7 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
     {
         Assert.That(SpeedScore.Decay(8, TimeSpan.FromMinutes(5), 5), Is.EqualTo(4));
         Assert.That(SpeedScore.Decay(8, TimeSpan.FromMinutes(5), 0), Is.EqualTo(8));
+        Assert.That(SpeedScore.Decay(8, TimeSpan.FromMinutes(1), 1), Is.EqualTo(4));
         var score = new SpeedScore();
         var now = DateTime.UnixEpoch;
         Assert.That(score.Add(this._settings, now, 5), Is.EqualTo(SpeedHackViolationSeverity.Soft));
@@ -239,6 +246,64 @@ internal sealed class SpeedHackDetectTests : OfflineTestBase
             _ => null,
         };
         Assert.That(AttackTokens.GetInterval(this._settings, this.Player, used), Is.EqualTo(expected).Within(0.001));
+    }
+
+    /// <summary>The usual values of a skill's own settings are those of all other attacks.</summary>
+    [Test]
+    public void ProfileDefaults()
+    {
+        var profile = new AttackSpeedProfile();
+        Assert.That((profile.BaseDelayMs, profile.ScalingFactor, profile.MinimumIntervalMs), Is.EqualTo((450d, 1.2, 60d)));
+    }
+
+    /// <summary>A player who isn't in the world has no speed.</summary>
+    [Test]
+    public void NoAttributes()
+    {
+        var player = new Player(this.World, new PlayerViews());
+        Assert.That(player.Attributes, Is.Null);
+        Assert.That(AttackTokens.GetInterval(this._settings, player, null), Is.EqualTo(450));
+    }
+
+    /// <summary>The settings also count for a skill which replaces ten others in a row, but not for one more.</summary>
+    /// <param name="replaced">How many it replaces.</param>
+    /// <param name="expected">The time between two uses.</param>
+    [TestCase(10, 5000)]
+    [TestCase(11, 450)]
+    public void LongChain(int replaced, int expected)
+    {
+        this.Add(Stats.AttackSpeed, -this.Player.Attributes![Stats.AttackSpeed]);
+        this._settings.AttackSpeedProfiles.Add(new() { SkillId = 5, BaseDelayMs = 5000 });
+        var skill = new Model.Skill { Number = 5, DamageType = DamageType.Physical };
+        for (var i = 0; i < replaced; i++)
+        {
+            skill = new() { Number = (short)(100 + i), DamageType = DamageType.Physical, MasterDefinition = new Model.MasterSkillDefinition { ReplacedSkill = skill } };
+        }
+
+        Assert.That(AttackTokens.GetInterval(this._settings, this.Player, skill), Is.EqualTo(expected).Within(0.001));
+    }
+
+    /// <summary>A ban is stored at once.</summary>
+    /// <param name="isBanned">Whether the account is banned.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task StoresBanAsync(bool isBanned)
+    {
+        (this._settings.EnforceWalkSpeed, this._settings.ViolationScoreRejectThreshold, this._settings.MaxWarnings, this._settings.AutoBan) = (true, 1, 0, isBanned);
+        var context = DispatchProxy.Create<IPlayerContext, PlayerPersistenceTests.SavingContext>();
+        var state = (PlayerPersistenceTests.SavingContext)(object)context;
+        state.IsSaved = true;
+        var provider = DispatchProxy.Create<IPersistenceContextProvider, PlayerPersistenceTests.OneContextProvider>();
+        ((PlayerPersistenceTests.OneContextProvider)(object)provider).Context = context;
+        this.World.PersistenceContextProvider = provider;
+        var (player, _) = await this.EnterAsync("B", 90, 90).ConfigureAwait(false);
+        await using (player.ConfigureAwait(false))
+        {
+            var before = state.Saves;
+            this.Walk(69, player);
+            Assert.That(() => (player.Account!.State, state.Saves > before), Is.EqualTo((isBanned ? AccountState.Banned : AccountState.Normal, isBanned)).After(isBanned ? 3000 : 50, 10));
+        }
     }
 
     /// <summary>Walking too fast is only logged, unless the settings say something else. A safe place, and a walk which was refused, begin anew.</summary>

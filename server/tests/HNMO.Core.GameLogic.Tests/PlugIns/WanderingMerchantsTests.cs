@@ -61,6 +61,19 @@ internal sealed class WanderingMerchantsTests : GameContextTestBase
         await this.CheckAsync(plugIn, 60_000, "248@0:10").ConfigureAwait(false);
     }
 
+    /// <summary>The first ten seconds count from the first check, also if there are more checks.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FirstDelayAsync()
+    {
+        this.AddMerchant(248, (0, 10), (2, 20));
+        var plugIn = this.Create(1, 60);
+        plugIn.Configuration = new() { TaskDuration = TimeSpan.FromMilliseconds(1) };
+        await this.CheckAsync(plugIn, 0, string.Empty).ConfigureAwait(false);
+        await this.CheckAsync(plugIn, 9999, string.Empty).ConfigureAwait(false);
+        await this.CheckAsync(plugIn, 1, "248@2:20").ConfigureAwait(false);
+    }
+
     /// <summary>Who doesn't wander: with one place, in another way, or what is switched off.</summary>
     /// <returns>The task.</returns>
     [Test]
