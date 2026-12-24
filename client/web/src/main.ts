@@ -10,7 +10,7 @@ import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
-import { loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
+import { drawsGround, skyColor, loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
 import { objectFires, tickObjectFires, type ObjectFire } from './game/objectFires.js';
 import { MarkerEffects, markerEmitters, FULL_BUDGET, REDUCED_BUDGET } from './game/markerEffects.js';
 import { createPlayerCharacter, createMonsterCharacter, setPlayerAnimationSpeeds, cellCenter, createItemModel } from './game/characters.js';
@@ -608,6 +608,8 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   const data = await loadWorldData(mapNumber);
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   state.world = { ...data, terrain: world.terrain };
+  world.terrain.visible = drawsGround(mapNumber); // a hidden ground is still clicked on
+  FOG.color.copy(skyColor(mapNumber));
   state.autoPlaySparkles?.dispose();
   state.autoPlaySparkles = new AutoPlaySparkles({
     scene: root,

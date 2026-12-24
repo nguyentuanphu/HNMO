@@ -9,7 +9,7 @@ import * as THREE from 'three';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const js = (file) => pathToFileURL(path.resolve(__dirname, '../public/js', file)).href;
-const { HIDDEN_OBJECTS, drawnObjects, filesFolder } = await import(js('world.js'));
+const { HIDDEN_OBJECTS, drawnObjects, drawsGround, filesFolder, skyColor } = await import(js('world.js'));
 const markers = await import(js('game/markerEffects.js'));
 const { MARKER_EFFECTS, MARKERS_WITHOUT_EFFECT, markerEmitters, MarkerEffects, FULL_BUDGET, REDUCED_BUDGET, markerChance } = markers;
 
@@ -33,9 +33,11 @@ test('the markers that give off an effect stay hidden', () => {
   }
 });
 
-test('Season 6 maps get no marker effects', () => {
-  for (let map = 0; map <= 90; map++) assert.equal(MARKER_EFFECTS[map], undefined, `map ${map}`);
-  for (const map of [45, 46, 47, 48, 49, 50, 18, 19, 53]) {
+test('of the Season 6 maps only Icarus and Chaos Castle have marker effects, their clouds', () => {
+  const cloudy = [10, 18, 19, 20, 21, 22, 23, 53];
+  for (let map = 0; map <= 90; map++) assert.equal(Boolean(MARKER_EFFECTS[map]), cloudy.includes(map), `map ${map}`);
+  for (const map of [18, 23, 53]) assert.deepEqual(MARKER_EFFECTS[map], MARKER_EFFECTS[97], `map ${map}`);
+  for (const map of [45, 46, 47, 48, 49, 50]) {
     const objects = [70, 74, 76, 79, 6, 12].map((type) => ({ type, position: [100, 100, 0], angle: [0, 0, 0], scale: 1 }));
     assert.deepEqual(markerEmitters(map, objects), [], `map ${map}`);
   }
@@ -61,6 +63,21 @@ test('a Chaos Castle cloud box keeps about as many clouds as the desktop makes f
   for (let tick = 0; tick < 5000; tick++) effects.tick(fx, 5000, 5000, tick, FULL_BUDGET);
   assert.ok(fx.made.every((p) => p.type === 'cloud'));
   assert.deepEqual(sorted(new Set(fx.made.map((p) => p.subType))), [0, 1, 2, 3, 4, 5, 7]);
+});
+
+test('Icarus is ways and clouds in a blue sky, without a ground', () => {
+  for (let map = 0; map <= 101; map++) assert.equal(drawsGround(map), map !== 10, `map ${map}`);
+  assert.deepEqual(skyColor(10).toArray().map((c) => Math.round(c * 256)), [3, 25, 44]);
+  assert.notDeepEqual(skyColor(0).toArray(), skyColor(10).toArray());
+  // The desktop makes 20 clouds round a box of type 0-2 and 10 round one of type 3-5 (ZzzObject.cpp, WD_10HEAVEN).
+  for (let type = 0; type <= 5; type++) {
+    const kind = MARKER_EFFECTS[10][type];
+    assert.ok(Math.abs(markerChance(kind) * 500 - (type < 3 ? 20 : 10)) < 1e-9, kind);
+    const fx = fakeEffects();
+    const effects = new MarkerEffects(cluster(10, type, 1));
+    for (let tick = 0; tick < 3000; tick++) effects.tick(fx, 5000, 5000, tick, FULL_BUDGET);
+    assert.ok(fx.made.length > 0 && fx.made.every((p) => p.type === 'cloud' && p.subType === type), kind);
+  }
 });
 
 test('a falling stone box drops four small stones and a larger one, with dust and smoke', () => {
