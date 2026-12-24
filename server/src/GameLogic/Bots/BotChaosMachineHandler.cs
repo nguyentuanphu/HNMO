@@ -169,6 +169,7 @@ internal static class BotChaosMachineHandler
         var item = plan.Item;
         var equipSlot = item.ItemSlot;
         var levelBefore = item.Level;
+        var piecesBefore = plan.Ingredients.Sum(ItemCosts.PiecesOf);
         var mixed = false;
         try
         {
@@ -177,9 +178,9 @@ internal static class BotChaosMachineHandler
             {
                 await CraftAction.MixItemsAsync(player, plan.Crafting.Number, 0).ConfigureAwait(false);
 
-                // A mix which happened used up the jewels, successful or not. Jewels still in the machine
-                // mean it was refused - for lack of Zen once the castle tax came on top of the price.
-                mixed = !plan.Ingredients.Any(machine.Items.Contains);
+                // A mix which happened used up the jewels, successful or not; only the rest of a stack stays. If all
+                // pieces are still in the machine, it was refused - for lack of Zen once the castle tax came on top.
+                mixed = plan.Ingredients.Where(machine.Items.Contains).Sum(ItemCosts.PiecesOf) < piecesBefore;
             }
         }
         finally
@@ -262,16 +263,22 @@ internal static class BotChaosMachineHandler
         var ingredients = new List<Item>();
         foreach (var requirement in settings.RequiredItems.Where(r => r.Reference != UpgradedItemReference))
         {
-            var available = backpack
-                .Where(i => i.Definition is { } definition && requirement.PossibleItems.Contains(definition) && !ingredients.Contains(i))
-                .Take(requirement.MinimumAmount)
-                .ToList();
-            if (available.Count < requirement.MinimumAmount)
+            var missing = (int)requirement.MinimumAmount;
+            foreach (var jewel in backpack.Where(i => i.Definition is { } definition && requirement.PossibleItems.Contains(definition) && !ingredients.Contains(i)).ToList())
+            {
+                if (missing <= 0)
+                {
+                    break;
+                }
+
+                ingredients.Add(jewel);
+                missing -= ItemCosts.PiecesOf(jewel);
+            }
+
+            if (missing > 0)
             {
                 return null;
             }
-
-            ingredients.AddRange(available);
         }
 
         return new MixPlan(item, crafting, ingredients, GetHighestPrice(settings));

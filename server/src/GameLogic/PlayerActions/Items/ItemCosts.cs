@@ -31,6 +31,14 @@ public static class ItemCosts
     public static int PiecesOf(Item item) => item.IsStackable() ? Math.Max(1, (int)item.Durability) : 1;
 
     /// <summary>
+    /// Adds the pieces of a stack to a name of the item, e.g. for the buyer of a listed item.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="name">The name of the item.</param>
+    /// <returns>The name, for a stack with its pieces.</returns>
+    public static string NameWithPieces(Item item, string name) => PiecesOf(item) is > 1 and var pieces ? $"{name} x{pieces}" : name;
+
+    /// <summary>
     /// Determines whether an item of a player is locked by the account safety or frozen as a possible duplicate.
     /// </summary>
     /// <param name="player">The player.</param>

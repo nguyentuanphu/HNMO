@@ -1391,6 +1391,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Not enough free places for the result and the rest of the stacks. Make room in your inventory first..
+        /// </summary>
+        public static string MixNeedsFreePlaces {
+            get {
+                return ResourceManager.GetString("MixNeedsFreePlaces", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Inventory is full.
         /// </summary>
         public static string InventoryFull {

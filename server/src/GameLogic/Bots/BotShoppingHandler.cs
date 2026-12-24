@@ -233,7 +233,7 @@ internal static class BotShoppingHandler
                 var kept = keptJewels.GetValueOrDefault(identifier);
                 if (kept < BotJewelHandler.GetStockLimit(player, identifier))
                 {
-                    keptJewels[identifier] = kept + 1;
+                    keptJewels[identifier] = kept + ItemCosts.PiecesOf(item);
                     continue;
                 }
 
