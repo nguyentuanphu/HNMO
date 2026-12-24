@@ -536,7 +536,8 @@ internal sealed partial class GameLauncher
                 RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, database, ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], cancellationToken);
             if ((await AskAsync("postgres", $"SELECT 1 FROM pg_database WHERE datname = '{sharedDatabase}';").ConfigureAwait(false)).Trim() != "1")
             {
-                return false;
+                // The record may be in the copy of an interrupted restore; the server puts it back at its start.
+                return await this.HasCopyOfInterruptedRestoreAsync(sharedDatabase, cancellationToken).ConfigureAwait(false) ? null : false;
             }
 
             if ((await AskAsync(sharedDatabase, "SELECT to_regclass('hnmo.hnmo_split_migration') IS NOT NULL;").ConfigureAwait(false)).Trim() != "t")

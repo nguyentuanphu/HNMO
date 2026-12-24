@@ -144,6 +144,7 @@ public static class SharedCoinCoordinator
             }
         }
 
+        using var working = ActiveSharedCoinOperations.Enter(gid);
         var prepared = await canonicalStore.BeginPreparedCoinChangeAsync(account.LoginName, canonicalDelta, gid, lockKey, cancellationToken).ConfigureAwait(false);
         if (prepared is null)
         {
@@ -191,7 +192,7 @@ public static class SharedCoinCoordinator
             {
                 using var verifyCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 using var check = createVerificationContext();
-                existing = await check.GetAssetOperationAsync(operationId, verifyCts.Token).ConfigureAwait(false);
+                existing = await ReadSettledReceiptAsync(check, operationId, verifyCts.Token).ConfigureAwait(false);
             }
             catch (Exception verifyEx)
             {
@@ -250,6 +251,15 @@ public static class SharedCoinCoordinator
             : SharedCoinCommitOutcome.Committed;
         return new SharedCoinCommitResult(outcome, prepared.Before, prepared.After, gid);
     }
+
+    /// <summary>
+    /// Reads the receipt that decides over a prepared coin change. "No receipt" rolls the coins back, so it must be
+    /// certain: the season's database may still be finishing a commit whose answer was lost.
+    /// </summary>
+    private static ValueTask<AssetOperation?> ReadSettledReceiptAsync(IPlayerContext context, Guid operationId, CancellationToken cancellationToken)
+        => context is ISettledAssetOperationReader settled
+            ? settled.GetSettledAssetOperationAsync(operationId, cancellationToken)
+            : context.GetAssetOperationAsync(operationId, cancellationToken);
 
     private static async ValueTask TryRollbackPreparedAsync(
         ICoordinatedSharedCoinStore canonicalStore,
@@ -319,6 +329,12 @@ public static class SharedCoinCoordinator
                     continue;
                 }
 
+                if (ActiveSharedCoinOperations.IsActive(gid))
+                {
+                    skippedActive.Add(gid);
+                    continue;
+                }
+
                 await using var opLock = await canonicalStore.TryLockOperationAsync(SharedCoinGid.OperationLockKey(gid), cancellationToken).ConfigureAwait(false);
                 if (opLock is null)
                 {
@@ -330,7 +346,7 @@ public static class SharedCoinCoordinator
                 try
                 {
                     using var local = createLocalContext();
-                    receipt = await local.GetAssetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
+                    receipt = await ReadSettledReceiptAsync(local, operationId, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

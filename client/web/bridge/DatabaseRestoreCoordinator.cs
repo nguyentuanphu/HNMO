@@ -264,6 +264,12 @@ internal static class DatabaseRestoreCoordinator
                     throw new RestoreMissingRealmsException(leftAsTheyAre);
                 }
 
+                // Before the rescue copies, so that they hold the settled coins too.
+                if (await OpenCoinChanges.SettleAsync(databaseHost, databasePort, databaseUsername, databasePassword, existingSet, cancellationToken).ConfigureAwait(false) is var settled and > 0)
+                {
+                    logger?.LogInformation("Restore: settled {Count} open coin change(s) first.", settled);
+                }
+
                 if (toSnapshot.Count > 0)
                 {
                     var dbSnapDir = Path.Combine(runDir, "db");

@@ -129,6 +129,14 @@ public static partial class SharedCoinGid
     /// <returns>A 64-bit lock key.</returns>
     public static long RecoveryLockKey(string realmId) => HashToInt64($"recover:{SharedCoinRealm.Resolve(realmId)}");
 
+    /// <summary>
+    /// Computes the advisory lock key which a season's program holds (shared) as long as it runs. Whoever gets it
+    /// exclusively knows that the season isn't running.
+    /// </summary>
+    /// <param name="realmId">The realm identifier.</param>
+    /// <returns>A 64-bit lock key.</returns>
+    public static long RunningLockKey(string realmId) => HashToInt64($"running:{SharedCoinRealm.Resolve(realmId)}");
+
     private static long HashToInt64(string text)
     {
         Span<byte> hash = stackalloc byte[32];

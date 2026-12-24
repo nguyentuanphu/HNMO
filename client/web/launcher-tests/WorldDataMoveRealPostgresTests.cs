@@ -582,6 +582,11 @@ public sealed class WorldDataMoveRealPostgresTests
             await Task.Delay(100).ConfigureAwait(false);
         }
 
+        for (var i = 0; hasSeasonSixData && i < 600 && !host.Events().Contains("START s9"); i++)
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
         await Task.Delay(2500).ConfigureAwait(false);
         await cancel.CancelAsync().ConfigureAwait(false);
         try
@@ -656,6 +661,36 @@ public sealed class WorldDataMoveRealPostgresTests
         });
     }
 
+    /// <summary>
+    /// The power went off between the two renames of a snapshot restore: the launcher creates no empty database in place of the
+    /// data, and Season 6.3 neither moves nor starts until the server has put it back.
+    /// </summary>
+    [Test]
+    public async Task ADatabaseWhichWaitsInACopyIsntCreatedAgainAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: false).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        var copy = $"{HNMO.Persistence.EntityFramework.SnapshotCopyNames.GetPrefix("hnmo")}_old_{Guid.NewGuid():N}";
+        await host.ExecAsync($"ALTER DATABASE hnmo RENAME TO {copy};").ConfigureAwait(false);
+        await host.Launcher.EnsureSeasonDatabaseExistsForTestAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
+        var settings = host.Settings();
+        settings.SeasonSixEnabled = true;
+        HostSettingsStore.Save(host.SettingsPath, settings);
+        host.ClearEvents();
+
+        var (started, error) = await host.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(started, Is.False);
+            Assert.That(error, Does.Contain("couldn't read which of its databases is the right one"));
+            Assert.That(host.Events(), Is.Empty, "neither moved nor started");
+        });
+
+        // This fails when an empty database took the name.
+        await host.ExecAsync($"ALTER DATABASE {copy} RENAME TO hnmo;").ConfigureAwait(false);
+    }
+
     private sealed class StubLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;
@@ -682,7 +717,7 @@ public sealed class WorldDataMoveRealPostgresTests
             this.Options = options;
             GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(3);
             var web = Directory.CreateDirectory(Path.Combine(folder, "web")).FullName;
-            this.Launcher = new GameLauncher(options, web, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            this.Launcher = new GameLauncher(options, web, new StubLifetime(), new Lifecycle.TimedLogger())
             {
                 OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
             };

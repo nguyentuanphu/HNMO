@@ -1538,11 +1538,12 @@ internal static class ControlEndpoints
             try
             {
                 var dumped = false;
+                var coinsAgree = false;
                 if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
                     dumped = await DumpDatabaseAsync(
                         dumpPath,
-                        () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        async () => { coinsAgree = await RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -1556,7 +1557,12 @@ internal static class ControlEndpoints
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
                 var backupKind = isManual ? "Manual backup" : "Backup";
                 HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
-                return Results.Ok(new { backup, summary, databaseDump });
+                if (databaseDump && !coinsAgree)
+                {
+                    ReportCoinsMayDiffer(backup.FileName, options.SettingsFilePath, logger);
+                }
+
+                return Results.Ok(new { backup, summary, databaseDump, coinsAgree = databaseDump ? coinsAgree : (bool?)null });
             }
             catch (Exception ex)
             {
@@ -2529,16 +2535,39 @@ internal static class ControlEndpoints
         }
     }
 
-    internal static async Task RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken)
+    /// <summary>Tells the host, in both languages, that the backup was made without holding the coins.</summary>
+    /// <param name="fileName">The file name of the backup.</param>
+    /// <param name="settingsFilePath">The host settings, for the time shown.</param>
+    /// <param name="logger">The logger.</param>
+    internal static void ReportCoinsMayDiffer(string fileName, string? settingsFilePath, ILogger logger)
+    {
+        logger.LogWarning("Backup {FileName} was made, but coin purchases could not be held meanwhile: after a restore, coins and items of a purchase made at that moment may not match.", fileName);
+        HostRecentEvents.Record(
+            $"{fileName}: coins and items of a purchase made during this backup may not match after a restore. / {fileName}: xu và vật phẩm của giao dịch diễn ra trong lúc sao lưu có thể không khớp sau khi khôi phục.",
+            settingsFilePath);
+    }
+
+    /// <summary>Dumps all HNMO databases as of one moment, while the games run.</summary>
+    /// <param name="pgDumpPath">The path of pg_dump.</param>
+    /// <param name="port">The port of PostgreSQL.</param>
+    /// <param name="password">The password of the database user.</param>
+    /// <param name="outFile">The file to write.</param>
+    /// <param name="cancellationToken">Ends the dump.</param>
+    /// <param name="limits">The time limits for holding the coins; <c>null</c> for the normal ones.</param>
+    /// <returns><c>true</c> when coins and items agree in the dump; <c>false</c> when the coins couldn't be held, so a purchase made meanwhile may be in it by half.</returns>
+    internal static async Task<bool> RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken, HNMO.Web.BackupBarrierLimits? limits = null)
     {
         var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
         var databases = await GameLauncher.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
         if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
         {
+            // One database: pg_dump alone reads it as of one moment.
             await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken).ConfigureAwait(false);
-            return;
+            return true;
         }
 
+        await using var snapshots = await HNMO.Web.BackupSnapshots.TakeAsync(port, password, databases, limits, cancellationToken).ConfigureAwait(false);
+        var coinsAgree = snapshots.CoinsAgree;
         var tempFiles = new List<string>(databases.Count);
         var tempOut = outFile + ".multi.tmp";
         try
@@ -2549,7 +2578,17 @@ internal static class ControlEndpoints
                 {
                     var part = $"{outFile}.{db}.part.tmp";
                     tempFiles.Add(part);
-                    await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken, snapshots.IdFor(db)).ConfigureAwait(false);
+                    }
+                    catch (InvalidOperationException) when (snapshots.IdFor(db) is not null)
+                    {
+                        // The fixed state is gone (its connection broke): a dump of now is better than none.
+                        coinsAgree = false;
+                        await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken).ConfigureAwait(false);
+                    }
+
                     await combined.WriteLineAsync($"-- HNMO_DB_BEGIN {db}").ConfigureAwait(false);
                     using (var reader = new StreamReader(part, System.Text.Encoding.UTF8))
                     {
@@ -2564,6 +2603,7 @@ internal static class ControlEndpoints
             }
 
             File.Move(tempOut, outFile, overwrite: true);
+            return coinsAgree;
         }
         finally
         {
@@ -2575,7 +2615,7 @@ internal static class ControlEndpoints
         }
     }
 
-    private static async Task RunSinglePgDumpAsync(string pgDumpPath, int port, string password, string database, string outFile, CancellationToken cancellationToken)
+    private static async Task RunSinglePgDumpAsync(string pgDumpPath, int port, string password, string database, string outFile, CancellationToken cancellationToken, string? snapshot = null)
     {
         var psi = new ProcessStartInfo(pgDumpPath)
         {
@@ -2591,6 +2631,11 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add("postgres");
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add(outFile);
+        if (snapshot is not null)
+        {
+            psi.ArgumentList.Add($"--snapshot={snapshot}");
+        }
+
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");

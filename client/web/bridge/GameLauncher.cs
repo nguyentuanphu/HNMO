@@ -235,16 +235,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     /// <summary>
     /// Decides whether <c>--init-world</c> must be passed when launching a realm process.
     /// Only returns <see langword="true"/> in standalone Shared Host mode when the launcher just created a fresh
-    /// empty realm database (never on existing/seeded/unmarked DBs, and never for split <c>s6</c> when a legacy
-    /// <c>hnmo</c> world exists to be migrated by <c>SplitSeasonSixMigrator</c>).
+    /// empty realm database, or when an earlier first start ended before the world was finished (never on a database with a
+    /// world or players, and never for split <c>s6</c> when a legacy <c>hnmo</c> world exists to be migrated by
+    /// <c>SplitSeasonSixMigrator</c>).
     /// </summary>
     internal static bool ShouldPassInitWorld(
         string season,
         bool databaseCreated,
         bool standaloneSharedHost,
-        bool sourceHasLegacyWorld)
+        bool sourceHasLegacyWorld,
+        bool worldIsUnfinished = false)
     {
-        if (!standaloneSharedHost || !databaseCreated)
+        if (!standaloneSharedHost || !(databaseCreated || worldIsUnfinished))
         {
             return false;
         }
@@ -6418,6 +6420,13 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             Interlocked.Exchange(ref this._launchStartedTicks, DateTime.UtcNow.Ticks);
             this._stage = (int)StartupStage.Starting;
             logger.LogInformation("HNMO is starting. Please wait; the first start can take several minutes.");
+            var stepWatch = Stopwatch.StartNew();
+            void StepDone(string step)
+            {
+                logger.LogInformation("Start: {Step} took {Seconds:0.0} s.", step, stepWatch.Elapsed.TotalSeconds);
+                stepWatch.Restart();
+            }
+
             Directory.CreateDirectory(this.LogDirectory);
             var firstStart = !File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION"));
             progress = new LaunchProgressReporter(Console.Out, InteractiveConsole, record: line => logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Progress}", line));
@@ -6434,8 +6443,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var s9Enabled = this.IsSeasonNineEnabled();
             var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
             progress.SetPhase(LaunchPhase.Preparing, "Preparing");
+            StepDone("reading the settings");
             var liveSettings = this.EffectiveHostSettings();
             var bootPlan = this.EvaluateBootAdmission(liveSettings);
+            StepDone("checking which seasons may run");
             if (bootPlan.PermittedSeasons.Count == 0)
             {
                 return this.BuildAdmissionFailureOutcome(
@@ -6502,14 +6513,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             }
 
             var startPrimaryProcess = standalone || s6Enabled;
+            StepDone("checking the season switches");
 
             await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
+            StepDone("ending programs of an earlier start");
             if (startPrimaryProcess && await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
             {
                 return this.BuildPortInUseOutcome(connectPort);
             }
 
+            StepDone("checking the game port");
             await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
+            StepDone("creating or starting the database");
             if (cancellationToken.IsCancellationRequested || Volatile.Read(ref this._stopped) != 0)
             {
                 await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
@@ -6533,7 +6548,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (this.OverrideAdmissionServiceForTest is null
                 && !GrandfatherSealStore.IsChecked(this.SaveFullPath)
-                && await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
+                && await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false)
+                && !await this.WaitsDataInCopyAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false))
             {
                 var s6EnabledBeforeProbe = s6Enabled;
                 (liveSettings, bootPlan) = this.ProbePre108GrandfatherAndReevaluateBoot();
@@ -6632,6 +6648,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     }
                 }
             }
+
+            // The check of the old data above may have allowed Season 6.3 or taken it out.
+            startPrimaryProcess = standalone || s6Enabled;
 
             if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
             {
@@ -7270,6 +7289,12 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
                 if (found.Trim() != "1")
                 {
+                    if (await this.HasCopyOfInterruptedRestoreAsync(database, cancellationToken).ConfigureAwait(false))
+                    {
+                        logger.LogWarning("The {Database} database isn't created: its data still waits in a copy of an interrupted snapshot restore. The game server puts it back.", database);
+                        return false;
+                    }
+
                     await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
                     logger.LogInformation("The {Database} database is created (empty; the game server builds its tables).", database);
                     return true;
@@ -7293,6 +7318,58 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         return false;
     }
 
+    // Between the two renames of a snapshot restore the database has no name of its own, only the one of its old copy. The
+    // server renames it back; a new empty database must not take its place. An error is the caller's to handle.
+    private async Task<bool> HasCopyOfInterruptedRestoreAsync(string database, CancellationToken cancellationToken)
+    {
+        var found = await RunPsqlAsync(
+            this.PostgresTool("psql"),
+            options.DatabasePort,
+            options.DatabasePassword,
+            "postgres",
+            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 'copy' FROM pg_database WHERE datname ~ '{SnapshotCopyNames.GetOldCopyPattern(database)}' LIMIT 1;"],
+            cancellationToken).ConfigureAwait(false);
+        return found.Trim() == "copy";
+    }
+
+    // The answer of the probe for old data is kept for good, so it isn't asked while the data waits in a copy. When this can't
+    // be read, the probe runs as usual: it keeps nothing when it can't read the database either.
+    private async Task<bool> WaitsDataInCopyAsync(string database, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var found = await RunPsqlAsync(this.PostgresTool("psql"), options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
+            return found.Trim() != "1" && await this.HasCopyOfInterruptedRestoreAsync(database, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
+    // Whether an earlier first start of a season ended before its world was finished. When it can't be read, the answer is no:
+    // then the server refuses, instead of building a world over data which nobody has seen.
+    private async Task<bool> IsWorldUnfinishedAsync(string database, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(this.BuildOwnerConnectionString()) { Database = database, Timeout = 10 }.ConnectionString;
+            var state = await RealmWorldProbe.InspectAsync(connectionString, cancellationToken).ConfigureAwait(false);
+            if (!RealmWorldProbe.MayBuildWorld(state))
+            {
+                return false;
+            }
+
+            logger.LogWarning("The first start of the {Database} database was interrupted ({State}); its game world is built now.", database, state);
+            return true;
+        }
+        catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or IOException or TimeoutException or System.Net.Sockets.SocketException)
+        {
+            logger.LogWarning("Couldn't read whether the {Database} database has a finished game world ({Reason}); none is built.", database, ex.Message);
+            return false;
+        }
+    }
+
     // Checks whether the legacy shared database already holds a seeded Season 6.3 world (config."GameConfiguration").
     // Fails closed (returns true) on probe errors so --init-world is never passed to split s6 on an upgrading host.
     private async Task<bool> DoesDatabaseHaveLegacyWorldAsync(string database, CancellationToken cancellationToken)
@@ -7309,7 +7386,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 cancellationToken).ConfigureAwait(false);
             if (exists.Trim() != "1")
             {
-                return false;
+                // The world may be in the copy, so it isn't a new installation.
+                return await this.HasCopyOfInterruptedRestoreAsync(database, cancellationToken).ConfigureAwait(false);
             }
 
             var hasTables = await RunPsqlAsync(
@@ -8133,7 +8211,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     else
                     {
                         var created = await this.EnsureDatabaseExistsAsync(databaseName, linked.Token).ConfigureAwait(false);
-                        passInitWorld = ShouldPassInitWorld(secondary.Season, created, standalone, sourceHasLegacyWorld: false);
+                        var isUnfinished = standalone && !created && await this.IsWorldUnfinishedAsync(databaseName, linked.Token).ConfigureAwait(false);
+                        passInitWorld = ShouldPassInitWorld(secondary.Season, created, standalone, sourceHasLegacyWorld: false, worldIsUnfinished: isUnfinished);
                     }
                 }
 

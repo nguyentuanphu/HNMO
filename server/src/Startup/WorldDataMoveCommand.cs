@@ -55,9 +55,10 @@ internal static class WorldDataMoveCommand
                 var shared = ConnectionConfigurator.SharedDatabaseConnectionString(realm, hostSetsPoolSize: true);
                 var progress = new LineProgress(output);
                 var save = HnmoSaveFolder.Default.Directory;
-                result = isWayBack
-                    ? await WorldDataMove.MoveBackAsync(shared, realm, save, logger, progress, cancellationToken).ConfigureAwait(false)
-                    : await WorldDataMove.MoveAsync(shared, realm, save, logger, progress, cancellationToken).ConfigureAwait(false);
+                result = await RecoverAsync(shared, realm, logger, cancellationToken).ConfigureAwait(false)
+                    ?? (isWayBack
+                        ? await WorldDataMove.MoveBackAsync(shared, realm, save, logger, progress, cancellationToken).ConfigureAwait(false)
+                        : await WorldDataMove.MoveAsync(shared, realm, save, logger, progress, cancellationToken).ConfigureAwait(false));
             }
         }
 
@@ -65,6 +66,26 @@ internal static class WorldDataMoveCommand
         await output.WriteLineAsync(WorldDataMove.Format(new WorldDataMoveLine(null, 0, 0, result))).ConfigureAwait(false);
         await output.FlushAsync(CancellationToken.None).ConfigureAwait(false);
         return result.Ok ? Succeeded : Refused;
+    }
+
+    /// <summary>
+    /// Puts the data of an interrupted snapshot restore back first, because a database which waits in a copy would look
+    /// missing or empty to the move.
+    /// </summary>
+    /// <returns>The reason to stop, or <c>null</c>.</returns>
+    private static async Task<WorldDataMoveResult?> RecoverAsync(string shared, string realm, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(shared, logger, cancellationToken).ConfigureAwait(false);
+            await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(realm, logger, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (Npgsql.NpgsqlException ex)
+        {
+            logger.LogError(ex, "Couldn't check for an interrupted snapshot restore; no data is moved.");
+            return new WorldDataMoveResult(false, WorldDataMoveReason.Failed, ex.Message);
+        }
     }
 
     /// <summary>Writes the progress at once; <see cref="Progress{T}"/> would do it later, in any order.</summary>

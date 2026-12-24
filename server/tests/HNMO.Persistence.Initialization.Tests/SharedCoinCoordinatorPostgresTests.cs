@@ -320,6 +320,134 @@ internal class SharedCoinCoordinatorPostgresTests
         Assert.That((await store.FindAsync(Login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(100), "nothing was written");
     }
 
+    /// <summary>
+    /// The answer of the season's commit is lost while PostgreSQL still works on it: the receipt isn't visible yet, but
+    /// the coins must not go back. Once the commit has landed, the recovery takes the coins.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ReceiptStillBeingCommittedNeverGivesTheCoinsBackOnPostgresAsync()
+    {
+        using var localScope = ConnectionConfigurator.UseTemporarily(this._localSettings!);
+        var store = new PostgresSharedAccountStore(this._canonicalConn);
+        await this.ResetAccountsAsync(100).ConfigureAwait(false);
+        Func<IPlayerContext> local = () => this._localProvider.CreateNewPlayerContext(this._localConfig);
+        var operation = Guid.NewGuid();
+        var gid = SharedCoinGid.Build("s9", operation);
+
+        await using var finishing = new NpgsqlConnection(PersistenceContextProvider.ResolveConnectionString()!);
+        await finishing.OpenAsync().ConfigureAwait(false);
+        await using var transaction = await finishing.BeginTransactionAsync().ConfigureAwait(false);
+        async ValueTask<AssetCommitStatus> LoseTheAnswerAsync()
+        {
+            await InsertReceiptAsync(finishing, transaction, operation).ConfigureAwait(false);
+            throw new IOException("the answer of the commit was lost");
+        }
+
+        var lostAnswer = new Moq.Mock<IPlayerContext>();
+        lostAnswer.Setup(c => c.SaveChangesWithAssetOperationAsync(Moq.It.IsAny<AssetOperationRequest>(), Moq.It.IsAny<CancellationToken>()))
+            .Returns(() => LoseTheAnswerAsync());
+
+        using (var context = local())
+        {
+            var account = (await context.GetAccountByLoginNameAsync(Login).ConfigureAwait(false))!;
+            var result = await SharedCoinCoordinator.ExecuteAsync(store, lostAnswer.Object, local, account, operation, new CoinBalances(-30, 0, 0), "shared-coin-spend", "game", "h", "s9").ConfigureAwait(false);
+            Assert.That(result.Outcome, Is.EqualTo(SharedCoinCommitOutcome.Uncertain));
+        }
+
+        var open = await SharedCoinCoordinator.RecoverAsync(store, local, "s9").ConfigureAwait(false);
+        Assert.That(open.KeptPendingLocalUnreadable, Is.EqualTo(new[] { gid }));
+
+        await transaction.CommitAsync().ConfigureAwait(false);
+        var settled = await SharedCoinCoordinator.RecoverAsync(store, local, "s9").ConfigureAwait(false);
+        Assert.That(settled.Committed, Is.EqualTo(new[] { gid }));
+        Assert.That((await store.FindAsync(Login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(70));
+    }
+
+    /// <summary>
+    /// The program with the shared database settles what a stopped season left open, by the receipt in that season's
+    /// database. It leaves young ones, those of a running season and those it can't read alone.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LeftoversOfAStoppedSeasonAreSettledFromItsReceiptsOnPostgresAsync()
+    {
+        using var localScope = ConnectionConfigurator.UseTemporarily(this._localSettings!);
+        var store = new PostgresSharedAccountStore(this._canonicalConn);
+        await this.ResetAccountsAsync(100).ConfigureAwait(false);
+        var recovery = new SharedCoinLeftoverRecovery(this._canonicalConn, null, null, NullLogger.Instance);
+
+        // Stopped after its local commit: the receipt is there.
+        var bought = Guid.NewGuid();
+        var boughtGid = await PrepareLeftoverAsync(store, "s9", bought, -30).ConfigureAwait(false);
+        await using (var season = new NpgsqlConnection(PersistenceContextProvider.ResolveConnectionString()!))
+        {
+            await season.OpenAsync().ConfigureAwait(false);
+            await InsertReceiptAsync(season, null, bought).ConfigureAwait(false);
+        }
+
+        var young = await recovery.ResolveAsync(TimeSpan.FromHours(1), default).ConfigureAwait(false);
+        Assert.That(young.Committed.Concat(young.RolledBack).Concat(young.KeptPending), Is.Empty);
+
+        await using (var running = new SharedCoinRealmPresence(this._canonicalConn, "s9"))
+        {
+            await running.EnsureHeldAsync(default).ConfigureAwait(false);
+            await running.EnsureHeldAsync(default).ConfigureAwait(false);
+            Assert.That((await recovery.ResolveAsync(TimeSpan.Zero, default).ConfigureAwait(false)).Skipped, Is.EqualTo(new[] { boughtGid }), "the season runs");
+
+            // The running season itself settles it, without waiting for a login.
+            var own = new SharedCoinLeftoverRecovery(this._canonicalConn, "s9", PersistenceContextProvider.ResolveConnectionString()!, NullLogger.Instance);
+            Assert.That((await own.ResolveAsync(TimeSpan.Zero, default).ConfigureAwait(false)).Committed, Is.EqualTo(new[] { boughtGid }));
+        }
+
+        Assert.That((await store.FindAsync(Login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(70));
+
+        // Stopped before its local commit: no receipt. PostgreSQL needs a moment to notice that the season is gone.
+        var brokenGid = await PrepareLeftoverAsync(store, "s9", Guid.NewGuid(), -20).ConfigureAwait(false);
+        var report = await recovery.ResolveAsync(TimeSpan.Zero, default).ConfigureAwait(false);
+        for (var i = 0; i < 50 && report.Skipped.Count > 0; i++)
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+            report = await recovery.ResolveAsync(TimeSpan.Zero, default).ConfigureAwait(false);
+        }
+
+        Assert.That(report.RolledBack, Is.EqualTo(new[] { brokenGid }));
+        Assert.That((await store.AddCoinsAsync(Login, new CoinBalances(5, 0, 0)).ConfigureAwait(false))!.Value.WCoinC, Is.EqualTo(75), "the account is free again");
+
+        // A season whose database can't be read: nothing is guessed.
+        var unreadableGid = await PrepareLeftoverAsync(store, "norealm", Guid.NewGuid(), -5).ConfigureAwait(false);
+        try
+        {
+            Assert.That((await recovery.ResolveAsync(TimeSpan.Zero, default).ConfigureAwait(false)).KeptPending, Is.EqualTo(new[] { unreadableGid }));
+            Assert.That(await store.ListPreparedTransactionsAsync("norealm").ConfigureAwait(false), Does.Contain(unreadableGid));
+        }
+        finally
+        {
+            await store.RollbackPreparedAsync(unreadableGid).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<string> PrepareLeftoverAsync(PostgresSharedAccountStore store, string realm, Guid operation, int coins)
+    {
+        var gid = SharedCoinGid.Build(realm, operation);
+        await (await store.BeginPreparedCoinChangeAsync(Login, new CoinBalances(coins, 0, 0), gid, SharedCoinGid.OperationLockKey(gid)).ConfigureAwait(false))!.DisposeAsync().ConfigureAwait(false);
+        return gid;
+    }
+
+    private static async Task InsertReceiptAsync(NpgsqlConnection season, NpgsqlTransaction? transaction, Guid operation)
+    {
+        await using var insert = new NpgsqlCommand(
+            """
+            INSERT INTO data."AssetOperation" ("Id", "AccountId", "Kind", "PayloadHash", "PendingCount", "Source", "CreatedAt")
+            SELECT @id, "Id", 'shared-coin-spend', 'h', 0, 'game', now() FROM data."Account" WHERE "LoginName" = @login
+            """,
+            season,
+            transaction);
+        insert.Parameters.AddWithValue("id", operation);
+        insert.Parameters.AddWithValue("login", Login);
+        Assert.That(await insert.ExecuteNonQueryAsync().ConfigureAwait(false), Is.EqualTo(1));
+    }
+
     private async Task ResetAccountsAsync(int coins)
     {
         await using (var conn = new NpgsqlConnection(this._canonicalConn))

@@ -80,11 +80,12 @@ internal sealed class ControlMaintenanceService(
             try
             {
                 var dumped = false;
+                var coinsAgree = false;
                 if (launcher is not null)
                 {
                     dumped = await ControlEndpoints.DumpDatabaseAsync(
                         dumpPath,
-                        () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken),
+                        async () => { coinsAgree = await ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, cancellationToken).ConfigureAwait(false); },
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -93,6 +94,11 @@ internal sealed class ControlMaintenanceService(
                 }
 
                 createdBackup = ControlOperations.CreateBackupZip(saveDir, dumped && File.Exists(dumpPath) ? dumpPath : null, now);
+                if (dumped && !coinsAgree)
+                {
+                    ControlEndpoints.ReportCoinsMayDiffer(createdBackup.FileName, options.SettingsFilePath, logger);
+                }
+
                 this._lastBackupSydneyDay = todaySydney;
                 this.LastAutoBackupSydney = sydneyStr;
             }

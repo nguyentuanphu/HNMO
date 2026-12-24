@@ -37,6 +37,20 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
     private const string PostgresBinVariable = "HNMO_TEST_POSTGRES_BIN";
     internal const string TestPassword = "launcher-test";
 
+    /// <summary>Writes what the launcher does with the time into the test's output.</summary>
+    internal sealed class TimedLogger : ILogger<GameLauncher>
+    {
+        private readonly TextWriter _output = TestContext.Out;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this._output.WriteLine($"{DateTime.Now:HH:mm:ss.f} {formatter(state, exception)}");
+    }
+
     [Test]
     public async Task RealPostgres_EnsureRunning_AllFourRealmDbs_ConnectionLimits_GracefulStop_And_RestartRecoveryAsync()
     {
@@ -215,7 +229,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         int? pgPid = null;
         try
         {
-            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), new TimedLogger())
             {
                 OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
             };

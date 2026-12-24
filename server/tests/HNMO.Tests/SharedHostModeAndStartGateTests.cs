@@ -578,6 +578,39 @@ public class SharedHostModeAndStartGateTests
         });
     }
 
+    /// <summary>When it's known which seasons run, exactly one running program owns the folder-wide hub tasks.</summary>
+    /// <param name="on">The seasons which are switched on.</param>
+    /// <param name="running">The seasons which run.</param>
+    /// <param name="owner">The expected owner.</param>
+    [TestCase("s6,s9", "s6,s9", "s6")]
+    [TestCase("s6,s9", "s9", "s9")]
+    [TestCase("s6,s9,arena,classic", "arena,classic", "classic")]
+    [TestCase("s6,arena", "arena", "arena")]
+    [TestCase("s9", "S9", "s9")]
+    [TestCase("s6,s9", "", "shared")]
+    [TestCase("", "", "shared")]
+    public void HubTasksBelongToASeasonWhichRuns(string on, string running, string owner)
+    {
+        var settings = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            SeasonSixEnabled = on.Contains("s6", StringComparison.Ordinal),
+            SeasonNineEnabled = on.Contains("s9", StringComparison.Ordinal),
+            ArenaEnabled = on.Contains("arena", StringComparison.Ordinal),
+            ClassicEnabled = on.Contains("classic", StringComparison.Ordinal),
+        };
+        var runningSeasons = running.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var owners = HnmoSeasonInstance.AllSeasons.Select(season => season.Key)
+            .Where(season => HnmoSeasonInstance.IsPrimaryHubInstance(season, settings, "realm", runningSeasons))
+            .ToList();
+        if (HnmoSeasonInstance.IsPrimaryHubInstance("s6", settings, "shared", runningSeasons))
+        {
+            owners.Add("shared");
+        }
+
+        Assert.That(owners, Is.EqualTo(new[] { owner }));
+    }
+
     /// <summary>Verifies <see cref="ConnectServerContainer.BuildSharedHostDefinitions"/> deduplicates effective remapped ports and reuses lowest free IDs 0..255.</summary>
     [Test]
     public void BuildSharedHostDefinitionsUsesEffectivePortsAndLowestUnusedServerIds()

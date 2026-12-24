@@ -95,6 +95,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private CancellationTokenSource? _exitCts;
     private WebApplication? _startingAdminHost;
     private ChatLogBatchSink? _chatLogBatchSink;
+    private SharedCoinUpkeep? _sharedCoinUpkeep;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Program"/> class.
@@ -466,6 +467,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (Interlocked.Exchange(ref this._chatLogBatchSink, null) is { } chatLogBatchSink)
         {
             await chatLogBatchSink.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (Interlocked.Exchange(ref this._sharedCoinUpkeep, null) is { } sharedCoinUpkeep)
+        {
+            await sharedCoinUpkeep.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -1671,6 +1677,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 var sharedConn = ConnectionConfigurator.SharedDatabaseConnectionString(
                     realmConn,
                     ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>());
+
+                // The migrator must not take a database for missing or empty while its data waits in a copy.
+                await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
+                await RecoverInterruptedRestoreAsync(realmConn, loggerFactory).ConfigureAwait(false);
                 var migrationResult = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
                     new SplitSeasonSixMigrationOptions(
                         SourceConnectionString: sharedConn,
@@ -1774,6 +1784,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var needsSharedStore = HostMode == HnmoHostMode.Shared || HnmoSeasonInstance.UsesSeparateSharedDatabase();
         if (!needsSharedStore)
         {
+            // This program's own database is the shared one (Season 6.3 without a Shared Host).
+            this._sharedCoinUpkeep ??= await SharedCoinUpkeep.StartAsync(builder.ToString(), null, null, loggerFactory.CreateLogger<SharedCoinUpkeep>(), cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -1789,6 +1801,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory, isSeparateDatabase);
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
+
+        // Before the first coin change of this program: a season marks here that it runs.
+        this._sharedCoinUpkeep ??= await SharedCoinUpkeep.StartAsync(
+            builder.ToString(),
+            isSeparateDatabase ? SharedCoinRealm.Current : null,
+            isSeparateDatabase ? connectionString : null,
+            loggerFactory.CreateLogger<SharedCoinUpkeep>(),
+            cancellationToken).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared via database {Database}.", SeasonLabel, builder.Database);
     }
@@ -2133,6 +2153,91 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         return decision;
     }
 
+    /// <summary>
+    /// Decides whether the world of a season with its own database is built at this start.
+    /// </summary>
+    /// <param name="state">The state of the database.</param>
+    /// <param name="reinit">Whether the host asked with <c>-reinit</c> to delete everything.</param>
+    /// <param name="initWorld">Whether <c>--init-world</c> was passed.</param>
+    /// <returns><see langword="true"/>, if it's built. An interrupted build goes on without being asked: its mark shows that it was asked for.</returns>
+    internal static bool ShouldBuildRealmWorld(RealmWorldState state, bool reinit, bool initWorld)
+        => reinit
+            || state == RealmWorldState.Interrupted
+            || (initWorld && state is RealmWorldState.Missing or RealmWorldState.Empty or RealmWorldState.NotBuilt);
+
+    /// <summary>Puts the data of an interrupted snapshot restore back, with the usual retries while PostgreSQL isn't reachable yet.</summary>
+    /// <param name="connectionString">The connection string of the database.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <returns>The task.</returns>
+    private static Task RecoverInterruptedRestoreAsync(string connectionString, ILoggerFactory loggerFactory)
+        => ThrowIfWorldDataMovedAsync(
+            async token =>
+            {
+                await RecoverInterruptedRestoreOnceAsync(connectionString, loggerFactory, token).ConfigureAwait(false);
+                return false;
+            },
+            HnmoSeasonInstance.Current,
+            TryGetDatabaseName(connectionString));
+
+    private static async Task RecoverInterruptedRestoreOnceAsync(string connectionString, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
+                connectionString,
+                loggerFactory.CreateLogger(typeof(PostgresBootstrap)),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Npgsql.NpgsqlException ex)
+        {
+            throw new DatabaseCheckFailedException("Could not check for an interrupted snapshot restore.", ex, ex.SqlState);
+        }
+    }
+
+    /// <summary>
+    /// Reads the state of the season's own database, and deletes it when it's nothing but an interrupted first start.
+    /// </summary>
+    /// <returns>The state which was read.</returns>
+    /// <exception cref="StartupCancelledException">The state can't be read, or the database must not be changed.</exception>
+    private async Task<RealmWorldState> PrepareRealmWorldAsync(string connectionString, bool reinit, bool assumeExternallyProvisioned, string? databaseName)
+    {
+        try
+        {
+            var state = await RealmWorldProbe.InspectAsync(connectionString).ConfigureAwait(false);
+            if (reinit)
+            {
+                return state;
+            }
+
+            switch (state)
+            {
+                case RealmWorldState.Unclear:
+                    throw new StartupCancelledException(
+                        $"The database '{databaseName}' holds players or unknown tables, but no finished game world. HNMO changed nothing. Restore a backup of this season, then start it again. / "
+                        + $"Cơ sở dữ liệu '{databaseName}' có dữ liệu người chơi hoặc bảng lạ nhưng chưa có thế giới game hoàn chỉnh. HNMO không thay đổi gì. Hãy khôi phục bản sao lưu của mùa này rồi bật lại.");
+                case RealmWorldState.Interrupted when assumeExternallyProvisioned:
+                    throw new StartupCancelledException(
+                        $"The first start of the database '{databaseName}' was interrupted, and HNMO may not delete an externally managed database. Create it again empty, then start with '--init-world'. / "
+                        + $"Lần khởi động đầu tiên của cơ sở dữ liệu '{databaseName}' bị gián đoạn, và HNMO không được xóa cơ sở dữ liệu do bên ngoài quản lý. Hãy tạo lại cơ sở dữ liệu trống rồi khởi động với '--init-world'.");
+                case RealmWorldState.Interrupted:
+                    this._logger.Warning("The first start of database {Database} was interrupted before its game world was finished. There are no players in it, so it's built again from the beginning.", databaseName);
+                    await RealmWorldBuild.DropInterruptedAsync(connectionString).ConfigureAwait(false);
+                    break;
+                case RealmWorldState.Finished:
+                    // Left over when the program ended between the last row and the removal of the mark.
+                    await RealmWorldBuild.ClearMarkAsync(connectionString).ConfigureAwait(false);
+                    break;
+            }
+
+            return state;
+        }
+        catch (Npgsql.NpgsqlException ex)
+        {
+            this._logger.Error(ex, "The state of database {Database} couldn't be read or repaired; nothing is initialized.", databaseName);
+            throw new StartupCancelledException(FormatDatabaseCheckFailureMessage(HnmoSeasonInstance.Current, databaseName, 1, ex.SqlState));
+        }
+    }
+
     private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, bool explicitInitWorld, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
     {
         var contextProvider = new PersistenceContextProvider(loggerFactory, changeListener);
@@ -2163,6 +2268,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this._logger.Information("Standalone shared host mode: applying schema migrations without world seeding.");
             if (resolvedConnectionString is { Length: > 0 } sharedConn)
             {
+                // Before the migrations, which would create a missing database.
+                await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
                 await using (var dataContext = new EntityDataContext())
                 {
                     await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
@@ -2208,18 +2315,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await ThrowIfWorldDataMovedAsync(
                 async token =>
                 {
-                    try
-                    {
-                        await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
-                            resolvedConnectionString,
-                            loggerFactory.CreateLogger(typeof(PostgresBootstrap)),
-                            token).ConfigureAwait(false);
-                    }
-                    catch (Npgsql.NpgsqlException ex)
-                    {
-                        throw new DatabaseCheckFailedException("Could not check for an interrupted snapshot restore.", ex, ex.SqlState);
-                    }
-
+                    await RecoverInterruptedRestoreOnceAsync(resolvedConnectionString, loggerFactory, token).ConfigureAwait(false);
                     return MustNotStartOnMovedWorldData(HnmoSeasonInstance.IsSplitSeasonSixEnabled())
                         && await WorldDataMoveGuard.IsMovedAsync(resolvedConnectionString, token).ConfigureAwait(false);
                 },
@@ -2227,6 +2323,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 databaseName).ConfigureAwait(false);
         }
 
+        var realmConnectionString = HostMode == HnmoHostMode.Realm && !string.IsNullOrWhiteSpace(resolvedConnectionString) ? resolvedConnectionString : null;
         var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
         void LogAttemptFailed(int attempt, int maxAttempts, TimeSpan? delay, DatabaseCheckFailedException ex)
         {
@@ -2267,35 +2364,59 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
                     : "Building the schema on the empty existing database (no drop/create)...");
 
-        var decision = await ResolveDatabaseInitializationDecisionAsync(
-            contextProvider.DatabaseExistsAsync,
-            contextProvider.ConfigurationExistsAsync,
-            contextProvider.ShouldDropDatabaseForInitializationAsync,
-            reinit,
-            assumeExternallyProvisioned,
-            HnmoSeasonInstance.Current,
-            databaseName,
-            onAttemptFailed: LogAttemptFailed).ConfigureAwait(false);
+        async Task<bool> InitializeWhenNeededAsync()
+        {
+            var explicitInit = reinit || explicitInitWorld;
+            var isInterrupted = false;
+            if (realmConnectionString is not null)
+            {
+                var state = await PrepareRealmWorldAsync(realmConnectionString, reinit, assumeExternallyProvisioned, databaseName).ConfigureAwait(false);
+                isInterrupted = state == RealmWorldState.Interrupted && !reinit;
+                explicitInit = ShouldBuildRealmWorld(state, reinit, explicitInitWorld);
+            }
 
-        var seedStatus = decision.ConfigurationExists
-            ? WorldDatabaseSeedStatus.Seeded
-            : decision.DatabaseExists
-                ? WorldDatabaseSeedStatus.Empty
-                : await contextProvider.IsExistingDatabaseEmptyAsync().ConfigureAwait(false)
+            var decision = await ResolveDatabaseInitializationDecisionAsync(
+                contextProvider.DatabaseExistsAsync,
+                contextProvider.ConfigurationExistsAsync,
+                contextProvider.ShouldDropDatabaseForInitializationAsync,
+                reinit,
+                assumeExternallyProvisioned,
+                HnmoSeasonInstance.Current,
+                databaseName,
+                onAttemptFailed: LogAttemptFailed).ConfigureAwait(false);
+            if (isInterrupted)
+            {
+                // It's gone already. This way, no old copy of a snapshot restore takes its place.
+                decision = decision with { DropDatabase = true };
+            }
+
+            var seedStatus = decision.ConfigurationExists
+                ? WorldDatabaseSeedStatus.Seeded
+                : decision.DatabaseExists
                     ? WorldDatabaseSeedStatus.Empty
-                    : WorldDatabaseSeedStatus.DatabaseMissing;
-        var gateAction = EvaluateRealmStartGate(seedStatus, reinit || explicitInitWorld, HostMode);
-        if (gateAction == RealmStartGateAction.Refuse)
-        {
-            throw new StartupCancelledException(
-                $"Standalone realm mode refused to start because the world database status is '{seedStatus}'. " +
-                "Pass '-reinit' or '--init-world' to initialize the realm database explicitly.");
-        }
+                    : await contextProvider.IsExistingDatabaseEmptyAsync().ConfigureAwait(false)
+                        ? WorldDatabaseSeedStatus.Empty
+                        : WorldDatabaseSeedStatus.DatabaseMissing;
+            var gateAction = EvaluateRealmStartGate(seedStatus, explicitInit, HostMode);
+            if (gateAction == RealmStartGateAction.Refuse)
+            {
+                throw new StartupCancelledException(
+                    $"Standalone realm mode refused to start because the world database status is '{seedStatus}'. " +
+                    "Pass '-reinit' or '--init-world' to initialize the realm database explicitly.");
+            }
 
-        if (gateAction == RealmStartGateAction.Initialize)
-        {
+            if (gateAction != RealmStartGateAction.Initialize)
+            {
+                return false;
+            }
+
             LogBeforeInitialize(decision);
             using var update = await contextProvider.ReCreateDatabaseAsync(decision.DropDatabase).ConfigureAwait(false);
+            if (realmConnectionString is not null && !await RealmWorldBuild.MarkAsync(realmConnectionString).ConfigureAwait(false))
+            {
+                this._logger.Warning("The database user may not mark database {Database}. If this first start is interrupted, HNMO can't repair it on its own.", databaseName);
+            }
+
             await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
@@ -2303,8 +2424,30 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false);
             }
 
-            this._logger.Information("...initialization finished.");
+            if (realmConnectionString is not null)
+            {
+                await RealmWorldBuild.ClearMarkAsync(realmConnectionString).ConfigureAwait(false);
+            }
 
+            this._logger.Information("...initialization finished.");
+            return true;
+        }
+
+        var isInitialized = false;
+        if (realmConnectionString is null)
+        {
+            isInitialized = await InitializeWhenNeededAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            // Two programs of the same season never build at once; the second one then finds the finished world.
+            await RealmWorldBuild.WithLockAsync(
+                realmConnectionString,
+                async () => isInitialized = await InitializeWhenNeededAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        }
+
+        if (isInitialized)
+        {
             // The data initialization installs the configuration updates itself.
             return contextProvider;
         }

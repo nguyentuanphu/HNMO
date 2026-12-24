@@ -497,7 +497,11 @@ public partial class ServerControl : ComponentBase, IDisposable
                     return;
                 }
 
-                this._message = doneMessage ?? successMessage;
+                this._message = HasFalse(rawText, "coinsAgree")
+                    ? L(
+                        "Backup created, but coin purchases could not be held while it was made. If you restore this backup, coins and items of a purchase made at that moment may not match. Please back up again in a few minutes.",
+                        "Đã tạo bản sao lưu, nhưng không tạm giữ được các giao dịch xu trong lúc sao lưu. Nếu khôi phục bản này, xu và vật phẩm của giao dịch diễn ra đúng lúc đó có thể không khớp. Vui lòng sao lưu lại sau vài phút.")
+                    : doneMessage ?? successMessage;
                 this.SetError(null);
                 await this.RefreshAsync(false).ConfigureAwait(true);
                 return;
@@ -521,6 +525,27 @@ public partial class ServerControl : ComponentBase, IDisposable
         finally
         {
             this._busy = false;
+        }
+    }
+
+    /// <summary>Whether the launcher's answer says <c>false</c> for a property (an older launcher doesn't send it).</summary>
+    private static bool HasFalse(string? json, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty(propertyName, out var prop)
+                && prop.ValueKind == System.Text.Json.JsonValueKind.False;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
         }
     }
 

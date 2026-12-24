@@ -240,6 +240,20 @@ public class StandaloneSharedHostLauncherTests
             Is.EqualTo(expected));
     }
 
+    /// <summary>A database whose first start was interrupted is built at a later start, but never over an old Season 6.3 world.</summary>
+    [TestCase("s6", true, false, true)]
+    [TestCase("s6", true, true, false)]
+    [TestCase("s9", true, false, true)]
+    [TestCase("arena", true, false, true)]
+    [TestCase("classic", true, false, true)]
+    [TestCase("s9", false, false, false)]
+    public void ShouldPassInitWorldForAnUnfinishedWorld(string season, bool standaloneSharedHost, bool sourceHasLegacyWorld, bool expected)
+    {
+        Assert.That(
+            GameLauncher.ShouldPassInitWorld(season, databaseCreated: false, standaloneSharedHost, sourceHasLegacyWorld, worldIsUnfinished: true),
+            Is.EqualTo(expected));
+    }
+
     [Test]
     public void ResolveServerInvocationAppendsInitWorldOnlyWhenRequested()
     {

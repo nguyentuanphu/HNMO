@@ -585,10 +585,26 @@ public static class HnmoSeasonInstance
     /// <param name="currentSeason">The running season key (e.g. <see cref="SeasonSix"/> or <see cref="SeasonNine"/>).</param>
     /// <param name="settings">Optional loaded host settings.</param>
     /// <param name="rawHostMode">Optional raw host mode; defaults to <see cref="HnmoHostModeParser.EnvironmentVariableName"/>.</param>
+    /// <param name="runningSeasons">
+    /// The keys of the seasons which really run, so that a season which is on but doesn't run isn't the owner.
+    /// <see langword="null"/> when that isn't known: then only the settings count.
+    /// </param>
     /// <returns><see langword="true"/> when <paramref name="currentSeason"/> matches the primary active season.</returns>
-    /// <remarks>The Shared Host carries the Season 6.3 key but has no players to report, so it owns these tasks only while no season is on.</remarks>
-    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null, string? rawHostMode = null)
+    /// <remarks>
+    /// The Shared Host carries the Season 6.3 key but has no players to report, so it owns these tasks only while no season is on,
+    /// or none runs. The seasons may see a change at different moments, so a caller changes the owner only after two equal answers.
+    /// </remarks>
+    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null, string? rawHostMode = null, IReadOnlyCollection<string>? runningSeasons = null)
     {
+        if (runningSeasons is not null)
+        {
+            string[] order = [settings?.GetPrimarySeason() ?? SeasonSix, SeasonSix, SeasonNine, Classic, Arena];
+            var owner = order.FirstOrDefault(season => runningSeasons.Contains(season, StringComparer.OrdinalIgnoreCase));
+            return IsStandaloneSharedHostEnabled(settings: null, rawHostMode)
+                ? owner is null
+                : string.Equals(currentSeason, owner, StringComparison.OrdinalIgnoreCase);
+        }
+
         if (IsStandaloneSharedHostEnabled(settings: null, rawHostMode))
         {
             return settings is null || EnabledPlayableSeasons(settings).Count == 0;

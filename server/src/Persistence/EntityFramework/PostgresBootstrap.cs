@@ -8,7 +8,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -424,28 +423,7 @@ public static class PostgresBootstrap
     /// </summary>
     /// <param name="targetDatabase">The target live database name.</param>
     /// <returns>The prefix used for temporary snapshot databases.</returns>
-    internal static string GetSnapshotPrefix(string targetDatabase)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetDatabase);
-
-        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(targetDatabase));
-        var hash8 = Convert.ToHexString(hashBytes.AsSpan(0, 4)).ToLowerInvariant();
-
-        Span<char> sanitized = stackalloc char[17];
-        var len = 0;
-        foreach (var ch in targetDatabase)
-        {
-            if (len >= sanitized.Length)
-            {
-                break;
-            }
-
-            sanitized[len++] = char.IsAsciiLetterOrDigit(ch) || ch == '_' ? ch : '_';
-        }
-
-        var shortName = len > 0 ? new string(sanitized[..len]) : "db";
-        return $"{shortName}_{hash8}";
-    }
+    internal static string GetSnapshotPrefix(string targetDatabase) => SnapshotCopyNames.GetPrefix(targetDatabase);
 
     /// <summary>Returns whether <paramref name="candidateDatabase"/> is an <c>_old_</c> backup copy belonging to <paramref name="targetDatabase"/>.</summary>
     /// <param name="candidateDatabase">The candidate database name.</param>

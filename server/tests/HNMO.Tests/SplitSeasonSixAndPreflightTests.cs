@@ -129,9 +129,9 @@ public class SplitSeasonSixAndPreflightTests
     public async Task EnsurePreparedTransactionsAgainstRealPostgresAsync()
     {
         var connectionString = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
-        if (string.IsNullOrWhiteSpace(connectionString))
+        if (string.IsNullOrWhiteSpace(connectionString) || connectionString.Trim() == "1")
         {
-            Assert.Ignore("Set HNMO_TEST_POSTGRES to run real PostgreSQL preflight tests.");
+            Assert.Ignore("Set HNMO_TEST_POSTGRES to a PostgreSQL connection string to run real PostgreSQL preflight tests.");
         }
 
         var detected = await ConnectionConfigurator.DetectPreparedTransactionsAsync(connectionString!, CancellationToken.None).ConfigureAwait(false);

@@ -335,6 +335,58 @@ public class SharedCoinCoordinatorTests
         canonical.Verify(s => s.RollbackPreparedAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    /// <summary>
+    /// The season's database may still be finishing the commit whose answer was lost: without a certain outcome the coin
+    /// change stays open for the recovery; the recovery itself doesn't guess either.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task UncertainReceiptNeverRollsTheCoinsBackAsync()
+    {
+        var canonical = new FakeCoordinatedStore(new CoinBalances(100, 0, 0));
+        using var backing = this._provider.CreateNewPlayerContext(this._configuration);
+        var account = CreateLocalAccount(backing, "alice", 100);
+        var local = new Mock<IPlayerContext>();
+        local.Setup(c => c.SaveChangesWithAssetOperationAsync(It.IsAny<AssetOperationRequest>(), It.IsAny<CancellationToken>()))
+            .Throws(new TimeoutException("the answer of the commit was lost"));
+        var verify = new Mock<IPlayerContext>();
+        verify.Setup(c => c.GetAssetOperationAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AssetOperation?)null);
+        verify.As<ISettledAssetOperationReader>()
+            .Setup(c => c.GetSettledAssetOperationAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Throws(new TimeoutException("still being written"));
+        var operation = Guid.NewGuid();
+        var gid = SharedCoinGid.Build("s9", operation);
+
+        var result = await SharedCoinCoordinator.ExecuteAsync(
+            canonical, local.Object, () => verify.Object, account, operation, new CoinBalances(-40, 0, 0), "market-buy", "game", "hash", "s9").ConfigureAwait(false);
+        Assert.That(result.Outcome, Is.EqualTo(SharedCoinCommitOutcome.Uncertain));
+        Assert.That(canonical.PreparedGids, Does.Contain(gid));
+        Assert.That(ActiveSharedCoinOperations.IsActive(gid), Is.False, "nobody works on it any more");
+
+        var report = await SharedCoinCoordinator.RecoverAsync(canonical, () => verify.Object, "s9").ConfigureAwait(false);
+        Assert.That(report.KeptPendingLocalUnreadable, Is.EqualTo(new[] { gid }));
+        Assert.That(canonical.PreparedGids, Does.Contain(gid));
+    }
+
+    /// <summary>Recovery leaves a coin change alone while this program works on it, even without its database lock.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task RecoverySkipsAnOperationThisProgramWorksOnAsync()
+    {
+        var canonical = new FakeCoordinatedStore(new CoinBalances(100, 0, 0));
+        var gid = SharedCoinGid.Build("s9", Guid.NewGuid());
+        await canonical.SeedPreparedAsync(gid, new CoinBalances(-10, 0, 0));
+        using (ActiveSharedCoinOperations.Enter(gid))
+        {
+            var busy = await SharedCoinCoordinator.RecoverAsync(canonical, () => this._provider.CreateNewPlayerContext(this._configuration), "s9").ConfigureAwait(false);
+            Assert.That(busy.SkippedActive, Is.EqualTo(new[] { gid }));
+        }
+
+        var free = await SharedCoinCoordinator.RecoverAsync(canonical, () => this._provider.CreateNewPlayerContext(this._configuration), "s9").ConfigureAwait(false);
+        Assert.That(free.RolledBack, Is.EqualTo(new[] { gid }));
+    }
+
     private static Account CreateLocalAccount(IPlayerContext context, string login, int wCoinC)
     {
         var acc = context.CreateNew<Account>();
