@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Craftings;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.NPC;
 
 /// <summary>
@@ -18,6 +19,9 @@ public class BloodCastleTicketCrafting : BaseEventTicketCrafting
         : base("Invisibility Cloak", "Scroll of Archangel", "Blood Bone")
     {
     }
+
+    /// <inheritdoc />
+    protected override MiniGameType EventType => MiniGameType.BloodCastle;
 
     /// <inheritdoc />
     protected override CraftingResult IncorrectMixItemsResult => CraftingResult.IncorrectBloodCastleItems;

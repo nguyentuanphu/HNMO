@@ -117,7 +117,7 @@ public class ItemPriceCalculatorGoldenMasterTest
         var comparedItems = 0;
         foreach (var definition in gameConfiguration.Items.OrderBy(d => d.Group).ThenBy(d => d.Number))
         {
-            foreach (var item in CreateItems(definition))
+            foreach (var item in CreateItems(definition).Where(item => !IsChangedOnPurpose(item)))
             {
                 comparedItems++;
                 Compare(item, "unrounded buying", ItemPriceCalculator.CalculateBuyingPrice, LegacyItemPriceCalculator.CalculateBuyingPrice, differences);
@@ -131,6 +131,17 @@ public class ItemPriceCalculatorGoldenMasterTest
 
         Assert.That(comparedItems, Is.GreaterThan(gameConfiguration.Items.Count));
         Assert.That(differences, Is.Empty, $"{differences.Count} differences, the first ones:{Environment.NewLine}{string.Join(Environment.NewLine, differences.Take(MaximumReportedDifferences))}");
+    }
+
+    /// <summary>
+    /// Determines whether the item has another price on purpose since 24 Dec 2026, because the clients showed another one.
+    /// </summary>
+    private static bool IsChangedOnPurpose(Item item)
+    {
+        var definition = item.Definition!;
+        return ClientItemPricesUpdatePlugIn.FixedPrices.ContainsKey(((byte)definition.Group, definition.Number))
+               || definition is { Group: 14, Number: 110 } // Sign of Dimensions
+               || (definition is { Group: 14, Number: 19 } && item.Level == 0); // Devil's Invitation, was below zero
     }
 
     private static void Compare(Item item, string priceName, Func<Item, long> calculate, Func<Item, long> calculateLegacy, List<string> differences)

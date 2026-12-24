@@ -272,6 +272,44 @@ public class IllusionTempleContextTest
     }
 
     /// <summary>
+    /// When nobody picks up the dropped relic, a new statue appears. When somebody picks it up, there is none.
+    /// </summary>
+    /// <param name="isPickedUp">Whether the relic is picked up.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask ADisappearedRelicBringsANewStatueAsync(bool isPickedUp)
+    {
+        var gameContext = CreateGameContext();
+        var definition = CreateDefinition(gameContext, minimumPlayerCount: 2);
+        await using var illusionTemple = await CreateContextAsync(gameContext, definition).ConfigureAwait(false);
+        var players = await EnterPlayersAsync(illusionTemple, gameContext, 2).ConfigureAwait(false);
+        await StartGameAsync(illusionTemple, players).ConfigureAwait(false);
+        await EventTestHelper.SetStateAsync(illusionTemple, MiniGameState.Playing).ConfigureAwait(false);
+        players[0].OpenedNpc = CreateStatueNpc(illusionTemple);
+        await illusionTemple.TalkToNpcStoneStatueAsync(players[0]).ConfigureAwait(false);
+        await InvokeProtectedAsync(illusionTemple, "OnPlayerDied", [players[0], new DeathInformation(players[1].Id, players[1].Name, default, 0)]).ConfigureAwait(false);
+        await WaitUntilAsync(() => GetRelicCarrier(illusionTemple) is null).ConfigureAwait(false);
+        var relic = illusionTemple.Map.GetDropsInRange(players[0].Position, 5).OfType<DroppedItem>().First(d => IsRelicItem(d.Item));
+        var statues = 0;
+        illusionTemple.Map.ObjectAdded += args =>
+        {
+            statues += args.Object is NonPlayerCharacter { Definition.Number: StatueNumber } ? 1 : 0;
+            return ValueTask.CompletedTask;
+        };
+
+        if (isPickedUp)
+        {
+            Assert.That((await relic.TryPickUpByAsync(players[0]).ConfigureAwait(false)).Success, Is.True);
+        }
+        else
+        {
+            await relic.DisposeAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(statues, Is.EqualTo(isPickedUp ? 0 : 1));
+    }
+
+    /// <summary>
     /// Delivering the relic to the carrier's own team storage scores a point for that team and clears
     /// the carrier state, so the relic can be granted again from the next statue.
     /// </summary>

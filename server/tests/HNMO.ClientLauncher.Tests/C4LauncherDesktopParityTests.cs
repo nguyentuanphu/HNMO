@@ -52,7 +52,7 @@ public class C4LauncherDesktopParityTests
                 "fallback pid line\n");
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
-            var result = ProblemReporter.CreateReport(clientDir, zipPath);
+            var result = CreateReport(clientDir, zipPath);
 
             Assert.That(result.IncludedEntries, Has.Some.Contains("HNMO-error.4242.log"));
             Assert.That(result.IncludedEntries, Has.Some.Contains("HNMO-error.4242.1.log"));
@@ -350,4 +350,10 @@ public class C4LauncherDesktopParityTests
             }
         }
     }
+
+    /// <summary>
+    /// Creates a report which doesn't read the game settings of the person who runs the tests.
+    /// </summary>
+    private static ProblemReportResult CreateReport(string clientDir, string? zipPath = null, TimeProvider? clock = null)
+        => ProblemReporter.CreateReport(clientDir, zipPath, fallbackLogDir: null, clock ?? TimeProvider.System, ProblemReporter.MaxReportsPerWindow, userConfigRoot: Path.Combine(clientDir, "no-user-config"));
 }

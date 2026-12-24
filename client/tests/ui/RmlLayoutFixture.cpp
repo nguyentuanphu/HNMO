@@ -23,7 +23,7 @@ std::string ReadFile(const std::filesystem::path& path)
     return contents.str();
 }
 
-std::string AssetMarkup(const std::string& theme, const std::string& name)
+std::string AssetMarkup(const std::string& theme, const std::string& name, bool bound)
 {
     const std::filesystem::path root = MU_RMLUI_DIR;
     // The theme's own files, then its Base chain's, then the shared ones, as the game resolves them.
@@ -32,8 +32,12 @@ std::string AssetMarkup(const std::string& theme, const std::string& name)
     const auto path = resolve(name + ".rml");
     // Supply state directly to the real DOM without registering the game's networked models.
     const std::regex bindings(R"(\sdata-(?:model|for|if|class-[\w-]+|style-[\w-]+|attr-[\w-]+|event-[\w-]+)="[^"]*")");
-    std::string markup = std::regex_replace(ReadFile(path), bindings, "");
-    markup = std::regex_replace(markup, std::regex(R"(\{\{[^}]*\}\})"), "");
+    std::string markup = ReadFile(path);
+    if (!bound)
+    {
+        markup = std::regex_replace(markup, bindings, "");
+        markup = std::regex_replace(markup, std::regex(R"(\{\{[^}]*\}\})"), "");
+    }
     const std::regex links(R"rcss(href="([^"]+\.(?:rcss|rml))")rcss");
     std::string resolved;
     size_t end = 0;

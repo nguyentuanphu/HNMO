@@ -553,6 +553,13 @@ namespace HNMO.Persistence.Initialization.Properties {
             }
         }
 
+        /// <summary>Gets SocketItemsFromMonsters from the configuration name resources.</summary>
+        public static string SocketItemsFromMonsters {
+            get {
+                return ResourceManager.GetString("SocketItemsFromMonsters", resourceCulture);
+            }
+        }
+
         /// <summary>Gets FlameOfCondor from the configuration name resources.</summary>
         public static string FlameOfCondor {
             get {

@@ -108,6 +108,12 @@ public sealed class LuckyNumberEngineTest
         Assert.That(reopened.PeekOwed("winnerExact"), Has.Count.EqualTo(1));
         Assert.That(reopened.PeekOwed("winnerExact")[0].Count, Is.EqualTo(2));
         Assert.That(reopened.PeekOwed("winnerLast")[0].Count, Is.EqualTo(1));
+
+        Assert.That(reopened.Pick("winnerExact", "ExactHero", 7, drawTimeUtc.AddMinutes(5), "game"), Is.EqualTo(LuckyNumberPickResult.Success));
+        DesktopAnswerFiles.Check(
+            "lucky-number",
+            LuckyNumberStateWriter.WriteAccountState(reopened, "winnerExact", drawTimeUtc.AddMinutes(5), (_, _) => "Jewel of Bless", "Success", "You picked 7.", "Bạn đã chọn số 7."),
+            reopened.PeekOwed("winnerExact")[0].Id.ToString());
     }
 
     /// <summary><see cref="LuckyNumberPlugIn"/> handles in-game picks and sends state via <see cref="IHnmoLuckyNumberViewPlugIn"/>.</summary>

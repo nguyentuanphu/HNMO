@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "enabled": true,
+  "now": 1794823200000,
+  "rules": {
+    "minLevel": 100,
+    "requireCeremonyLocation": true,
+    "ceremonyMapNumber": 2,
+    "ceremonyX": 210,
+    "ceremonyY": 23,
+    "ceremonyRadius": 15,
+    "ceremonyZenCost": 1000000,
+    "allowCustomTitle": true,
+    "partyExpBonusPercent": 10,
+    "partyDefenseBonus": 15,
+    "divorceZenFee": 2000000,
+    "remarryCooldownHours": 24,
+    "allowSpouseWarp": true
+  },
+  "me": {
+    "character": "Juliet",
+    "married": false,
+    "spouse": null,
+    "titleEn": "",
+    "titleVi": "",
+    "customTitle": "",
+    "marriedAt": 0,
+    "bonusActiveNow": false,
+    "incomingProposalFrom": "Romeo",
+    "outgoingProposalTo": null
+  },
+  "couples": [],
+  "event": null
+}

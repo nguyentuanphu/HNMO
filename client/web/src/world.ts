@@ -301,6 +301,18 @@ export function terrainHoleTile(mapNumber: number): number {
   return ILLUSION_TEMPLE_MAPS.includes(mapNumber) ? 4 : -1;
 }
 
+const ICARUS = 10;
+
+/** Whether a map's ground is drawn: not in Icarus, where the ways float in the sky (MainScene.cpp, WD_10HEAVEN). */
+export function drawsGround(mapNumber: number): boolean {
+  return mapNumber !== ICARUS;
+}
+
+/** The colour behind a map (SceneManager.cpp SetWorldClearColor): Icarus's blue, elsewhere the web's own dark one. */
+export function skyColor(mapNumber: number): THREE.Color {
+  return mapNumber === ICARUS ? new THREE.Color(3 / 256, 25 / 256, 44 / 256) : new THREE.Color(0x0a0d14);
+}
+
 export async function createWorld(data: WorldData, fog: TerrainFog, onProgress?: (progress: number) => void): Promise<World> {
   setCurrentMapForDiagnostics(data.mapNumber);
   const group = new THREE.Group();

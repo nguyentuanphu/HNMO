@@ -192,6 +192,8 @@ internal static class MossGambleCatalog
             }
         }
 
+        // Last, because the level and the excellent options raise the durability.
+        item.SetFullDurability();
         return item;
     }
 

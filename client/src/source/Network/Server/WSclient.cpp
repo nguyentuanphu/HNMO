@@ -136,6 +136,9 @@ using namespace mu::ui::window;
 #include "MUHelper/MuHelperHnmoState.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup3Windows.h"
+#include "Core/Utilities/StringUtils.h"
+#include "UI/Hnmo/HnmoGiftBoxWindow.h"
+#include "UI/Hnmo/HnmoWindowList.h"
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
@@ -1211,6 +1214,7 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Inventory::RestorePickedItem();
 
         MUHelper::g_MuHelper.EndSession();
+        mu::ui::hnmo::CloseHnmoWindows();
         ReleaseMainData();
         CryWolfMVPInit();
 
@@ -1255,7 +1259,9 @@ BOOL ReceiveLogOut(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         LogInID[0] = L'\0';
         GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
         GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
+        mu::ui::hnmo::CloseHnmoWindows();
         mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
+        mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().ResetSession();
         g_csMapServer.Init();
         InitGame();
         break;
@@ -1316,7 +1322,9 @@ void ResetClientToLoginScene()
     LogInID[0] = L'\0';
     GameLogic::Skills::CooldownMemory().PruneExpired(GameLogic::Skills::SkillCooldownMemory::Clock::now());
     GameLogic::Skills::CooldownMemory().SetScope(L"", L"");
+    mu::ui::hnmo::CloseHnmoWindows();
     mu::ui::hnmo::CHnmoVipWindow::Instance().ResetSession();
+    mu::ui::hnmo::CHnmoGiftBoxWindow::Instance().ResetSession();
     g_csMapServer.Init();
     InitGame();
 
@@ -14263,6 +14271,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             mu::ui::hnmo::CHnmoCommunityWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
+        else if (bIsC1C3 && subcode == 0x05)
+        {
+            mu::ui::hnmo::CHnmoCommunityWindow::Instance().HandleLinkCode(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
         else if (!bIsC1C3 && subcode == 0x37)
         {
             mu::ui::hnmo::CHnmoMarriageWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
@@ -14281,7 +14293,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         }
         else if (!bIsC1C3 && subcode == 0x2A)
         {
-            mu::ui::hnmo::CHnmoNewsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            auto& news = mu::ui::hnmo::CHnmoNewsWindow::Instance();
+            news.HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            if (const std::string line = news.TakeNotice(); !line.empty())
+                UI::Chat::PostSystem(StringUtils::NarrowToWide(line).c_str(), mu::ui::window::TYPE_SYSTEM_MESSAGE);
         }
         else if (!bIsC1C3 && subcode == 0x3F)
         {

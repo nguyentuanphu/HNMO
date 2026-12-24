@@ -10,7 +10,7 @@ import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
 import { TERRAIN_SCALE, TERRAIN_SIZE, TerrainFlag } from './formats.js';
 import { sampleHeight, sampleLight, setTerrainLights } from './terrain.js';
-import { loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
+import { drawsGround, skyColor, loadWorldData, createWorld, mapName, updateIndoorFade, type IndoorFade } from './world.js';
 import { objectFires, tickObjectFires, type ObjectFire } from './game/objectFires.js';
 import { MarkerEffects, markerEmitters, FULL_BUDGET, REDUCED_BUDGET } from './game/markerEffects.js';
 import { createPlayerCharacter, createMonsterCharacter, setPlayerAnimationSpeeds, cellCenter, createItemModel } from './game/characters.js';
@@ -119,7 +119,7 @@ import { setUpFieldEvents, type FieldEvents } from './ui/fieldEventWindows.js';
 import { MiniMap } from './ui/miniMap.js';
 import { SysMenu, WindowMenu } from './ui/menuWindows.js';
 import { isNewSkill, playNewSkillEffect } from './game/newSkills.js';
-import { PlayerActions } from './game/combatLook.js';
+import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls } from './ui/touchControls.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
 import { GateWatcher } from './game/gates.js';
@@ -608,6 +608,8 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   const data = await loadWorldData(mapNumber);
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   state.world = { ...data, terrain: world.terrain };
+  world.terrain.visible = drawsGround(mapNumber); // a hidden ground is still clicked on
+  FOG.color.copy(skyColor(mapNumber));
   state.autoPlaySparkles?.dispose();
   state.autoPlaySparkles = new AutoPlaySparkles({
     scene: root,
@@ -645,7 +647,7 @@ async function placeHero({ id, name, bodySet, equipment, x, y }: {
   id: number; name: string; bodySet: number; equipment: EquipmentAppearance; x: number; y: number;
 }): Promise<void> {
   setStatus('Loading character…', 0.95);
-  const hero = await createPlayerCharacter({ id, name, bodySet, equipment });
+  const hero = await createPlayerCharacter({ id, name, bodySet, equipment, mapNumber: state.mapNumber, hero: true });
   if (state.hero) root.remove(state.hero.group);
   state.hero = hero;
   hero.placeAt(x, y);
@@ -679,6 +681,7 @@ function warmCharacterModels(): void {
 // character from CharacterMachine->Equipment): put on again when that changes.
 const EQUIPMENT_OF_SLOT: EquipmentSlotName[] = ['rightHand', 'leftHand', 'helm', 'armor', 'pants', 'gloves', 'boots', 'wings', 'pet'];
 let wornSignature: string | null = null;
+let wornEquipment: EquipmentAppearance = {};
 /** Keeps the +15 weapons' sparkles ticking (set once the effect system exists). */
 let keepSparkles: (() => void) | null = null;
 
@@ -692,10 +695,18 @@ async function wearInventory(character: CharacterListEntry): Promise<void> {
   if (signature === wornSignature) return;
   const first = wornSignature === null;
   wornSignature = signature;
+  wornEquipment = equipment;
   if (first || !state.hero) return; // the hero already wears what the character list showed
+  await dressHero(character.classIndex);
+}
+
+/** Draws the hero again in what it wears on this map (in Chaos Castle everybody looks the same). */
+async function dressHero(classIndex: number): Promise<void> {
   const old = state.hero;
-  const hero = await createPlayerCharacter({ id: old.id, name: old.name, bodySet: character.classIndex + 1, equipment });
-  if (state.hero !== old) return;
+  if (!old) return;
+  const mapNumber = state.mapNumber, equipment = wornEquipment;
+  const hero = await createPlayerCharacter({ id: old.id, name: old.name, bodySet: classIndex + 1, equipment, mapNumber, hero: true });
+  if (state.hero !== old || state.mapNumber !== mapNumber || wornEquipment !== equipment) { hero.release(); return; } // a later change draws it
   hero.position.copy(old.position);
   hero.cell = { ...old.cell };
   hero.angle = old.angle;
@@ -937,8 +948,8 @@ function updateLabels(): void {
   const hero = state.hero, world = state.world;
   const now = performance.now();
   speechBalloons.prune(now);
-  const inChaosCastle = eventOfMap(state.mapNumber ?? null) === 'chaosCastle';
-  const pointed = labelPointer && !inChaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
+  const chaosCastle = eventOfMap(state.mapNumber ?? null) === 'chaosCastle';
+  const pointed = labelPointer && !chaosCastle ? pickCharacter(labelPointer, ['npc']) : null;
   if (state.online && hero && world) {
     const rect = canvasRect();
     const hideOtherPlayers = performanceFlags().hideOtherPlayers;
@@ -948,7 +959,7 @@ function updateLabels(): void {
       if (hideOtherPlayers && character.kind === 'player' && character !== hero) continue;
       const balloon = speechBalloons.get(character);
       // A pointed player's name box (with its Gens mark and guild line) is the Gens marks' (ui/gensWindow.ts).
-      const showByAlt = alwaysShowNames && !inChaosCastle;
+      const showByAlt = alwaysShowNames && !chaosCastle;
       if (!balloon && !showByAlt && (character !== pointed || character.kind === 'player') && character.kind !== 'kalimaGate') continue; // a Kalima gate keeps its name box
       const dx = character.cell.x - hero.cell.x, dy = character.cell.y - hero.cell.y;
       if (Math.hypot(dx, dy) > LABEL_RANGE_CELLS) continue;
@@ -2306,6 +2317,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       state.ground?.clear(); // the server sends the new map's drops
       await loadMap(map);
       state.online!.world = state.world!;
+      if (inChaosCastle(map) !== state.hero!.chaosCastle) await dressHero(character.classIndex);
       state.hero!.placeAt(x, y);
       void prewarmMapMonsters(warmer, map, () => state.mapNumber === map);
       chat.add(`Welcome to ${mapName(map)}.`, 'system');
@@ -2568,6 +2580,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       online.clearCharacters();
       state.ground?.clear();
       if (map !== state.mapNumber) { await loadMap(map); online.world = state.world!; }
+      if (inChaosCastle(map) !== state.hero!.chaosCastle) await dressHero(character.classIndex);
       state.hero!.placeAt(x, y);
     },
   });
@@ -3120,9 +3133,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { market.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F6' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); market.toggle(); }
   });
-  window.addEventListener('hnmo-market-open', () => { market.open(); });
+  window.addEventListener('hnmo-market-open', () => { if (!realmFeatures().isClassic) market.open(); });
   // HNMO's bigger stacks (F5 50 / 51): counts on every stack kind, Shift + click splits, unlocks from the vault.
   const itemStacks = new ItemStacks({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3167,13 +3181,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     // Shift+F6, next to the item market (F6): F9 is the top races window's (owner, 2026-11-16).
     if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-      if (!escrowEnabled) return;
+      if (!escrowEnabled || realmFeatures().isClassic) return;
       event.preventDefault();
       escrow.toggle();
     }
   });
   window.addEventListener('hnmo-escrow-open', () => {
-    if (!escrowEnabled) return;
+    if (!escrowEnabled || realmFeatures().isClassic) return;
     escrow.open();
   });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
@@ -3251,13 +3265,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (!vipEnabled) return;
     vip.open();
   });
-  // Account & event mailbox (Alt+M): works even while in-world via F5 27 / F5 28 under persistence lock.
+  // Account & event mailbox (Alt+G): works even while in-world via F5 27 / F5 28 under persistence lock.
   const giftBox = new GiftBoxWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.giftBox = giftBox;
   connection.onPacket((bytes) => { giftBox.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key.toLowerCase() === 'm' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); giftBox.toggle(); }
+    if (event.key.toLowerCase() === 'g' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); giftBox.toggle(); }
   });
   window.addEventListener('hnmo-giftbox-open', () => { giftBox.open(); });
   // HNMO's Jewel Bank & master skill clear (F7).
@@ -3269,9 +3283,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { jewelBank.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F7' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); jewelBank.toggle(); }
   });
-  window.addEventListener('hnmo-jewel-bank-open', () => { jewelBank.open(); });
+  window.addEventListener('hnmo-jewel-bank-open', () => { if (!realmFeatures().isClassic) jewelBank.open(); });
   // HNMO's Season 9 Muun companions (Alt+N): the active Muun, its bonus and its condition; the server decides.
   const muun = new MuunWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),

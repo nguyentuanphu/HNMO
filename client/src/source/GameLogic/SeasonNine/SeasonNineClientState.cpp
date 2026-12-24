@@ -106,6 +106,7 @@ void SeasonNineClientState::Reset()
     m_sdShieldEnabled = true;
     m_gensEnabled = true;
     m_socketsEnabled = true;
+    m_windowsOff.clear();
     m_muun = {};
     m_pentagram = {};
 }
@@ -150,6 +151,11 @@ bool SeasonNineClientState::GensEnabled() const
 bool SeasonNineClientState::SocketsEnabled() const
 {
     return m_hasServerFeatures ? m_socketsEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::HnmoWindowOff(std::string_view name) const
+{
+    return std::find(m_windowsOff.begin(), m_windowsOff.end(), name) != m_windowsOff.end();
 }
 
 void SeasonNineClientState::RequestAllOnce()
@@ -287,6 +293,13 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     m_sdShieldEnabled = parsed.value("sdShield", !m_isClassicRealm);
     m_gensEnabled = parsed.value("gens", !m_isClassicRealm);
     m_socketsEnabled = parsed.value("sockets", !m_isClassicRealm);
+    m_windowsOff.clear();
+    if (parsed.contains("windowsOff") && parsed["windowsOff"].is_array())
+    {
+        for (const auto& name : parsed["windowsOff"])
+            if (name.is_string())
+                m_windowsOff.push_back(name.get<std::string>());
+    }
 }
 
 void SeasonNineClientState::HandleMuunJson(const std::string& jsonText)

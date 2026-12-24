@@ -31,6 +31,38 @@
 				</div>
 			</div>
 		</div>
+		<!-- The HNMO windows of this Realm (HnmoWindowList.cpp), desktop only: two boxes left of the six
+		     rows, as high as their rows. The web game has its own menu for them. -->
+		<div id="hnmo_panel" data-if="hnmo_left.size > 0">
+			<div class="hnmo-box" data-if="hnmo_left.size > 0">
+				<div class="hnmo-back"></div>
+				<div class="hnmo-frame-up"></div>
+				<div class="hnmo-frame-middle"></div>
+				<div class="hnmo-frame-down"></div>
+				<div class="hnmo-rows">
+					<div class="menu-row" data-for="row : hnmo_left" data-event-click="windowmenu_select(row.index)">
+						<div class="line"></div>
+						<span class="menu-label counter-scaled" data-style-font-size="text_px + 'px'">{{row.label}}</span>
+						<div class="arrow arrow-left"></div>
+						<div class="arrow arrow-right"></div>
+					</div>
+				</div>
+			</div>
+			<div class="hnmo-box" data-if="hnmo_right.size > 0">
+				<div class="hnmo-back"></div>
+				<div class="hnmo-frame-up"></div>
+				<div class="hnmo-frame-middle"></div>
+				<div class="hnmo-frame-down"></div>
+				<div class="hnmo-rows">
+					<div class="menu-row" data-for="row : hnmo_right" data-event-click="windowmenu_select(row.index)">
+						<div class="line"></div>
+						<span class="menu-label counter-scaled" data-style-font-size="text_px + 'px'">{{row.label}}</span>
+						<div class="arrow arrow-left"></div>
+						<div class="arrow arrow-right"></div>
+					</div>
+				</div>
+			</div>
+		</div>
 		<div id="panel" data-class-compact="compact">
 			<div id="back"></div>
 			<div id="frame_up"></div>
