@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.PlugIns;
 
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AnimationCounters;
@@ -86,6 +87,7 @@ internal class PlugInPointIdTests
         [typeof(IAreaSkillTargetFilter)] = "CD813E47-A926-48E1-A63F-9A80121CDBE9",
         [typeof(IItemTradedToOtherPlayerPlugIn)] = "30DC381B-3A32-4824-8A47-A24B985C3C62",
         [typeof(IPlayerTeleportRestrictionPlugIn)] = "54B6C467-417E-48A4-A3F2-C2345E8BCA29",
+        [typeof(IAdminOperationPlugIn)] = "66D17990-86E4-4665-B91A-39905F54F168",
         [typeof(ICastleSiegeStateChangedPlugIn)] = "FD8B1313-F26E-4D12-9A7D-71DAFBB30880",
     };
 

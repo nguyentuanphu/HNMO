@@ -61,6 +61,7 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
         this._definition = definition;
         this._logger = loggerFactory.CreateLogger<GameServer>();
         this._context = new(definition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, null, loggerFactory, plugInManager, changeMediator, mapHostLocator, realm, clock);
+        this._administration = new(this._context);
         this._context.LoggedInPlayerCountChanged += (_, _) => this.PropertyChanged?.Invoke(this, new(nameof(this.CurrentConnections)));
     }
 

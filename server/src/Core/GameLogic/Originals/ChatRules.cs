@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.Interfaces;
 
 /// <summary>A stand-in for the rules of HNMO about chatting: no bad words, no other realms, and each game master may do everything.</summary>
 public sealed class ChatRules : IChatRules
@@ -28,6 +29,9 @@ public sealed class ChatRules : IChatRules
 
     /// <inheritdoc />
     public ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason) => default;
+
+    /// <inheritdoc />
+    public ValueTask NoteGrantedItemAsync(Player player, Item item, ItemSpecification specification) => default;
 
     /// <inheritdoc />
     public void NoteRefusal(Player player, IChatCommandPlugIn command, string message)

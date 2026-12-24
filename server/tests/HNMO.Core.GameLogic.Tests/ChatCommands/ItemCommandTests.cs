@@ -15,6 +15,7 @@ using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Tests.Actions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Social;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -393,6 +394,8 @@ internal sealed class ItemCommandTests : ChatCommandTestBase
             this.Log.Add($"created {reason}");
             return default;
         }
+
+        public ValueTask NoteGrantedItemAsync(Player player, Item item, ItemSpecification specification) => default;
 
         public void NoteRefusal(Player player, IChatCommandPlugIn command, string message)
         {

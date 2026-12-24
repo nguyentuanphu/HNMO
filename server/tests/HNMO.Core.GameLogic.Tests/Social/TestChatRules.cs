@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Social;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.Interfaces;
 
 /// <summary>Rules about chatting which log what they are asked.</summary>
 internal sealed class TestChatRules : IChatRules
@@ -34,6 +35,10 @@ internal sealed class TestChatRules : IChatRules
 
     /// <inheritdoc />
     public async ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason) => await this.Note($"created {player.Name} {item.ItemSlot} {reason}").ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async ValueTask NoteGrantedItemAsync(Player player, Item item, ItemSpecification specification)
+        => await this.Note($"granted {player.Name} {item.ItemSlot} {specification.GrantedBy} {specification.GrantReason} {specification.Bound}").ConfigureAwait(false);
 
     private ValueTask<bool> Note(string entry)
     {

@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Limits;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Views;
+using HNMO.Interfaces;
 
 /// <summary>The rules of HNMO about chatting.</summary>
 public interface IChatRules
@@ -44,6 +45,13 @@ public interface IChatRules
     /// <param name="reason">Why it was made.</param>
     /// <returns>The task.</returns>
     ValueTask NoteCreatedItemAsync(Player player, Item item, string? reason);
+
+    /// <summary>Writes down that an administrator has given an item to a player.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item in its bag.</param>
+    /// <param name="specification">What was asked for, with who gave it and why.</param>
+    /// <returns>The task.</returns>
+    ValueTask NoteGrantedItemAsync(Player player, Item item, ItemSpecification specification);
 
     /// <summary>Notes that somebody who isn't a game master has tried a command for them.</summary>
     /// <param name="player">The player.</param>

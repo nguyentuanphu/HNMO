@@ -83,4 +83,10 @@ public partial class Player
     /// <param name="definition">The kind of effect.</param>
     /// <returns>The effect; <c>null</c> if it wouldn't last.</returns>
     internal MagicEffect? CreateOwnEffect(MagicEffectDefinition definition) => this._loaded?.Attack.CreateOwnEffect(definition);
+
+    /// <summary>Makes an effect which the player has for a given time.</summary>
+    /// <param name="definition">The kind of effect.</param>
+    /// <param name="duration">How long it lasts.</param>
+    /// <returns>The effect; <c>null</c> without a character in the world, or if there can't be one without a hit.</returns>
+    internal MagicEffect? CreateOwnEffect(MagicEffectDefinition definition, TimeSpan duration) => this._loaded?.Attack.CreateOwnEffect(definition, duration);
 }

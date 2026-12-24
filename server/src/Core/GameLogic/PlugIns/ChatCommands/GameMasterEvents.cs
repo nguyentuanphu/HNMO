@@ -5,9 +5,9 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using System.Globalization;
+using System.Threading;
 using HNMO.DataModel.Configuration;
-using HNMO.GameLogic.PlayerActions.MiniGames;
-using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Starts events for a game master.</summary>
@@ -23,9 +23,7 @@ internal static class GameMasterEvents
     public static void Start(Player player, MiniGameType type)
     {
         var context = player.GameContext;
-        if (context.PlugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(type) is not { } plugIn
-            || !plugIn.IsEnabledOn(context)
-            || !context.Configuration.MiniGameDefinitions.Any(x => x.Type == type && x.MapCreationPolicy == MiniGameMapCreationPolicy.Shared && x.IsAvailable(context)))
+        if (GameMasterEventActions.FindStartable(context, type) is not { } plugIn)
         {
             Tell(player, () => PlayerMessage.MiniGameForceStartUnavailableFormat, type);
             return;
@@ -35,9 +33,8 @@ internal static class GameMasterEvents
         player.RunInBackground(async () =>
         {
             var isRunning = plugIn.IsEventActive(context);
-            await plugIn.DisposeRunningGamesAsync(context).ConfigureAwait(false);
-            plugIn.ForceStart();
-            Tell(player, isRunning ? () => PlayerMessage.MiniGameForceRestartFormat : () => PlayerMessage.MiniGameForceStartInitiatedFormat, type);
+            var result = await GameMasterEventActions.StartAsync(context, type, true, CancellationToken.None).ConfigureAwait(false);
+            Tell(player, !result.Succeeded ? () => PlayerMessage.MiniGameForceStartUnavailableFormat : isRunning ? () => PlayerMessage.MiniGameForceRestartFormat : () => PlayerMessage.MiniGameForceStartInitiatedFormat, type);
         });
     }
 

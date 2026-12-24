@@ -59,6 +59,13 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
     /// <returns>The effect; <c>null</c> if it wouldn't last, or if the chance decided against it.</returns>
     internal MagicEffect? CreateOwn(MagicEffectDefinition definition, IAttackable owner) => this.Create(definition, owner, owner, default, false, []);
 
+    /// <summary>Makes an effect which somebody has for a given time. The chance and the time of the definition don't count.</summary>
+    /// <param name="definition">The kind of effect.</param>
+    /// <param name="owner">Who gets it.</param>
+    /// <param name="duration">How long it lasts.</param>
+    /// <returns>The effect; <c>null</c> if there can't be one without a hit.</returns>
+    internal MagicEffect? CreateOwn(MagicEffectDefinition definition, IAttackable owner, TimeSpan duration) => this.Create(definition, owner, owner, default, false, [], duration);
+
     /// <summary>Gets what an effect changes, for effects which work at once.</summary>
     /// <param name="definition">The kind of effect.</param>
     /// <returns>The attributes and the values.</returns>
@@ -92,7 +99,11 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
             return null;
         }
 
-        var time = TimeSpan.FromSeconds(seconds);
+        return this.Create(definition, attacker, target, hit, isPvp, additions, TimeSpan.FromSeconds(seconds));
+    }
+
+    private MagicEffect? Create(MagicEffectDefinition definition, ICombatant attacker, IAttackable target, HitInfo hit, bool isPvp, IReadOnlyList<EffectPowerUp> additions, TimeSpan time)
+    {
         var definitions = isPvp && definition.PowerUpDefinitionsPvp.Count > 0 ? definition.PowerUpDefinitionsPvp : definition.PowerUpDefinitions;
         var powerUps = new List<EffectPowerUp>(additions);
         foreach (var powerUp in definitions)

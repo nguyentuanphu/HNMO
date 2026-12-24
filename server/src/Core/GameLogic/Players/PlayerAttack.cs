@@ -50,6 +50,12 @@ internal sealed class PlayerAttack : IDisposable
     /// <returns>The effect; <c>null</c> if it wouldn't last.</returns>
     public MagicEffect? CreateOwnEffect(MagicEffectDefinition definition) => this._effects.CreateOwn(definition, this._player);
 
+    /// <summary>Makes an effect which the player has for a given time.</summary>
+    /// <param name="definition">The kind of effect.</param>
+    /// <param name="duration">How long it lasts.</param>
+    /// <returns>The effect; <c>null</c> if there can't be one without a hit.</returns>
+    public MagicEffect? CreateOwnEffect(MagicEffectDefinition definition, TimeSpan duration) => this._effects.CreateOwn(definition, this._player, duration);
+
     /// <summary>Attacks a target.</summary>
     /// <param name="target">The target.</param>
     /// <param name="skill">The skill, if there is one.</param>

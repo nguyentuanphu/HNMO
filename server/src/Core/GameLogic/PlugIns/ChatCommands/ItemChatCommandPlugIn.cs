@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
@@ -50,7 +51,7 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
 
         await player.RunPersistenceExclusiveAsync(async () =>
         {
-            if (await TryKeepAsync(player, item).ConfigureAwait(false) is not { } stored)
+            if (await GameMasterActions.TryKeepAsync(player, item).ConfigureAwait(false) is not { } stored)
             {
                 this.ShowNoRoom(player);
                 return;
@@ -61,24 +62,6 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             var description = item.ToString();
             Show(player, () => PlayerMessage.ItemCreatedResult, this.Key, description[(description.IndexOf(':', StringComparison.Ordinal) + 2)..]);
         }).ConfigureAwait(false);
-    }
-
-    /// <summary>Stores an item. Nothing stays behind if its place was taken meanwhile.</summary>
-    private static async ValueTask<Item?> TryKeepAsync(Player player, TemporaryItem values)
-    {
-        if (player.Inventory is not { } inventory || inventory.CheckInvSpace(values) is null)
-        {
-            return null;
-        }
-
-        var item = player.CreateStoredItem(values);
-        if (await inventory.AddItemAsync(item).ConfigureAwait(false))
-        {
-            return item;
-        }
-
-        await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-        return null;
     }
 
     private void ShowNoRoom(Player player)
