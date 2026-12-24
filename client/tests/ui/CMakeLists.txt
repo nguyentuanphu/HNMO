@@ -196,6 +196,7 @@ mu_add_test(
 )
 target_compile_definitions(rml_stacking_order_tests PRIVATE
     MU_CLIENT_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/source"
+    MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
 )
 
 # An element's box where it is drawn, transforms included (the S9 skill tooltips' anchor).
