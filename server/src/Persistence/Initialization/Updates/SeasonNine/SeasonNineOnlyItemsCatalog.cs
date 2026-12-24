@@ -125,7 +125,7 @@ internal static class SeasonNineOnlyItemsCatalog
     /// <summary>Season 9-only accessories, pentagrams, Muun pets, consumables, and materials.</summary>
     internal static readonly MiscSpec[] MiscItems =
     [
-        new(12, 20, -1, 1, 1, nameof(SeasonNineItemNames.GemOfSecret), true, 0, 1, 0, 0, 0, true, true, true, true, true, false, 0, 0, 2, 0, 0, 0, 0),
+        new(12, 20, -1, 1, 1, nameof(SeasonNineItemNames.GemOfSecret), false, 0, 1, 0, 0, 0, true, true, true, true, true, false, 0, 0, 2, 0, 0, 0, 0),
         new(12, 144, -1, 1, 1, nameof(SeasonNineItemNames.MithrilFragment), false, 1, 5, 0, 0, 0, true, false, true, true, true, false, 1, 1, 1, 1, 1, 1, 1),
         new(12, 145, -1, 1, 1, nameof(SeasonNineItemNames.Mithril), false, 1, 1, 0, 0, 1500000, true, false, true, true, true, false, 1, 1, 1, 1, 1, 1, 1),
         new(12, 146, -1, 1, 1, nameof(SeasonNineItemNames.ElixirFragment), false, 1, 5, 0, 0, 0, true, true, true, true, true, false, 1, 1, 1, 1, 1, 1, 1),
@@ -345,7 +345,7 @@ internal static class SeasonNineOnlyItemsCatalog
         new(14, 264, -1, 1, 1, nameof(SeasonNineItemNames.BlessOfLightMiddleGrade), false, 0, 1, 0, 0, 0, true, true, true, true, true, false, 0, 0, 0, 0, 0, 0, 0),
         new(14, 277, -1, 1, 1, nameof(SeasonNineItemNames.SpecialCard), false, 0, 100, 0, 0, 0, true, true, false, false, false, false, 0, 0, 0, 0, 0, 0, 0),
         new(14, 278, -1, 1, 1, nameof(SeasonNineItemNames.SummoningScrollFragment), false, 0, 24, 0, 0, 0, true, true, false, false, false, false, 0, 0, 0, 0, 0, 0, 0),
-        new(15, 25, -1, 1, 2, nameof(SeasonNineItemNames.BlindParchment), true, 93, 1, 0, 223, 345000, true, true, true, true, true, false, 0, 0, 0, 0, 0, 2, 0),
+        new(15, 25, -1, 1, 2, nameof(SeasonNineItemNames.BlindParchment), false, 93, 1, 0, 223, 345000, true, true, true, true, true, false, 0, 0, 0, 0, 0, 2, 0),
     ];
 
     /// <summary>Specification for a Season 9 weapon definition.</summary>

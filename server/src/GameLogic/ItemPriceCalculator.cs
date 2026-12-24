@@ -18,7 +18,10 @@ using HNMO.GameLogic.Attributes;
 /// </remarks>
 public class ItemPriceCalculator
 {
-    private const long MaximumPrice = 3_000_000_000;
+    /// <summary>
+    /// The highest price. A character carries at most 2,147,483,647 zen, so nobody could pay more.
+    /// </summary>
+    private const long MaximumPrice = 2_000_000_000;
     private const float DestroyedPetPenalty = 2.0f;
     private const float DestroyedItemPenalty = 1.4f;
 
@@ -60,7 +63,7 @@ public class ItemPriceCalculator
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
 
-        var sellingPrice = CalculateBuyingPrice(item) / 3;
+        var sellingPrice = Math.Max(0, CalculateBuyingPrice(item) / 3); // a formula of a host may fall below zero
         if (item.Definition.PriceDefinition?.SellingPriceRounding == ItemPriceRounding.Tens)
         {
             return sellingPrice / 10 * 10;

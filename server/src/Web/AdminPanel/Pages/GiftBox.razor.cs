@@ -107,7 +107,9 @@ public partial class GiftBox
                 Number = definition.Number,
                 Level = 0,
                 Count = 1,
-                Durability = definition.Durability,
+
+                // 0: the count means single pieces, and equipment gets its full durability when it is collected.
+                Durability = 0,
             }));
     }
 

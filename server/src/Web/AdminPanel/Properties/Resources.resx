@@ -1487,7 +1487,7 @@
     <value>Excellent item drop level delta</value>
   </data>
   <data name="ExcellentItemDropLevelDeltaHint" xml:space="preserve">
-    <value>A monster must be at least this many levels above the drop level of an item, so that the item can drop as excellent item.</value>
+    <value>A monster must be at least this many levels above the drop level of an item, so that the item can drop as excellent item. A change works after HNMO is started again.</value>
   </data>
   <data name="GameMap" xml:space="preserve">
     <value>Map</value>
@@ -1637,7 +1637,7 @@
     <value>Randomly dropped items</value>
   </data>
   <data name="RandomlyDroppedItemsDescription" xml:space="preserve">
-    <value>Defines which items can drop as random items (e.g. by the common and excellent drop groups) and at which monster levels.</value>
+    <value>Defines which items can drop as random items (e.g. by the common and excellent drop groups) and at which monster levels. Changes work after HNMO is started again.</value>
   </data>
   <data name="RemoveFromAllMaps" xml:space="preserve">
     <value>Remove from all maps</value>
@@ -3621,7 +3621,7 @@
     <value>Durability / stack</value>
   </data>
   <data name="OnboardingKitDurabilityHint" xml:space="preserve">
-    <value>0 is full; for potions and arrows it's how many are in a stack.</value>
+    <value>0 is full, and the number is the number of pieces. If it's set for potions or jewels, it's the size of a stack, and the number is the number of stacks.</value>
   </data>
   <data name="OnboardingKitSkill" xml:space="preserve">
     <value>Skill</value>
@@ -4440,7 +4440,7 @@
     <value>Add an item</value>
   </data>
   <data name="GiftCodesItemsHint" xml:space="preserve">
-    <value>Items by group and number (e.g. 14 13 is a Jewel of Bless). Durability 0 is full (for potions the stack size). Options an item can't have are left out. Excellent bits: 1, 2, 4, 8, 16, 32 added up.</value>
+    <value>Items by group and number (e.g. 14 13 is a Jewel of Bless). The count is the number of pieces: 5 potions are 5 potions. Leave the durability at 0 (full). If a durability is set for potions or jewels, it is the size of a stack and the count is the number of stacks. Options an item can't have are left out. Excellent bits: 1, 2, 4, 8, 16, 32 added up.</value>
   </data>
   <data name="GiftCodesRules" xml:space="preserve">
     <value>Rules</value>
@@ -5036,7 +5036,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="VipManagerSaveFirst" xml:space="preserve"><value>Save VIP settings first to enable the plug-in, then grant time. New purchases can stay off.</value></data>
   <data name="GiftBoxCoinHistoryCollected" xml:space="preserve"><value>Gift collected: {0}</value></data>
   <data name="GiftBoxPageTitle" xml:space="preserve"><value>Gift box / Mail</value></data>
-  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Send bilingual (EN/VI) gift letters containing items, Zen, or Cash Shop coins to one account, a pasted login list, everyone, or players recently observed online. Full bags never lose items: owed gifts remain collectible on the account page or in-game via Alt+M.</value></data>
+  <data name="GiftBoxPageHelp" xml:space="preserve"><value>Send bilingual (EN/VI) gift letters containing items, Zen, or Cash Shop coins to one account, a pasted login list, everyone, or players recently observed online. Full bags never lose items: owed gifts remain collectible on the account page or in the game: Alt+G in the web and the Windows game, Mailbox in the menu on a phone.</value></data>
   <data name="NavBanManager" xml:space="preserve">
     <value>Bans &amp; Mutes</value>
   </data>
@@ -5182,7 +5182,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Inspect any map inside the Three.js 3D viewport, paint terrain walk/safe/water/light flags, place spawns, gates, and 3D objects, regenerate minimaps, and save changes synchronously to server &amp; web client.</value>
   </data>
   <data name="PageHelpTextWorlds" xml:space="preserve">
-    <value>Create and manage isolated multi-world / multi-realm game servers, templates, Sydney scheduled opening countdowns, and safe character transfers.</value>
+    <value>The worlds of this season: their names, rates, texts and game servers.</value>
   </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Add a new entry or item to this list.</value>

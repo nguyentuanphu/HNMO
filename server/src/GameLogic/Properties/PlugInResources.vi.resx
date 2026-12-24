@@ -24,6 +24,12 @@
   <data name="CastleSiegeMachineTalkPlugIn_Description" xml:space="preserve">
     <value>Mở máy công thành cho người chơi có quyền.</value>
   </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Name" xml:space="preserve">
+    <value>Game server diễn ra Công thành chiến</value>
+  </data>
+  <data name="CastleSiegeServerConfiguration_GameServerId_Description" xml:space="preserve">
+    <value>Số của game server nơi diễn ra trận Công thành chiến. Đăng ký, thuế và ngân khố dùng chung cho mọi game server của season. Thay đổi có hiệu lực sau khi trận đang diễn ra kết thúc.</value>
+  </data>
   <data name="CastleSiegePlugIn_Name" xml:space="preserve">
     <value>Công thành chiến</value>
   </data>
@@ -2492,6 +2498,12 @@
   </data>
   <data name="VipPlugIn_Name" xml:space="preserve"><value>Gói VIP</value></data>
   <data name="VipPlugIn_Description" xml:space="preserve"><value>Gói VIP có thời hạn, tăng kinh nghiệm và Zen, cùng quà xu hằng ngày. Chỉ hoạt động khi chủ máy chủ bật.</value></data>
+  <data name="GiftBoxNoticePlugIn_Name" xml:space="preserve">
+    <value>Báo có quà trong Hộp quà</value>
+  </data>
+  <data name="GiftBoxNoticePlugIn_Description" xml:space="preserve">
+    <value>Báo trong khung chat khi người chơi vào game mà còn quà chưa nhận, và báo mỗi món quà mới trong lúc chơi.</value>
+  </data>
   <data name="GiftBoxActivityPlugIn_Name" xml:space="preserve"><value>Theo dõi hoạt động hộp thư quà tặng</value></data>
   <data name="GiftBoxActivityPlugIn_Description" xml:space="preserve"><value>Ghi nhận thời điểm người chơi vào và rời thế giới để lọc người chơi hoạt động gần đây cho hộp thư quà.</value></data>
   <data name="DuplicateItemsPlugIn_Name" xml:space="preserve"><value>Kiểm tra đồ nhân bản</value></data>

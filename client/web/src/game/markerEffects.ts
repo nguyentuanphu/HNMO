@@ -10,7 +10,8 @@
 //   Debenter's fog boxes are Illusion Temple's again, its fire box Karutan's;
 //   Chaos Castle Survival's cloud boxes are Chaos Castle's (CSChaosCastle.cpp UpdateChaosCastleObjectEffects, 6-12).
 // Only the markers near the hero give off anything (the desktop animates the objects in view), within a particle
-// budget, and nothing while the effects are switched off (render/quality.ts). Season 6 maps have no row here.
+// budget, and nothing while the effects are switched off (render/quality.ts). Of the older maps Chaos Castle and Icarus
+// (ZzzObject.cpp, WD_10HEAVEN 0-5) have a row, for their cloud boxes.
 
 import * as THREE from 'three';
 import type { WorldObject } from '../formats.js';
@@ -23,6 +24,7 @@ export type MarkerEffect =
   | 'torchRed' | 'torchCyan' | 'fireBox' | 'fireSmoke' | 'risingSmoke' | 'waterDrops' | 'toxicGas'
   | 'mistFall' | 'mistSpray' | 'mistDrift' | 'sparklesBlue' | 'sparklesRed' | 'heatRed' | 'heatBlue' | 'firefly'
   | 'fallingStones' | 'heatHaze'
+  | 'skyCloud0' | 'skyCloud1' | 'skyCloud2' | 'skyCloud3' | 'skyCloud4' | 'skyCloud5'
   | 'castleCloud0' | 'castleCloud1' | 'castleCloud2' | 'castleCloud3' | 'castleCloud4' | 'castleCloud5' | 'castleCloudDark';
 
 /** The marker types of each map and what they give off, by map number (rows: maps, then type → effect). */
@@ -57,8 +59,10 @@ export const MARKER_EFFECTS: Record<number, Record<number, MarkerEffect>> = mark
     70: 'fogCyan', 71: 'fogPink', 72: 'fogCyanPink', 73: 'fogWhite', 74: 'fogBlack', 75: 'fogGhost',
     76: 'torchRed', 77: 'torchCyan', 78: 'fallingStones', 79: 'fogThick',
   }],
-  // Chaos Castle Survival (Chaos Castle's files, world.ts): Chaos Castle's cloud boxes.
-  [[97], {
+  // Icarus: the clouds round its ways.
+  [[10], { 0: 'skyCloud0', 1: 'skyCloud1', 2: 'skyCloud2', 3: 'skyCloud3', 4: 'skyCloud4', 5: 'skyCloud5' }],
+  // Chaos Castle, and Chaos Castle Survival with the same files (world.ts): the cloud boxes.
+  [[18, 19, 20, 21, 22, 23, 53, 97], {
     6: 'castleCloud0', 7: 'castleCloud1', 8: 'castleCloud2', 9: 'castleCloud3', 10: 'castleCloud4', 11: 'castleCloud5',
     12: 'castleCloudDark',
   }],
@@ -293,6 +297,13 @@ const RECIPES: Record<MarkerEffect, Recipe> = {
   },
   // Debenter's heat haze: the Season 9 client bends the picture over it; here a faint warm smoke rising (BITMAP_SMOKE 46).
   heatHaze: { chance: 1 / 6, emit: (fx, e) => fx.createParticle('smoke', e.position, e.angle, light.set(0.07, 0.05, 0.03), 46, e.scale) },
+  // Icarus's boxes: 20 clouds round the first three kinds, 10 round the others, in a brighter grey.
+  skyCloud0: castleCloud(0, 20, 0.1, 0.1, 0.1),
+  skyCloud1: castleCloud(1, 20, 0.1, 0.1, 0.1),
+  skyCloud2: castleCloud(2, 20, 0.1, 0.1, 0.1),
+  skyCloud3: castleCloud(3, 10, 0.1, 0.1, 0.1),
+  skyCloud4: castleCloud(4, 10, 0.1, 0.1, 0.1),
+  skyCloud5: castleCloud(5, 10, 0.1, 0.1, 0.1),
   castleCloud0: castleCloud(0, 10),
   castleCloud1: castleCloud(1, 10),
   castleCloud2: castleCloud(2, 10),

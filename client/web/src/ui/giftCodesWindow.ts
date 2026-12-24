@@ -14,6 +14,7 @@ import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
 import { tr } from './missionsWindow.js';
+import { coinRewardsShown } from './coinRewards.js';
 import { AnswerWait, refusedInArena } from './serverAnswer.js';
 
 type CoinType = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
@@ -247,7 +248,9 @@ export class GiftCodesWindow {
   private fill(): void {
     const m = this.model;
     m.title = tr('Gift code');
-    m.intro_text = tr('Enter a gift code: the coins go to your account, zen and items to this character.');
+    m.intro_text = coinRewardsShown()
+      ? tr('Enter a gift code: the coins go to your account, zen and items to this character.')
+      : tr('Enter a gift code: zen and items go to this character.');
     m.code_placeholder = tr('Gift code');
     m.enter_label = tr('Use code');
     m.owed_head = tr('Rewards waiting for room in your bag');

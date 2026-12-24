@@ -364,7 +364,7 @@ public sealed class EventRewardLedgerTests
             await player.Inventory!.AddItemAsync(FirstBagSlot, pick).ConfigureAwait(false);
             BindIf(true, pick);
 
-            Assert.That(await plugIn.HandleMineCommandAsync(player, "/mine").ConfigureAwait(false), Is.True);
+            Assert.That(await plugIn.PerformMiningAttemptAsync(player, plugIn.Configuration, MiningTwinkleType.Small, 1).ConfigureAwait(false), Is.True);
 
             var mined = player.Inventory.Items.Where(i => i.Definition == jewel).ToList();
             Assert.That(mined, Is.Not.Empty);

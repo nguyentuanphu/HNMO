@@ -1597,6 +1597,7 @@ Classic `0.97d` currently has partial metadata and UI groundwork on `main`, whil
 | `pet_info.rml` | Pet Info | Shared Desktop + Web RML | `scripted web client` | `scripted web client` | `not testable` | `scripted web client` | Active window |
 | `quest_progress.rml` | Quest Progress | Shared Desktop + Web RML | `scripted web client` | `scripted web client` | `not testable` | `scripted web client` | Active window |
 | `quest_progress_etc.rml` | Quest Progress Etc | Shared Desktop + Web RML | `scripted web client` | `scripted web client` | `not testable` | `scripted web client` | Active window |
+| `ranking_window.rml` | Rankings Window | Desktop C++ RML | `scripted desktop client` | `scripted desktop client` | `not testable` | `scripted desktop client` | Desktop C++ RML only (the web game draws its rankings itself) |
 | `quick_command.rml` | Quick Command | Desktop C++ RML | `scripted desktop client` | `scripted desktop client` | `not testable` | `scripted desktop client` | Desktop C++ RML only (Web uses HTML screens or lacks panel; Arena has no C++ desktop client) |
 | `reconnect_dialog.rml` | Reconnect Dialog | Shared Desktop + Web RML | `scripted web client` | `scripted web client` | `scripted web client` | `scripted web client` | Active window |
 | `remember_password_prompt.rml` | Remember Password Prompt | Desktop C++ RML | `scripted desktop client` | `scripted desktop client` | `not testable` | `scripted desktop client` | Desktop C++ RML only (Web uses HTML screens or lacks panel; Arena has no C++ desktop client) |

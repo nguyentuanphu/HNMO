@@ -185,6 +185,22 @@ public sealed class GiftBoxDispatch(IHnmoPlayerStateRowBackend backend)
         }
     }
 
+    /// <summary>Reads the identifiers of the newest sends, without their recipients.</summary>
+    /// <param name="limit">The maximum count, between 1 and 100.</param>
+    /// <returns>The identifiers, newest first.</returns>
+    public IReadOnlyList<Guid> ReadLatestSendIds(int limit)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 100);
+        lock (Gates.GetValue(backend, _ => new()))
+        {
+            var rows = backend is IHnmoPlayerStateRowQueryBackend query
+                ? query.LoadScopePage(SendFeature, string.Empty, 0, limit)
+                : backend.LoadAll(SendFeature).OrderByDescending(row => row.UpdatedAtUtc).ThenBy(row => row.ScopeId, StringComparer.Ordinal).Take(limit).ToArray();
+            return rows.Select(row => Guid.ParseExact(row.ScopeId, "N")).ToArray();
+        }
+    }
+
     /// <summary>Reads one owned letter without scanning unrelated mail on a query-capable backend.</summary>
     /// <param name="accountId">The authenticated account.</param>
     /// <param name="letterId">The immutable letter identifier.</param>

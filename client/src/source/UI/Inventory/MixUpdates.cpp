@@ -13,6 +13,11 @@ void SetFinished()
     g_pMixInventory->SetMixState(mu::ui::window::CMixInventory::MIX_FINISHED);
 }
 
+void SetServerPreview(int mixId, int successRate, std::uint32_t price)
+{
+    g_pMixInventory->SetServerPreview(mixId, successRate, price);
+}
+
 void SetReady()
 {
     g_pMixInventory->SetMixState(mu::ui::window::CMixInventory::MIX_READY);

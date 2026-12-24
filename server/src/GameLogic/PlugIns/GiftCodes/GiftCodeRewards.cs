@@ -36,6 +36,9 @@ public enum GiftCodeCoinsResult
 /// </summary>
 public static class GiftCodeRewards
 {
+    /// <summary>The most places in the bag which one entry of a reward fills.</summary>
+    private const int MaximumPlacesPerEntry = 50;
+
     /// <summary>
     /// Saves the coins of a redemption as a cash shop coin grant. A player in the game gets it applied by the caller
     /// (<see cref="CashShopCoinExtensions.ApplyPendingCashShopCoinGrantsAsync"/>); otherwise it's applied when the
@@ -347,16 +350,17 @@ public static class GiftCodeRewards
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(definition, specification))
             {
-                player.Logger.LogWarning("Gift codes: the options of the item {Group} {Number} don't fit it; it's given without them.", entry.Group, entry.Number);
-                specification = new ItemSpecification((byte)entry.Group, entry.Number, level, entry.Skill && definition.Skill is not null);
+                player.Logger.LogWarning("Gift codes: the options of the item {Group} {Number} don't fit it; only the wrong ones are left out.", entry.Group, entry.Number);
+                specification = GameMasterItemFactory.KeepValidParts(definition, specification);
             }
 
-            for (var i = 0; i < Math.Min(entry.Count, 50); i++)
+            var stacks = GameMasterItemFactory.CreateItem(definition, specification).SplitIntoStacks(entry.Count, entry.Durability);
+            foreach (var pieces in stacks.Take(MaximumPlacesPerEntry))
             {
                 var temporary = GameMasterItemFactory.CreateItem(definition, specification);
                 if (temporary.IsStackable())
                 {
-                    temporary.Durability = Math.Clamp(entry.Durability == 0 ? definition.Durability : entry.Durability, 1, Math.Max(1, (int)definition.Durability));
+                    temporary.Durability = pieces;
                 }
                 else
                 {

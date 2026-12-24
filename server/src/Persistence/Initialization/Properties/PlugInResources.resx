@@ -450,6 +450,8 @@
   <data name="AddHitShockSettingsPlugIn_Description" xml:space="preserve"><value>Adds the global hit-shock chance and damage threshold settings, and the Uniria marker so Uniria-equipped players are excluded from hit shock.</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Fix the ground of Karutan 1 and 2</value></data>
   <data name="FixKarutanTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Moves the walkable ground of Karutan 1 and Karutan 2 by one column, so that it is where the game shows it. A map whose ground was edited is kept.</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ground of Blood Castle, Chaos Castle, Loren Market and Uruk Mountain</value></data>
+  <data name="SeasonNineTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Closes the ground outside of these Season 9 maps and corrects the walkable cells of Loren Market, so that they are where the game shows them. A map whose ground was edited is kept.</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Name" xml:space="preserve"><value>Fix Kanturu Ruins 3 landing area</value></data>
   <data name="FixKanturuRuins3LandingUpdatePlugIn_Description" xml:space="preserve"><value>Narrows the original Kanturu Ruins 3 warp landing area to walkable terrain. Customized destinations and unrelated settings are kept.</value></data>
   <data name="AdjustIceArrowFreezeDurationUpdatePlugIn_Name" xml:space="preserve"><value>Adjust Ice Arrow freeze duration</value></data>
@@ -522,4 +524,8 @@
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Adds name-only reserved staff/admin terms with WholeOrPrefix and Substring match modes once across existing databases without re-enabling a disabled filter.</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Name" xml:space="preserve"><value>Fixed item options: keep the same excellent options</value></data>
   <data name="ConvertFixedItemOptionsUpdatePlugIn_Description" xml:space="preserve"><value>Converts the chosen excellent options of the saved rules once, because a chosen option now gives exactly itself. New items get the same options as before.</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Name" xml:space="preserve"><value>Item sets, quest rewards and mixes of the reference data</value></data>
+  <data name="SetsQuestsAndMixesUpdatePlugIn_Description" xml:space="preserve"><value>Corrects the ancient sets Karis and Berserker, adds the set bonuses of the lucky armors, and corrects quest rewards, the shown values of eight Master skills, the place of one Master skill, and the excellent option chance of the 3rd level wings (not in Season 9). Values the host changed are kept.</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: ancient sets 50 to 63</value></data>
+  <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the 14 ancient sets of Season 9 and stops the drop of two unused items (Gem of Secret and Blind Parchment).</value></data>
 </root>

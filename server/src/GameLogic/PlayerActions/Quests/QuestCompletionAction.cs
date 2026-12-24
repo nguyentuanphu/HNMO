@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.Quest;
 using HNMO.Persistence;
 
@@ -20,6 +21,8 @@ using HNMO.Persistence;
 /// </summary>
 public class QuestCompletionAction
 {
+    private readonly LogoutAction _logoutAction = new();
+
     /// <summary>
     /// Tries to completes the quest of the given group and number for the specified player.
     /// </summary>
@@ -103,6 +106,13 @@ public class QuestCompletionAction
 
         await questState!.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IQuestCompletionResponsePlugIn>(p => p.QuestCompletedAsync(activeQuest)).ConfigureAwait(false);
+
+        // The attributes are built for the class when the character enters the game. Without entering again,
+        // the new master class gets no master experience.
+        if (activeQuest.Rewards.Any(r => r.RewardType == QuestRewardType.CharacterEvolutionSecondToThird))
+        {
+            await this._logoutAction.LogoutAsync(player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
+        }
     }
 
     private static async ValueTask AddRewardAsync(Player player, QuestReward reward, QuestDefinition quest, HNMO.Interfaces.GiftItemTag? boundSource)
@@ -138,6 +148,7 @@ public class QuestCompletionAction
                 item.AssignValues(reward.ItemReward ?? throw new InvalidOperationException($"Reward {reward.GetId()} is defined as item reward, but has no item assigned"));
                 // The definition is a reusable template. Each reward delivery is a separate item.
                 item.Serial = null;
+                item.SetFullDurability();
                 item.EnsureSerial();
                 HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(boundSource, [item], "QuestReward");
                 var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext);

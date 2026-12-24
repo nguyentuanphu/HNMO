@@ -878,33 +878,28 @@ int64_t CalcRepairCost(int64_t ItemValue, int Durability, int MaxDurability, sho
     float percent = 1.f - static_cast<float>(Durability) / MaxDurability;
     if (percent > 0.f)
     {
-        // Repair cost calculation
-        double fRoot = sqrt(static_cast<double>(repairGold));
-        double fRootRoot = sqrt(fRoot);
-        repairGold = static_cast<int64_t>(3.5 * fRoot * fRootRoot * percent) + 1;
+        // The server's formula (ItemPriceCalculator.CalculateRepairPrice), step by step in its precision: it
+        // cuts the decimals once, after the last factor.
+        const float root = static_cast<float>(sqrt(static_cast<double>(repairGold)));
+        const float rootRoot = static_cast<float>(sqrt(static_cast<double>(root)));
+        float cost = 3.0f * root * rootRoot * percent + 1.0f;
 
         // Adjust for 0 durability
         if (Durability <= 0)
         {
-            if (GameLogic::Items::IsDarkLordPetType(Type))
-            {
-                repairGold *= 2;
-            }
-            else
-            {
-                repairGold = static_cast<int64_t>(repairGold * 1.4);
-            }
+            cost *= GameLogic::Items::IsDarkLordPetType(Type) ? 2.0f : 1.4f;
         }
+
+        if (SelfRepair)
+        {
+            // +150% adjustment for self-repair (vs doing it in shop)
+            cost *= 2.5f;
+        }
+        repairGold = static_cast<int64_t>(cost);
     }
     else
     {
         repairGold = 0; // No cost if no durability loss
-    }
-
-    if (SelfRepair)
-    {
-        // +150% adjustment for self-repair (vs doing it in shop)
-        repairGold = static_cast<int64_t>(repairGold * 2.5);
     }
 
     // Round cost to the nearest 100 or 10

@@ -63,3 +63,47 @@ test('a weapon and a shield cost more at +20, +24 and +28 as the server prices t
     assert.equal(itemValue(item(6, 0, 15, level), 0), expected.smallShield[level], `Small Shield, option level ${level}`);
   }
 });
+
+test('no item sells for a negative price', async () => {
+  await loadItemValueData();
+  // 0/38 has more durability than its maximum.
+  for (const [group, number] of [[0, 38], [5, 32], [0, 0]]) {
+    for (const level of [0, 9, 15]) assert.ok(itemValue(item(group, number, level, 0), 1) >= 0, `${group}/${number} +${level}`);
+  }
+});
+
+test('the price of second wings at +15 does not wrap at 32 bits', async () => {
+  await loadItemValueData();
+  // (L + 40) * L * L * 11 + 40,000,000 with L = the drop level + 15 * 3 + 365, and 25 more when excellent; at most
+  // the highest price.
+  for (const number of [3, 4, 5, 6, 42]) {
+    for (const excellent of [0, 1]) {
+      const wings = { ...item(12, number, 15, 0), excellent };
+      assert.ok(itemValue(wings, 0) >= 1900000000, `12/${number} excellent ${excellent}: ${itemValue(wings, 0)}`);
+    }
+  }
+});
+
+// client/tests/data/server_item_prices.csv is written by the server's ClientPriceTableTest from its own calculation.
+test('every item with a price of its own costs and sells for what the server says', async () => {
+  await loadItemValueData();
+  const table = await readFile(path.resolve(__dirname, '../../tests/data/server_item_prices.csv'), 'utf8');
+  const lines = table.trim().split(/\r?\n/).slice(1);
+  assert.ok(lines.length > 1000, `only ${lines.length} prices in the table`);
+  // No such item in the game: the Devil's Invitation begins at +1. The Pandora Pick has a durability of 255 only here.
+  // The clients have no item 0/38, 12/73 and 12/74 yet.
+  const NOT_COMPARED = new Set(['14/19 +0', '0/41 +0', '0/38', '12/73', '12/74']);
+  const wrong = [];
+  for (const line of lines) {
+    // '-': the server doesn't let a player sell it.
+    const [group, number, level, durability, buying, sellingText] = line.split(',').map((v) => (v === '-' ? null : Number(v)));
+    if (NOT_COMPARED.has(`${group}/${number}`) || NOT_COMPARED.has(`${group}/${number} +${level}`)) continue;
+    const one = { ...item(group, number, level, 0), durability };
+    const shown = [itemValue(one, 0), itemValue(one, 1)];
+    const selling = sellingText ?? shown[1];
+    if (shown[0] !== buying || shown[1] !== selling) {
+      wrong.push(`${group}/${number} +${level} (${durability}): ${shown} instead of ${buying},${selling}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});

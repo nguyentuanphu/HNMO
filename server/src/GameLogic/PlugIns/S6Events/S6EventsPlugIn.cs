@@ -432,7 +432,7 @@ public sealed class S6EventsPlugIn :
             $"Lịch Loren Deep ({cfg.TimeZone}): {next}.").ConfigureAwait(false);
     }
 
-    /// <summary>Handles <c>/mine [small|medium|large] [stage]</c> and <c>/mine repair</c>.</summary>
+    /// <summary>Handles <c>/mine repair</c>; without it, tells the player to talk to a mine.</summary>
     /// <param name="player">Player.</param>
     /// <param name="command">Raw command text.</param>
     /// <returns>True if handled.</returns>
@@ -450,25 +450,12 @@ public sealed class S6EventsPlugIn :
             return await this.RepairPandoraPickAsync(player, cfg).ConfigureAwait(false);
         }
 
-        var twinkle = MiningTwinkleType.Small;
-        var stage = 1;
-        for (var i = 1; i < tokens.Length; i++)
-        {
-            if (string.Equals(tokens[i], "medium", StringComparison.OrdinalIgnoreCase))
-            {
-                twinkle = MiningTwinkleType.Medium;
-            }
-            else if (string.Equals(tokens[i], "large", StringComparison.OrdinalIgnoreCase))
-            {
-                twinkle = MiningTwinkleType.Large;
-            }
-            else if (int.TryParse(tokens[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedStage))
-            {
-                stage = Math.Clamp(parsedStage, 1, 5);
-            }
-        }
-
-        return await this.PerformMiningAttemptAsync(player, cfg, twinkle, stage).ConfigureAwait(false);
+        // The size and the stage belong to the mine, so mining itself only starts by talking to it.
+        await this.SendLocalizedBlueAsync(
+            player,
+            "Talk to a mine to dig. Use /mine repair to repair the Pandora Pick.",
+            "Hãy nói chuyện với mỏ để đào. Dùng /mine repair để sửa Cuốc Pandora.").ConfigureAwait(false);
+        return false;
     }
 
     /// <summary>Returns whether the player's UI culture is Vietnamese.</summary>
