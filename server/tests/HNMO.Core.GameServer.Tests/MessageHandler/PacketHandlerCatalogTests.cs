@@ -100,6 +100,8 @@ internal class PacketHandlerCatalogTests
         ItemRepairHandlerPlugIn 85B4A195-C90C-47F8-BAE2-833B5D2EF398 34 1.0.Invariant - C3
         ItemRepairHandlerPlugIn075 A7F3C8E2-4B19-4D6E-9C01-2F5E8A3B7D41 34 0.75.Invariant - C1
         JewelMixHandlerPlugIn D6067475-A910-488D-8450-9310AE394C47 BC - - C1
+        KanturuEnterRequestHandlerPlugIn E6A3C9B2-5D84-4F10-9B42-8C7A0F3D5E19 D1:01 - - C1
+        KanturuInfoRequestHandlerPlugIn D5F2B8A1-4C73-4E09-8A31-7B6F9E2C4D08 D1:00 - - C1
         LetterDeleteHandlerPlugIn 3334483B-2DE2-47FF-8D74-7407D3DDF15F C8 - - C1
         LetterReadRequestHandlerPlugIn 056FFD3B-567B-4787-9D07-2C9D8A5A7175 C7 - - C1
         LetterSendHandlerPlugIn 6D10D34D-BD20-4DCF-99EB-569D38EF1C1B C5 - - C3

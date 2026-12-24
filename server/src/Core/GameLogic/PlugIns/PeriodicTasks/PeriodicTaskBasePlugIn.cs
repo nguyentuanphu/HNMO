@@ -99,6 +99,11 @@ public abstract class PeriodicTaskBasePlugIn<TConfiguration, TState> : IPeriodic
     /// <returns><c>true</c> if it does.</returns>
     protected virtual bool IsPreviousStillRunning(TState state) => false;
 
+    /// <summary>Checks whether the times of the timetable are left out now. A forced start still counts.</summary>
+    /// <param name="state">The state.</param>
+    /// <returns><c>true</c> if they are.</returns>
+    protected virtual bool IsTimetableSuspended(TState state) => false;
+
     /// <summary>Is called when it's time, before the first message.</summary>
     /// <param name="state">The state.</param>
     /// <returns>The task.</returns>
@@ -122,5 +127,5 @@ public abstract class PeriodicTaskBasePlugIn<TConfiguration, TState> : IPeriodic
     private bool IsForced(TState state) => state.SeenForcedStarts != Volatile.Read(ref this._forcedStarts);
 
     private bool IsItTimeToStart(GameContext gameContext, TState state, DateTime now)
-        => this.IsForced(state) || (now - state.LastRunUtc >= this.Settings.TaskDuration && this.Settings.IsItTimeToStart(now, gameContext.ServerTimeZone));
+        => this.IsForced(state) || (!this.IsTimetableSuspended(state) && now - state.LastRunUtc >= this.Settings.TaskDuration && this.Settings.IsItTimeToStart(now, gameContext.ServerTimeZone));
 }

@@ -215,6 +215,10 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEven
     /// <returns>The place; <c>null</c> if the player goes where the map sends it.</returns>
     internal virtual ExitGate? GetReturnGate(Player player) => null;
 
+    /// <summary>Gets the place at which players arrive now.</summary>
+    /// <returns>The place.</returns>
+    internal virtual ExitGate? GetEntrance() => this.Definition.Entrance;
+
     /// <summary>Finds out whether an item belongs to the quest of this game. Then everybody in the game may take it.</summary>
     /// <param name="item">The item.</param>
     /// <returns>The answer.</returns>

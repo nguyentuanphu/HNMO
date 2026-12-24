@@ -153,6 +153,7 @@ public class MiniGameManager(GameContext gameContext, IRandomizer? random = null
         MiniGameType.DevilSquare => new DevilSquareGame(definition, gameContext),
         MiniGameType.Doppelganger => new DoppelgangerGame(definition, gameContext, random),
         MiniGameType.IllusionTemple => new IllusionTempleGame(definition, gameContext, random),
+        MiniGameType.Kanturu => KanturuGame.Create(definition, gameContext),
         _ => new HostedMiniGame(definition, gameContext),
     };
 }

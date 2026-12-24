@@ -185,6 +185,11 @@ public partial class Player
             || loaded.Attributes[attribute] >= ItemRequirements.GetValue(facts, x.Second, profile));
     }
 
+    /// <summary>Takes durability from a worn item. The client is told when the whole number changes.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="loss">The loss.</param>
+    internal void WearOff(Item item, double loss) => this._loaded?.Fight.WearOff(item.ItemSlot, loss);
+
     /// <summary>
     /// Takes an item, or a part of its amount, out of the bag for good, and saves that at once. So nothing exists twice when it's given
     /// to somebody else afterwards, even if the server stops in between.

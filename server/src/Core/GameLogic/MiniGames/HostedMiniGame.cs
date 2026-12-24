@@ -92,6 +92,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <remarks>Unconfirmed: a higher stored number counts, too.</remarks>
     protected virtual int MinimumPlayerCount => Math.Max(this.Definition.Type is MiniGameType.ChaosCastle or MiniGameType.IllusionTemple ? 2 : 1, this.Definition.MinimumPlayerCount);
 
+    /// <summary>Gets a value indicating whether the game ends when nobody is there at the beginning.</summary>
+    protected virtual bool NeedsPlayersAtStart => true;
+
     /// <summary>Gets the number of players at the beginning.</summary>
     protected int StartPlayerCount { get; private set; }
 
@@ -101,7 +104,8 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <summary>Gets a token which is cancelled when the game ends.</summary>
     protected CancellationToken GameEndedToken => this._gameEnd.Token;
 
-    private TimeSpan EnterTime => this.Definition.EnterDuration > this.MinimumEnterDuration ? this.Definition.EnterDuration : this.MinimumEnterDuration;
+    /// <summary>Gets the time during which players can enter before the beginning.</summary>
+    protected virtual TimeSpan EnterTime => this.Definition.EnterDuration > this.MinimumEnterDuration ? this.Definition.EnterDuration : this.MinimumEnterDuration;
 
     /// <inheritdoc />
     public override bool IsSpawnWaveActive(byte waveNumber) => this.IsEventRunning && this._waves?.IsActive(waveNumber) is true;
@@ -203,7 +207,8 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <param name="action">What it does.</param>
     /// <param name="interval">The time between; by default a second.</param>
     /// <param name="isFirstAtOnce">Whether the first time is now, and not after the interval.</param>
-    protected void StartTicking(Func<ValueTask> action, TimeSpan? interval = null, bool isFirstAtOnce = false) => _ = BackgroundWork.StartAsync(async () =>
+    /// <param name="isNeeded">Says whether it goes on; by default until the game ends.</param>
+    protected void StartTicking(Func<ValueTask> action, TimeSpan? interval = null, bool isFirstAtOnce = false, Func<bool>? isNeeded = null) => _ = BackgroundWork.StartAsync(async () =>
     {
         try
         {
@@ -216,6 +221,11 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
                 }
 
                 isDue = false;
+                if (isNeeded?.Invoke() is false)
+                {
+                    return;
+                }
+
                 await this.RunLoggedAsync(action).ConfigureAwait(false);
             }
         }
@@ -246,6 +256,16 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <param name="change">The change.</param>
     /// <returns>The task.</returns>
     protected virtual ValueTask OnChangedAsync(MiniGameChangeEvent change) => default;
+
+    /// <summary>Waits until the game is finished or its time is over.</summary>
+    /// <returns>The task.</returns>
+    protected virtual Task WaitForEndAsync() => this.WaitAsync(Longer(this.Definition.GameDuration, ShortestTime) + this.PreparationDuration, this._isFinished);
+
+    /// <summary>Waits until the game is finished, however long it takes.</summary>
+    /// <returns>The task.</returns>
+#pragma warning disable VSTHRD003 // They don't need any thread.
+    protected Task WaitUntilFinishedAsync() => Task.WhenAny(this._isFinished.Task, this._isStopped.Task);
+#pragma warning restore VSTHRD003
 
     /// <summary>Is called after the end, for the scores and the rewards.</summary>
     /// <param name="finishers">Who is still there.</param>
@@ -344,6 +364,50 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
     }
 
+    /// <summary>Changes the map, also for whoever comes later.</summary>
+    /// <param name="changes">The changes.</param>
+    protected void ChangeTerrain(IReadOnlyList<MiniGameTerrainChange> changes)
+    {
+        List<MiniGameTerrainChange> shown = [.. changes.Where(x => x.IsClientUpdateRequired)];
+        lock (this._changeLock)
+        {
+            foreach (var change in changes)
+            {
+                for (int x = change.StartX; x <= change.EndX; x++)
+                {
+                    for (int y = change.StartY; y <= change.EndY; y++)
+                    {
+                        this.Map.Terrain.ApplyTerrainAttribute((byte)x, (byte)y, (byte)change.TerrainAttribute, change.SetTerrainAttribute);
+                    }
+                }
+            }
+
+            this._shownChanges.AddRange(shown);
+        }
+
+        // Whoever is still loading the map gets them all on the arrival.
+        foreach (var player in this.Players.Where(x => x.CurrentMap == this.Map))
+        {
+            ShowChanges(player, shown);
+        }
+    }
+
+    /// <summary>Brings a player to the safe map.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    /// <remarks>Unconfirmed: to a random spawn gate of it.</remarks>
+    protected async ValueTask SendAwayAsync(Player player)
+    {
+        if ((this.Map.Definition.SafezoneMap ?? this.Map.Definition).ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(Rand.GetRandomizer()) is not { } gate
+            || gate.Map == this.Map.Definition
+            || !await player.WarpToAsync(gate).ConfigureAwait(false))
+        {
+            this._logger.LogError("The player {Player} can't be brought away from the mini game {Type}.", player, this.Definition.Type);
+        }
+
+        player.LeaveMiniGame(this);
+    }
+
     private static TimeSpan Longer(TimeSpan first, TimeSpan second) => first > second ? first : second;
 
     private static void ShowChanges(Player player, IEnumerable<MiniGameTerrainChange> changes)
@@ -400,7 +464,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
 
         var waves = await this.BeginAsync().ConfigureAwait(false);
-        await this.WaitAsync(Longer(this.Definition.GameDuration, ShortestTime) + this.PreparationDuration, this._isFinished).ConfigureAwait(false);
+        await this.WaitForEndAsync().ConfigureAwait(false);
         await this.EndAsync(waves).ConfigureAwait(false);
 
         // As before, it's never less than a minute.
@@ -459,7 +523,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         this._progress = new(this.Definition.ChangeEvents, players.Count);
         this._startedAt = this._gameContext.Clock.UtcNow;
         this.State = MiniGameState.Playing;
-        if (players.Count == 0 || this.PlayerCount == 0)
+        if (this.NeedsPlayersAtStart && (players.Count == 0 || this.PlayerCount == 0))
         {
             this.FinishEvent();
         }
@@ -520,32 +584,6 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         await this.OnChangedAsync(change).ConfigureAwait(false);
     }
 
-    private void ChangeTerrain(IReadOnlyList<MiniGameTerrainChange> changes)
-    {
-        List<MiniGameTerrainChange> shown = [.. changes.Where(x => x.IsClientUpdateRequired)];
-        lock (this._changeLock)
-        {
-            foreach (var change in changes)
-            {
-                for (int x = change.StartX; x <= change.EndX; x++)
-                {
-                    for (int y = change.StartY; y <= change.EndY; y++)
-                    {
-                        this.Map.Terrain.ApplyTerrainAttribute((byte)x, (byte)y, (byte)change.TerrainAttribute, change.SetTerrainAttribute);
-                    }
-                }
-            }
-
-            this._shownChanges.AddRange(shown);
-        }
-
-        // Whoever is still loading the map gets them all on the arrival.
-        foreach (var player in this.Players.Where(x => x.CurrentMap == this.Map))
-        {
-            ShowChanges(player, shown);
-        }
-    }
-
     private ValueTask OnObjectAddedAsync(BucketItemEventArgs<ILocateable> args)
     {
         if (args.Item is Player player)
@@ -562,20 +600,6 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
 
         return default;
-    }
-
-    /// <summary>Brings a player to the safe map.</summary>
-    /// <remarks>Unconfirmed: to a random spawn gate of it.</remarks>
-    private async ValueTask SendAwayAsync(Player player)
-    {
-        if ((this.Map.Definition.SafezoneMap ?? this.Map.Definition).ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(Rand.GetRandomizer()) is not { } gate
-            || gate.Map == this.Map.Definition
-            || !await player.WarpToAsync(gate).ConfigureAwait(false))
-        {
-            this._logger.LogError("The player {Player} can't be brought away from the mini game {Type}.", player, this.Definition.Type);
-        }
-
-        player.LeaveMiniGame(this);
     }
 
     private Task WaitAsync(TimeSpan time) => this.WaitAsync(time, this._isStopped);

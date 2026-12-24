@@ -190,7 +190,7 @@ public class MoveItemAction
             return;
         }
 
-        if (move.IsTakingOff && player.CurrentMap?.Definition.TryGetRequirementError(player, out _) is true)
+        if (move.IsTakingOff && player.CurrentMiniGame?.SkipMapEntryRequirements is not true && player.CurrentMap?.Definition.TryGetRequirementError(player, out _) is true)
         {
             target.TryMove(item, move.Source, move.FromSlot);
             Refuse(player, item, null);

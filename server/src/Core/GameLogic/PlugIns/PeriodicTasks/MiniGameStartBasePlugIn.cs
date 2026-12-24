@@ -45,7 +45,7 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
     }
 
     /// <inheritdoc />
-    public ValueTask<MiniGameContext?> GetMiniGameContextAsync(IGameContext gameContext, MiniGameDefinition miniGameDefinition)
+    public virtual ValueTask<MiniGameContext?> GetMiniGameContextAsync(IGameContext gameContext, MiniGameDefinition miniGameDefinition)
         => new(gameContext.MiniGames.TryGetRunningMiniGame(miniGameDefinition, null));
 
     /// <inheritdoc />
@@ -53,6 +53,18 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
 
     /// <inheritdoc />
     public ValueTask DisposeRunningGamesAsync(IGameContext gameContext) => StopAsync(gameContext, this.GetSharedGames(gameContext));
+
+    /// <summary>Ends games at once.</summary>
+    /// <param name="context">The running game.</param>
+    /// <param name="games">The mini games.</param>
+    /// <returns>A task which ends when they are over.</returns>
+    protected static async ValueTask StopAsync(IGameContext context, IEnumerable<MiniGameContext> games)
+    {
+        foreach (var game in games.ToList())
+        {
+            await (game is HostedMiniGame hosted ? new(hosted.StopAsync()) : context.MiniGames.RemoveAsync(game)).ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     /// <remarks>A game which has ended doesn't count, also if its players are still there.</remarks>
@@ -88,6 +100,12 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
         }
     }
 
+    /// <summary>Gets the running games which are for everybody.</summary>
+    /// <param name="context">The running game.</param>
+    /// <returns>The mini games.</returns>
+    protected IEnumerable<MiniGameContext> GetSharedGames(IGameContext context)
+        => context.MiniGames.GetRunningMiniGames(this.Key).Where(x => x.Definition.MapCreationPolicy == MiniGameMapCreationPolicy.Shared);
+
     /// <remarks>A format with a mistake is shown as it is.</remarks>
     private static async ValueTask ShowToAllAsync(IGameContext context, LocalizedString message, int minutes)
     {
@@ -109,17 +127,6 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
         var enterTime = game.Definition.EnterDuration;
         return (int)enterTime.TotalMinutes - (int)(enterTime - (game.EnterEndsAtUtc - now)).TotalMinutes;
     }
-
-    private static async ValueTask StopAsync(IGameContext context, IEnumerable<MiniGameContext> games)
-    {
-        foreach (var game in games.ToList())
-        {
-            await (game is HostedMiniGame hosted ? new(hosted.StopAsync()) : context.MiniGames.RemoveAsync(game)).ConfigureAwait(false);
-        }
-    }
-
-    private IEnumerable<MiniGameContext> GetSharedGames(IGameContext context)
-        => context.MiniGames.GetRunningMiniGames(this.Key).Where(x => x.Definition.MapCreationPolicy == MiniGameMapCreationPolicy.Shared);
 
     private async ValueTask AnnounceAsync(TGameState state)
     {

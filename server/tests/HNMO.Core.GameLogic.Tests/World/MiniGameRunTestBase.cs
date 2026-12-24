@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.World;
 
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -111,15 +112,15 @@ internal abstract class MiniGameRunTestBase : GameContextTestBase
     }
 
     /// <summary>Waits until the game waits for a time.</summary>
-    protected Task UntilWaitingAsync(double milliseconds) => this.UntilAsync(() => this.World.Clock.IsWaiting(milliseconds));
+    protected Task UntilWaitingAsync(double milliseconds) => this.UntilAsync(() => this.World.Clock.IsWaiting(milliseconds), $"the game waits for {milliseconds}");
 
     /// <summary>Waits until something has happened.</summary>
-    protected async Task UntilAsync(Func<bool> condition)
+    protected async Task UntilAsync(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string? what = null)
     {
         using var limit = new CancellationTokenSource(Limit);
         while (!condition())
         {
-            Assert.That(limit.IsCancellationRequested, Is.False, "It didn't happen. Errors: " + string.Join(", ", this.World.Logger.Errors));
+            Assert.That(limit.IsCancellationRequested, Is.False, $"It didn't happen: {what}. Errors: " + string.Join(", ", this.World.Logger.Errors));
             await Task.Delay(5).ConfigureAwait(false);
         }
     }
